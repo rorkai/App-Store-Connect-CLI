@@ -63,10 +63,14 @@ type publishJournalServer struct {
 	uploadReadFails  bool
 	falseAppNotFound bool
 	legacySubmission string
+	appBundleID      string
 }
 
 func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, error) {
 	t := s.t
+	if s.appBundleID != "" && req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1" {
+		return jsonResponse(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"bundleId":"`+s.appBundleID+`","name":"Demo"}}}`)
+	}
 	if resp, err, ok := respondToPublishAppLookup(t, req); ok {
 		return resp, err
 	}
@@ -377,6 +381,33 @@ func TestPublishAppStoreFailedSubmitReceiptKeepsAttachedBuild(t *testing.T) {
 	}
 	if !receipt.Uploaded || !receipt.Attached || receipt.Submitted {
 		t.Fatalf("expected an uploaded and attached build that was not submitted, got %s", stdout)
+	}
+}
+
+func TestPublishAppStoreResumeRejectsIPAOfAnotherApp(t *testing.T) {
+	for name, journaled := range map[string]string{
+		"committed upload": `"buildUploadId":"upload-1","completed":[]`,
+		"finished upload":  `"buildId":"build-42","completed":["upload_build"]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := &publishJournalServer{appBundleID: "com.example.other"}
+			journalPath, args := setupPublishJournalTest(t, server)
+			if err := os.MkdirAll(filepath.Dir(journalPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			journal := `{"schemaVersion":1,"appId":"app-1","version":"1.2.3","platform":"IOS","buildNumber":"42",` + journaled + `}`
+			if err := os.WriteFile(journalPath, []byte(journal), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			_, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+			if err == nil || !strings.Contains(err.Error(), `IPA bundle ID "com.example.demo" does not match selected app "Demo" bundle ID "com.example.other"`) {
+				t.Fatalf("expected the IPA of another app to be refused, got %v", err)
+			}
+			if server.versionBuild != "" {
+				t.Fatalf("the earlier build %s was attached for the IPA of another app", server.versionBuild)
+			}
+		})
 	}
 }
 

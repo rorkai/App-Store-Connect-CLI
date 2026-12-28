@@ -807,6 +807,7 @@ Examples:
 			}
 
 			var fileInfo os.FileInfo
+			ipaBundleID := ""
 			if ipaValue != "" || pkgValue != "" {
 				if pkgValue != "" {
 					fileInfo, err = validatePublishPKGPathFn(d.OSPath(pkgValue))
@@ -814,6 +815,7 @@ Examples:
 					var info shared.IPABundleInfo
 					fileInfo, info, err = resolvePublishIPA(d, ipaValue, *version, *buildNumber, normalizedPlatform, setFlags["platform"])
 					versionValue, buildNumberValue, normalizedPlatform = info.Version, info.BuildNumber, string(info.Platform)
+					ipaBundleID = info.BundleID
 				}
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
@@ -979,6 +981,15 @@ Examples:
 				uploaded = localBuildResult.Uploaded
 			} else {
 				run.start(publishPlanStepUploadBuild)
+				if ipaBundleID != "" && run.priorDone(publishPlanStepUploadBuild) {
+					// The upload checks this itself; a resumed run skips the upload.
+					lookupCtx, lookupCancel := d.Timeout(requestCtx)
+					err := shared.ValidateIPAAppBundleID(lookupCtx, client, resolvedPublishAppID, ipaBundleID)
+					lookupCancel()
+					if err != nil {
+						return fmt.Errorf("publish appstore: %w", err)
+					}
+				}
 				if run != nil && run.prior.BuildUploadID != "" {
 					buildResp, reuploadReason, err = resumeCommittedUpload(requestCtx, d, client, resolvedPublishAppID, run.prior.BuildUploadID, versionValue, buildNumberValue, normalizedPlatform, *pollInterval)
 					if err != nil {
