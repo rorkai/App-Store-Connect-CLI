@@ -316,7 +316,7 @@ func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) auth
 				asc.Limit[asc.AppStoreVersionsOption](2),
 			)
 			// The same version number can exist on several platforms.
-			if err == nil && len(versionsResp.Data) == 1 {
+			if err == nil && len(versionsResp.Data) == 1 && versionsResp.Links.Next == "" {
 				result.VersionID = strings.TrimSpace(versionsResp.Data[0].ID)
 			}
 		}

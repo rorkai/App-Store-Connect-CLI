@@ -1083,6 +1083,34 @@ func TestDoctorFixRemovesOnlyAbandonedTempKeys(t *testing.T) {
 	}
 }
 
+func TestDoctorFixKeepsTempKeysWhenConfigIsInvalid(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	temporary := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, temporary)
+	}
+	key := filepath.Join(temporary, "asc-key-1.p8")
+	for path, contents := range map[string]string{key: "key", configPath: `{"timeout":"soon"}`} {
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(key, old, old); err != nil {
+		t.Fatalf("Chtimes() error: %v", err)
+	}
+
+	section := findDoctorSection(t, Doctor(DoctorOptions{Fix: true}), "Temp Files")
+	if !sectionHasStatus(section, DoctorWarn, "Kept 1 orphaned temp key file") {
+		t.Errorf("checks = %#v, want the key kept with a warning", section.Checks)
+	}
+	if _, err := os.Stat(key); err != nil {
+		t.Errorf("key file: %v, want it kept", err)
+	}
+}
+
 func TestDoctorPrivateKeyPathRejectsSpecialFiles(t *testing.T) {
 	info, err := os.Stat(os.DevNull)
 	if err != nil {
@@ -1655,6 +1683,9 @@ func TestDoctorMigrationImportFollowsDeliverfilePlatform(t *testing.T) {
 		want        string
 	}{
 		{"version and platform", "app_version \"4.5.6\"\nplatform(\"osx\")\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
+		{"version and unquoted platform", "app_version 4.5.6\nplatform osx\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
+		{"version, platform and app", "app_identifier \"com.example.app\"\napp_version \"4.5.6\"\nplatform \"osx\"\n", `asc migrate import --fastlane-dir ./fastlane --confirm`},
+		{"version read from the environment", "app_version ENV[\"VERSION\"]\nplatform \"osx\"\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
 		{"platform only", "platform 'osx'\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
 		{"neither", "# platform 'osx'\n", `asc migrate import --app "123" --version-id "resolved" --fastlane-dir ./fastlane --confirm`},
 	}

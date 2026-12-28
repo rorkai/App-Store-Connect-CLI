@@ -916,21 +916,30 @@ const orphanedTempKeyAge = 24 * time.Hour
 var tempKeyFileNameRegex = &lazyregexp.Regexp{Expr: `^asc-key-[0-9]+\.p8$`}
 
 // configuredKeyFiles returns the private key files the config files and the
-// environment name.
-func configuredKeyFiles() []os.FileInfo {
+// environment name. The error means that a config file could not be read, so
+// the list may be incomplete.
+func configuredKeyFiles() ([]os.FileInfo, error) {
 	paths := []string{
 		os.Getenv("ASC_PRIVATE_KEY_PATH"),
 		os.Getenv("ASC_ADS_PRIVATE_KEY_PATH"),
 		os.Getenv("ASC_STOREKIT_PRIVATE_KEY_PATH"),
 		os.Getenv("ASC_CLOUDKIT_PRIVATE_KEY_PATH"),
 	}
+	var unreadable error
 	for _, configPath := range []func() (string, error){config.Path, config.GlobalPath} {
 		path, err := configPath()
-		if err != nil {
+		if errors.Is(err, config.ErrNoHomeDirectory) {
 			continue
 		}
-		cfg, err := config.LoadAt(path)
+		var cfg *config.Config
+		if err == nil {
+			cfg, err = config.LoadAt(path)
+		}
+		if errors.Is(err, config.ErrNotFound) {
+			continue
+		}
 		if err != nil {
+			unreadable = errors.Join(unreadable, err)
 			continue
 		}
 		paths = append(paths, cfg.PrivateKeyPath)
@@ -953,7 +962,7 @@ func configuredKeyFiles() []os.FileInfo {
 			files = append(files, info)
 		}
 	}
-	return files
+	return files, unreadable
 }
 
 func inspectTempKeys(options DoctorOptions) DoctorSection {
@@ -966,7 +975,7 @@ func inspectTempKeys(options DoctorOptions) DoctorSection {
 		}}}
 	}
 
-	inUse := configuredKeyFiles()
+	inUse, configErr := configuredKeyFiles()
 	var orphaned []string
 	recent := 0
 	for _, entry := range entries {
@@ -993,6 +1002,12 @@ func inspectTempKeys(options DoctorOptions) DoctorSection {
 	switch {
 	case len(orphaned) == 0:
 		checks = append(checks, DoctorCheck{Status: DoctorOK, Message: "No orphaned temp key files found"})
+	case options.Fix && configErr != nil:
+		checks = append(checks, DoctorCheck{
+			Status:         DoctorWarn,
+			Message:        fmt.Sprintf("Kept %d orphaned temp key file(s), because a config file that may use them could not be read: %v", len(orphaned), configErr),
+			Recommendation: "Repair the config file, then run: asc auth doctor --fix --confirm",
+		})
 	case !options.Fix:
 		checks = append(checks, DoctorCheck{
 			Status:         DoctorWarn,
