@@ -64,7 +64,7 @@ equalized price counts as failed.
 
 Prerequisite: the subscription's availability must already include every
 pricing territory. Equalize only sets prices; configure territories first with
-` + "`asc subscriptions pricing availability edit --all-territories`" + `.
+` + "`asc subscriptions pricing availability edit --subscription-id \"SUB_ID\" --all-territories`" + `.
 
 Examples:
   asc subscriptions pricing equalize --subscription-id "SUB_ID" --base-price "3.49" --dry-run
@@ -935,7 +935,7 @@ func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *a
 					"--subscription-id",
 				)
 			}
-			return 0, equalizeAvailabilityNotReady(errors.New("subscription availability is not configured; equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit --all-territories`"))
+			return 0, equalizeAvailabilityNotReady(fmt.Errorf("subscription availability is not configured; equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit --subscription-id %s --all-territories`", subID))
 		}
 		return 0, fmt.Errorf("failed to fetch availability: %w", err)
 	}
@@ -969,7 +969,7 @@ func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *a
 	}
 
 	sort.Strings(missing)
-	return 0, equalizeAvailabilityNotReady(fmt.Errorf("subscription availability is missing %d equalized territor%s (%s); equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit --all-territories`", len(missing), pluralizeEqualizeTerritories(len(missing)), summarizeEqualizeTerritories(missing, 8)))
+	return 0, equalizeAvailabilityNotReady(fmt.Errorf("subscription availability is missing %d equalized territor%s (%s); equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit --subscription-id %s --all-territories`", len(missing), pluralizeEqualizeTerritories(len(missing)), summarizeEqualizeTerritories(missing, 8), subID))
 }
 
 func equalizeAvailabilityNotReady(err error) error {
