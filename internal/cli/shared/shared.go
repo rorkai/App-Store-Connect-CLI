@@ -1068,7 +1068,8 @@ func storedCredentialsError(profile string, err error) error {
 	case errors.Is(err, auth.ErrIncompleteCredentials):
 		return unusableCredentialsError(err, DiagnosticRequiredInputMissing)
 	case errors.Is(err, os.ErrPermission):
-		return unusableCredentialsError(err, DiagnosticFilePermissionDenied)
+		const hint = "This process cannot read the config file. Let it read that file, or set ASC_CONFIG_PATH to the absolute path of one it can read. To run without a config file, leave ASC_BYPASS_KEYCHAIN unset and set ASC_KEY_ID, ASC_ISSUER_ID, and ASC_PRIVATE_KEY_PATH."
+		return WithRecoveryHints(unusableCredentialsError(err, DiagnosticFilePermissionDenied), hint, hint)
 	case errors.Is(err, auth.ErrKeychainReadFailed):
 		return unusableCredentialsError(fmt.Errorf("keychain read failed; set ASC_BYPASS_KEYCHAIN=1 to bypass: %w", err), DiagnosticDependencyFailed)
 	case profile != "" && (errors.Is(err, config.ErrNotFound) || errors.Is(err, auth.ErrProfileNotFound)):
