@@ -120,7 +120,7 @@ func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.Fla
 	}
 	parsed, err := shared.NormalizeASCTerritoryCSV(trimmed)
 	if err != nil {
-		return nil, d.UsageErr(err)
+		return nil, d.UsageErr(shared.TerritoryFlagError("--territory", err))
 	}
 	territories := make([]string, 0, len(parsed))
 	seen := make(map[string]struct{}, len(parsed))

@@ -295,7 +295,7 @@ same command with --confirm to apply it.`,
 			}
 			baseTerritoryValue, err := ascterritory.Normalize(baseTerritoryValue)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--base-territory", err))
 			}
 
 			tierValue := *tier

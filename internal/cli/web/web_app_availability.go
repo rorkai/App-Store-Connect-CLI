@@ -89,7 +89,7 @@ Examples:
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territory", err))
 			}
 			if len(territoryIDs) == 0 {
 				return d.UsageError("--territory must include at least one value")

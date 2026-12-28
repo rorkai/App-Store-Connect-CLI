@@ -93,7 +93,7 @@ Examples:
 			if strings.TrimSpace(*territory) != "" {
 				territoryID, err = ascterritory.Normalize(*territory)
 				if err != nil {
-					return d.InvalidUsageError(fmt.Sprintf("invalid --territory: %v", err))
+					return shared.WithDiagnostic(d.InvalidUsageError(fmt.Sprintf("invalid --territory: %v", err)), shared.DiagnosticInvalidInput, "--territory")
 				}
 			}
 			if *workers < 1 || *workers > 32 {

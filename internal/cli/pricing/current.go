@@ -95,7 +95,7 @@ Examples:
 			}
 			requestedTerritories, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territory", err))
 			}
 			requestedTerritories = uniqueUpperList(requestedTerritories)
 			if strings.TrimSpace(*territory) != "" && len(requestedTerritories) == 0 {

@@ -742,7 +742,7 @@ func normalizeNominationLocales(value string) ([]string, error) {
 func normalizeNominationTerritories(value string) ([]string, error) {
 	territories, err := shared.NormalizeASCTerritoryCSV(value)
 	if err != nil {
-		return nil, shared.WithDiagnostic(fmt.Errorf("--supported-territories: %w", err), shared.DiagnosticInvalidInput, "--supported-territories")
+		return nil, shared.TerritoryFlagError("--supported-territories", err)
 	}
 	return territories, nil
 }

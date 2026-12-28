@@ -260,7 +260,7 @@ Examples:
 			if priceTerritoryValue != "" {
 				priceTerritoryValue, err = ascterritory.Normalize(priceTerritoryValue)
 				if err != nil {
-					return d.UsageErr(err)
+					return d.UsageErr(shared.TerritoryFlagError("--price-territory", err))
 				}
 			}
 			territoryValues, err := shared.NormalizeASCTerritoryFlagCSV("--territories", *territories)

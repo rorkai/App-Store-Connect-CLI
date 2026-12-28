@@ -292,8 +292,7 @@ Examples:
 
 			priceEntries, err := parseSubscriptionOfferCodePrices(*prices, mode)
 			if err != nil {
-				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return d.UsageErr(err)
 			}
 			if len(priceEntries) == 0 {
 				return d.RequiredFlag("--prices")

@@ -91,7 +91,7 @@ func NewAvailabilitySetCommand(config AvailabilitySetCommandConfig) *ffcli.Comma
 			if !*allTerritories {
 				normalizedTerritories, normalizeErr := normalizeASCTerritoryCSV(territory.String())
 				if normalizeErr != nil {
-					return d.UsageErr(normalizeErr)
+					return d.UsageErr(TerritoryFlagError("--territory", normalizeErr))
 				}
 				territories = normalizedTerritories
 				if len(territories) == 0 {

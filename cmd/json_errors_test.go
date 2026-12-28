@@ -126,6 +126,7 @@ func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
 	t.Setenv("DO_NOT_TRACK", "1")
 	dir := t.TempDir()
 	const platformHint = "--platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS."
+	const territoryHint = ". Use a three-letter territory ID such as USA, a two-letter code such as US, or the exact English country name. List territories with asc pricing territories list --paginate."
 	for _, tt := range []struct {
 		args     []string
 		wantHint string
@@ -142,6 +143,11 @@ func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
 		{[]string{"nominations", "list", "--status", "DRAFT,FOO"}, "Pass a comma-separated --status list from: DRAFT, SUBMITTED, ARCHIVED."},
 		{[]string{"versions", "create", "--app", "1", "--version", "1.0", "--if-exists", "FOO"}, "--if-exists must be one of: fail, skip, update."},
 		{[]string{"subscriptions", "offers", "introductory", "create", "--subscription-id", "1", "--territory", "USA", "--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1", "--target-subscription-plan-type", "FOO"}, "--target-subscription-plan-type must be one of: MONTHLY, UPFRONT."},
+		{[]string{"subscriptions", "setup", "--group-id", "1", "--reference-name", "Pro", "--product-id", "pro", "--territories", "USA,EU"}, "Check the value of --territories" + territoryHint},
+		{[]string{"subscriptions", "setup", "--group-id", "1", "--reference-name", "Pro", "--product-id", "pro", "--price-territory", "EU"}, "Check the value of --price-territory" + territoryHint},
+		{[]string{"iap", "pricing", "availability", "set", "--iap-id", "1", "--territories", "all"}, "Check the value of --territories" + territoryHint},
+		{[]string{"iap", "offer-codes", "create", "--iap-id", "1", "--name", "Spring", "--prices", "EU:1"}, "Check the value of --prices" + territoryHint},
+		{[]string{"pricing", "availability", "edit", "--app", "1", "--territory", "EU", "--available", "true"}, "Check the value of --territory" + territoryHint},
 	} {
 		t.Run(strings.Join(tt.args[:2], " "), func(t *testing.T) {
 			d := shared.DefaultDeps()

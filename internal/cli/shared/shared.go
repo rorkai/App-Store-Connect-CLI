@@ -2233,7 +2233,7 @@ func parseASCTerritoryValueCSV(value string) ([]ASCTerritoryValuePair, error) {
 			territoryParts = append(territoryParts, strings.TrimSpace(before))
 			territoryID, err := ascterritory.Normalize(joinCSVParts(territoryParts))
 			if err != nil {
-				return nil, err
+				return nil, TerritoryFlagError("--prices", err)
 			}
 
 			valuePart := strings.TrimSpace(after)
@@ -2453,7 +2453,8 @@ func NormalizeASCTerritoryFlagCSV(flagName, value string) ([]string, error) {
 	if len(values) == 0 && strings.TrimSpace(value) != "" {
 		return nil, WithDiagnostic(fmt.Errorf("%s must not be empty", flagName), DiagnosticInvalidInput, flagName)
 	}
-	return normalizeASCTerritoryCSVParts(values)
+	territoryIDs, err := normalizeASCTerritoryCSVParts(values)
+	return territoryIDs, TerritoryFlagError(flagName, err)
 }
 
 func ParseASCTerritoryValueCSV(value string) ([]ASCTerritoryValuePair, error) {

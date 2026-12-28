@@ -96,7 +96,7 @@ Examples:
 			}
 			territory, err := ascterritory.Normalize(territoryInput)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--base-territory", err))
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err

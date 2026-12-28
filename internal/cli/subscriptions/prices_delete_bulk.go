@@ -241,7 +241,7 @@ Examples:
 func parseBulkDeleteTerritories(raw string) ([]string, error) {
 	normalized, err := shared.NormalizeASCTerritoryCSV(raw)
 	if err != nil {
-		return nil, err
+		return nil, shared.TerritoryFlagError("--territory", err)
 	}
 	seen := make(map[string]struct{}, len(normalized))
 	result := make([]string, 0, len(normalized))

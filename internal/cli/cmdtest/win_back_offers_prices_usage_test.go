@@ -30,7 +30,7 @@ func TestWinBackOffersPricesInvalidTerritoryReturnsUsageError(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}
-	if !strings.Contains(stderr, `Error: territory "Atlantis" could not be mapped to an App Store Connect territory ID`) {
+	if !strings.Contains(stderr, `Error: --territory: territory "Atlantis" could not be mapped to an App Store Connect territory ID`) {
 		t.Fatalf("expected territory usage error, got %q", stderr)
 	}
 }

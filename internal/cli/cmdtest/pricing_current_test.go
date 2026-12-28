@@ -36,7 +36,7 @@ func TestPricingCurrentValidationErrors(t *testing.T) {
 		{
 			name:    "invalid territory value",
 			args:    []string{"pricing", "current", "--app", "app-1", "--territory", "Atlantis"},
-			wantErr: "Error: territory \"Atlantis\" could not be mapped to an App Store Connect territory ID",
+			wantErr: "Error: --territory: territory \"Atlantis\" could not be mapped to an App Store Connect territory ID",
 		},
 	}
 

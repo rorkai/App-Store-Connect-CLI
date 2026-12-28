@@ -93,7 +93,7 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 			if baseTerritoryInput != "" {
 				normalizedBaseTerritory, normalizeErr := ascterritory.Normalize(baseTerritoryInput)
 				if normalizeErr != nil {
-					return WithDiagnostic(d.UsageErr(normalizeErr), DiagnosticInvalidInput, "--base-territory")
+					return d.UsageErr(TerritoryFlagError("--base-territory", normalizeErr))
 				}
 				baseTerritoryValue = normalizedBaseTerritory
 			}

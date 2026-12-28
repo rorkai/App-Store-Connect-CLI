@@ -210,7 +210,7 @@ func parseSubscriptionOfferCodePrices(value string, mode asc.SubscriptionOfferMo
 		}
 		territoryIDs, err := shared.NormalizeASCTerritoryCSV(value)
 		if err != nil {
-			return nil, err
+			return nil, shared.TerritoryFlagError("--prices", err)
 		}
 		prices := make([]asc.SubscriptionOfferCodePrice, 0, len(territoryIDs))
 		for _, territoryID := range territoryIDs {

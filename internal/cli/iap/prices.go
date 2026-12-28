@@ -113,7 +113,7 @@ Examples:
 			if territoryFilter != "" {
 				territoryFilter, err = ascterritory.Normalize(territoryFilter)
 				if err != nil {
-					return d.UsageErr(err)
+					return d.UsageErr(shared.TerritoryFlagError("--territory", err))
 				}
 			}
 

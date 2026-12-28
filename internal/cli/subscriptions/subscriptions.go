@@ -1744,7 +1744,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			if territoryID != "" {
 				normalizedTerritory, normalizeErr := ascterritory.Normalize(territoryID)
 				if normalizeErr != nil {
-					return d.UsageErr(normalizeErr)
+					return d.UsageErr(shared.TerritoryFlagError("--territory", normalizeErr))
 				}
 				territoryID = normalizedTerritory
 			}
@@ -2345,7 +2345,7 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territories", err))
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlag("--territories")

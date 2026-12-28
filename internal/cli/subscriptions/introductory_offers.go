@@ -392,7 +392,10 @@ Timeouts:
 			if territoryProvided {
 				territoryID, err = ascterritory.Normalize(territoryID)
 				if err != nil {
-					return subscriptionIntroductoryOfferSelectorUsageError(d, shared.UsageErrorInvalidValue, err.Error())
+					return shared.WithDiagnostic(
+						subscriptionIntroductoryOfferSelectorUsageError(d, shared.UsageErrorInvalidValue, shared.TerritoryFlagError("--territory", err).Error()),
+						shared.DiagnosticInvalidInput, "--territory",
+					)
 				}
 			}
 

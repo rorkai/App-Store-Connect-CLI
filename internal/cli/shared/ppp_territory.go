@@ -30,7 +30,7 @@ func pppTerritorySelectionTo(stderr io.Writer, value *OnceCSVValue) ([]string, e
 	}
 	territories, err := NormalizeASCTerritoryCSV(value.String())
 	if err != nil {
-		return nil, invalidUsageErrorTo(stderr, fmt.Sprintf("invalid --territory: %v", err))
+		return nil, WithDiagnostic(invalidUsageErrorTo(stderr, fmt.Sprintf("invalid --territory: %v", err)), DiagnosticInvalidInput, "--territory")
 	}
 	if len(territories) == 0 {
 		return nil, invalidUsageErrorTo(stderr, "invalid --territory: provide at least one territory")
