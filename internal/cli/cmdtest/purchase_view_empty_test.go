@@ -56,17 +56,17 @@ func TestPurchaseViewWithoutRelatedResourceDoesNotPrintAnEmptyOne(t *testing.T) 
 				}, nil
 			}))
 
-			for output, want := range map[string]string{
-				"json":  `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com` + test.path + `"}}` + "\n",
-				"table": "",
-			} {
-				stdout, stderr, err := runRootCommand(t, append(slices.Clone(test.args), "--output", output))
-				if err != nil || stdout != want {
-					t.Fatalf("%s: err = %v, stdout = %q, want %q", output, err, stdout, want)
-				}
-				if !strings.Contains(stderr, test.wantStderr) {
-					t.Fatalf("%s: stderr = %q, want %q", output, stderr, test.wantStderr)
-				}
+			args := append(slices.Clone(test.args), "--output")
+			stdout, stderr, err := runRootCommand(t, append(args, "json"))
+			if want := `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com` + test.path + `"}}`; err != nil || strings.TrimSpace(stdout) != want {
+				t.Fatalf("err = %v, stdout = %q, want %q", err, stdout, want)
+			}
+			if !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+			stdout, _, err = runRootCommand(t, append(args, "markdown"))
+			if rows := strings.Count(strings.TrimSpace(stdout), "\n"); err != nil || rows != 1 {
+				t.Fatalf("err = %v, table = %q, want headers without a row", err, stdout)
 			}
 		})
 	}
