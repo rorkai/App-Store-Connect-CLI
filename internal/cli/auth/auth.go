@@ -1893,7 +1893,7 @@ const authTokenConfirmRequiredMessage = "--confirm is required because `asc auth
 // verbatim. ok is false when a supplied value cannot be rendered as a copyable
 // shell argument, in which case no suggestion is printed at all.
 func authTokenConfirmInvocation(d *shared.Deps, fs *flag.FlagSet) (string, bool) {
-	rootFlags, ok := shared.RootFlagsForReinvocation()
+	rootFlags, ok := shared.RootFlagsForNextCommand()
 	if !ok {
 		return "", false
 	}

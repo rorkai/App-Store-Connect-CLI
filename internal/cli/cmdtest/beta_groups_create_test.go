@@ -316,6 +316,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 		getsBefore   int // lookups expected before the POST; 0 means 1
 		want         []string
 		notWant      []string
+		wantJSONHint string
 	}{
 		{
 			name:         "group appears only after the failed create",
@@ -331,6 +332,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				`asc testflight groups add-testers --group "bg-partial" --tester "tester-1"`,
 				`asc testflight groups delete --id "bg-partial" --confirm`,
 			},
+			wantJSONHint: "App Store Connect created the group despite the failure",
 		},
 		{
 			name:         "same-name group existed before the create",
@@ -352,6 +354,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 			getsBefore:   2,
 			want:         []string{`App Store Connect created group "bg-partial" despite the failure`},
 			notWant:      []string{`"bg-old"`},
+			wantJSONHint: "App Store Connect created the group despite the failure",
 		},
 		{
 			name:         "post-create lookup fails",
@@ -365,6 +368,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				"App Store Connect may have created the group anyway",
 				`asc testflight groups list --app "app-1" --name ` + shared.ShellQuoteFlagValueOr("Beta $1", "GROUP_NAME"),
 			},
+			wantJSONHint: "App Store Connect may have created the group despite the failure",
 		},
 		{
 			name:         "pre-create lookup fails",
@@ -378,7 +382,17 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				"App Store Connect may have created the group anyway",
 				`asc testflight groups list --app "app-1" --name ` + shared.ShellQuoteFlagValueOr("Beta $1", "GROUP_NAME"),
 			},
-			notWant: []string{"created group", "delete"},
+			notWant:      []string{"created group", "delete"},
+			wantJSONHint: "App Store Connect may have created the group despite the failure",
+		},
+		{
+			name:         "key may not create groups",
+			lookups:      []string{""},
+			createStatus: http.StatusForbidden,
+			createBody:   `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"The API key in use does not allow this request"}]}`,
+			wantErr:      asc.ErrForbidden,
+			wantGets:     1,
+			notWant:      []string{"created"},
 		},
 	}
 
@@ -423,6 +437,9 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				if strings.Contains(err.Error(), notWant) {
 					t.Errorf("error should not contain %q:\n%s", notWant, err)
 				}
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.HasPrefix(hint, test.wantJSONHint) || (hint == "") != (test.wantJSONHint == "") {
+				t.Errorf("JSON hint = %q, want %q", hint, test.wantJSONHint)
 			}
 			gets, posts := 0, 0
 			for _, req := range reg.Requests() {
