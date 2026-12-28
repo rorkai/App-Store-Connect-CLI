@@ -150,7 +150,7 @@ func validateSandboxDeletePreflight(snapshot *webcore.SandboxAccountListResponse
 	if err := validateSandboxAccountListSnapshot(snapshot); err != nil {
 		err = fmt.Errorf("web sandbox delete failed: %w", err)
 		if snapshot != nil && snapshot.TotalAccounts > len(snapshot.Accounts) {
-			const hint = "Apple's web list returns at most 50 sandbox testers, so asc cannot check this team's full list and deleted nothing. Delete the tester in App Store Connect under Users and Access > Sandbox."
+			const hint = "Apple returned only part of this team's sandbox testers (its web list stops at 50), so asc deleted nothing. Delete the tester in App Store Connect under Users and Access > Sandbox."
 			return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticStateNotReady, "")
 		}
 		return err

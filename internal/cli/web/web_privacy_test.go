@@ -3101,6 +3101,7 @@ func TestWebPrivacyPlanNamesTheRejectedFile(t *testing.T) {
 		wantCode             shared.DiagnosticCode
 	}{
 		{name: "missing", file: filepath.Join(t.TempDir(), "missing.json"), wantCode: shared.DiagnosticFileNotFound, wantHint: "asc web privacy pull --app APP_ID --out FILE"},
+		{name: "directory", file: t.TempDir(), wantCode: shared.DiagnosticInvalidInput, wantHint: "not a directory"},
 		{name: "wrong field", file: invalid, wantCode: shared.DiagnosticFileInvalidFormat, wantHint: `only "category"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
