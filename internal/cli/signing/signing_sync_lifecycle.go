@@ -228,6 +228,9 @@ func normalizedProfileExpiry(value string) string {
 type profileReplacement struct {
 	Profile   asc.Resource[asc.ProfileAttributes]
 	Lifecycle *asc.SigningSyncProfileLifecycle
+	// CertificateIDs, when set, are the certificates the replacement keeps,
+	// including other developers' that this push does not publish.
+	CertificateIDs []string
 }
 
 // deleteReplacedProfile deletes the profile being replaced and records the

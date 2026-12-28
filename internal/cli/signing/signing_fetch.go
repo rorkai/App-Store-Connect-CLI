@@ -1042,6 +1042,8 @@ type signingAssetsOptions struct {
 type profileCreatePlan struct {
 	ProfileName  string
 	Certificates []asc.Resource[asc.CertificateAttributes]
+	// ReplacedProfileID is the profile that is deleted before the creation.
+	ReplacedProfileID string
 }
 
 type signingAssetsProgress struct {
@@ -1099,13 +1101,14 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		profile := &asc.ProfileResponse{Data: profileResource}
 		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, certificateCutoff, options.MinimumCertificateValidity > 0)
 		if err == nil {
-			certificates.Data = filterSigningCertificates(certificates.Data, options.CertificateFilter)
+			associated := certificates.Data
+			certificates.Data = filterSigningCertificates(associated, options.CertificateFilter)
 			if len(certificates.Data) == 0 {
 				certificateMatchErr = fmt.Errorf("profile %s has no associated certificate matching the local signing identity: %w", profile.Data.ID, errNoMatchingProfileCertificates)
 				continue
 			}
 			if options.ForceForNewDevices {
-				return refreshSigningProfileDevices(ctx, client, options, profile, certificates, resolveDesiredDevices)
+				return refreshSigningProfileDevices(ctx, client, options, profile, certificates, associated, resolveDesiredDevices)
 			}
 			if options.RenewExpired && options.Progress != nil {
 				options.Progress.Lifecycle = &asc.SigningSyncProfileLifecycle{Action: asc.SigningSyncLifecycleUnchanged, ProfileID: profile.Data.ID}
@@ -1298,13 +1301,15 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 // refreshSigningProfileDevices keeps a resolved device profile when its
 // devices already match the desired device set, and otherwise replaces it
-// with a same-name profile that reuses its certificates.
+// with a same-name profile that reuses its associated certificates.
+// certificates may be the subset that matches a local signing identity.
 func refreshSigningProfileDevices(
 	ctx context.Context,
 	client *asc.Client,
 	options signingAssetsOptions,
 	profile *asc.ProfileResponse,
 	certificates *asc.CertificatesResponse,
+	associated []asc.Resource[asc.CertificateAttributes],
 	resolveDesiredDevices func() ([]string, error),
 ) (*asc.ProfileResponse, *asc.CertificatesResponse, bool, error) {
 	desired, err := resolveDesiredDevices()
@@ -1333,7 +1338,7 @@ func refreshSigningProfileDevices(
 	if strings.TrimSpace(profileName) == "" {
 		profileName = profileCreateNameForTarget(options.ProfileType, options.BundleIdentifier, options.Now())
 	}
-	replacement := &profileReplacement{Profile: profile.Data, Lifecycle: lifecycle}
+	replacement := &profileReplacement{Profile: profile.Data, Lifecycle: lifecycle, CertificateIDs: extractIDs(associated)}
 	created, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, desired, replacement)
 	if err != nil {
 		return nil, nil, false, err
@@ -1359,6 +1364,9 @@ func createSigningProfile(
 			options.Progress.Certificates = append([]asc.Resource[asc.CertificateAttributes](nil), certificates...)
 		}
 		plan := profileCreatePlan{ProfileName: profileName, Certificates: certificates}
+		if replacement != nil {
+			plan.ReplacedProfileID = replacement.Profile.ID
+		}
 		if err := options.BeforeCreate(plan); err != nil {
 			return nil, fmt.Errorf("preflight before creating profile: %w", err)
 		}
@@ -1399,13 +1407,17 @@ func createSigningProfile(
 		options.Progress.Certificates = append([]asc.Resource[asc.CertificateAttributes](nil), certificates...)
 		options.Progress.ProfileCreateAttempted = true
 	}
+	certificateIDs := extractIDs(certificates)
+	if replacement != nil && len(replacement.CertificateIDs) > 0 {
+		certificateIDs = replacement.CertificateIDs
+	}
 	profile, err := createProfile(
 		createCtx,
 		client,
 		options.BundleIDResourceID,
 		profileName,
 		options.ProfileType,
-		extractIDs(certificates),
+		certificateIDs,
 		deviceIDs,
 	)
 	if err != nil {
