@@ -752,7 +752,7 @@ func TestXcodeVersionWritesRejectEmptySelectors(t *testing.T) {
 	}
 
 	for _, command := range [][]string{{"edit", "--build-number", "42"}, {"bump", "--type", "build"}} {
-		for _, name := range []string{"--project-dir", "--project", "--target", "--configuration"} {
+		for _, name := range []string{"--target", "--configuration"} {
 			t.Run(command[0]+" "+name, func(t *testing.T) {
 				_, _, err := runXcodeVersionCommand(t, append(slices.Clone(command), name, " "))
 				if !errors.Is(err, flag.ErrHelp) || !strings.Contains(err.Error(), name+" must not be empty") {

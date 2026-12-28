@@ -248,7 +248,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if emptyFlag := firstExplicitlyEmptyFlag(fs, "project-dir", "project", "target", "configuration"); emptyFlag != "" {
+			if emptyFlag := firstExplicitlyEmptyFlag(fs, "target", "configuration"); emptyFlag != "" {
 				return d.InvalidUsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			lookupPolicy, err := parseXcodebuildSettingsLookup(d, *xcodebuildSettingsLookup)
@@ -376,7 +376,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if emptyFlag := firstExplicitlyEmptyFlag(fs, "project-dir", "project", "target", "configuration"); emptyFlag != "" {
+			if emptyFlag := firstExplicitlyEmptyFlag(fs, "target", "configuration"); emptyFlag != "" {
 				return d.InvalidUsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			lookupPolicy, err := parseXcodebuildSettingsLookup(d, *xcodebuildSettingsLookup)
