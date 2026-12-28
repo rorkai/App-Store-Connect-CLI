@@ -174,15 +174,18 @@ func (c *Client) EnableDeveloperBundleIDCapability(ctx context.Context, req Deve
 	}
 	path := "/bundleIds/" + url.PathEscape(req.BundleID)
 	_, writeErr := c.doDeveloperPortalRequest(ctx, http.MethodPatch, path, payload, developerPortalHeaders(req.BundleID), true)
-	if writeErr != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(writeErr) {
+	conflict := ""
+	if isICloudClearConflict(req, writeErr) {
+		conflict = fmt.Sprintf(" (Developer Portal answered: %v)", writeErr)
+	} else if writeErr != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(writeErr) {
 		return nil, writeErr
 	}
 	verified, verifyErr := c.loadDeveloperBundleIDExact(ctx, req.BundleID)
 	if verifyErr != nil {
-		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v", req.Capability, verifyErr)
+		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v%s", req.Capability, verifyErr, conflict)
 	}
 	if err := verifyDeveloperBundleIDCapabilityGraph(expected, verified, ""); err != nil {
-		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v", req.Capability, err)
+		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v%s", req.Capability, err, conflict)
 	}
 
 	return &DeveloperBundleIDCapabilityEnableResult{
@@ -400,6 +403,15 @@ func isAmbiguousDeveloperBundleIDCapabilityWriteFailure(err error) bool {
 	return isAmbiguousDeveloperPortalWriteFailure(err) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
+// isICloudClearConflict reports the 409 that Apple answers, after it saved the
+// capability, to an empty list of iCloud containers when none was linked. Only a
+// read shows the outcome then.
+func isICloudClearConflict(req DeveloperBundleIDCapabilityEnableRequest, err error) bool {
+	ids, requested := req.Associations["cloudContainers"]
+	var apiErr *APIError
+	return requested && len(ids) == 0 && errors.As(err, &apiErr) && apiErr.Status == http.StatusConflict
+}
+
 func (c *Client) editableDeveloperCapability(ctx context.Context, bundleID, capabilityID string) (DeveloperCapability, error) {
 	catalog, err := c.ListDeveloperBundleIDCapabilities(ctx, bundleID)
 	if err != nil {
@@ -594,9 +606,9 @@ func developerBundleIDCapabilitiesPatch(current developerBundleIDResponse, chang
 }
 
 // developerCapabilityLinksForPatch keeps the relationships of wanted that link
-// a resource or that remove the links current has. Apple reads any other empty
-// list of iCloud containers as a container named "[]" and answers 409 after it
-// saved the capability.
+// a resource, that remove the links current has, or that replace links Apple
+// did not list. Apple reads any other empty list of iCloud containers as a
+// container named "[]" and answers 409 after it saved the capability.
 func developerCapabilityLinksForPatch(wanted, current map[string]json.RawMessage) map[string]json.RawMessage {
 	linked := func(relationship json.RawMessage) bool {
 		resources, _, err := developerCapabilityAssociationResources(relationship)
@@ -604,7 +616,8 @@ func developerCapabilityLinksForPatch(wanted, current map[string]json.RawMessage
 	}
 	links := make(map[string]json.RawMessage, len(wanted))
 	for name, relationship := range wanted {
-		if linked(relationship) || linked(current[name]) {
+		replacesUnlisted := developerRelationshipUnresolved(current[name]) && !developerRelationshipUnresolved(relationship)
+		if linked(relationship) || linked(current[name]) || replacesUnlisted {
 			links[name] = relationship
 		}
 	}

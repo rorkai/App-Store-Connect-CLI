@@ -60,16 +60,19 @@ func applyDeveloperCapabilityAssociations(metadata developerCapabilityMetadataAt
 		if ids == nil {
 			return capability, developerCapabilityInputErrorf("--associations-json", "capability association %q must be an array of resource ids, got null", name)
 		}
-		existing, many, err := developerCapabilityAssociationResources(capability.Relationships[name])
-		if err != nil {
-			return capability, fmt.Errorf("capability association %q: %w", name, err)
-		}
+		var many bool
 		switch name {
 		case "associatedBundleIds", "mediaSharingProtocolIds", "appGroups", "cloudContainers", "certificates", "merchantIds", "relatedAppConsentBundleIds":
 			many = true
 		case "parentBundleId", "appConsentBundleId":
 			many = false
 		default:
+			// Only the current links show the shape of any other relationship.
+			var existing []developerResource
+			existing, many, err = developerCapabilityAssociationResources(capability.Relationships[name])
+			if err != nil {
+				return capability, fmt.Errorf("capability association %q: %w", name, err)
+			}
 			if !many && len(existing) == 0 {
 				return capability, fmt.Errorf("capability association %q has an unknown relationship shape; configure it in Developer Portal first", name)
 			}
@@ -101,6 +104,10 @@ func applyDeveloperCapabilityAssociations(metadata developerCapabilityMetadataAt
 
 func validateDeveloperCapabilityAssociationValues(definitions map[string]developerCapabilityAssociation, capability developerResource) error {
 	for name, definition := range definitions {
+		if developerRelationshipUnresolved(capability.Relationships[name]) {
+			// Developer Portal did not list these links, and the request leaves them alone.
+			continue
+		}
 		resources, _, err := developerCapabilityAssociationResources(capability.Relationships[name])
 		if err != nil {
 			return fmt.Errorf("capability association %q: %w", name, err)
