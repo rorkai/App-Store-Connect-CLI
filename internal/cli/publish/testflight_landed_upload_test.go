@@ -18,7 +18,7 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 	const (
 		waitCommand     = `asc builds wait --app app-1 --build-number 42 --version 1.2.3 --platform IOS`
 		continueCommand = `asc publish testflight --app app-1 --build-number 42 --version 1.2.3 --platform IOS --group External --notify --wait`
-		infoCommand     = `asc builds info --app app-1 --build-number 42 --version 1.2.3 --platform IOS`
+		infoCommand     = `asc builds info --app app-1 --build-number 42 --version 1.2.3 --platform IOS --include buildBetaDetail`
 		updateCommand   = `asc builds update --app app-1 --build-number 42 --version 1.2.3 --platform IOS --uses-non-exempt-encryption false`
 		forbidden       = `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`
 		processing      = `"attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS","state":{"state":"PROCESSING"}}`
@@ -70,7 +70,7 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 				app, refused, landed,
 				{http.MethodGet, "/v1/buildUploads/upload-1", http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1",` + processing + `}}`},
 			},
-			wantHint: []string{waitCommand, infoCommand + "`. Only if it has none, answer with `" + updateCommand},
+			wantHint: []string{waitCommand, infoCommand + "`. Only if usesNonExemptEncryption has no value and externalBuildState is no longer PROCESSING, answer with `" + updateCommand},
 		},
 		{name: "local build committed", local: true, requests: committed, wantHint: []string{waitCommand, continueCommand}},
 	} {
