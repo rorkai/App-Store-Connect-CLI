@@ -31,12 +31,7 @@ func TestRejectedReadSelectorHints(t *testing.T) {
 		{400, "asc testflight feedback list", singleFilter, "--device-platform"},
 		{400, "asc testflight crashes list", "Invalid value", ""},
 		{400, "asc builds list", singleFilter, ""},
-		{400, "asc bundle-ids list", rejectedApp, "asc apps list --bundle-id"},
-		{400, "asc bundle-ids list", "A parameter 'fields[bundleIds]' has an invalid value : ''app' does not exist.'", "asc apps list --bundle-id"},
-		{404, "asc bundle-ids app view", "The relationship 'app' does not exist on resource 'bundleIds'", "asc apps list --bundle-id"},
-		{404, "asc bundle-ids app view", "No matching record", ""},
 		{400, "asc apps view", rejectedAgeBand, "asc age-rating view --app APP_ID --app-info-id APP_INFO_ID"},
-		{400, "asc bundle-ids list", "'identifier' is not a valid field name", ""},
 		{400, "asc age-rating view", rejectedAgeBand, ""},
 		{400, "asc apps list", rejectedApp, ""},
 	} {
@@ -48,7 +43,7 @@ func TestRejectedReadSelectorHints(t *testing.T) {
 		if (tc.want == "" && hint != "") || !strings.Contains(hint, tc.want) || strings.Contains(hint, tc.detail) {
 			t.Errorf("%s: JSON hint = %q, want %q", tc.path, hint, tc.want)
 		}
-		if (strings.HasPrefix(tc.path, "asc bundle-ids") || strings.HasPrefix(tc.path, "asc testflight")) && tc.want != "" && !strings.Contains(FormatCommandStderr(tc.path, err), tc.want) {
+		if strings.HasPrefix(tc.path, "asc testflight") && tc.want != "" && !strings.Contains(FormatCommandStderr(tc.path, err), tc.want) {
 			t.Errorf("%s: missing %q in stderr", tc.path, tc.want)
 		}
 	}

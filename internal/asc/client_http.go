@@ -10,10 +10,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -527,10 +529,14 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 		)
 	}
 
+	var writeSent atomic.Bool
 	if shouldLimitMutatingMethod(method) {
 		if observe, ok := ctx.Value(mutationDispatchObserverKey{}).(func()); ok && observe != nil {
 			observe()
 		}
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+			WroteHeaders: func() { writeSent.Store(true) },
+		}))
 	}
 	resp, err := httpClient.Do(req)
 	elapsed := time.Since(start)
@@ -544,6 +550,9 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 			)
 		}
 		requestErr := fmt.Errorf("request failed: %w", err)
+		if writeSent.Load() {
+			requestErr = &unansweredWriteError{err: requestErr}
+		}
 		if isTransientTransportError(err) {
 			return nil, &RetryableError{Err: requestErr}
 		}

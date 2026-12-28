@@ -222,6 +222,7 @@ func executePrivatePublishIntent(ctx context.Context, d *shared.Deps, request pr
 		}
 	}
 
+	options.Now = d.Now
 	receipt, links, err := executePrivatePublicationIntent(ctx, bundle.IPA, bundle.Descriptor, options, state.Intent)
 	if err != nil {
 		return publishExecutionResult{}, fmt.Errorf("execute private publication intent: %w", err)

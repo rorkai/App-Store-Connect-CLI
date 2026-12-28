@@ -295,6 +295,7 @@ func TestProfilesListRejectsInvalidQueryValuesBeforeAuth(t *testing.T) {
 		{name: "empty include", args: []string{"profiles", "list", "--include", ","}, want: "--include must not be empty"},
 		{name: "profile fields", args: []string{"profiles", "list", "--fields", "notAField"}, want: "--fields must be one of:"},
 		{name: "bundle fields", args: []string{"profiles", "list", "--bundle-id-fields", "uuid"}, want: "--bundle-id-fields must be one of:"},
+		{name: "bundle field app", args: []string{"profiles", "list", "--bundle-id-fields", "app"}, want: "--bundle-id-fields must be one of:"},
 		{name: "device fields", args: []string{"profiles", "list", "--device-fields", "uuid"}, want: "--device-fields must be one of:"},
 		{name: "certificate fields", args: []string{"profiles", "list", "--certificate-fields", "uuid"}, want: "--certificate-fields must be one of:"},
 		{name: "include", args: []string{"profiles", "list", "--include", "app"}, want: "--include must be one of:"},

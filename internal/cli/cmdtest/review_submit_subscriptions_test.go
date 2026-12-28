@@ -664,6 +664,38 @@ func TestReviewSubmitWithSubscriptionsRerunIdempotent(t *testing.T) {
 				t.Fatalf("stderr = %q, want missing subscription explanation", stderr)
 			}
 		})
+		t.Run("exits ExitConflict when open submission holds only part of a group", func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			registerReviewSubmitPreflight(reg, openJSON)
+			reg.Register(asctest.GET("/v1/reviewSubmissions/open-1/items", "include=appStoreVersion", "limit=200"),
+				asctest.JSON(http.StatusOK, reviewSubmissionItemsCollectionJSON("open-1", reviewSubmissionItemJSON("item-v", "appStoreVersion", "appStoreVersions", "version-1"))))
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"45","processingState":"VALID"}}}`))
+			reg.Register(asctest.GET("/v1/reviewSubmissions/open-1/items", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"),
+				asctest.JSON(http.StatusOK, reviewSubmissionItemsCollectionJSON("open-1",
+					reviewSubmissionItemJSON("item-v", "appStoreVersion", "appStoreVersions", "version-1"),
+					reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1"),
+				)))
+			reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Starter"}}],"links":{}}`))
+			reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","state":"WAITING_FOR_REVIEW"}},{"type":"subscriptions","id":"sub-2","attributes":{"name":"Yearly","state":"READY_TO_SUBMIT"}},{"type":"subscriptions","id":"sub-3","attributes":{"name":"Weekly","state":"APPROVED"}}],"links":{}}`))
+			for id, state := range map[string]string{"1": "WAITING_FOR_REVIEW", "2": "PREPARE_FOR_SUBMISSION", "3": "APPROVED"} {
+				reg.Register(asctest.GET("/v1/subscriptions/sub-"+id+"/versions", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionVersions","id":"sv-`+id+`","attributes":{"version":1,"state":"`+state+`"}}],"links":{}}`))
+			}
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg),
+				"review", "submit", "--app", "app-1", "--version", "1.2.3", "--build-id", "build-1", "--subscription-group-id", "group-1", "--confirm",
+			)
+			if code != rootcmd.ExitConflict || stdout != "" {
+				t.Fatalf("exit code = %d, want %d (ExitConflict); stdout=%s stderr=%s", code, rootcmd.ExitConflict, stdout, stderr)
+			}
+			if want := `holds subscription group "group-1" without subscription "sub-2"; cancel`; !strings.Contains(stderr, want) {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		})
 	})
 }
 

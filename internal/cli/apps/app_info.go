@@ -583,7 +583,10 @@ Examples:
 			if batchResult.Failed > 0 {
 				summaryErr := shared.NewBatchWriteError(fmt.Sprintf("apps info edit: %d locale(s) failed", batchResult.Failed), batchErr)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", summaryErr.Error())
-				return shared.NewStderrReportedError(summaryErr)
+				if shared.IsWhatsNewOnlyStateError(batchErr) {
+					d.PrintHint(appInfoWhatsNewHint)
+				}
+				return shared.NewStderrReportedError(explainAppInfoEditError(summaryErr))
 			}
 			return nil
 		},
@@ -734,7 +737,7 @@ func runAppInfoSetSingleLocale(
 	}
 	resp, updateErr := client.UpdateAppStoreVersionLocalization(ctx, localizationID, updateAttrs.UpdateAttributes())
 	if updateErr != nil {
-		return fmt.Errorf("apps info edit: %w", updateErr)
+		return explainAppInfoEditError(fmt.Errorf("apps info edit: %w", updateErr))
 	}
 	if err := d.PrintOutput(resp, *output.Output, *output.Pretty); err != nil {
 		return err
@@ -1251,6 +1254,17 @@ func resolveAppStoreVersionForAppInfo(
 	}
 
 	return selectLatestAppStoreVersion(versions.Data), nil
+}
+
+const appInfoWhatsNewHint = "App Store Connect takes no What's New on an app's first version; leave out --whats-new there. On a later version, check that it is still editable with `asc versions list --app APP_ID`."
+
+// explainAppInfoEditError tells a refused What's New apart from a version that
+// can no longer be edited: App Store Connect answers both with STATE_ERROR.
+func explainAppInfoEditError(err error) error {
+	if !shared.IsWhatsNewOnlyStateError(err) {
+		return err
+	}
+	return shared.WithRecoveryHints(err, appInfoWhatsNewHint, appInfoWhatsNewHint)
 }
 
 // checkAppInfoVersionFilters refuses a version the caller named that --platform

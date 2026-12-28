@@ -28,11 +28,10 @@ func TestBundleIDsListEmitsQuerySurface(t *testing.T) {
 			"filter[seedId]":               "seed-1,seed-2",
 			"filter[id]":                   "bundle-1,bundle-2",
 			"sort":                         "name,-identifier",
-			"fields[bundleIds]":            "name,identifier,app",
+			"fields[bundleIds]":            "name,identifier",
 			"fields[profiles]":             "name,expirationDate",
 			"fields[bundleIdCapabilities]": "capabilityType,settings",
-			"fields[apps]":                 "name,bundleId",
-			"include":                      "profiles,bundleIdCapabilities,app",
+			"include":                      "profiles,bundleIdCapabilities",
 			"limit[profiles]":              "7",
 			"limit[bundleIdCapabilities]":  "8",
 			"limit":                        "25",
@@ -55,11 +54,11 @@ func TestBundleIDsListEmitsQuerySurface(t *testing.T) {
 		"--seed-id", "seed-1,seed-2",
 		"--id", "bundle-1,bundle-2",
 		"--sort", "name,-identifier",
-		"--fields", "name,identifier,app",
+		"--fields", "name,identifier",
 		"--profile-fields", "name,expirationDate",
 		"--capability-fields", "capabilityType,settings",
-		"--app-fields", "name,bundleId",
-		"--include", "profiles,bundleIdCapabilities,app",
+		"--app-fields", "", // an unset variable
+		"--include", "profiles,bundleIdCapabilities",
 		"--profiles-limit", "7",
 		"--capabilities-limit", "8",
 		"--limit", "25",
@@ -74,6 +73,31 @@ func TestBundleIDsListEmitsQuerySurface(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"id":"bundle-1"`) {
 		t.Fatalf("stdout missing bundle ID: %q", stdout)
+	}
+}
+
+func TestBundleIDsAppViewFindsAppByIdentifier(t *testing.T) {
+	client := bundleIDPlatformTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch req.URL.Path {
+		case "/v1/bundleIds/bundle-1":
+			_, _ = io.WriteString(w, `{"data":{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}}`)
+		case "/v1/apps":
+			if got := req.URL.Query().Get("filter[bundleId]"); got != "com.example.app" {
+				t.Errorf("filter[bundleId] = %q", got)
+			}
+			_, _ = io.WriteString(w, `{"data":[{"type":"apps","id":"app-2","attributes":{"bundleId":"com.example.app.other"}},{"type":"apps","id":"app-1","attributes":{"bundleId":"com.example.app"}}]}`)
+		case "/v1/apps/app-1":
+			_, _ = io.WriteString(w, `{"data":{"type":"apps","id":"app-1","attributes":{"bundleId":"com.example.app"}}}`)
+		default:
+			// Live answer of GET /v1/bundleIds/{id}/app.
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"errors":[{"status":"404","code":"PATH_ERROR","title":"The URL path is not valid","detail":"The relationship 'app' does not exist on resource 'bundleIds'"}]}`)
+		}
+	})
+	stdout, stderr, err := runRootWithDeps(t, client, "bundle-ids", "app", "view", "--id", "bundle-1", "--output", "json")
+	if err != nil || !strings.HasPrefix(stdout, `{"data":{"type":"apps","id":"app-1"`) {
+		t.Fatalf("stdout = %q, stderr = %q, error = %v, want app-1", stdout, stderr, err)
 	}
 }
 
@@ -94,7 +118,8 @@ func TestBundleIDsListRejectsInvalidQueryBeforeClient(t *testing.T) {
 		{name: "include", args: []string{"--include", "invalid"}, want: "--include must be one of"},
 		{name: "profile fields require include", args: []string{"--profile-fields", "name"}, want: "--profile-fields requires --include profiles"},
 		{name: "capability fields require include", args: []string{"--capability-fields", "settings"}, want: "--capability-fields requires --include bundleIdCapabilities"},
-		{name: "app fields require include", args: []string{"--app-fields", "name"}, want: "--app-fields requires --include app"},
+		{name: "bundle field app", args: []string{"--fields", "name,app"}, want: "asc bundle-ids app view --id"},
+		{name: "include app", args: []string{"--include", "app"}, want: "asc bundle-ids app view --id"},
 		{name: "profile limit zero", args: []string{"--profiles-limit", "0"}, want: "--profiles-limit must be between 1 and 50"},
 		{name: "profile limit range", args: []string{"--profiles-limit", "51"}, want: "--profiles-limit must be between 1 and 50"},
 		{name: "capability limit zero", args: []string{"--capabilities-limit", "0"}, want: "--capabilities-limit must be between 1 and 50"},
@@ -152,10 +177,10 @@ func TestBundleIDsListIncludeRequirementsUseConciseUsageErrors(t *testing.T) {
 			want:      "Error: --capability-fields requires --include bundleIdCapabilities\n",
 		},
 		{
-			name:      "app fields require include",
+			name:      "app fields unavailable",
 			args:      []string{"--app-fields", "name"},
 			parameter: "--app-fields",
-			want:      "Error: --app-fields requires --include app\n",
+			want:      "Error: --app-fields cannot select the app. App Store Connect does not return apps with bundle IDs. View the app of one bundle ID with asc bundle-ids app view --id BUNDLE_RESOURCE_ID.\n",
 		},
 		{
 			name:      "profile limit requires include",

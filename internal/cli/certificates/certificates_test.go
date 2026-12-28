@@ -1,11 +1,14 @@
 package certificates
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -64,7 +67,7 @@ func TestCertificatesCreateCommand_MissingCSR(t *testing.T) {
 func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, "dist.key")
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +76,11 @@ func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	barePath := filepath.Join(dir, "bare.key")
-	if err := os.WriteFile(barePath, []byte(base64.StdEncoding.EncodeToString(keyDER)), 0o600); err != nil {
+	if err := os.WriteFile(barePath, []byte(base64.RawStdEncoding.EncodeToString(keyDER)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	textPath := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(textPath, []byte("not a request"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
@@ -87,6 +94,7 @@ func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 	}{
 		{name: "private key", path: keyPath, code: shared.DiagnosticFileInvalidFormat},
 		{name: "private key without PEM lines", path: barePath, code: shared.DiagnosticFileInvalidFormat},
+		{name: "text", path: textPath, code: shared.DiagnosticFileInvalidFormat},
 		{name: "missing file", path: filepath.Join(dir, "missing.csr"), code: shared.DiagnosticFileNotFound},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -99,6 +107,55 @@ func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 			err := cmd.Exec(context.Background(), nil)
 			if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != test.code || diagnostic.Parameter != "--csr" {
 				t.Fatalf("error = %v, diagnostic = %+v, want %s for --csr", err, diagnostic, test.code)
+			}
+		})
+	}
+}
+
+func newTestCSR(t *testing.T, rawSubject []byte) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{RawSubject: rawSubject}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
+
+func TestEncodeCSRContentAcceptsEveryRequestEncoding(t *testing.T) {
+	der := newTestCSR(t, nil)
+	content := base64.StdEncoding.EncodeToString(der)
+	key := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("key")})
+	subject, err := asn1.Marshal(pkix.RDNSequence{{{
+		Type:  asn1.ObjectIdentifier{2, 5, 4, 3},
+		Value: asn1.RawValue{Tag: asn1.TagPrintableString, Bytes: []byte("my_app@example.com")},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unusual := newTestCSR(t, subject)
+	if _, err := x509.ParseCertificateRequest(unusual); err == nil {
+		t.Fatal("the x509 package parses the unusual name")
+	}
+	for _, test := range []struct {
+		name string
+		data []byte
+		want string
+	}{
+		{name: "PEM", data: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})},
+		{name: "PEM with the older header", data: pem.EncodeToMemory(&pem.Block{Type: "NEW CERTIFICATE REQUEST", Bytes: der})},
+		{name: "key before the request", data: append(key, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})...)},
+		{name: "bare base64", data: []byte(content[:64] + "\n" + content[64:] + "\n")},
+		{name: "DER", data: der},
+		{name: "name that Go does not parse", data: unusual, want: base64.StdEncoding.EncodeToString(unusual)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			want := cmp.Or(test.want, content)
+			if got, err := encodeCSRContent(test.data); err != nil || got != want {
+				t.Fatalf("encodeCSRContent() = %q, %v, want the request", got, err)
 			}
 		})
 	}
@@ -191,7 +248,7 @@ func TestCertificatesCreateCommand_PassTypeIDRejectsIncompatibleTypeBeforeCSRGen
 
 func TestCertificatesCreateCommand_PassTypeIDRelationship(t *testing.T) {
 	csrPath := filepath.Join(t.TempDir(), "pass.csr")
-	if err := os.WriteFile(csrPath, []byte("CSR_CONTENT"), 0o600); err != nil {
+	if err := os.WriteFile(csrPath, newTestCSR(t, nil), 0o600); err != nil {
 		t.Fatalf("write CSR: %v", err)
 	}
 

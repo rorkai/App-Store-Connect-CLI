@@ -92,6 +92,17 @@ func TestRun_BuildsInfoSelectorNotFoundReturnsExitNotFound(t *testing.T) {
 			},
 			waitCommand: "asc builds wait --app 123456789 --build-number 42 --platform IOS",
 		},
+		{
+			name: "build number of the same version on another platform",
+			register: func(reg *asctest.Registry) {
+				reg.Register(preReleaseVersionIOS123, asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.2.3","platform":"IOS"}},{"type":"preReleaseVersions","id":"prv-vision","attributes":{"version":"1.2.3","platform":"VISION_OS"}}],"links":{}}`))
+				reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion]=prv-1", "filter[version]=42", "limit=200", "sort=-uploadedDate"), emptyCollectionResponder)
+				reg.Register(buildsByNumber42AnyTrain, emptyCollectionResponder)
+			},
+			args:        []string{"--app", "123456789", "--build-number", "42", "--version", "1.2.3", "--platform", "IOS", "--output", "json"},
+			wantStderr:  []string{`no build found for app 123456789 with build number "42" for version "1.2.3" and platform IOS`},
+			waitCommand: "asc builds wait --app 123456789 --build-number 42 --version 1.2.3 --platform IOS",
+		},
 	}
 
 	for _, test := range tests {

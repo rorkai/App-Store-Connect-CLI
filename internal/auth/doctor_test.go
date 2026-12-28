@@ -1083,7 +1083,7 @@ func TestDoctorFixRemovesOnlyAbandonedTempKeys(t *testing.T) {
 	}
 }
 
-func TestDoctorFixKeepsTempKeysWhenConfigIsInvalid(t *testing.T) {
+func TestDoctorKeepsTempKeysWhenConfigIsInvalid(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_CONFIG_PATH", configPath)
@@ -1092,19 +1092,22 @@ func TestDoctorFixKeepsTempKeysWhenConfigIsInvalid(t *testing.T) {
 		t.Setenv(name, temporary)
 	}
 	key := filepath.Join(temporary, "asc-key-1.p8")
-	for path, contents := range map[string]string{key: "key", configPath: `{"timeout":"soon"}`} {
-		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
-			t.Fatalf("WriteFile() error: %v", err)
-		}
+	if err := os.WriteFile(key, []byte("key"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
 	}
 	old := time.Now().Add(-48 * time.Hour)
 	if err := os.Chtimes(key, old, old); err != nil {
 		t.Fatalf("Chtimes() error: %v", err)
 	}
 
-	section := findDoctorSection(t, Doctor(DoctorOptions{Fix: true}), "Temp Files")
-	if !sectionHasStatus(section, DoctorWarn, "Kept 1 orphaned temp key file") {
-		t.Errorf("checks = %#v, want the key kept with a warning", section.Checks)
+	for contents, fix := range map[string]bool{`{"timeout":"soon"}`: false, `{"timeout":"never"}`: true, `{`: true} {
+		if err := os.WriteFile(configPath, []byte(contents), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+		section := findDoctorSection(t, Doctor(DoctorOptions{Fix: fix}), "Temp Files")
+		if len(section.Checks) != 1 || strings.Count(section.Checks[0].Message, configPath) != 1 || !strings.HasPrefix(section.Checks[0].Recommendation, "Repair the config file") {
+			t.Errorf("config %s, fix %t: checks = %#v, want one warning that names the config file once", contents, fix, section.Checks)
+		}
 	}
 	if _, err := os.Stat(key); err != nil {
 		t.Errorf("key file: %v, want it kept", err)
@@ -1683,7 +1686,11 @@ func TestDoctorMigrationImportFollowsDeliverfilePlatform(t *testing.T) {
 		want        string
 	}{
 		{"version and platform", "app_version \"4.5.6\"\nplatform(\"osx\")\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
-		{"version and unquoted platform", "app_version 4.5.6\nplatform osx\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
+		{"platform without quotes", "app_version 4.5.6\nplatform osx\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
+		{"numeric app", "app_identifier = 456\napp_version 4.5.6\nplatform 'osx'\n", `asc migrate import --fastlane-dir ./fastlane --confirm`},
+		{"app with a semicolon", "app_identifier \"com.example.app\";\n", `asc migrate import --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
+		{"app only", "app_identifier \"com.example.app\"\n", `asc migrate import --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
+		{"variable replaces a literal version", "app_version \"4.5.6\"\napp_version VERSION\nplatform \"osx\"\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
 		{"version, platform and app", "app_identifier \"com.example.app\"\napp_version \"4.5.6\"\nplatform \"osx\"\n", `asc migrate import --fastlane-dir ./fastlane --confirm`},
 		{"version read from the environment", "app_version ENV[\"VERSION\"]\nplatform \"osx\"\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
 		{"platform only", "platform 'osx'\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},

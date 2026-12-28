@@ -161,3 +161,18 @@ func TestAppEventVideoClipsSetPosterFramePatchesOnlyTheTimeCode(t *testing.T) {
 		t.Fatalf("body = %s, want %s", gotBody, wantBody)
 	}
 }
+
+// Catches the server error App Store Connect answers for a processed clip
+// being blamed on Apple's service health instead of naming the way out.
+func TestAppEventVideoClipsSetPosterFrameExplainsProcessedClip(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.PATCH("/v1/appEventVideoClips/clip-1"),
+		asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred.","detail":"An unexpected error occurred on the server side."}]}`))
+
+	_, stderr, exitCode := runWithDeps(t, stubClient(t, reg),
+		"app-events", "video-clips", "set-poster-frame", "--clip-id", "clip-1", "--time-code", "00:00:05:00")
+
+	if want := `asc app-events video-clips delete --clip-id "clip-1" --confirm`; exitCode != rootcmd.ExitHTTPInternalServer || !strings.Contains(stderr, want) {
+		t.Fatalf("exit code = %d, stderr = %q, want %d and %q", exitCode, stderr, rootcmd.ExitHTTPInternalServer, want)
+	}
+}

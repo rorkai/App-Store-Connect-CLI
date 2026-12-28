@@ -166,8 +166,8 @@ func ExecutePrivatePublishIntent(ctx context.Context, ipa io.ReadSeeker, descrip
 	if options.Store == nil || options.Verifier == nil {
 		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("object store and verifier are required")
 	}
-	now := publishClock(options)()
-	if err := validatePrivatePublishIntent(descriptor, options, intent, now); err != nil {
+	clock := publishClock(options)
+	if err := validatePrivatePublishIntent(descriptor, options, intent, clock()); err != nil {
 		return PublishReceipt{}, SensitiveLinks{}, err
 	}
 	if err := verifyIntentIPA(ipa, intent.Artifact); err != nil {
@@ -205,6 +205,9 @@ func ExecutePrivatePublishIntent(ctx context.Context, ipa io.ReadSeeker, descrip
 			return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("%w: install-page fetch conflicts with persisted publication intent: %w", ErrPrivatePublishConflict, err)
 		}
 		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("verify install page: %w", err)
+	}
+	if !intent.PageExpiresAt.After(clock()) {
+		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("%w: the install link expired while its objects were uploaded and verified; publish again with a longer link lifetime", ErrPrivatePublishLinkExpired)
 	}
 
 	expires := intent.PageExpiresAt

@@ -40,6 +40,13 @@ func TestAgeRatingEditConflictNamesRejectedFlag(t *testing.T) {
 			wantCode:    shared.DiagnosticStateNotReady,
 		},
 		{
+			name:          "answers that contradict each other are not a locked app info",
+			body:          `{"errors":[{"status":"409","code":"STATE_ERROR.SOCIAL_MEDIA_REQUIRES_USER_GENERATED_CONTENT","title":"There is a problem with the request entity.","detail":"'socialMedia' can only be true when 'userGeneratedContent' is true."}]}`,
+			wantMessage:   "age-rating edit: There is a problem with the request entity.: 'socialMedia' can only be true when 'userGeneratedContent' is true.",
+			wantCode:      shared.DiagnosticInvalidInput,
+			wantParameter: "--social-media",
+		},
+		{
 			name:        "entity error without a pointer",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"The request entity is invalid.","detail":"Invalid."}]}`,
 			wantMessage: "age-rating edit: The request entity is invalid.: Invalid.",

@@ -1261,12 +1261,16 @@ func TestBulkDeletePartialFailureNamesUnfinishedTerritories(t *testing.T) {
 	for _, tc := range []struct {
 		name, resourceType, list string
 		status                   int
+		lostAnswer               bool
+		wantHint, wantRemaining  string
 		command                  func(*shared.Deps) *ffcli.Command
 	}{
-		{"prices rate limited", "subscriptionPrices", "prices", http.StatusTooManyRequests, newSubscriptionsPricesDeleteCommand},
-		{"prices server error", "subscriptionPrices", "prices", http.StatusInternalServerError, newSubscriptionsPricesDeleteCommand},
-		{"introductory offers rate limited", "subscriptionIntroductoryOffers", "introductoryOffers", http.StatusTooManyRequests, newSubscriptionsIntroductoryOffersDeleteCommand},
-		{"introductory offers server error", "subscriptionIntroductoryOffers", "introductoryOffers", http.StatusInternalServerError, newSubscriptionsIntroductoryOffersDeleteCommand},
+		{"prices rate limited", "subscriptionPrices", "prices", 429, false, `--territory "GBR"`, `["GBR"]`, newSubscriptionsPricesDeleteCommand},
+		{"prices server error", "subscriptionPrices", "prices", 500, false, "prices delete --subscription-id SUB_ID --all-territories --dry-run", `["GBR"]`, newSubscriptionsPricesDeleteCommand},
+		{"prices lost answer and rate limited", "subscriptionPrices", "prices", 429, true, "prices delete --subscription-id SUB_ID --all-territories --dry-run", `["USA","GBR"]`, newSubscriptionsPricesDeleteCommand},
+		{"introductory offers rate limited", "subscriptionIntroductoryOffers", "introductoryOffers", 429, false, `--territory "GBR"`, `["GBR"]`, newSubscriptionsIntroductoryOffersDeleteCommand},
+		{"introductory offers server error", "subscriptionIntroductoryOffers", "introductoryOffers", 500, false, "introductory list --subscription-id SUB_ID --include territory --paginate", `["GBR"]`, newSubscriptionsIntroductoryOffersDeleteCommand},
+		{"introductory offers lost answer and rate limited", "subscriptionIntroductoryOffers", "introductoryOffers", 429, true, "introductory list --subscription-id SUB_ID --include territory --paginate", `["USA","GBR"]`, newSubscriptionsIntroductoryOffersDeleteCommand},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "0")
@@ -1275,6 +1279,9 @@ func TestBulkDeletePartialFailureNamesUnfinishedTerritories(t *testing.T) {
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/"+tc.list:
 					return introJSONResp(http.StatusOK, `{"data":[`+row(tc.resourceType, "USA")+`,`+row(tc.resourceType, "FRA")+`,`+row(tc.resourceType, "GBR")+`],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/`+tc.list+`"}}`), nil
 				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+tc.resourceType+"/USA":
+					if tc.lostAnswer {
+						return nil, io.ErrUnexpectedEOF
+					}
 					return introJSONResp(http.StatusNoContent, ""), nil
 				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+tc.resourceType+"/FRA":
 					return introJSONResp(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource with id 'FRA'"}]}`), nil
@@ -1288,11 +1295,14 @@ func TestBulkDeletePartialFailureNamesUnfinishedTerritories(t *testing.T) {
 			d, stdout := newIntroBulkTestDeps(t, rt)
 			err := tc.command(d).ParseAndRun(context.Background(), []string{"--subscription-id", "8000000001", "--territory", "USA,FRA,GBR", "--workers", "1", "--confirm", "--output", "json"})
 			var hinted *shared.HintedError
-			if !errors.As(err, &hinted) || !strings.Contains(hinted.Hint, `--territory "GBR"`) {
-				t.Fatalf("err = %v, hint = %+v, want a retry with only GBR", err, hinted)
+			if !errors.As(err, &hinted) || !strings.Contains(hinted.Hint, tc.wantHint) {
+				t.Fatalf("err = %v, hint = %+v, want %q", err, hinted, tc.wantHint)
 			}
-			if !strings.Contains(stdout.String(), `"remainingTerritories":["GBR"]`) {
-				t.Fatalf("stdout = %s, want GBR as the only remaining territory", stdout.String())
+			if jsonHint := shared.JSONRecoveryHint(err); strings.Contains(jsonHint, "list what is left first") != strings.Contains(tc.wantHint, "SUB_ID") {
+				t.Fatalf("JSON hint = %q, must match the text hint", jsonHint)
+			}
+			if !strings.Contains(stdout.String(), `"remainingTerritories":`+tc.wantRemaining) {
+				t.Fatalf("stdout = %s, want remaining territories %s", stdout.String(), tc.wantRemaining)
 			}
 		})
 	}

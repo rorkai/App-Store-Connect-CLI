@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"regexp"
 	"slices"
@@ -28,6 +29,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/xcodecloud"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
 const (
@@ -96,7 +98,7 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 			if errors.Is(err, submit.ErrReviewSubmitOutcomeUnknown) {
 				failure.Message = "App Store Connect may have accepted the review submission."
 			}
-			if failure.Type == "request_failed" && !asc.IsUnreadableWriteResponse(err) && (commandName == "asc xcode-cloud run" || errors.Is(err, xcodecloud.ErrTriggerOutcomeUnknown)) {
+			if failure.Type == "request_failed" && !asc.IsUnreadableWriteResponse(err) && !asc.IsUnansweredWrite(err) && (commandName == "asc xcode-cloud run" || errors.Is(err, xcodecloud.ErrTriggerOutcomeUnknown)) {
 				failure.Message = "The Xcode Cloud request failed."
 			}
 			if failure.HTTPStatus == http.StatusTooManyRequests {
@@ -145,6 +147,17 @@ func retryAfterFromError(err error) time.Duration {
 	return 0
 }
 
+// requestGotNoAnswer reports whether an outgoing request ended without a
+// response. A canceled request and a local listener that could not start are
+// not counted.
+func requestGotNoAnswer(err error) bool {
+	cause := urlsanitize.TransportCause(err)
+	if opErr, ok := errors.AsType[*net.OpError](cause); ok && opErr.Op == "listen" {
+		return false
+	}
+	return cause != nil && !errors.Is(err, context.Canceled)
+}
+
 func safeJSONErrorDetails(exitCode int, failureType string, status int, err error) (kind, message, hint string) {
 	if _, ok := shared.ProcessExitCode(err); ok {
 		return "child_process_failed", "The child process exited unsuccessfully.", "Check the child process logs for its failure."
@@ -167,15 +180,19 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		return "rate_limited", "The provider rate-limited the request.", "Wait for the reported delay if present and verify the outcome of any write before repeating it."
 	}
 	_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
-	if _, classified := shared.DiagnosticFromError(err); !classified && asc.IsUnreadableWriteResponse(err) {
+	if _, classified := shared.DiagnosticFromError(err); !classified && (asc.IsUnreadableWriteResponse(err) || asc.IsUnansweredWrite(err)) {
 		unknown = true
 	}
 	if unknown && exitCode != ExitReadOnly {
 		kind = "command_failed"
-		if status != 0 || isMalformedUpstreamResponse(err) {
+		if status != 0 || isMalformedUpstreamResponse(err) || requestGotNoAnswer(err) {
 			kind = "request_failed"
 		}
-		return kind, "The write outcome is unknown; the provider may have applied the change.", "Verify the current state before retrying the write."
+		hint = "Verify the current state before retrying the write."
+		if asc.IsUnansweredWrite(err) && errors.Is(err, context.DeadlineExceeded) {
+			hint = strings.TrimSpace(hint + " " + errfmt.TimeoutHint(err))
+		}
+		return kind, "The write outcome is unknown; the provider may have applied the change.", hint
 	}
 	switch exitCode {
 	case ExitUsage:
@@ -225,6 +242,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
 			if isMalformedUpstreamResponse(err) {
 				kind, message, hint = "request_failed", "The provider's response could not be read.", "Try again later. Verify the outcome of any write before repeating it."
+			} else if requestGotNoAnswer(err) {
+				kind, message = "request_failed", "The request got no answer."
 			}
 			if errfmt.IsNetworkAccessBlocked(err) {
 				hint = errfmt.BlockedNetworkHint

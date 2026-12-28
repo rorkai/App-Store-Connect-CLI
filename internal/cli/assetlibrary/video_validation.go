@@ -97,7 +97,7 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 			return properties, fmt.Errorf("ffprobe: %w", bounded.Err())
 		}
 		err = fmt.Errorf("ffprobe could not inspect video: %w", err)
-		if _, ran := errors.AsType[*exec.ExitError](err); !ran {
+		if exit, ran := errors.AsType[*exec.ExitError](err); !ran || exit.ExitCode() < 0 {
 			err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
 		}
 		return properties, err

@@ -171,7 +171,9 @@ func TestRunLocalJSONRecovery(t *testing.T) {
 		{"symlinked config", nil, link, ExitUsage, "usage_error", []string{"ASC_CONFIG_PATH", "no symlinks"}},
 		{"upload deadline", asc.MarkUploadDeadline(context.DeadlineExceeded), config, ExitError, "command_failed", []string{"ASC_UPLOAD_TIMEOUT", "verifying"}},
 		{"request deadline", context.DeadlineExceeded, config, ExitError, "command_failed", []string{"ASC_TIMEOUT", "Verify the outcome"}},
-		{"retry stopped by deadline after dial failures", fmt.Errorf("retry cancelled: %w", errors.Join(context.DeadlineExceeded, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})), config, ExitError, "command_failed", []string{"HTTPS_PROXY", "Verify the outcome"}},
+		{"retry stopped by deadline after dial failures", fmt.Errorf("retry cancelled: %w", errors.Join(context.DeadlineExceeded, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})), config, ExitError, "request_failed", []string{"HTTPS_PROXY", "Verify the outcome"}},
+		{"local listener cannot start", &net.OpError{Op: "listen", Net: "tcp", Err: syscall.EADDRINUSE}, config, ExitError, "command_failed", nil},
+		{"unknown write outcome after a dial failure", &shared.MutationOutcomeUnknownError{Err: &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}}, config, ExitError, "request_failed", []string{"Verify the current state"}},
 		{"retry cancelled by the user after dial failures", fmt.Errorf("retry cancelled: %w", errors.Join(context.Canceled, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})), config, ExitError, "command_failed", []string{"Check the command inputs"}},
 	}
 	for _, test := range tests {

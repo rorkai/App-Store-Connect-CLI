@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -55,7 +56,7 @@ func newBundleIDsListCommand(d *shared.Deps) *ffcli.Command {
 	fields := fs.String("fields", "", "Fields to include: "+strings.Join(bundleIDFieldsList(), ", "))
 	profileFields := fs.String("profile-fields", "", "Profile fields to include: "+strings.Join(bundleIDProfileFieldsList(), ", "))
 	capabilityFields := fs.String("capability-fields", "", "Capability fields to include: "+strings.Join(bundleIDCapabilityFieldsList(), ", "))
-	appFields := fs.String("app-fields", "", "App fields to include: "+strings.Join(shared.AppFieldsList(), ", "))
+	appFields := fs.String("app-fields", "", "Not available: App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view")
 	include := fs.String("include", "", "Include relationships: "+strings.Join(bundleIDIncludeList(), ", "))
 	profilesLimit := fs.Int("profiles-limit", 0, "Maximum included profiles (1-50)")
 	capabilitiesLimit := fs.Int("capabilities-limit", 0, "Maximum included capabilities (1-50)")
@@ -101,6 +102,14 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
+			switch {
+			case slices.Contains(shared.SplitCSV(*include), "app"):
+				return bundleIDsListAppUnavailableUsageError(d, "--include")
+			case slices.Contains(shared.SplitCSV(*fields), "app"):
+				return bundleIDsListAppUnavailableUsageError(d, "--fields")
+			case strings.TrimSpace(*appFields) != "":
+				return bundleIDsListAppUnavailableUsageError(d, "--app-fields")
+			}
 			fieldValues, err := shared.NormalizeSelection(*fields, bundleIDFieldsList(), "--fields")
 			if err != nil {
 				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
@@ -113,10 +122,6 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
-			appFieldValues, err := shared.NormalizeSelection(*appFields, shared.AppFieldsList(), "--app-fields")
-			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
-			}
 			includeValues, err := shared.NormalizeSelection(*include, bundleIDIncludeList(), "--include")
 			if err != nil {
 				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
@@ -126,9 +131,6 @@ Examples:
 			}
 			if len(capabilityFieldValues) > 0 && !shared.HasInclude(includeValues, "bundleIdCapabilities") {
 				return bundleIDsListIncludeRequirementUsageError(d, "--capability-fields", "--capability-fields requires --include bundleIdCapabilities")
-			}
-			if len(appFieldValues) > 0 && !shared.HasInclude(includeValues, "app") {
-				return bundleIDsListIncludeRequirementUsageError(d, "--app-fields", "--app-fields requires --include app")
 			}
 			if profilesLimitSet && !shared.HasInclude(includeValues, "profiles") {
 				return bundleIDsListIncludeRequirementUsageError(d, "--profiles-limit", "--profiles-limit requires --include profiles")
@@ -147,7 +149,6 @@ Examples:
 				asc.WithBundleIDsFields(fieldValues),
 				asc.WithBundleIDsProfilesFields(profileFieldValues),
 				asc.WithBundleIDsCapabilitiesFields(capabilityFieldValues),
-				asc.WithBundleIDsAppFields(appFieldValues),
 				asc.WithBundleIDsInclude(includeValues),
 				asc.WithBundleIDsProfilesLimit(*profilesLimit),
 				asc.WithBundleIDsCapabilitiesLimit(*capabilitiesLimit),
@@ -195,6 +196,11 @@ Examples:
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func bundleIDsListAppUnavailableUsageError(d *shared.Deps, parameter string) error {
+	const recovery = "App Store Connect does not return apps with bundle IDs. View the app of one bundle ID with asc bundle-ids app view --id BUNDLE_RESOURCE_ID."
+	return shared.WithJSONRecoveryHint(bundleIDsListIncludeRequirementUsageError(d, parameter, parameter+" cannot select the app. "+recovery), recovery)
 }
 
 func bundleIDsListIncludeRequirementUsageError(d *shared.Deps, parameter, message string) error {
@@ -425,7 +431,8 @@ func bundleIDSortValues() []string {
 }
 
 func bundleIDFieldsList() []string {
-	return []string{"name", "platform", "identifier", "seedId", "profiles", "bundleIdCapabilities", "app"}
+	// Apple rejects the published value app: 400 "'app' does not exist".
+	return []string{"name", "platform", "identifier", "seedId", "profiles", "bundleIdCapabilities"}
 }
 
 func bundleIDProfileFieldsList() []string {
@@ -440,5 +447,6 @@ func bundleIDCapabilityFieldsList() []string {
 }
 
 func bundleIDIncludeList() []string {
-	return []string{"profiles", "bundleIdCapabilities", "app"}
+	// Apple rejects the published value app: 400 "'app' does not exist".
+	return []string{"profiles", "bundleIdCapabilities"}
 }

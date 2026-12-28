@@ -22,6 +22,9 @@ type desiredEntitlement struct {
 	identifierLinks []asc.CapabilityIdentifierLink
 	spec            entitlementCapability
 	value           any
+	// partlyUnknown names the capability of an ignored entry whose value is not
+	// fully known. The file still asks for it, so it is never removed.
+	partlyUnknown string
 }
 
 func newBundleIDsCapabilitiesReconcileCommand(d *shared.Deps) *ffcli.Command {
@@ -173,12 +176,15 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 		if !requested {
 			continue
 		}
-		if value, ok := uncoveredEntitlementValue(item, raw[key]); ok {
+		if known, unknown := splitEntitlementValues(item, raw[key]); len(unknown) > 0 {
 			if !ignoreUnknown {
-				return nil, unknownEntitlementError(d, fmt.Sprintf("unknown value %q for entitlement key %q", value, key))
+				return nil, unknownEntitlementError(d, fmt.Sprintf("unknown value %q for entitlement key %q", unknown[0], key))
 			}
-			selected = append(selected, desiredEntitlement{spec: entitlementCapability{Key: key}, value: raw[key]})
-			continue
+			selected = append(selected, desiredEntitlement{spec: entitlementCapability{Key: key}, value: unknown, partlyUnknown: item.Capability})
+			if len(known) == 0 {
+				continue
+			}
+			raw[key] = known
 		}
 		if key == "com.apple.developer.default-data-protection" {
 			value, ok := raw[key].(string)
@@ -213,22 +219,24 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 
 func unknownEntitlementError(d *shared.Deps, problem string) error {
 	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(
-		d.InvalidUsageErrorf("%s; if it needs a capability, find it with \"asc web bundle-ids capabilities list\", then pass --ignore-unknown to skip it here", problem),
+		d.InvalidUsageErrorf("%s; if it needs a capability, find it with \"asc web bundle-ids capabilities list --bundle-id BUNDLE_RESOURCE_ID\", then pass --ignore-unknown to skip it here", problem),
 		"The entitlements file has a key or value this capability mapping does not know. Check whether it needs a Developer Portal capability with asc web bundle-ids capabilities list --bundle-id BUNDLE_RESOURCE_ID, then pass --ignore-unknown to skip it.",
 	), shared.DiagnosticInvalidInput, "--entitlements")
 }
 
-func uncoveredEntitlementValue(item entitlementCapability, value any) (string, bool) {
+func splitEntitlementValues(item entitlementCapability, value any) (known []any, unknown []string) {
 	if len(item.Values) == 0 {
-		return "", false
+		return nil, nil
 	}
 	values, _ := entitlementStringArray(value)
 	for _, text := range values {
-		if !slices.Contains(item.Values, text) {
-			return text, true
+		if slices.Contains(item.Values, text) {
+			known = append(known, text)
+		} else {
+			unknown = append(unknown, text)
 		}
 	}
-	return "", false
+	return known, unknown
 }
 
 func entitlementValueRequested(d *shared.Deps, key string, value any, kind entitlementValueKind) (bool, error) {
@@ -267,12 +275,15 @@ func buildCapabilityReconcilePlan(bundleID string, desired []desiredEntitlement,
 		byType[strings.ToUpper(item.Attributes.CapabilityType)] = item
 	}
 	requested := map[string]struct{}{}
+	partlyUnknown := map[string]bool{}
 	actions := make([]asc.CapabilityReconcileAction, 0)
 	for _, item := range desired {
 		if capability := item.spec.PortalCapability; capability != "" {
 			current, ok := byType[capability]
-			if alternative, granted := byType[item.spec.ManagedAlternative]; !ok && granted {
-				capability, current, ok = item.spec.ManagedAlternative, alternative, true
+			if managed := item.spec.ManagedAlternative; !ok && managed != "" {
+				if alternative, granted := byType[managed]; granted {
+					capability, current, ok = managed, alternative, true
+				}
 			}
 			requested[capability] = struct{}{}
 			action := asc.CapabilityReconcileAction{Action: "needsWebSession", Capability: capability, Entitlement: item.spec.Key, Error: item.spec.PortalNote}
@@ -287,6 +298,7 @@ func buildCapabilityReconcilePlan(bundleID string, desired []desiredEntitlement,
 			continue
 		}
 		if item.spec.Capability == "" {
+			partlyUnknown[item.partlyUnknown] = true
 			actions = append(actions, asc.CapabilityReconcileAction{Action: "ignored", Entitlement: item.spec.Key})
 			continue
 		}
@@ -313,7 +325,7 @@ func buildCapabilityReconcilePlan(bundleID string, desired []desiredEntitlement,
 			continue
 		}
 		action := "unmanaged"
-		if allowRemove && mappedCapability(capability) {
+		if allowRemove && mappedCapability(capability) && !partlyUnknown[capability] {
 			action = "remove"
 		}
 		actions = append(actions, asc.CapabilityReconcileAction{Action: action, Capability: capability, CapabilityID: item.ID})

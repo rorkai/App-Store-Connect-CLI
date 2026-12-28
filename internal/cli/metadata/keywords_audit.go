@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -223,13 +222,7 @@ func loadKeywordAuditBlockedTerms(flagValues []string, filePath string) ([]strin
 	}
 
 	if filePath != "" {
-		file, err := shared.OpenExistingNoFollow(filePath)
-		if err != nil {
-			return nil, fmt.Errorf("read --blocked-terms-file %q: %w", filePath, err)
-		}
-		defer file.Close()
-
-		data, err := io.ReadAll(file)
+		data, err := readFileNoFollow(filePath)
 		if err != nil {
 			return nil, fmt.Errorf("read --blocked-terms-file %q: %w", filePath, err)
 		}

@@ -916,8 +916,8 @@ const orphanedTempKeyAge = 24 * time.Hour
 var tempKeyFileNameRegex = &lazyregexp.Regexp{Expr: `^asc-key-[0-9]+\.p8$`}
 
 // configuredKeyFiles returns the private key files the config files and the
-// environment name. The error means that a config file could not be read, so
-// the list may be incomplete.
+// environment name. The error names the first config file that could not be
+// read, which leaves the list incomplete.
 func configuredKeyFiles() ([]os.FileInfo, error) {
 	paths := []string{
 		os.Getenv("ASC_PRIVATE_KEY_PATH"),
@@ -939,7 +939,13 @@ func configuredKeyFiles() ([]os.FileInfo, error) {
 			continue
 		}
 		if err != nil {
-			unreadable = errors.Join(unreadable, err)
+			// These two errors name the file themselves.
+			if !errors.Is(err, config.ErrParse) && !errors.Is(err, config.ErrSymlinkedConfig) {
+				err = fmt.Errorf("%s: %w", path, err)
+			}
+			if unreadable == nil {
+				unreadable = err
+			}
 			continue
 		}
 		paths = append(paths, cfg.PrivateKeyPath)
@@ -1002,11 +1008,11 @@ func inspectTempKeys(options DoctorOptions) DoctorSection {
 	switch {
 	case len(orphaned) == 0:
 		checks = append(checks, DoctorCheck{Status: DoctorOK, Message: "No orphaned temp key files found"})
-	case options.Fix && configErr != nil:
+	case configErr != nil:
 		checks = append(checks, DoctorCheck{
 			Status:         DoctorWarn,
-			Message:        fmt.Sprintf("Kept %d orphaned temp key file(s), because a config file that may use them could not be read: %v", len(orphaned), configErr),
-			Recommendation: "Repair the config file, then run: asc auth doctor --fix --confirm",
+			Message:        fmt.Sprintf("Kept %d old temp key file(s) that a config file may use: %v", len(orphaned), configErr),
+			Recommendation: "Repair the config file before you remove old temp key files",
 		})
 	case !options.Fix:
 		checks = append(checks, DoctorCheck{

@@ -1477,6 +1477,12 @@ const (
 	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
 	buildsListGroupHint        = "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
 	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
+
+	profilesBundleHint            = "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
+	testFlightReviewBuildHint     = "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
+	reviewAttachmentsVersionHint  = "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
+	videoPreviewsVersionHint      = "Pass --version-localization VERSION_LOCALIZATION_ID. Find it with asc localizations list --version VERSION_ID."
+	iapPriceScheduleTerritoryHint = "Omit --territory: the price lists have no territory filter. Pass --resolved for the current price per territory."
 )
 
 // unknownFlagHints maps a command path and an unknown flag name to the next
@@ -1490,16 +1496,13 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc apps list", "app"}:                                                        appsListLookupHint,
 	{"asc apps list", "id"}:                                                         appsListLookupHint,
 	{"asc apps list", "app-id"}:                                                     appsListLookupHint,
-	{"asc profiles list", "bundle-id"}:                                              "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs.",
 	{"asc builds upload", "timeout"}:                                                "asc builds upload has no --timeout. ASC_UPLOAD_TIMEOUT bounds the file transfer; --wait and --test-notes wait up to 30m, or ASC_TIMEOUT when it is longer. --verify-timeout only watches briefly for post-commit failures. To wait longer for processing, run asc builds wait --app APP_ID --build-number NUMBER --platform PLATFORM --timeout DURATION.",
 	{"asc builds wait", "include"}:                                                  "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups.",
-	{"asc testflight review view", "build-id"}:                                      "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission.",
 	{"asc review details-for-version", "app"}:                                       "Use asc review details-get --app APP_ID. Add --version-id VERSION_ID for a specific version or --platform PLATFORM to select among multiple platforms.",
 	{"asc reviews response view", "review-id"}:                                      "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID.",
 	{"asc reviews ratings", "territory"}:                                            "Select a storefront with a two-letter country code, for example --country us.",
 	{"asc reviews list", "country"}:                                                 "Filter reviews by App Store territory, for example --territory USA.",
 	{"asc review submit", "submission"}:                                             "asc review submit creates and submits a version review in one step (--app, --version, --build-id). To submit an existing review submission by ID, run asc review submissions-submit --id SUBMISSION_ID --confirm.",
-	{"asc review attachments-upload", "version-id"}:                                 "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID.",
 	{"asc subscriptions versions list", "subscription-group-id"}:                    "Pass --subscription-id SUBSCRIPTION_ID for subscription versions, or run asc subscriptions groups versions list --group-id GROUP_ID for subscription group localizations.",
 	{"asc subscriptions review screenshots create", "iap-id"}:                       "Pass --subscription-id SUBSCRIPTION_ID for an auto-renewable subscription screenshot. For an in-app purchase review screenshot, run asc iap review-screenshots create --iap-id IAP_ID --file FILE_PATH.",
 	{"asc subscriptions groups versions localizations create", "if-exists"}:         "Omit --if-exists: check existing localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID, and update one with asc subscriptions groups versions localizations update --id LOCALIZATION_ID.",
@@ -1576,6 +1579,38 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc apps info list", "paginate"}:                    "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate.",
 	{"asc localizations create", "type"}:                  "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE.",
 	{"asc localizations screenshot-sets view", "include"}: "asc localizations screenshot-sets view has no --include. Request included screenshots with asc localizations screenshot-sets list --localization-id LOCALIZATION_ID --include appScreenshots, or fetch one set with asc api GET /v1/appScreenshotSets/SCREENSHOT_SET_ID --query \"include=appScreenshots\".",
+
+	{"asc subscriptions grace-periods view", "app"}:                        "Use asc apps subscription-grace-period view --app APP_ID. asc subscriptions grace-periods view reads one grace period by its own ID.",
+	{"asc iap versions list", "app"}:                                       "Pass --iap-id IAP_ID. Find in-app purchase IDs with asc iap list --app APP_ID.",
+	{"asc iap versions localizations create", "iap-id"}:                    "Pass --version-id IAP_VERSION_ID. Find the versions of an in-app purchase with asc iap versions list --iap-id IAP_ID.",
+	{"asc subscriptions versions localizations create", "subscription-id"}: "Pass --version-id SUBSCRIPTION_VERSION_ID. Find the versions of a subscription with asc subscriptions versions list --subscription-id SUBSCRIPTION_ID.",
+	{"asc localizations view", "app"}:                                      "Pass --id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION, or for app info localizations with asc localizations list --app APP_ID --type app-info; view those with --type app-info --id LOCALIZATION_ID.",
+	{"asc localizations screenshot-sets list", "app"}:                      "Pass --localization-id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION.",
+	{"asc video-previews list", "version"}:                                 videoPreviewsVersionHint,
+	{"asc video-previews list", "version-id"}:                              videoPreviewsVersionHint,
+	{"asc screenshots download", "device-type"}:                            "Omit --device-type: with --version-localization, asc screenshots download saves the screenshots of every device type. To download one screenshot, pass --id SCREENSHOT_ID --output PATH.",
+	{"asc game-center details view", "app"}:                                "Use asc game-center details list --app APP_ID. asc game-center details view reads one detail by --id DETAIL_ID.",
+	{"asc game-center achievements list", "v2"}:                            "Use asc game-center achievements v2 list --app APP_ID.",
+	{"asc game-center leaderboards list", "v2"}:                            "Use asc game-center leaderboards v2 list --app APP_ID.",
+	{"asc testflight groups testers list", "app"}:                          "Pass --group-id GROUP_ID. Find group IDs with asc testflight groups list --app APP_ID. To list all testers of an app, run asc testflight testers list --app APP_ID --paginate.",
+	{"asc testflight review view", "build"}:                                testFlightReviewBuildHint,
+	{"asc testflight review view", "build-id"}:                             testFlightReviewBuildHint,
+	{"asc testflight feedback list", "build-number"}:                       "Pass --build-id BUILD_ID. Find the build ID with asc builds info --app APP_ID --build-number NUMBER --platform PLATFORM.",
+	{"asc review submissions-get", "app"}:                                  "Pass --id SUBMISSION_ID. Find review submissions with asc review submissions-list --app APP_ID.",
+	{"asc review attachments-list", "version-id"}:                          reviewAttachmentsVersionHint,
+	{"asc review attachments-upload", "version-id"}:                        reviewAttachmentsVersionHint,
+	{"asc review items add", "confirm"}:                                    "Omit --confirm: adding an item does not submit it. To submit, run asc review submissions-submit --id SUBMISSION_ID --confirm.",
+	{"asc profiles list", "bundle"}:                                        profilesBundleHint,
+	{"asc profiles list", "bundle-id"}:                                     profilesBundleHint,
+	{"asc analytics instances view", "report-id"}:                          "Pass --instance-id INSTANCE_ID. Find the instances of a report with asc analytics instances list --report-id REPORT_ID.",
+	{"asc web business dsa status", "app"}:                                 "Omit --app: the Digital Services Act status belongs to the account, not to one app.",
+	{"asc web analytics product-pages experiments results", "app"}:         "Pass --experiment EXPERIMENT_ID. Find experiments with asc web analytics product-pages experiments list --app APP_ID.",
+	{"asc ads apps eligibility find", "app"}:                               `Filter by app in the JSON query passed to --file: {"filters":[{"field":"adamId","operator":"EQUALS","value":APP_ID}]}.`,
+	{"asc asset-library placements list", "app"}:                           "Placements belong to a localization or an asset, not to an app. Find localization IDs with asc localizations list --app APP_ID --version VERSION, then pass --version-localization-id LOCALIZATION_ID.",
+	{"asc asset-library placements list", "localization-id"}:               "Name the kind of localization: --version-localization-id, --custom-page-localization-id, --event-localization-id, or --treatment-localization-id.",
+	{iapPricingScheduleManualPrices, "territory"}:                          iapPriceScheduleTerritoryHint,
+	{iapPricingScheduleAutomaticPrices, "territory"}:                       iapPriceScheduleTerritoryHint,
+	{"asc api", "method"}:                                                  "Pass the method as the first argument, for example asc api GET /v1/apps.",
 }
 
 func targetedUnknownFlagHint(commandName, flagName string) string {
@@ -1596,6 +1631,9 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 	}
 	if hint, ok := unknownFlagHints[unknownFlagHintKey{commandName, flagName}]; ok {
 		return hint
+	}
+	if flagName == "app-id" {
+		return unknownFlagHints[unknownFlagHintKey{commandName, "app"}]
 	}
 	if (flagName == "key-id" || flagName == "issuer-id" || flagName == "private-key") && !hasOwnCredentialFlags(commandName) {
 		return "App Store Connect API key credentials are not command flags. Store the key once with " + auth.LoginCommandExample + ", or set ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH for one run."

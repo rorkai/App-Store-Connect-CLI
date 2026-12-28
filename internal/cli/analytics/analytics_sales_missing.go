@@ -63,6 +63,14 @@ func salesReportPeriod(freq asc.SalesReportFrequency, reportDate string, now tim
 	return periodEnd, salesPeriodPublishedAt(freq, periodEnd)
 }
 
+// isPublishedWithoutSales reports whether err is Apple's answer that nothing was
+// sold in a period. Apple also says so for a period it has not finished, so the
+// availability schedule must agree that the report is out.
+func isPublishedWithoutSales(err error, freq asc.SalesReportFrequency, reportDate string, now time.Time) bool {
+	_, publishedAt := salesReportPeriod(freq, reportDate, now)
+	return !now.Before(publishedAt) && isMissingSalesReportError(err) && isNoSalesAPIError(err)
+}
+
 // salesReportRetry holds the flags of the failed request that a suggested
 // command repeats with another --date.
 type salesReportRetry struct {

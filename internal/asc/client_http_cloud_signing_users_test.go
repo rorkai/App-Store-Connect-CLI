@@ -888,8 +888,7 @@ func TestGetBundleIDs_SplitIdentifierFilterAccountsForModerateQueryOverhead(t *t
 	fields := []string{"name", "identifier", "platform"}
 	profileFields := []string{"name", "expirationDate"}
 	capabilityFields := []string{"capabilityType", "settings"}
-	appFields := []string{"name", "bundleId"}
-	include := []string{"profiles", "bundleIdCapabilities", "app"}
+	include := []string{"profiles", "bundleIdCapabilities"}
 
 	baseChunks, err := splitBundleIDsIdentifierFilter(&bundleIDsQuery{identifier: rawIdentifierFilter})
 	if err != nil {
@@ -901,7 +900,6 @@ func TestGetBundleIDs_SplitIdentifierFilterAccountsForModerateQueryOverhead(t *t
 		fields:                     fields,
 		profilesFields:             profileFields,
 		bundleIDCapabilitiesFields: capabilityFields,
-		appFields:                  appFields,
 		include:                    include,
 		profilesLimit:              50,
 		bundleIDCapabilitiesLimit:  50,
@@ -927,7 +925,7 @@ func TestGetBundleIDs_SplitIdentifierFilterAccountsForModerateQueryOverhead(t *t
 			t.Fatalf("request %d URI length = %d, want <= %d: %s", requests, len(req.URL.RequestURI()), bundleIDsIdentifierFilterMaxLength, req.URL.RequestURI())
 		}
 		values := req.URL.Query()
-		if values.Get("filter[name]") != strings.Join(names, ",") || values.Get("fields[bundleIds]") != strings.Join(fields, ",") || values.Get("fields[profiles]") != strings.Join(profileFields, ",") || values.Get("fields[bundleIdCapabilities]") != strings.Join(capabilityFields, ",") || values.Get("fields[apps]") != strings.Join(appFields, ",") || values.Get("include") != strings.Join(include, ",") {
+		if values.Get("filter[name]") != strings.Join(names, ",") || values.Get("fields[bundleIds]") != strings.Join(fields, ",") || values.Get("fields[profiles]") != strings.Join(profileFields, ",") || values.Get("fields[bundleIdCapabilities]") != strings.Join(capabilityFields, ",") || values.Get("include") != strings.Join(include, ",") {
 			t.Fatalf("request %d lost query overhead: %s", requests, req.URL.RequestURI())
 		}
 		for _, identifier := range strings.Split(values.Get("filter[identifier]"), ",") {
@@ -956,7 +954,6 @@ func TestGetBundleIDs_SplitIdentifierFilterAccountsForModerateQueryOverhead(t *t
 		WithBundleIDsFields(fields),
 		WithBundleIDsProfilesFields(profileFields),
 		WithBundleIDsCapabilitiesFields(capabilityFields),
-		WithBundleIDsAppFields(appFields),
 		WithBundleIDsInclude(include),
 		WithBundleIDsProfilesLimit(50),
 		WithBundleIDsCapabilitiesLimit(50),
