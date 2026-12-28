@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1333,7 +1334,12 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	if failure, ok := errors.AsType[*previewUploadFailure](err); ok {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
 		if keepProcessing && previewCommitted(failure.Item.State) {
-			err = previewProcessingHint(err, localizationID, uploadedResults, failure.Left, timeCode)
+			err = previewProcessingHint(err, localizationID, uploadedResults, previewsNotAmongFiles(failure.Left, files), timeCode)
+		} else if timeCode != "" {
+			kept := slices.DeleteFunc(slices.Clone(uploadedResults), func(item asc.AssetUploadResultItem) bool { return !strings.EqualFold(item.State, "COMPLETE") })
+			failures, frameErr := setPreviewFrames(uploadCtx, client, kept, timeCode, videoStateTracker)
+			result.Failures = append(result.Failures, failures...)
+			err = errors.Join(err, frameErr)
 		}
 	}
 	return result, err
@@ -1374,7 +1380,7 @@ func previewCommitHint(err error) error {
 const (
 	previewProcessingRecovery  shared.JSONHint = "Check the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID. To upload any remaining files, rerun with --skip-existing and without --replace or --confirm, which skips the files already uploaded."
 	previewPosterFrameRecovery shared.JSONHint = " That rerun does not set the poster frame of the files it skips. When processing finishes, set it on every preview this run uploaded: " + previewSetFrameCommand
-	previewReplacedRecovery    shared.JSONHint = " That rerun does not delete the previews this run was replacing. When the new ones are ready, delete each one that is not among your files: " + previewDeleteCommand
+	previewReplacedRecovery    shared.JSONHint = " The previews this run was replacing are still in the set and can take the slots of the remaining files. When the uploaded ones are ready, delete the old ones before that rerun: " + previewDeleteCommand
 	previewDeleteCommand                       = "asc video-previews delete --id PREVIEW_ID --confirm"
 	previewSetFrameCommand                     = "asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE"
 )
@@ -1449,7 +1455,16 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 	if len(replaced) > 0 {
 		fitting = min(fitting, max(0, maxPreviewsPerSet-len(replaced)))
 	}
-	left := replaced
+	left := slices.Clone(replaced)
+	if fitting < len(files) {
+		order, err := getOrderedAppPreviewIDs(uploadCtx, client, setID)
+		if err != nil {
+			return nil, fmt.Errorf("read the preview order before replacing a full set: %w; nothing was changed", err)
+		}
+		slices.SortStableFunc(left, func(a, b asc.Resource[asc.AppPreviewAttributes]) int {
+			return cmp.Compare(slices.Index(order, a.ID), slices.Index(order, b.ID))
+		})
+	}
 	var deleted []asc.Resource[asc.AppPreviewAttributes]
 	explain := func(err error) error {
 		if len(deleted) > 0 {
@@ -1489,6 +1504,18 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 		return results, explain(err)
 	}
 	return results, nil
+}
+
+// previewsNotAmongFiles leaves out the previews a --skip-existing rerun with
+// files would reuse.
+func previewsNotAmongFiles(previews []asc.Resource[asc.AppPreviewAttributes], files []string) []asc.Resource[asc.AppPreviewAttributes] {
+	_, reused, err := filterExistingPreviewFiles(files, previews)
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(previews), func(preview asc.Resource[asc.AppPreviewAttributes]) bool {
+		return slices.ContainsFunc(reused, func(item asc.AssetUploadResultItem) bool { return item.AssetID == preview.ID })
+	})
 }
 
 func replacedPreviewsLeft(err error, previews []asc.Resource[asc.AppPreviewAttributes]) error {
