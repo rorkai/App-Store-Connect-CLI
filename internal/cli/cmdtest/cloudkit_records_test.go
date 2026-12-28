@@ -884,6 +884,40 @@ func TestCloudKitRecordsUpsertSkipsUnchangedRecords(t *testing.T) {
 	}
 }
 
+// The skip of an unchanged record must not hide a needed write, and Booleans
+// are sent as the numbers CloudKit stores.
+func TestCloudKitRecordsUpsertUserTokenSendsTypedFields(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields, lookup, want string
+	}{
+		{
+			name: "Boolean list of a new record", fields: `{"flags":[true,false]}`,
+			lookup: `{"recordResults":[{"type":"error","errorCode":"NOT_FOUND","message":"Record not found","recordName":"note-1"}]}`,
+			want:   `"flags":{"type":"int64ListType","value":[1,0]}`,
+		},
+		{
+			name: "number over the same text", fields: `{"title":1}`,
+			lookup: `{"recordResults":[{"type":"existing","recordName":"note-1","record":{"recordName":"note-1","recordType":"Note","recordChangeTag":"mxajqrcw","fields":{"title":{"type":"stringType","value":"1"}}}}]}`,
+			want:   `"title":{"type":"int64Type","value":1}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupCloudKitUserToken(t)
+			path := writeCloudKitRecordsFile(t, `[{"recordName":"note-1","recordType":"Note","fields":`+tc.fields+`}]`)
+			fake := &ckUserFake{respond: func(c ckCall, _ int) (int, string) {
+				if strings.HasSuffix(c.path, "/records/lookup") {
+					return http.StatusOK, tc.lookup
+				}
+				return http.StatusOK, `{"record":` + ckUserNote1 + `}`
+			}}
+			_, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "upsert", "--file", path)...)
+			if code != rootcmd.ExitSuccess || len(fake.calls) != 2 || !strings.Contains(fake.calls[1].body, tc.want) {
+				t.Fatalf("exit %d, stderr %q, calls %+v, want a write with %s", code, stderr, fake.calls, tc.want)
+			}
+		})
+	}
+}
+
 // With a user token each record is its own request: a rejected record fails
 // alone, and an answer whose outcome is unknown stops the run.
 func TestCloudKitRecordsUpsertUserTokenReportsEachRecord(t *testing.T) {
