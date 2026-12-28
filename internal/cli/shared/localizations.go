@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
@@ -119,9 +120,14 @@ func ValidateLocalizationURI(name, value string) error {
 	if err != nil {
 		return err
 	}
-	// url.Parse accepts characters RFC 3986 excludes; App Store Connect does not.
+	if !utf8.ValidString(value) {
+		return fmt.Errorf("%s must be a valid URI in UTF-8", name)
+	}
+	// url.Parse accepts characters RFC 3986 excludes. App Store Connect refuses
+	// them, except non-ASCII letters in the privacy URLs.
+	refusesNonASCII := name == "marketingUrl" || name == "supportUrl"
 	for _, char := range value {
-		if char > unicode.MaxASCII || strings.ContainsRune("\"<>\\^`{|}", char) {
+		if refusesNonASCII && char > unicode.MaxASCII || strings.ContainsRune("\"<>\\^`{|}", char) {
 			if char > unicode.MaxASCII && strings.ContainsRune(parsed.Host, char) {
 				return fmt.Errorf("%s must be a valid URI: write the host %s in its ASCII form, with xn-- names", name, parsed.Host)
 			}

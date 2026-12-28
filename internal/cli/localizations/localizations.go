@@ -49,6 +49,15 @@ Examples:
 	)
 }
 
+// nextConflicts adds --locale to the flags --next refuses. A blank --locale
+// filters nothing, so it counts as left out.
+func nextConflicts(locale string, flags ...string) []string {
+	if strings.TrimSpace(locale) != "" {
+		flags = append(flags, "locale")
+	}
+	return flags
+}
+
 // LocalizationsListCommand returns the list localizations subcommand.
 func newLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
@@ -105,7 +114,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "localizations list", 200, "locale", "placements-limit"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "localizations list", 200, nextConflicts(*locale, "placements-limit")...); err != nil {
 				return err
 			}
 
@@ -722,7 +731,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "localizations download", 200, "locale"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "localizations download", 200, nextConflicts(*locale)...); err != nil {
 				return err
 			}
 

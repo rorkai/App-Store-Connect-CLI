@@ -20,15 +20,15 @@ func TestLocalizationsUploadChecksOnlyTheURLsItSends(t *testing.T) {
 		name, field, resource, remoteURL, wantErr, extraFile, extraJSON string
 		target                                                          []string
 	}{
-		{"version unchanged", "marketingUrl", "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "https://example.com/ü", "", `"whatsNew" = "Fixes";`, `"whatsNew":"Fixes",`, version},
-		{"version changed", "marketingUrl", "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "https://example.com/", `locale "ja": marketingUrl must be a valid URI: write 'ü' as %C3%BC`, `"whatsNew" = "Fixes";`, `"whatsNew":"Fixes",`, version},
-		{"app info unchanged", "privacyPolicyUrl", "/v1/appInfos/info-1/appInfoLocalizations", "https://example.com/ü", "", "", "", appInfo},
-		{"app info changed", "privacyPolicyUrl", "/v1/appInfos/info-1/appInfoLocalizations", "https://example.com/", `locale "ja": privacyPolicyUrl must be a valid URI: write 'ü' as %C3%BC`, "", "", appInfo},
+		{"version unchanged", "marketingUrl", "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "https://example.com/{app}", "", `"whatsNew" = "Fixes";`, `"whatsNew":"Fixes",`, version},
+		{"version changed", "marketingUrl", "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "https://example.com/", `locale "ja": marketingUrl must be a valid URI: write '{' as %7B`, `"whatsNew" = "Fixes";`, `"whatsNew":"Fixes",`, version},
+		{"app info unchanged", "privacyPolicyUrl", "/v1/appInfos/info-1/appInfoLocalizations", "https://example.com/{app}", "", "", "", appInfo},
+		{"app info changed", "privacyPolicyUrl", "/v1/appInfos/info-1/appInfoLocalizations", "https://example.com/", `locale "ja": privacyPolicyUrl must be a valid URI: write '{' as %7B`, "", "", appInfo},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupLocUpdateAuth(t)
 			dir := t.TempDir()
-			writeFile(t, filepath.Join(dir, "ja.strings"), `"`+test.field+`" = "https://example.com/ü";`+test.extraFile)
+			writeFile(t, filepath.Join(dir, "ja.strings"), `"`+test.field+`" = "https://example.com/{app}";`+test.extraFile)
 			reg := asctest.NewRegistry(t)
 			if test.field == "privacyPolicyUrl" {
 				reg.Register(asctest.GET("/v1/appInfos/info-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`))

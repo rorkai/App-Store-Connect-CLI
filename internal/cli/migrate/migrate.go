@@ -1767,6 +1767,9 @@ func validateVersionLocalization(loc FastlaneLocalization) []ValidationIssue {
 		})
 	}
 
+	issues = append(issues, localizationURLIssue(loc.Locale, "supportUrl", loc.SupportURL)...)
+	issues = append(issues, localizationURLIssue(loc.Locale, "marketingUrl", loc.MarketingURL)...)
+
 	// Warn if description is empty (usually required)
 	if loc.Description == "" {
 		issues = append(issues, ValidationIssue{
@@ -1808,5 +1811,13 @@ func validateAppInfoLocalization(loc AppInfoFastlaneLocalization) []ValidationIs
 		})
 	}
 
-	return issues
+	return append(issues, localizationURLIssue(loc.Locale, "privacyPolicyUrl", loc.PrivacyURL)...)
+}
+
+// localizationURLIssue reports a URL that migrate import refuses to send.
+func localizationURLIssue(locale, field, value string) []ValidationIssue {
+	if err := shared.ValidateLocalizationURI(field, value); err != nil {
+		return []ValidationIssue{{Locale: locale, Field: field, Severity: "error", Message: err.Error()}}
+	}
+	return nil
 }

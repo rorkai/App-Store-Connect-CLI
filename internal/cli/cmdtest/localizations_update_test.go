@@ -438,6 +438,7 @@ func TestAppInfoLocalizationValuesAreRejectedBeforeClientCreation(t *testing.T) 
 		{"app-setup info set", []string{"app-setup", "info", "set", "--app", "100000001", "--locale", "en-US", "--privacy-choices-url", badURL}, "--privacy-choices-url: privacyChoicesUrl must be a valid URI"},
 		{"localizations update unescaped URL", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", "https://example.com/ă"}, `marketingUrl must be a valid URI: write 'ă' as %C4%83`},
 		{"localizations update backslash in URL", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", `https://example.com/a\b`}, `marketingUrl must be a valid URI: write '\' as %5C`},
+		{"localizations update privacy URL in Latin-1", []string{"localizations", "update", "--app", "100000001", "--type", "app-info", "--locale", "en-US", "--privacy-policy-url", "https://example.com/\xfc"}, "privacyPolicyUrl must be a valid URI in UTF-8"},
 		{"localizations update international host", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", "https://exämple.de/"}, "marketingUrl must be a valid URI: write the host exämple.de in its ASCII form, with xn-- names"},
 		{"metadata push name", []string{"metadata", "push", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "name"), "--dry-run"}, "name is 31 characters; App Store Connect allows at most 30"},
 	}

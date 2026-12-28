@@ -46,7 +46,9 @@ func TestLocalizationsRefuseNextURLOfAnotherVersion(t *testing.T) {
 		wantErr string
 	}{
 		{[]string{"localizations", "download", "--path", dir}, "rejected scoped pagination URL path"},
+		{[]string{"localizations", "download", "--path", dir, "--locale", ""}, "rejected scoped pagination URL path"},
 		{[]string{"localizations", "list"}, `--version "version-1" does not match the --next target "version-2"`},
+		{[]string{"localizations", "list", "--locale", " "}, `--version "version-1" does not match the --next target "version-2"`},
 	} {
 		t.Run(test.args[1], func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
