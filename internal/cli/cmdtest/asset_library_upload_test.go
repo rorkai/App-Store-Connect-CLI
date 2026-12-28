@@ -39,14 +39,14 @@ func creativeUploadFile(t *testing.T) (string, []byte) {
 }
 
 func TestAssetLibraryImageUpload(t *testing.T) {
-	for _, mode := range []string{"success", "progress", "standalone", "transient-processing", "table", "invalid-reservation", "upload-failure", "commit-failure", "processing-failed", "processing-timeout", "reference-name", "app"} {
+	for _, mode := range []string{"success", "progress", "standalone", "transient-processing", "table", "invalid-reservation", "upload-failure", "commit-failure", "processing-failed", "unclear-commit-failed", "processing-timeout", "reference-name", "app"} {
 		t.Run(mode, func(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_UPLOAD_TIMEOUT", "5s")
 			if mode == "processing-timeout" {
 				t.Setenv("ASC_UPLOAD_TIMEOUT", "100ms")
 			}
-			if mode == "processing-failed" {
+			if mode == "processing-failed" || mode == "unclear-commit-failed" {
 				t.Setenv("ASC_UPLOAD_TIMEOUT", "1s")
 			}
 			category := "CREATIVE_ASSETS"
@@ -132,10 +132,13 @@ func TestAssetLibraryImageUpload(t *testing.T) {
 					if mode == "commit-failure" {
 						return jsonResponse(409, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"cannot commit"}]}`)
 					}
+					if mode == "unclear-commit-failed" {
+						return jsonResponse(502, "")
+					}
 					return jsonResponse(200, `{"data":{"type":"appAssetLibraryImages","id":"image","attributes":{"imageAsset":null}}}`)
 				case req.Method == "GET" && req.URL.Path == "/v1/appAssetLibraryImages/image":
 					reads++
-					if mode == "processing-failed" {
+					if mode == "processing-failed" || mode == "unclear-commit-failed" {
 						return jsonResponse(200, `{"data":{"type":"appAssetLibraryImages","id":"image","attributes":{"state":"FAILED","imageAsset":null,"stateDetails":[{"code":"INVALID_ASSET_FILE_FORMAT","description":"INVALID_ASSET_FILE_FORMAT"}]}}}`)
 					}
 					if mode == "transient-processing" && reads == 1 {
@@ -249,6 +252,9 @@ func TestAssetLibraryImageUpload(t *testing.T) {
 				if !receipt.Uploaded || receipt.State != "FAILED" || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(stringError(err), "FAILED: INVALID_ASSET_FILE_FORMAT") || reads != 1 || uploaded != 2 || calls != 5 {
 					t.Fatalf("processing failure did not stop with partial receipt: receipt=%+v err=%v reads=%d calls=%d stderr=%q", receipt, err, reads, calls, stderr)
 				}
+			}
+			if mode == "unclear-commit-failed" && (!receipt.Uploaded || receipt.State != "FAILED" || !strings.Contains(stringError(err), "FAILED: INVALID_ASSET_FILE_FORMAT")) {
+				t.Fatalf("processing failure after an unclear commit lost its reason: receipt=%+v err=%v", receipt, err)
 			}
 			if mode == "invalid-reservation" && calls != 1 {
 				t.Fatalf("invalid reservation continued: %d calls", calls)

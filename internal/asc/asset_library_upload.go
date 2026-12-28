@@ -146,7 +146,7 @@ func (c *Client) UploadAssetLibraryImageWithCategory(ctx context.Context, stderr
 			return result, commitErr
 		}
 		switch committed.Data.Attributes.State {
-		case "UPLOAD_COMPLETE", "COMPLETE", "PREPARE_FOR_SUBMISSION":
+		case "UPLOAD_COMPLETE", "COMPLETE", "PREPARE_FOR_SUBMISSION", "FAILED":
 			result.State = committed.Data.Attributes.State
 		default:
 			return result, commitErr
