@@ -630,7 +630,7 @@ func TestReconcileApplyPrintsPartialReceiptOnAPIFailure(t *testing.T) {
 			return nil
 		}
 	})
-	d, stdoutBuf, _ := newReconcileDeps(func() (*asc.Client, error) { return client, nil })
+	d, stdoutBuf, stderrBuf := newReconcileDeps(func() (*asc.Client, error) { return client, nil })
 	path := writeEntitlements(t, map[string]any{
 		"aps-environment": "production",
 		"com.apple.developer.default-data-protection": "NSFileProtectionComplete",
@@ -642,6 +642,9 @@ func TestReconcileApplyPrintsPartialReceiptOnAPIFailure(t *testing.T) {
 	}
 	runErr := cmd.Run(context.Background())
 	stdout := stdoutBuf.String()
+	if !strings.Contains(stderrBuf.String(), "asc bundle-ids profiles list --id bundle-1 --paginate") {
+		t.Fatalf("stderr = %q, want the provisioning profile note after an applied action", stderrBuf.String())
+	}
 	if runErr == nil || posts != 2 {
 		t.Fatalf("error=%v posts=%d stdout=%s", runErr, posts, stdout)
 	}
@@ -678,7 +681,7 @@ func TestReconcileApplyRefusesWebOnlyCapabilityBeforeWrites(t *testing.T) {
 			return reconcileJSON(http.StatusCreated, `{"data":{"type":"bundleIdCapabilities","id":"created-1","attributes":{"capabilityType":"HEALTHKIT"}}}`)
 		}
 	})
-	d, stdoutBuf, _ := newReconcileDeps(func() (*asc.Client, error) { return client, nil })
+	d, stdoutBuf, stderrBuf := newReconcileDeps(func() (*asc.Client, error) { return client, nil })
 	path := writeEntitlements(t, map[string]any{
 		"com.apple.developer.private-cloud-compute": true,
 		"com.apple.developer.healthkit":             true,
@@ -690,6 +693,9 @@ func TestReconcileApplyRefusesWebOnlyCapabilityBeforeWrites(t *testing.T) {
 	}
 	runErr := cmd.Run(context.Background())
 	stdout := stdoutBuf.String()
+	if strings.Contains(stderrBuf.String(), "asc bundle-ids profiles list --id bundle-1 --paginate") {
+		t.Fatalf("stderr = %q, want no provisioning profile note when nothing changed", stderrBuf.String())
+	}
 	var reportedErr shared.ReportedError
 	if runErr == nil || !errors.As(runErr, &reportedErr) || writes != 0 {
 		t.Fatalf("error=%v writes=%d stdout=%s, want nonzero reported result with no writes", runErr, writes, stdout)
