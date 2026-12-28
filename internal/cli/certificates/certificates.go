@@ -3,8 +3,10 @@ package certificates
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -535,18 +537,36 @@ func encodeCSRContent(data []byte) (string, error) {
 	}
 	for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
 		if block.Type == "CERTIFICATE REQUEST" || block.Type == "NEW CERTIFICATE REQUEST" {
+			if isPrivateKeyDER(block.Bytes) {
+				return "", errNoSigningRequest
+			}
 			return base64.StdEncoding.EncodeToString(block.Bytes), nil
 		}
-	}
-	// The file may hold a private key, which must never be uploaded.
-	if bytes.Contains(data, []byte("-----BEGIN ")) {
-		return "", fmt.Errorf("the file has no certificate signing request")
 	}
 	normalized := strings.Join(strings.Fields(string(data)), "")
 	if normalized == "" {
 		return "", fmt.Errorf("CSR file is empty")
 	}
+	der, _ := base64.StdEncoding.DecodeString(normalized)
+	if bytes.Contains(data, []byte("-----BEGIN ")) || isPrivateKeyDER(data) || isPrivateKeyDER(der) {
+		return "", errNoSigningRequest
+	}
 	return normalized, nil
+}
+
+// errNoSigningRequest refuses a file such as the private key that belongs to a
+// request: the key must never be uploaded.
+var errNoSigningRequest = errors.New("the file has no certificate signing request")
+
+func isPrivateKeyDER(der []byte) bool {
+	if _, err := x509.ParsePKCS8PrivateKey(der); err == nil {
+		return true
+	}
+	if _, err := x509.ParsePKCS1PrivateKey(der); err == nil {
+		return true
+	}
+	_, err := x509.ParseECPrivateKey(der)
+	return err == nil
 }
 
 func normalizeCertificateSort(value string) (string, error) {

@@ -64,7 +64,19 @@ func TestCertificatesCreateCommand_MissingCSR(t *testing.T) {
 func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, "dist.key")
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("private key")})
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	barePath := filepath.Join(dir, "bare.key")
+	if err := os.WriteFile(barePath, []byte(base64.StdEncoding.EncodeToString(keyDER)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
 	if err := os.WriteFile(keyPath, append(keyPEM, "trailing text\n"...), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +86,7 @@ func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 		code shared.DiagnosticCode
 	}{
 		{name: "private key", path: keyPath, code: shared.DiagnosticFileInvalidFormat},
+		{name: "private key without PEM lines", path: barePath, code: shared.DiagnosticFileInvalidFormat},
 		{name: "missing file", path: filepath.Join(dir, "missing.csr"), code: shared.DiagnosticFileNotFound},
 	} {
 		t.Run(test.name, func(t *testing.T) {
