@@ -253,6 +253,9 @@ Notes:
 			if _, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip, shared.IfExistsUpdate); err != nil {
 				return err
 			}
+			if err := d.RejectBlankFlags(fs, "review-dir"); err != nil {
+				return err
+			}
 			opts := PushExecutionOptions{
 				CommandName:  cfg.name,
 				AppID:        *appID,
@@ -266,7 +269,7 @@ Notes:
 				Confirm:      *confirm,
 				IfExists:     *ifExists,
 			}
-			if cfg.name == "apply" && reviewDir != nil && strings.TrimSpace(*reviewDir) != "" {
+			if reviewDir != nil {
 				opts.ReviewDir = *reviewDir
 			}
 			result, warnings, err := ExecutePushWithWarnings(ctx, d, opts)

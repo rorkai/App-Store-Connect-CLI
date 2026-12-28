@@ -377,6 +377,9 @@ Examples:
 				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
+			if err := d.RejectBlankFlags(fs, "version", "version-id", "platform", "state"); err != nil {
+				return err
+			}
 			appSelector := d.ResolveAppSelector(*appID)
 			resolvedAppID := appSelector.Value
 			if strings.TrimSpace(*versionID) == "" && resolvedAppID == "" {
