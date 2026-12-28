@@ -218,11 +218,6 @@ func TestPricingScheduleCreateTemporaryPriceUsageErrors(t *testing.T) {
 			wantStderr: "--return-price-point requires --end-date",
 		},
 		{
-			name:       "empty return price without an end date",
-			args:       []string{"--return-price-point", "", "--confirm"},
-			wantStderr: "--return-price-point requires --end-date",
-		},
-		{
 			name:       "temporary price without confirmation",
 			args:       []string{"--end-date", "2026-11-08", "--return-price-point", "pp-regular"},
 			wantStderr: "--confirm is required with --end-date because this replaces the app's whole price schedule",

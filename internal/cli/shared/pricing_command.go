@@ -269,13 +269,12 @@ func parsePricingDate(flagName, value string) (string, error) {
 // validateTemporaryPriceFlags returns the normalized end date, or "" for a
 // price without one.
 func validateTemporaryPriceFlags(d *Deps, fs *flag.FlagSet, endDate, returnPricePoint string, confirm bool) (string, error) {
-	endDateSet, returnPricePointSet := false, false
+	endDateSet := false
 	fs.Visit(func(f *flag.Flag) {
 		endDateSet = endDateSet || f.Name == "end-date"
-		returnPricePointSet = returnPricePointSet || f.Name == "return-price-point"
 	})
 	if !endDateSet {
-		if returnPricePointSet {
+		if returnPricePoint != "" {
 			return "", WithDiagnostic(d.UsageError("--return-price-point requires --end-date"), DiagnosticInvalidInput, "--return-price-point")
 		}
 		return "", nil
