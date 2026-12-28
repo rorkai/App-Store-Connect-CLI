@@ -241,10 +241,10 @@ func (p *screenshotDeliveryPoll) read(ctx context.Context, client *asc.Client, a
 		}
 	}
 	item, ok := p.unread[assetID]
+	delete(p.unread, assetID)
 	if !ok || screenshotSetState(item) == "COMPLETE" && strings.TrimSpace(item.Attributes.SourceFileChecksum) == "" {
 		return client.GetAppScreenshot(ctx, assetID)
 	}
-	delete(p.unread, assetID)
 	return &asc.AppScreenshotResponse{Data: item}, nil
 }
 

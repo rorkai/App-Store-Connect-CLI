@@ -55,7 +55,7 @@ func TestScreenshotsUploadSharesProcessingChecks(t *testing.T) {
 				return jsonHTTPResponse(http.StatusOK, ""), nil
 			case req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
 				return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`), nil
-			case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
+			case req.Method == http.MethodGet && (req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" || req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots"):
 				if len(committed) > 0 && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
 					checks++
 				}
@@ -91,7 +91,7 @@ func TestScreenshotsUploadSharesProcessingChecks(t *testing.T) {
 		if err := root.Run(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if checks > 2*files {
+		if checks > 2*files+1 { // one more for the missing checksum
 			t.Fatalf("%d requests checked the processing of %d screenshots uploaded together", checks, files)
 		}
 	})
