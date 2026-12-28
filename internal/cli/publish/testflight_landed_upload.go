@@ -65,7 +65,7 @@ func explainTestFlightUpload(d *shared.Deps, err error, fs *flag.FlagSet, appID,
 // the caller's flags.
 func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, buildNumber, platform string, uploadOnly, buildExists bool) string {
 	selector := []string{"--app", appID, "--build-number", buildNumber, "--version", version, "--platform", platform}
-	wait := renderPublishCommand(testFlightWaitTemplate, shared.RootFlagsForNextCommand, append([]string{"builds", "wait"}, selector...))
+	wait := renderPublishCommand(testFlightWaitTemplate, append([]string{"builds", "wait"}, selector...))
 	if uploadOnly {
 		return fmt.Sprintf("Wait for it with `%s`.", wait)
 	}
@@ -82,7 +82,7 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 			args = append(args, "--"+name)
 		}
 	}
-	next := renderPublishCommand(testFlightContinueTemplate, shared.RootFlagsForReinvocation, append(args, "--wait"))
+	next := renderPublishCommand(testFlightContinueTemplate, append(args, "--wait"))
 	if buildExists {
 		return fmt.Sprintf("Continue with `%s`.", next)
 	}
@@ -91,8 +91,8 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 
 // renderPublishCommand renders args as a copyable command, or returns template
 // when a value cannot be quoted.
-func renderPublishCommand(template string, rootFlags func() ([]string, bool), args []string) string {
-	flags, ok := rootFlags()
+func renderPublishCommand(template string, args []string) string {
+	flags, ok := shared.RootFlagsForNextCommand()
 	if !ok {
 		return template
 	}

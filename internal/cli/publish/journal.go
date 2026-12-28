@@ -263,7 +263,7 @@ func publishJournalsEnabled() bool {
 // publishAppStoreRerunCommand is the command that resumes this publish from
 // its journal, or "" when a flag value cannot be rendered.
 func publishAppStoreRerunCommand(appID, artifactFlag, artifactPath, version, buildNumber, platform, metadataDir string, wait, submit bool) string {
-	rootFlags, ok := shared.RootFlagsForReinvocation()
+	rootFlags, ok := shared.RootFlagsForNextCommand()
 	if !ok {
 		return ""
 	}
