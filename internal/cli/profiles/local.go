@@ -181,15 +181,9 @@ Examples:
 				source  string
 			)
 			if pathValue != "" {
-				file, err := shared.OpenExistingNoFollow(pathValue)
+				data, err := readProfileInput(pathValue)
 				if err != nil {
-					return shared.ClassifyLocalFileError(fmt.Errorf("profiles local install: open input: %w", err), "--path", "")
-				}
-				defer file.Close()
-
-				data, err := io.ReadAll(file)
-				if err != nil {
-					return fmt.Errorf("profiles local install: read input: %w", err)
+					return fmt.Errorf("profiles local install: %w", err)
 				}
 				content = data
 				source = pathValue
