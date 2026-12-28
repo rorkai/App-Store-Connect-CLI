@@ -287,6 +287,7 @@ func TestMaintenanceWorkerSendsOnlyTheCurrentInstallID(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			clearContextEnv(t)
+			clearTelemetryOptOutEnv(t)
 			setTelemetryTestHome(t)
 			store, err := defaultSpoolStore()
 			if err != nil {
