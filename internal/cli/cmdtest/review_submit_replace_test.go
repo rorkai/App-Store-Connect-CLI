@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -52,12 +53,22 @@ func registerReviewSubmitHolderItems(reg *asctest.Registry, items ...string) {
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1/items", "include=appStoreVersion", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+data+`],"links":{"self":"/v1/reviewSubmissions/review-sub-1/items"}}`))
 }
 
+// reviewSubmitReplacementBuild is the read of build-1, owned by appID.
+func reviewSubmitReplacementBuild(appID string) asctest.Responder {
+	return asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"46","processingState":"VALID","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"`+appID+`"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"train-1"}}}},"included":[{"type":"preReleaseVersions","id":"train-1","attributes":{"version":"1.2.3","platform":"IOS"}}]}`)
+}
+
 // registerReviewSubmitReplaceHolder stubs review-sub-1 holding the version
 // while WAITING_FOR_REVIEW, with the version item plus items, each another item.
+// Without other items, the build and the preflight are read before the cancel.
 func registerReviewSubmitReplaceHolder(reg *asctest.Registry, items ...string) {
 	registerReviewSubmitOpenSubmissions(reg, "WAITING_FOR_REVIEW")
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), reviewSubmitReplaceState("WAITING_FOR_REVIEW"))
 	registerReviewSubmitHolderItems(reg, items...)
+	if items == nil {
+		reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"), reviewSubmitReplacementBuild("app-1"))
+		registerReviewSubmitMetadataChecks(reg)
+	}
 }
 
 // registerReviewSubmitUnsubmittedVersion stubs a version not yet submitted on
@@ -69,10 +80,16 @@ func registerReviewSubmitUnsubmittedVersion(reg *asctest.Registry) {
 func registerReviewSubmitVersionInState(reg *asctest.Registry, state string) {
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	registerReviewSubmitMetadataChecks(reg)
+}
+
+// registerReviewSubmitMetadataChecks stubs the localization and age rating checks
+// passing.
+func registerReviewSubmitMetadataChecks(reg *asctest.Registry) {
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE,DEVELOPER_REMOVED_FROM_SALE,REMOVED_FROM_SALE", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appVersionState]=READY_FOR_DISTRIBUTION", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 	registerSubmitPreflightAppInfos(reg, completeAgeRatingAttributes)
 }
 
@@ -125,18 +142,21 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 		openFails     bool
 		unresolved    string
 		conflictState string
+		extraArgs     []string
 		holderItems   []string
 		replaceArg    bool
 		wantErr       string
 		wantHint      string
 	}{
 		{name: "waiting for review", openState: "WAITING_FOR_REVIEW", wantHint: replace},
+		{name: "waiting for review, with subscriptions", openState: "WAITING_FOR_REVIEW", extraArgs: []string{"--subscription-id", "sub-1"}, wantHint: "with the same subscriptions instead, run this command again with --replace-in-review --confirm"},
 		{name: "no submission waiting for or in review", openState: "", wantHint: cancel},
 		{name: "review submissions unreadable", openFails: true, wantErr: "check whether --replace-in-review can replace it", wantHint: "then resume with `asc review submit --app \"app-1\" --version-id \"version-1\" --build-id \"build-1\" --confirm`. If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `" + replace + "`"},
 		{name: "replace of unresolved issues says why not", openState: "UNRESOLVED_ISSUES", replaceArg: true, wantErr: "--replace-in-review was not applied: review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced", wantHint: cancel},
 		{name: "version in a submission with unresolved issues", unresolved: "REJECTED", wantHint: resubmit},
 		{name: "accepted version in a submission with unresolved issues", unresolved: "ACCEPTED", wantHint: resubmit},
 		{name: "replace of a submission holding other items keeps it", holderItems: []string{`{"type":"reviewSubmissionItems","id":"item-iap","attributes":{"state":"READY_FOR_REVIEW"}}`, `{"type":"reviewSubmissionItems","id":"item-old","attributes":{"state":"REMOVED"}}`}, replaceArg: true, wantErr: "asc submit cancel --id review-sub-1 --confirm"},
+		{name: "replace of a submission holding the requested subscription keeps it", holderItems: []string{`{"type":"reviewSubmissionItems","id":"item-sub","attributes":{"state":"READY_FOR_REVIEW"}}`}, extraArgs: []string{"--subscription-group-id", "group-1"}, replaceArg: true, wantErr: "asc submit cancel --id review-sub-1 --confirm"},
 		{name: "replace of a canceling submission says to wait", conflictState: "CANCELING", replaceArg: true, wantErr: "--replace-in-review was not applied: review submission active-1 is still CANCELING; rerun this command once `asc submit status --id \"active-1\"` no longer shows CANCELING"},
 	}
 	for _, tt := range tests {
@@ -163,6 +183,7 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 				registerReviewSubmitOpenSubmissions(reg, tt.openState)
 			}
 			args := []string{"--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--confirm"}
+			args = append(args, tt.extraArgs...)
 			if tt.replaceArg {
 				args = append(args, "--replace-in-review")
 			}
@@ -204,11 +225,7 @@ func TestReviewSubmitReplaceInReviewCancelsWaitsAndSubmits(t *testing.T) {
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), reviewSubmitReplaceState("CANCELING"))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), asctest.JSON(http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE"}]}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), reviewSubmitReplaceState("COMPLETE"))
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support"}}]}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE,DEVELOPER_REMOVED_FROM_SALE,REMOVED_FROM_SALE", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appVersionState]=READY_FOR_DISTRIBUTION", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
-	registerSubmitPreflightAppInfos(reg, completeAgeRatingAttributes)
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=READY_FOR_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-0"}}`))
@@ -252,14 +269,14 @@ func TestReviewSubmitReplaceInReviewCancelsWaitsAndSubmits(t *testing.T) {
 		"GET /v1/reviewSubmissions/review-sub-1/items",
 		"GET /v1/reviewSubmissions/review-sub-1",
 		"GET /v1/reviewSubmissions/review-sub-1/items",
-		"PATCH /v1/reviewSubmissions/review-sub-1",
-		"GET /v1/reviewSubmissions/review-sub-1",
-		"GET /v1/reviewSubmissions/review-sub-1",
-		"GET /v1/reviewSubmissions/review-sub-1",
+		"GET /v1/builds/build-1",
 		"GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations",
 	}
 	if len(requests) < len(wantPrefix) || !reflect.DeepEqual(requests[:len(wantPrefix)], wantPrefix) {
 		t.Fatalf("requests = %v, want them to start with %v", requests, wantPrefix)
+	}
+	if slices.Index(requests, "PATCH /v1/reviewSubmissions/review-sub-1") < slices.Index(requests, "GET /v1/apps/app-1/appInfos") {
+		t.Fatalf("requests = %v, want the age rating check before the cancel", requests)
 	}
 	if last := requests[len(requests)-1]; last != "PATCH /v1/reviewSubmissions/review-sub-2" {
 		t.Fatalf("last request = %q, want the submit of the new submission", last)
@@ -297,7 +314,8 @@ func TestReviewSubmitReplaceInReviewNamesCancelWhenResubmitFails(t *testing.T) {
 	registerReviewSubmitReplaceHolder(reg)
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-1").JSONBody(reviewSubmitReplaceCancelBody), reviewSubmitReplaceState("CANCELING"))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), reviewSubmitReplaceState("COMPLETE"))
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`))
 
 	_, _, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--replace-in-review", "--confirm")
 	if err == nil {
@@ -308,26 +326,53 @@ func TestReviewSubmitReplaceInReviewNamesCancelWhenResubmitFails(t *testing.T) {
 	}
 }
 
-func TestReviewSubmitReplaceInReviewChecksSubscriptionsBeforeCanceling(t *testing.T) {
-	reg := asctest.NewRegistry(t)
-	registerReviewSubmitInReviewWithOtherBuild(reg)
-	registerReviewSubmitOpenSubmissions(reg, "WAITING_FOR_REVIEW")
-	reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Starter"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/subscriptionGroups"}}`))
-	reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","productId":"com.example.monthly","state":"READY_TO_SUBMIT","groupLevel":1}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptionGroups/group-1/subscriptions"}}`))
+// A replacement that cannot be submitted must be refused while the submission
+// in review is still there.
+func TestReviewSubmitReplaceInReviewChecksReplacementBeforeCanceling(t *testing.T) {
+	tests := []struct {
+		name    string
+		build   asctest.Responder
+		args    []string
+		wantErr string
+		// localization is the version's only localization, when the check
+		// reaches the submit preflight.
+		localization string
+	}{
+		{name: "missing build", build: asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`), wantErr: `nothing was canceled: failed to verify build "build-1"`},
+		{name: "build of another app", build: reviewSubmitReplacementBuild("app-2"), wantErr: `nothing was canceled: build "build-1" belongs to app "app-2", not "app-1"`},
+		{name: "localization without keywords", build: reviewSubmitReplacementBuild("app-1"), localization: `{"locale":"en-US","description":"Description","supportUrl":"https://example.com/support"}`, wantErr: "nothing was canceled: "},
+		{name: "unknown subscription", build: reviewSubmitReplacementBuild("app-1"), args: []string{"--subscription-id", "com.example.yearly"}, wantErr: "com.example.yearly"},
+		{name: "group without a subscription to submit", build: reviewSubmitReplacementBuild("app-1"), args: []string{"--subscription-group-id", "group-1"}, wantErr: `nothing was canceled: group "group-1" has no subscription that can be added to a review submission`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			registerReviewSubmitInReviewWithOtherBuild(reg)
+			registerReviewSubmitOpenSubmissions(reg, "WAITING_FOR_REVIEW")
+			reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), reviewSubmitReplaceState("WAITING_FOR_REVIEW"))
+			registerReviewSubmitHolderItems(reg)
+			reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"), test.build)
+			if test.localization != "" {
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":`+test.localization+`}]}`))
+				reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE,DEVELOPER_REMOVED_FROM_SALE,REMOVED_FROM_SALE", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+				reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appVersionState]=READY_FOR_DISTRIBUTION", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			}
+			if test.args != nil {
+				registerDraftLookups(reg, "", "")
+				registerSingleSubscriptionCatalog(reg, "sub-1", "com.example.monthly", "Monthly", "MISSING_METADATA", "APPROVED", "")
+			}
 
-	_, stderr, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--subscription-id", "com.example.yearly", "--replace-in-review", "--confirm", "--output", "json")
-	if err == nil {
-		t.Fatalf("expected an error for an unknown subscription (stderr=%q)", stderr)
-	}
-	if !strings.Contains(err.Error(), "com.example.yearly") {
-		t.Fatalf("err = %q, want it to name the unknown subscription", err.Error())
-	}
-	for _, request := range reviewSubmitRequests(reg) {
-		if strings.HasPrefix(request, "PATCH ") {
-			t.Fatalf("requests = %v, want no PATCH: the in-review submission must not be canceled", reviewSubmitRequests(reg))
-		}
+			args := append([]string{"--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--replace-in-review", "--confirm", "--output", "json"}, test.args...)
+			_, stderr, err := runReviewSubmitWithClock(t, reg, 10*time.Second, args...)
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("err = %v, want %q (stderr=%q)", err, test.wantErr, stderr)
+			}
+			for _, request := range reviewSubmitRequests(reg) {
+				if strings.HasPrefix(request, "PATCH ") {
+					t.Fatalf("requests = %v, want no PATCH: the in-review submission must not be canceled", reviewSubmitRequests(reg))
+				}
+			}
+		})
 	}
 }
 
