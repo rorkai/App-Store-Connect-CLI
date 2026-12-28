@@ -3,6 +3,10 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -940,8 +944,16 @@ func TestRunForbiddenRoleHintsJSONRecovery(t *testing.T) {
 
 	runJSONErrorEnvelope(t, configure, []string{"certificates", "list"}, ExitAuth, "authentication_required", http.StatusForbidden, false, []string{"Access to Certificates, Identifiers & Profiles"}, nil)
 
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	csrPath := filepath.Join(t.TempDir(), "developer-id.csr")
-	if err := os.WriteFile(csrPath, []byte("csr"), 0o600); err != nil {
+	if err := os.WriteFile(csrPath, csr, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runJSONErrorEnvelope(t, configure, []string{"certificates", "create", "--certificate-type", "DEVELOPER_ID_APPLICATION", "--csr", csrPath}, ExitAuth, "authentication_required", http.StatusForbidden, false, []string{"only the Account Holder", "https://developer.apple.com/account/resources/certificates/add"}, []string{"likely lacks"})
