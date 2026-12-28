@@ -766,6 +766,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 				results = append(results, result)
 				return sortedScreenshotResults(results), fmt.Errorf("migrate import: failed to reorder screenshots for %s: %w", setID, err)
 			}
+			result.Reordered = existingScreenshotsMoved(existingOrderByType[canonicalDisplayType], orderedIDs)
 			existingOrderByType[canonicalDisplayType] = orderedIDs
 			for name, id := range uploadedIDsByName {
 				if strings.TrimSpace(id) != "" {
@@ -847,6 +848,11 @@ func buildPlannedScreenshotOrder(planFiles []string, existingOrder []string, exi
 	}
 
 	return orderedIDs
+}
+
+func existingScreenshotsMoved(before, after []string) bool {
+	kept := slices.DeleteFunc(slices.Clone(after), func(id string) bool { return !slices.Contains(before, id) })
+	return !slices.Equal(before, kept)
 }
 
 func isNotFoundReviewDetail(err error) bool {
