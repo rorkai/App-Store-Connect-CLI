@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -739,7 +738,7 @@ func entitlementsContain(profile, target map[string]any) bool {
 }
 
 func entitlementValueContains(actual, wanted any) bool {
-	if reflect.DeepEqual(actual, wanted) {
+	if signingValuesEqual(actual, wanted) {
 		return true
 	}
 	actualString, actualOK := actual.(string)

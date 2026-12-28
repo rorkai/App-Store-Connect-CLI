@@ -1230,6 +1230,7 @@ func TestPlanSigningTargetUsesVerifiedProfileForSettingConstrainedEntitlements(t
 	target := signingTarget{BundleID: "com.example.app", Entitlements: map[string]any{
 		"com.apple.developer.team-identifier":   "TEAM1",
 		"com.apple.security.application-groups": []any{"group.com.example.shared"},
+		"com.example.level":                     json.Number("2"), // as read back from a saved plan
 	}}
 	for _, test := range []struct {
 		name         string
@@ -1246,6 +1247,7 @@ func TestPlanSigningTargetUsesVerifiedProfileForSettingConstrainedEntitlements(t
 				entitlements: map[string]any{
 					"com.apple.developer.team-identifier":   "TEAM1",
 					"com.apple.security.application-groups": []string{test.profileGroup},
+					"com.example.level":                     2,
 				},
 			}
 			client, plan, devices := newReconcileProfileAccountClient(t, account)
