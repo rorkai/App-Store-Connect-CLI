@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -218,6 +219,43 @@ func TestNotificationReceiverDeduplicatesVerifiedReplayAndSanitizesLogs(t *testi
 	countBytes, err := os.ReadFile(countFile)
 	if err != nil || string(countBytes) != "x" {
 		t.Fatalf("expected exec to run once on replay, got %q (%v)", string(countBytes), err)
+	}
+}
+
+type brokenWriter struct{ err error }
+
+func (w *brokenWriter) Write(p []byte) (int, error) { return len(p), w.err }
+
+func TestNotificationReceiverAsksForRetryWhenStdoutFails(t *testing.T) {
+	stdout := &brokenWriter{err: errors.New("no space left on device")}
+	execOut := filepath.Join(t.TempDir(), "exec.json")
+	var stderr bytes.Buffer
+	receiver := &notificationReceiver{
+		out: stdout, errOut: &stderr, now: time.Now,
+		roots: storekitapi.AppleRootCertPool(),
+		decodeNotification: func(string, *x509.CertPool, time.Time) (*asc.StoreKitNotification, error) {
+			return &asc.StoreKitNotification{Verified: true, NotificationType: "REFUND", NotificationUUID: "uuid-1"}, nil
+		},
+		execCommand: "cat > '" + execOut + "'", execTimeout: time.Minute,
+	}
+	deliver := func() int {
+		recorder := httptest.NewRecorder()
+		receiver.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"signedPayload":"ignored-by-stub"}`)))
+		return recorder.Code
+	}
+
+	if status := deliver(); status != http.StatusInternalServerError || !strings.Contains(stderr.String(), "no space left on device") {
+		t.Fatalf("status = %d, stderr = %q, want 500 and the write error", status, stderr.String())
+	}
+	if _, err := os.Stat(execOut); !os.IsNotExist(err) {
+		t.Fatalf("exec ran for a notification that Apple will send again: %v", err)
+	}
+	stdout.err = nil
+	if status := deliver(); status != http.StatusOK {
+		t.Fatalf("redelivery status = %d, want 200", status)
+	}
+	if _, err := os.Stat(execOut); err != nil {
+		t.Fatalf("redelivery was dropped as a duplicate: %v", err)
 	}
 }
 

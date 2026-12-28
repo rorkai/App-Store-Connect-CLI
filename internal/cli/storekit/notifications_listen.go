@@ -57,8 +57,9 @@ Set --bundle-id (and --environment) to answer 400 to notifications for any
 other app or environment without printing them or running --exec.
 
 --exec runs a shell command per verified notification with the decoded JSON on
-stdin. The receiver answers 200 only after the command succeeds, so the App
-Store retries notifications whose command fails or times out (30s).
+stdin. The receiver answers 200 only after the line is printed and the command
+succeeds, so the App Store retries notifications that could not be printed or
+whose command fails or times out (30s).
 
 Security note:
   The default host is loopback-only; binding to other hosts requires
@@ -223,8 +224,16 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 		return
 	}
 	r.mu.Lock()
-	fmt.Fprintf(r.out, "%s\n", line)
+	_, err = fmt.Fprintf(r.out, "%s\n", line)
 	r.mu.Unlock()
+	if err != nil {
+		if trackReplay {
+			r.seen.Forget(notification.NotificationUUID)
+		}
+		r.logf("storekit notifications listen: could not print notification %s: %s\n", safeUUID, asc.SanitizeTerminalText(err.Error()))
+		http.Error(w, "write notification", http.StatusInternalServerError)
+		return
+	}
 	if r.execCommand != "" {
 		sem := r.execSemaphore()
 		select {
