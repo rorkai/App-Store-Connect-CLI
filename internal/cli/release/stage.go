@@ -138,7 +138,7 @@ Examples:
 			}
 
 			if trimmedMetadataDir != "" {
-				if err := metadata.RequireVersionDir(d, trimmedMetadataDir, "--metadata-dir", trimmedVersion); err != nil {
+				if err := metadata.RequireLocalMetadata(d, trimmedMetadataDir, "--metadata-dir", trimmedVersion); err != nil {
 					return err
 				}
 			}
@@ -187,7 +187,10 @@ Examples:
 			if runErr != nil {
 				if blocked, ok := errors.AsType[readinessBlockedError](runErr); ok {
 					printReadinessBlockers(d.IO.ErrOut, blocked.report, resolvedAppID, trimmedVersion, normalizedPlatform)
-					return shared.NewStderrReportedError(runErr)
+					return shared.WithJSONRecoveryHint(
+						shared.WithDiagnostic(shared.NewStderrReportedError(runErr), shared.DiagnosticStateNotReady, ""),
+						"List the blocking checks and their remediation with asc validate --app APP_ID --version VERSION --platform PLATFORM, fix them, then rerun asc release stage with the same flags.",
+					)
 				}
 				return shared.NewReportedError(runErr)
 			}

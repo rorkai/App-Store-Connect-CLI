@@ -516,6 +516,22 @@ func validateVersionClearOnlyLocales(
 	return nil
 }
 
+// RequireLocalMetadata refuses a dir whose localization files ExecutePushWith
+// would refuse for version, before the caller changes anything.
+func RequireLocalMetadata(d *shared.Deps, dir, dirFlag, version string) error {
+	if err := requireMetadataDir(d, dir, dirFlag, []string{includeLocalizations}); err != nil {
+		return err
+	}
+	bundle, err := loadLocalMetadataWithAssets(d, dir, dirFlag, version, false)
+	if err != nil {
+		return err
+	}
+	if err := validateDefaultClearFields(bundle, version); err != nil {
+		return metadataUsageHintError(d, dirFlag, err, metadataDefaultClearHint)
+	}
+	return nil
+}
+
 func validateDefaultClearFields(bundle localMetadataBundle, version string) error {
 	if bundle.defaultAppInfo != nil && len(bundle.defaultAppInfo.clearFields) > 0 {
 		return fmt.Errorf("clear fields in app-info/default.json are not supported; move null values to an explicit locale file")
