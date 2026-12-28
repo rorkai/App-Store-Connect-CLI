@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -131,6 +132,9 @@ func TestBetaGroupsListNameFilterUsesTopLevelEndpoint(t *testing.T) {
 					query = []string{"filter[app]=app-1", "filter[name]=" + want.name}
 					if id, ok := strings.CutPrefix(want.name, "id:"); ok {
 						query[1] = "filter[id]=" + id
+					}
+					if slices.Contains(test.args, "--internal") {
+						query = append(query, "filter[isInternalGroup]=true")
 					}
 				}
 				reg.Register(asctest.GET(want.path, query...), asctest.JSON(http.StatusOK, want.body))

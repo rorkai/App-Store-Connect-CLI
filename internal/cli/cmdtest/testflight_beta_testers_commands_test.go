@@ -727,7 +727,11 @@ func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 			t.Setenv("ASC_APP_ID", test.envAppID)
 			reg := asctest.NewRegistry(t)
 			if test.owner == "" {
-				reg.Register(asctest.GET("/v1/betaTesters", "filter[builds]=other-build"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+				query := []string{"filter[builds]=other-build"}
+				if test.args[2] == "export" {
+					query = append(query, "limit=200")
+				}
+				reg.Register(asctest.GET("/v1/betaTesters", query...), asctest.JSON(http.StatusOK, `{"data":[]}`))
 			} else {
 				reg.Register(asctest.GET("/v1/builds/other-build/relationships/app"), asctest.JSON(http.StatusOK, test.owner))
 			}
