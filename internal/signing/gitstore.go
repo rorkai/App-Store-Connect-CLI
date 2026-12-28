@@ -530,7 +530,11 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 	if err := g.gitRun(ctx, g.LocalDir, "add", "-A", "-f", "--", encryptedArtifactPathspec); err != nil {
 		return fmt.Errorf("git add: %w", err)
 	}
-	if err := g.gitRun(ctx, g.LocalDir, "commit", "-m", message); err != nil {
+	commit := []string{"commit", "-m", message}
+	if !g.hasCommitIdentity(ctx) {
+		commit = append([]string{"-c", "user.name=asc", "-c", "user.email=asc@localhost"}, commit...)
+	}
+	if err := g.gitRun(ctx, g.LocalDir, commit...); err != nil {
 		return fmt.Errorf("git commit: %w", err)
 	}
 
@@ -543,6 +547,19 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 	}
 
 	return nil
+}
+
+// hasCommitIdentity reports whether Git knows whom to name in a commit. A
+// build machine often has no user.name and user.email, and the commit comes
+// after App Store Connect was changed, so it must not fail for that.
+func (g *GitStore) hasCommitIdentity(ctx context.Context) bool {
+	for _, name := range []string{"GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"} {
+		cmd, err := newGitCommand(ctx, g.LocalDir, "var", name)
+		if err != nil || cmd.Run() != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func validateGitArgument(kind, value string) error {
