@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -222,9 +223,19 @@ func TestNotificationReceiverDeduplicatesVerifiedReplayAndSanitizesLogs(t *testi
 	}
 }
 
-type brokenWriter struct{ err error }
+// brokenWriter keeps half of a write that fails, like a disk that fills up.
+type brokenWriter struct {
+	bytes.Buffer
+	err error
+}
 
-func (w *brokenWriter) Write(p []byte) (int, error) { return len(p), w.err }
+func (w *brokenWriter) Write(p []byte) (int, error) {
+	if w.err != nil {
+		n, _ := w.Buffer.Write(p[:len(p)/2])
+		return n, w.err
+	}
+	return w.Buffer.Write(p)
+}
 
 func TestNotificationReceiverAsksForRetryWhenStdoutFails(t *testing.T) {
 	stdout := &brokenWriter{err: errors.New("no space left on device")}
@@ -256,6 +267,9 @@ func TestNotificationReceiverAsksForRetryWhenStdoutFails(t *testing.T) {
 	}
 	if _, err := os.Stat(execOut); err != nil {
 		t.Fatalf("redelivery was dropped as a duplicate: %v", err)
+	}
+	if lines := strings.Split(strings.TrimSpace(stdout.String()), "\n"); len(lines) != 2 || !json.Valid([]byte(lines[1])) {
+		t.Fatalf("stdout = %q, want the resent notification on a line of its own", stdout.String())
 	}
 }
 

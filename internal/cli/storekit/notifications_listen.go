@@ -143,6 +143,7 @@ Examples:
 type notificationReceiver struct {
 	mu                 sync.Mutex
 	out, errOut        io.Writer
+	halfLine           bool // a failed write left part of a line in out
 	now                func() time.Time
 	roots              *x509.CertPool
 	decodeNotification func(signedPayload string, roots *x509.CertPool, now time.Time) (*asc.StoreKitNotification, error)
@@ -224,7 +225,15 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 		return
 	}
 	r.mu.Lock()
-	_, err = fmt.Fprintf(r.out, "%s\n", line)
+	var written int
+	if r.halfLine {
+		_, err = io.WriteString(r.out, "\n")
+		r.halfLine = err != nil
+	}
+	if err == nil {
+		written, err = fmt.Fprintf(r.out, "%s\n", line)
+		r.halfLine = err != nil && written > 0
+	}
 	r.mu.Unlock()
 	if err != nil {
 		if trackReplay {
