@@ -305,7 +305,8 @@ Examples:
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			if err := validateWebSandboxPassword(*password); err != nil {
+			passwordValue := strings.TrimRight(*password, "\r\n")
+			if err := validateWebSandboxPassword(passwordValue); err != nil {
 				return d.UsageErr(err)
 			}
 			territoryValue, err := sandboxcmd.NormalizeSandboxTerritoryCode(*territory)
@@ -324,7 +325,7 @@ Examples:
 				FirstName:       firstNameValue,
 				LastName:        lastNameValue,
 				AccountName:     emailValue,
-				AccountPassword: *password,
+				AccountPassword: passwordValue,
 				StoreFront:      territoryValue,
 			}
 
