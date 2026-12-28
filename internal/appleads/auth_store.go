@@ -633,6 +633,12 @@ func loadConfigWithPath() (*config.Config, string, error) {
 	return cfg, path, nil
 }
 
+// ConfigStorePath returns the config file that storing Apple Ads credentials
+// without an explicit path updates.
+func ConfigStorePath() (string, error) {
+	return adsConfigPath()
+}
+
 // adsConfigPath returns the config that holds Apple Ads credentials: the active
 // config when it selects Apple Ads credentials, otherwise the config
 // DefaultWritePath chooses, so a repo config without them neither hides nor

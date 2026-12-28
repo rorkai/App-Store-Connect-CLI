@@ -65,6 +65,9 @@ func newAuthLoginCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Register and store Apple Ads API credentials.",
 		LongHelp: `Register and store Apple Ads API credentials.
 
+The profile you store becomes the default for commands that name no profile. Use
+asc ads auth switch to choose another one.
+
 Examples:
   asc ads auth login --name "Ads" --client-id "SEARCHADS..." --team-id "SEARCHADS..." --key-id "KEY_ID" --private-key ./private-key.pem --org "123456" --ad-account "987654"
   asc ads auth login --bypass-keychain --local --name "Ads" --client-id "SEARCHADS..." --team-id "SEARCHADS..." --key-id "KEY_ID" --private-key ./private-key.pem`,
@@ -122,6 +125,7 @@ Examples:
 				}
 			}
 
+			reportDefaultProfile := shared.TrackDefaultProfile(*local, appleads.ConfigStorePath, func(cfg *config.Config) string { return cfg.Ads.DefaultKeyName })
 			if *bypassKeychain || appleads.ShouldBypassKeychain() {
 				if *local {
 					path, err := config.LocalPath()
@@ -141,6 +145,7 @@ Examples:
 				return fmt.Errorf("ads auth login: failed to store credentials: %w", err)
 			}
 			fmt.Fprintf(d.IO.Out, "Successfully registered Apple Ads API key '%s'\n", strings.TrimSpace(*name))
+			reportDefaultProfile(d.IO.Out, *name)
 			return nil
 		},
 	}

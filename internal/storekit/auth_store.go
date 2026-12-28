@@ -104,6 +104,12 @@ func StoreCredentialsConfig(name string, credentials Credentials) error {
 	return StoreCredentialsConfigAt(name, credentials, path)
 }
 
+// ConfigStorePath returns the config file that storing StoreKit credentials
+// without an explicit path updates.
+func ConfigStorePath() (string, error) {
+	return storeKitConfigPath()
+}
+
 // storeKitConfigPath returns the config that StoreKit credentials and the
 // default profile are written to: the active config when it has StoreKit
 // config, otherwise the config DefaultWritePath chooses.

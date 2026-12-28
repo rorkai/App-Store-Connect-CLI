@@ -57,6 +57,9 @@ func authLoginCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Register an In-App Purchase API key.",
 		LongHelp: `Register an In-App Purchase API key for StoreKit server APIs.
 
+The profile you store becomes the default for commands that name no profile. Use
+asc storekit auth switch to choose another one.
+
 Examples:
   asc storekit auth login --name Production --key-id KEY_ID --issuer-id ISSUER_ID --private-key ./SubscriptionKey.p8 --bundle-id com.example.app
   asc storekit auth login --network --environment sandbox --name Sandbox --key-id KEY_ID --issuer-id ISSUER_ID --private-key ./SubscriptionKey.p8 --bundle-id com.example.app`,
@@ -121,6 +124,7 @@ Examples:
 					return fmt.Errorf("storekit auth login: network validation failed: %w", err)
 				}
 			}
+			reportDefaultProfile := shared.TrackDefaultProfile(*local, storekitapi.ConfigStorePath, func(cfg *config.Config) string { return cfg.StoreKit.DefaultKeyName })
 			if *bypassKeychain || storekitapi.ShouldBypassKeychain() {
 				if *local {
 					path, err := config.LocalPath()
@@ -140,6 +144,7 @@ Examples:
 				return fmt.Errorf("storekit auth login: store credentials: %w", err)
 			}
 			fmt.Fprintf(d.IO.Out, "Successfully registered StoreKit API key %q for %s\n", cleanName, cleanBundleID)
+			reportDefaultProfile(d.IO.Out, cleanName)
 			return nil
 		},
 	}
