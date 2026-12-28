@@ -174,13 +174,11 @@ Examples:
 				value := strings.TrimSpace(*playStyle)
 				attrs.PlayStyle = &value
 			}
-			if *minPlayers > 0 {
-				value := *minPlayers
-				attrs.MinimumPlayersCount = &value
+			if shared.FlagProvided(fs, "min-players") {
+				attrs.MinimumPlayersCount = minPlayers
 			}
-			if *maxPlayers > 0 {
-				value := *maxPlayers
-				attrs.MaximumPlayersCount = &value
+			if shared.FlagProvided(fs, "max-players") {
+				attrs.MaximumPlayersCount = maxPlayers
 			}
 			if strings.TrimSpace(*supportsPartyCode) != "" {
 				val, err := shared.ParseBoolFlag(*supportsPartyCode, "--supports-party-code")
@@ -276,14 +274,12 @@ Examples:
 				attrs.PlayStyle = &value
 				hasUpdate = true
 			}
-			if *minPlayers > 0 {
-				value := *minPlayers
-				attrs.MinimumPlayersCount = &value
+			if shared.FlagProvided(fs, "min-players") {
+				attrs.MinimumPlayersCount = minPlayers
 				hasUpdate = true
 			}
-			if *maxPlayers > 0 {
-				value := *maxPlayers
-				attrs.MaximumPlayersCount = &value
+			if shared.FlagProvided(fs, "max-players") {
+				attrs.MaximumPlayersCount = maxPlayers
 				hasUpdate = true
 			}
 			if strings.TrimSpace(*supportsPartyCode) != "" {

@@ -91,7 +91,10 @@ Examples:
 				return err
 			}
 
-			ids := shared.SplitUniqueCSV(leaderboardIDs.String())
+			ids, err := replacementLeaderboardIDs(d, leaderboardIDs.String())
+			if err != nil {
+				return err
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -115,4 +118,15 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// replacementLeaderboardIDs splits --leaderboard-ids. Only a blank value means
+// no members: a list of separators comes from unset variables and must not
+// remove every member.
+func replacementLeaderboardIDs(d *shared.Deps, value string) ([]string, error) {
+	ids := shared.SplitUniqueCSV(value)
+	if len(ids) == 0 && strings.TrimSpace(value) != "" {
+		return nil, d.InvalidUsageError(`--leaderboard-ids names no leaderboard; pass "" to remove all members`)
+	}
+	return ids, nil
 }
