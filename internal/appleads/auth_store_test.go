@@ -644,8 +644,13 @@ func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) 
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs a directory mode that stops this user from writing")
 	}
-	for name, olderEntry := range map[string]bool{"no config entry": false, "older config entry": true} {
+	for name, configProfiles := range map[string][]string{
+		"no config entry":                        nil,
+		"older config entry":                     {"Work", "Other"},
+		"older config entry already the default": {"Work"},
+	} {
 		t.Run(name, func(t *testing.T) {
+			olderEntry := len(configProfiles) > 0
 			t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "0")
 			configDir := filepath.Join(t.TempDir(), "config")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(configDir, "config.json"))
@@ -656,15 +661,10 @@ func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) 
 			credentials := testAdsCredentials()
 			credentials.KeyID = "OLDKEY"
 			if olderEntry {
-				if err := StoreCredentialsConfig("Work", credentials); err != nil {
-					t.Fatal(err)
-				}
-				if err := StoreCredentialsConfig("Other", credentials); err != nil {
-					t.Fatal(err)
-				}
-				// Leave no lock file, so that the update below has to create it.
-				if err := os.Remove(filepath.Join(configDir, "config.json.lock")); err != nil {
-					t.Fatal(err)
+				for _, profile := range configProfiles {
+					if err := StoreCredentialsConfig(profile, credentials); err != nil {
+						t.Fatal(err)
+					}
 				}
 			} else if err := os.Mkdir(configDir, 0o700); err != nil {
 				t.Fatal(err)
@@ -699,7 +699,9 @@ func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) 
 // returns the global config path after saving global there.
 func useRepoAndGlobalAdsConfig(t *testing.T, local, global *config.Config) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("ASC_CONFIG_PATH", "")
 	globalPath, err := config.GlobalPath()
 	if err != nil {
@@ -766,22 +768,26 @@ func TestDefaultProfileIsNeverReplacedByAnotherAccount(t *testing.T) {
 }
 
 func TestListCredentialsReturnsTheCredentialCommandsUse(t *testing.T) {
-	useRepoAndGlobalAdsConfig(t, &config.Config{AppID: "123"}, &config.Config{
-		Ads: config.AdsConfig{DefaultKeyName: "shared", Keys: []config.AdsCredential{configAdsCredential("shared", "111")}},
-	})
-	useAdsKeychain(t, "shared", "222")
-	for _, profile := range []string{"", "shared"} {
-		used, _, err := GetCredentialsWithSource(profile)
-		if err != nil {
-			t.Fatal(err)
-		}
-		listed, err := ListCredentials()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if used.AdAccountID != "111" || len(listed) != 1 || !listed[0].IsDefault || listed[0].Credentials != used {
-			t.Fatalf("profile %q: listed %+v, commands use %+v", profile, listed, used)
-		}
+	for name, defaultName := range map[string]string{"saved default": "shared", "only profile": ""} {
+		t.Run(name, func(t *testing.T) {
+			useRepoAndGlobalAdsConfig(t, &config.Config{AppID: "123"}, &config.Config{
+				Ads: config.AdsConfig{DefaultKeyName: defaultName, Keys: []config.AdsCredential{configAdsCredential("shared", "111")}},
+			})
+			useAdsKeychain(t, "shared", "222")
+			listed, err := ListCredentials()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, profile := range []string{"", "shared"} {
+				used, _, err := GetCredentialsWithSource(profile)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if used.AdAccountID != "111" || len(listed) != 1 || !listed[0].IsDefault || listed[0].Credentials != used {
+					t.Fatalf("profile %q: listed %+v, commands use %+v", profile, listed, used)
+				}
+			}
+		})
 	}
 }
 

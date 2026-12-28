@@ -97,8 +97,11 @@ func StoreCredentials(name string, credentials Credentials) error {
 			// the global config, so both changes use the path found first.
 			path, err := adsConfigPath()
 			if err == nil {
-				_ = removeFromConfigIfPresent(path, name)
-				err = saveDefaultName(path, name, payload.OrgID, payload.AdAccountID)
+				// A config copy that stays would be used instead of the new key.
+				err = removeFromConfigIfPresent(path, name)
+				if err == nil || errors.Is(err, config.ErrNotFound) || errors.Is(err, keyring.ErrKeyNotFound) {
+					err = saveDefaultName(path, name, payload.OrgID, payload.AdAccountID)
+				}
 			}
 			if err != nil {
 				_, kept, _ := findCredentialInConfig(name)
@@ -191,6 +194,9 @@ func GetCredentialsWithSource(profile string) (Credentials, string, error) {
 		credentials, err := listFromKeychain()
 		if err == nil {
 			if selected, ok := selectCredential(profile, credentials); ok {
+				if configured, ok, err := findCredentialInConfig(selected.Name); err == nil && ok {
+					return configured.Credentials, "config", nil
+				}
 				return selected.Credentials, "keychain", nil
 			}
 			if strings.TrimSpace(profile) != "" {
@@ -557,7 +563,7 @@ func findCredentialInConfig(profile string) (StoredCredential, bool, error) {
 }
 
 func findDefaultCredentialInConfig() (StoredCredential, bool, error) {
-	cfg, _, err := loadConfigWithPath()
+	cfg, path, err := loadConfigWithPath()
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) {
 			err = nil
@@ -568,7 +574,8 @@ func findDefaultCredentialInConfig() (StoredCredential, bool, error) {
 	if defaultName == "" {
 		return StoredCredential{}, false, nil
 	}
-	return findCredentialInConfig(defaultName)
+	selected, ok := selectCredential(defaultName, storedCredentialsFromConfig(cfg, path))
+	return selected, ok, nil
 }
 
 func storedCredentialsFromConfig(cfg *config.Config, path string) []StoredCredential {
