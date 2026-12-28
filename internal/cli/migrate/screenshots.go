@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -197,7 +198,7 @@ func discoverScreenshotPlanWithOpenFiles(d *shared.Deps, screenshotsDir string, 
 
 	result := make([]ScreenshotPlan, 0, len(plans))
 	for key, files := range plans {
-		sort.Strings(files.paths)
+		assets.SortMediaPaths(files.paths)
 		plan := ScreenshotPlan{
 			Locale:      key.locale,
 			DisplayType: key.displayType,

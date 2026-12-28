@@ -181,6 +181,61 @@ func TestRunScreenshotsReplaceRetainsVerifiedFiles(t *testing.T) {
 	}
 }
 
+// Catches success being reported for screenshots that App Store Connect failed
+// after their upload, or only one of them being named.
+func TestRunScreenshotsReplaceReportsScreenshotsFailedDuringRun(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+	dir := t.TempDir()
+	t.Chdir(dir)
+	files := []string{writeCmdtestScreenshotPNG(t, dir, "01-home.png"), writeCmdtestScreenshotPNG(t, dir, "02-profile.png")}
+	var created []string
+	screenshot := func(index int, state string) string {
+		data, err := os.ReadFile(files[index])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf(`{"type":"appScreenshots","id":"shot-%d","attributes":{"fileName":%q,"sourceFileChecksum":"%x","uploadOperations":[{"method":"PUT","url":"https://upload.example/shot","length":%d,"offset":0}],"assetDeliveryState":{"state":%q,"errors":[{"code":"IMAGE_BAD","description":"image could not be processed"}]}}}`, index+1, filepath.Base(files[index]), md5.Sum(data), len(data), state)
+	}
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch path := req.URL.Path; {
+		case req.URL.Host == "upload.example":
+			return screenshotsUploadJSONResponse(http.StatusOK, "")
+		case path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+		case path == "/v1/appScreenshotSets/set-1/appScreenshots":
+			var items []string
+			for index := range created {
+				items = append(items, screenshot(index, "FAILED"))
+			}
+			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`)
+		case path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots" && req.Method == http.MethodGet:
+			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[`+strings.Join(created, ",")+`],"links":{}}`)
+		case path == "/v1/appScreenshots" && req.Method == http.MethodPost:
+			created = append(created, fmt.Sprintf(`{"type":"appScreenshots","id":"shot-%d"}`, len(created)+1))
+			return screenshotsUploadJSONResponse(http.StatusCreated, `{"data":`+screenshot(len(created)-1, "AWAITING_UPLOAD")+`}`)
+		case strings.HasPrefix(path, "/v1/appScreenshots/shot-") && (req.Method == http.MethodPatch || req.Method == http.MethodGet):
+			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":`+screenshot(int(path[len(path)-1]-'1'), "UPLOAD_COMPLETE")+`}`)
+		}
+		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+	}))
+	installScreenshotReplacementOwnershipFixture(t)
+	code := -1
+	stdout, stderr := captureOutput(t, func() {
+		code = cmd.Run([]string{"screenshots", "upload", "--app", "100", "--version-localization", "LOC_123", "--path", dir, "--device-type", "IPHONE_65", "--replace", "--confirm", "--no-wait", "--concurrency", "1", "--output", "json"}, "test")
+	})
+	var result asc.AppScreenshotUploadResult
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("receipt: %v: %s stderr=%s", err, stdout, stderr)
+	}
+	if code != cmd.ExitError || result.Failed != 2 || len(result.Failures) != 2 || result.Failures[1].FileName != "02-profile.png" || !strings.Contains(result.Failures[0].Error, "screenshot shot-1 delivery failed: IMAGE_BAD") {
+		t.Fatalf("code=%d receipt=%s stderr=%s", code, stdout, stderr)
+	}
+	if result.Uploaded != 0 || !strings.Contains(stderr, "asc screenshots delete --id shot-2 --confirm") {
+		t.Fatalf("receipt=%s stderr=%s", stdout, stderr)
+	}
+}
+
 func TestRunScreenshotsReplaceRequiresFreshConfirmationAfterFailure(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))

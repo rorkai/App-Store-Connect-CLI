@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -441,7 +442,7 @@ func (paths *artifactPaths) inspectExisting() error {
 			if !info.Mode().IsRegular() {
 				return fmt.Errorf("%s is not a regular file", filepath.Join(target.path.rootPath, target.path.relative))
 			}
-			if info.Mode().Perm()&0o077 != 0 {
+			if !ownerOnlyPublishArtifactMode(info) {
 				return fmt.Errorf("%s must be owner-private (mode 0600 or stricter)", filepath.Join(target.path.rootPath, target.path.relative))
 			}
 			*target.exists = true
@@ -762,8 +763,15 @@ func readStableProtectedPublishArtifact(root *os.Root, name string, file *os.Fil
 	return data, nil
 }
 
+// ownerOnlyPublishArtifactMode reports whether info's mode keeps other users
+// out. Windows has no such mode bits: Go reports 0666 there for every writable
+// file, and validateProtectedPublishArtifactPlatform checks the ACL instead.
+func ownerOnlyPublishArtifactMode(info os.FileInfo) bool {
+	return runtime.GOOS == "windows" || info.Mode().Perm()&0o077 == 0
+}
+
 func validateProtectedPublishArtifact(file *os.File, info os.FileInfo, label string) error {
-	if file == nil || info == nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
+	if file == nil || info == nil || !info.Mode().IsRegular() || !ownerOnlyPublishArtifactMode(info) {
 		return fmt.Errorf("%s must remain a mode-0600 regular file", label)
 	}
 	if err := validateProtectedPublishArtifactPlatform(file, info); err != nil {
@@ -885,7 +893,7 @@ type stagedFile struct {
 }
 
 func stageFile(parent *os.Root, finalName string) (*stagedFile, error) {
-	file, tempName, err := secureopen.CreateTempNoFollowInRoot(parent, ".", ".asc-publish-*", 0o600)
+	file, tempName, err := secureopen.CreateTempNoFollowInRootWithCreator(parent, ".", ".asc-publish-*", 0o600, secureopen.OpenNewPrivateFileNoFollowInRoot)
 	if err != nil {
 		return nil, err
 	}

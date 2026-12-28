@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -114,7 +113,7 @@ func collectAssetPaths(path string) (files []string, hasSubdirs bool, err error)
 		}
 		files = append(files, filepath.Join(path, entry.Name()))
 	}
-	sort.Strings(files)
+	SortMediaPaths(files)
 	return files, hasSubdirs, nil
 }
 

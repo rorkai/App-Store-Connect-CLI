@@ -244,7 +244,7 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 			if phase == "import" {
 				return cloudKitJSONResponse(200, `{"data":[]}`), nil
 			}
-			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"fileName":"preview.mp4","videoUrl":"https://media.example/preview.mp4","previewFrameTimeCode":"00:00:01.000"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"fileName":"preview.mp4","videoUrl":"https://media.example/preview.mp4","previewFrameTimeCode":"00:00:01:00"}}]}`), nil
 		case "GET /v1/appPreviewSets/SET/relationships/appPreviews":
 			if phase == "import" && !previewCommitted {
 				return cloudKitJSONResponse(200, `{"data":[]}`), nil
@@ -279,7 +279,7 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 			if readErr != nil {
 				return nil, readErr
 			}
-			if strings.Contains(string(body), "00:00:01.000") {
+			if strings.Contains(string(body), "00:00:01:00") {
 				if !videoReady {
 					return cloudKitJSONResponse(409, `{"errors":[{"status":"409","code":"STATE_ERROR","detail":"Asset Not in Complete state! can't update Image!"}]}`), nil
 				}
@@ -295,7 +295,7 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 			}
 			videoReady = true
 			if posterApplied {
-				return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:01.000"}}}`), nil
+				return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:01:00"}}}`), nil
 			}
 			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		default:

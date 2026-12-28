@@ -129,7 +129,7 @@ func TestMigrateImportRemoteInspectionStoreAssets(t *testing.T) {
 				}
 				video := []byte("fixture preview")
 				writeFile(t, filepath.Join(previewDir, "preview.mp4"), string(video))
-				writeFile(t, filepath.Join(previewDir, "preview.poster_frame.txt"), "00:00:02.000")
+				writeFile(t, filepath.Join(previewDir, "preview.poster_frame.txt"), "00:00:02:00")
 				headerChecksum := fmt.Sprintf("%x", md5.Sum(header))
 				videoChecksum := fmt.Sprintf("%x", md5.Sum(video))
 				installValidStoreAssetProbe(t)
@@ -199,9 +199,9 @@ func TestMigrateImportRemoteInspectionStoreAssets(t *testing.T) {
 					case "/v1/appPreviewSets/SET/relationships/appPreviews":
 						return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO"}]}`), nil
 					case "/v1/appPreviewSets/SET/appPreviews":
-						frame := "00:00:02.000"
+						frame := "00:00:02:00"
 						if scenario == "changed" {
-							frame = "00:00:01.000"
+							frame = "00:00:01:00"
 						}
 						checksum := videoChecksum
 						url := ""

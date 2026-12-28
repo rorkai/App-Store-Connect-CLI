@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 var iapListStates = []string{
@@ -456,6 +457,9 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 				return flag.ErrHelp
 			}
+			if message := validation.ProductReviewNoteOverLimit("--review-note", note); message != "" {
+				return d.InvalidUsageError(message)
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -519,6 +523,9 @@ Examples:
 			if shared.FlagProvided(fs, "review-note") && note == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 				return flag.ErrHelp
+			}
+			if message := validation.ProductReviewNoteOverLimit("--review-note", note); message != "" {
+				return d.InvalidUsageError(message)
 			}
 			if name == "" && note == "" && !*familySharable {
 				return d.UpdateFlagRequired(fs, refName, familySharable, reviewNote)

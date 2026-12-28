@@ -53,7 +53,7 @@ func TestResolveDownloadPathRejectsEscapingOutDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newDownloadRootWith() error: %v", err)
 	}
-	_, err = resolveDownloadPath(root, prefix, "../outside.txt", true)
+	_, err = resolveDownloadPath(root, prefix, "../outside.txt", true, nil)
 	if err == nil {
 		t.Fatal("expected path escape error")
 	}

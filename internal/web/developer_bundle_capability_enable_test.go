@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -48,6 +49,8 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 		{name: "unbounded zero-total nested placeholder preserved", capability: "CARPLAY_PLAYABLE_CONTENT", currentBody: strings.ReplaceAll(developerBundleResponseWithICloudOnly(), `"cloudContainers":{"data":[{"type":"cloudContainers","id":"cloud-1"}]}`, `"cloudContainers":{"data":[{"type":"cloudContainers","id":"cloud-1"}],"meta":{"paging":{"total":0,"limit":2147483647}}}`), wantPatch: true},
 		{name: "unrelated linkage duplicate", capability: "CARPLAY_PLAYABLE_CONTENT", currentBody: strings.ReplaceAll(developerBundleResponseWithICloudOnly(), `{"type":"cloudContainers","id":"cloud-1"}`, `{"type":"cloudContainers","id":"cloud-1"},{"type":"cloudContainers","id":"cloud-1"}`), wantErr: "invalid or duplicate relationship linkage"},
 		{name: "unknown unrelated linkage preserved", capability: "CARPLAY_PLAYABLE_CONTENT", currentBody: strings.ReplaceAll(developerBundleResponseWithICloudOnly(), `{"type":"cloudContainers","id":"cloud-1"}`, `{"type":"cloudContainers","id":"cloud-1"},{"unknown":"kept"}`), wantPatch: true},
+		{name: "links-only iCloud already on", capability: "ICLOUD", currentBody: strings.ReplaceAll(developerBundleResponseWithICloudOnly(), `"cloudContainers":{"data":[{"type":"cloudContainers","id":"cloud-1"}]}`, `"cloudContainers":{"links":{"related":"/cloudContainers"}}`)},
+		{name: "iCloud container replaced", capability: "ICLOUD", currentBody: strings.Replace(developerBundleResponseWithICloudOnly(), `{"key":"ICLOUD_VERSION"}`, `{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6"}]}`, 1), associations: map[string][]string{"cloudContainers": {"cloud-2"}}, wantPatch: true},
 		{name: "required settings supplied", capability: "DATA_PROTECTION", metadata: settingMetadata, settings: settings, wantPatch: true},
 		{name: "required settings missing", capability: "DATA_PROTECTION", metadata: settingMetadata, wantErr: "DATA_PROTECTION_PERMISSION_LEVEL", wantFlag: "--settings-json"},
 		{name: "configured enabled duplicate selected", capability: "DATA_PROTECTION", metadata: settingMetadata, currentBody: configuredDuplicate},
@@ -163,10 +166,18 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 					t.Fatalf("settings = %s, error = %v, want %s", attributes.Settings, err, want)
 				}
 			}
-			if tc.associations != nil {
-				resources, _, err := developerCapabilityAssociationResources(target.Relationships["associatedBundleIds"])
-				if err != nil || len(resources) != len(tc.associations["associatedBundleIds"]) || resources[0].ID != tc.associations["associatedBundleIds"][0] || resources[0].Type != "bundleIds" {
-					t.Fatalf("requested association was not saved: %+v, error = %v", resources, err)
+			for name, want := range tc.associations {
+				wantType := map[string]string{"associatedBundleIds": "bundleIds", "cloudContainers": "cloudContainers"}[name]
+				resources, _, err := developerCapabilityAssociationResources(target.Relationships[name])
+				got := make([]string, 0, len(resources))
+				for _, resource := range resources {
+					if resource.Type != wantType {
+						t.Fatalf("%s links a %q", name, resource.Type)
+					}
+					got = append(got, resource.ID)
+				}
+				if err != nil || target.Relationships[name] == nil || !slices.Equal(got, want) {
+					t.Fatalf("%s = %v, error = %v, want %v", name, got, err, want)
 				}
 			}
 		})

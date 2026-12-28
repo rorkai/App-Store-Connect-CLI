@@ -428,11 +428,10 @@ func webReviewSandboxApplyWriteError(err error, earlier []asc.WebReviewSandboxEn
 // readWebReviewSandboxFile reads --file: a JSON object mapping entitlement
 // keys to non-empty usage information, returned in key order.
 func readWebReviewSandboxFile(d *shared.Deps, path string) ([]asc.WebReviewSandboxEntitlementApplyRow, error) {
-	path = strings.TrimSpace(path)
-	if path == "" {
+	switch strings.TrimSpace(path) {
+	case "":
 		return nil, d.RequiredFlag("--file")
-	}
-	if path == "-" {
+	case "-":
 		return nil, d.InvalidInputError("--file does not support stdin")
 	}
 	opened, err := rootfs.OpenFile(d.OSPath(path))

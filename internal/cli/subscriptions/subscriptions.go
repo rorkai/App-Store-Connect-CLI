@@ -21,6 +21,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 // NewSubscriptionsCommand returns the subscriptions command group built on d.
@@ -920,6 +921,9 @@ func validateSubscriptionReviewFlags(d *shared.Deps, fs *flag.FlagSet, reviewNot
 	if reviewNoteSet && reviewNote == "" {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 		return flag.ErrHelp
+	}
+	if message := validation.ProductReviewNoteOverLimit("--review-note", reviewNote); message != "" {
+		return d.InvalidUsageError(message)
 	}
 	if groupLevel.IsSet() && groupLevel.Value() <= 0 {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --group-level must be a positive integer")

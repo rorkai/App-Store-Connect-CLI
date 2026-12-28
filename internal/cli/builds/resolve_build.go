@@ -193,6 +193,9 @@ func resolveBuildByNumberSelection(
 	}
 
 	buildNumber := strings.TrimSpace(opts.BuildNumber)
+	if err := shared.RequireSingleFilterValue("--build-number", buildNumber); err != nil {
+		return nil, d.UsageErr(err)
+	}
 	version := strings.TrimSpace(opts.Version)
 	platform := strings.TrimSpace(opts.Platform)
 	if platform == "" {

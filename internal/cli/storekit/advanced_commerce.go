@@ -278,7 +278,7 @@ func (f advancedCommerceWriteFlags) requestInfo(d *shared.Deps) (storekitapi.Adv
 }
 
 func (f advancedCommerceWriteFlags) send(ctx context.Context, d *shared.Deps, command string, call func(context.Context, *storekitapi.Client) (json.RawMessage, error)) error {
-	raw, err := serverRequest(ctx, d, command, f.common, call)
+	raw, err := f.request(ctx, d, command, call)
 	if err != nil {
 		return err
 	}

@@ -400,6 +400,9 @@ func findLocalConfigPath() (string, error) {
 	}
 }
 
+// localConfigBaseDir returns the project root above the working directory. A
+// home directory above it is never that root, because its .asc directory holds
+// the global config.
 func localConfigBaseDir() (string, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -408,6 +411,10 @@ func localConfigBaseDir() (string, error) {
 
 	dir := cwd
 	for {
+		if dir != cwd && isHomeDirectory(dir) {
+			return cwd, nil
+		}
+
 		ascDir := filepath.Join(dir, configDirName)
 		if info, err := os.Stat(ascDir); err == nil {
 			if info.IsDir() {

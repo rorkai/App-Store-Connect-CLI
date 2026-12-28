@@ -39,6 +39,11 @@ func TestIAPPriceSchedulesCreateValidationErrors(t *testing.T) {
 			wantErr: "--price must be a number",
 		},
 		{
+			name:    "start date with prices",
+			args:    []string{"iap", "pricing", "schedules", "create", "--iap-id", "9000000003", "--base-territory", "USA", "--prices", "PP", "--start-date", "2027-02-01"},
+			wantErr: "--start-date applies only to --tier or --price; with --prices, put the date in each entry: PRICE_POINT_ID:YYYY-MM-DD",
+		},
+		{
 			name:    "invalid tier start date",
 			args:    []string{"iap", "pricing", "schedules", "create", "--iap-id", "9000000003", "--base-territory", "USA", "--tier", "1", "--start-date", "invalid"},
 			wantErr: "--start-date must be in YYYY-MM-DD format",

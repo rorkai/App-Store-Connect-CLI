@@ -66,7 +66,8 @@ func TestPurchaseWriteForbiddenNamesTheRole(t *testing.T) {
 		args           []string
 	}{
 		{"availability", "Admin or App Manager role", []string{"iap", "pricing", "availability", "set", "--iap-id", "9000000001", "--territories", "US"}},
-		{"purchase", "Admin, App Manager, Developer, or Marketing", []string{"iap", "delete", "--id", "9000000001", "--confirm"}},
+		{"delete", "Admin or App Manager role", []string{"iap", "delete", "--id", "9000000001", "--confirm"}},
+		{"create", "Admin, App Manager, Developer, or Marketing", []string{"iap", "create", "--app", "123456789", "--type", "CONSUMABLE", "--ref-name", "Pro", "--product-id", "com.example.pro"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)

@@ -60,7 +60,7 @@ Examples:
 			}, requiredFlag{"--file", *file}); err != nil {
 				return err
 			}
-			raw, err := serverRequest(ctx, d, fs.Name(), flags.common, func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
+			raw, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
 				return c.SendExternalPurchaseReport(ctx, report)
 			})
 			if err != nil {

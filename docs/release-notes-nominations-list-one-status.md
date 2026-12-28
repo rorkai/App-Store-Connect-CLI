@@ -11,3 +11,7 @@ failed, although the help and the missing-flag error suggested it.
 
 To list several statuses, run the command once per status. A single `--status`,
 several `--type` or `--app` values, and `--next` are unchanged.
+
+Later change: `asc nominations list` reads each status with its own request, so
+`--status` accepts several values again and may be omitted to list every
+status. `--sort` and `--limit` then exit `2` unless `--status` has one value.

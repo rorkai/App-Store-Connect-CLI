@@ -181,8 +181,15 @@ func TestAPIErrorError_ListsLaterErrorEntries(t *testing.T) {
 				`{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"earliestReleaseDate must be in the future\u0007"},` +
 				`{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"The version string is not valid."},` +
 				`{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"earliestReleaseDate must be in the future"},` +
-				`{"code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"A relationship value is invalid.","detail":""}`,
-			want: first + "\n\nAdditional errors:\n  - earliestReleaseDate must be in the future\n  - ENTITY_ERROR.RELATIONSHIP.INVALID",
+				`{"code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"A relationship value is invalid.","detail":"","source":{"pointer":"/data/relationships/build"}}`,
+			want: first + "\n\nAdditional errors:\n  - earliestReleaseDate must be in the future\n  - A relationship value is invalid. (/data/relationships/build)",
+		},
+		{
+			name: "entries without a detail keep their title and field",
+			entries: `{"code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","title":"A required attribute is missing","source":{"pointer":"/data/attributes/whatsNew"},"meta":{"associatedErrors":{` +
+				`"/v1/appInfos/1":[{"code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","title":"Choose a primary category"}],"/v1/appInfos/2":[{"code":"STATE_ERROR"}]}}},` +
+				`{"code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","title":"A required attribute is missing","source":{"pointer":"/data/attributes/whatsNew"}}`,
+			want: "A required attribute is missing (/data/attributes/whatsNew)\n\nAssociated errors for /v1/appInfos/1:\n  - Choose a primary category\n\nAssociated errors for /v1/appInfos/2:\n  - STATE_ERROR",
 		},
 		{
 			name:    "additional entries are capped",

@@ -16,7 +16,7 @@ App Clip default-experience files use `metadata/<locale>/app_clip/subtitle.txt`,
 `metadata/<locale>/app_clip/header_image.png`, and `metadata/app_clip/action.txt`
 (`OPEN`, `PLAY`, or `VIEW`). App Preview videos use
 `app_previews/<locale>/<device_type>/*.mp4`, `*.mov`, or `*.m4v`, with an optional
-`<name>.poster_frame.txt` sidecar (`HH:MM:SS:FF` or `HH:MM:SS.mmm`). Import does
+`<name>.poster_frame.txt` sidecar (`HH:MM:SS:FF`). Import does
 not upload videos kept directly in a locale folder; it lists each one under
 `skipped`, so move it into a device folder.
 
@@ -60,7 +60,7 @@ remote asset comparison.
 
 Preview exports include `order.json` per device folder to preserve provider order
 without renaming videos. Imports accept that sidecar or use filename order when
-it is absent. Remote-only previews are retained after the imported files; an
+it is absent. Numbers in names count as numbers, so `2.mp4` comes before `10.mp4`. Remote-only previews are retained after the imported files; an
 import that would exceed three videos fails before mutations.
 When source checksums differ, imports compare a same-named delivered preview in
 that version's locale and device set before reusing its ID. This can download
