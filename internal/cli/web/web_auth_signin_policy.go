@@ -90,7 +90,8 @@ func addAutoSignInStatus(ctx context.Context, d *shared.Deps, status *webAuthSta
 	command := strings.TrimSpace(os.Getenv(webTwoFactorCodeCommandEnv))
 	twoFactorReady := command != "" || twoFactorPromptAvailableFn() || reauth
 	if preference.Delivery == appleauth.TwoFactorMethodSecurityKey {
-		twoFactorReady = command == "" && securityKeyAvailableFn()
+		_, pinErr := securityKeyPINForSignIn(ctx, preference)
+		twoFactorReady = command == "" && pinErr == nil && securityKeyAvailableFn()
 	}
 	auto := !disabled && appleID != "" && twoFactorReady &&
 		(passwordStored || webPasswordProvided(readPasswordFromEnv()))
