@@ -498,6 +498,11 @@ func TestSigningSyncPushLifecycleFlagValidation(t *testing.T) {
 			want: "--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead",
 		},
 		{
+			name: "force for new devices with a blank device list",
+			args: []string{"--profile-type", "IOS_APP_ADHOC", "--force-for-new-devices", "--device", ","},
+			want: "--device must not be empty with --force-for-new-devices; omit it to use every enabled device",
+		},
+		{
 			name: "negative minimum validity",
 			args: []string{"--profile-type", "IOS_APP_STORE", "--minimum-validity-days", "-1"},
 			want: "--minimum-validity-days must be between 0 and 3650",

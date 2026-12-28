@@ -272,6 +272,9 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return err
 			}
+			if *forceForNewDevices && shared.FlagProvided(fs, "device") && len(shared.SplitCSV(*deviceIDs)) == 0 {
+				return d.InvalidUsageError("--device must not be empty with --force-for-new-devices; omit it to use every enabled device")
+			}
 			if err := validateSigningSyncLifecycleFlags(d, profType, storageSelection.kind, *deviceIDs, *renewExpired, *forceForNewDevices, *includeMacInProfiles); err != nil {
 				return err
 			}
