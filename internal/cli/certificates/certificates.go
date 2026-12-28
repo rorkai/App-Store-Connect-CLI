@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -531,42 +532,58 @@ func readCSRContent(path string) (string, error) {
 	return content, nil
 }
 
+// encodeCSRContent returns the base64 DER of the signing request in data, given
+// as PEM, bare base64, or DER. Anything else, such as the private key that
+// belongs to a request, must never be uploaded.
 func encodeCSRContent(data []byte) (string, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
-		return "", fmt.Errorf("CSR file is empty")
+		return "", errors.New("CSR file is empty")
+	}
+	der := data
+	bare := strings.Join(strings.Fields(string(data)), "")
+	if decoded, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(bare, "=")); err == nil {
+		der = decoded
 	}
 	for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
 		if block.Type == "CERTIFICATE REQUEST" || block.Type == "NEW CERTIFICATE REQUEST" {
-			if isPrivateKeyDER(block.Bytes) {
-				return "", errNoSigningRequest
-			}
-			return base64.StdEncoding.EncodeToString(block.Bytes), nil
+			der = block.Bytes
+			break
 		}
 	}
-	normalized := strings.Join(strings.Fields(string(data)), "")
-	if normalized == "" {
-		return "", fmt.Errorf("CSR file is empty")
+	if _, err := x509.ParseCertificateRequest(der); err != nil && !hasSigningRequestShape(der) {
+		return "", errors.New("the file has no valid certificate signing request")
 	}
-	der, _ := base64.StdEncoding.DecodeString(normalized)
-	if bytes.Contains(data, []byte("-----BEGIN ")) || isPrivateKeyDER(data) || isPrivateKeyDER(der) {
-		return "", errNoSigningRequest
-	}
-	return normalized, nil
+	return base64.StdEncoding.EncodeToString(der), nil
 }
 
-// errNoSigningRequest refuses a file such as the private key that belongs to a
-// request: the key must never be uploaded.
-var errNoSigningRequest = errors.New("the file has no certificate signing request")
-
-func isPrivateKeyDER(der []byte) bool {
-	if _, err := x509.ParsePKCS8PrivateKey(der); err == nil {
-		return true
+// hasSigningRequestShape reports whether der has the outer structure of a
+// PKCS#10 request. The x509 package refuses names and keys that other tools
+// write and App Store Connect may accept.
+func hasSigningRequestShape(der []byte) bool {
+	var request struct {
+		Info struct {
+			Version   int
+			Subject   asn1.RawValue
+			PublicKey struct {
+				Algorithm asn1.RawValue
+				Key       asn1.BitString
+			}
+			Attributes asn1.RawValue `asn1:"optional"`
+		}
+		Algorithm asn1.RawValue
+		Signature asn1.BitString
 	}
-	if _, err := x509.ParsePKCS1PrivateKey(der); err == nil {
-		return true
+	rest, err := asn1.Unmarshal(der, &request)
+	if err != nil || len(rest) != 0 {
+		return false
 	}
-	_, err := x509.ParseECPrivateKey(der)
-	return err == nil
+	for _, value := range []asn1.RawValue{request.Info.Subject, request.Info.PublicKey.Algorithm, request.Algorithm} {
+		if value.Class != asn1.ClassUniversal || value.Tag != asn1.TagSequence || !value.IsCompound {
+			return false
+		}
+	}
+	attributes := request.Info.Attributes
+	return len(attributes.FullBytes) == 0 || attributes.Class == asn1.ClassContextSpecific && attributes.Tag == 0
 }
 
 func normalizeCertificateSort(value string) (string, error) {
