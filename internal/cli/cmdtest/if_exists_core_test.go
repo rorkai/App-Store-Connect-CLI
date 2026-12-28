@@ -1346,7 +1346,7 @@ func TestReviewDetailsCreateExistingDetailHintNamesTheRetry(t *testing.T) {
 	}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "details-create", "--version-id", "version-1",
-		"--contact-first-name", "Dev", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100", "--notes", "Reviewer notes")
+		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100", "--notes", "Reviewer notes")
 
 	if code != cmd.ExitConflict {
 		t.Fatalf("exit code = %d, want %d (stderr %q)", code, cmd.ExitConflict, stderr)
@@ -1361,7 +1361,7 @@ func TestReviewDetailsCreateExistingDetailHintNamesTheRetry(t *testing.T) {
 	}
 	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json",
 		"review", "details-create", "--version-id", "version-1",
-		"--contact-first-name", "Dev", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100", "--notes", "Reviewer notes")
+		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100", "--notes", "Reviewer notes")
 	if code != cmd.ExitConflict || stdout != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}

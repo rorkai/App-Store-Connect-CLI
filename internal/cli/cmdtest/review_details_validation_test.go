@@ -376,7 +376,7 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 			name: "create",
 			args: []string{
 				"review", "details-create", "--version-id", "version-1",
-				"--contact-first-name", "Dev", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100",
+				"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100",
 			},
 		},
 	} {
@@ -420,7 +420,7 @@ func TestReviewDetailsCreateSelectedAppWritesOnceAfterOwnershipCheck(t *testing.
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg),
 		"review", "details-create", "--version-id", "version-1",
-		"--contact-first-name", "Dev", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100")
+		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}

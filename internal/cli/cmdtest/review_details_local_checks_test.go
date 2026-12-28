@@ -194,17 +194,12 @@ func TestReviewDetailsCreateRequiresContactFields(t *testing.T) {
 		{
 			name:    "email only",
 			args:    []string{"review", "details-create", "--version-id", "version-1", "--contact-email", "dev@example.com", "--notes", "Guest flow"},
-			wantErr: "Error: review details-create needs --contact-first-name, --contact-phone; App Store Connect rejects a new review detail without them.",
+			wantErr: "Error: review details-create needs --contact-first-name and --contact-phone; App Store Connect rejects a new review detail without them.",
 		},
 		{
 			name:    "phone missing",
 			args:    []string{"review", "details-create", "--version-id", "version-1", "--contact-first-name", "Dev", "--contact-last-name", "Support", "--contact-email", "dev@example.com"},
 			wantErr: "Error: review details-create needs --contact-phone; App Store Connect rejects a new review detail without them.",
-		},
-		{
-			name:    "email missing",
-			args:    []string{"review", "details-create", "--version-id", "version-1", "--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100"},
-			wantErr: "Error: review details-create needs --contact-email; App Store Connect rejects a new review detail without them.",
 		},
 		{
 			name:    "blank value counts as missing",
@@ -214,7 +209,7 @@ func TestReviewDetailsCreateRequiresContactFields(t *testing.T) {
 		{
 			name:    "no attributes",
 			args:    []string{"review", "details-create", "--version-id", "version-1"},
-			wantErr: "Error: review details-create needs --contact-first-name, --contact-email, --contact-phone;",
+			wantErr: "Error: review details-create needs --contact-first-name and --contact-phone;",
 		},
 	}
 	for _, test := range tests {
@@ -249,13 +244,13 @@ func TestReviewDetailsCreateSendsCompleteContacts(t *testing.T) {
 	}
 }
 
-func TestReviewDetailsCreateLeavesLastNameToAppStoreConnect(t *testing.T) {
-	// The last name was not observed as required on create, so a create
-	// without it is sent and App Store Connect decides.
+func TestReviewDetailsCreateLeavesLastNameAndEmailToAppStoreConnect(t *testing.T) {
+	// Only first name and phone were observed as required on create, so a
+	// create without last name or email is sent and App Store Connect decides.
 	client, body := captureReviewDetailWrite(t, http.MethodPost, "/v1/appStoreReviewDetails")
 	runReviewDetailCommand(t, client, []string{
 		"review", "details-create", "--version-id", "version-1",
-		"--contact-first-name", "Dev", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100",
+		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100",
 		"--notes", "Guest flow",
 	})
 	for _, want := range []string{`"contactFirstName":"Dev"`, `"contactPhone":"+1 408 555 0100"`} {
@@ -263,8 +258,10 @@ func TestReviewDetailsCreateLeavesLastNameToAppStoreConnect(t *testing.T) {
 			t.Fatalf("expected %s in body, got %s", want, body())
 		}
 	}
-	if strings.Contains(body(), "contactLastName") {
-		t.Fatalf("expected no contactLastName in body, got %s", body())
+	for _, unwanted := range []string{"contactLastName", "contactEmail"} {
+		if strings.Contains(body(), unwanted) {
+			t.Fatalf("expected no %s in body, got %s", unwanted, body())
+		}
 	}
 }
 

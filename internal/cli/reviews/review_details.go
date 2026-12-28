@@ -310,7 +310,7 @@ func newReviewDetailsCreateCommand(d *shared.Deps) *ffcli.Command {
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID (required)")
 	contactFirstName := fs.String("contact-first-name", "", "Contact first name (required for new review details)")
 	contactLastName := fs.String("contact-last-name", "", "Contact last name")
-	contactEmail := fs.String("contact-email", "", "Contact email (required for new review details)")
+	contactEmail := fs.String("contact-email", "", "Contact email")
 	contactPhone := fs.String("contact-phone", "", reviewDetailContactPhoneUsage+" (required for new review details)")
 	demoAccountName := fs.String("demo-account-name", "", reviewDetailDemoAccountNameUsage)
 	demoAccountPassword := fs.String("demo-account-password", "", reviewDetailDemoAccountPasswordUsage)
@@ -328,8 +328,8 @@ func newReviewDetailsCreateCommand(d *shared.Deps) *ffcli.Command {
 
 When ASC_APP_ID or saved config selects an app, the version must belong to it.
 
-New review details need ` + "`--contact-first-name`" + `, ` + "`--contact-email`" + ` and
-` + "`--contact-phone`" + `, which App Store Connect rejects a new detail without; with ` + "`--if-exists skip`" + ` or ` + "`update`" + ` they
+New review details need ` + "`--contact-first-name`" + ` and ` + "`--contact-phone`" + `, which App
+Store Connect rejects a new detail without; with ` + "`--if-exists skip`" + ` or ` + "`update`" + ` they
 may come from the existing detail. ` + "`--notes`" + ` allow at most 4,000 characters, and
 +1 phone numbers need 10 digits after the country code. These are checked
 before any request.
@@ -390,7 +390,6 @@ Any other 409 keeps failing.`,
 			if ifExistsMode == shared.IfExistsFail {
 				if err := validateReviewDetailCreateContacts(d, visited, map[string]string{
 					"contact-first-name": *contactFirstName,
-					"contact-email":      *contactEmail,
 					"contact-phone":      *contactPhone,
 				}); err != nil {
 					return err
@@ -805,11 +804,10 @@ func validateReviewDetailDemoPasswordLength(d *shared.Deps, demoAccountPassword 
 }
 
 // reviewDetailCreateContactFlags lists the contact flags App Store Connect was
-// observed rejecting a new review detail without. The last name is left to App
-// Store Connect.
+// observed rejecting a new review detail without. Last name and email are left
+// to App Store Connect.
 var reviewDetailCreateContactFlags = []string{
 	"contact-first-name",
-	"contact-email",
 	"contact-phone",
 }
 
@@ -868,7 +866,7 @@ func validateReviewDetailCreateContacts(d *shared.Deps, visited map[string]bool,
 	}
 	message := fmt.Sprintf(
 		"review details-create needs %s; App Store Connect rejects a new review detail without them. To change a version that already has review details, use asc review details-update or --if-exists update.",
-		strings.Join(missing, ", "),
+		strings.Join(missing, " and "),
 	)
 	return reportReviewDetailUsageError(d, shared.UsageErrorMissingRequired, shared.DiagnosticRequiredInputMissing, missing[0], message)
 }
