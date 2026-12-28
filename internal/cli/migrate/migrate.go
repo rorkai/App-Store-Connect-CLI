@@ -547,6 +547,9 @@ Examples:
 				completedStages = append(completedStages, migrateStageVersionLocalizations)
 			}
 
+			if err := adoptAppInfoLocalizations(ctx, d, client, appInfoPlan, uploaded); err != nil {
+				return reportPartialFailure(migrateStageAppInfoLocalizations, err)
+			}
 			appInfoUploaded, err := uploadAppInfoLocalizations(ctx, d, client, appInfoPlan)
 			result.AppInfoUploaded = appInfoUploaded
 			if err != nil {

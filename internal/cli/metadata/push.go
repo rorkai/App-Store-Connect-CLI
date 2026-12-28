@@ -1144,6 +1144,12 @@ func applyMetadataPlan(
 	return actions, errors.Join(applyErrors...)
 }
 
+// createdAppInfoLocalization reports that this run, not another writer, added
+// the app-info localization.
+func (action ApplyAction) createdAppInfoLocalization() bool {
+	return action.Scope == appInfoDirName && action.Status == metadataActionStatusSucceeded && (action.Action == "create" || action.Action == "reconcile") && !action.AlreadyExists && !action.reconciledDuplicate
+}
+
 // appInfoCreatedVersionLocales returns planned version creates whose locale
 // this run created in app-info. App Store Connect creates an empty version
 // localization alongside, so those creates are applied as updates.
@@ -1160,7 +1166,7 @@ func appInfoCreatedVersionLocales(
 	for _, action := range actions {
 		_, versionLocal := localVersion[action.Locale]
 		_, versionRemote := plannedVersionLocales[action.Locale]
-		if action.Scope == appInfoDirName && action.Status == metadataActionStatusSucceeded && (action.Action == "create" || action.Action == "reconcile") && !action.AlreadyExists && !action.reconciledDuplicate && versionLocal && !versionRemote {
+		if action.createdAppInfoLocalization() && versionLocal && !versionRemote {
 			createdLocales[action.Locale] = struct{}{}
 		}
 	}
