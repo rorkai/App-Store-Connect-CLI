@@ -542,6 +542,7 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep},
 	"asc apps info edit": {
 		newLocaleNameTakenCode: newLocaleNameTakenNextStep,
+		duplicateValueCode:     "The version got this locale in the meantime. Check it with `asc localizations list --version VERSION_ID`, then retry.",
 		"STATE_ERROR":          appInfoEditStateNextStep,
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE": appInfoEditStateNextStep,
 	},
