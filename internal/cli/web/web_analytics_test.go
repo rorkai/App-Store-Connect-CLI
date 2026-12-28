@@ -443,7 +443,7 @@ func TestWebAnalyticsMetricsRejectedQueryNamesTheProblem(t *testing.T) {
 	const settings = `{
 		"measures": [{"key": "units"}, {"key": "crashes"}],
 		"dimensions": [{"key": "campaignId"}],
-		"configuration": {"dataStartDate": "2015-04-01T00:00:00Z", "dataEndDate": "2026-03-23T00:00:00Z"}
+		"configuration": {"dataStartDate": "2015-04-01T00:00:00Z", "dataEndDate": "2026-03-22T17:00:00-07:00"}
 	}`
 	for _, test := range []struct {
 		name     string
@@ -490,6 +490,8 @@ func TestWebAnalyticsMetricsRejectedQueryNamesTheProblem(t *testing.T) {
 						if body == "" {
 							status = http.StatusForbidden
 						}
+					} else if sent, _ := io.ReadAll(req.Body); strings.Contains(string(sent), `"downloads"`) != strings.Contains(strings.Join(test.args, " "), "downloads") {
+						t.Errorf("sent %s, want the unlisted measure passed to Apple", sent)
 					}
 					return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 				})}}, "cache", nil

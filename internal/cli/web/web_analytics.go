@@ -242,11 +242,15 @@ func analyticsQueryProblems(req webcore.AnalyticsMeasuresRequest, settings *webc
 	if slices.Contains(req.Measures, "revenue-recurring") && req.Frequency != "month" {
 		add("revenue-recurring needs --frequency month", "revenue-recurring needs --frequency month.")
 	}
-	if first, _, _ := strings.Cut(settings.Configuration.DataStartDate, "T"); first != "" && req.StartDate < first {
-		add("--start "+req.StartDate+" is before "+first+", the first day Apple has data for", "--start is before the first day Apple has data for.")
+	if first, err := time.Parse(time.RFC3339, settings.Configuration.DataStartDate); err == nil {
+		if start, err := time.Parse(time.DateOnly, req.StartDate); err == nil && start.Before(first) {
+			add("--start "+req.StartDate+" is before "+first.UTC().Format(time.DateOnly)+", the first day Apple has data for", "--start is before the first day Apple has data for.")
+		}
 	}
-	if last, _, _ := strings.Cut(settings.Configuration.DataEndDate, "T"); last != "" && req.EndDate > last {
-		add("--end "+req.EndDate+" is after "+last+", the last day Apple has data for", "--end is after the last day Apple has data for.")
+	if last, err := time.Parse(time.RFC3339, settings.Configuration.DataEndDate); err == nil {
+		if end, err := time.Parse(time.DateOnly, req.EndDate); err == nil && end.After(last) {
+			add("--end "+req.EndDate+" is after "+last.UTC().Format(time.DateOnly)+", the last day Apple has data for", "--end is after the last day Apple has data for.")
+		}
 	}
 	return problems, jsonHint
 }
