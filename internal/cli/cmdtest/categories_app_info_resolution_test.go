@@ -83,14 +83,14 @@ func TestCategoriesSetChecksExplicitAppInfoOwnershipBeforeWrite(t *testing.T) {
 				"data":{"type":"appInfos","id":"`+test.appInfoID+`","relationships":{"app":{"data":{"type":"apps","id":"`+test.ownerAppID+`"}}}}
 			}`))
 			if test.wantError == "" {
-				reg.Register(asctest.PATCH("/v1/appInfos/"+test.appInfoID), asctest.JSON(http.StatusOK, `{
+				reg.Register(asctest.PATCH("/v1/appInfos/"+test.appInfoID).JSONBody(`{"data":{"type":"appInfos","id":"`+test.appInfoID+`","relationships":{"primaryCategory":{"data":{"type":"appCategories","id":"GAMES"}}}}}`), asctest.JSON(http.StatusOK, `{
 					"data":{"type":"appInfos","id":"`+test.appInfoID+`"}
 				}`))
 			}
 
 			stdout, stderr, runErr := runCommand(t, []string{
 				"categories", "set", "--app", "100000001", "--app-info", test.appInfoID,
-				"--primary", "GAMES", "--output", "json",
+				"--primary", "games", "--output", "json",
 			})
 			if test.wantError != "" {
 				if runErr == nil || !strings.Contains(runErr.Error(), test.wantError) {

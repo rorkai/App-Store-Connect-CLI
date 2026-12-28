@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -158,7 +159,7 @@ func printMigrateImportResultMarkdown(d *shared.Deps, result *MigrateImportResul
 		fmt.Fprintln(d.IO.Out)
 		fmt.Fprintln(d.IO.Out, "### Screenshot Uploads")
 		fmt.Fprintln(d.IO.Out)
-		headers := []string{"Locale", "Display Type", "Uploaded", "Skipped"}
+		headers := []string{"Locale", "Display Type", "Uploaded", "Skipped", "Reordered"}
 		rows := make([][]string, 0, len(result.ScreenshotResults))
 		for _, item := range result.ScreenshotResults {
 			rows = append(rows, []string{
@@ -166,6 +167,7 @@ func printMigrateImportResultMarkdown(d *shared.Deps, result *MigrateImportResul
 				item.DisplayType,
 				fmt.Sprintf("%d", len(item.Uploaded)),
 				fmt.Sprintf("%d", len(item.Skipped)),
+				strconv.FormatBool(item.Reordered),
 			})
 		}
 		asc.RenderMarkdownTo(d.IO.Out, headers, rows)
@@ -302,7 +304,7 @@ func printMigrateImportResultTable(d *shared.Deps, result *MigrateImportResult) 
 	if len(result.ScreenshotResults) > 0 {
 		fmt.Fprintln(d.IO.Out)
 		fmt.Fprintln(d.IO.Out, "Screenshot Uploads:")
-		headers := []string{"Locale", "Display Type", "Uploaded", "Skipped"}
+		headers := []string{"Locale", "Display Type", "Uploaded", "Skipped", "Reordered"}
 		rows := make([][]string, 0, len(result.ScreenshotResults))
 		for _, item := range result.ScreenshotResults {
 			rows = append(rows, []string{
@@ -310,6 +312,7 @@ func printMigrateImportResultTable(d *shared.Deps, result *MigrateImportResult) 
 				item.DisplayType,
 				fmt.Sprintf("%d", len(item.Uploaded)),
 				fmt.Sprintf("%d", len(item.Skipped)),
+				strconv.FormatBool(item.Reordered),
 			})
 		}
 		asc.RenderTableTo(d.IO.Out, headers, rows)

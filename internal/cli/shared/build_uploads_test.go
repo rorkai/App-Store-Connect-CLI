@@ -221,6 +221,18 @@ func TestCommitBuildUploadFileMarksUploadComplete(t *testing.T) {
 	}
 }
 
+func TestCommitBuildUploadFileReportsFailedDelivery(t *testing.T) {
+	client := newBuildUploadsTestClient(t, func(*http.Request) (*http.Response, error) {
+		return buildUploadsJSONStatusResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-456","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"CHECKSUM_MISMATCH","description":"The checksum does not match."}]}}}}`)
+	})
+
+	_, err := CommitBuildUploadFile(context.Background(), client, "upload-123", "file-456", nil)
+	const want = `App Store Connect refused file "file-456" of build upload "upload-123" with state FAILED: CHECKSUM_MISMATCH (The checksum does not match.)`
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+}
+
 func TestCommitBuildUploadFileReconcilesAmbiguousServerFailure(t *testing.T) {
 	requestCount := 0
 	client := newBuildUploadsTestClient(t, func(req *http.Request) (*http.Response, error) {

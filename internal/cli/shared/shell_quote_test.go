@@ -201,7 +201,7 @@ func TestShellQuoteRejectsValuesItCannotRenderExactly(t *testing.T) {
 	}
 }
 
-func TestRootFlagsForReinvocation(t *testing.T) {
+func TestRootFlagsForNextCommand(t *testing.T) {
 	quoted := func(t *testing.T, value string) string {
 		t.Helper()
 		rendered, ok := ShellQuote(value)
@@ -252,22 +252,14 @@ func TestRootFlagsForReinvocation(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			name: "report flags",
-			args: []string{"--profile", "release", "--report", "junit", "--report-file", "out dir/report.xml"},
-			want: func(t *testing.T) []string {
-				return []string{"--profile", "release", "--report", "junit", "--report-file", quoted(t, "out dir/report.xml")}
-			},
+			name:   "report file of the current command is not reused",
+			args:   []string{"--profile", "release", "--report", "junit", "--report-file", "report.xml"},
+			want:   func(*testing.T) []string { return []string{"--profile", "release"} },
 			wantOK: true,
 		},
 		{
 			name:   "unrenderable profile",
 			args:   []string{"--profile", "a\x1bb"},
-			want:   func(*testing.T) []string { return nil },
-			wantOK: false,
-		},
-		{
-			name:   "unrenderable report path",
-			args:   []string{"--report", "junit", "--report-file", "out\ndir/report.xml"},
 			want:   func(*testing.T) []string { return nil },
 			wantOK: false,
 		},
@@ -289,12 +281,12 @@ func TestRootFlagsForReinvocation(t *testing.T) {
 				t.Fatalf("Parse() error: %v", err)
 			}
 
-			got, ok := RootFlagsForReinvocation()
+			got, ok := RootFlagsForNextCommand()
 			if ok != test.wantOK {
-				t.Fatalf("RootFlagsForReinvocation() ok = %t, want %t (args %q)", ok, test.wantOK, got)
+				t.Fatalf("RootFlagsForNextCommand() ok = %t, want %t (args %q)", ok, test.wantOK, got)
 			}
 			if want := test.want(t); !slices.Equal(got, want) {
-				t.Fatalf("RootFlagsForReinvocation() = %q, want %q", got, want)
+				t.Fatalf("RootFlagsForNextCommand() = %q, want %q", got, want)
 			}
 		})
 	}

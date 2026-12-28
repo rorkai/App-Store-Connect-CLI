@@ -755,30 +755,36 @@ func TestDefaultProfileIsNeverReplacedByAnotherAccount(t *testing.T) {
 			t.Fatalf("credentials = %+v from %q, error %v; want work for account 111", creds, source, err)
 		}
 	})
-	t.Run("two config profiles and a keychain copy of one", func(t *testing.T) {
-		configPath := filepath.Join(t.TempDir(), "config.json")
-		t.Setenv("ASC_CONFIG_PATH", configPath)
-		if err := config.SaveAt(configPath, &config.Config{Ads: config.AdsConfig{
-			Keys: []config.AdsCredential{configAdsCredential("work", "111"), configAdsCredential("personal", "333")},
-		}}); err != nil {
-			t.Fatal(err)
-		}
-		useAdsKeychain(t, "work")
-		if creds, _, err := GetCredentialsWithSource(""); !errors.Is(err, ErrDefaultCredentialsNotFound) {
-			t.Fatalf("credentials = %+v, error %v; want ErrDefaultCredentialsNotFound", creds, err)
-		}
-	})
-	t.Run("default missing from every store", func(t *testing.T) {
-		configPath := filepath.Join(t.TempDir(), "config.json")
-		t.Setenv("ASC_CONFIG_PATH", configPath)
-		if err := config.SaveAt(configPath, &config.Config{Ads: config.AdsConfig{DefaultKeyName: "work"}}); err != nil {
-			t.Fatal(err)
-		}
-		useAdsKeychain(t, "personal")
-		if creds, _, err := GetCredentialsWithSource(""); !errors.Is(err, ErrDefaultCredentialsNotFound) {
-			t.Fatalf("credentials = %+v, error %v; want ErrDefaultCredentialsNotFound", creds, err)
-		}
-	})
+	for name, tt := range map[string]struct {
+		ads  config.AdsConfig
+		want string
+	}{
+		"two config profiles and a keychain copy of one": {
+			ads:  config.AdsConfig{Keys: []config.AdsCredential{configAdsCredential("work", "111"), configAdsCredential("personal", "333")}},
+			want: `"personal", "work"`,
+		},
+		"one config profile and another keychain profile": {
+			ads:  config.AdsConfig{Keys: []config.AdsCredential{configAdsCredential("work", "111")}},
+			want: `"personal", "work"`,
+		},
+		"default missing from every store": {
+			ads:  config.AdsConfig{DefaultKeyName: "work"},
+			want: `"personal"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "config.json")
+			t.Setenv("ASC_CONFIG_PATH", configPath)
+			if err := config.SaveAt(configPath, &config.Config{Ads: tt.ads}); err != nil {
+				t.Fatal(err)
+			}
+			useAdsKeychain(t, "personal")
+			creds, _, err := GetCredentialsWithSource("")
+			if !errors.Is(err, ErrDefaultCredentialsNotFound) || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "asc ads auth switch") {
+				t.Fatalf("credentials = %+v, error %v; want no default among %s", creds, err, tt.want)
+			}
+		})
+	}
 }
 
 func TestListCredentialsReturnsTheCredentialCommandsUse(t *testing.T) {

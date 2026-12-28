@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -294,8 +295,7 @@ Examples:
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			passwordValue, err := normalizeWebSandboxPassword(*password)
-			if err != nil {
+			if err := validateWebSandboxPassword(*password); err != nil {
 				return d.UsageErr(err)
 			}
 			territoryValue, err := sandboxcmd.NormalizeSandboxTerritoryCode(*territory)
@@ -314,7 +314,7 @@ Examples:
 				FirstName:       firstNameValue,
 				LastName:        lastNameValue,
 				AccountName:     emailValue,
-				AccountPassword: passwordValue,
+				AccountPassword: *password,
 				StoreFront:      territoryValue,
 			}
 
@@ -418,16 +418,18 @@ func withWebSandboxCreateRefusalHint(err error) error {
 	)
 }
 
-func normalizeWebSandboxPassword(value string) (string, error) {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return "", &shared.MissingFlagError{Flag: "--password"}
+func validateWebSandboxPassword(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return &shared.MissingFlagError{Flag: "--password"}
+	}
+	if strings.ContainsFunc(value, unicode.IsControl) {
+		return fmt.Errorf("--password must not contain line breaks, tabs, or other control characters")
 	}
 
 	hasUpper := false
 	hasLower := false
 	hasDigit := false
-	for _, r := range trimmed {
+	for _, r := range value {
 		switch {
 		case r >= 'A' && r <= 'Z':
 			hasUpper = true
@@ -438,10 +440,10 @@ func normalizeWebSandboxPassword(value string) (string, error) {
 		}
 	}
 
-	if utf8.RuneCountInString(trimmed) < 8 || !hasUpper || !hasLower || !hasDigit {
-		return "", fmt.Errorf("--password must be at least 8 characters and include uppercase, lowercase, and numeric characters")
+	if utf8.RuneCountInString(value) < 8 || !hasUpper || !hasLower || !hasDigit {
+		return fmt.Errorf("--password must be at least 8 characters and include uppercase, lowercase, and numeric characters")
 	}
-	return trimmed, nil
+	return nil
 }
 
 func renderWebSandboxCreateTable(d *shared.Deps, result *webSandboxCreateResult) error {

@@ -959,6 +959,9 @@ func TestCloudKitRecordsWritesRefusedBeforeAnyRequest(t *testing.T) {
 		{name: "filter without type", args: func() []string {
 			return ckDevArgs("cloudkit", "records", "delete", "--name", "a", "--filter", "n == 1", "--confirm")
 		}, wantExit: rootcmd.ExitUsage, wantErr: "--filter needs --type"},
+		{name: "delete with two conditions in one filter", args: func() []string {
+			return ckDevArgs("cloudkit", "records", "delete", "--type", "Note", "--filter", `region IN ["US","CA"] AND status == draft`, "--confirm")
+		}, wantExit: rootcmd.ExitUsage, wantErr: "repeat --filter"},
 		{name: "zones on the public database", args: func() []string {
 			return ckDevArgs("cloudkit", "zones", "list", "--database", "public")
 		}, wantExit: rootcmd.ExitUsage, wantErr: "--database must be private or shared"},

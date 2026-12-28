@@ -1363,6 +1363,33 @@ func TestFindReviewSubmissionForVersion_PrefersCurrentSubmissionOverHistoricalMa
 	}
 }
 
+// Without this, submit status reports, and submit cancel withdraws, a rejected
+// submission the version was already removed from.
+func TestFindReviewSubmissionForVersion_SkipsRejectedSubmissionWithoutTheVersion(t *testing.T) {
+	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/v1/apps/app-123/reviewSubmissions":
+			const link = `"relationships":{"appStoreVersionForReview":{"data":{"type":"appStoreVersions","id":"version-123"}}}`
+			return submitJSONResponse(http.StatusOK, `{"data":[
+				{"type":"reviewSubmissions","id":"rejected","attributes":{"state":"UNRESOLVED_ISSUES"},`+link+`},
+				{"type":"reviewSubmissions","id":"draft","attributes":{"state":"READY_FOR_REVIEW"},`+link+`}
+			],"links":{}}`)
+		case "/v1/reviewSubmissions/rejected/items":
+			return submitJSONResponse(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","attributes":{"state":"REMOVED"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-123"}}}}],"links":{"self":"/v1/reviewSubmissions/rejected/items"}}`)
+		default:
+			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+		}
+	}))
+
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
+	if err != nil {
+		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
+	}
+	if submission == nil || submission.ID != "draft" {
+		t.Fatalf("submission = %+v, want the draft that holds the version", submission)
+	}
+}
+
 func TestFindReviewSubmissionForVersion_PropagatesUnexpectedLookupErrors(t *testing.T) {
 	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {

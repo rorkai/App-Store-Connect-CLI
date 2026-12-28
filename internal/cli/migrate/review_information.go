@@ -298,7 +298,7 @@ func readOptionalFile(root rootfs.Root, name string) (string, bool, error) {
 	if !found {
 		return "", false, nil
 	}
-	return strings.TrimSpace(string(data)), true, nil
+	return metadataFileText(data), true, nil
 }
 
 func dirExists(path string) (bool, error) {

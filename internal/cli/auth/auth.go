@@ -313,9 +313,10 @@ func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) auth
 			versionsResp, err := client.GetAppStoreVersions(
 				requestCtx, appID,
 				asc.WithAppStoreVersionsVersionStrings([]string{versionString}),
-				asc.Limit[asc.AppStoreVersionsOption](1),
+				asc.Limit[asc.AppStoreVersionsOption](2),
 			)
-			if err == nil && len(versionsResp.Data) > 0 {
+			// The same version number can exist on several platforms.
+			if err == nil && len(versionsResp.Data) == 1 && versionsResp.Links.Next == "" {
 				result.VersionID = strings.TrimSpace(versionsResp.Data[0].ID)
 			}
 		}
@@ -1892,7 +1893,7 @@ const authTokenConfirmRequiredMessage = "--confirm is required because `asc auth
 // verbatim. ok is false when a supplied value cannot be rendered as a copyable
 // shell argument, in which case no suggestion is printed at all.
 func authTokenConfirmInvocation(d *shared.Deps, fs *flag.FlagSet) (string, bool) {
-	rootFlags, ok := shared.RootFlagsForReinvocation()
+	rootFlags, ok := shared.RootFlagsForNextCommand()
 	if !ok {
 		return "", false
 	}

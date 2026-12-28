@@ -48,8 +48,7 @@ to null to clear the Age Suitability URL.`,
 			if declarationID == "." || declarationID == ".." {
 				return d.InvalidUsageError("--id must be a declaration ID")
 			}
-			path := strings.TrimSpace(*input)
-			if path == "" {
+			if strings.TrimSpace(*input) == "" {
 				return d.RequiredFlag("--input")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
@@ -58,7 +57,7 @@ to null to clear the Age Suitability URL.`,
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)
 			}
-			edit, err := readWebAgeRatingEditInput(d.OSPath(path))
+			edit, err := readWebAgeRatingEditInput(d.OSPath(*input))
 			if err != nil {
 				return d.UsageErr(err)
 			}

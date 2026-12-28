@@ -50,7 +50,7 @@ func TestCreateSandboxAccountMirrorsWebFlow(t *testing.T) {
 		FirstName:       "Asc",
 		LastName:        "Probe",
 		AccountName:     "asc-probe@example.com",
-		AccountPassword: "Passwordtest1",
+		AccountPassword: " Passwordtest1 ",
 		StoreFront:      "usa",
 	})
 	if err != nil {
@@ -71,12 +71,15 @@ func TestCreateSandboxAccountMirrorsWebFlow(t *testing.T) {
 	if records[1].Method != http.MethodPost || records[1].Path != "/sandbox/v2/account/validateFields" {
 		t.Fatalf("unexpected second request: %+v", records[1])
 	}
-	if got := records[1].Body["acAccountPassword"]; got != "Passwordtest1" {
+	if got := records[1].Body["acAccountPassword"]; got != " Passwordtest1 " {
 		t.Fatalf("expected second validation request with password, got %q", got)
 	}
 
 	if records[2].Method != http.MethodPost || records[2].Path != "/sandbox/v2/account/create" {
 		t.Fatalf("unexpected third request: %+v", records[2])
+	}
+	if got := records[2].Body["acAccountPassword"]; got != " Passwordtest1 " {
+		t.Fatalf("expected create request with password as given, got %q", got)
 	}
 	if got := records[2].Body["storeFront"]; got != "USA" {
 		t.Fatalf("expected create request storefront USA, got %q", got)

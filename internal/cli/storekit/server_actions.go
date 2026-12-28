@@ -68,7 +68,7 @@ Examples:
 			}, requiredFlag{"--original-transaction-id", *id}, requiredFlag{"--app-account-token", *token}); err != nil {
 				return err
 			}
-			_, err := serverRequest(ctx, d, fs.Name(), flags.common, func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
+			_, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
 				return nil, c.SetAppAccountToken(ctx, *id, accountToken)
 			})
 			if err != nil {
@@ -92,7 +92,7 @@ Examples:
 			if err := flags.validate(d, nil, requiredFlag{"--transaction-id", *id}); err != nil {
 				return err
 			}
-			_, err := serverRequest(ctx, d, fs.Name(), flags.common, func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
+			_, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
 				return nil, c.FinishTransaction(ctx, *id)
 			})
 			if err != nil {
@@ -157,7 +157,7 @@ Examples:
 			}, requiredFlag{"--transaction-id", *id}, requiredFlag{"--delivery-status", *delivery}); err != nil {
 				return err
 			}
-			_, err := serverRequest(ctx, d, fs.Name(), flags.common, func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
+			_, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
 				return nil, c.SendConsumptionInformation(ctx, *id, request)
 			})
 			if err != nil {
@@ -192,6 +192,10 @@ func (f serverWriteFlags) validate(d *shared.Deps, check func() error, required 
 		return err
 	}
 	return nil
+}
+
+func (f serverWriteFlags) request(ctx context.Context, d *shared.Deps, command string, call func(context.Context, *storekitapi.Client) (json.RawMessage, error)) (json.RawMessage, error) {
+	return sendServerRequest(ctx, d, command, f.common, true, call)
 }
 
 type extensionFlags struct {
@@ -258,7 +262,7 @@ Examples:
 			}, requiredFlag{"--original-transaction-id", *id}); err != nil {
 				return err
 			}
-			raw, err := serverRequest(ctx, d, fs.Name(), flags.common, func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
+			raw, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
 				return c.ExtendSubscriptionRenewalDate(ctx, *id, request)
 			})
 			if err != nil {
@@ -317,7 +321,7 @@ Examples:
 			}, requiredFlag{"--product-id", *product}); err != nil {
 				return err
 			}
-			raw, err := serverRequest(ctx, d, fs.Name(), flags.common, func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
+			raw, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
 				return c.ExtendRenewalDateForAllActiveSubscribers(ctx, storekitapi.MassExtendRenewalDateRequest{ExtendRenewalDateRequest: request, ProductID: strings.TrimSpace(*product), StorefrontCountryCodes: codes})
 			})
 			if err != nil {

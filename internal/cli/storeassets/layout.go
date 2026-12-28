@@ -189,7 +189,7 @@ func ReadPreviews(base string) (previews []PreviewLayout, err error) {
 					return nil, err
 				}
 				if preview.PosterFrame != "" && !assets.ValidPreviewFrameTimeCode(preview.PosterFrame) {
-					return nil, fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF or HH:MM:SS.mmm", poster)
+					return nil, fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF, where FF is a frame number", poster)
 				}
 				if names[preview.FileName] {
 					return nil, fmt.Errorf("%s has more than one preview named %q", deviceDir, preview.FileName)
@@ -332,7 +332,7 @@ func readText(root rootfs.Root, name string) (string, bool, error) {
 	if len(data) > 1<<20 {
 		return "", true, fmt.Errorf("asset metadata %s exceeds 1 MiB", name)
 	}
-	return strings.TrimSpace(string(data)), true, nil
+	return strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff")), true, nil
 }
 
 func (clip *AppClipLayout) Close() {

@@ -157,10 +157,16 @@ func TestBuildDeepValidationKeepsIndependentResultsOnEndpointFailure(t *testing.
 }
 
 func TestBuildDeepValidationTreatsApprovedSubscriptionAsSubsequentSubmission(t *testing.T) {
+	for _, state := range []string{"APPROVED", "DEVELOPER_REMOVED_FROM_SALE"} {
+		t.Run(state, func(t *testing.T) { testApprovedSubscriptionIsSubsequentSubmission(t, state) })
+	}
+}
+
+func testApprovedSubscriptionIsSubsequentSubmission(t *testing.T, state string) {
 	client := &stubDeepWebClient{
 		privacy: &webcore.AppDataUsagesPublishState{ID: "publish-1", Published: true, PublishedKnown: true},
 		subscriptions: []webcore.ReviewSubscription{
-			{ID: "approved", State: "APPROVED", SubmitWithNextAppStoreVersionKnown: true},
+			{ID: "approved", State: state, SubmitWithNextAppStoreVersionKnown: true},
 			{ID: "new", State: "READY_TO_SUBMIT", SubmitWithNextAppStoreVersionKnown: true},
 		},
 		agreements: &asc.WebAgreementsStatusResult{Agreements: []asc.WebAgreement{{Status: "active", IsProgramLicenseAgreement: true}}},

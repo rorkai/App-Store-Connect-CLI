@@ -212,6 +212,23 @@ func privateFileCurrentUserSID() (*windows.SID, error) {
 	return user.User.Sid, nil
 }
 
+// VerifyPrivateFile checks that only the current user owns and may access file.
+func VerifyPrivateFile(file *os.File) error {
+	currentUser, err := privateFileCurrentUserSID()
+	if err != nil {
+		return err
+	}
+	descriptor, err := windows.GetSecurityInfo(
+		windows.Handle(file.Fd()),
+		windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION,
+	)
+	if err != nil {
+		return err
+	}
+	return privateFileVerifyProtectedDACL(descriptor, currentUser)
+}
+
 func privateFileVerifyProtectedDACL(descriptor *windows.SECURITY_DESCRIPTOR, currentUser *windows.SID) error {
 	if descriptor == nil || currentUser == nil {
 		return fmt.Errorf("missing security descriptor")

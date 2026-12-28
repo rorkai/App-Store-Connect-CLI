@@ -300,7 +300,7 @@ func collectSubscriptionDeepCheck(ctx context.Context, client deepWebClient, app
 		if state == "" || strings.TrimSpace(subscription.ID) == "" {
 			hasUnknownState = true
 		}
-		if state == "APPROVED" {
+		if validation.SubscriptionWasApproved(state) {
 			hasApproved = true
 		}
 		if state == "READY_TO_SUBMIT" {
@@ -336,7 +336,7 @@ func collectSubscriptionDeepCheck(ctx context.Context, client deepWebClient, app
 			ID:      validation.DeepCheckSubscriptionAttachment,
 			Status:  validation.DeepStatusNotApplicable,
 			Source:  validation.DeepSourceWebSession,
-			Message: "An auto-renewable subscription is already approved, so later subscriptions do not require app-version attachment",
+			Message: "An auto-renewable subscription was approved before, so later subscriptions do not require app-version attachment",
 		}, nil
 	}
 	if len(ready) == 0 {

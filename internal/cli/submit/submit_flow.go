@@ -534,10 +534,28 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, unnamedFinal, false)
 
 	dispatched := false
-	finalCtx, finalCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
-	finalCtx = asc.WithMutationDispatchObserver(finalCtx, func() { dispatched = true })
-	submitResp, err := client.SubmitReviewSubmission(finalCtx, submissionIDToSubmit)
-	finalCancel()
+	submitOnce := func() (*asc.ReviewSubmissionResponse, error) {
+		dispatched = false
+		finalCtx, finalCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+		defer finalCancel()
+		finalCtx = asc.WithMutationDispatchObserver(finalCtx, func() { dispatched = true })
+		return client.SubmitReviewSubmission(finalCtx, submissionIDToSubmit)
+	}
+	submitResp, err := submitOnce()
+	if SubmitRefusedByState(err) {
+		err = waitForVersionReadyForReview(ctx, d, client, submissionIDToSubmit, versionID, opts.RequestTimeout, err, emit)
+		if err == nil {
+			// The draft may have changed during the wait.
+			dispatched = false
+			verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+			finalItems, err = verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
+			verifyCancel()
+			if err == nil {
+				emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys), false)
+				submitResp, err = submitOnce()
+			}
+		}
+	}
 	if err != nil {
 		if !dispatched || !reviewSubmissionRejected(err) {
 			if submissionIDToSubmit == createdSubmissionID {

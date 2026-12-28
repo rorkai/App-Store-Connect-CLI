@@ -1041,7 +1041,7 @@ func TestDoctorTempFilesWarns(t *testing.T) {
 	}
 }
 
-func TestDoctorFixKeepsTempKeysOfRunningCommands(t *testing.T) {
+func TestDoctorFixRemovesOnlyAbandonedTempKeys(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	temporary := t.TempDir()
@@ -1050,25 +1050,64 @@ func TestDoctorFixKeepsTempKeysOfRunningCommands(t *testing.T) {
 	}
 	inUse := filepath.Join(temporary, "asc-key-1.p8")
 	abandoned := filepath.Join(temporary, "asc-key-2.p8")
-	for _, path := range []string{inUse, abandoned} {
+	configured := filepath.Join(temporary, "asc-key-3.p8")
+	named := filepath.Join(temporary, "asc-key-production.p8")
+	if err := config.SaveAt(os.Getenv("ASC_CONFIG_PATH"), &config.Config{
+		Keys: []config.Credential{{Name: "work", KeyID: "KEY", IssuerID: "ISSUER", PrivateKeyPath: configured}},
+	}); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+	for _, path := range []string{inUse, abandoned, configured, named} {
 		if err := os.WriteFile(path, []byte("key"), 0o600); err != nil {
 			t.Fatalf("WriteFile() error: %v", err)
 		}
 	}
 	old := time.Now().Add(-48 * time.Hour)
-	if err := os.Chtimes(abandoned, old, old); err != nil {
-		t.Fatalf("Chtimes() error: %v", err)
+	for _, path := range []string{abandoned, configured, named} {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatalf("Chtimes() error: %v", err)
+		}
 	}
 
 	section := findDoctorSection(t, Doctor(DoctorOptions{Fix: true}), "Temp Files")
 	if !sectionHasStatus(section, DoctorOK, "Removed 1 orphaned temp key file") {
 		t.Errorf("checks = %#v, want one removed file", section.Checks)
 	}
-	if _, err := os.Stat(inUse); err != nil {
-		t.Errorf("recent key file: %v, want it kept", err)
+	for _, path := range []string{inUse, configured, named} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("key file: %v, want it kept", err)
+		}
 	}
 	if _, err := os.Stat(abandoned); !os.IsNotExist(err) {
 		t.Errorf("abandoned key file: %v, want it removed", err)
+	}
+}
+
+func TestDoctorFixKeepsTempKeysWhenConfigIsInvalid(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	temporary := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, temporary)
+	}
+	key := filepath.Join(temporary, "asc-key-1.p8")
+	for path, contents := range map[string]string{key: "key", configPath: `{"timeout":"soon"}`} {
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(key, old, old); err != nil {
+		t.Fatalf("Chtimes() error: %v", err)
+	}
+
+	section := findDoctorSection(t, Doctor(DoctorOptions{Fix: true}), "Temp Files")
+	if !sectionHasStatus(section, DoctorWarn, "Kept 1 orphaned temp key file") {
+		t.Errorf("checks = %#v, want the key kept with a warning", section.Checks)
+	}
+	if _, err := os.Stat(key); err != nil {
+		t.Errorf("key file: %v, want it kept", err)
 	}
 }
 
@@ -1634,6 +1673,43 @@ func TestBuildSuggestedCommandsUploadOnlyDoesNotRequestResolvedBuildID(t *testin
 	}
 	if resolverInput.NeedBuildID {
 		t.Fatalf("expected upload-only migration hints to avoid requesting a resolved build ID, got %+v", resolverInput)
+	}
+}
+
+func TestDoctorMigrationImportFollowsDeliverfilePlatform(t *testing.T) {
+	tests := []struct {
+		name        string
+		deliverfile string
+		want        string
+	}{
+		{"version and platform", "app_version \"4.5.6\"\nplatform(\"osx\")\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
+		{"version and unquoted platform", "app_version 4.5.6\nplatform osx\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
+		{"version, platform and app", "app_identifier \"com.example.app\"\napp_version \"4.5.6\"\nplatform \"osx\"\n", `asc migrate import --fastlane-dir ./fastlane --confirm`},
+		{"version read from the environment", "app_version ENV[\"VERSION\"]\nplatform \"osx\"\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
+		{"platform only", "platform 'osx'\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
+		{"neither", "# platform 'osx'\n", `asc migrate import --app "123" --version-id "resolved" --fastlane-dir ./fastlane --confirm`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Mkdir(filepath.Join(root, "fastlane"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "fastlane", "Deliverfile"), []byte(test.deliverfile), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("ASC_APP_ID", "123")
+
+			commands := buildSuggestedCommands(scanMigrationSignals(root), func(input MigrationSuggestionResolverInput) MigrationSuggestionResolverOutput {
+				if !input.NeedVersionID {
+					return MigrationSuggestionResolverOutput{}
+				}
+				return MigrationSuggestionResolverOutput{VersionID: "resolved"}
+			})
+			if !sliceContains(commands, test.want) {
+				t.Fatalf("commands = %q, want %q", commands, test.want)
+			}
+		})
 	}
 }
 

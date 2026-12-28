@@ -236,7 +236,7 @@ func TestWebReviewIAPsAttachInvalidValueExitCodes(t *testing.T) {
 		{
 			name:       "blank explicit submission",
 			args:       []string{"web", "review", "iaps", "attach", "--app", "123456789", "--iap-id", "iap-1", "--submission", "   ", "--confirm"},
-			wantStderr: "--submission must not be blank",
+			wantStderr: "--submission must not be empty",
 		},
 		{
 			name:       "invalid confirm value",
