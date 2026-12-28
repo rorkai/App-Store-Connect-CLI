@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -597,6 +598,93 @@ func TestObjectStorageRotationReportsMixedStateWhenRollbackFails(t *testing.T) {
 	}
 	if staged != len(objectRotationPaths) {
 		t.Fatalf("staged objects = %d, want every staged copy kept for recovery", staged)
+	}
+}
+
+// loseSwapResponse applies the swap of key as another request would, so the
+// rotation's own write reports a conflict, as an automatic retry does after the
+// first response was lost.
+func loseSwapResponse(t *testing.T, local *GitStore, fake *objectstoretest.Server, relPath string, thenStatus func(method, key string) int) {
+	t.Helper()
+	ciphertext := readLocalCiphertext(t, local, relPath)
+	var applied atomic.Bool
+	fake.BeforeRequest = func(method, key string) int {
+		if method == http.MethodPut && key == objectKey(relPath) && applied.CompareAndSwap(false, true) {
+			fake.Put(key, ciphertext)
+		}
+		if applied.Load() {
+			return thenStatus(method, key)
+		}
+		return 0
+	}
+}
+
+func TestObjectStorageRotationFinishesWhenASwapLandedWithoutAResponse(t *testing.T) {
+	fake := newObjectTestServer(t)
+	remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
+	loseSwapResponse(t, local, fake, objectRotationPaths[1], func(string, string) int { return 0 })
+
+	if _, err := remote.PublishRotation(context.Background(), local, previous); err != nil {
+		t.Fatalf("PublishRotation() error = %v, want the landed swap recognized", err)
+	}
+	for _, relPath := range objectRotationPaths {
+		if stored, _ := fake.Object(objectKey(relPath)); !bytes.Equal(stored, readLocalCiphertext(t, local, relPath)) {
+			t.Fatalf("%s does not use the new password", relPath)
+		}
+	}
+}
+
+func TestObjectStorageRotationKeepsStagedCopiesWhenASwapCannotBeReadBack(t *testing.T) {
+	fake := newObjectTestServer(t)
+	remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
+	uncertainKey := objectKey(objectRotationPaths[1])
+	loseSwapResponse(t, local, fake, objectRotationPaths[1], func(method, key string) int {
+		if method == http.MethodGet && key == uncertainKey {
+			return http.StatusForbidden
+		}
+		return 0
+	})
+
+	_, err := remote.PublishRotation(context.Background(), local, previous)
+	if err == nil || !strings.Contains(err.Error(), "check them before you replace them: "+uncertainKey) {
+		t.Fatalf("PublishRotation() error = %v, want %s reported as uncertain", err, uncertainKey)
+	}
+	staged := slices.DeleteFunc(fake.Keys(), func(key string) bool { return !strings.Contains(key, ".asc-rotation-") })
+	if len(staged) != len(objectRotationPaths) {
+		t.Fatalf("staged objects = %v, want every staged copy kept for recovery", staged)
+	}
+}
+
+func TestObjectStorageRotationKeepsTheCurrentPasswordWhenAnArtifactIsAdded(t *testing.T) {
+	addedKey := objectKey("profiles/appstore/added.mobileprovision")
+	lastSwap := objectKey(objectRotationPaths[len(objectRotationPaths)-1])
+	for _, test := range []struct {
+		name      string
+		addAfter  func(key string) bool
+		wantError string
+	}{
+		{name: "while staging", addAfter: func(key string) bool { return strings.Contains(key, ".asc-rotation-") }, wantError: "no live artifact was changed"},
+		{name: "while swapping", addAfter: func(key string) bool { return key == lastSwap }, wantError: "every artifact still uses the current password"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := newObjectTestServer(t)
+			remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
+			fake.AfterRequest = func(method, key string) {
+				if method == http.MethodPut && test.addAfter(key) {
+					fake.Put(addedKey, []byte("concurrent push"))
+				}
+			}
+
+			_, err := remote.PublishRotation(context.Background(), local, previous)
+			if !errors.Is(err, ErrObjectStorageConflict) || !strings.Contains(err.Error(), addedKey) || !strings.Contains(err.Error(), test.wantError) {
+				t.Fatalf("PublishRotation() error = %v, want a conflict on %s with %q", err, addedKey, test.wantError)
+			}
+			for _, relPath := range objectRotationPaths {
+				if stored, _ := fake.Object(objectKey(relPath)); !bytes.Equal(stored, previous[relPath]) {
+					t.Fatalf("%s does not use the current password", relPath)
+				}
+			}
+		})
 	}
 }
 

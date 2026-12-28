@@ -48,7 +48,7 @@ func TestRunAdsSuggestionQueryJSONError(t *testing.T) {
 
 			d := shared.DefaultDeps()
 			d.HTTPTransport = func() http.RoundTripper { return &rewriteHostTransport{target: target} }
-			body := `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]}]}`
+			body := `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["123456"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`
 			if tt.searchField != "" {
 				body = `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"` + tt.searchField + `","operator":"LIKE","value":["fit"]}]}`
 			}

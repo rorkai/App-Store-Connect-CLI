@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -120,6 +122,34 @@ func TestProfilesDownloadCommand_MissingOutput(t *testing.T) {
 
 	if err := cmd.Exec(context.Background(), []string{}); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("expected flag.ErrHelp when --output is missing, got %v", err)
+	}
+}
+
+func TestProfilesInspectClassifiesUnusableFile(t *testing.T) {
+	dir := t.TempDir()
+	text := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(text, []byte("not a profile"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name string
+		path string
+		code shared.DiagnosticCode
+	}{
+		{name: "missing", path: filepath.Join(dir, "missing.mobileprovision"), code: shared.DiagnosticFileNotFound},
+		{name: "folder", path: dir, code: shared.DiagnosticFileInvalidFormat},
+		{name: "other file", path: text, code: shared.DiagnosticFileInvalidFormat},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cmd := newProfilesInspectCommand(newTestDeps())
+			if err := cmd.FlagSet.Parse([]string{"--path", test.path}); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != test.code || diagnostic.Parameter != "--path" {
+				t.Fatalf("error = %v, diagnostic = %+v, want %s for --path", err, diagnostic, test.code)
+			}
+		})
 	}
 }
 

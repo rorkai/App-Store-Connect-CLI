@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 type subscription struct {
@@ -57,8 +59,10 @@ func validateSubscriptions(m manifest, groups, products map[string]bool, today s
 		if s.GroupLevel != nil && *s.GroupLevel < 1 {
 			return fmt.Errorf("subscriptions[%d].groupLevel must be positive", i)
 		}
-		if s.ReviewNote != nil && utf8.RuneCountInString(*s.ReviewNote) > 4000 {
-			return fmt.Errorf("subscriptions[%d].reviewNote exceeds 4000 characters", i)
+		if s.ReviewNote != nil {
+			if message := validation.ProductReviewNoteOverLimit(fmt.Sprintf("subscriptions[%d].reviewNote", i), *s.ReviewNote); message != "" {
+				return errors.New(message)
+			}
 		}
 	}
 	return nil

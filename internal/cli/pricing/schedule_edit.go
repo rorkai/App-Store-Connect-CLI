@@ -181,15 +181,16 @@ func samePriceScheduleState(a, b *appPriceScheduleState) bool {
 		return false
 	}
 	type identity struct {
-		id               string
-		typeName         asc.ResourceType
-		attributes       asc.AppPriceV2Attributes
-		territory, point string
+		id                 string
+		typeName           asc.ResourceType
+		startDate, endDate string
+		manual             bool
+		territory, point   string
 	}
 	identities := func(prices []asc.Resource[asc.AppPriceV2Attributes]) []identity {
 		result := make([]identity, 0, len(prices))
 		for _, p := range prices {
-			result = append(result, identity{p.ID, p.Type, p.Attributes, appPriceRelationshipID(p.Relationships, "territory"), appPriceRelationshipID(p.Relationships, "appPricePoint")})
+			result = append(result, identity{p.ID, p.Type, p.Attributes.StartDate, p.Attributes.EndDate, p.Attributes.Manual, appPriceRelationshipID(p.Relationships, "territory"), appPriceRelationshipID(p.Relationships, "appPricePoint")})
 		}
 		sort.Slice(result, func(i, j int) bool { return result[i].id < result[j].id })
 		return result

@@ -64,6 +64,7 @@ type iapPriceEntry = shared.SchedulePriceEntry
 type iapPricePointValue struct {
 	CustomerPrice string
 	Proceeds      string
+	resourceID    string
 }
 
 // newIAPPricesCommand returns the canonical pricing summary command for IAPs.

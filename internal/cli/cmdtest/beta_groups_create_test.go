@@ -61,8 +61,11 @@ func TestBetaGroupsCreateSendsDistributionControls(t *testing.T) {
 		name           string
 		args           []string
 		wantAttributes string
+		wantStderr     string
 	}{
 		{
+			// Live App Store Connect accepted --access-all-builds for an
+			// external group and answered hasAccessToAllBuilds null.
 			name: "enabled",
 			args: []string{
 				"--name", "Public Preview",
@@ -73,6 +76,7 @@ func TestBetaGroupsCreateSendsDistributionControls(t *testing.T) {
 				"--feedback-enabled",
 			},
 			wantAttributes: `{"name":"Public Preview","hasAccessToAllBuilds":true,"publicLinkEnabled":true,"publicLinkLimitEnabled":true,"publicLinkLimit":250,"feedbackEnabled":true}`,
+			wantStderr:     "Warning: --access-all-builds had no effect on group \"bg-3\": only internal groups can get every build. Add builds with asc builds add-groups --build-id BUILD_ID --group \"bg-3\"\n",
 		},
 		{
 			name: "explicit false",
@@ -95,15 +99,15 @@ func TestBetaGroupsCreateSendsDistributionControls(t *testing.T) {
 
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.POST("/v1/betaGroups").JSONBody(`{"data":{"type":"betaGroups","attributes":`+test.wantAttributes+`,"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`),
-				asctest.JSON(http.StatusCreated, `{"data":{"type":"betaGroups","id":"bg-3","attributes":{"name":"Public Preview"}}}`))
+				asctest.JSON(http.StatusCreated, `{"data":{"type":"betaGroups","id":"bg-3","attributes":{"name":"Public Preview","hasAccessToAllBuilds":null}}}`))
 
 			_, stderr, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "groups", "create", "--app", "app-1"}, test.args...)...)
 			if err != nil {
 				t.Fatalf("run error: %v", err)
 			}
 
-			if stderr != "" {
-				t.Fatalf("expected empty stderr, got %q", stderr)
+			if stderr != test.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
 			}
 			if callCount := len(reg.Requests()); callCount != 1 {
 				t.Fatalf("expected one create request, got %d", callCount)
@@ -147,6 +151,23 @@ func TestBetaGroupsCreateRejectsInternalPublicLinkControlsBeforeRequest(t *testi
 				t.Fatalf("expected no requests, got %d", callCount)
 			}
 		})
+	}
+}
+
+// Live App Store Connect answered 422 "Cannot add internal group to a build"
+// for this combination and still created the group.
+func TestBetaGroupsCreateRejectsBuildsForAllBuildsGroupBeforeRequest(t *testing.T) {
+	assertUsageExitWithDeps(t, nil, []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Staff", "--internal", "--access-all-builds", "--build-id", "build-1"},
+		"--build-id cannot be used with --internal --access-all-builds: such a group already gets every build")
+}
+
+func TestBetaGroupsCreateExplainsRefusedApp(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.POST("/v1/betaGroups"),
+		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value"}]}`))
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "groups", "create", "--app", "app-1", "--name", "Beta")
+	if code == 0 || !strings.Contains(stderr, "If the app was just created, TestFlight may still be getting it ready: wait about 30 seconds and run the same command again.") {
+		t.Fatalf("code = %d, stderr = %q", code, stderr)
 	}
 }
 

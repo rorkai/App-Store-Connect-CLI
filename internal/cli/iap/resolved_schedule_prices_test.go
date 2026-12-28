@@ -145,6 +145,9 @@ func TestConsumeResolvedIAPPricePage_SameTierInSeveralTerritories(t *testing.T) 
 			if got := row.CustomerPrice + " " + row.Currency; got != want {
 				t.Fatalf("relationships=%v %s = %q, want %q", relationships, territory, got, want)
 			}
+			if row.PricePointID != pricePoint(territory) {
+				t.Fatalf("relationships=%v %s price point ID = %q, want %q", relationships, territory, row.PricePointID, pricePoint(territory))
+			}
 		}
 	}
 }

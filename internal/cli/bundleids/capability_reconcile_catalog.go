@@ -196,7 +196,8 @@ func reconcileCapabilityOptions(current, desired []asc.CapabilityOption) ([]asc.
 	merged := append([]asc.CapabilityOption(nil), current...)
 	changed := false
 	for index, option := range current {
-		wasEnabled := option.Enabled != nil && *option.Enabled
+		// Apple lists an option that is on without enabled.
+		wasEnabled := option.Enabled == nil || *option.Enabled
 		shouldEnable := selected[option.Key]
 		if wasEnabled != shouldEnable {
 			merged[index].Enabled = &shouldEnable

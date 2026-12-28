@@ -757,12 +757,16 @@ Examples:
 
 			action := asc.BetaGroupTestersActionAdded
 			if err := client.AddBetaTesterToGroups(requestCtx, testerID, groupIDs); err != nil {
-				alreadySatisfied, verificationErr := betaTesterGroupConflictAlreadySatisfied(ctx, d, client, testerID, groupIDs, err)
+				refusal := fmt.Errorf("beta-testers add-groups: failed to add groups: %w", err)
+				if !isHTTPConflict(err) {
+					return refusal
+				}
+				missing, verificationErr := missingBetaTesterGroups(ctx, d, client, testerID, groupIDs)
 				if verificationErr != nil {
 					return fmt.Errorf("beta-testers add-groups: failed to add groups: %w (failed to verify beta group membership: %w)", err, verificationErr)
 				}
-				if !alreadySatisfied {
-					return fmt.Errorf("beta-testers add-groups: failed to add groups: %w", err)
+				if len(missing) > 0 {
+					return explainInternalGroupRefusal(ctx, d, client, refusal, "", missing)
 				}
 				action = asc.BetaGroupTestersActionSkipped
 			}

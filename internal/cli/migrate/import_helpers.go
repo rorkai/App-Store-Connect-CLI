@@ -16,7 +16,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 // migrateRequestContext bounds a single outbound request. It derives from the
@@ -287,11 +286,8 @@ func prepareAppInfoLocalizationAttributes(localizations []AppInfoFastlaneLocaliz
 			Subtitle:         loc.Subtitle,
 			PrivacyPolicyURL: loc.PrivacyURL,
 		}
-		for _, issue := range validation.AppInfoLocalizationLengthIssues(validation.AppInfoLocalization{
-			Name:     attrs.Name,
-			Subtitle: attrs.Subtitle,
-		}) {
-			return nil, fmt.Errorf("migrate import: locale %q: %s", loc.Locale, issue.Message())
+		if err := shared.ValidateAppInfoLocalizationAttributes(attrs); err != nil {
+			return nil, fmt.Errorf("migrate import: locale %q: %w", loc.Locale, err)
 		}
 		prepared = append(prepared, preparedAppInfoLocalization{
 			localization: loc,
