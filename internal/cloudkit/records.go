@@ -175,24 +175,16 @@ func ParseFilter(expr string) (Filter, error) {
 
 var errCompoundFilter = errors.New("a filter takes one condition; repeat --filter for conditions that must all hold, use IN for several values of one field, and quote a value that contains AND or OR")
 
-// conditionPattern matches a condition after the word that joins it. IN counts
-// only with a list, so "Jack and Jill in Paris" stays a plain value.
-const conditionPattern = `[\s(]*(?i:NOT\s+)?[A-Za-z_]\w*(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT_)?IN\s*\[)|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s)`
+// secondCondition matches text that goes on from a value to a second
+// condition, as in ` AND region == US` or `&&region==US`. IN counts only with a
+// list, so "Jack and Jill in Paris" stays a plain value.
+var secondCondition = &lazyregexp.Regexp{Expr: `^(?:["'\s)]+(?i:AND|OR)\s|["'\s)]*(?:&&|\|\|))[\s(]*(?i:NOT\s+)?[A-Za-z_]\w*(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT_)?IN\s*\[)|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s)`}
 
-// These match a second condition after a bare value, as in
-// "draft AND region == US", and after a quoted one, where it starts right
-// behind the closing quote.
-var (
-	conditionAfterBare   = &lazyregexp.Regexp{Expr: `(?:[\s"')](?i:AND|OR)\s|&&|\|\|)` + conditionPattern}
-	conditionAfterQuoted = &lazyregexp.Regexp{Expr: `^["'][\s)]*(?:(?i:AND|OR)\s|&&|\|\|)` + conditionPattern}
-)
-
+// hasSecondCondition looks for a second condition anywhere after a bare value,
+// and only behind a closing quote after a quoted one.
 func hasSecondCondition(raw string, quoted bool) bool {
-	if !quoted {
-		return conditionAfterBare.MatchString(raw)
-	}
-	for i := 1; i < len(raw)-1; i++ {
-		if raw[i] == raw[0] && conditionAfterQuoted.MatchString(raw[i:]) {
+	for i := 1; i < len(raw); i++ {
+		if (!quoted || raw[i] == raw[0]) && secondCondition.MatchString(raw[i:]) {
 			return true
 		}
 	}
