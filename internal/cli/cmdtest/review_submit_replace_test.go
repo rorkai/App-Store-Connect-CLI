@@ -350,11 +350,17 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 			registerReviewSubmitUnsubmittedVersion(reg)
 			registerReviewSubmitOpenSubmissions(reg, "")
 			reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=READY_FOR_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"}}],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`))
-			for range 2 {
+			reads := 1
+			if test.moves {
+				reads = 2
+			}
+			for range reads + 1 {
 				reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, strings.Replace(items, "%s", versionItem, 1)))
 			}
 			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1"}}`))
-			reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
+			for range reads {
+				reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
+			}
 			reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
 			reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("PREPARE_FOR_SUBMISSION"))
 			if test.moves {

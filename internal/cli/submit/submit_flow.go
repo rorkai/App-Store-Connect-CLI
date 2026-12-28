@@ -538,7 +538,15 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if SubmitRefusedByState(err) {
 		err = waitForVersionReadyForReview(ctx, d, client, submissionIDToSubmit, versionID, opts.RequestTimeout, err, emit)
 		if err == nil {
-			submitResp, err = submitOnce()
+			// The draft may have changed during the wait.
+			dispatched = false
+			verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+			finalItems, err = verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
+			verifyCancel()
+			if err == nil {
+				emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys), false)
+				submitResp, err = submitOnce()
+			}
 		}
 	}
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -27,7 +28,8 @@ var versionNotYetReadyStates = []string{
 // only because of the state of the submission or an item on it.
 func SubmitRefusedByState(err error) bool {
 	apiErr, ok := errors.AsType[*asc.APIError](err)
-	return ok && apiErr.Code == "STATE_ERROR.ENTITY_STATE_INVALID" && len(apiErr.AssociatedErrors) == 0
+	return ok && apiErr.HTTPStatusCode() == http.StatusConflict && apiErr.Code == "STATE_ERROR.ENTITY_STATE_INVALID" &&
+		len(apiErr.Entries) == 1 && len(apiErr.AssociatedErrors) == 0
 }
 
 // VersionNotYetReadyForReview reports whether state is one a version on a
@@ -51,7 +53,7 @@ func waitForVersionReadyForReview(ctx context.Context, d *shared.Deps, client *a
 		}
 		state := shared.ResolveAppStoreVersionState(version.Data.Attributes)
 		if !VersionNotYetReadyForReview(state) {
-			if waited {
+			if waited && strings.EqualFold(state, "READY_FOR_REVIEW") {
 				return nil
 			}
 			return submitErr
