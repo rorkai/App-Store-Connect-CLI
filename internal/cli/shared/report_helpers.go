@@ -122,11 +122,18 @@ func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func
 	}
 	defer download.Body.Close()
 
-	size, err := d.WriteStreamToFile(path, download.Body)
+	size, err := d.WriteReportToFile(path, download.Body)
 	if err != nil {
-		return 0, WithDownloadTimeoutHint(ctx, requestCtx, MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", reportOutputError(err))))
+		return 0, WithDownloadTimeoutHint(ctx, requestCtx, MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", err)))
 	}
 	return size, nil
+}
+
+// WriteReportToFile is d.WriteStreamToFile for a downloaded report whose path
+// comes from --output.
+func (d *Deps) WriteReportToFile(path string, reader io.Reader) (int64, error) {
+	size, err := d.WriteStreamToFile(path, reader)
+	return size, reportOutputError(err, "The downloaded report was not saved, and the existing file was left unchanged. Pass a new file path to --output, or move the existing file away and rerun.")
 }
 
 // WriteStreamToFile writes a reader to a file securely.
@@ -161,15 +168,18 @@ func (d *Deps) DecompressGzipFile(sourcePath, destPath string) (int64, error) {
 		return 0, WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticFileInvalidFormat, "--decompress")
 	}
 	if err != nil {
-		return 0, reportOutputError(err)
+		return 0, reportOutputError(err, "The compressed report was saved, but its decompressed copy was not, and the existing file was left unchanged. Pass a new file path to --output and rerun.")
 	}
 	return size, nil
 }
 
 // reportOutputError types a local failure to write the report file that
-// --output names. Other errors, such as a failed read of the response body,
-// are returned as is.
-func reportOutputError(err error) error {
+// --output names. existsHint is the next step when that file already exists.
+// Other errors, such as a failed read of the response body, are returned as is.
+func reportOutputError(err error, existsHint JSONHint) error {
+	if _, exists := errors.AsType[*OutputFileExistsError](err); exists {
+		return WithDiagnostic(WithRecoveryHints(err, string(existsHint), existsHint), DiagnosticResourceConflict, "--output")
+	}
 	if errors.Is(err, rootfs.ErrSymlink) {
 		const hint = "Reports are written only through real directories. Pass --output with each symlinked directory replaced by the directory it points to."
 		err = &HintedError{Err: NewValidationError(err), Hint: hint}
