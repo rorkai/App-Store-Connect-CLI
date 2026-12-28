@@ -545,7 +545,7 @@ enqueueLoop:
 		case rateLimited > 0:
 			hint = fmt.Sprintf("App Store Connect rate-limited %d request(s); %s", rateLimited, retry)
 		case refused == nil && !summary.AllTerritories && len(remaining) > 0:
-			hint = bulkDeleteCheckFirst + retry
+			hint = fmt.Sprintf(bulkDeleteCheckFirst, "asc subscriptions pricing prices list --subscription-id SUB_ID") + retry
 		}
 		if hint != "" {
 			hinted := &shared.HintedError{Err: err, Hint: hint}
@@ -559,7 +559,7 @@ enqueueLoop:
 
 // bulkDeleteCheckFirst precedes the retry advice after a failure whose outcome
 // may be unknown, such as a timeout.
-const bulkDeleteCheckFirst = "A failed request may still have deleted its target. List what is left, then "
+const bulkDeleteCheckFirst = "A failed request may still have deleted its target. List what is left with `%s`, then "
 
 // bulkDeleteRetry tells how to finish a bulk delete that failed in part.
 // Repeating a --territory list would fail on the territories already done,
@@ -569,11 +569,13 @@ func bulkDeleteRetry(byTerritory bool, remaining []string, rateLimited bool) (st
 	if !byTerritory {
 		return "rerun the same command later.", "Inspect the results. After rate limiting clears, repeat the same bulk command to delete what remains."
 	}
+	when := ""
 	jsonRetry := shared.JSONHint("Inspect the failures in the results. A failed request may still have deleted its target, so list what is left, then repeat the bulk command with --territory set to only the territories that are not finished.")
 	if rateLimited {
+		when = " later"
 		jsonRetry = "Inspect the failures in the results. After rate limiting clears, repeat the bulk command with --territory set to only the territories that are not finished."
 	}
-	return fmt.Sprintf("rerun the command with --territory %q, the territories that are not finished.", strings.Join(remaining, ",")), jsonRetry
+	return fmt.Sprintf("rerun the command%s with --territory %q, the territories that are not finished.", when, strings.Join(remaining, ",")), jsonRetry
 }
 
 func isSubscriptionPriceBulkDeleteRateLimited(err error) bool {
