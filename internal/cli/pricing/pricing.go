@@ -678,13 +678,13 @@ func resolveTerritoryAvailabilitiesAvailability(ctx context.Context, d *shared.D
 	resp, err := client.GetAppAvailabilityV2(requestCtx, appID)
 	if err != nil {
 		if shared.IsAppAvailabilityMissing(err) {
-			err = shared.AppAvailabilityNotFoundError(appID, err)
+			err = shared.AppAvailabilityNotFoundError(appID, err, shared.CreateAppAvailabilityHint)
 		}
 		return fmt.Errorf("pricing availability territory-availabilities: %w", err)
 	}
 	resolvedID := strings.TrimSpace(resp.Data.ID)
 	if resolvedID == "" {
-		return fmt.Errorf("pricing availability territory-availabilities: %w", shared.AppAvailabilityNotFoundError(appID, nil))
+		return fmt.Errorf("pricing availability territory-availabilities: %w", shared.AppAvailabilityNotFoundError(appID, nil, shared.CreateAppAvailabilityHint))
 	}
 	return fs.Set("availability", resolvedID)
 }
@@ -810,16 +810,16 @@ bootstrap, keeps failing.`,
 					return d.InvalidUsageError("--release-date and --pre-order-enabled cannot be used with --if-exists update; use \"asc pre-orders enable\" or \"asc pre-orders update\" on the existing record")
 				}
 			}
-			if preOrder := preOrderEnabled.IsSet() && preOrderEnabled.Value(); preOrder && !releaseDateProvided {
-				return d.RequiredFlagError("--release-date", "--release-date is required with --pre-order-enabled true")
-			} else if releaseDateProvided && !preOrderEnabled.IsSet() {
-				return d.RequiredFlagError("--pre-order-enabled", "--release-date requires --pre-order-enabled true, because Apple sets a release date only for a pre-order")
-			}
 			if releaseDateProvided {
 				selection.ReleaseDate, err = shared.NormalizeDate(*releaseDate, "--release-date")
 				if err != nil {
 					return d.UsageErr(err)
 				}
+				if !preOrderEnabled.IsSet() {
+					return d.RequiredFlagError("--pre-order-enabled", "--release-date requires --pre-order-enabled true, because Apple sets a release date only for a pre-order")
+				}
+			} else if preOrderEnabled.IsSet() && preOrderEnabled.Value() {
+				return d.RequiredFlagError("--release-date", "--release-date is required with --pre-order-enabled true")
 			}
 			if preOrderEnabled.IsSet() {
 				v := preOrderEnabled.Value()

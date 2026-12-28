@@ -62,7 +62,7 @@ Examples:
 		Fetch: func(ctx context.Context, client *asc.Client, appID string) (any, error) {
 			resp, err := client.GetAppAvailabilityV2(ctx, appID)
 			if shared.IsAppAvailabilityMissing(err) {
-				return nil, shared.AppAvailabilityNotFoundError(appID, err)
+				return nil, shared.AppAvailabilityNotFoundError(appID, err, shared.CreateAppAvailabilityHint)
 			}
 			return resp, err
 		},
@@ -183,7 +183,8 @@ Examples:
 			availabilityResp, err := client.GetAppAvailabilityV2(requestCtx, resolvedAppID)
 			if err != nil {
 				if shared.IsAppAvailabilityMissing(err) {
-					err = shared.AppAvailabilityNotFoundError(resolvedAppID, err)
+					err = shared.AppAvailabilityNotFoundError(resolvedAppID, err,
+						"App APP_ID has no availability yet. Create it together with the pre-order: asc pricing availability create --app APP_ID --territory TERRITORY --available true --available-in-new-territories true|false --pre-order-enabled true --release-date YYYY-MM-DD.")
 				}
 				return fmt.Errorf("pre-orders enable: %w", err)
 			}
