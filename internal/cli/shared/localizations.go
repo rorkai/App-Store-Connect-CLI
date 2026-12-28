@@ -120,14 +120,14 @@ func ValidateLocalizationURI(name, value string) error {
 	if err != nil {
 		return err
 	}
-	if !utf8.ValidString(value) {
+	// A byte that is not UTF-8 is RuneError, also after a file was decoded.
+	if strings.ContainsRune(value, utf8.RuneError) {
 		return fmt.Errorf("%s must be a valid URI in UTF-8", name)
 	}
 	// url.Parse accepts characters RFC 3986 excludes. App Store Connect refuses
 	// them, except non-ASCII letters in the privacy URLs.
-	refusesNonASCII := name == "marketingUrl" || name == "supportUrl"
 	for _, char := range value {
-		if refusesNonASCII && char > unicode.MaxASCII || strings.ContainsRune("\"<>\\^`{|}", char) {
+		if !isPrivacyURLField(name) && char > unicode.MaxASCII || strings.ContainsRune("\"<>\\^`{|}", char) {
 			if char > unicode.MaxASCII && strings.ContainsRune(parsed.Host, char) {
 				return fmt.Errorf("%s must be a valid URI: write the host %s in its ASCII form, with xn-- names", name, parsed.Host)
 			}
@@ -142,11 +142,22 @@ func ValidateLocalizationURI(name, value string) error {
 func parseLocalizationURI(name, value string) (*url.URL, error) {
 	// The request schema declares these attributes as URI-formatted strings.
 	// Scheme-specific suitability remains a non-blocking validation concern.
-	parsed, err := url.Parse(value)
+	checked := value
+	if isPrivacyURLField(name) {
+		// App Store Connect accepts a % here that escapes nothing; url.Parse does not.
+		checked = strings.ReplaceAll(value, "%", "%25")
+	}
+	parsed, err := url.Parse(checked)
 	if err != nil || !parsed.IsAbs() || strings.ContainsAny(value, " \t\r\n") {
 		return nil, fmt.Errorf("%s must be a valid URI", name)
 	}
 	return parsed, nil
+}
+
+// isPrivacyURLField reports a URL of an app info localization, which App Store
+// Connect does not hold to RFC 3986 as strictly as the URLs of a version.
+func isPrivacyURLField(name string) bool {
+	return name == "privacyPolicyUrl" || name == "privacyChoicesUrl"
 }
 
 // validateUploadURLs checks the URLs of the locales an upload sends. It runs

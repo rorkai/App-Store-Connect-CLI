@@ -81,7 +81,7 @@ func TestMigrateValidateChecksDefaultTemplateLikeImport(t *testing.T) {
 		"ja/keywords.txt":           "short",
 		"ja/name.txt":               "App",
 		"ja/marketing_url.txt":      "https://example.com/app",
-		"ja/privacy_url.txt":        "https://exämple.com/ü",
+		"ja/privacy_url.txt":        "https://exämple.com/ü/100%",
 		"en-US/support_url.txt":     "example.com",
 		"en-US/marketing_url.txt":   "https://example.com/app",
 		"default/marketing_url.txt": "https://example.com/{app}",
