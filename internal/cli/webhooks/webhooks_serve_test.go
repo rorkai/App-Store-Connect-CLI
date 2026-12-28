@@ -569,6 +569,16 @@ func TestRunWebhookExecCommandReturnsStderrOnFailure(t *testing.T) {
 	}
 }
 
+func TestRunWebhookExecCommandAcceptsBackgroundProcessHoldingOutput(t *testing.T) {
+	previous := webhooksServeExecWaitDelay
+	webhooksServeExecWaitDelay = 10 * time.Millisecond
+	t.Cleanup(func() { webhooksServeExecWaitDelay = previous })
+
+	if err := runWebhookExecCommand(context.Background(), `cat >/dev/null; sleep 2 &`, []byte(`{"id":"evt-1"}`)); err != nil {
+		t.Fatalf("a command that exited 0 failed, so a redelivery would run it again: %v", err)
+	}
+}
+
 func TestRunWebhookExecCommandStripsSecretEnvAndBoundsStderr(t *testing.T) {
 	t.Setenv("WEBHOOK_SECRET", "top-secret-hmac")
 	t.Setenv("ASC_PRIVATE_KEY", "top-secret-key")

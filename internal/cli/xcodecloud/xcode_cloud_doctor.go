@@ -476,9 +476,7 @@ func doctorHasAppStorePreparationIssue(result *asc.XcodeCloudDoctorResult) bool 
 			continue
 		}
 		for _, issue := range action.Issues {
-			switch strings.ToUpper(strings.TrimSpace(issue.IssueType)) {
-			case "ERROR", "TEST_FAILURE":
-			default:
+			if !strings.EqualFold(strings.TrimSpace(issue.IssueType), "ERROR") {
 				continue
 			}
 			text := strings.ToLower(issue.Category + " " + issue.Message)
