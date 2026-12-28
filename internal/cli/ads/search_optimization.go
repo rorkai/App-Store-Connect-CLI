@@ -502,7 +502,7 @@ func fetchOptimizationImpressionShare(ctx context.Context, client *appleads.Clie
 	spec := mustOptimizationEndpoint("insights", "impression-share", "find")
 	body := map[string]any{
 		"filters": []any{
-			optimizationFilter("promotedObjectId", "EQUALS", strings.TrimSpace(request.AppID)),
+			optimizationFilter("promotedObjectId", "IN", []string{strings.TrimSpace(request.AppID)}),
 			optimizationFilter("countryOrRegion", "EQUALS", strings.ToUpper(strings.TrimSpace(request.Country))),
 		},
 		"options":   map[string]any{"impressionShareReportType": "ALL_SLOTS"},
@@ -557,7 +557,7 @@ func fetchOptimizationTargetCPASuggestion(ctx context.Context, client *appleads.
 	body := map[string]any{"filters": []any{
 		optimizationFilter("promotedObjectId", "EQUALS", []string{strings.TrimSpace(request.AppID)}),
 		optimizationFilter("promotedObjectType", "EQUALS", []string{"APPSTORE_APP"}),
-		optimizationFilter("countryOrRegion", "IN", []string{strings.ToUpper(strings.TrimSpace(request.Country))}),
+		optimizationFilter("countriesOrRegions", "IN", []string{strings.ToUpper(strings.TrimSpace(request.Country))}),
 	}}
 	raw, err := executeOptimizationQuery(ctx, client, spec, body)
 	if err != nil {
