@@ -340,6 +340,49 @@ func TestCertificatesCSRGenerate_RejectsEquivalentSpellingsOfSameOutputPath(t *t
 	}
 }
 
+func TestCertificatesCSRGenerate_ForceKeepsKeyWhenOutputsNameOneFile(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		keyOut string
+		csrOut string
+	}{
+		{name: "names differ only in case", keyOut: "App.pem", csrOut: "app.pem"},
+		{name: "new folders differ only in case", keyOut: "New/app.pem", csrOut: "new/app.pem"},
+		{name: "symlinked folder", keyOut: "real/sub/app.pem", csrOut: "link/app.pem"},
+		{name: "symlinked folder's parent", keyOut: "real/app.pem", csrOut: "link/../app.pem"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			if err := os.MkdirAll(filepath.Join("real", "sub"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join("real", "sub"), "link"); err != nil {
+				t.Skipf("symlinks are unavailable: %v", err)
+			}
+			_, foldErr := os.Lstat("REAL")
+			sameFile := strings.HasPrefix(test.name, "symlinked") || foldErr == nil
+
+			_, stderr, runErr := runRootWithDeps(t, nil,
+				"certificates", "csr", "generate", "--key-out", test.keyOut, "--csr-out", test.csrOut, "--force", "--output", "json")
+
+			if !sameFile {
+				key, err := os.ReadFile(test.keyOut)
+				if runErr != nil || err != nil || !strings.Contains(string(key), "PRIVATE KEY") {
+					t.Fatalf("distinct outputs: run error = %v, read error = %v, key = %q", runErr, err, key)
+				}
+				return
+			}
+			if !errors.Is(runErr, flag.ErrHelp) || !strings.Contains(stderr, "--key-out and --csr-out must be different paths") {
+				t.Fatalf("run error = %v, stderr = %q, want the same-path usage error", runErr, stderr)
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 2 {
+				t.Fatalf("folder after refusal = %v (error %v), want only the seeded folders", entries, err)
+			}
+		})
+	}
+}
+
 func TestCertificatesCSRGenerate_ForcePreflightsCSRDestination(t *testing.T) {
 	tests := []struct {
 		name  string

@@ -649,6 +649,8 @@ func TestSigningFetchPreflightsGeneratedOutputStructureBeforeCertificatePOST(t *
 		pathArgs  func(string) []string
 		wantError string
 		now       time.Time
+		// foldsCase skips the case on a filesystem where the names differ.
+		foldsCase bool
 	}{
 		{
 			name: "missing p12 parent",
@@ -664,6 +666,14 @@ func TestSigningFetchPreflightsGeneratedOutputStructureBeforeCertificatePOST(t *
 				return []string{"--key-out", shared, "--csr-out", shared}
 			},
 			wantError: "output paths must be distinct",
+		},
+		{
+			name: "identity paths differ only in case",
+			pathArgs: func(output string) []string {
+				return []string{"--key-out", filepath.Join(output, "App.pem"), "--csr-out", filepath.Join(output, "app.pem"), "--force"}
+			},
+			wantError: "output paths must be distinct",
+			foldsCase: true,
 		},
 		{
 			name: "identity path aliases planned profile",
@@ -701,6 +711,9 @@ func TestSigningFetchPreflightsGeneratedOutputStructureBeforeCertificatePOST(t *
 			password := filepath.Join(t.TempDir(), "password")
 			if err := os.WriteFile(password, []byte("secret"), 0o600); err != nil {
 				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(filepath.Dir(password), "PASSWORD")); test.foldsCase && err != nil {
+				t.Skip("this filesystem keeps names that differ only in case apart")
 			}
 			args := []string{
 				"--bundle-id", "com.example.app",
