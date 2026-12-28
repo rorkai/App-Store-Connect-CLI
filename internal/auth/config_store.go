@@ -155,6 +155,7 @@ func storeInConfigAt(name string, payload credentialPayload, configPath string) 
 	name = strings.TrimSpace(name)
 	keyType := normalizedStoredKeyType(payload.KeyType)
 	return config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
+		keepUnnamedCredential(cfg)
 		upsertConfigCredential(cfg, config.Credential{
 			Name:           name,
 			KeyID:          payload.KeyID,
@@ -170,6 +171,15 @@ func storeInConfigAt(name string, payload credentialPayload, configPath string) 
 		cfg.DefaultKeyName = name
 		return nil
 	})
+}
+
+// keepUnnamedCredential copies a complete credential held only in the top-level
+// key fields into cfg.Keys, under the name it is listed by, so that a new
+// default can replace those fields without losing it.
+func keepUnnamedCredential(cfg *config.Config) {
+	for _, cred := range configCredentialList(cfg) {
+		upsertConfigCredential(cfg, cred)
+	}
 }
 
 func hasCompleteCredentials(cfg *config.Config) bool {
