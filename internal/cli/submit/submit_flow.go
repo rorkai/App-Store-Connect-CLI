@@ -117,7 +117,7 @@ func LookupExistingSubmissionForVersion(ctx context.Context, client *asc.Client,
 // to carry buildID. A version submitted with another build is an error: buildID
 // was not submitted, and App Store Connect does not change the build of a
 // submitted version. hasSubscriptions tells the recovery hint that the command
-// also names subscriptions, which its rerun must keep.
+// also names subscriptions, which the resubmit must keep.
 func LookupExistingSubmissionForBuild(ctx context.Context, client *asc.Client, appID, versionID, buildID string, hasSubscriptions bool, requestTimeout time.Duration) (string, error) {
 	submissionID, err := LookupExistingSubmissionForVersion(ctx, client, versionID, requestTimeout)
 	if err != nil {
@@ -150,8 +150,9 @@ func submittedVersionWithOtherBuildError(appID, versionID, submissionID, current
 	resume := fmt.Sprintf("resume with `asc review submit --app %q --version-id %q --build-id %q --confirm`", appID, versionID, buildID)
 	var jsonResume shared.JSONHint = "resume with asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm"
 	if hasSubscriptions {
-		resume = "run this command again"
-		jsonResume = "run this command again"
+		const keep = " and the same --subscription-id and --subscription-group-id flags"
+		resume += keep
+		jsonResume += keep
 	}
 	return shared.WithRecoveryHints(shared.WithDiagnostic(
 		&submittedWithOtherBuild{err: fmt.Errorf(
@@ -527,13 +528,17 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		versionID,
 	)
 	verifyCancel()
-	if err != nil {
+	undoDraft := func(err error) error {
 		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
-			err = RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
-		} else if submissionIDToSubmit == createdSubmissionID {
+			return RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
+		}
+		if submissionIDToSubmit == createdSubmissionID {
 			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 		}
-		return result, fmt.Errorf("submit review: final submission validation: %w", err)
+		return err
+	}
+	if err != nil {
+		return result, fmt.Errorf("submit review: final submission validation: %w", undoDraft(err))
 	}
 
 	unnamedFinal := filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys)
@@ -552,7 +557,6 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		err = waitForVersionReadyForReview(ctx, d, client, submissionIDToSubmit, versionID, opts.RequestTimeout, err, emit)
 		if err == nil {
 			// The draft and the build may have changed during the wait.
-			dispatched = false
 			verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
 			finalItems, err = verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
 			verifyCancel()
@@ -562,10 +566,11 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 			if err == nil && opts.EnsureBuildAttached {
 				err = requireAttachedBuild(ctx, d, client, versionID, opts.BuildID, opts.RequestTimeout)
 			}
-			if err == nil {
-				emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys), false)
-				submitResp, err = submitOnce()
+			if err != nil {
+				return result, fmt.Errorf("submit review: final submission validation: %w", undoDraft(err))
 			}
+			emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys), false)
+			submitResp, err = submitOnce()
 		}
 	}
 	if err != nil {
@@ -578,11 +583,7 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 			}
 			return result, fmt.Errorf("submit review: %w", err)
 		}
-		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
-			err = RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
-		} else if submissionIDToSubmit == createdSubmissionID {
-			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
-		}
+		err = undoDraft(err)
 		printSubmissionErrorHints(d.IO.ErrOut, err, submissionErrorHintContext{AppID: appID, Platform: platform, VersionID: versionID})
 		return result, fmt.Errorf("submit review: submit for review: %w", err)
 	}

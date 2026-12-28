@@ -385,6 +385,26 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 			},
 		},
 		{
+			name: "subscription removed during the wait for the version rolls back the rest",
+			register: func(reg *asctest.Registry) {
+				version := reviewSubmissionItemJSON("item-v", "appStoreVersion", "appStoreVersions", "version-1")
+				group := reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1")
+				registerCommon(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version))
+				reg.Register(reviewSubmissionItemCreateMatcher("draft-1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"), reviewSubmissionItemCreatedResponse("item-gv1"))
+				reg.Register(reviewSubmissionItemCreateMatcher("draft-1", "subscriptionVersion", "subscriptionVersions", "sv-1"), reviewSubmissionItemCreatedResponse("item-sv1"))
+				registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, group, reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1")))
+				reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
+				for _, state := range []string{"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"} {
+					reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"}}}`))
+				}
+				registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, group))
+				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-sv1"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`))
+				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-gv1"), asctest.JSON(http.StatusNoContent, ""))
+			},
+			wantErr:     []string{"review submission draft-1 no longer holds subscriptionVersions/sv-1; nothing was submitted", "review item item-sv1 (subscriptionVersions sv-1), which this run added, was already removed", "removed review item item-gv1"},
+			wantDeletes: []string{"DELETE /v1/reviewSubmissionItems/item-sv1", "DELETE /v1/reviewSubmissionItems/item-gv1"},
+		},
+		{
 			name: "submit failure on newly created draft deletes version and subscription items in reverse order and attempts cancel",
 			register: func(reg *asctest.Registry) {
 				registerCommon(reg, "", "")
@@ -473,14 +493,10 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("ASC_APP_ID", "")
-			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-
 			reg := asctest.NewRegistry(t)
 			tt.register(reg)
 
-			_, stderr, err := runRootWithDeps(t, stubClient(t, reg),
-				"review", "submit",
+			_, stderr, err := runReviewSubmitWithClock(t, reg, 10*time.Second,
 				"--app", "app-1",
 				"--version", "1.2.3",
 				"--build-id", "build-1",
@@ -583,23 +599,6 @@ func TestReviewSubmitWithSubscriptionsRerunIdempotent(t *testing.T) {
 		wantJSON, _ := json.Marshal(wantItems)
 		if string(gotItems) != string(wantJSON) {
 			t.Fatalf("reviewItems = %s, want %s", gotItems, wantJSON)
-		}
-	})
-
-	t.Run("subscription removed while waiting for the version is not submitted without it", func(t *testing.T) {
-		reg := asctest.NewRegistry(t)
-		registerDraftRerunBase(reg)
-		reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
-		for _, state := range []string{"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"} {
-			reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"}}}`))
-		}
-		registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1",
-			reviewSubmissionItemJSON("item-v-1", "appStoreVersion", "appStoreVersions", "version-1"),
-		))
-
-		_, _, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version", "1.2.3", "--build-id", "build-1", "--subscription-id", "sub-1", "--confirm")
-		if rootcmd.ExitCodeFromError(err) != rootcmd.ExitConflict || !strings.Contains(err.Error(), "review submission draft-1 no longer holds ") {
-			t.Fatalf("err = %v, want a refusal that names the missing item", err)
 		}
 	})
 
