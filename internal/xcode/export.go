@@ -576,9 +576,15 @@ func findExportedIPA(exportDir string) (string, error) {
 }
 
 func findExportedArtifact(exportDir, extension, artifactName string) (string, error) {
-	matches, err := filepath.Glob(filepath.Join(exportDir, "*"+extension))
+	entries, err := os.ReadDir(exportDir)
 	if err != nil {
 		return "", fmt.Errorf("scan exported %s: %w", strings.ToLower(artifactName), err)
+	}
+	var matches []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), extension) {
+			matches = append(matches, filepath.Join(exportDir, entry.Name()))
+		}
 	}
 	if len(matches) == 0 {
 		return "", &CommandFailureError{message: fmt.Sprintf("xcodebuild export did not produce a %s file", extension)}
