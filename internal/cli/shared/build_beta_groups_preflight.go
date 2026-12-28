@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -44,6 +45,75 @@ type BuildBetaGroupPreflightOptions struct {
 	// Submit also checks that App Store Connect would accept a beta app
 	// review submission for the build once the groups are added.
 	Submit bool
+	// ExternalStatePollInterval overrides how often a settling external beta
+	// state is read again.
+	ExternalStatePollInterval time.Duration
+}
+
+const (
+	externalStatePollInterval = 10 * time.Second
+	externalStateWaitLimit    = 3 * time.Minute
+)
+
+type buildBetaDetailClient interface {
+	GetBuildBuildBetaDetail(ctx context.Context, buildID string) (*asc.BuildBetaDetailResponse, error)
+}
+
+// externalStateSettling reports whether TestFlight has not caught up with a
+// processed build yet: its external state is still PROCESSING, or still
+// MISSING_EXPORT_COMPLIANCE although the build says that it needs no
+// encryption declaration.
+func externalStateSettling(state string, usesNonExemptEncryption *bool) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case externalBetaStateProcessing:
+		return true
+	case externalBetaStateMissingExportCompliance:
+		return usesNonExemptEncryption != nil && !*usesNonExemptEncryption
+	default:
+		return false
+	}
+}
+
+// WaitForSettledExternalBuildState reads the external beta state of a build
+// whose processing is VALID. TestFlight can lag behind that state and behind a
+// new export-compliance answer, so while the external state is settling it is
+// read again for up to three minutes, after a note on stderr. When the limit
+// or ctx's deadline ends the wait, the last answer is returned without an error, for the caller to judge.
+// usesNonExemptEncryption is the value the build reports, nil when it has none.
+// A zero pollInterval uses the default.
+func WaitForSettledExternalBuildState(ctx context.Context, stderr io.Writer, client buildBetaDetailClient, buildID string, usesNonExemptEncryption *bool, pollInterval time.Duration) (*asc.BuildBetaDetailResponse, error) {
+	detail, err := client.GetBuildBuildBetaDetail(ctx, buildID)
+	if err != nil || detail == nil || !externalStateSettling(detail.Data.Attributes.ExternalBuildState, usesNonExemptEncryption) {
+		return detail, err
+	}
+	if pollInterval <= 0 {
+		pollInterval = externalStatePollInterval
+	}
+	fmt.Fprintf(stderr, "TestFlight is still preparing build %s (externalBuildState %s); waiting up to %s...\n",
+		SanitizeTerminal(buildID), SanitizeTerminal(detail.Data.Attributes.ExternalBuildState), externalStateWaitLimit)
+
+	waitCtx, cancel := context.WithTimeout(ctx, externalStateWaitLimit)
+	defer cancel()
+	_, err = asc.PollUntilTolerant(waitCtx, pollInterval, func(pollCtx context.Context) (struct{}, bool, error) {
+		next, err := client.GetBuildBuildBetaDetail(pollCtx, buildID)
+		if err != nil {
+			return struct{}{}, false, err
+		}
+		if next == nil {
+			return struct{}{}, false, errors.New("the beta detail response was empty")
+		}
+		detail = next
+		return struct{}{}, !externalStateSettling(next.Data.Attributes.ExternalBuildState, usesNonExemptEncryption), nil
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: stderr})
+	if errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+		return detail, nil
+	}
+	return detail, err
+}
+
+// ExternalStateSettlingFix is the next step once waiting did not help.
+func ExternalStateSettlingFix(buildID string) string {
+	return fmt.Sprintf("Wait a few minutes, then run the same command again. Watch externalBuildState with: asc builds build-beta-detail view --build-id %q", buildID)
 }
 
 type buildBetaGroupPrecondition struct {
@@ -95,7 +165,7 @@ func preflightBuildBetaGroupAssignmentTo(
 		return nil
 	}
 
-	detail, err := client.GetBuildBuildBetaDetail(ctx, buildID)
+	detail, err := WaitForSettledExternalBuildState(ctx, stderr, client, buildID, build.Data.Attributes.UsesNonExemptEncryption, opts.ExternalStatePollInterval)
 	if asc.IsNotFound(err) {
 		wrapped := fmt.Errorf("read external beta state for build %s: %w", buildID, err)
 		if operation := strings.TrimSpace(opts.OperationName); operation != "" {
@@ -278,7 +348,7 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 	case externalBetaStateProcessing:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is still processing for external testing (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
-			Fix:     fmt.Sprintf("Wait for processing to finish, then retry: asc builds wait --build-id %q", buildID),
+			Fix:     ExternalStateSettlingFix(buildID),
 		}, true
 	case externalBetaStateProcessingException:
 		return buildBetaGroupPrecondition{
@@ -286,6 +356,12 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 			Fix:     replacementBuildGuidance(),
 		}, true
 	case externalBetaStateMissingExportCompliance:
+		if externalStateSettling(state, attributes.UsesNonExemptEncryption) {
+			return buildBetaGroupPrecondition{
+				Summary: fmt.Sprintf("build %s already has its export-compliance answer, but TestFlight has not taken it over yet (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
+				Fix:     ExternalStateSettlingFix(buildID),
+			}, true
+		}
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is missing an export-compliance declaration (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
 			Fix: fmt.Sprintf(

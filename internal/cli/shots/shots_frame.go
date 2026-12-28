@@ -485,11 +485,12 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 }
 
 // classifyFrameError marks failures caused by the caller's frame inputs or a
-// missing Koubou install as expected negatives, without changing the message
+// Koubou install that needs setup as expected negatives, without changing the message
 // or exit code.
 func classifyFrameError(err error) error {
-	if errors.Is(err, screenshots.ErrKoubouNotFound) {
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+	if setup, ok := errors.AsType[*screenshots.KoubouSetupError](err); ok {
+		err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+		return shared.WithJSONRecoveryHint(err, shared.JSONHint(setup.NextStep))
 	}
 	var inputErr *screenshots.FrameInputError
 	if !errors.As(err, &inputErr) {

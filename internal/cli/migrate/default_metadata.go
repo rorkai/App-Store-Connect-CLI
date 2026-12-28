@@ -14,6 +14,19 @@ type ImportMetadataDefaults struct {
 	appInfo preparedAppInfoLocalization
 }
 
+// appendDefaultTemplateDir adds the default directory as an entry of its own,
+// so its files are also read and checked as a template.
+func appendDefaultTemplateDir(localeDirs []fastlaneLocaleDir) []fastlaneLocaleDir {
+	for _, entry := range localeDirs {
+		if entry.Default {
+			entry.Default = false
+			entry.Locale = defaultMetadataDirName
+			return append(localeDirs, entry)
+		}
+	}
+	return localeDirs
+}
+
 func appendDefaultVersionLocales(local []preparedVersionLocalization, defaults *ImportMetadataDefaults, remote map[string]string) []preparedVersionLocalization {
 	if defaults.Version == nil {
 		return local

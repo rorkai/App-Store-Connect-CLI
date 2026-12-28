@@ -390,6 +390,9 @@ func resolveReviewVersion(ctx context.Context, client *asc.Client, appID, versio
 		versionContext := mapReviewVersion(versionData)
 		return &versionContext, nil
 	}
+	if err := shared.RequireSingleFilterValue("--version", version); err != nil {
+		return nil, shared.UsageErr(err)
+	}
 
 	opts := []asc.AppStoreVersionsOption{asc.Limit[asc.AppStoreVersionsOption](200)}
 	if strings.TrimSpace(version) != "" {

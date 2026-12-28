@@ -46,7 +46,6 @@ func normalizeSandboxAccountCreateAttributes(attrs SandboxAccountCreateAttribute
 	attrs.FirstName = strings.TrimSpace(attrs.FirstName)
 	attrs.LastName = strings.TrimSpace(attrs.LastName)
 	attrs.AccountName = strings.TrimSpace(attrs.AccountName)
-	attrs.AccountPassword = strings.TrimSpace(attrs.AccountPassword)
 	attrs.StoreFront = strings.ToUpper(strings.TrimSpace(attrs.StoreFront))
 
 	if attrs.FirstName == "" {
@@ -62,7 +61,7 @@ func normalizeSandboxAccountCreateAttributes(attrs SandboxAccountCreateAttribute
 	if err != nil || parsedAddress == nil || strings.TrimSpace(parsedAddress.Address) != attrs.AccountName {
 		return attrs, fmt.Errorf("account name must be a valid email address")
 	}
-	if attrs.AccountPassword == "" {
+	if strings.TrimSpace(attrs.AccountPassword) == "" {
 		return attrs, fmt.Errorf("account password is required")
 	}
 	if attrs.StoreFront == "" {

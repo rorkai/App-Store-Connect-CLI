@@ -20,6 +20,7 @@ type screenshotUploadProgress struct {
 	PendingAssets    []screenshotPendingAsset
 	CleanupFailures  []screenshotPendingAsset
 	FailedFile       string
+	Refused          []asc.AssetUploadFailureItem
 	PendingDeletions int
 }
 

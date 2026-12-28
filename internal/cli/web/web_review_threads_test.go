@@ -6,7 +6,10 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -667,6 +670,53 @@ func TestWebReviewShowThreadIDReadsThreadOfAnEarlierSubmission(t *testing.T) {
 		if path == "/iris/v1/apps/app-1/reviewSubmissions" || path == "/iris/v1/resolutionCenterThreads" {
 			t.Fatalf("--thread-id must not select a submission, requested %v", *requested)
 		}
+	}
+}
+
+func TestWebReviewShowOverwriteKeepsEveryAttachmentOfTheRun(t *testing.T) {
+	names := []string{"Screen 1.png", "Screen_1.png", "screen_1.png"}
+	bodies := map[string]string{
+		"/iris/v1/apps/app-1/resolutionCenterThreads": reviewThreadsAppFixture,
+		"/iris/v1/reviewRejections":                   `{"data": []}`,
+	}
+	var refs, included []string
+	for i, name := range names {
+		id := string(rune('a' + i))
+		refs = append(refs, `{"type": "resolutionCenterMessageAttachments", "id": "`+id+`"}`)
+		included = append(included, `{"type": "resolutionCenterMessageAttachments", "id": "`+id+`", "attributes": {"fileName": "`+name+`", "downloadUrl": "https://iosapps.itunes.apple.com/`+id+`"}}`)
+		bodies["/"+id] = "image " + id
+	}
+	bodies["/iris/v1/resolutionCenterThreads/thread-sub/resolutionCenterMessages"] = `{"data": [{"id": "msg-1", "type": "resolutionCenterMessages", "relationships": {"resolutionCenterMessageAttachments": {"data": [` + strings.Join(refs, ",") + `]}}}], "included": [` + strings.Join(included, ",") + `]}`
+	stubWebReviewSession(t, bodies)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Screen_1.png"), []byte("earlier run"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// The second run replaces the files of the first one under the same names.
+	for range 2 {
+		d, _, _ := newWebTestDeps()
+		cmd := newWebReviewShowCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--app", "app-1", "--thread-id", "thread-sub", "--out", dir, "--overwrite", "--output", "json"}); err != nil {
+			t.Fatal(err)
+		}
+		runWebReviewCommand(t, d, func() error { return cmd.Exec(context.Background(), nil) })
+	}
+	got := map[string]string{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[entry.Name()] = string(data)
+	}
+	want := map[string]string{"Screen_1.png": "image a", "Screen_1-1.png": "image b", "screen_1-2.png": "image c"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("files = %v, want %v", got, want)
 	}
 }
 

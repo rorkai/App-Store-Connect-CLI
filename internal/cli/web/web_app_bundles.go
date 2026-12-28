@@ -200,6 +200,9 @@ Examples:
 			if strings.TrimSpace(*sku) == "" {
 				return d.RequiredFlagError("--sku", "--sku is required")
 			}
+			if err := d.RejectBlankFlags(fs, "price-tier"); err != nil {
+				return err
+			}
 			appIDs, err := parseAppBundleAppIDs(*apps)
 			if err != nil {
 				return d.UsageErr(err)

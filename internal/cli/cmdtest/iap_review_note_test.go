@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -94,6 +96,28 @@ func TestIAPReviewNoteRequestAttributes(t *testing.T) {
 
 			if _, _, err := runCommand(t, test.args); err != nil {
 				t.Fatalf("run error: %v", err)
+			}
+		})
+	}
+}
+
+func TestProductReviewNoteOverByteLimitIsRefusedBeforeRequests(t *testing.T) {
+	// 2,001 characters and 4,002 bytes: App Store Connect counts bytes here.
+	note := strings.Repeat("é", 2001)
+	product := []string{"--reference-name", "Pro", "--product-id", "com.example.pro", "--review-note", note}
+	for _, args := range [][]string{
+		{"iap", "create", "--app", "123456789", "--type", "CONSUMABLE", "--ref-name", "Pro", "--product-id", "com.example.pro", "--review-note", note},
+		{"iap", "update", "--id", "9000000003", "--review-note", note},
+		append([]string{"iap", "setup", "--app", "123456789", "--type", "CONSUMABLE"}, product...),
+		append([]string{"subscriptions", "create", "--group-id", "123"}, product...),
+		{"subscriptions", "update", "--id", "8000000001", "--review-note", note},
+		append([]string{"subscriptions", "setup", "--group-id", "123", "--subscription-period", "ONE_MONTH"}, product...),
+		{"catalog", "plan", "--app", "123456789", "--file", catalogFile(t, `{"inAppPurchases":[{"name":"Pro","productId":"com.example.pro","type":"CONSUMABLE","reviewNote":"`+note+`"}]}`)},
+	} {
+		t.Run(args[0]+" "+args[1], func(t *testing.T) {
+			_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), args...)
+			if code != cmd.ExitUsage || !strings.Contains(stderr, "4002 bytes") {
+				t.Fatalf("exit=%d stderr=%q, want exit 2 naming 4002 bytes", code, stderr)
 			}
 		})
 	}

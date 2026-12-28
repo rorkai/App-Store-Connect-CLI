@@ -292,14 +292,13 @@ func readWebReviewDraftBody(d *shared.Deps, fs *flag.FlagSet, message, bodyFile 
 		return message, nil
 	}
 
-	path := strings.TrimSpace(bodyFile)
-	if path == "" {
+	switch strings.TrimSpace(bodyFile) {
+	case "":
 		return "", d.InvalidUsageError("--body-file must not be empty")
-	}
-	if path == "-" {
+	case "-":
 		return "", d.UsageError("--body-file does not support stdin")
 	}
-	file, err := d.OpenMessageFile("--body-file", "use --message, or copy the file into the project directory", path, false)
+	file, err := d.OpenMessageFile("--body-file", "use --message, or copy the file into the project directory", bodyFile, false)
 	if err != nil {
 		return "", err
 	}

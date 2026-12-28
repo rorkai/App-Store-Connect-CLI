@@ -31,6 +31,7 @@ func TestWebReviewBodyFilePreservesPhysicalTraversal(t *testing.T) {
 		filepath.Join(physicalParent, "reply.txt"):       "Physical parent reply.",
 		filepath.Join(logicalParent, "reply.txt"):        "Wrong logical parent reply.",
 		filepath.Join(project, "reply.txt"):              "Project reply.",
+		filepath.Join(project, " reply.txt"):             "Reply in the file with a leading space.",
 		filepath.Join(project, "templates", "reply.txt"): "Different symlink-parent reply.",
 	} {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
@@ -51,6 +52,7 @@ func TestWebReviewBodyFilePreservesPhysicalTraversal(t *testing.T) {
 		err  error
 	}{
 		{path: "../reply.txt", body: "Physical parent reply."},
+		{path: " reply.txt", body: "Reply in the file with a leading space."},
 		{path: "templates/../reply.txt", body: "Project reply."},
 		{path: filepath.Join(physicalParent, "reply.txt"), body: "Physical parent reply."},
 		{path: "link/../reply.txt", err: rootfs.ErrSymlink},

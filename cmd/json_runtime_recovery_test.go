@@ -80,7 +80,7 @@ func TestRunRuntimeJSONRecovery(t *testing.T) {
 		},
 		{
 			name:   "poster frame conflict uses command recovery",
-			args:   []string{"video-previews", "set-poster-frame", "--id", "private-preview", "--time-code", "00:00:05.000"},
+			args:   []string{"video-previews", "set-poster-frame", "--id", "private-preview", "--time-code", "00:00:05:00"},
 			method: http.MethodPatch, path: "/v1/appPreviews/private-preview", status: http.StatusConflict,
 			providerCode: "CONFLICT", detail: private,
 			code: ExitConflict, kind: "resource_conflict",

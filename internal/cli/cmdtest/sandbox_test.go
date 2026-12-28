@@ -64,6 +64,21 @@ func TestSandboxUsageErrors(t *testing.T) {
 			wantErr: "--id or --email is required",
 		},
 		{
+			name:    "ViewIDAndEmail",
+			args:    []string{"sandbox", "view", "--id", "tester-1", "--email", "other@example.com"},
+			wantErr: "--id and --email are mutually exclusive",
+		},
+		{
+			name:    "UpdateIDAndEmail",
+			args:    []string{"sandbox", "update", "--id", "tester-1", "--email", "other@example.com", "--territory", "USA"},
+			wantErr: "--id and --email are mutually exclusive",
+		},
+		{
+			name:    "ClearHistoryIDAndEmail",
+			args:    []string{"sandbox", "clear-history", "--id", "tester-1", "--email", "other@example.com", "--confirm"},
+			wantErr: "--id and --email are mutually exclusive",
+		},
+		{
 			name:    "UpdateMissingUpdateFields",
 			args:    []string{"sandbox", "update", "--id", "tester-1"},
 			wantErr: "at least one update flag is required (--territory, --subscription-renewal-rate, --interrupt-purchases)",

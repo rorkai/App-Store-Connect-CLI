@@ -164,6 +164,17 @@ Examples:
 			}) {
 				return d.InvalidUsageError("--" + issue.Message())
 			}
+			for _, field := range []struct {
+				flag  string
+				attrs asc.AppInfoLocalizationAttributes
+			}{
+				{"--privacy-policy-url", asc.AppInfoLocalizationAttributes{PrivacyPolicyURL: privacyPolicyURLValue}},
+				{"--privacy-choices-url", asc.AppInfoLocalizationAttributes{PrivacyChoicesURL: privacyChoicesURLValue}},
+			} {
+				if err := shared.ValidateAppInfoLocalizationAttributes(field.attrs); err != nil {
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("%s: %w", field.flag, err)), shared.DiagnosticInvalidInput, field.flag)
+				}
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -468,6 +479,9 @@ Examples:
 				return d.UsageErr(fmt.Errorf("app-setup localizations upload: %w", err))
 			}
 
+			if err := d.RejectBlankFlags(fs, "locale"); err != nil {
+				return err
+			}
 			locales := shared.SplitCSV(*locale)
 
 			switch normalizedType {

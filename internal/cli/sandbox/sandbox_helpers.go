@@ -12,6 +12,19 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+// validateTesterSelector requires exactly one of --id and --email, so a
+// command never acts on a tester other than the one an email names.
+func validateTesterSelector(d *shared.Deps, testerID, email string) error {
+	switch hasID, hasEmail := strings.TrimSpace(testerID) != "", strings.TrimSpace(email) != ""; {
+	case hasID && hasEmail:
+		return d.InvalidUsageError("--id and --email are mutually exclusive")
+	case !hasID && !hasEmail:
+		fmt.Fprintln(d.IO.ErrOut, "Error: --id or --email is required")
+		return shared.MissingRequiredUsageError("")
+	}
+	return nil
+}
+
 func validateSandboxEmail(value string) error {
 	address := strings.TrimSpace(value)
 	if address == "" {

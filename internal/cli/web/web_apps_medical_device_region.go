@@ -108,15 +108,14 @@ Examples:
 			}
 			resolvedRegion := regionValues[0]
 
-			pathValue := strings.TrimSpace(*inputPath)
-			if pathValue == "" {
+			if strings.TrimSpace(*inputPath) == "" {
 				return d.RequiredFlagError("--input", "--input is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
 
-			options, metadata, err := readWebMedicalDeviceRegionInput(d.OSPath(pathValue))
+			options, metadata, err := readWebMedicalDeviceRegionInput(d.OSPath(*inputPath))
 			if err != nil {
 				return d.UsageErr(err)
 			}

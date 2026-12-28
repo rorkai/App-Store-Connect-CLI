@@ -1,8 +1,14 @@
 package shared
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -85,6 +91,68 @@ func TestEvaluateBuildBetaGroupExternalState(t *testing.T) {
 	precondition, blocked = evaluateBuildBetaGroupExternalState("build-1", asc.BuildAttributes{}, externalBetaStateProcessing)
 	if !blocked || !contains(precondition.Summary, "still processing") || contains(precondition.Summary, "usesNonExemptEncryption") {
 		t.Fatalf("processing without encryption = blocked %t, summary %q", blocked, precondition.Summary)
+	}
+}
+
+type settlingBuildClient struct {
+	attributes asc.BuildAttributes
+	states     []string
+	reads      int
+}
+
+func (c *settlingBuildClient) GetBuild(context.Context, string, ...asc.BuildOption) (*asc.BuildResponse, error) {
+	return &asc.BuildResponse{Data: asc.Resource[asc.BuildAttributes]{ID: "build-1", Attributes: c.attributes}}, nil
+}
+
+func (c *settlingBuildClient) GetBuildBuildBetaDetail(context.Context, string) (*asc.BuildBetaDetailResponse, error) {
+	state := c.states[min(c.reads, len(c.states)-1)]
+	c.reads++
+	var resp asc.BuildBetaDetailResponse
+	resp.Data.Attributes.ExternalBuildState = state
+	return &resp, nil
+}
+
+func (c *settlingBuildClient) GetBuilds(context.Context, string, ...asc.BuildsOption) (*asc.BuildsResponse, error) {
+	return nil, errors.New("unexpected builds read")
+}
+
+func TestPreflightWaitsForSettlingExternalBuildState(t *testing.T) {
+	const build = `{"processingState":"VALID","expired":false,"buildAudienceType":"APP_STORE_ELIGIBLE"%s}`
+	tests := []struct {
+		name       string
+		encryption string
+		states     []string
+		expired    bool
+		wantReads  int
+		wantErr    string
+	}{
+		{name: "processing", encryption: `,"usesNonExemptEncryption":false`, states: []string{"PROCESSING", "PROCESSING", "READY_FOR_BETA_SUBMISSION"}, wantReads: 3},
+		{name: "export answer not taken over yet", encryption: `,"usesNonExemptEncryption":false`, states: []string{"MISSING_EXPORT_COMPLIANCE", "BETA_APPROVED"}, wantReads: 2},
+		{name: "export answer really missing", states: []string{"MISSING_EXPORT_COMPLIANCE"}, wantReads: 1, wantErr: "missing an export-compliance declaration"},
+		{name: "never settles", encryption: `,"usesNonExemptEncryption":false`, states: []string{"PROCESSING"}, expired: true, wantReads: 1, wantErr: "asc builds build-beta-detail view"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			client := &settlingBuildClient{attributes: mustBuildAttributes(t, fmt.Sprintf(build, test.encryption)), states: test.states}
+			ctx := t.Context()
+			if test.expired {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithDeadline(ctx, time.Unix(0, 0))
+				defer cancel()
+			}
+			plan := BuildBetaGroupAssignmentPlan{GroupsToAdd: []ResolvedBetaGroup{{ID: "group-1"}}}
+			var stderr bytes.Buffer
+			err := preflightBuildBetaGroupAssignmentTo(ctx, &stderr, client, "build-1", plan, BuildBetaGroupPreflightOptions{ExternalStatePollInterval: time.Millisecond})
+			if (err != nil) != (test.wantErr != "") || !strings.Contains(stderr.String(), test.wantErr) {
+				t.Fatalf("error = %v, stderr = %q, want %q", err, stderr.String(), test.wantErr)
+			}
+			if client.reads != test.wantReads {
+				t.Fatalf("read the beta detail %d times, want %d", client.reads, test.wantReads)
+			}
+			if strings.Contains(stderr.String(), "asc builds wait") {
+				t.Fatalf("stderr names a command that returns at once: %q", stderr.String())
+			}
+		})
 	}
 }
 

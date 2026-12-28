@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -114,12 +115,12 @@ func assetsPreviewsUploadCommandWithDependencies(d *shared.Deps, deps previewUpl
 	path := fs.String("path", "", "Path to preview file or directory")
 	deviceType := fs.String("device-type", "", "Device type (e.g., IPHONE_DUO or IPHONE_65)")
 	skipExisting := fs.Bool("skip-existing", false, "Skip files whose MD5 checksum already exists in the target preview set")
-	replace := fs.Bool("replace", false, "Delete all existing previews from the target set before uploading (requires --confirm)")
+	replace := fs.Bool("replace", false, "Replace all existing previews in the target set (requires --confirm)")
 	confirm := fs.Bool("confirm", false, "Confirm the deletions performed by --replace (required with --replace)")
 	dryRun := fs.Bool("dry-run", false, "Show what would be uploaded, skipped, or deleted without making changes")
 	assetLibrary := fs.Bool("asset-library", false, "Upload to the Asset Library and place on the localization instead of using a preview set")
 	placementGroup := fs.String("placement-group", "", "Placement group to use with --asset-library (defaults to the group Apple publishes for --device-type)")
-	timeCode := fs.String("time-code", "", "Poster frame timecode, set after Apple finishes processing each video (e.g., 00:00:05:00 or 00:00:05.000); not available with --asset-library")
+	timeCode := fs.String("time-code", "", "Poster frame timecode, set after Apple finishes processing each video HH:MM:SS:FF, where FF is a frame number (e.g., 00:00:05:00); not available with --asset-library")
 	noWait := fs.Bool("no-wait", false, "Return once each preview is uploaded and committed instead of waiting for its asset delivery state to reach COMPLETE; check later with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`")
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
@@ -152,15 +153,23 @@ asc video-previews list --version-localization VERSION_LOCALIZATION_ID.
 --no-wait cannot be combined with --asset-library, --time-code, or
 --poll-interval.
 
+--replace deletes the existing previews only after the new ones are uploaded and
+processed, so a refused file leaves them in place. When the set has no room for
+both, it first deletes only the previews whose slots the new files need. With
+--no-wait it deletes them once the new ones are uploaded.
+
 If App Store Connect does not finish processing before ASC_UPLOAD_TIMEOUT, the
 command exits non-zero and removes the previews it uploaded, so running it again
 does not add them twice. With --skip-existing or --replace it keeps them; rerun
-with --skip-existing and without --replace to upload any remaining files.
+with --skip-existing and without --replace or --confirm to upload any remaining files.
+
+Files are uploaded in name order. Numbers in names count as numbers, so 2.mp4
+comes before 10.mp4.
 
 --time-code sets the poster frame of every uploaded file after Apple finishes
 processing its video, which can take minutes and counts against
 ASC_UPLOAD_TIMEOUT, then checks that Apple reports the requested value.
-Accepted formats are HH:MM:SS:FF and HH:MM:SS.mmm. If processing fails or does
+The format is HH:MM:SS:FF, where FF is a frame number. If processing fails or does
 not finish in time, or Apple rejects or does not keep the value, the command
 exits non-zero with a failure in the receipt, but the delivered preview is
 kept; retry with asc video-previews set-poster-frame. Files skipped by
@@ -209,7 +218,7 @@ Examples:
 			}
 			if *replace && !*dryRun && !*confirm {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required to delete existing previews with --replace")
-				return d.WithUsageHint(shared.MissingRequiredUsageError("--confirm"), "--replace deletes every existing preview in the target set before uploading. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.")
+				return d.WithUsageHint(shared.MissingRequiredUsageError("--confirm"), "--replace deletes every existing preview in the target set. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.")
 			}
 			if *confirm && !*replace {
 				return d.UsageError("--confirm only applies to --replace")
@@ -228,8 +237,8 @@ Examples:
 				if *noWait {
 					return d.InvalidUsageError("--no-wait cannot be combined with --time-code; set the poster frame later with asc video-previews set-poster-frame")
 				}
-				if !isValidPreviewFrameTimeCode(frameTimeCode) {
-					return d.InvalidUsageError("--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
+				if !ValidPreviewFrameTimeCode(frameTimeCode) {
+					return d.InvalidUsageError("--time-code must be in HH:MM:SS:FF format, where FF is a frame number (e.g., 00:00:05:00)")
 				}
 			}
 
@@ -754,7 +763,7 @@ func NewAssetsPreviewsSetPosterFrameCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("set-poster-frame", flag.ExitOnError)
 
 	id := shared.BindResourceIDFlag(fs, "id", "appPreviews", "Preview ID")
-	timeCode := fs.String("time-code", "", "Poster frame timecode (e.g., 00:00:05:00 or 00:00:05.000)")
+	timeCode := fs.String("time-code", "", "Poster frame timecode HH:MM:SS:FF, where FF is a frame number (e.g., 00:00:05:00)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -764,12 +773,11 @@ func NewAssetsPreviewsSetPosterFrameCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Set the poster frame timecode for a preview.
 
 The poster frame is the still image shown before the video plays on the
-App Store product page. Accepted timecode formats are HH:MM:SS:FF (frames)
-and HH:MM:SS.mmm (milliseconds).
+App Store product page. The timecode format is HH:MM:SS:FF, where FF is a
+frame number.
 
 Examples:
-  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00"
-  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05.000"`,
+  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -781,8 +789,8 @@ Examples:
 			if tc == "" {
 				return d.RequiredFlag("--time-code")
 			}
-			if !isValidPreviewFrameTimeCode(tc) {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
+			if !ValidPreviewFrameTimeCode(tc) {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --time-code must be in HH:MM:SS:FF format, where FF is a frame number (e.g., 00:00:05:00)")
 				return flag.ErrHelp
 			}
 
@@ -819,42 +827,22 @@ func normalizePreviewType(input string) (string, error) {
 	return value, nil
 }
 
-// isValidPreviewFrameTimeCode checks supported poster frame timecode formats.
-func isValidPreviewFrameTimeCode(tc string) bool {
-	return isValidFrameTimeCode(tc) || isValidMillisecondTimeCode(tc)
-}
-
-func isValidFrameTimeCode(tc string) bool {
+// ValidPreviewFrameTimeCode reports whether tc is HH:MM:SS:FF, the only poster
+// frame format App Store Connect accepts.
+func ValidPreviewFrameTimeCode(tc string) bool {
 	parts := strings.Split(tc, ":")
 	if len(parts) != 4 {
 		return false
 	}
 
-	return parseFixedWidthInt(parts[0], 2, 99) &&
-		parseFixedWidthInt(parts[1], 2, 59) &&
-		parseFixedWidthInt(parts[2], 2, 59) &&
-		parseFixedWidthInt(parts[3], 2, 29)
+	return isTwoDigitNumber(parts[0], 99) &&
+		isTwoDigitNumber(parts[1], 59) &&
+		isTwoDigitNumber(parts[2], 59) &&
+		isTwoDigitNumber(parts[3], 29)
 }
 
-func isValidMillisecondTimeCode(tc string) bool {
-	parts := strings.Split(tc, ":")
-	if len(parts) != 3 {
-		return false
-	}
-
-	secondParts := strings.Split(parts[2], ".")
-	if len(secondParts) != 2 {
-		return false
-	}
-
-	return parseFixedWidthInt(parts[0], 2, 99) &&
-		parseFixedWidthInt(parts[1], 2, 59) &&
-		parseFixedWidthInt(secondParts[0], 2, 59) &&
-		parseFixedWidthInt(secondParts[1], 3, 999)
-}
-
-func parseFixedWidthInt(value string, width int, max int) bool {
-	if len(value) != width {
+func isTwoDigitNumber(value string, max int) bool {
+	if len(value) != 2 {
 		return false
 	}
 
@@ -1163,8 +1151,31 @@ func validatePreviewFiles(files []string, enforceCapacity bool) error {
 		if _, err := detectPreviewMimeType(filePath); err != nil {
 			return markMediaInput(err, shared.DiagnosticFileInvalidFormat)
 		}
+		playlist, err := IsStreamingPlaylist(filePath)
+		if err != nil {
+			return markMediaInput(err, shared.DiagnosticFileInvalidFormat)
+		}
+		if playlist {
+			return markMediaInput(fmt.Errorf("%q is an App Store Connect streaming playlist, not a video; App Store Connect does not provide original preview videos, so upload the original video file", filePath), shared.DiagnosticFileInvalidFormat)
+		}
 	}
 	return nil
+}
+
+// IsStreamingPlaylist reports whether the file is an HLS playlist, which App
+// Store Connect serves instead of the uploaded preview video.
+func IsStreamingPlaylist(path string) (bool, error) {
+	file, err := shared.OpenExistingNoFollow(path)
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	header := make([]byte, len("#EXTM3U"))
+	n, err := io.ReadFull(file, header)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return false, err
+	}
+	return string(header[:n]) == "#EXTM3U", nil
 }
 
 func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, previewType string, files []string, skipExisting, replace, dryRun bool, timeCode string) (asc.AppPreviewUploadResult, error) {
@@ -1263,38 +1274,48 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	videoStateTracker := &previewVideoStateTracker{}
 	uploadCtx = context.WithValue(uploadCtx, previewVideoStateTrackerKey{}, videoStateTracker)
 
+	var replaced []asc.Resource[asc.AppPreviewAttributes]
 	if replace {
-		if err := deleteExistingPreviews(uploadCtx, client, existingPreviews); err != nil {
+		replaced = existingPreviews
+	}
+	var frameFailures []asc.AssetUploadFailureItem
+	finish := func(uploadedResults []asc.AssetUploadResultItem) error {
+		err := syncPreviewOrder(uploadCtx, client, set.ID, runFiles, skippedResults, uploadedResults)
+		if err != nil {
+			recovery := "rerun with --skip-existing and without --replace or --confirm to set their order"
+			if !replace && !skipExisting && len(existingPreviews) > 0 {
+				recovery = "check that they come after the existing previews with asc video-previews list --version-localization " + strconv.Quote(localizationID)
+			}
+			err = fmt.Errorf("preview order: %w; the previews were kept, %s", err, recovery)
+		}
+		if timeCode == "" {
+			return err
+		}
+		var frameErr error
+		frameFailures, frameErr = setPreviewFrames(uploadCtx, client, uploadedResults, timeCode, videoStateTracker)
+		return errors.Join(err, frameErr)
+	}
+	// Without these flags, running the same command again uploads every file again.
+	keepProcessing := skipExisting || replace
+	uploadedResults, err := replacePreviewFiles(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, keepProcessing, replaced, files, uploadPreviewAsset, finish)
+	if err != nil && len(uploadedResults) == 0 && len(skippedResults) == 0 {
+		if _, ok := errors.AsType[*previewUploadFailure](err); !ok {
 			return asc.AppPreviewUploadResult{}, err
 		}
 	}
-
-	// Without these flags, running the same command again uploads every file again.
-	keepProcessing := skipExisting || replace
-	uploadedResults, err := uploadPreviewFilesWithSetCleanup(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, keepProcessing, files, uploadPreviewAsset)
 	result := asc.AppPreviewUploadResult{
 		VersionLocalizationID: localizationID,
 		SetID:                 set.ID,
 		PreviewType:           set.Attributes.PreviewType,
 		PreviewFrameTimeCode:  timeCode,
 		Results:               append(append([]asc.AssetUploadResultItem{}, skippedResults...), uploadedResults...),
+		Failures:              frameFailures,
 	}
-	if err != nil {
+	if failure, ok := errors.AsType[*previewUploadFailure](err); ok {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
-		if failure, ok := errors.AsType[*previewUploadFailure](err); ok && keepProcessing && previewCommitted(failure.Item.State) {
+		if keepProcessing && previewCommitted(failure.Item.State) {
 			err = previewProcessingHint(err, localizationID, uploadedResults, timeCode)
 		}
-		return result, err
-	}
-
-	err = syncPreviewOrder(uploadCtx, client, set.ID, runFiles, skippedResults, uploadedResults)
-	if err != nil {
-		err = fmt.Errorf("preview order: %w; the previews were kept, rerun with --skip-existing and without --replace to set their order", err)
-	}
-	if timeCode != "" {
-		var frameErr error
-		result.Failures, frameErr = setPreviewFrames(uploadCtx, client, uploadedResults, timeCode, videoStateTracker)
-		err = errors.Join(err, frameErr)
 	}
 	return result, err
 }
@@ -1332,7 +1353,7 @@ func previewCommitHint(err error) error {
 }
 
 const (
-	previewProcessingRecovery  shared.JSONHint = "Check the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID. To upload any remaining files, rerun with --skip-existing and without --replace, which skips the files already uploaded."
+	previewProcessingRecovery  shared.JSONHint = "Check the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID. To upload any remaining files, rerun with --skip-existing and without --replace or --confirm, which skips the files already uploaded."
 	previewPosterFrameRecovery shared.JSONHint = " That rerun does not set the poster frame of the files it skips. When processing finishes, set it on every preview this run uploaded: " + previewSetFrameCommand
 	previewSetFrameCommand                     = "asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE"
 )
@@ -1380,11 +1401,57 @@ func (e *previewUploadFailure) Unwrap() error {
 // run on failure. keepProcessing makes one exception: when the wait for a
 // committed preview ends without a result, App Store Connect can still finish
 // it, so all are kept. Set it only when a rerun does not upload them again.
-// setCreated must be true only when this run created the preview set.
-func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated, keepProcessing bool, files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
-	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, keepProcessing, files, uploadPreviewAsset)
+// setCreated must be true only when this run created the preview set. replaced
+// lists the previews the files take the place of.
+func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated, keepProcessing bool, replaced []asc.Resource[asc.AppPreviewAttributes], files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
+	results, err := replacePreviewFiles(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, keepProcessing, replaced, files, uploadPreviewAsset, nil)
 	results, failures := previewUploadFailureReceipt(results, err)
 	return results, failures, err
+}
+
+// replacePreviewFiles uploads files, runs finish on them, and only then deletes
+// the replaced previews, so files App Store Connect refuses leave them in place.
+// Previews whose slots the files need in a full set are deleted first.
+func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, setID string, setCreated, keepProcessing bool, replaced []asc.Resource[asc.AppPreviewAttributes], files []string, upload previewAssetUploadFunc, finish func([]asc.AssetUploadResultItem) error) ([]asc.AssetUploadResultItem, error) {
+	first := max(0, len(replaced)+len(files)-maxPreviewsPerSet)
+	early, late := replaced[:first], replaced[first:]
+	if _, err := deleteExistingPreviews(uploadCtx, client, early); err != nil {
+		return nil, fmt.Errorf("%w; nothing was uploaded", err)
+	}
+	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, timeout, client, setID, setCreated, keepProcessing, files, upload)
+	if failure, ok := errors.AsType[*previewUploadFailure](err); ok {
+		if len(early) > 0 {
+			failure.Err = fmt.Errorf("%w; existing previews already deleted to make room: %s", failure.Err, previewIDs(early))
+		}
+		if keepProcessing && previewCommitted(failure.Item.State) {
+			failure.Err = replacedPreviewsLeft(failure.Err, late)
+		}
+		return results, err
+	}
+	if finish != nil {
+		if err := finish(results); err != nil {
+			return results, replacedPreviewsLeft(err, late)
+		}
+	}
+	if left, err := deleteExistingPreviews(uploadCtx, client, late); err != nil {
+		return results, replacedPreviewsLeft(err, left)
+	}
+	return results, nil
+}
+
+func replacedPreviewsLeft(err error, previews []asc.Resource[asc.AppPreviewAttributes]) error {
+	if len(previews) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w; previews not replaced yet: %s; once the new ones are ready, delete each one that is not among your files with asc video-previews delete --id PREVIEW_ID --confirm", err, previewIDs(previews))
+}
+
+func previewIDs(previews []asc.Resource[asc.AppPreviewAttributes]) string {
+	ids := make([]string, len(previews))
+	for i, preview := range previews {
+		ids[i] = preview.ID
+	}
+	return strings.Join(ids, ", ")
 }
 
 func previewUploadFailureReceipt(results []asc.AssetUploadResultItem, err error) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem) {
@@ -1584,19 +1651,18 @@ func deleteUploadedPreviews(ctx context.Context, client *asc.Client, previews []
 	return results, errors.Join(rollbackErrs...)
 }
 
-func deleteExistingPreviews(ctx context.Context, client *asc.Client, previews []asc.Resource[asc.AppPreviewAttributes]) error {
-	deleted := make([]string, 0, len(previews))
-	for _, preview := range previews {
+// deleteExistingPreviews returns the previews a failure left in place.
+func deleteExistingPreviews(ctx context.Context, client *asc.Client, previews []asc.Resource[asc.AppPreviewAttributes]) ([]asc.Resource[asc.AppPreviewAttributes], error) {
+	for i, preview := range previews {
 		if err := client.DeleteAppPreview(ctx, preview.ID); err != nil && !asc.IsNotFound(err) {
-			err = fmt.Errorf("delete existing preview %s: %w; nothing was uploaded", preview.ID, err)
-			if len(deleted) > 0 {
-				err = fmt.Errorf("%w; already deleted: %s", err, strings.Join(deleted, ", "))
+			err = fmt.Errorf("delete existing preview %s: %w", preview.ID, err)
+			if i > 0 {
+				err = fmt.Errorf("%w; already deleted: %s", err, previewIDs(previews[:i]))
 			}
-			return err
+			return previews[i:], err
 		}
-		deleted = append(deleted, preview.ID)
 	}
-	return nil
+	return nil, nil
 }
 
 func isFailedPreview(attrs asc.AppPreviewAttributes) bool {
@@ -1868,6 +1934,3 @@ func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, tim
 	}
 	return nil
 }
-
-// ValidPreviewFrameTimeCode reports whether a timecode matches the upload contract.
-func ValidPreviewFrameTimeCode(tc string) bool { return isValidPreviewFrameTimeCode(tc) }

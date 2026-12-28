@@ -264,10 +264,9 @@ func (c *subscriptionPricePointLookupCache) lookupPricePointID(
 	d *shared.Deps,
 	client *asc.Client,
 	subscriptionID string,
-	territoryID string,
-	priceKey string,
-	rawPrice string,
+	row subscriptionPriceImportResolvedRow,
 ) (string, error) {
+	territoryID := row.territoryID
 	c.mu.Lock()
 	if err := c.rateLimited[territoryID]; err != nil {
 		c.mu.Unlock()
@@ -317,14 +316,21 @@ func (c *subscriptionPricePointLookupCache) lookupPricePointID(
 		territoryPrices = call.prices
 	}
 
-	ids := territoryPrices[priceKey]
-	switch len(ids) {
-	case 0:
-		return "", shared.NewValidationError(fmt.Errorf("row price %q was not found in subscription price points for territory %q", rawPrice, territoryID))
-	case 1:
+	ids := territoryPrices[row.priceKey]
+	matched := slices.IndexFunc(ids, func(id string) bool { return samePricePointID(id, row.pricePointID) })
+	switch {
+	case len(ids) == 0 && row.pricePointID != "":
+		return "", shared.NewValidationError(fmt.Errorf("row price %q was not found in subscription price points for territory %q, so price_point_id %q cannot belong to it; correct price or price_point_id in the row", row.price, territoryID, row.pricePointID))
+	case len(ids) == 0:
+		return "", shared.NewValidationError(fmt.Errorf("row price %q was not found in subscription price points for territory %q", row.price, territoryID))
+	case row.pricePointID != "" && matched < 0:
+		return "", shared.NewValidationError(fmt.Errorf("price_point_id %q is not this subscription's price point for price %q in territory %q, which is %s; correct price or price_point_id in the row", row.pricePointID, row.price, territoryID, strings.Join(ids, " or ")))
+	case row.pricePointID != "":
+		return ids[matched], nil
+	case len(ids) == 1:
 		return ids[0], nil
 	default:
-		return "", shared.NewValidationError(fmt.Errorf("row price %q matched multiple subscription price points in territory %q", rawPrice, territoryID))
+		return "", shared.NewValidationError(fmt.Errorf("row price %q matched multiple subscription price points in territory %q", row.price, territoryID))
 	}
 }
 
@@ -609,4 +615,15 @@ func subscriptionPriceImportStatePlanFilter(rows []subscriptionPriceImportCSVRow
 		return asc.SubscriptionPlanTypeUpfront
 	}
 	return filter
+}
+
+// samePricePointID reports whether two IDs name the same price point, also when
+// the same Apple payload is encoded with other padding or alphabet.
+func samePricePointID(a, b string) bool {
+	if a == b {
+		return true
+	}
+	decodedA, okA := shared.DecodePriceID(a)
+	decodedB, okB := shared.DecodePriceID(b)
+	return okA && okB && decodedA == decodedB && decodedA.PricePointID != ""
 }

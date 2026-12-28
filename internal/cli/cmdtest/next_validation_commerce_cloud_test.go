@@ -152,6 +152,7 @@ func testAnalyticsViewPaginateFromNext(t *testing.T, requestArgs ...string) {
 		}
 	}
 	for _, link := range []string{
+		`"requestId":"` + analyticsUsageExitRequestID + `"`,
 		`"first":"` + reportsURL + `"`,
 		`"prev":"` + reportsURL + `?cursor=9w"`,
 	} {

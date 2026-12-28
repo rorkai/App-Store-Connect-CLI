@@ -99,7 +99,7 @@ func TestRemoveSubscriptionPlanAvailabilityFromSaleBuildsExpectedRequest(t *test
 	t.Cleanup(server.Close)
 
 	client := &Client{httpClient: server.Client(), baseURL: server.URL + "/iris/v1"}
-	got, err := client.RemoveSubscriptionPlanAvailabilityFromSale(context.Background(), "plan-1")
+	got, err := client.RemoveSubscriptionPlanAvailabilityFromSale(context.Background(), "plan-1", "UPFRONT")
 	if err != nil {
 		t.Fatalf("RemoveSubscriptionPlanAvailabilityFromSale() error = %v", err)
 	}
@@ -115,6 +115,27 @@ func TestRemoveSubscriptionPlanAvailabilityFromSaleBuildsExpectedRequest(t *test
 	}
 	if got.ID != "plan-1" || got.AvailableInNewTerritories {
 		t.Fatalf("unexpected response: %#v", got)
+	}
+}
+
+func TestRemoveMonthlyPlanFromSaleOmitsUnsupportedAttribute(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Data jsonAPIResource `json:"data"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		if _, sent := body.Data.Attributes["availableInNewTerritories"]; sent {
+			t.Error("request sets availableInNewTerritories on a MONTHLY plan")
+		}
+		_, _ = w.Write([]byte(`{"data":{"id":"plan-monthly","type":"subscriptionPlanAvailabilities","attributes":{"planType":"MONTHLY"}}}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := &Client{httpClient: server.Client(), baseURL: server.URL + "/iris/v1"}
+	if _, err := client.RemoveSubscriptionPlanAvailabilityFromSale(context.Background(), "plan-monthly", "MONTHLY"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -164,7 +185,7 @@ func TestSubscriptionPlanAvailabilityRequiresIDs(t *testing.T) {
 	if _, err := client.ListSubscriptionPlanAvailabilities(context.Background(), " "); err == nil || !strings.Contains(err.Error(), "subscription id is required") {
 		t.Fatalf("expected subscription id error, got %v", err)
 	}
-	if _, err := client.RemoveSubscriptionPlanAvailabilityFromSale(context.Background(), " "); err == nil || !strings.Contains(err.Error(), "subscription plan availability id is required") {
+	if _, err := client.RemoveSubscriptionPlanAvailabilityFromSale(context.Background(), " ", "UPFRONT"); err == nil || !strings.Contains(err.Error(), "subscription plan availability id is required") {
 		t.Fatalf("expected plan availability id error, got %v", err)
 	}
 }

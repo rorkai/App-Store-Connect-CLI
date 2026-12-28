@@ -380,6 +380,9 @@ func renderByRegistryTo(w io.Writer, data any, render func([]string, [][]string)
 		if err != nil {
 			return err
 		}
+		if single, ok := data.(interface{ HasNullData() bool }); ok && single.HasNullData() {
+			r = nil
+		}
 		render(h, r)
 		return nil
 	}
