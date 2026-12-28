@@ -47,6 +47,12 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		spec.RiskConfirm = true
 		return spec
 	}
+	withStarter := func(spec EndpointSpec, file, hint, example string) EndpointSpec {
+		spec.BodyFileExample = file
+		spec.BodyHint = hint
+		spec.BodyExample = example
+		return spec
+	}
 
 	keywordSelectorHint := "Selector filters: include at least one filter for id, adGroupId, or campaignId."
 	negativeKeywordSelectorHint := "Selector filters: include a filter for id or adGroupId. For campaign-level negative keywords, combine campaignId with an adGroupId IS_NULL filter."
@@ -90,7 +96,12 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		platform("platform-get-ad-group", http.MethodGet, "v1/adgroups/{id}", []string{"ad-groups", "view"}, ContextAdAccount, BodyNone, false, "", "AdGroupResponse", []ParamSpec{adGroupID}, nil),
 		spendRisk(platform("platform-update-ad-group", http.MethodPut, "v1/adgroups/{id}", []string{"ad-groups", "update"}, ContextAdAccount, BodyObject, false, "AdGroupUpdate", "AdGroupResponse", []ParamSpec{adGroupID}, nil)),
 
-		spendRisk(platform("platform-create-ad", http.MethodPost, "v1/ads", []string{"ads", "create"}, ContextAdAccount, BodyObject, false, "AdCreate", "AdResponse", nil, nil)),
+		withStarter(spendRisk(platform("platform-create-ad", http.MethodPost, "v1/ads", []string{"ads", "create"}, ContextAdAccount, BodyObject, false, "AdCreate", "AdResponse", nil, nil)), "ad.json", "Required fields: adGroupId, creativeId, name, and status (ENABLED or PAUSED). Use IDs from asc ads ad-groups find and asc ads creatives find; the creative must have systemStatus VALID. Only one ad per ad group can be ENABLED at a time.", `{
+  "adGroupId": 555666777,
+  "creativeId": 666777888,
+  "name": "Default product page",
+  "status": "PAUSED"
+}`),
 		query("platform-query-ads", "v1/ads/query", []string{"ads", "find"}, ContextAdAccount, "AdQueryResponse", nil),
 		platform("platform-delete-ad", http.MethodDelete, "v1/ads/{id}", []string{"ads", "delete"}, ContextAdAccount, BodyNone, false, "", "Response", []ParamSpec{adID}, nil),
 		platform("platform-get-ad", http.MethodGet, "v1/ads/{id}", []string{"ads", "view"}, ContextAdAccount, BodyNone, false, "", "AdResponse", []ParamSpec{adID}, nil),
@@ -125,13 +136,24 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		}),
 		platform("platform-resolve-geo-locations", http.MethodPost, "v1/search/geo", []string{"geo", "resolve"}, ContextAdAccount, BodyObject, false, "GeoSearchPostRequest", "GeoSearchResponse", nil, nil),
 
-		spendRisk(platform("platform-create-keyword", http.MethodPost, "v1/keywords", []string{"targeting-keywords", "create"}, ContextAdAccount, BodyObject, false, "KeywordCreate", "KeywordResponse", nil, nil)),
+		withStarter(spendRisk(platform("platform-create-keyword", http.MethodPost, "v1/keywords", []string{"targeting-keywords", "create"}, ContextAdAccount, BodyObject, false, "KeywordCreate", "KeywordResponse", nil, nil)), "keyword.json", "Required fields: adGroupId and text. Use an adGroupId from asc ads ad-groups find. matchType is EXACT, BROAD, PHRASE, or CATEGORY. Omit bid to use the bid of the ad group.", `{
+  "adGroupId": 555666777,
+  "text": "photo editor",
+  "matchType": "EXACT",
+  "bid": {"amount": "1.00", "currency": "USD"},
+  "status": "PAUSED"
+}`),
 		requiredSelectorQuery("platform-query-keywords", "v1/keywords/query", []string{"targeting-keywords", "find"}, ContextAdAccount, "KeywordQueryResponse", nil, keywordSelectorHint, keywordQueryStarterPayload),
 		platform("platform-delete-keyword", http.MethodDelete, "v1/keywords/{id}", []string{"targeting-keywords", "delete"}, ContextAdAccount, BodyNone, false, "", "Response", []ParamSpec{keywordID}, nil),
 		platform("platform-get-keyword", http.MethodGet, "v1/keywords/{id}", []string{"targeting-keywords", "view"}, ContextAdAccount, BodyNone, false, "", "KeywordResponse", []ParamSpec{keywordID}, nil),
 		spendRisk(platform("platform-update-keyword", http.MethodPut, "v1/keywords/{id}", []string{"targeting-keywords", "update"}, ContextAdAccount, BodyObject, false, "KeywordUpdate", "KeywordResponse", []ParamSpec{keywordID}, nil)),
 
-		spendRisk(platform("platform-create-negative-keyword", http.MethodPost, "v1/negative-keywords", []string{"negative-keywords", "create"}, ContextAdAccount, BodyObject, false, "NegativeKeywordCreate", "NegativeKeywordResponse", nil, nil)),
+		withStarter(spendRisk(platform("platform-create-negative-keyword", http.MethodPost, "v1/negative-keywords", []string{"negative-keywords", "create"}, ContextAdAccount, BodyObject, false, "NegativeKeywordCreate", "NegativeKeywordResponse", nil, nil)), "negative-keyword.json", "Required fields: text and either campaignId or adGroupId, not both. campaignId blocks the term in the whole campaign, adGroupId in one ad group. matchType is EXACT, BROAD, or PHRASE and defaults to BROAD; status defaults to ENABLED.", `{
+  "campaignId": 444555666,
+  "text": "free app",
+  "matchType": "EXACT",
+  "status": "ENABLED"
+}`),
 		requiredSelectorQuery("platform-query-negative-keywords", "v1/negative-keywords/query", []string{"negative-keywords", "find"}, ContextAdAccount, "NegativeKeywordQueryResponse", nil, negativeKeywordSelectorHint, negativeKeywordQueryStarterPayload),
 		platform("platform-delete-negative-keyword", http.MethodDelete, "v1/negative-keywords/{id}", []string{"negative-keywords", "delete"}, ContextAdAccount, BodyNone, false, "", "Response", []ParamSpec{negativeKeywordID}, nil),
 		platform("platform-get-negative-keyword", http.MethodGet, "v1/negative-keywords/{id}", []string{"negative-keywords", "view"}, ContextAdAccount, BodyNone, false, "", "NegativeKeywordResponse", []ParamSpec{negativeKeywordID}, nil),
