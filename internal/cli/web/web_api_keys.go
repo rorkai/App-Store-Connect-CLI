@@ -533,7 +533,7 @@ Examples:
 						created.KeyID,
 						withWebAuthHint(err, "web api-keys create"),
 					),
-					"Run asc web api-keys view --key-id KEY_ID. If canDownload is true, download the P8 once from Users and Access > Integrations in App Store Connect. "+
+					"Run asc web api-keys view --key-id KEY_ID --output json. If canDownload is true, download the P8 once from Users and Access > Integrations in App Store Connect. "+
 						"If it is false, the P8 cannot be downloaded again: revoke the key with asc web api-keys revoke --key-id KEY_ID --type team --confirm and create a new one.",
 					"KEY_ID", strings.TrimSpace(created.KeyID),
 				)
