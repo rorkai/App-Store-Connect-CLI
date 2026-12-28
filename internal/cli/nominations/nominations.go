@@ -149,12 +149,9 @@ Examples:
 		FetchPage: func(ctx context.Context, client *asc.Client, _ string, limit int, next string) (asc.PaginatedResponse, error) {
 			relatedApps := shared.SplitCSV(*appIDs)
 			if strings.TrimSpace(next) == "" {
-				for i, app := range relatedApps {
-					appID, err := shared.ResolveAppIDWithLookup(ctx, client, app)
-					if err != nil {
-						return nil, err
-					}
-					relatedApps[i] = appID
+				var err error
+				if relatedApps, err = resolveNominationApps(ctx, client, relatedApps); err != nil {
+					return nil, err
 				}
 			}
 			opts := []asc.NominationsOption{
@@ -293,7 +290,7 @@ func validateNominationName(d *shared.Deps, name string) error {
 func newNominationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("nominations create", flag.ExitOnError)
 
-	appID := shared.BindOnceCSVFlag(fs, "app", "Related app ID(s), comma-separated (or ASC_APP_ID)")
+	appID := shared.BindOnceCSVFlag(fs, "app", "Related app(s), comma-separated: app ID, exact bundle ID, or exact app name (or ASC_APP_ID)")
 	name := fs.String("name", "", "Nomination name, up to 60 characters (required)")
 	nomType := fs.String("type", "", "Nomination type (required): "+strings.Join(nominationTypeList(), ", "))
 	description := fs.String("description", "", "Nomination description (required)")
@@ -301,14 +298,14 @@ func newNominationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	publishStartDate := fs.String("publish-start-date", "", "Publish start date (RFC3339, required)")
 	publishEndDate := fs.String("publish-end-date", "", "Publish end date (RFC3339)")
 	deviceFamilies := shared.BindOnceCSVFlag(fs, "device-families", "Device families, comma-separated: "+strings.Join(nominationDeviceFamilyList(), ", "))
-	locales := shared.BindOnceCSVFlag(fs, "locales", "Locales, comma-separated")
+	locales := shared.BindOnceCSVFlag(fs, "locales", "Locales, comma-separated (for example en-US,ja)")
 	supplementalMaterialsURIs := shared.BindOnceCSVFlag(fs, "supplemental-materials-uris", "Supplemental material URIs, comma-separated")
 	hasInAppEvents := fs.Bool("has-in-app-events", false, "Indicate in-app events are included")
 	launchInSelectMarketsFirst := fs.Bool("launch-in-select-markets-first", false, "Launch in select markets first")
 	notes := fs.String("notes", "", "Internal notes")
 	preOrderEnabled := fs.Bool("pre-order-enabled", false, "Enable pre-order")
 	inAppEvents := shared.BindOnceCSVFlag(fs, "in-app-events", "In-app event IDs, comma-separated")
-	supportedTerritories := shared.BindOnceCSVFlag(fs, "supported-territories", "Supported territory IDs, comma-separated")
+	supportedTerritories := shared.BindOnceCSVFlag(fs, "supported-territories", "Supported territories, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -382,6 +379,15 @@ Examples:
 				return d.UsageErr(err)
 			}
 
+			localeValues, err := normalizeNominationLocales(locales.String())
+			if err != nil {
+				return d.UsageErr(err)
+			}
+			territoryIDs, err := normalizeNominationTerritories(supportedTerritories.String())
+			if err != nil {
+				return d.UsageErr(err)
+			}
+
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("nominations create: %w", err)
@@ -389,6 +395,11 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			relatedApps, err = resolveNominationApps(requestCtx, client, relatedApps)
+			if err != nil {
+				return fmt.Errorf("nominations create: %w", err)
+			}
 
 			attrs := asc.NominationCreateAttributes{
 				Name:             trimmedName,
@@ -403,8 +414,8 @@ Examples:
 			if len(deviceFamilyValues) > 0 {
 				attrs.DeviceFamilies = normalizeNominationDeviceFamilyAttributes(deviceFamilyValues)
 			}
-			if localesValue := shared.SplitCSV(locales.String()); len(localesValue) > 0 {
-				attrs.Locales = localesValue
+			if len(localeValues) > 0 {
+				attrs.Locales = localeValues
 			}
 			if supplementalValue := shared.SplitCSV(supplementalMaterialsURIs.String()); len(supplementalValue) > 0 {
 				attrs.SupplementalMaterialsURIs = supplementalValue
@@ -432,7 +443,7 @@ Examples:
 			if inAppEventIDs := shared.SplitCSV(inAppEvents.String()); len(inAppEventIDs) > 0 {
 				relationships.InAppEvents = buildNominationRelationshipList(asc.ResourceTypeAppEvents, inAppEventIDs)
 			}
-			if territoryIDs := shared.SplitCSV(supportedTerritories.String()); len(territoryIDs) > 0 {
+			if len(territoryIDs) > 0 {
 				relationships.SupportedTerritories = buildNominationRelationshipList(asc.ResourceTypeTerritories, territoryIDs)
 			}
 
@@ -459,15 +470,15 @@ func newNominationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	publishStartDate := fs.String("publish-start-date", "", "Publish start date (RFC3339)")
 	publishEndDate := fs.String("publish-end-date", "", "Publish end date (RFC3339)")
 	deviceFamilies := shared.BindOnceCSVFlag(fs, "device-families", "Device families, comma-separated: "+strings.Join(nominationDeviceFamilyList(), ", "))
-	locales := shared.BindOnceCSVFlag(fs, "locales", "Locales, comma-separated")
+	locales := shared.BindOnceCSVFlag(fs, "locales", "Locales, comma-separated (for example en-US,ja)")
 	supplementalMaterialsURIs := shared.BindOnceCSVFlag(fs, "supplemental-materials-uris", "Supplemental material URIs, comma-separated")
 	hasInAppEvents := fs.Bool("has-in-app-events", false, "Indicate in-app events are included")
 	launchInSelectMarketsFirst := fs.Bool("launch-in-select-markets-first", false, "Launch in select markets first")
 	notes := fs.String("notes", "", "Internal notes")
 	preOrderEnabled := fs.Bool("pre-order-enabled", false, "Enable pre-order")
-	appIDs := shared.BindOnceCSVFlag(fs, "app", "Replace related app ID(s), comma-separated")
+	appIDs := shared.BindOnceCSVFlag(fs, "app", "Replace related app(s), comma-separated: app ID, exact bundle ID, or exact app name")
 	inAppEvents := shared.BindOnceCSVFlag(fs, "in-app-events", "Replace in-app event IDs, comma-separated")
-	supportedTerritories := shared.BindOnceCSVFlag(fs, "supported-territories", "Replace supported territory IDs, comma-separated")
+	supportedTerritories := shared.BindOnceCSVFlag(fs, "supported-territories", "Replace supported territories, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -581,7 +592,10 @@ Examples:
 					attrsValue.DeviceFamilies = normalizeNominationDeviceFamilyAttributes(deviceFamilyValues)
 				}
 				if visited["locales"] {
-					localesValue := shared.SplitCSV(locales.String())
+					localesValue, err := normalizeNominationLocales(locales.String())
+					if err != nil {
+						return d.UsageErr(err)
+					}
 					if len(localesValue) == 0 {
 						return d.RequiredFlagError("--locales", "nominations update: --locales is required")
 					}
@@ -619,14 +633,14 @@ Examples:
 			}
 
 			var relationships *asc.NominationRelationships
+			var appValues []string
 			if hasRelationshipUpdates {
 				relationshipValue := asc.NominationRelationships{}
 				if visited["app"] {
-					appValues := shared.SplitCSV(appIDs.String())
+					appValues = shared.SplitCSV(appIDs.String())
 					if len(appValues) == 0 {
 						return d.RequiredFlagError("--app", "nominations update: --app is required")
 					}
-					relationshipValue.RelatedApps = buildNominationRelationshipList(asc.ResourceTypeApps, appValues)
 				}
 				if visited["in-app-events"] {
 					eventValues := shared.SplitCSV(inAppEvents.String())
@@ -636,7 +650,10 @@ Examples:
 					relationshipValue.InAppEvents = buildNominationRelationshipList(asc.ResourceTypeAppEvents, eventValues)
 				}
 				if visited["supported-territories"] {
-					territoryValues := shared.SplitCSV(supportedTerritories.String())
+					territoryValues, err := normalizeNominationTerritories(supportedTerritories.String())
+					if err != nil {
+						return d.UsageErr(err)
+					}
 					if len(territoryValues) == 0 {
 						return d.RequiredFlagError("--supported-territories", "nominations update: --supported-territories is required")
 					}
@@ -652,6 +669,14 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			if len(appValues) > 0 {
+				appValues, err = resolveNominationApps(requestCtx, client, appValues)
+				if err != nil {
+					return fmt.Errorf("nominations update: %w", err)
+				}
+				relationships.RelatedApps = buildNominationRelationshipList(asc.ResourceTypeApps, appValues)
+			}
 
 			resp, err := client.UpdateNomination(requestCtx, trimmedID, attrs, relationships)
 			if err != nil {
@@ -685,6 +710,40 @@ Examples:
 			return &asc.DeleteResult{ID: id, Deleted: true}
 		},
 	})
+}
+
+func resolveNominationApps(ctx context.Context, client *asc.Client, selectors []string) ([]string, error) {
+	appIDs := make([]string, 0, len(selectors))
+	for _, selector := range selectors {
+		appID, err := shared.ResolveAppIDWithLookup(ctx, client, selector)
+		if err != nil {
+			return nil, err
+		}
+		appIDs = append(appIDs, appID)
+	}
+	return appIDs, nil
+}
+
+// normalizeNominationLocales canonicalizes the locales. Apple answers 500 to a
+// bare language such as "en" that it only knows with a region.
+func normalizeNominationLocales(value string) ([]string, error) {
+	locales := shared.SplitCSV(value)
+	for i, locale := range locales {
+		canonical, err := shared.CanonicalizeAppStoreLocalizationLocale(locale)
+		if err != nil {
+			return nil, shared.WithDiagnostic(fmt.Errorf("--locales: %w", err), shared.DiagnosticInvalidInput, "--locales")
+		}
+		locales[i] = canonical
+	}
+	return locales, nil
+}
+
+func normalizeNominationTerritories(value string) ([]string, error) {
+	territories, err := shared.NormalizeASCTerritoryCSV(value)
+	if err != nil {
+		return nil, shared.WithDiagnostic(fmt.Errorf("--supported-territories: %w", err), shared.DiagnosticInvalidInput, "--supported-territories")
+	}
+	return territories, nil
 }
 
 func normalizeNominationType(value string) (string, error) {

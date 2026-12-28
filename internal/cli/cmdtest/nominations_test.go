@@ -54,6 +54,11 @@ func TestNominationsValidationErrors(t *testing.T) {
 			wantErr: "--publish-start-date must be in RFC3339 format",
 		},
 		{
+			name:    "nominations create language without region",
+			args:    []string{"nominations", "create", "--app", "APP_ID", "--name", "Launch", "--type", "APP_LAUNCH", "--description", "desc", "--submitted=false", "--publish-start-date", "2026-02-01T08:00:00Z", "--locales", "en"},
+			wantErr: `--locales: unsupported locale "en"; use one of: en-AU, en-CA, en-GB, en-US`,
+		},
+		{
 			name:    "nominations update missing id",
 			args:    []string{"nominations", "update", "--name", "Updated"},
 			wantErr: "--id is required",
@@ -165,5 +170,47 @@ func TestNominationsListReadsEveryStatus(t *testing.T) {
 	}
 	if want := []string{"draft-1", "draft-2", "submitted-1", "archived-1"}; !slices.Equal(ids, want) || got.Links["next"] != "" || stderr != "" {
 		t.Fatalf("ids = %v, want %v; links = %v, stderr = %q", ids, want, got.Links, stderr)
+	}
+}
+
+// TestNominationsWritesResolveNames checks that create and update send the IDs
+// Apple needs when apps are named by bundle ID and territories by name.
+func TestNominationsWritesResolveNames(t *testing.T) {
+	const relationships = `"relationships":{"relatedApps":{"data":[{"type":"apps","id":"123456789"}]},"supportedTerritories":{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"FRA"}]}}`
+	for _, test := range []struct {
+		name  string
+		args  []string
+		write asctest.Matcher
+	}{
+		{
+			name:  "create",
+			args:  []string{"create", "--name", "Launch", "--type", "APP_LAUNCH", "--description", "desc", "--publish-start-date", "2026-02-01T08:00:00Z"},
+			write: asctest.POST("/v1/nominations").JSONBody(`{"data":{"type":"nominations","attributes":{"name":"Launch","type":"APP_LAUNCH","description":"desc","submitted":false,"publishStartDate":"2026-02-01T08:00:00Z"},` + relationships + `}}`),
+		},
+		{
+			name:  "update",
+			args:  []string{"update", "--id", "nom-1"},
+			write: asctest.PATCH("/v1/nominations/nom-1").JSONBody(`{"data":{"type":"nominations","id":"nom-1","attributes":{"submitted":false},` + relationships + `}}`),
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.app", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"123456789","attributes":{"name":"Example","bundleId":"com.example.app"}}]}`))
+			reg.Register(test.write, asctest.JSON(http.StatusOK, `{"data":{"type":"nominations","id":"nom-1"}}`))
+
+			args := append([]string{"nominations"}, test.args...)
+			args = append(args, "--submitted=false", "--app", "com.example.app", "--supported-territories", "US,France")
+			_, stderr := captureOutput(t, func() {
+				if code := cmd.Run(args, "1.2.3"); code != cmd.ExitSuccess {
+					t.Errorf("exit code = %d, want %d", code, cmd.ExitSuccess)
+				}
+			})
+			if stderr != "" {
+				t.Errorf("stderr = %q", stderr)
+			}
+		})
 	}
 }
