@@ -262,8 +262,8 @@ func signingLifecycleReplacedProfileID(lifecycle *asc.SigningSyncProfileLifecycl
 // artifact is selected only by its authenticated profile resource ID, by the
 // target-scoped batch path that embeds that ID, or by the UUID of an imported
 // profile, so artifacts of other profiles are never touched.
-func removeSupersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, profileType string, replaced *asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
-	selected, err := supersededProfileArtifacts(store, password, bundleID, profileType, replaced, keepPath)
+func removeSupersededProfileArtifacts(store *signingpkg.GitStore, stored signingPushRepository, bundleID, profileType string, replaced *asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
+	selected, err := supersededProfileArtifacts(store, stored, bundleID, profileType, replaced, keepPath)
 	if err != nil || len(selected) == 0 {
 		return nil, err
 	}
@@ -273,7 +273,7 @@ func removeSupersededProfileArtifacts(store *signingpkg.GitStore, password, bund
 	return selected, nil
 }
 
-func supersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, profileType string, replaced *asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
+func supersededProfileArtifacts(store *signingpkg.GitStore, stored signingPushRepository, bundleID, profileType string, replaced *asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
 	if store == nil || replaced == nil || strings.TrimSpace(replaced.ID) == "" {
 		return nil, nil
 	}
@@ -292,25 +292,20 @@ func supersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, 
 		if canonical == keep || !strings.HasPrefix(canonical, "profiles/") {
 			continue
 		}
-		plaintext, metadata, readErr := store.ReadEncryptedFileWithMetadata(file, password)
-		if readErr != nil {
-			return nil, fmt.Errorf("authenticate %s: %w", file, readErr)
+		metadata, fetched := stored[file]
+		if !fetched {
+			continue
 		}
 		switch {
 		case metadata.Kind == signingProfileArtifactKind:
 			if metadata.ProfileResourceID == replacedProfileID && strings.EqualFold(metadata.ProfileType, profileType) {
 				selected = append(selected, file)
 			}
-		case metadata.Version == 0 && (canonical == batchPath || canonical == batchLegacyPath || isReplacedProfileContent(plaintext, replaced)):
+		case metadata.Version == 0 && (canonical == batchPath || canonical == batchLegacyPath || sameProfileUUID(metadata.importedProfileUUID, replaced.Attributes.UUID)):
 			selected = append(selected, file)
 		}
 	}
 	return selected, nil
-}
-
-func isReplacedProfileContent(content []byte, replaced *asc.Resource[asc.ProfileAttributes]) bool {
-	profile, err := parseIdentityMobileProvision(content)
-	return err == nil && sameProfileUUID(profile.UUID, replaced.Attributes.UUID)
 }
 
 func sameProfileUUID(first, second string) bool {

@@ -119,11 +119,11 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 		}
 	}
 
-	var identityContexts signingIdentityContexts
+	var stored signingPushRepository
 	replacedProfiles := make(map[string]*asc.Resource[asc.ProfileAttributes])
 	prepareRepository := onceAfterSuccess(func() error {
 		var err error
-		identityContexts, err = fetchSigningPushRepository(ctx, transport, store, options.Password)
+		stored, err = fetchSigningPushRepository(ctx, transport, store, options.Password)
 		return err
 	})
 
@@ -176,7 +176,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				ownContextPath = artifacts.BindingPath
 				plannedPaths = append(plannedPaths, artifacts.IdentityPath, artifacts.BindingPath)
 			}
-			superseded, err := supersededProfileArtifacts(store, options.Password, bundleID, options.ProfileType, plan.Replaced, "")
+			superseded, err := supersededProfileArtifacts(store, stored, bundleID, options.ProfileType, plan.Replaced, "")
 			if err != nil {
 				return err
 			}
@@ -184,8 +184,8 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				return err
 			}
 			replacedProfiles[bundleID] = plan.Replaced
-			contexts := identityContexts.forProfile(plan.Replaced, "", ownContextPath)
-			if err := checkIdentityContextsKeepCertificate(contexts, plan.ProfileCertificates); err != nil {
+			contexts := stored.identityContexts(plan.Replaced, "", ownContextPath)
+			if err := checkIdentityContextsKeepCertificate(contexts, bundleID, plan.ProfileCertificates); err != nil {
 				return err
 			}
 			return preflightSigningSyncBatchProfileCreate(store, plan, options.ProfileType)
@@ -331,7 +331,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 					}
 					profileExtension := shared.ProvisioningProfileExtension("", options.ProfileType)
 					profilePath := filepath.Join("profiles", profileDirectoryName(options.ProfileType), safeFileName(plan.ProfileName, "profile")+profileExtension)
-					if err := new(signingPushFileCount).check(store, newCertificateRepositoryPaths(profilePath), nil); err != nil {
+					if err := new(signingPushFileCount).check(store, stored.newCertificateRepositoryPaths(profilePath, bundleID, options.ProfileType), nil); err != nil {
 						return err
 					}
 					return preflightSigningAssetDestinationsForProfile(store, plan, options.ProfileType, profilePath)
@@ -453,21 +453,21 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 		if target.IdentityArtifacts != nil {
 			ownContextPath = target.IdentityArtifacts.BindingPath
 		}
-		storedContexts, err := rebindIdentityContexts(identityContexts.forProfile(replaced, target.ProfilePath, ownContextPath), target.Profile, target.ProfilePath, target.ProfileContent)
+		storedContexts, err := rebindIdentityContexts(stored.identityContexts(replaced, target.ProfilePath, ownContextPath), target.Profile, target.ProfilePath, target.ProfileContent)
 		if err != nil {
 			return partial(fmt.Errorf("update stored signing identity for %s: %w", target.BundleID, err), targets)
 		}
-		for _, stored := range storedContexts {
-			if err := store.ReplaceEncryptedFileWithMetadata(stored.BindingPath, stored.BindingData, options.Password, stored.BindingMetadata); err != nil {
+		for _, identityContext := range storedContexts {
+			if err := store.ReplaceEncryptedFileWithMetadata(identityContext.BindingPath, identityContext.BindingData, options.Password, identityContext.BindingMetadata); err != nil {
 				return partial(fmt.Errorf("encrypt signing identity context for %s: %w", target.BundleID, err), targets)
 			}
-			target.Files = append(target.Files, stored.BindingPath)
-			fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", stored.BindingPath)
+			target.Files = append(target.Files, identityContext.BindingPath)
+			fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", identityContext.BindingPath)
 		}
 		if signingLifecycleReplacedProfileID(target.ProfileLifecycle) == "" {
 			continue
 		}
-		removed, err := removeSupersededProfileArtifacts(store, options.Password, target.BundleID, target.ProfileType, replaced, target.ProfilePath)
+		removed, err := removeSupersededProfileArtifacts(store, stored, target.BundleID, target.ProfileType, replaced, target.ProfilePath)
 		if err != nil {
 			return partial(fmt.Errorf("remove replaced profile artifacts for %s: %w", target.BundleID, err), targets)
 		}
