@@ -487,7 +487,9 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 	}
 	// A push that added an artifact during the swap encrypted it with the
 	// current password, so the new password would not open the whole store.
-	addedErr := s.checkNoArtifactAdded(ctx)
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
+	defer cancel()
+	addedErr := s.checkNoArtifactAdded(cleanupCtx)
 	if errors.Is(addedErr, ErrObjectStorageConflict) {
 		return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, addedErr, swapped, nil, previous, staged, rotationID)
 	}
@@ -495,8 +497,6 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 		s.observed[entry.object.key] = observedObject{etag: entry.etag, sha256: entry.object.sha256}
 	}
 
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
-	defer cancel()
 	return ObjectStorageRotationReport{LeftoverStagedKeys: s.deleteStaged(cleanupCtx, staged), AddedCheckError: addedErr}, nil
 }
 
@@ -509,15 +509,12 @@ type swappedObject struct {
 // that Fetch did not see.
 func (s *ObjectStorageStore) checkNoArtifactAdded(ctx context.Context) error {
 	live, err := s.listArtifacts(ctx)
-	if err != nil {
-		return err
-	}
 	for _, key := range live {
 		if _, known := s.observed[key]; !known {
 			return fmt.Errorf("object storage: %s: %w; it was added after the rotation started, pull the current artifacts and retry", key, ErrObjectStorageConflict)
 		}
 	}
-	return nil
+	return err
 }
 
 // readBack settles a write that reported a failure: the service may have
@@ -696,7 +693,8 @@ func (s *ObjectStorageStore) getObject(ctx context.Context, key string) ([]byte,
 }
 
 // listArtifacts maps each in-scope relative path to its object key. Objects
-// that do not end in .enc, including staged rotation copies, are ignored.
+// that do not end in .enc, including staged rotation copies, are ignored. A
+// failure returns the artifacts seen until then.
 func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]string, error) {
 	artifacts := make(map[string]string)
 	prefix := s.listPrefix()
@@ -711,7 +709,7 @@ func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]stri
 		})
 		cancel()
 		if err != nil {
-			return nil, fmt.Errorf("object storage: list %s: %w", s.Locator(), sanitizedObjectStorageError(err))
+			return artifacts, fmt.Errorf("object storage: list %s: %w", s.Locator(), sanitizedObjectStorageError(err))
 		}
 		for _, object := range output.Contents {
 			key := aws.ToString(object.Key)
@@ -722,23 +720,23 @@ func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]stri
 			if relPath == "" {
 				continue
 			}
-			if err := validateRemoteArtifactRelativePath(relPath); err != nil {
-				return nil, fmt.Errorf("object storage: %w", err)
-			}
 			artifacts[relPath] = key
+			if err := validateRemoteArtifactRelativePath(relPath); err != nil {
+				return artifacts, fmt.Errorf("object storage: %w", err)
+			}
 			if len(artifacts) > s.maxArtifacts {
-				return nil, fmt.Errorf("object storage: %s holds more than %d encrypted artifacts", s.Locator(), s.maxArtifacts)
+				return artifacts, fmt.Errorf("object storage: %s holds more than %d encrypted artifacts", s.Locator(), s.maxArtifacts)
 			}
 		}
 		if !aws.ToBool(output.IsTruncated) {
 			return artifacts, nil
 		}
 		if strings.TrimSpace(aws.ToString(output.NextContinuationToken)) == "" {
-			return nil, errors.New("object storage: truncated listing has no continuation token")
+			return artifacts, errors.New("object storage: truncated listing has no continuation token")
 		}
 		token = output.NextContinuationToken
 	}
-	return nil, fmt.Errorf("object storage: listing exceeded %d pages", objectStorageMaxListPages)
+	return artifacts, fmt.Errorf("object storage: listing exceeded %d pages", objectStorageMaxListPages)
 }
 
 func isObjectPreconditionFailed(err error) bool {
