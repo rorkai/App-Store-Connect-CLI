@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
@@ -44,7 +45,7 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 	var properties libraryVideoProperties
 	executable, err := exec.LookPath("ffprobe")
 	if err != nil {
-		return properties, fmt.Errorf("ffprobe is %w; install FFmpeg and put ffprobe on PATH", inputerror.ErrRequired)
+		return properties, shared.WithDiagnostic(fmt.Errorf("ffprobe is %w; install FFmpeg and put ffprobe on PATH", inputerror.ErrRequired), shared.DiagnosticDependencyFailed, "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
