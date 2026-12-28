@@ -251,6 +251,15 @@ func writeLocalizationStrings(outputPath string, valuesByLocale map[string]map[s
 		return nil, err
 	}
 
+	// Check every file first, so an existing one does not leave half the locales.
+	for _, locale := range locales {
+		if _, err := os.Lstat(paths[locale]); err == nil {
+			const hint = "Nothing was written. Pass an empty directory or a new file to --path, or move the existing files away and run the command again."
+			exists := NewValidationError(fmt.Errorf("output file already exists: %q", paths[locale]))
+			return nil, WithDiagnostic(WithRecoveryHints(exists, hint, hint), DiagnosticResourceConflict, "--path")
+		}
+	}
+
 	results := make([]asc.LocalizationFileResult, 0, len(locales))
 	for _, locale := range locales {
 		path, ok := paths[locale]

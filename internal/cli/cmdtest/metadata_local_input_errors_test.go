@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestMetadataLocalInputErrorsAreTyped(t *testing.T) {
@@ -74,5 +75,27 @@ func TestMetadataPullExplainsPreviewWithoutVideo(t *testing.T) {
 	})
 	if code != cmd.ExitError || !strings.Contains(stderr, "preview preview-1 (demo.mp4, en-US) has no video to download: its videoDeliveryState is PROCESSING") || !strings.Contains(stderr, "Hint: ") {
 		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+}
+
+func TestLocalizationsDownloadWritesNothingNextToAnExistingFile(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_APP_ID", "")
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","description":"English"}},{"type":"appStoreVersionLocalizations","id":"loc-ja","attributes":{"locale":"ja","description":"日本語"}}]}`))
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "ja.strings"), "mine")
+
+	code := 0
+	_, stderr := captureOutput(t, func() {
+		code = cmd.Run([]string{"localizations", "download", "--version", "version-1", "--path", dir}, "1.2.3")
+	})
+	if code != cmd.ExitError || !strings.Contains(stderr, "output file already exists") || !strings.Contains(stderr, "Hint: Nothing was written.") {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "en-US.strings")); !os.IsNotExist(err) {
+		t.Fatalf("en-US.strings was written before the refusal: %v", err)
 	}
 }
