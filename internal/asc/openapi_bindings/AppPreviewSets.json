@@ -12,6 +12,6 @@
     {"operation":"appPreviewSets_appPreviews_getToManyRelationship","name":"GetAppPreviewSetAppPreviewsRelationships","params":["setID"],"check":"require","options":"LinkagesOption","query":"buildLinkagesQuery","nextContext":"appPreviewsRelationships","response":"LinkagesResponse"},
     {"operation":"appPreviewSets_appPreviews_replaceToManyRelationship","name":"UpdateAppPreviewSetAppPreviewsRelationship","params":["setID"],"check":"require","ids":"previewIDs","idList":{"payload":"nonNil"}},
     {"operation":"appPreviewSets_deleteInstance","name":"DeleteAppPreviewSet","params":["setID"],"check":"raw"},
-    {"operation":"appPreviewSets_getInstance","name":"GetAppPreviewSet","params":["setID"],"check":"raw"}
+    {"operation":"appPreviewSets_getInstance","name":"GetAppPreviewSet","params":["setID"],"check":"raw","options":"AppMediaSetOption","query":"buildAppMediaSetQuery","single":true}
   ]
 }

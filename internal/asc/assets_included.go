@@ -18,6 +18,32 @@ func addIncludedSetMedia(values url.Values, relationship string) {
 	values.Set("limit["+relationship+"]", strconv.Itoa(includedSetMediaLimit))
 }
 
+type appMediaSetQuery struct {
+	include []string
+}
+
+// AppMediaSetOption configures a read of one screenshot set or preview set.
+type AppMediaSetOption func(*appMediaSetQuery)
+
+// WithAppMediaSetInclude includes related resources. Included screenshots and
+// previews are requested at Apple's maximum page size.
+func WithAppMediaSetInclude(include []string) AppMediaSetOption {
+	return func(q *appMediaSetQuery) {
+		q.include = normalizeList(include)
+	}
+}
+
+func buildAppMediaSetQuery(query *appMediaSetQuery) string {
+	values := url.Values{}
+	for _, relationship := range query.include {
+		if relationship == "appScreenshots" || relationship == "appPreviews" {
+			addIncludedSetMedia(values, relationship)
+		}
+	}
+	addCSV(values, "include", query.include)
+	return values.Encode()
+}
+
 // IncludedAppScreenshots maps set IDs to their included screenshots in the
 // set's relationship order. Sets without complete linkage are omitted and need
 // a per-set request.

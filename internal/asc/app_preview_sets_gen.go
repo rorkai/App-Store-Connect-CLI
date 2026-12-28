@@ -56,8 +56,10 @@ func (c *Client) DeleteAppPreviewSet(ctx context.Context, setID string) error {
 }
 
 // GetAppPreviewSet sends GET /v1/appPreviewSets/{id} (appPreviewSets_getInstance).
-func (c *Client) GetAppPreviewSet(ctx context.Context, setID string) (*AppPreviewSetResponse, error) {
+func (c *Client) GetAppPreviewSet(ctx context.Context, setID string, opts ...AppMediaSetOption) (*AppPreviewSetResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[AppPreviewSetResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/appPreviewSets/%s", setID),
+		Path:  fmt.Sprintf("/v1/appPreviewSets/%s", setID),
+		Query: buildAppMediaSetQuery(query),
 	})
 }

@@ -56,8 +56,10 @@ func (c *Client) DeleteAppScreenshotSet(ctx context.Context, setID string) error
 }
 
 // GetAppScreenshotSet sends GET /v1/appScreenshotSets/{id} (appScreenshotSets_getInstance).
-func (c *Client) GetAppScreenshotSet(ctx context.Context, setID string) (*AppScreenshotSetResponse, error) {
+func (c *Client) GetAppScreenshotSet(ctx context.Context, setID string, opts ...AppMediaSetOption) (*AppScreenshotSetResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[AppScreenshotSetResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/appScreenshotSets/%s", setID),
+		Path:  fmt.Sprintf("/v1/appScreenshotSets/%s", setID),
+		Query: buildAppMediaSetQuery(query),
 	})
 }

@@ -12,6 +12,24 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+// mediaSetIncludeFlags binds --include for a view of one media set and stores
+// the validated relationships in include.
+func mediaSetIncludeFlags(d *shared.Deps, command, media string, include *[]string) func(*flag.FlagSet) func() error {
+	allowed := []string{"appStoreVersionLocalization", "appCustomProductPageLocalization", "appStoreVersionExperimentTreatmentLocalization", media}
+	return func(fs *flag.FlagSet) func() error {
+		value := shared.BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(allowed, ", "))
+		return func() (err error) {
+			if *include, err = shared.NormalizeSelection(value.String(), allowed, "--include"); err != nil {
+				return d.UsageErr(fmt.Errorf("%s: %w", command, err))
+			}
+			if value.Provided() && len(*include) == 0 {
+				return d.InvalidUsageErrorf("%s: --include must not be empty", command)
+			}
+			return nil
+		}
+	}
+}
+
 // LocalizationsPreviewSetsCommand returns the preview sets command group.
 func newLocalizationsPreviewSetsCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
@@ -64,22 +82,28 @@ Examples:
 
 // LocalizationsPreviewSetsGetCommand returns the preview sets get subcommand.
 func newLocalizationsPreviewSetsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Deps:        d,
 		FlagSetName: "localizations preview-sets view",
 		Name:        "view",
-		ShortUsage:  "asc localizations preview-sets view --id \"PREVIEW_SET_ID\"",
+		ShortUsage:  "asc localizations preview-sets view --id \"PREVIEW_SET_ID\" [--include appPreviews]",
 		ShortHelp:   "View an app preview set by ID.",
 		LongHelp: `View an app preview set by ID.
 
+--include appPreviews adds the set's previews to the response's "included"
+array.
+
 Examples:
-  asc localizations preview-sets view --id "PREVIEW_SET_ID"`,
+  asc localizations preview-sets view --id "PREVIEW_SET_ID"
+  asc localizations preview-sets view --id "PREVIEW_SET_ID" --include appPreviews`,
 		IDFlag:           "id",
 		IDUsage:          "App preview set ID",
 		IDType:           "appPreviewSets",
 		FetchErrorPrefix: "localizations preview-sets view",
+		Flags:            mediaSetIncludeFlags(d, "localizations preview-sets view", "appPreviews", &include),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetAppPreviewSet(ctx, id)
+			return client.GetAppPreviewSet(ctx, id, asc.WithAppMediaSetInclude(include))
 		},
 	})
 }
@@ -138,22 +162,28 @@ Examples:
 
 // LocalizationsScreenshotSetsGetCommand returns the screenshot sets get subcommand.
 func newLocalizationsScreenshotSetsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Deps:        d,
 		FlagSetName: "localizations screenshot-sets view",
 		Name:        "view",
-		ShortUsage:  "asc localizations screenshot-sets view --id \"SCREENSHOT_SET_ID\"",
+		ShortUsage:  "asc localizations screenshot-sets view --id \"SCREENSHOT_SET_ID\" [--include appScreenshots]",
 		ShortHelp:   "View an app screenshot set by ID.",
 		LongHelp: `View an app screenshot set by ID.
 
+--include appScreenshots adds the set's screenshots to the response's "included"
+array.
+
 Examples:
-  asc localizations screenshot-sets view --id "SCREENSHOT_SET_ID"`,
+  asc localizations screenshot-sets view --id "SCREENSHOT_SET_ID"
+  asc localizations screenshot-sets view --id "SCREENSHOT_SET_ID" --include appScreenshots`,
 		IDFlag:           "id",
 		IDUsage:          "App screenshot set ID",
 		IDType:           "appScreenshotSets",
 		FetchErrorPrefix: "localizations screenshot-sets view",
+		Flags:            mediaSetIncludeFlags(d, "localizations screenshot-sets view", "appScreenshots", &include),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetAppScreenshotSet(ctx, id)
+			return client.GetAppScreenshotSet(ctx, id, asc.WithAppMediaSetInclude(include))
 		},
 	})
 }
