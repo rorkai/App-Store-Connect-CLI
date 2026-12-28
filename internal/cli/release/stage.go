@@ -186,7 +186,7 @@ Examples:
 					printReadinessBlockers(d.IO.ErrOut, blocked.report, resolvedAppID, trimmedVersion, normalizedPlatform)
 					return shared.WithJSONRecoveryHint(
 						shared.WithDiagnostic(shared.NewStderrReportedError(runErr), shared.DiagnosticStateNotReady, ""),
-						"Fix the blocking checks in the validate_readiness step of the stdout result, using each check's remediation, then rerun asc release stage with the same flags.",
+						"List the blocking checks and their remediation with asc validate --app APP_ID --version VERSION --platform PLATFORM, fix them, then rerun asc release stage with the same flags.",
 					)
 				}
 				return shared.NewReportedError(runErr)

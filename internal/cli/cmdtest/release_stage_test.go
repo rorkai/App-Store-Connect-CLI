@@ -169,6 +169,7 @@ func TestReleaseStage_ResumesWithAnotherMetadataSource(t *testing.T) {
 	for range 2 {
 		first.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.1", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_121","attributes":{"platform":"IOS","versionString":"1.2.1","appVersionState":"READY_FOR_DISTRIBUTION"}}]}`))
 	}
+	first.Register(asctest.GET("/v1/appStoreVersions/VERSION_123/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 	first.Register(asctest.GET("/v1/appStoreVersions/VERSION_121/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons"}]}`))
 	stage := []string{"--error-format", "json", "release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123", "--confirm", "--copy-metadata-from"}
 	if _, stderr, code := runWithDeps(t, stubClient(t, first), append(stage, "1.2.1")...); code == cmd.ExitSuccess {

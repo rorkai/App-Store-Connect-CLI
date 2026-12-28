@@ -657,7 +657,14 @@ be combined with skip, which would leave the build unattached.`,
 
 			if copyMetadataFromValue != "" {
 				if err := shared.RequireVersionMetadataCopySource(requestCtx, client, resolvedAppID, normalizedPlatform, copyMetadataFromValue); err != nil {
-					return fmt.Errorf("versions create: %w", err)
+					exists := false
+					if ifExistsMode == shared.IfExistsSkip {
+						// An existing version is left as it is, without a copy.
+						_, exists, _ = findExistingAppStoreVersion(requestCtx, client, resolvedAppID, attrs.VersionString, normalizedPlatform)
+					}
+					if !exists {
+						return fmt.Errorf("versions create: %w", err)
+					}
 				}
 			}
 			resp, err := client.CreateAppStoreVersionWithBuild(requestCtx, resolvedAppID, attrs, buildIDValue)

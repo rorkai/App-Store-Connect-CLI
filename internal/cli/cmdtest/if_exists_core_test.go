@@ -706,7 +706,7 @@ func TestVersionsCreateIfExistsSkipDoesNotCopyMetadata(t *testing.T) {
 			return jsonResponse(http.StatusConflict, versionsDuplicate409)
 		case req.Method == http.MethodGet && req.Path == "/v1/apps/app-1/appStoreVersions":
 			if strings.Contains(req.Query, "filter%5BversionString%5D=1.9.0") {
-				return jsonResponse(http.StatusOK, sourceVersionsList)
+				return jsonResponse(http.StatusOK, `{"data":[]}`)
 			}
 			return jsonResponse(http.StatusOK, existingVersionsList)
 		default:
@@ -717,8 +717,8 @@ func TestVersionsCreateIfExistsSkipDoesNotCopyMetadata(t *testing.T) {
 	if runErr != nil {
 		t.Fatalf("run error: %v", runErr)
 	}
-	if len(seen) != 3 {
-		t.Fatalf("requests = %+v, want only the source check, the POST and the read-back", seen)
+	if len(seen) != 4 {
+		t.Fatalf("requests = %+v, want only the source check, two reads of the version and the POST", seen)
 	}
 	if strings.Contains(stdout, "metadataCopy") {
 		t.Fatalf("stdout = %q, want no metadataCopy on skip", stdout)

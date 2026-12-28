@@ -104,7 +104,7 @@ func TestRunReleaseStageReadinessBlockersAreExpectedNegative(t *testing.T) {
 	}
 
 	_, stderr = captureCommandOutput(t, func() { Run(append([]string{"--error-format", "json"}, stage...), "5.10.1") })
-	if !strings.Contains(stderr, `"type":"state_not_ready"`) || !strings.Contains(stderr, "validate_readiness step of the stdout result") {
-		t.Fatalf("JSON stderr = %q, want the not-ready type and where to find the blockers", stderr)
+	if !strings.Contains(stderr, `"type":"state_not_ready"`) || !strings.Contains(stderr, "asc validate --app APP_ID --version VERSION --platform PLATFORM") {
+		t.Fatalf("JSON stderr = %q, want the not-ready type and the command that lists the blockers", stderr)
 	}
 }
