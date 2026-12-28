@@ -3,11 +3,25 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestPrivacyReadsReportUnreadableAnswers(t *testing.T) {
+	client := testWebClientWithHandler(t, func(r *http.Request) *http.Response {
+		return jsonTestResponse(r, `<html><title>Sign In</title></html>`)
+	})
+	_, listErr := client.ListAppDataUsageCategories(context.Background())
+	_, stateErr := client.GetAppDataUsagesPublishState(context.Background(), "app-123")
+	for name, err := range map[string]error{"list": listErr, "publish state": stateErr} {
+		if _, ok := errors.AsType[*UnreadableResponseError](err); !ok {
+			t.Errorf("%s error = %v, want an unreadable Apple answer", name, err)
+		}
+	}
+}
 
 func TestListAppDataUsagesParsesRelationships(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
