@@ -286,14 +286,14 @@ func parseRFC3339Instant(value string) (time.Time, bool) {
 
 func resolveAppEventLocalizationID(ctx context.Context, d *shared.Deps, client *asc.Client, eventID, localizationID, locale string) (string, error) {
 	localizationID = strings.TrimSpace(localizationID)
-	if localizationID != "" {
-		return localizationID, nil
-	}
 	eventID = strings.TrimSpace(eventID)
+	locale = strings.TrimSpace(locale)
+	if localizationID != "" {
+		return localizationID, checkAppEventLocalizationSelectors(ctx, d, client, eventID, localizationID, locale)
+	}
 	if eventID == "" {
 		return "", d.RequiredFlagError("--event-id", "--event-id is required")
 	}
-	locale = strings.TrimSpace(locale)
 	if locale == "" {
 		event, err := client.GetAppEvent(ctx, eventID)
 		if err != nil {
@@ -315,6 +315,35 @@ func resolveAppEventLocalizationID(ctx context.Context, d *shared.Deps, client *
 		}
 	}
 	return "", d.MissingUsageErrorf("no localization found for locale %q (use --localization-id to specify)", locale)
+}
+
+// checkAppEventLocalizationSelectors confirms that the event and locale given
+// next to a localization ID describe that same localization. App Store Connect
+// only receives the localization ID, so it cannot notice a mismatch.
+func checkAppEventLocalizationSelectors(ctx context.Context, d *shared.Deps, client *asc.Client, eventID, localizationID, locale string) error {
+	actualLocale := ""
+	switch {
+	case eventID != "":
+		resp, err := client.GetAppEventLocalizations(ctx, eventID, asc.Limit[asc.AppEventLocalizationsOption](200))
+		if err != nil {
+			return err
+		}
+		index := slices.IndexFunc(resp.Data, func(item asc.Resource[asc.AppEventLocalizationAttributes]) bool { return item.ID == localizationID })
+		if index < 0 {
+			return d.InvalidUsageErrorf("--localization-id %q does not belong to --event-id %q; pass only one of them", localizationID, eventID)
+		}
+		actualLocale = resp.Data[index].Attributes.Locale
+	case locale != "":
+		resp, err := client.GetAppEventLocalization(ctx, localizationID)
+		if err != nil {
+			return err
+		}
+		actualLocale = resp.Data.Attributes.Locale
+	}
+	if locale != "" && !strings.EqualFold(actualLocale, locale) {
+		return d.InvalidUsageErrorf("--localization-id %q is for locale %q, not --locale %q", localizationID, actualLocale, locale)
+	}
+	return nil
 }
 
 func openAssetFile(path string) (*os.File, os.FileInfo, error) {
