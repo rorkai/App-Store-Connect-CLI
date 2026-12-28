@@ -111,6 +111,8 @@ func purchaseWriteForbiddenHint(err error) string {
 	case resource == "inAppPurchasePriceSchedules", resource == "inAppPurchaseAvailabilities", resource == "subscriptionPrices",
 		resource == "subscriptionAvailabilities", resource == "subscriptionPlanAvailabilities":
 		return "The API key likely lacks the Admin or App Manager role, which prices and availability of in-app purchases and subscriptions need. Run asc auth status to inspect your active profile."
+	case strings.Contains(resource, "OfferCode"):
+		return "The API key likely lacks a role that can manage offer codes: Admin, App Manager, or Marketing. Run asc auth status to inspect your active profile."
 	case strings.HasPrefix(resource, "inAppPurchase"), strings.HasPrefix(resource, "subscription"):
 		return "The API key likely lacks a role that can edit in-app purchases and subscriptions: Admin, App Manager, Developer, or Marketing. Run asc auth status to inspect your active profile."
 	}
@@ -477,8 +479,8 @@ const (
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.
 var conflictCodeNextSteps = map[string]map[string]string{
-	"asc iap offer-codes create":                  {duplicateValueCode: "Offer code names are unique within an in-app purchase. See the names in use with `asc iap offer-codes list --iap-id IAP_ID`, and pass a different --name."},
-	"asc subscriptions offers offer-codes create": {duplicateValueCode: "Offer names are unique within a subscription. See the names in use with `asc subscriptions offers offer-codes list --subscription-id SUB_ID`, and pass a different --name."},
+	"asc iap offer-codes create":                  {duplicateValueCode: "Another offer in the app already uses this name. Pass a different --name; `asc iap offer-codes list --iap-id IAP_ID` lists the names of one in-app purchase."},
+	"asc subscriptions offers offer-codes create": {duplicateValueCode: "Another offer already uses this name. Pass a different --name; `asc subscriptions offers offer-codes list --subscription-id SUB_ID` lists the names of one subscription."},
 	"asc apps rename":                             {nameTakenCode: nameTakenNextStep},
 	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep},
 	"asc localizations update": {
