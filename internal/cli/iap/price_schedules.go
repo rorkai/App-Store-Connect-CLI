@@ -138,6 +138,13 @@ Examples:
 			defer cancel()
 
 			resp, err := client.GetInAppPurchasePriceSchedule(requestCtx, iapValue, opts...)
+			if asc.IsMissingResourceOfType(err, "inAppPurchasePriceSchedules") {
+				return shared.WithDiagnostic(shared.WithRecoveryTemplate(
+					fmt.Errorf("iap pricing schedules view: in-app purchase %q has no price schedule yet: %w", iapValue, err),
+					"Set its first price with asc iap pricing schedules create --iap-id IAP_ID --base-territory USA --price PRICE.",
+					"IAP_ID", asc.SanitizeTerminalText(iapValue),
+				), shared.DiagnosticResourceNotFound, "--iap-id")
+			}
 			if err != nil {
 				return shared.WithNotFoundRecovery(fmt.Errorf("iap pricing schedules view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
 			}

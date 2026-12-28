@@ -12,6 +12,16 @@ const iapLookupAppUsage = "App Store Connect app ID (or ASC_APP_ID env; required
 
 const iapIDNotFoundHint = "--iap-id takes the in-app purchase's ID, product ID or exact name. Find it with asc iap list --app APP_ID --paginate --output json and use its data[].id."
 
+// withMissingAvailabilityHint explains Apple's 404 for a read that includes
+// inAppPurchaseAvailability when an in-app purchase in it has none yet.
+func withMissingAvailabilityHint(err error) error {
+	if !asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
+		return err
+	}
+	const hint = "App Store Connect refuses this read because an in-app purchase in it has no availability yet. Leave inAppPurchaseAvailability out of --include, and read availability with asc iap pricing availability view --iap-id IAP_ID."
+	return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticResourceNotFound, "--include")
+}
+
 func addIAPLookupAppFlag(fs *flag.FlagSet) *string {
 	return fs.String("app", "", iapLookupAppUsage)
 }
