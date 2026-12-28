@@ -366,6 +366,15 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 			notWant:      []string{"created group", "delete"},
 			wantJSONHint: "App Store Connect may have created the group despite the failure",
 		},
+		{
+			name:         "key may not create groups",
+			lookups:      []string{""},
+			createStatus: http.StatusForbidden,
+			createBody:   `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"The API key in use does not allow this request"}]}`,
+			wantErr:      asc.ErrForbidden,
+			wantGets:     1,
+			notWant:      []string{"created"},
+		},
 	}
 
 	for _, test := range tests {

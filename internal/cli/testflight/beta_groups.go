@@ -992,6 +992,9 @@ Examples:
 				if !hasRelationships {
 					return explainNewAppBetaGroupRefusal(err)
 				}
+				if errors.Is(err, asc.ErrUnauthorized) || errors.Is(err, asc.ErrForbidden) {
+					return err
+				}
 				if existingIDs == nil {
 					return maybeCreatedBetaGroupError(err, resolvedAppID, attrs.Name)
 				}
