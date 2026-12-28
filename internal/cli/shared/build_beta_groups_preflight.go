@@ -45,7 +45,7 @@ type BuildBetaGroupPreflightOptions struct {
 	// Submit also checks that App Store Connect would accept a beta app
 	// review submission for the build once the groups are added.
 	Submit bool
-	// ExternalStatePollInterval overrides how often a settling external beta
+	// ExternalStatePollInterval shortens how often a settling external beta
 	// state is read again.
 	ExternalStatePollInterval time.Duration
 }
@@ -80,13 +80,13 @@ func externalStateSettling(state string, usesNonExemptEncryption *bool) bool {
 // read again for up to three minutes, after a note on stderr. When the limit
 // or ctx's deadline ends the wait, the last answer is returned without an error, for the caller to judge.
 // usesNonExemptEncryption is the value the build reports, nil when it has none.
-// A zero pollInterval uses the default.
+// pollInterval can only shorten the default interval, which zero uses.
 func WaitForSettledExternalBuildState(ctx context.Context, stderr io.Writer, client buildBetaDetailClient, buildID string, usesNonExemptEncryption *bool, pollInterval time.Duration) (*asc.BuildBetaDetailResponse, error) {
 	detail, err := client.GetBuildBuildBetaDetail(ctx, buildID)
 	if err != nil || detail == nil || !externalStateSettling(detail.Data.Attributes.ExternalBuildState, usesNonExemptEncryption) {
 		return detail, err
 	}
-	if pollInterval <= 0 {
+	if pollInterval <= 0 || pollInterval > externalStatePollInterval {
 		pollInterval = externalStatePollInterval
 	}
 	fmt.Fprintf(stderr, "TestFlight is still preparing build %s (externalBuildState %s); waiting up to %s...\n",
