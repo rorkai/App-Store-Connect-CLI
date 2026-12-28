@@ -499,6 +499,29 @@ var conflictNextSteps = map[string]string{
 	"asc subscriptions versions images upload":      "Check the subscription version's state with `asc subscriptions versions view --id VERSION_ID` and existing images with `asc subscriptions versions images list --version-id VERSION_ID`.",
 	"asc game-center achievements images upload":    gameCenterAchievementImageExistsConflictHint,
 	"asc game-center achievements v2 images upload": gameCenterAchievementV2ImageExistsConflictHint,
+
+	"asc testflight app-localizations create":                      languageExistsNextStep("app", "asc testflight app-localizations list --app APP_ID --locale LOCALE", "asc testflight app-localizations update --id LOCALIZATION_ID"),
+	"asc build-localizations create":                               languageExistsNextStep("build's App Store version", "asc build-localizations list --build-id BUILD_ID --locale LOCALE", "asc build-localizations update --id LOCALIZATION_ID"),
+	"asc subscriptions groups versions localizations create":       languageExistsNextStep("group version", "asc subscriptions groups versions localizations list --version-id VERSION_ID", "asc subscriptions groups versions localizations update --id LOCALIZATION_ID"),
+	"asc subscriptions retention-messages localizations create":    languageExistsNextStep("message version", "asc subscriptions retention-messages localizations list --version-id VERSION_ID", "asc subscriptions retention-messages localizations update --id LOCALIZATION_ID"),
+	"asc app-clips default-experiences localizations create":       languageExistsNextStep("experience", "asc app-clips default-experiences localizations list --experience-id EXPERIENCE_ID --locale LOCALE", "asc app-clips default-experiences localizations update --localization-id LOCALIZATION_ID"),
+	"asc app-clips invocations localizations create":               languageExistsNextStep("invocation", "asc app-clips invocations localizations list --invocation-id INVOCATION_ID", "asc app-clips invocations localizations update --localization-id LOCALIZATION_ID"),
+	"asc product-pages custom-pages localizations create":          languageExistsNextStep("page version", "asc product-pages custom-pages localizations list --custom-page-version-id VERSION_ID", "asc product-pages custom-pages localizations update --localization-id LOCALIZATION_ID"),
+	"asc game-center achievements localizations create":            languageExistsNextStep("achievement", "asc game-center achievements localizations list --achievement-id ACHIEVEMENT_ID", "asc game-center achievements localizations update --id LOCALIZATION_ID"),
+	"asc game-center achievements v2 localizations create":         languageExistsNextStep("achievement version", "asc game-center achievements v2 localizations list --version-id VERSION_ID", "asc game-center achievements v2 localizations update --id LOCALIZATION_ID"),
+	"asc game-center activities localizations create":              languageExistsNextStep("activity version", "asc game-center activities localizations list --version-id VERSION_ID", "asc game-center activities localizations update --id LOCALIZATION_ID"),
+	"asc game-center challenges localizations create":              languageExistsNextStep("challenge version", "asc game-center challenges localizations list --version-id VERSION_ID", "asc game-center challenges localizations update --id LOCALIZATION_ID"),
+	"asc game-center leaderboards localizations create":            languageExistsNextStep("leaderboard", "asc game-center leaderboards localizations list --leaderboard-id LEADERBOARD_ID", "asc game-center leaderboards localizations update --id LOCALIZATION_ID"),
+	"asc game-center leaderboards v2 localizations create":         languageExistsNextStep("leaderboard version", "asc game-center leaderboards v2 localizations list --version-id VERSION_ID", "asc game-center leaderboards v2 localizations update --id LOCALIZATION_ID"),
+	"asc game-center leaderboard-sets localizations create":        languageExistsNextStep("leaderboard set", "asc game-center leaderboard-sets localizations list --set-id SET_ID", "asc game-center leaderboard-sets localizations update --id LOCALIZATION_ID"),
+	"asc game-center leaderboard-sets v2 localizations create":     languageExistsNextStep("leaderboard set version", "asc game-center leaderboard-sets v2 localizations list --version-id VERSION_ID", "asc game-center leaderboard-sets v2 localizations update --id LOCALIZATION_ID"),
+	"asc game-center leaderboard-sets member-localizations create": languageExistsNextStep("leaderboard in this set", "asc game-center leaderboard-sets member-localizations list --set-id SET_ID --leaderboard-id LEADERBOARD_ID", "asc game-center leaderboard-sets member-localizations update --id LOCALIZATION_ID"),
+}
+
+// languageExistsNextStep is conditional because Apple also answers 409 for
+// other rejected values, such as a locale it does not offer.
+func languageExistsNextStep(owner, list, update string) string {
+	return "If the " + owner + " already has this language, find its localization ID with `" + list + "` and change it with `" + update + "` and the options to change."
 }
 
 // nameTakenCode is Apple's 409 code for an app name that an app on another
