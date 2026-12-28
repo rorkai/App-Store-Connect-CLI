@@ -157,6 +157,9 @@ command exits non-zero and removes the previews it uploaded, so running it again
 does not add them twice. With --skip-existing or --replace it keeps them; rerun
 with --skip-existing and without --replace to upload any remaining files.
 
+Files are uploaded in name order. Numbers in names count as numbers, so 2.mp4
+comes before 10.mp4.
+
 --time-code sets the poster frame of every uploaded file after Apple finishes
 processing its video, which can take minutes and counts against
 ASC_UPLOAD_TIMEOUT, then checks that Apple reports the requested value.
