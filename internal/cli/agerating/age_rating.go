@@ -431,7 +431,7 @@ var ageRatingPrerequisiteFlags = map[string]string{
 	"STATE_ERROR.SOCIAL_MEDIA_AGE_RESTRICTED_REQUIRES_AGE_ASSURANCE_AND_SOCIAL_MEDIA": "--social-media-age-restricted",
 }
 
-const ageRatingMissingAnswerHint = "This declaration has no answer for %[1]s yet, and App Store Connect needs one. Pass %[1]s in the same command, or answer every question with `asc age-rating edit --app APP_ID --all-none` plus the flags that differ."
+const ageRatingMissingAnswerHint = "This declaration has no answer for %[1]s yet, and App Store Connect needs one. Pass %[1]s in the same command, or add --all-none to it, which also resets every answer you leave out."
 
 const ageRatingStateConflictHint = "App Store Connect changes the age rating only while its app info is editable, such as PREPARE_FOR_SUBMISSION. Check app info states with `asc apps info list --app APP_ID` and retry with --app-info-id APP_INFO_ID on an editable one, or create the next version with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM` first."
 

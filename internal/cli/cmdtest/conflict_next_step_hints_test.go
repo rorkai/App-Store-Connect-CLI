@@ -158,7 +158,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			args:     []string{"age-rating", "edit", "--id", "decl-1", "--gambling", "false"},
 			request:  asctest.PATCH("/v1/ageRatingDeclarations/decl-1"),
 			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","title":"The provided entity is missing a required attribute","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/matureOrSuggestiveThemes"}}]}`,
-			wantHint: "Hint: This declaration has no answer for --mature-suggestive yet, and App Store Connect needs one. Pass --mature-suggestive in the same command, or answer every question with `asc age-rating edit --app APP_ID --all-none` plus the flags that differ.",
+			wantHint: "Hint: This declaration has no answer for --mature-suggestive yet, and App Store Connect needs one. Pass --mature-suggestive in the same command, or add --all-none to it, which also resets every answer you leave out.",
 		},
 		{
 			args:     []string{"localizations", "create", "--version", "version-1", "--locale", "sr"},
@@ -321,6 +321,22 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 				t.Fatalf("stderr has %d copies of %q, want 1:\n%s", got, test.wantHint, stderr)
 			}
 		})
+	}
+}
+
+func TestAppsInfoEditBatchExplainsWhatsNewOnFirstVersion(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}},{"type":"appStoreVersionLocalizations","id":"loc-2","attributes":{"locale":"ja"}}]}`))
+	for _, id := range []string{"loc-1", "loc-2"} {
+		reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/"+id), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Attribute 'whatsNew' cannot be edited at this time"}]}`))
+	}
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "apps", "info", "edit", "--version-id", "version-1", "--locales", "en-US,ja", "--whats-new", "First release")
+
+	if code != cmd.ExitError || strings.Count(stderr, "Hint: App Store Connect takes no What's New on an app's first version") != 1 {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
 	}
 }
 
