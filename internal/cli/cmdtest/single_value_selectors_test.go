@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +15,11 @@ import (
 // single-item selector could match, and act on, one of its other values.
 func TestSingleItemSelectorsRejectCommaLists(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	importDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(importDir, "Deliverfile"), []byte("app_version \"1.0,2.0\"\nplatform \"ios\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	tests := []struct {
 		parameter string
@@ -27,6 +33,7 @@ func TestSingleItemSelectorsRejectCommaLists(t *testing.T) {
 		{"--version", []string{"builds", "info", "--app", "123456789", "--build-number", "42", "--version", "2.0,3.0", "--platform", "IOS"}},
 		{"--version", []string{"publish", "appstore", "--app", "123456789", "--project", "Demo.xcodeproj", "--scheme", "Demo", "--version", "2.0,3.0", "--build-number", "42", "--dry-run"}},
 		{"--version", []string{"release", "stage", "--app", "123456789", "--version", "2.0,3.0", "--build-id", "build-1", "--copy-metadata-from", "1.0", "--dry-run"}},
+		{"Deliverfile app_version", []string{"migrate", "import", "--app", "123456789", "--fastlane-dir", importDir, "--dry-run"}},
 	}
 	for _, test := range tests {
 		t.Run(strings.Join(test.args[:2], " ")+" "+test.parameter, func(t *testing.T) {
