@@ -37,18 +37,27 @@ func TestLocalizationsDownloadWritesEveryPageWithoutPaginateFlag(t *testing.T) {
 	}
 }
 
-func TestLocalizationsDownloadRefusesNextURLOfAnotherVersion(t *testing.T) {
+func TestLocalizationsRefuseNextURLOfAnotherVersion(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_APP_ID", "")
-	reg := asctest.NewRegistry(t)
-	reg.Install()
 	dir := filepath.Join(t.TempDir(), "localizations")
-
-	_, stderr, err := runCommand(t, []string{"localizations", "download", "--version", "version-1", "--path", dir, "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersions/version-2/appStoreVersionLocalizations?cursor=page-2"})
-	if err == nil || !strings.Contains(stderr, "rejected scoped pagination URL path") {
-		t.Fatalf("err = %v, stderr = %q, want a refusal of the other version's page", err, stderr)
-	}
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatalf("output directory exists after refusal: %v", err)
+	for _, test := range []struct {
+		args    []string
+		wantErr string
+	}{
+		{[]string{"localizations", "download", "--path", dir}, "rejected scoped pagination URL path"},
+		{[]string{"localizations", "list"}, `--version "version-1" does not match the --next target "version-2"`},
+	} {
+		t.Run(test.args[1], func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			_, stderr, err := runCommand(t, append(test.args, "--version", "version-1", "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersions/version-2/appStoreVersionLocalizations?cursor=page-2"))
+			if err == nil || !strings.Contains(stderr, test.wantErr) {
+				t.Fatalf("err = %v, stderr = %q, want a refusal of the other version's page", err, stderr)
+			}
+			if _, err := os.Stat(dir); !os.IsNotExist(err) {
+				t.Fatalf("output directory exists after refusal: %v", err)
+			}
+		})
 	}
 }

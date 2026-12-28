@@ -252,14 +252,16 @@ Examples:
 				defer cancel()
 
 				nextValue := strings.TrimSpace(*next)
-				if resolvedAppID != "" {
+				if resolvedAppID != "" || nextValue != "" {
 					requestCtx = asc.WithNoRedirectReads(requestCtx)
+				}
+				if resolvedAppID != "" {
 					resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 					if err != nil {
 						return fmt.Errorf("localizations list: resolve app: %w", err)
 					}
 				}
-				if nextValue != "" && resolvedAppID != "" {
+				if nextValue != "" {
 					scopedNextURL, cursorVersionID, nextErr := appStoreVersionLocalizationsScopedURL(nextValue)
 					if nextErr != nil {
 						return d.UsageErr(fmt.Errorf("localizations list: %w", nextErr))
@@ -271,7 +273,10 @@ Examples:
 					if err != nil {
 						return d.UsageErr(fmt.Errorf("localizations list: %w", err))
 					}
-					ownedVersion, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, cursorVersionID, "")
+					resolvedVersionID = cursorVersionID
+				}
+				if nextValue != "" && resolvedAppID != "" {
+					ownedVersion, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, resolvedVersionID, "")
 					if err != nil {
 						return fmt.Errorf("localizations list: verify version ownership: %w", err)
 					}
