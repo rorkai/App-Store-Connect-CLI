@@ -50,11 +50,16 @@ func newNominationsListCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		FlagSetName: "nominations list",
 		Name:        "list",
-		ShortUsage:  "asc nominations list --status STATE [flags]",
+		ShortUsage:  "asc nominations list [flags]",
 		ShortHelp:   "List featuring nominations.",
 		LongHelp: `List featuring nominations.
 
+Apple returns one status per request. Without --status, or with several, every
+page of each status is read and printed as one list, grouped by status; --sort
+and --limit then need --status with one value.
+
 Examples:
+  asc nominations list
   asc nominations list --status DRAFT
   asc nominations list --status DRAFT --type APP_LAUNCH
   asc nominations list --app "APP_ID" --status SUBMITTED --output table
@@ -65,9 +70,9 @@ Examples:
 		NextConflicts:        []string{"app", "status", "type", "sort", "fields", "include", "in-app-events-limit", "related-apps-limit", "supported-territories-limit"},
 		Deps:                 d,
 		Flags: func(fs *flag.FlagSet) func() error {
-			next := fs.Lookup("next").Value
+			next, limit, paginate := fs.Lookup("next").Value, fs.Lookup("limit").Value, fs.Lookup("paginate").Value
 			appIDs = fs.String("app", "", "Filter by related app(s), comma-separated: app ID, exact bundle ID, or exact app name")
-			status := fs.String("status", "", "Filter by one status/state (required unless --next is set): "+strings.Join(nominationStateList(), ", "))
+			status := fs.String("status", "", "Filter by status(es), comma-separated (default: every status): "+strings.Join(nominationStateList(), ", "))
 			nomType := fs.String("type", "", "Filter by type(s), comma-separated: "+strings.Join(nominationTypeList(), ", "))
 			sort = fs.String("sort", "", "Sort by: "+strings.Join(nominationSortList(), ", "))
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(nominationFieldsList(), ", "))
@@ -77,11 +82,6 @@ Examples:
 			relatedAppsLimit = fs.Int("related-apps-limit", 0, "Maximum included related apps (1-50)")
 			supportedTerritoriesLimit = fs.Int("supported-territories-limit", 0, "Maximum included supported territories (1-200)")
 			return func() error {
-				statusInput := shared.SplitCSVUpper(*status)
-				if len(statusInput) == 0 && strings.TrimSpace(next.String()) == "" {
-					fmt.Fprintf(d.IO.ErrOut, "Error: --status is required; pass one of %s (for example --status DRAFT)\n", strings.Join(nominationStateList(), ", "))
-					return shared.MissingRequiredUsageError("--status")
-				}
 				if err := shared.ValidateSort(*sort, nominationSortList()...); err != nil {
 					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
@@ -95,10 +95,21 @@ Examples:
 					return d.InvalidUsageError("nominations list: --supported-territories-limit must be between 1 and 200")
 				}
 
-				var err error
-				statusValues, err = normalizeNominationListStatus(*status)
+				selected, err := shared.NormalizeSelection(strings.ToUpper(*status), nominationStateList(), "--status")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
+				}
+				everyStatus := len(selected) == 0 && strings.TrimSpace(next.String()) == ""
+				statusValues = slices.DeleteFunc(nominationStateList(), func(state string) bool {
+					return !everyStatus && !slices.Contains(selected, state)
+				})
+				if len(statusValues) > 1 {
+					if strings.TrimSpace(*sort) != "" {
+						return shared.WithDiagnostic(d.InvalidUsageError("nominations list: --sort requires --status with one value"), shared.DiagnosticConflictingInput, "--sort")
+					}
+					if limit.String() != "0" && paginate.String() != "true" {
+						return shared.WithDiagnostic(d.InvalidUsageError("nominations list: --limit requires --status with one value"), shared.DiagnosticConflictingInput, "--limit")
+					}
 				}
 
 				typeValues, err = shared.NormalizeSelection(strings.ToUpper(*nomType), nominationTypeList(), "--type")
@@ -148,10 +159,7 @@ Examples:
 			}
 			opts := []asc.NominationsOption{
 				asc.WithNominationsTypes(typeValues),
-				asc.WithNominationsStates(statusValues),
 				asc.WithNominationsRelatedApps(relatedApps),
-				asc.Limit[asc.NominationsOption](limit),
-				asc.NextURL[asc.NominationsOption](next),
 				asc.WithIncludedFields[asc.NominationsOption](included),
 			}
 			if strings.TrimSpace(*sort) != "" {
@@ -172,7 +180,17 @@ Examples:
 			if *supportedTerritoriesLimit > 0 {
 				opts = append(opts, asc.WithNominationsSupportedTerritoriesLimit(*supportedTerritoriesLimit))
 			}
-			return client.GetNominations(ctx, opts...)
+			fetch := func(states []string, limit int, next string) (*asc.NominationsResponse, error) {
+				return client.GetNominations(ctx, append(slices.Clone(opts),
+					asc.WithNominationsStates(states),
+					asc.Limit[asc.NominationsOption](limit),
+					asc.NextURL[asc.NominationsOption](next),
+				)...)
+			}
+			if len(statusValues) > 1 {
+				return fetchNominationsOfEveryStatus(ctx, statusValues, fetch)
+			}
+			return fetch(statusValues, limit, next)
 		},
 	})
 }
@@ -729,28 +747,38 @@ func nominationTypeList() []string {
 	return []string{"APP_LAUNCH", "APP_ENHANCEMENTS", "NEW_CONTENT"}
 }
 
-// normalizeNominationListStatus validates the list --status filter. Apple's
-// OpenAPI schema types filter[state] as an array, but the live API rejects more
-// than one value.
-func normalizeNominationListStatus(value string) ([]string, error) {
-	invalid := shared.InvalidFlagValueError{Flag: "--status", Allowed: nominationStateList()}
-	statuses, err := shared.SplitSelectionCSV(strings.ToUpper(value), invalid)
+// fetchNominationsOfEveryStatus reads every page of each status and merges them
+// into one response. Apple's OpenAPI schema types filter[state] as an array,
+// but the live API rejects more than one value.
+func fetchNominationsOfEveryStatus(ctx context.Context, statuses []string, fetch func(states []string, limit int, next string) (*asc.NominationsResponse, error)) (asc.PaginatedResponse, error) {
+	const pageLimit = 200
+	remaining := statuses
+	// A status whose last page was read continues with the next status, which
+	// stands in for the next link.
+	fetchStatusOrPage := func(next string) (asc.PaginatedResponse, error) {
+		var page *asc.NominationsResponse
+		var err error
+		if len(remaining) > 0 && next == remaining[0] {
+			page, err = fetch(remaining[:1], pageLimit, "")
+			remaining = remaining[1:]
+		} else {
+			page, err = fetch(nil, 0, next)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if page.Links.Next == "" && len(remaining) > 0 {
+			page.Links.Next = remaining[0]
+		}
+		return page, nil
+	}
+	first, err := fetchStatusOrPage(statuses[0])
 	if err != nil {
 		return nil, err
 	}
-	for _, status := range statuses {
-		if !slices.Contains(invalid.Allowed, status) {
-			return nil, &invalid
-		}
-	}
-	slices.Sort(statuses)
-	statuses = slices.Compact(statuses)
-	if len(statuses) > 1 {
-		invalid.Message = "--status takes one status, because Apple accepts one status per request; run the command once per status"
-		invalid.Hint = "Apple accepts one status per request; run the command once per status."
-		return nil, &invalid
-	}
-	return statuses, nil
+	return asc.PaginateAll(ctx, first, func(_ context.Context, next string) (asc.PaginatedResponse, error) {
+		return fetchStatusOrPage(next)
+	})
 }
 
 func nominationStateList() []string {

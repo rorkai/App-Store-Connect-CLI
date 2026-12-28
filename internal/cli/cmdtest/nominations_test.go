@@ -1,10 +1,12 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,11 +23,6 @@ func TestNominationsValidationErrors(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{
-			name:    "nominations list missing status",
-			args:    []string{"nominations", "list"},
-			wantErr: "--status is required; pass one of DRAFT, SUBMITTED, ARCHIVED",
-		},
 		{
 			name:    "nominations create missing app",
 			args:    []string{"nominations", "create", "--name", "Launch", "--type", "APP_LAUNCH", "--description", "desc", "--submitted=false", "--publish-start-date", "2026-02-01T08:00:00Z"},
@@ -130,5 +127,43 @@ func TestNominationsListResolvesAppSelectors(t *testing.T) {
 	})
 	if !strings.Contains(stdout, `"id":"nom-1"`) || stderr != "" {
 		t.Fatalf("stdout = %q, stderr = %q", stdout, stderr)
+	}
+}
+
+// TestNominationsListReadsEveryStatus checks that a list without --status asks
+// Apple for one status at a time, follows each status's pages, and prints one
+// list.
+func TestNominationsListReadsEveryStatus(t *testing.T) {
+	setupAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	page := func(id, next string) asctest.Responder {
+		return asctest.JSON(http.StatusOK, `{"data":[{"type":"nominations","id":"`+id+`","attributes":{"name":"Launch"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/nominations"`+next+`},"meta":{"paging":{"total":1,"limit":200}}}`)
+	}
+	reg.Register(asctest.GET("/v1/nominations", "filter[state]=DRAFT", "limit=200"), page("draft-1", `,"next":"https://api.appstoreconnect.apple.com/v1/nominations?cursor=2"`))
+	reg.Register(asctest.GET("/v1/nominations", "cursor=2"), page("draft-2", ""))
+	reg.Register(asctest.GET("/v1/nominations", "filter[state]=SUBMITTED", "limit=200"), page("submitted-1", ""))
+	reg.Register(asctest.GET("/v1/nominations", "filter[state]=ARCHIVED", "limit=200"), page("archived-1", ""))
+
+	stdout, stderr := captureOutput(t, func() {
+		if code := cmd.Run([]string{"nominations", "list", "--output", "json"}, "1.2.3"); code != cmd.ExitSuccess {
+			t.Fatalf("exit code = %d, want %d", code, cmd.ExitSuccess)
+		}
+	})
+	var got struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+		Links map[string]string `json:"links"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("stdout = %q: %v", stdout, err)
+	}
+	var ids []string
+	for _, item := range got.Data {
+		ids = append(ids, item.ID)
+	}
+	if want := []string{"draft-1", "draft-2", "submitted-1", "archived-1"}; !slices.Equal(ids, want) || got.Links["next"] != "" || stderr != "" {
+		t.Fatalf("ids = %v, want %v; links = %v, stderr = %q", ids, want, got.Links, stderr)
 	}
 }
