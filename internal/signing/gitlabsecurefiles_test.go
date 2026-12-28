@@ -319,6 +319,53 @@ func TestGitLabSecureFilesPublishSkipsUnchangedAndReplacesChangedArtifacts(t *te
 	}
 }
 
+func TestGitLabSecureFilesPublishKeepsAnotherPushersArtifact(t *testing.T) {
+	relPath := "profiles/development/dev.mobileprovision"
+	name := gitLabTestPrefix + "/" + relPath + EncryptedArtifactSuffix
+	for _, test := range []struct {
+		name   string
+		change func(*fakeGitLabServer)
+		want   string
+	}{
+		{name: "changed", change: func(f *fakeGitLabServer) { f.put(name, []byte("another push")) }, want: "another push"},
+		{name: "deleted", change: func(f *fakeGitLabServer) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			delete(f.files, name)
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake, server := newFakeGitLabServer(t)
+			remote := newGitLabTestStore(t, server)
+			source := newLocalArtifactStore(t)
+			if err := source.WriteEncryptedFile(relPath, []byte("profile-one"), gitLabTestPassword); err != nil {
+				t.Fatal(err)
+			}
+			if err := remote.Publish(context.Background(), source); err != nil {
+				t.Fatal(err)
+			}
+			test.change(fake)
+			if err := source.ReplaceEncryptedFile(relPath, []byte("profile-two"), gitLabTestPassword); err != nil {
+				t.Fatal(err)
+			}
+			added := "certs/development/dev.cer"
+			if err := source.WriteEncryptedFile(added, []byte("certificate"), gitLabTestPassword); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := remote.Publish(context.Background(), source); err == nil || !strings.Contains(err.Error(), "changed since fetch") {
+				t.Fatalf("Publish() error = %v, want the concurrent change reported", err)
+			}
+			if stored, _ := fake.storedContent(name); string(stored) != test.want {
+				t.Fatalf("stored secure file = %q, want %q", stored, test.want)
+			}
+			if _, uploaded := fake.storedContent(gitLabTestPrefix + "/" + added + EncryptedArtifactSuffix); uploaded {
+				t.Fatal("an artifact was uploaded before the conflict was reported")
+			}
+		})
+	}
+}
+
 func TestGitLabSecureFilesRestoresPreviousArtifactWhenReplacementFails(t *testing.T) {
 	fake, server := newFakeGitLabServer(t)
 	remote := newGitLabTestStore(t, server)
