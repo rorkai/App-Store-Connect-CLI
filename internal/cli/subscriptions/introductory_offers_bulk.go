@@ -484,7 +484,7 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 	}
 	byTerritory := len(opts.selectedTerritories) > 0
 	unknown := slices.ContainsFunc(res.failures, func(item introductoryOfferBulkFailureItem) bool { return bulkDeleteOutcomeUnknown(item.err) })
-	retry, jsonRetry := bulkDeleteRetry(byTerritory, remaining, res.rateLimited > 0, unknown, "asc subscriptions offers introductory list --subscription-id SUB_ID --paginate")
+	retry, jsonRetry := bulkDeleteRetry(byTerritory, remaining, res.rateLimited > 0, unknown, "`asc subscriptions offers introductory list --subscription-id SUB_ID --include territory --paginate --output json`")
 	res.repeatWouldFail = byTerritory && len(remaining) > 0
 
 	failures := buildIntroductoryOfferBulkFailures(targets, res.failures)

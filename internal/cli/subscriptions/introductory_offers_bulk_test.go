@@ -1266,11 +1266,11 @@ func TestBulkDeletePartialFailureNamesUnfinishedTerritories(t *testing.T) {
 		command                  func(*shared.Deps) *ffcli.Command
 	}{
 		{"prices rate limited", "subscriptionPrices", "prices", 429, false, `--territory "GBR"`, `["GBR"]`, newSubscriptionsPricesDeleteCommand},
-		{"prices server error", "subscriptionPrices", "prices", 500, false, "prices list --subscription-id SUB_ID --paginate", `["GBR"]`, newSubscriptionsPricesDeleteCommand},
-		{"prices lost answer and rate limited", "subscriptionPrices", "prices", 429, true, "prices list --subscription-id SUB_ID --paginate", `["USA","GBR"]`, newSubscriptionsPricesDeleteCommand},
+		{"prices server error", "subscriptionPrices", "prices", 500, false, "prices delete --subscription-id SUB_ID --all-territories --dry-run", `["GBR"]`, newSubscriptionsPricesDeleteCommand},
+		{"prices lost answer and rate limited", "subscriptionPrices", "prices", 429, true, "prices delete --subscription-id SUB_ID --all-territories --dry-run", `["USA","GBR"]`, newSubscriptionsPricesDeleteCommand},
 		{"introductory offers rate limited", "subscriptionIntroductoryOffers", "introductoryOffers", 429, false, `--territory "GBR"`, `["GBR"]`, newSubscriptionsIntroductoryOffersDeleteCommand},
-		{"introductory offers server error", "subscriptionIntroductoryOffers", "introductoryOffers", 500, false, "introductory list --subscription-id SUB_ID --paginate", `["GBR"]`, newSubscriptionsIntroductoryOffersDeleteCommand},
-		{"introductory offers lost answer and rate limited", "subscriptionIntroductoryOffers", "introductoryOffers", 429, true, "introductory list --subscription-id SUB_ID --paginate", `["USA","GBR"]`, newSubscriptionsIntroductoryOffersDeleteCommand},
+		{"introductory offers server error", "subscriptionIntroductoryOffers", "introductoryOffers", 500, false, "introductory list --subscription-id SUB_ID --include territory --paginate", `["GBR"]`, newSubscriptionsIntroductoryOffersDeleteCommand},
+		{"introductory offers lost answer and rate limited", "subscriptionIntroductoryOffers", "introductoryOffers", 429, true, "introductory list --subscription-id SUB_ID --include territory --paginate", `["USA","GBR"]`, newSubscriptionsIntroductoryOffersDeleteCommand},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "0")
@@ -1298,7 +1298,7 @@ func TestBulkDeletePartialFailureNamesUnfinishedTerritories(t *testing.T) {
 			if !errors.As(err, &hinted) || !strings.Contains(hinted.Hint, tc.wantHint) {
 				t.Fatalf("err = %v, hint = %+v, want %q", err, hinted, tc.wantHint)
 			}
-			if jsonHint := shared.JSONRecoveryHint(err); strings.Contains(jsonHint, "list what is left first") != strings.Contains(tc.wantHint, "--paginate") {
+			if jsonHint := shared.JSONRecoveryHint(err); strings.Contains(jsonHint, "list what is left first") != strings.Contains(tc.wantHint, "SUB_ID") {
 				t.Fatalf("JSON hint = %q, must match the text hint", jsonHint)
 			}
 			if !strings.Contains(stdout.String(), `"remainingTerritories":`+tc.wantRemaining) {

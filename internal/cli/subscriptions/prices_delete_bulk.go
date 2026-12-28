@@ -541,7 +541,7 @@ enqueueLoop:
 			cause = firstFailure
 		}
 		err := fmt.Errorf("subscriptions prices delete: %d scheduled price(s) failed to delete", summary.Failed)
-		retry, jsonRetry := bulkDeleteRetry(!summary.AllTerritories, remaining, rateLimited > 0, unknown, "asc subscriptions pricing prices list --subscription-id SUB_ID --paginate")
+		retry, jsonRetry := bulkDeleteRetry(!summary.AllTerritories, remaining, rateLimited > 0, unknown, "`asc subscriptions pricing prices delete --subscription-id SUB_ID --all-territories --dry-run` and the same --start-date and --plan-type, if any")
 		hint := ""
 		switch {
 		case rateLimited > 0:
@@ -562,8 +562,8 @@ enqueueLoop:
 // bulkDeleteRetry tells how to finish a bulk delete that failed in part.
 // Repeating a --territory list would fail on the territories already done,
 // because a listed territory without a match is an error. With an unknown
-// outcome that can be any remaining territory, so listCommand comes first.
-func bulkDeleteRetry(byTerritory bool, remaining []string, rateLimited, unknown bool, listCommand string) (string, shared.JSONHint) {
+// outcome that can be any remaining territory, so listing what is left comes first.
+func bulkDeleteRetry(byTerritory bool, remaining []string, rateLimited, unknown bool, listWith string) (string, shared.JSONHint) {
 	if !byTerritory {
 		return "rerun the same command later.", "Inspect the results. After rate limiting clears, repeat the same bulk command to delete what remains."
 	}
@@ -573,7 +573,7 @@ func bulkDeleteRetry(byTerritory bool, remaining []string, rateLimited, unknown 
 	}
 	territories := strings.Join(remaining, ",")
 	if unknown {
-		return fmt.Sprintf("a delete without a clear answer may have been applied, so list what is left with `%s`, then rerun the command%s with --territory set to those of %s that are still listed.", listCommand, when, territories),
+		return fmt.Sprintf("a delete without a clear answer may have been applied, so list what is left with %s, then rerun the command%s with --territory set to those of %s that are still listed.", listWith, when, territories),
 			"Inspect the failures in the results. A delete without a clear answer may have been applied, so list what is left first. Then, once any rate limit has cleared, repeat the bulk command with --territory set to only the unfinished territories that are still listed."
 	}
 	return fmt.Sprintf("rerun the command%s with --territory %q, the territories that are not finished.", when, territories),
