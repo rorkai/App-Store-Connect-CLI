@@ -313,7 +313,8 @@ func readWebReviewDraftBody(d *shared.Deps, fs *flag.FlagSet, message, bodyFile 
 	if !utf8.Valid(body) {
 		return "", d.UsageError("--body-file must contain valid UTF-8")
 	}
-	messageBody := string(body)
+	// Some Windows editors save a byte order mark first.
+	messageBody := strings.TrimPrefix(string(body), "\ufeff")
 	if strings.TrimSpace(messageBody) == "" {
 		return "", d.UsageError("--body-file must contain a non-empty message body")
 	}

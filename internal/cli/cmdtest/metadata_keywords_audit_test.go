@@ -118,7 +118,7 @@ func TestMetadataKeywordsAuditLoadsBlockedTermsFile(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	blockedTermsPath := filepath.Join(t.TempDir(), "blocked-terms.txt")
-	if err := os.WriteFile(blockedTermsPath, []byte("free,premium\n# ignore me\nsale\nPremium\n"), 0o600); err != nil {
+	if err := os.WriteFile(blockedTermsPath, []byte("\ufefffree,premium\n# ignore me\nsale\nPremium\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 

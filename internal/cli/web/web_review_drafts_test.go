@@ -413,7 +413,7 @@ func TestWebReviewDraftBodyFilePreservesVerbatimBody(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	path := filepath.Join(dir, "reply.txt")
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("\ufeff"+body), 0o600); err != nil {
 		t.Fatalf("write body file: %v", err)
 	}
 	requested := stubWebReviewDraftSequence(t, []webReviewDraftHTTPResponse{
