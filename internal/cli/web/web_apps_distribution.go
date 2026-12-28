@@ -88,9 +88,6 @@ Examples:
 				return shared.MissingRequiredUsageError("--app")
 			}
 
-			if err := d.RejectBlankFlags(fs, "education-discount"); err != nil {
-				return err
-			}
 			distributionType, err := webAppDistributionTypeFromMethod(*method)
 			if err != nil {
 				return d.UsageErr(err)

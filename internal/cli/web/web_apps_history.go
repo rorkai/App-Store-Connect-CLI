@@ -66,9 +66,6 @@ Examples:
 				return shared.MissingRequiredUsageError("--app")
 			}
 
-			if err := d.RejectBlankFlags(fs, "version-id"); err != nil {
-				return err
-			}
 			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching app status history", "web apps history", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AppStatusHistory, error) {
 				return getWebAppStatusHistoryFn(requestCtx, newWebClientFn(session), resolvedAppID, strings.TrimSpace(*versionID))
 			})
