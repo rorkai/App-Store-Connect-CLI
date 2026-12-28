@@ -1109,7 +1109,7 @@ func inspectLegacyPlatformSorting(raw json.RawMessage, legacy *legacyPlatformQue
 }
 
 func platformQuerySupportsFields(bodySchema string) bool {
-	return bodySchema == "AppsReportingRequest" || bodySchema == "BrandsReportingRequest"
+	return bodySchema != "AuditQuery"
 }
 
 func platformQuerySupportsTimeRange(bodySchema string) bool {
@@ -1542,8 +1542,8 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 		return bodyRule("DAILY granularity requires a timeRange of 90 days or less")
 	case granularity == "WEEKLY" && days < 14:
 		return bodyRule("WEEKLY granularity requires a timeRange of at least 14 days")
-	case granularity == "MONTHLY" && end.Before(start.AddDate(0, 3, -1)):
-		return bodyRule("MONTHLY granularity requires a timeRange of at least 3 months")
+	case granularity == "MONTHLY" && days < 90 && end.Before(start.AddDate(0, 3, -1)):
+		return bodyRule("MONTHLY granularity requires a timeRange of at least 90 days")
 	}
 	return nil
 }

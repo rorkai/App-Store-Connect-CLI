@@ -306,9 +306,9 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 		t.Fatalf("Platform query schemas = %#v, want %#v", schemaCounts, wantSchemaCounts)
 	}
 	for schema := range wantSchemaCounts {
-		wantFields := schema == "AppsReportingRequest" || schema == "BrandsReportingRequest"
-		wantTimeRange := wantFields || schema == "ImpressionShareQueryRequest" || schema == "SearchTermPopularityQueryRequest"
-		wantReport := wantFields
+		wantFields := schema != "AuditQuery"
+		wantReport := schema == "AppsReportingRequest" || schema == "BrandsReportingRequest"
+		wantTimeRange := wantReport || schema == "ImpressionShareQueryRequest" || schema == "SearchTermPopularityQueryRequest"
 		if got := platformQuerySupportsFields(schema); got != wantFields {
 			t.Errorf("platformQuerySupportsFields(%q) = %v, want %v", schema, got, wantFields)
 		}
@@ -388,7 +388,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 		{name: "pagination limit", body: `{"pagination":{"limit":null}}`, want: `"pagination.limit" -> "pagination.pageSize"`},
 		{name: "legacy starts with", body: `{"filters":[{"field":"name","operator":"STARTSWITH","value":"x"}]}`, want: `"STARTSWITH"/"ENDSWITH" -> "STARTS_WITH"/"ENDS_WITH"`},
 		{name: "legacy sort direction", body: `{"sorting":[{"field":"id","order":"DESCENDING"}]}`, want: `"ASCENDING"/"DESCENDING" -> "ASC"/"DESC"`},
-		{name: "unsupported field projection", body: `{"fields":null}`, want: `QueryRequest has no field-projection member`},
+		{name: "selector field projection", body: `{"selector":{"fields":["id"]}}`, want: `"selector.fields" -> top-level "fields"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateEndpointBody(campaigns, json.RawMessage(test.body), false)
@@ -1822,10 +1822,15 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			body: `{"timeRange":{"start":"2026-02-01","end":"2026-04-30","granularity":"MONTHLY"}}`,
 		},
 		{
-			name:    "monthly granularity under three months",
+			name: "monthly granularity across 90 days that end before three calendar months",
+			path: []string{"reports", "apps", "campaigns"},
+			body: `{"timeRange":{"start":"2026-06-01","end":"2026-08-29","granularity":"MONTHLY"}}`,
+		},
+		{
+			name:    "monthly granularity under 90 days and three months",
 			path:    []string{"reports", "apps", "campaigns"},
 			body:    `{"timeRange":{"start":"2026-02-01","end":"2026-04-29","granularity":"MONTHLY"}}`,
-			wantErr: "MONTHLY granularity requires a timeRange of at least 3 months",
+			wantErr: "MONTHLY granularity requires a timeRange of at least 90 days",
 		},
 		{
 			name: "daily granularity across 90 days",
