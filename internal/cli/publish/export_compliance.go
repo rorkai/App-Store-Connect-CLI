@@ -33,21 +33,30 @@ func publishEncryptionAnswer(d *shared.Deps, fs *flag.FlagSet, value string) (*b
 	return &answer, nil
 }
 
+// oppositeComplianceAnswerError is a build that already has the other export
+// compliance answer; running the same command again fails the same way.
+type oppositeComplianceAnswerError struct{ error }
+
+func (e *oppositeComplianceAnswerError) Unwrap() error { return e.error }
+
 // answerPublishExportCompliance saves answer on a processed build that has no
 // export compliance answer. It reports whether it changed the build, and
-// refuses a build that already carries the opposite answer.
-func answerPublishExportCompliance(ctx context.Context, d *shared.Deps, client *asc.Client, build *asc.BuildResponse, answer bool) (bool, error) {
+// refuses a build that carries the opposite answer or belongs to another app.
+func answerPublishExportCompliance(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, build *asc.BuildResponse, answer bool) (bool, error) {
 	buildID := build.Data.ID
 	if current := build.Data.Attributes.UsesNonExemptEncryption; current != nil {
 		if *current == answer {
 			return false, nil
 		}
-		err := shared.NewValidationError(fmt.Errorf("build %q already has usesNonExemptEncryption=%t, not the requested %t; nothing was changed", buildID, *current, answer))
+		err := fmt.Errorf("build %q already has usesNonExemptEncryption=%t, not the requested %t; nothing was changed", buildID, *current, answer)
 		const hint = "Upload a build whose Info.plist sets ITSAppUsesNonExemptEncryption to the right value, or leave out --uses-non-exempt-encryption to continue with the answer the build has."
-		return false, shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticConflictingInput, "--"+publishEncryptionFlag)
+		return false, &oppositeComplianceAnswerError{shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), hint, hint), shared.DiagnosticConflictingInput, "--"+publishEncryptionFlag)}
 	}
 	updateCtx, cancel := d.Timeout(ctx)
 	defer cancel()
+	if err := shared.CheckBuildAppOwnership(updateCtx, client, appID, buildID); err != nil {
+		return false, err
+	}
 	if _, err := client.UpdateBuild(updateCtx, buildID, asc.BuildUpdateAttributes{UsesNonExemptEncryption: &answer}); err != nil {
 		return false, fmt.Errorf("answer export compliance for build %q: %w", buildID, err)
 	}

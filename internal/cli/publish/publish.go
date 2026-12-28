@@ -520,7 +520,7 @@ Examples:
 				if encryptionAnswer == nil {
 					return nil
 				}
-				answered, err := answerPublishExportCompliance(requestCtx, d, client, buildResp, *encryptionAnswer)
+				answered, err := answerPublishExportCompliance(requestCtx, d, client, resolvedPublishAppID, buildResp, *encryptionAnswer)
 				if err != nil {
 					return reportPartialFailure(publishFailureStageExportCompliance, fmt.Errorf("publish testflight: %w", err))
 				}
@@ -1000,6 +1000,9 @@ Examples:
 					if retErr == nil || run.current == "" {
 						return
 					}
+					if _, ok := errors.AsType[*oppositeComplianceAnswerError](retErr); ok {
+						rerun = ""
+					}
 					run.fail(run.current, rerun)
 					receipt := &asc.AppStorePublishResult{
 						Mode:         mode,
@@ -1087,7 +1090,7 @@ Examples:
 
 			if encryptionAnswer != nil {
 				run.start(publishPlanStepAnswerExportCompliance)
-				answered, err := answerPublishExportCompliance(ctx, d, client, buildResp, *encryptionAnswer)
+				answered, err := answerPublishExportCompliance(ctx, d, client, resolvedPublishAppID, buildResp, *encryptionAnswer)
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}

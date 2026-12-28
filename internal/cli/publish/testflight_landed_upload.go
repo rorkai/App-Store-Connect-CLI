@@ -32,8 +32,9 @@ func (e *landedUploadError) Error() string {
 func (e *landedUploadError) Unwrap() error { return e.err }
 
 const (
-	testFlightWaitTemplate     = "asc builds wait --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM"
-	testFlightContinueTemplate = "asc publish testflight --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --group GROUP_ID --wait"
+	testFlightWaitTemplate       = "asc builds wait --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM"
+	testFlightComplianceTemplate = "asc builds update --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --uses-non-exempt-encryption ANSWER"
+	testFlightContinueTemplate   = "asc publish testflight --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --group GROUP_ID --wait"
 
 	committedUploadLead     = "The build is already uploaded, so do not run this command again. "
 	landedUploadLead        = "If that upload is a different build, upload this one with a higher build number. If it is this build, do not upload it again. "
@@ -66,11 +67,15 @@ func explainTestFlightUpload(d *shared.Deps, err error, fs *flag.FlagSet, appID,
 func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, buildNumber, platform string, uploadOnly, buildExists bool) string {
 	selector := []string{"--app", appID, "--build-number", buildNumber, "--version", version, "--platform", platform}
 	wait := renderPublishCommand(testFlightWaitTemplate, shared.RootFlagsForNextCommand, append([]string{"builds", "wait"}, selector...))
+	set := collectSetFlags(fs)
 	if uploadOnly {
+		if set[publishEncryptionFlag] {
+			answer := renderPublishCommand(testFlightComplianceTemplate, shared.RootFlagsForNextCommand, append(append([]string{"builds", "update"}, selector...), "--"+publishEncryptionFlag, d.TypedFlagValue(fs.Lookup(publishEncryptionFlag))))
+			return fmt.Sprintf("Wait for it with `%s`, then answer export compliance with `%s`.", wait, answer)
+		}
 		return fmt.Sprintf("Wait for it with `%s`.", wait)
 	}
 
-	set := collectSetFlags(fs)
 	args := append([]string{"publish", "testflight"}, selector...)
 	for _, name := range []string{"group", "test-notes", "locale", publishEncryptionFlag, "poll-interval", "timeout", "output"} {
 		if set[name] {

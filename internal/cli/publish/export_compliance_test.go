@@ -23,7 +23,7 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 		new  func(*shared.Deps) *ffcli.Command
 		args []string
 	}{
-		{"testflight", newPublishTestFlightCommand, []string{"--upload-only"}},
+		{"testflight", newPublishTestFlightCommand, []string{"--group", "External"}},
 		{"appstore", newPublishAppStoreCommand, nil},
 	} {
 		for _, tc := range []struct {
@@ -49,16 +49,24 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 					build.Data.Attributes.UsesNonExemptEncryption = tc.current
 					return build, nil
 				}
-				patch, attached := "", false
+				t.Cleanup(SetJournalRootForTest(t.TempDir()))
+				patch, attached, patchedLate := "", false, false
 				swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					switch req.Method + " " + req.URL.Path {
 					case "PATCH /v1/builds/build-123":
 						body, err := io.ReadAll(req.Body)
-						patch = strings.TrimSpace(string(body))
+						patch, patchedLate = strings.TrimSpace(string(body)), attached
 						if err != nil {
 							return nil, err
 						}
 						return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-123","attributes":{"version":"42","processingState":"VALID"}}}`)
+					case "GET /v1/builds/build-123/app":
+						return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"app-123"}}`)
+					case "GET /v1/apps/app-123/betaGroups":
+						return publishCommandJSONResponse(http.StatusOK, publishListExternalBetaGroups.body)
+					case "POST /v1/builds/build-123/relationships/betaGroups":
+						attached = true
+						return publishCommandJSONResponse(http.StatusNoContent, "")
 					case "GET /v1/apps/app-123/appStoreVersions":
 						return publishCommandJSONResponse(http.StatusOK, publishAttachToPreparedVersion[0].body)
 					case "GET /v1/appStoreVersions/version-1/build":
@@ -73,17 +81,20 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 
 				args := append([]string{"--app", "app-123", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--output", "json"}, command.args...)
 				stdout, _, err := runPublishCommand(t, command.new, append(args, tc.args...))
-				if waits != 1 || patch != tc.wantPatch {
-					t.Fatalf("waits = %d, PATCH body = %q, want one wait and %q", waits, patch, tc.wantPatch)
+				if waits != 1 || patch != tc.wantPatch || patchedLate {
+					t.Fatalf("waits = %d, PATCH body = %q, sent after the build was attached = %t; want one wait and %q first", waits, patch, patchedLate, tc.wantPatch)
 				}
 				if tc.wantErr != "" {
 					if err == nil || !strings.Contains(err.Error(), tc.wantErr) || attached {
 						t.Fatalf("error = %v, attached = %t, want %q and no attached build", err, attached, tc.wantErr)
 					}
+					if strings.Contains(stdout, `"fix"`) {
+						t.Fatalf("stdout = %s, want no command that fails the same way again", stdout)
+					}
 					return
 				}
-				if err != nil {
-					t.Fatalf("run error: %v\nstdout=%s", err, stdout)
+				if err != nil || !attached {
+					t.Fatalf("run error: %v, attached = %t\nstdout=%s", err, attached, stdout)
 				}
 			})
 		}
