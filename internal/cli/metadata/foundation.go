@@ -460,7 +460,7 @@ func writeFileInRoot(rootDir, relPath string, data []byte) error {
 }
 
 func decodeStrictJSON(data []byte, target any) error {
-	dec := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(target); err != nil {
 		return err
@@ -481,13 +481,16 @@ func encodeCanonicalJSON(value any) ([]byte, error) {
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
+// readFileNoFollow reads a metadata file without the byte order mark some
+// Windows editors save first.
 func readFileNoFollow(path string) ([]byte, error) {
 	file, err := shared.OpenExistingNoFollow(path)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
-	return io.ReadAll(file)
+	data, err := io.ReadAll(file)
+	return bytes.TrimPrefix(data, []byte("\ufeff")), err
 }
 
 func writeFileNoFollow(path string, data []byte) error {

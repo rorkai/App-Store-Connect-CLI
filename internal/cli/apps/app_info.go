@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -1036,6 +1037,7 @@ func readAppInfoSetLocalesFromDir(dirPath string) (map[string]asc.AppStoreVersio
 }
 
 func parseAppInfoSetLocaleJSON(data []byte, fileName string) (asc.AppStoreVersionLocalizationAttributes, error) {
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	trimmed := strings.TrimSpace(string(data))
 	if trimmed == "" {
 		return asc.AppStoreVersionLocalizationAttributes{}, fmt.Errorf("locale file %q is empty", fileName)

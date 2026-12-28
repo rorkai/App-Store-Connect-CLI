@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/migrate"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -51,6 +52,10 @@ func TestMetadataFilesSavedWithByteOrderMark(t *testing.T) {
 	})
 	if t.Failed() {
 		t.Logf("stdout = %q, stderr = %q", stdout, stderr)
+	}
+
+	if _, nulls, err := metadata.ReadVersionLocalizationFileWithNulls(filepath.Join(dir, "json", "version", "1.0", "sk.json")); err != nil || len(nulls) != 0 {
+		t.Errorf("publish metadata reader: nulls = %v, error = %v", nulls, err)
 	}
 
 	values, err := shared.ReadLocalizationStrings(filepath.Join(dir, "strings"), nil)
