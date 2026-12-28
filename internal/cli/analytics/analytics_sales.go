@@ -37,7 +37,7 @@ func newAnalyticsSalesCommand(d *shared.Deps) *ffcli.Command {
 	reportType := fs.String("type", "", "Report type: SALES, PRE_ORDER, NEWSSTAND, SUBSCRIPTION, SUBSCRIPTION_EVENT, SUBSCRIBER, SUBSCRIPTION_OFFER_CODE_REDEMPTION, INSTALLS (deprecated), FIRST_ANNUAL, WIN_BACK_ELIGIBILITY")
 	reportSubType := fs.String("subtype", "", "Report subtype: SUMMARY, DETAILED, SUMMARY_INSTALL_TYPE, SUMMARY_TERRITORY, SUMMARY_CHANNEL")
 	frequency := fs.String("frequency", "", "Frequency: DAILY, WEEKLY, MONTHLY, YEARLY")
-	date := fs.String("date", "", "Report date: daily/weekly YYYY-MM-DD, monthly YYYY-MM or YYYY-MM-DD, yearly YYYY or YYYY-MM-DD (optional for DAILY: the latest published day)")
+	date := fs.String("date", "", "Report date: daily/weekly YYYY-MM-DD, monthly YYYY-MM or YYYY-MM-DD, yearly YYYY or YYYY-MM-DD (optional for DAILY: the latest published day; a job that needs every day must pass --date or read reportDate in the receipt)")
 	version := fs.String("version", "", "Report format version allowed for the selected type, subtype, and frequency")
 	output := fs.String("output", "", "Output file path (default: sales_report_{date|latest}_{type}.tsv.gz)")
 	shared.BindFlagAlias(fs, "output-file", "output")
@@ -166,6 +166,7 @@ Examples:
 					// Apple's own default can be a day it has not published yet.
 					reportDate = formatSalesPeriod(freq, latestPublishedSalesPeriod(freq, d.Now()))
 					params.ReportDate = reportDate
+					fmt.Fprintf(d.IO.ErrOut, "Note: Apple has not published its newest daily report yet; reading the report for %s.\n", reportDate)
 					report, err = client.GetSalesReport(requestCtx, params)
 				}
 				if err != nil || !*allowMissing {

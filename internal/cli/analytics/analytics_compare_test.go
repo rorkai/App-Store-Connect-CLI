@@ -563,7 +563,6 @@ func TestFetchAndAggregate_ReturnsParseError(t *testing.T) {
 		context.Background(),
 		client,
 		[]string{"2026-01-01"},
-		asc.SalesReportTypeSales,
 	)
 	if err == nil {
 		t.Fatal("expected parse error")
@@ -598,7 +597,6 @@ func TestFetchAndAggregate_ReturnsIncompleteRangeError(t *testing.T) {
 		context.Background(),
 		client,
 		[]string{"2026-01-01", "2026-01-02"},
-		asc.SalesReportTypeSales,
 	)
 	if err == nil {
 		t.Fatal("expected incomplete-range error")

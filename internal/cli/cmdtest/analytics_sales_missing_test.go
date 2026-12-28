@@ -422,7 +422,7 @@ func TestAnalyticsSalesWithoutDateDownloadsTheLatestPublishedDay(t *testing.T) {
 			"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY",
 			"--output", filepath.Join(t.TempDir(), "report.tsv.gz"), "--output-format", "json",
 		}, "1.2.3", d)
-		if code != cmd.ExitSuccess || strings.Join(dates, ",") != ","+test.want || !strings.Contains(stdout.String(), `"reportDate":"`+test.want+`"`) {
+		if code != cmd.ExitSuccess || strings.Join(dates, ",") != ","+test.want || !strings.Contains(stdout.String(), `"reportDate":"`+test.want+`"`) || !strings.Contains(stderr.String(), "reading the report for "+test.want) {
 			t.Fatalf("exit = %d, requested dates = %q, stdout = %q, stderr = %q; want the %s report", code, dates, stdout, stderr, test.want)
 		}
 	}

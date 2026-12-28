@@ -813,7 +813,7 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 
 	if strings.TrimSpace(scope.AppSKU) != "" {
 		headers, err := readSalesReportRow(lines, nil)
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return salesWeekMetrics{}, fmt.Errorf("report is empty")
 		}
 		if err != nil {
@@ -823,7 +823,7 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 		var row []string
 		for {
 			row, err = readSalesReportRow(lines, row)
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				break
 			}
 			if err != nil {
@@ -846,7 +846,7 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 	var rows [][]string
 	for {
 		row, err := readSalesReportRow(lines, nil)
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
@@ -874,7 +874,7 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 func readSalesReportRow(lines *bufio.Reader, row []string) ([]string, error) {
 	for {
 		line, err := lines.ReadString('\n')
-		if err != nil && (err != io.EOF || line == "") {
+		if err != nil && (!errors.Is(err, io.EOF) || line == "") {
 			return nil, err
 		}
 		if line = strings.TrimRight(line, "\r\n"); line != "" {
