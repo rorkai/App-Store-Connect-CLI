@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,6 +90,7 @@ func TestMigrateValidateChecksDefaultTemplateLikeImport(t *testing.T) {
 	for _, issue := range result.Issues {
 		fields = append(fields, issue.Locale+" "+issue.Field)
 	}
+	slices.Sort(fields)
 	if result.Valid || strings.Join(fields, ",") != "default keywords,default name" {
 		t.Fatalf("valid = %v, issues = %+v, want the two template limits", result.Valid, result.Issues)
 	}
