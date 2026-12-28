@@ -1053,6 +1053,13 @@ func markLeadingFlagTerminator(root *ffcli.Command, args []string) []string {
 	for i := 0; command != nil && i < len(args); {
 		token := args[i]
 		if token == "--" {
+			if i+1 < len(args) {
+				if subcommand := findDirectSubcommand(command, args[i+1]); subcommand != nil {
+					command = subcommand
+					i += 2
+					continue
+				}
+			}
 			if !slices.Contains(interspersed, command) {
 				return args
 			}
