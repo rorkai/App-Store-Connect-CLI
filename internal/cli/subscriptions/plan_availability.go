@@ -143,8 +143,9 @@ func newSubscriptionsPricingPlanAvailabilitySetCommand(d *shared.Deps) *ffcli.Co
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
 	planType := fs.String("plan-type", "", "Billing plan: MONTHLY or UPFRONT")
-	territories := shared.BindOnceCSVFlag(fs, "territories", "Complete desired territory list, comma-separated")
+	territories := shared.BindOnceCSVFlag(fs, "territories", "Complete desired territory list, comma-separated; required unless --all-territories")
 	lastBool := &lastVisitedBoolFlag{}
+	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the plan available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
 	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Make the plan available in new territories automatically; UPFRONT only")
 	confirmFlag := bindVisitedBoolFlag(fs, lastBool, "confirm", "Confirm replacing the plan's territory availability")
 	availableInNew := &availableInNewFlag.value
@@ -153,7 +154,7 @@ func newSubscriptionsPricingPlanAvailabilitySetCommand(d *shared.Deps) *ffcli.Co
 
 	return &ffcli.Command{
 		Name:       "set",
-		ShortUsage: "asc subscriptions pricing plan-availability set --subscription-id \"SUB_ID\" --plan-type UPFRONT --territories \"USA,CAN\" --confirm [flags]",
+		ShortUsage: "asc subscriptions pricing plan-availability set --subscription-id \"SUB_ID\" --plan-type UPFRONT (--territories \"USA,CAN\" | --all-territories) --confirm [flags]",
 		ShortHelp:  "Set the complete territory availability for a billing plan.",
 		LongHelp: `Set the complete territory availability for one subscription billing plan.
 
@@ -162,6 +163,9 @@ removed and territories in the list are added. The CLI reads the current
 territories first, reports the added, removed, and unchanged sets, and skips the
 write entirely when the plan already matches (changed:false). The plan
 availability is created when the subscription has none for --plan-type.
+
+--all-territories selects every territory in Apple's current territory catalog
+instead of a --territories list.
 
 Emptying availability is rejected here because it removes the subscription from
 sale; use "asc web subscriptions availability remove-from-sale" for that flow.
@@ -174,6 +178,7 @@ that storefront.
 Examples:
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "United States,Canada" --confirm
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "USA,CAN" --available-in-new-territories --confirm
+  asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --all-territories --confirm
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type MONTHLY --territories "Norway,Germany" --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -181,7 +186,7 @@ Examples:
 			if err := rejectAmbiguousTrailingConfirm(d, args, lastBool.name); err != nil {
 				return err
 			}
-			if err := d.RecoverBoolFlagTailArgs(fs, args, availableInNew); err != nil {
+			if err := d.RecoverBoolFlagTailArgs(fs, args, lastBool.value); err != nil {
 				return err
 			}
 
@@ -196,26 +201,30 @@ Examples:
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			if !territories.Provided() {
-				return d.RequiredFlagError("--territories", "--territories is required")
+			if territories.Provided() && *allTerritories {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
+				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
+			}
+			if !territories.Provided() && !*allTerritories {
+				return d.RequiredFlagError("--territories", "--territories or --all-territories is required")
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			if len(territoryIDs) == 0 {
+			if len(territoryIDs) == 0 && !*allTerritories {
 				return d.UsageError(
 					"--territories must list at least one territory; use \"asc web subscriptions availability remove-from-sale\" to remove a subscription from sale",
 				)
 			}
-			availableInNewProvided := shared.FlagProvided(fs, "available-in-new-territories")
+			availableInNewProvided := availableInNewFlag.provided
 			if normalizedPlanType == asc.SubscriptionPlanTypeMonthly && availableInNewProvided {
 				return d.InvalidUsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 			}
 			var excludedTerritoryIDs []string
 			if normalizedPlanType == asc.SubscriptionPlanTypeMonthly {
 				territoryIDs, excludedTerritoryIDs = filterMonthlyCommitmentTerritories(territoryIDs)
-				if len(territoryIDs) == 0 {
+				if len(territoryIDs) == 0 && !*allTerritories {
 					return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
 				}
 			}
@@ -231,6 +240,13 @@ Examples:
 			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
+			}
+
+			if *allTerritories {
+				territoryIDs, excludedTerritoryIDs, err = fetchAllTerritoryIDs(ctx, d, client, normalizedPlanType == asc.SubscriptionPlanTypeMonthly)
+				if err != nil {
+					return fmt.Errorf("subscriptions pricing plan-availability set: %w", err)
+				}
 			}
 
 			listCtx, listCancel := d.Timeout(ctx)
@@ -427,13 +443,15 @@ func formatTerritoryList(territoryIDs []string) string {
 }
 
 type lastVisitedBoolFlag struct {
-	name string
+	name  string
+	value *bool
 }
 
 type visitedBoolFlag struct {
-	value bool
-	name  string
-	last  *lastVisitedBoolFlag
+	value    bool
+	provided bool
+	name     string
+	last     *lastVisitedBoolFlag
 }
 
 func (f *visitedBoolFlag) Set(value string) error {
@@ -442,8 +460,10 @@ func (f *visitedBoolFlag) Set(value string) error {
 		return err
 	}
 	f.value = parsed
+	f.provided = true
 	if f.last != nil {
 		f.last.name = f.name
+		f.last.value = &f.value
 	}
 	return nil
 }

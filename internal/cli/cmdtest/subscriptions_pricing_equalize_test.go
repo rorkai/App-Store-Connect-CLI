@@ -360,7 +360,7 @@ func TestSubscriptionsPricingEqualize_PreflightFailuresStopBeforeMutation(t *tes
 			if test.wantNotErr != "" && strings.Contains(runErr.Error(), test.wantNotErr) {
 				t.Fatalf("error = %v, must not contain %q", runErr, test.wantNotErr)
 			}
-			if hint := shared.JSONRecoveryHint(runErr); test.wantNotErr == "" && !strings.Contains(hint, "asc subscriptions pricing availability edit --subscription-id SUB_ID --territories TERRITORIES") {
+			if hint := shared.JSONRecoveryHint(runErr); test.wantNotErr == "" && !strings.Contains(hint, "asc subscriptions pricing availability edit --subscription-id SUB_ID --all-territories") {
 				t.Fatalf("JSON hint = %q, want the availability edit command", hint)
 			}
 			if stdout != "" {

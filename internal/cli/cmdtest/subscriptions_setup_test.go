@@ -188,7 +188,19 @@ func TestSubscriptionsSetupValidationErrors(t *testing.T) {
 				"--product-id", "com.example.pro.monthly",
 				"--available-in-new-territories",
 			},
-			wantErr: "--territories is required when availability flags are provided unless --price-territory can be used to derive availability",
+			wantErr: "--territories or --all-territories is required when availability flags are provided unless --price-territory can be used to derive availability",
+		},
+		{
+			name: "territories with all territories",
+			args: []string{
+				"subscriptions", "setup",
+				"--group-id", "GROUP_ID",
+				"--reference-name", "Pro Monthly",
+				"--product-id", "com.example.pro.monthly",
+				"--territories", "USA",
+				"--all-territories",
+			},
+			wantErr: "--territories and --all-territories are mutually exclusive",
 		},
 		{
 			name: "monthly commitment requires one year",

@@ -64,7 +64,7 @@ equalized price counts as failed.
 
 Prerequisite: the subscription's availability must already include every
 pricing territory. Equalize only sets prices; configure territories first with
-` + "`asc subscriptions pricing availability edit`" + `.
+` + "`asc subscriptions pricing availability edit --all-territories`" + `.
 
 Examples:
   asc subscriptions pricing equalize --subscription-id "SUB_ID" --base-price "3.49" --dry-run
@@ -935,7 +935,7 @@ func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *a
 					"--subscription-id",
 				)
 			}
-			return 0, equalizeAvailabilityNotReady(errors.New("subscription availability is not configured; equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit`"))
+			return 0, equalizeAvailabilityNotReady(errors.New("subscription availability is not configured; equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit --all-territories`"))
 		}
 		return 0, fmt.Errorf("failed to fetch availability: %w", err)
 	}
@@ -969,11 +969,11 @@ func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *a
 	}
 
 	sort.Strings(missing)
-	return 0, equalizeAvailabilityNotReady(fmt.Errorf("subscription availability is missing %d equalized territor%s (%s); equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit`", len(missing), pluralizeEqualizeTerritories(len(missing)), summarizeEqualizeTerritories(missing, 8)))
+	return 0, equalizeAvailabilityNotReady(fmt.Errorf("subscription availability is missing %d equalized territor%s (%s); equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit --all-territories`", len(missing), pluralizeEqualizeTerritories(len(missing)), summarizeEqualizeTerritories(missing, 8)))
 }
 
 func equalizeAvailabilityNotReady(err error) error {
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(err), "Equalize only sets prices. Make the subscription available in every territory first with asc subscriptions pricing availability edit --subscription-id SUB_ID --territories TERRITORIES, listing every territory it should be sold in, then rerun equalize."), shared.DiagnosticStateNotReady, "--subscription-id")
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(err), "Equalize only sets prices. Make the subscription available in every territory first with asc subscriptions pricing availability edit --subscription-id SUB_ID --all-territories, then rerun equalize."), shared.DiagnosticStateNotReady, "--subscription-id")
 }
 
 func subscriptionExists(ctx context.Context, d *shared.Deps, client *asc.Client, subID string) (bool, error) {

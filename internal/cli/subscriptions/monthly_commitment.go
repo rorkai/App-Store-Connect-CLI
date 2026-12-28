@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"math/big"
@@ -495,6 +496,24 @@ func filterMonthlyCommitmentTerritories(territories []string) ([]string, []strin
 		eligible = append(eligible, id)
 	}
 	return eligible, excluded
+}
+
+// fetchAllTerritoryIDs resolves --all-territories to Apple's current territory
+// catalog. For a monthly plan it leaves out, reports, and warns about the
+// territories Apple excludes, as for an explicit list.
+func fetchAllTerritoryIDs(ctx context.Context, d *shared.Deps, client *asc.Client, monthly bool) ([]string, []string, error) {
+	catalogCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	territoryIDs, err := shared.FetchTerritoryCatalogIDs(catalogCtx, client)
+	if err != nil || !monthly {
+		return territoryIDs, nil, err
+	}
+	territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
+	if len(territoryIDs) == 0 {
+		return nil, nil, errors.New("no eligible monthly-commitment territories remain after excluding USA")
+	}
+	printMonthlyCommitmentTerritoryWarning(d, excluded)
+	return territoryIDs, excluded, nil
 }
 
 func printMonthlyCommitmentTerritoryWarning(d *shared.Deps, excluded []string) {

@@ -59,7 +59,17 @@ func TestSubscriptionsPricingPlanAvailabilityValidationErrors(t *testing.T) {
 		{
 			name:    "set missing territories",
 			args:    []string{"subscriptions", "pricing", "plan-availability", "set", "--subscription-id", "sub-1", "--plan-type", "UPFRONT", "--confirm"},
-			wantErr: "--territories is required",
+			wantErr: "--territories or --all-territories is required",
+		},
+		{
+			name:    "set rejects territories with all territories",
+			args:    []string{"subscriptions", "pricing", "plan-availability", "set", "--subscription-id", "sub-1", "--plan-type", "UPFRONT", "--territories", "USA", "--all-territories", "--confirm"},
+			wantErr: "--territories and --all-territories are mutually exclusive",
+		},
+		{
+			name:    "set all territories missing confirm",
+			args:    []string{"subscriptions", "pricing", "plan-availability", "set", "--subscription-id", "sub-1", "--plan-type", "MONTHLY", "--all-territories"},
+			wantErr: "--confirm is required",
 		},
 		{
 			name:    "set rejects empty territory list",
