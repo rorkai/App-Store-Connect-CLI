@@ -2039,6 +2039,11 @@ func TestEncryptionValidationErrors(t *testing.T) {
 			wantErr: "--available-on-french-store is required",
 		},
 		{
+			name:    "encryption declarations create refused combination",
+			args:    []string{"encryption", "declarations", "create", "--app", "APP_ID", "--app-description", "Uses TLS", "--contains-proprietary-cryptography=false", "--contains-third-party-cryptography=true", "--available-on-french-store=false"},
+			wantErr: "App Store Connect creates an encryption declaration only with --contains-proprietary-cryptography=true, or with both",
+		},
+		{
 			name:    "encryption declarations exempt-declare unexpected args",
 			args:    []string{"encryption", "declarations", "exempt-declare", "unexpected"},
 			wantErr: `Error: unexpected argument "unexpected"`,

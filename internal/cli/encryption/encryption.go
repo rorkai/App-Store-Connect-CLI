@@ -193,6 +193,8 @@ Examples:
 	})
 }
 
+const declarationNotNeededHint shared.JSONHint = "App Store Connect takes no declaration for these answers. If the app uses no encryption or only exempt encryption, say so for a build with asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false, or for later builds with asc encryption declarations exempt-declare --plist ./Info.plist."
+
 func newEncryptionDeclarationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("encryption declarations create", flag.ExitOnError)
 
@@ -208,6 +210,13 @@ func newEncryptionDeclarationsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc encryption declarations create --app \"APP_ID\" [flags]",
 		ShortHelp:  "Create a new encryption declaration.",
 		LongHelp: `Create a new encryption declaration.
+
+App Store Connect creates a declaration only when
+--contains-proprietary-cryptography is true, or when
+--contains-third-party-cryptography and --available-on-french-store are both
+true. An app without encryption, or with only exempt encryption, needs none:
+use asc builds update --uses-non-exempt-encryption=false for a build, or
+asc encryption declarations exempt-declare for later builds.
 
 Examples:
   asc encryption declarations create --app "APP_ID" --app-description "Uses TLS" --contains-proprietary-cryptography=false --contains-third-party-cryptography=true --available-on-french-store=true`,
@@ -237,6 +246,10 @@ Examples:
 			}
 			if !visited["available-on-french-store"] {
 				return d.RequiredFlag("--available-on-french-store")
+			}
+			if !*containsProprietary && (!*containsThirdParty || !*availableOnFrenchStore) {
+				usageErr := d.InvalidUsageError("App Store Connect creates an encryption declaration only with --contains-proprietary-cryptography=true, or with both --contains-third-party-cryptography=true and --available-on-french-store=true")
+				return shared.WithDiagnostic(d.WithUsageHint(usageErr, declarationNotNeededHint), shared.DiagnosticConflictingInput, "--contains-proprietary-cryptography")
 			}
 
 			client, err := d.Client()

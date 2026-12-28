@@ -226,6 +226,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `asc builds test-notes create|update`, `asc builds upload --test-notes`, and `asc publish testflight --test-notes` validate before any HTTP call: they NFC-normalize, strip `<` and uncomposed generic combining marks (`U+0300`–`036F`, `U+1AB0`–`1AFF`, `U+1DC0`–`1DFF`, `U+20D0`–`20FF`, `U+FE20`–`FE2F`) with a stderr notice, and exit 2 on rejected symbol/emoji code points without echoing the text.
 - Before writing What to Test, the CLI ensures `betaAppLocalizations` exists for the locale (`filter[app]` + case-insensitive `filter[locale]`), creating it if absent and re-checking on `POST /v1/betaAppLocalizations` HTTP 409 (which can mean either duplicate or invalid locale).
 
+## App encryption declarations (`appEncryptionDeclarations`)
+
+- `POST /v1/appEncryptionDeclarations` answers 409 `ENTITY_ERROR.ATTRIBUTE.INVALID` with `Cannot create appEncryptionDeclarations unless either containsProprietaryCryptography is True or containsThirdPartyCryptography and availableOnFrenchStore are both True`. Live-verified on 2026-12-28 without proprietary cryptography for all three refused combinations: no third-party cryptography without and with the French store, and third-party cryptography without the French store. `asc encryption declarations create` refuses them before any request.
+
 ## App Store version text (`appStoreVersionLocalizations`)
 
 - `GET /v1/apps/{id}/searchKeywords` refuses a request unless it has exactly one `filter[platform]` and one `filter[locale]` value ("Filter 'locale' is required for this operation", "must have exactly one value"), although the OpenAPI schema marks both optional and types them as arrays. A bare language such as `en` returns an empty list (live-verified 2026-12-28).
@@ -235,6 +239,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - `notes`: rejected over 4000 characters; `asc review details-create` and `details-update` count Unicode characters of trimmed text with CRLF as 1 (`validation.ReviewNotesLength`) and exit 2 before sending when over 4000.
 - Contact fields: `details-create` with default `--if-exists fail` requires non-blank `--contact-first-name` and `--contact-phone` before `POST /v1/appStoreReviewDetails` (`--if-exists skip|update` and `details-update` are exempt).
+- `contactEmail`: an update that sets it to an empty string or null answers 409 `ENTITY_ERROR.ATTRIBUTE.REQUIRED`, `You must provide a value for the attribute 'contactEmail' with this request` (live-verified 2026-12-28). A create without it was not checked: a new version copies the review details of the app's existing version, so a create there answers `STATE_ERROR.ALREADY_EXISTS`. The CLI leaves it to App Store Connect.
 - `contactPhone`: `+1` numbers written with digits and standard separators must have exactly 10 digits after `+1`; other country codes and numbers without `+` are left to App Store Connect.
 
 ## Web-session App Sandbox Information (`appSandboxEntitlementUsages`)
