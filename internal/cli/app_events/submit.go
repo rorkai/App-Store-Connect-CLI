@@ -129,7 +129,7 @@ Examples:
 // not be added to it. App Store Connect does not cancel an unsubmitted draft,
 // and rerunning app-events submit would create another one.
 func appEventDraftNextStep(submissionID, eventID string) string {
-	return fmt.Sprintf("review submission %q was created and stays an unsubmitted draft: add the event with `asc review items add --submission %s --item-type appEvents --item-id %s` and send it with `asc review submissions-submit --id %s --confirm`", submissionID, submissionID, eventID, submissionID)
+	return fmt.Sprintf("review submission %q was created and stays an unsubmitted draft: add the event with `asc review items add --submission %s --item-type appEvents --item-id %s --if-exists skip` and send it with `asc review submissions-submit --id %s --confirm`", submissionID, submissionID, eventID, submissionID)
 }
 
 func withAppEventNotReviewableHint(err error, eventID string) error {

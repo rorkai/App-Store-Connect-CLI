@@ -14,8 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func newAppEventsTestClient(t *testing.T, transport roundTripFunc) *asc.Client {
@@ -661,11 +661,12 @@ func TestAppEventsSubmitExplainsRefusedEvent(t *testing.T) {
 	for _, test := range []struct {
 		name, state string
 		writes      int
+		exitCode    int
 		want        []string
 	}{
-		{"already in review", "IN_REVIEW", 0, []string{`event "event-1" is IN_REVIEW and cannot be submitted; nothing was created`}},
-		{"not reviewable yet", "DRAFT", 2, []string{
-			"asc review items add --submission sub-1 --item-type appEvents --item-id event-1",
+		{"already in review", "IN_REVIEW", 0, rootcmd.ExitError, []string{`event "event-1" is IN_REVIEW and cannot be submitted; nothing was created`}},
+		{"not reviewable yet", "DRAFT", 2, rootcmd.ExitConflict, []string{
+			"asc review items add --submission sub-1 --item-type appEvents --item-id event-1 --if-exists skip",
 			"asc review submissions-submit --id sub-1 --confirm",
 			"fix the associated errors listed above",
 		}},
@@ -686,18 +687,14 @@ func TestAppEventsSubmitExplainsRefusedEvent(t *testing.T) {
 				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
 				return nil, nil
 			}))
-			_, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil },
+			_, stderr, exitCode := runWithDeps(t, func() (*asc.Client, error) { return client, nil },
 				"app-events", "submit", "--event-id", "event-1", "--app", "app-123", "--confirm")
-			if err == nil || writes != test.writes {
-				t.Fatalf("err = %v, writes = %d, want an error after %d", err, writes, test.writes)
-			}
-			message := err.Error()
-			if hinted, ok := errors.AsType[*shared.HintedError](err); ok {
-				message += hinted.Hint
+			if exitCode != test.exitCode || writes != test.writes {
+				t.Fatalf("exit code = %d, writes = %d, want %d and %d; stderr = %q", exitCode, writes, test.exitCode, test.writes, stderr)
 			}
 			for _, want := range test.want {
-				if !strings.Contains(message, want) {
-					t.Fatalf("message = %q, want %q", message, want)
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, want %q", stderr, want)
 				}
 			}
 		})
