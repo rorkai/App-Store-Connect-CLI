@@ -260,6 +260,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			if pathHint := shared.OutputFormatAsPathHint(err); pathHint != "" {
 				hint = pathHint
 			}
+		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticInvalidInput && hint == genericUsageHint && requiredFlagName.MatchString(diagnostic.Parameter):
+			hint = "Check the value of " + diagnostic.Parameter + ". The command's --help describes what it accepts."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticFileInvalidFormat:
 			if settingsHint := metadata.SettingsSchemaHint(err); settingsHint != "" {
 				hint = settingsHint

@@ -309,15 +309,17 @@ func TestRunMissingReportVendorJSONGuidance(t *testing.T) {
 	}
 }
 
-func TestRunMissingRequiredFlagJSONHintNamesFlag(t *testing.T) {
+func TestRunRefusedFlagJSONHintNamesFlag(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")
 	for _, tc := range []struct {
 		args []string
-		flag string
+		kind string
+		want string
 	}{
-		{args: []string{"builds", "add-groups", "--build-id", "BUILD_ID"}, flag: "--group"},
-		{args: []string{"versions", "view"}, flag: "--version-id"},
+		{args: []string{"builds", "add-groups", "--build-id", "BUILD_ID"}, kind: "required_input_missing", want: "Pass --group."},
+		{args: []string{"versions", "view"}, kind: "required_input_missing", want: "Pass --version-id."},
+		{args: []string{"screenshots", "upload", "--version-localization", "LOC_123", "--path", "shots", "--device-type", "IPHONE_65", "--concurrency", "0"}, kind: "invalid_input", want: "Check the value of --concurrency."},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			d := shared.DefaultDeps()
@@ -325,11 +327,11 @@ func TestRunMissingRequiredFlagJSONHintNamesFlag(t *testing.T) {
 			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
 			code := RunWithDeps(append([]string{"--error-format=json"}, tc.args...), "test", d)
 			var result struct{ Error jsonError }
-			if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "required_input_missing" {
+			if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != tc.kind {
 				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 			}
-			if want := "Pass " + tc.flag + "."; !strings.HasPrefix(result.Error.Hint, want) {
-				t.Fatalf("hint = %q, want it to start with %q", result.Error.Hint, want)
+			if !strings.HasPrefix(result.Error.Hint, tc.want) {
+				t.Fatalf("hint = %q, want it to start with %q", result.Error.Hint, tc.want)
 			}
 		})
 	}
