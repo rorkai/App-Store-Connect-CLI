@@ -87,6 +87,7 @@ func ShouldBypassKeychain() bool {
 
 // StoreCredentials stores Apple Ads credentials in keychain when available.
 func StoreCredentials(name string, credentials Credentials) error {
+	name = strings.TrimSpace(name)
 	payload, err := payloadFromCredentials(credentials, true)
 	if err != nil {
 		return err
@@ -105,7 +106,7 @@ func StoreCredentials(name string, credentials Credentials) error {
 			}
 			if err != nil {
 				_, kept, _ := findCredentialInConfig(name)
-				return &auth.DefaultProfileSaveError{Name: strings.TrimSpace(name), Err: err, ConfigEntryKept: kept}
+				return &auth.DefaultProfileSaveError{Name: name, Err: err, ConfigEntryKept: kept}
 			}
 			return nil
 		} else if !isKeyringUnavailable(err) {
@@ -194,7 +195,12 @@ func GetCredentialsWithSource(profile string) (Credentials, string, error) {
 		credentials, err := listFromKeychain()
 		if err == nil {
 			if selected, ok := selectCredential(profile, credentials); ok {
-				if configured, ok, err := findCredentialInConfig(selected.Name); err == nil && ok {
+				// A keychain copy of a config profile does not make it the only one.
+				if _, ok, err := findCredentialInConfig(selected.Name); err == nil && ok {
+					configured, err := getCredentialFromConfig(profile)
+					if err != nil {
+						return Credentials{}, "", err
+					}
 					return configured.Credentials, "config", nil
 				}
 				return selected.Credentials, "keychain", nil

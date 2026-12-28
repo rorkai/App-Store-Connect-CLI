@@ -754,6 +754,19 @@ func TestDefaultProfileIsNeverReplacedByAnotherAccount(t *testing.T) {
 			t.Fatalf("credentials = %+v from %q, error %v; want work for account 111", creds, source, err)
 		}
 	})
+	t.Run("two config profiles and a keychain copy of one", func(t *testing.T) {
+		configPath := filepath.Join(t.TempDir(), "config.json")
+		t.Setenv("ASC_CONFIG_PATH", configPath)
+		if err := config.SaveAt(configPath, &config.Config{Ads: config.AdsConfig{
+			Keys: []config.AdsCredential{configAdsCredential("work", "111"), configAdsCredential("personal", "333")},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		useAdsKeychain(t, "work", "222")
+		if creds, _, err := GetCredentialsWithSource(""); !errors.Is(err, ErrDefaultCredentialsNotFound) {
+			t.Fatalf("credentials = %+v, error %v; want ErrDefaultCredentialsNotFound", creds, err)
+		}
+	})
 	t.Run("default missing from every store", func(t *testing.T) {
 		configPath := filepath.Join(t.TempDir(), "config.json")
 		t.Setenv("ASC_CONFIG_PATH", configPath)
