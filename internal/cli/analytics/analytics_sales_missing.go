@@ -34,7 +34,7 @@ func SalesReportUnavailableHint(err error) string {
 		return ""
 	}
 	if missing.noSales {
-		return "Apple reported no sales for this period. Check the report date. Use --allow-missing to get available=false when a report file is unavailable."
+		return "Apple reported no sales or pre-orders for this period. Check the report date. Use --allow-missing to get available=false when a report file is unavailable."
 	}
 	return "Apple says the report is not available yet: daily reports appear the day after, weekly reports on the Monday after the week, monthly reports five days after the month ends and yearly reports six days after the year ends, by about 8 a.m. Pacific. Pass a --date that is already published, or use --allow-missing to get available=false."
 }
@@ -101,8 +101,12 @@ func missingSalesReportHint(err error, retry salesReportRetry, reportDate string
 		return hint + "."
 	}
 	if noSales {
-		return fmt.Sprintf("Apple publishes no %s report for a period without sales, so %s had no sales (for example, it is before the first sale); count it as zero, re-running will not change it. When looping over dates, add --allow-missing to get available=false with exit 0 for such periods.",
-			freq, label)
+		what, first := "sales", "sale"
+		if retry.reportType == asc.SalesReportTypePreOrder {
+			what, first = "pre-orders", "pre-order"
+		}
+		return fmt.Sprintf("Apple publishes no %s report for a period without %s, so %s had no %s (for example, it is before the first %s); count it as zero, re-running will not change it. When looping over dates, add --allow-missing to get available=false with exit 0 for such periods.",
+			freq, what, label, what, first)
 	}
 	previous := formatSalesPeriod(freq, previousSalesPeriod(freq, periodEnd))
 	hint := fmt.Sprintf("Apple has not published the %s report for %s yet, although it is usually out by now; re-running will not help until it is. The period before is %s", freq, label, previous)

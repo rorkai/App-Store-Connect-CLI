@@ -21,6 +21,9 @@ func TestAnalyticsSalesAllowMissingReturnsStructuredResultWithoutFile(t *testing
 	t.Run("no sales", func(t *testing.T) {
 		assertSalesReportUnavailable(t, "There were no sales for the date specified.", false)
 	})
+	t.Run("no pre-orders", func(t *testing.T) {
+		assertSalesReportUnavailable(t, "There were no pre-orders for the date specified.", false)
+	})
 	t.Run("not published yet", func(t *testing.T) {
 		assertSalesReportUnavailable(t, "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", false)
 	})
@@ -322,6 +325,24 @@ func TestAnalyticsSalesReportFailureHints(t *testing.T) {
 			wantHint:  "Apple has not published the DAILY report for 2026-11-21 yet, although it is usually out by now; re-running will not help until it is. The period before is 2026-11-20: asc analytics sales --vendor 12345678 --type SALES --subtype SUMMARY --frequency DAILY --date 2026-11-20, or add --allow-missing to get available=false instead of an error.",
 		},
 		{
+			name:      "vendor number of another team",
+			status:    http.StatusInternalServerError,
+			detail:    "An unexpected error occurred on the server side.",
+			frequency: "DAILY",
+			date:      "2026-11-01",
+			wantCode:  cmd.ExitHTTPInternalServer,
+			wantHint:  "App Store Connect also answers this way when --vendor is not a vendor number of this API key's team. Check it first: the vendor number is below the legal entity name in the Reports section of App Store Connect, and the API cannot look it up. If it is right, check Apple's service health with `asc system-status --service \"App Store Connect\"`.",
+		},
+		{
+			name:      "malformed vendor number",
+			status:    http.StatusBadRequest,
+			detail:    "Invalid vendor number specified. Try again.",
+			frequency: "DAILY",
+			date:      "2026-11-01",
+			wantCode:  cmd.ExitHTTPBadRequest,
+			wantHint:  "Check --vendor: the vendor number is below the legal entity name in the Reports section of App Store Connect, and the API cannot look it up. Apple also answers this way for a report type that this vendor does not have, such as NEWSSTAND.",
+		},
+		{
 			name:      "unrelated not found",
 			status:    http.StatusNotFound,
 			detail:    "The requested vendor account was not found.",
@@ -332,6 +353,7 @@ func TestAnalyticsSalesReportFailureHints(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "0")
 			client, _ := newSalesReportErrorTestClient(t, test.status, test.detail)
 			outputPath := filepath.Join(t.TempDir(), "report.tsv.gz")
 			args := []string{
@@ -369,6 +391,33 @@ func TestAnalyticsSalesReportFailureHints(t *testing.T) {
 				t.Fatalf("output file stat error = %v, want not-exist", err)
 			}
 		})
+	}
+}
+
+func TestAnalyticsSalesWithoutDateDownloadsTheLatestPublishedDay(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	var dates []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		date := req.URL.Query().Get("filter[reportDate]")
+		dates = append(dates, date)
+		if date == "" {
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The request expected results but none were found","detail":"Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time."}]}`)
+			return
+		}
+		fmt.Fprint(w, "report")
+	}))
+	t.Cleanup(server.Close)
+	d, stdout, stderr := newTestDeps(t, stubServerClient(t, server))
+	// 2026-12-28 00:11 UTC is 2026-12-27 16:11 Pacific: Apple has published 2026-12-26.
+	d.Now = func() time.Time { return time.Date(2026, 12, 28, 0, 11, 0, 0, time.UTC) }
+
+	code := cmd.RunWithDeps([]string{
+		"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY",
+		"--output", filepath.Join(t.TempDir(), "report.tsv.gz"), "--output-format", "json",
+	}, "1.2.3", d)
+	if code != cmd.ExitSuccess || strings.Join(dates, ",") != ",2026-12-26" || !strings.Contains(stdout.String(), `"reportDate":"2026-12-26"`) {
+		t.Fatalf("exit = %d, requested dates = %q, stdout = %q, stderr = %q; want the 2026-12-26 report", code, dates, stdout, stderr)
 	}
 }
 
