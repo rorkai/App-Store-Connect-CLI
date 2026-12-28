@@ -26,11 +26,12 @@ func TestMetadataPreviewsPreserveLocalizationPolicy(t *testing.T) {
 			root := t.TempDir()
 			appInfoOnly := policy == "unmanaged-version" || policy == "new-app-info-locale"
 			infoCreates := 0
-			if policy == "unmanaged-version" {
+			switch policy {
+			case "unmanaged-version":
 				writeMetadataScopeFile(t, filepath.Join(root, "app-info", "ja.json"), `{"subtitle":null}`)
-			} else if policy == "new-app-info-locale" {
+			case "new-app-info-locale":
 				writeMetadataScopeFile(t, filepath.Join(root, "app-info", "ja.json"), `{"name":"App"}`)
-			} else {
+			default:
 				writeMetadataScopeFile(t, filepath.Join(root, "version", "1.2.3", "ja.json"), `{"description":"Planned JA description","whatsNew":"Planned JA release notes"}`)
 			}
 			writeMetadataScopeFile(t, filepath.Join(root, "app_previews", "ja", "iphone_65", "preview.mp4"), "fixture-video")
