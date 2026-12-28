@@ -471,6 +471,9 @@ func TestWebSandboxDeleteReportsUnknownTransportOutcome(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "outcome unknown") {
 		t.Fatalf("expected unknown-outcome error, got %v", err)
 	}
+	if _, ok := errors.AsType[*shared.MutationOutcomeUnknownError](err); !ok || !strings.Contains(shared.JSONRecoveryHint(err), "asc sandbox list") {
+		t.Fatalf("err = %v, JSON hint = %q, want an unknown write outcome with the command that checks it", err, shared.JSONRecoveryHint(err))
+	}
 	if listCalls != 1 {
 		t.Fatalf("list calls = %d, want 1 after ambiguous delete", listCalls)
 	}

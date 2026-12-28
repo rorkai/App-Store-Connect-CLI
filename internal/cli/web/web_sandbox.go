@@ -243,7 +243,11 @@ func sandboxDeleteUnknownOutcome(stage string, err error) error {
 	if err == nil {
 		return fmt.Errorf("web sandbox delete failed: outcome unknown after %s", stage)
 	}
-	return fmt.Errorf("web sandbox delete failed: outcome unknown after %s; Apple may have processed the request, so do not retry until a fresh sandbox account list confirms state: %w", stage, err)
+	err = fmt.Errorf("web sandbox delete failed: outcome unknown after %s; Apple may have processed the request, so do not retry until a fresh sandbox account list confirms state: %w", stage, err)
+	return shared.WithJSONRecoveryHint(
+		&shared.MutationOutcomeUnknownError{Err: err},
+		"Apple may have deleted the testers. Check with asc sandbox list --paginate before deleting them again.",
+	)
 }
 
 func sandboxDeleteVerifiedOutputError(ids []string, err error) error {
