@@ -4,14 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const (
-	appEventAssetPollInterval       = 2 * time.Second
 	appEventScreenshotDeleteCommand = "asc app-events screenshots delete --screenshot-id"
 	appEventVideoClipDeleteCommand  = "asc app-events video-clips delete --clip-id"
 )
@@ -19,7 +17,7 @@ const (
 func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string) (*asc.AppEventScreenshotResponse, error) {
 	var lastResp *asc.AppEventScreenshotResponse
 	var lastState string
-	_, err := asc.PollUntilTolerant(ctx, appEventAssetPollInterval, func(ctx context.Context) (struct{}, bool, error) {
+	_, err := asc.PollMediaUntil(ctx, func(ctx context.Context) (struct{}, bool, error) {
 		resp, err := client.GetAppEventScreenshot(ctx, screenshotID)
 		if err != nil {
 			return struct{}{}, false, err
@@ -47,7 +45,7 @@ func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, clie
 func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, clipID string) (*asc.AppEventVideoClipResponse, error) {
 	var lastResp *asc.AppEventVideoClipResponse
 	var lastState string
-	_, err := asc.PollUntilTolerant(ctx, appEventAssetPollInterval, func(ctx context.Context) (struct{}, bool, error) {
+	_, err := asc.PollMediaUntil(ctx, func(ctx context.Context) (struct{}, bool, error) {
 		resp, err := client.GetAppEventVideoClip(ctx, clipID)
 		if err != nil {
 			return struct{}{}, false, err

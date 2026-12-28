@@ -214,11 +214,46 @@ func getScopedAppScreenshot(ctx context.Context, client *asc.Client, assetID str
 	return client.GetAppScreenshot(ctx, assetID)
 }
 
+type screenshotDeliveryPollKey struct{}
+
+// screenshotDeliveryPoll lets concurrent uploads to one set share the requests
+// that check processing: one read of the set answers a check of every
+// screenshot in it.
+type screenshotDeliveryPoll struct {
+	setID  string
+	mu     sync.Mutex
+	unread map[string]asc.Resource[asc.AppScreenshotAttributes]
+}
+
+func (p *screenshotDeliveryPoll) read(ctx context.Context, client *asc.Client, assetID string) (*asc.AppScreenshotResponse, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.unread[assetID]; !ok {
+		response, err := client.GetAppScreenshots(ctx, p.setID)
+		if err != nil {
+			return nil, err
+		}
+		p.unread = make(map[string]asc.Resource[asc.AppScreenshotAttributes], len(response.Data))
+		for _, item := range response.Data {
+			p.unread[item.ID] = item
+		}
+	}
+	item, ok := p.unread[assetID]
+	if !ok {
+		return client.GetAppScreenshot(ctx, assetID)
+	}
+	delete(p.unread, assetID)
+	return &asc.AppScreenshotResponse{Data: item}, nil
+}
+
 // Delivery polls read the asset from its independently selected set. The initial
 // pending-asset read and each mutation still verify the full ownership chain.
 func getScreenshotDelivery(ctx context.Context, client *asc.Client, assetID string) (*asc.AppScreenshotResponse, error) {
 	scope, _ := ctx.Value(screenshotResumeScopeKey{}).(*screenshotResumeScope)
 	if scope == nil {
+		if poll, _ := ctx.Value(screenshotDeliveryPollKey{}).(*screenshotDeliveryPoll); poll != nil && !screenshotNoWaitFromContext(ctx) {
+			return poll.read(ctx, client, assetID)
+		}
 		return getScopedAppScreenshot(ctx, client, assetID)
 	}
 	scope.mu.Lock()
