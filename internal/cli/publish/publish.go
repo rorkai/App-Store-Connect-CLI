@@ -927,6 +927,17 @@ Examples:
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
 
+			uploadedLocalBuildID := ""
+			defer func() {
+				retErr = appStoreContinuation{
+					appID:       resolvedPublishAppID,
+					version:     versionValue,
+					buildNumber: buildNumberValue,
+					platform:    normalizedPlatform,
+					metadataDir: d.TypedFlagValue(fs.Lookup("metadata-dir")),
+					submit:      *submit,
+				}.explain(retErr, localBuildMode, uploadedLocalBuildID)
+			}()
 			if run != nil {
 				if len(run.prior.Completed) > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Resuming after step %s, journal %s.\n", run.prior.Completed[len(run.prior.Completed)-1], run.path)
@@ -972,6 +983,7 @@ Examples:
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				buildResp = localBuildResult.Build
+				uploadedLocalBuildID = buildResp.Data.ID
 				versionValue = localBuildResult.Version
 				buildNumberValue = localBuildResult.BuildNumber
 				uploaded = localBuildResult.Uploaded
