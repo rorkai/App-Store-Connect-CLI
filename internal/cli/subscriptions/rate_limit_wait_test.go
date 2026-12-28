@@ -46,8 +46,9 @@ func TestWaitOutRateLimitHonorsLongerRetryAfterOfJoiningRequest(t *testing.T) {
 					}
 				}
 				var group sync.WaitGroup
-				group.Go(func() { send(0, 0) })
 				group.Go(func() { send(tc.answeredAt, tc.retryAfter) })
+				synctest.Wait() // the later answer is on its way before the pause starts
+				group.Go(func() { send(0, 0) })
 				group.Wait()
 			})
 		})
