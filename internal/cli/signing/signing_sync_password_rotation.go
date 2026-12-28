@@ -49,14 +49,15 @@ new objects first and then swaps them in:
   1. Every new ciphertext is written to a staged key,
      <key>.asc-rotation-<id>, which pulls ignore. A failure here removes
      the staged objects and changes no live artifact.
-  2. Every live object must still match the version that was fetched. A
-     concurrent push aborts the rotation before any live write.
+  2. Every live object must still match the version that was fetched, and
+     no artifact may have been added. A concurrent push aborts the rotation
+     before any live write.
   3. Each live object is replaced only if it still matches the fetched
-     version. If one replacement fails, the artifacts already replaced are
-     restored, so every artifact keeps the current password. If restoring
-     also fails, the error lists the artifacts that use the new password,
-     and the staged objects are kept so you can finish the rotation by
-     copying each one over its live key.
+     version. If one replacement fails, or a push added an artifact, the
+     artifacts already replaced are restored, so every artifact keeps the
+     current password. If restoring also fails or cannot be confirmed, the
+     error lists the affected artifacts, and the staged objects are kept so
+     you can finish the rotation by copying each one over its live key.
 
 Staged objects are deleted after a successful rotation; any that cannot be
 deleted are reported and are safe to remove. A process killed during step 3
