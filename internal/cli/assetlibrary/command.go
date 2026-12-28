@@ -87,11 +87,11 @@ func bindLibraryAppFlag(fs *flag.FlagSet) *string {
 func validateLibrarySelector(d *shared.Deps, command, libraryID, app string) error {
 	switch {
 	case libraryID != "" && app != "":
-		return d.InvalidUsageErrorf("%s: --library-id and --app are mutually exclusive", command)
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.InvalidUsageErrorf("%s: --library-id and --app are mutually exclusive", command), shared.DiagnosticConflictingInput, "--library-id"), "Pass either --app or --library-id, not both.")
 	case libraryID == "" && app == "":
-		return d.MissingUsageErrorf("%s: --library-id or --app is required", command)
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.MissingUsageErrorf("%s: --library-id or --app is required", command), shared.DiagnosticRequiredInputMissing, ""), "Pass --app APP_ID, or --library-id LIBRARY_ID from asc asset-library view --app APP_ID.")
 	case libraryID != "" && !resourceIDPattern.MatchString(libraryID):
-		return d.InvalidUsageErrorf("%s: --library-id must be a resource ID", command)
+		return shared.WithDiagnostic(d.InvalidUsageErrorf("%s: --library-id must be a resource ID", command), shared.DiagnosticInvalidInput, "--library-id")
 	}
 	return nil
 }
