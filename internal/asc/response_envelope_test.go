@@ -69,15 +69,18 @@ func TestCollectionResponsesKeepEnvelopeFields(t *testing.T) {
 }
 
 func TestPaginateAllKeepsIncludedPlatformVersions(t *testing.T) {
-	tests := map[string]func() PaginatedResponse{
-		"macOS versions": func() PaginatedResponse { return &CiMacOsVersionsResponse{} },
-		"Xcode versions": func() PaginatedResponse { return &CiXcodeVersionsResponse{} },
+	tests := []struct {
+		dataType, includedType string
+		newResponse            func() PaginatedResponse
+	}{
+		{"ciMacOsVersions", "ciXcodeVersions", func() PaginatedResponse { return &CiMacOsVersionsResponse{} }},
+		{"ciXcodeVersions", "ciMacOsVersions", func() PaginatedResponse { return &CiXcodeVersionsResponse{} }},
 	}
-	for name, newResponse := range tests {
-		t.Run(name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.dataType, func(t *testing.T) {
 			page := func(id, next string) PaginatedResponse {
-				response := newResponse()
-				body := `{"data":[{"type":"versions","id":"` + id + `"}],"included":[{"type":"linked","id":"linked-` + id + `"}],"links":{"next":"` + next + `"}}`
+				response := test.newResponse()
+				body := `{"data":[{"type":"` + test.dataType + `","id":"` + id + `"}],"included":[{"type":"` + test.includedType + `","id":"linked-` + id + `"}],"links":{"self":"page=` + id + `","next":"` + next + `"}}`
 				if err := json.Unmarshal([]byte(body), response); err != nil {
 					t.Fatalf("decode page: %v", err)
 				}
