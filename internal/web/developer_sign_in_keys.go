@@ -55,6 +55,14 @@ func (e *developerSignInKeyDownloadRecoveryError) RecoveryBody() []byte {
 	return append([]byte(nil), e.body...)
 }
 
+// DeveloperKeyNotCreatedError reports a create request that Apple refused or
+// that was never sent. A failure after the key exists is not one.
+type DeveloperKeyNotCreatedError struct{ Err error }
+
+func (e *DeveloperKeyNotCreatedError) Error() string { return "key was not created: " + e.Err.Error() }
+
+func (e *DeveloperKeyNotCreatedError) Unwrap() error { return e.Err }
+
 func parseDeveloperSignInKeys(body []byte) (*DeveloperSignInKeysResult, error) {
 	var envelope struct {
 		developerPortalLegacyResponse
@@ -185,7 +193,7 @@ func (c *Client) createDeveloperKey(ctx context.Context, name string, serviceReq
 		result, err = parseDeveloperSignInKeys(body)
 	}
 	if err != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(err) {
-		return nil, fmt.Errorf("key was not created: %w", err)
+		return nil, &DeveloperKeyNotCreatedError{Err: err}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("key creation outcome is unknown; inspect %s before retrying: %w", c.developerKeyListCommand(), err)

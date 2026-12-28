@@ -549,8 +549,10 @@ func TestWebPushKeysCreateRefusalNamesListAndRevoke(t *testing.T) {
 		return &webcore.AuthSession{}, "cache", nil
 	}
 	newWebClientFn = func(*webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
+	refusal := &webcore.DeveloperPortalResultError{ResultCode: 1100, Message: "Access denied"}
+	createErr := error(&webcore.DeveloperKeyNotCreatedError{Err: refusal})
 	createDeveloperPushKeyFn = func(context.Context, *webcore.Client, string) (*webcore.DeveloperSignInKey, error) {
-		return nil, &webcore.DeveloperPortalResultError{ResultCode: 1100, Message: "Access denied"}
+		return nil, createErr
 	}
 
 	d, _, _ := newWebTestDeps()
@@ -561,5 +563,10 @@ func TestWebPushKeysCreateRefusalNamesListAndRevoke(t *testing.T) {
 	hint := shared.JSONRecoveryHint(command.Exec(context.Background(), nil))
 	if !strings.Contains(hint, "asc web sign-in-keys list") || !strings.Contains(hint, "asc web push-keys revoke") {
 		t.Fatalf("JSON hint = %q, want the list and revoke commands", hint)
+	}
+
+	createErr = fmt.Errorf("key KEY123 created, but configuration verification failed: %w", refusal)
+	if hint := shared.JSONRecoveryHint(command.Exec(context.Background(), nil)); strings.Contains(hint, "revoke") {
+		t.Fatalf("JSON hint = %q for a key that exists, want no revoke advice", hint)
 	}
 }
