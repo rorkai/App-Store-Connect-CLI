@@ -55,7 +55,6 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 	output := shared.BindOutputFlagsWithAllowed(fs, "output", "json", "Output format: json", "json")
 	method := fs.String("method", "", "HTTP method, in place of the METHOD argument")
 	// curl's and gh's spellings, and a common guess for the query flag.
-	shared.BindFlagAlias(fs, "X", "method")
 	shared.BindFlagAlias(fs, "data", "body")
 	shared.BindFlagAlias(fs, "url-params", "query")
 
