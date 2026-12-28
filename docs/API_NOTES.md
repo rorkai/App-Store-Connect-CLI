@@ -274,6 +274,8 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `asc ads auth login --network`, `asc ads auth status --validate`, and `asc ads auth discover` call `GET /v1/me` (and `GET /v1/acls` for `discover`) without `X-AP-Context` (`ASC_ADS_ACCESS_TOKEN` skips OAuth token exchange).
 - V1 report pagination belongs in the JSON request body (no `--paginate` flag). Negative keywords use a single v1 resource. Apple supports [keyword and negative-keyword bulk-delete endpoints](https://developer.apple.com/documentation/Apple-Ads-Platform-API/bulk-operations-endpoints); the CLI currently exposes per-ID deletes and no dedicated bulk-delete command. Product-page countries/devices and custom impression-share report list/view have no one-command v1 replacement. The removed `asc ads v5 reports preset` maps to the `asc ads reports apps` command for its former `--level`; the two ad-group-specific keyword levels map to v1's consolidated `keywords` or `search-terms` report.
 - `--org`, `ASC_ADS_ORG_ID`, and profile `org_id` only feed the selected organization that `asc ads auth status` and `asc ads auth discover` report; no request sends an `orgId` context.
+- 2026-12-28: `asc` refuses recommendation queries and keyword and target CPA suggestion queries without both `promotedObjectId` and `promotedObjectType` filters, and phrase and category suggestion queries of `queryType` `SUGGESTION` without them. Apple's reference documents HTTP 400 for a missing required filter; not checked against a live answer.
+- 2026-12-28: `asc ads change-history find` refuses a query without both `eventTime` and `entityType` filters. Apple's reference documents HTTP 400 for it; not checked against a live answer.
 
 ## Authentication & Rate Limiting
 

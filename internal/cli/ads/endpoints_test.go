@@ -1581,10 +1581,9 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "requires filters",
 		},
 		{
-			name:    "category scalar value on IN rejected",
-			path:    []string{"suggestions", "categories", "find"},
-			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"IN","value":"music"}]}`,
-			wantErr: "non-empty JSON array of strings",
+			name: "category search with single values outside an array",
+			path: []string{"suggestions", "categories", "find"},
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"},{"field":"category","operator":"IN","value":"music"}]}`,
 		},
 		{
 			name:    "category search with EQUALS rejected",
@@ -1623,16 +1622,26 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "promotedObjectId filter must use operator EQUALS",
 		},
 		{
-			name:    "phrase suggestion with a single value outside an array",
-			path:    []string{"suggestions", "phrases", "find"},
-			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
-			wantErr: "non-empty JSON array of strings",
+			name: "phrase suggestion with a single value outside an array",
+			path: []string{"suggestions", "phrases", "find"},
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
 		},
 		{
-			name:    "keyword suggestion with a single value outside an array",
+			name: "keyword suggestion with a single value outside an array",
+			path: []string{"suggestions", "keywords", "find"},
+			body: `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":"123456"},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+		},
+		{
+			name:    "keyword suggestion with a Boolean value",
 			path:    []string{"suggestions", "keywords", "find"},
-			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":"123456"},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
-			wantErr: "non-empty JSON array of strings",
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":true},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "must be a string, a number, or a non-empty JSON array",
+		},
+		{
+			name:    "keyword suggestion with a blank value",
+			path:    []string{"suggestions", "keywords", "find"},
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":" "},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "must not contain empty strings",
 		},
 		{
 			name:    "daily budget recommendation without promotedObjectType",
