@@ -362,8 +362,7 @@ func TestAuthLoginWarnsWhenTheFolderHasItsOwnCredentials(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				got := strings.Contains(stderr, "use the credentials in "+folderPath) && strings.Contains(stderr, "--local --name client")
-				if got != test.wantWarning {
+				if got := strings.Contains(stderr, "asc reads "+folderPath+" instead of"); got != test.wantWarning {
 					t.Errorf("warning about the folder's own credentials = %t, want %t: %q", got, test.wantWarning, stderr)
 				}
 			})

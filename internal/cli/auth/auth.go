@@ -612,19 +612,18 @@ func savedDefaultProfile(bypassKeychain, local bool) string {
 	return strings.TrimSpace(cfg.DefaultKeyName)
 }
 
-// warnFolderHasOwnCredentials tells the user when commands in this folder read
-// credentials from its own config file instead of the one login wrote.
-func warnFolderHasOwnCredentials(d *shared.Deps, name, writtenPath string) {
+// warnFolderHasOwnCredentials tells the user when asc reads credentials from
+// this folder's own config file instead of the one login wrote.
+func warnFolderHasOwnCredentials(d *shared.Deps, writtenPath string) {
 	path, _, err := authsvc.CredentialConfig()
 	if err != nil || config.SamePath(path, writtenPath) {
 		return
 	}
 	fmt.Fprintf(
 		d.IO.ErrOut,
-		"Warning: commands in this folder use the credentials in %s, not the ones just stored in %s; to store them for this folder, log in again with --local --name %s.\n",
+		"Warning: in this folder, asc reads %s instead of %s; to store the credentials for this folder, log in again with --local and the same --name.\n",
 		shared.SanitizeTerminal(path),
 		shared.SanitizeTerminal(writtenPath),
-		shared.ShellQuoteFlagValueOr(name, "PROFILE"),
 	)
 }
 
@@ -904,7 +903,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 				if *local {
 					d.WarnLocalConfigShadowed(path)
 				} else {
-					warnFolderHasOwnCredentials(d, strings.TrimSpace(*name), path)
+					warnFolderHasOwnCredentials(d, path)
 				}
 			} else {
 				var err error
