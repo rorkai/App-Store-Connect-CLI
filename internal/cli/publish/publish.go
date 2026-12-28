@@ -970,6 +970,9 @@ Examples:
 					rerun += " --poll-interval " + pollInterval.String()
 				}
 				defer func() {
+					if _, refused := errors.AsType[*landedUploadError](retErr); refused {
+						rerun = ""
+					}
 					if retErr == nil || run.current == "" {
 						return
 					}

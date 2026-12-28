@@ -15,7 +15,7 @@ const (
 	appStoreSubmitTemplate   = "asc review submit --app APP_ID --version VERSION --build-number BUILD_NUMBER --platform PLATFORM --wait --confirm"
 	appStoreMetadataTemplate = "asc metadata push --app APP_ID --version VERSION --platform PLATFORM --dir METADATA_DIR --dry-run"
 
-	appStoreStepsJSONHint = "Make sure the version exists with " + appStoreCreateTemplate + ", then attach the build with " + appStoreAttachTemplate + ", or submit it with " + appStoreSubmitTemplate + ". If the metadata was not applied yet, do that before you submit; preview it with " + appStoreMetadataTemplate + "."
+	appStoreStepsJSONHint = "Make sure the version exists with " + appStoreCreateTemplate + ", then attach the build with " + appStoreAttachTemplate + ", or submit it with " + appStoreSubmitTemplate + ". If the metadata was not applied yet, do that before you submit; preview it with " + appStoreMetadataTemplate + ", which also shows app info changes when the folder has them."
 )
 
 // appStoreContinuation is the publish appstore run whose build App Store
@@ -69,7 +69,7 @@ func (c appStoreContinuation) steps() string {
 	}
 	steps := "Continue with " + create + ", then " + finish + "."
 	if c.metadataDir != "" {
-		steps += " If the metadata was not applied yet, do that before the last step; preview it with " + render(appStoreMetadataTemplate, "metadata", "push", "--app", c.appID, "--version", c.version, "--platform", c.platform, "--dir", c.metadataDir, "--dry-run") + "."
+		steps += " If the metadata was not applied yet, do that before the last step; preview it with " + render(appStoreMetadataTemplate, "metadata", "push", "--app", c.appID, "--version", c.version, "--platform", c.platform, "--dir", c.metadataDir, "--dry-run") + ", which also shows app info changes when the folder has them."
 	}
 	return steps
 }

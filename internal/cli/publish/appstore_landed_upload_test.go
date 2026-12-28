@@ -29,7 +29,7 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 	if !ok {
 		t.Fatalf("cannot quote %q", metadataDir)
 	}
-	metadataStep := " If the metadata was not applied yet, do that before the last step; preview it with `asc metadata push --app app-123 --version 1.2.3 --platform IOS --dir " + quotedDir + " --dry-run`."
+	metadataStep := " If the metadata was not applied yet, do that before the last step; preview it with `asc metadata push --app app-123 --version 1.2.3 --platform IOS --dir " + quotedDir + " --dry-run`, which also shows app info changes when the folder has them."
 	refused := &landedUploadError{landed: &shared.LandedBuildUpload{UploadID: "upload-1", State: "COMPLETE", BuildID: "build-9"}, version: "1.2.3", buildNumber: "42", platform: asc.PlatformIOS, err: asc.ErrConflict}
 	committed := &committedUploadError{uploadID: "upload-1", version: "1.2.3", buildNumber: "43", err: context.DeadlineExceeded}
 
@@ -48,6 +48,7 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stubPublishCommandSeams(t)
+			t.Cleanup(SetJournalRootForTest(t.TempDir()))
 			stubPublishIPAUpload(asc.BuildProcessingStateValid)
 			waitForPublishBuildProcessingFn = func(d *shared.Deps, ctx context.Context, client *asc.Client, _, buildID string, interval time.Duration) (*asc.BuildResponse, error) {
 				return client.WaitForBuildProcessingTo(ctx, d.IO.ErrOut, buildID, interval)
@@ -57,7 +58,7 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 					return nil, tc.uploadErr
 				}
 			}
-			args := []string{"--app", "app-123", "--version", "1.2.3", "--build-number", "42"}
+			args := []string{"--app", "app-123", "--version", "1.2.3", "--build-number", "42", "--output", "json"}
 			if tc.local {
 				stubPublishArchiveAndExport()
 				args = append(args, "--workspace", "Demo.xcworkspace", "--scheme", "Demo", "--export-options", "ExportOptions.plist")
@@ -70,7 +71,7 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 			}
 			scriptPublishRequests(t, next)
 
-			_, _, err := runPublishCommand(t, newPublishAppStoreCommand, append(args, tc.args...))
+			stdout, _, err := runPublishCommand(t, newPublishAppStoreCommand, append(args, tc.args...))
 			hinted, ok := errors.AsType[*shared.HintedError](err)
 			if tc.want == "" {
 				if err == nil || ok {
@@ -80,6 +81,9 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 			}
 			if !ok {
 				t.Fatalf("error has no next step: %v", err)
+			}
+			if strings.Contains(stdout, `"fix"`) {
+				t.Fatalf("stdout = %s, want no command that App Store Connect refuses again", stdout)
 			}
 			if hinted.Hint != tc.want {
 				t.Fatalf("hint = %q\nwant   %q", hinted.Hint, tc.want)
