@@ -175,33 +175,17 @@ func ParseFilter(expr string) (Filter, error) {
 
 var errCompoundFilter = errors.New("a filter takes one condition; repeat --filter for each condition, or quote a value that contains AND or OR")
 
-// joinsConditions reports whether raw goes on to a second condition, as in
-// "draft AND region == US".
-func joinsConditions(raw string) bool {
-	tokens := strings.Fields(raw)
-	for i := 1; i+1 < len(tokens); i++ {
-		switch strings.ToUpper(tokens[i]) {
-		case "AND", "OR", "&&", "||":
-			if strings.ContainsAny(tokens[i+1], "=<>") {
-				return true
-			}
-			if i+2 < len(tokens) {
-				comparator := strings.ToUpper(tokens[i+2])
-				if comparators[comparator] || comparatorAliases[comparator] != "" {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
+// secondCondition matches the start of a second condition after the first
+// value, as in "draft AND region == US" or "draft&&region==US". IN counts only
+// with a list, so "Jack and Jill in Paris" stays a plain value.
+var secondCondition = &lazyregexp.Regexp{Expr: `(?:[\s"')](?i:AND|OR)\s|&&|\|\|)[\s(]*(?i:NOT\s+)?[A-Za-z_]\w*(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT_)?IN\s*\[)|\s+(?:EQUALS|(?i:NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?))\s)`}
 
 func parseFilterValue(raw string) (any, error) {
 	quoted := len(raw) >= 2 && (raw[0] == '"' || raw[0] == '\'') && raw[len(raw)-1] == raw[0]
 	if quoted && strings.IndexByte(raw[1:], raw[0]) == len(raw)-2 {
 		return raw[1 : len(raw)-1], nil
 	}
-	if !strings.HasPrefix(raw, "[") && joinsConditions(raw) {
+	if !strings.HasPrefix(raw, "[") && secondCondition.MatchString(raw) {
 		return nil, errCompoundFilter
 	}
 	if quoted {
