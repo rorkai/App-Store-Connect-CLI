@@ -84,7 +84,7 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 			if hinted.Hint != tc.want {
 				t.Fatalf("hint = %q\nwant   %q", hinted.Hint, tc.want)
 			}
-			if tc.uploadErr == error(committed) && !strings.Contains(err.Error(), `build upload "upload-1"`) {
+			if errors.Is(tc.uploadErr, committed) && !strings.Contains(err.Error(), `build upload "upload-1"`) {
 				t.Fatalf("error = %v, want it to name the upload", err)
 			}
 		})
