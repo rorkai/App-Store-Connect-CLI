@@ -28,6 +28,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/xcodecloud"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
 const (
@@ -96,7 +97,7 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 			if errors.Is(err, submit.ErrReviewSubmitOutcomeUnknown) {
 				failure.Message = "App Store Connect may have accepted the review submission."
 			}
-			if failure.Type == "request_failed" && !asc.IsUnreadableWriteResponse(err) && (commandName == "asc xcode-cloud run" || errors.Is(err, xcodecloud.ErrTriggerOutcomeUnknown)) {
+			if failure.Type == "request_failed" && !asc.IsUnreadableWriteResponse(err) && !asc.IsUnansweredWrite(err) && (commandName == "asc xcode-cloud run" || errors.Is(err, xcodecloud.ErrTriggerOutcomeUnknown)) {
 				failure.Message = "The Xcode Cloud request failed."
 			}
 			if failure.HTTPStatus == http.StatusTooManyRequests {
@@ -167,12 +168,12 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		return "rate_limited", "The provider rate-limited the request.", "Wait for the reported delay if present and verify the outcome of any write before repeating it."
 	}
 	_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
-	if _, classified := shared.DiagnosticFromError(err); !classified && asc.IsUnreadableWriteResponse(err) {
+	if _, classified := shared.DiagnosticFromError(err); !classified && (asc.IsUnreadableWriteResponse(err) || asc.IsUnansweredWrite(err)) {
 		unknown = true
 	}
 	if unknown && exitCode != ExitReadOnly {
 		kind = "command_failed"
-		if status != 0 || isMalformedUpstreamResponse(err) {
+		if status != 0 || isMalformedUpstreamResponse(err) || asc.IsUnansweredWrite(err) {
 			kind = "request_failed"
 		}
 		return kind, "The write outcome is unknown; the provider may have applied the change.", "Verify the current state before retrying the write."
@@ -229,6 +230,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
 			if isMalformedUpstreamResponse(err) {
 				kind, message, hint = "request_failed", "The provider's response could not be read.", "Try again later. Verify the outcome of any write before repeating it."
+			}
+			if !errors.Is(err, context.Canceled) && urlsanitize.TransportCause(err) != nil {
+				kind, message = "request_failed", "The provider did not answer the request."
 			}
 			if errfmt.IsNetworkAccessBlocked(err) {
 				hint = errfmt.BlockedNetworkHint

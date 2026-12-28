@@ -65,13 +65,59 @@ func TestRunNetworkFailureIsTransportErrorWithHint(t *testing.T) {
 				t.Fatalf("decode JSON stderr %q: %v", jsonStderr, err)
 			}
 			failure := envelope.Error
-			if stdout != "" || failure.Type != "command_failed" || failure.ExitCode != ExitError || failure.HTTPStatus != 0 {
+			if stdout != "" || failure.Type != "request_failed" || failure.ExitCode != ExitError || failure.HTTPStatus != 0 {
 				t.Fatalf("stdout = %q, JSON error = %+v", stdout, failure)
 			}
 			if !strings.Contains(failure.Hint, "Check your network connection and proxy settings (HTTPS_PROXY)") ||
 				!strings.Contains(failure.Hint, "Verify the outcome of any write before retrying") ||
 				strings.Contains(jsonStderr, "connection refused") {
 				t.Fatalf("JSON stderr = %q, want safe network recovery guidance", jsonStderr)
+			}
+		})
+	}
+}
+
+func TestRunUnansweredWriteReportsUnknownOutcome(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	dropConnection := func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		_ = conn.Close()
+	}
+	tests := []struct {
+		name        string
+		connects    bool
+		wantHint    string
+		wantMessage string
+	}{
+		{"connection closed after the request", true, "it may already be applied. Check the current state before retrying", "The write outcome is unknown; the provider may have applied the change."},
+		{"connection refused", false, "Check your network connection and proxy settings", "The provider did not answer the request."},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(dropConnection))
+			t.Cleanup(server.Close)
+			if !test.connects {
+				server.Close()
+			}
+			client := newHTTPStatusTestClient(t, server.URL)
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			args := []string{"devices", "update", "--id", "device-1", "--status", "DISABLED"}
+
+			var stderr strings.Builder
+			d.IO.ErrOut = &stderr
+			if code := RunWithDeps(args, "test-version", d); code != ExitError || !strings.Contains(stderr.String(), test.wantHint) {
+				t.Fatalf("exit code = %d, stderr = %q, want hint %q", code, stderr.String(), test.wantHint)
+			}
+			failure := checkRunJSONRuntimeHint(t, d, args, ExitError, "request_failed", 0, nil, []string{"device-1"})
+			if failure.Message != test.wantMessage {
+				t.Errorf("JSON message = %q, want %q", failure.Message, test.wantMessage)
 			}
 		})
 	}
