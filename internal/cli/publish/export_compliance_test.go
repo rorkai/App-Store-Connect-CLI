@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -29,6 +30,7 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 		for _, tc := range []struct {
 			name      string
 			current   *bool
+			late      *bool // the build's own answer, readable only after VALID
 			args      []string
 			wantPatch string
 			wantErr   string
@@ -36,6 +38,7 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 			{name: "no flag", args: []string{"--wait"}},
 			{name: "false on an unanswered build", args: []string{"--uses-non-exempt-encryption", "false"}, wantPatch: `{"data":{"type":"builds","id":"build-123","attributes":{"usesNonExemptEncryption":false}}}`},
 			{name: "true on an unanswered build", args: []string{"--uses-non-exempt-encryption", "true"}, wantPatch: `{"data":{"type":"builds","id":"build-123","attributes":{"usesNonExemptEncryption":true}}}`},
+			{name: "own answer arrives after processing", late: &yes, args: []string{"--uses-non-exempt-encryption", "false"}, wantErr: `build "build-123" already has usesNonExemptEncryption=true, not the requested false`},
 			{name: "same answer", current: &no, args: []string{"--uses-non-exempt-encryption", "false"}},
 			{name: "opposite answer", current: &yes, args: []string{"--uses-non-exempt-encryption", "false"}, wantErr: `build "build-123" already has usesNonExemptEncryption=true, not the requested false`},
 		} {
@@ -51,6 +54,7 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 				}
 				t.Cleanup(SetJournalRootForTest(t.TempDir()))
 				patch, attached, patchedLate := "", false, false
+				staleStates, settled := 1, false
 				swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					switch req.Method + " " + req.URL.Path {
 					case "PATCH /v1/builds/build-123":
@@ -60,12 +64,26 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 							return nil, err
 						}
 						return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-123","attributes":{"version":"42","processingState":"VALID"}}}`)
+					case "GET /v1/builds/build-123":
+						return publishCommandJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"builds","id":"build-123","attributes":{"version":"42","processingState":"VALID"%s}}}`, usesNonExemptEncryptionField(tc.late)))
+					case "GET /v1/builds/build-123/buildBetaDetail":
+						state := "MISSING_EXPORT_COMPLIANCE"
+						if patch != "" {
+							if staleStates == 0 {
+								state, settled = "READY_FOR_BETA_SUBMISSION", true
+							}
+							staleStates--
+						}
+						return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"build-123","attributes":{"externalBuildState":"`+state+`"}}}`)
 					case "GET /v1/builds/build-123/app":
 						return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"app-123"}}`)
 					case "GET /v1/apps/app-123/betaGroups":
 						return publishCommandJSONResponse(http.StatusOK, publishListExternalBetaGroups.body)
 					case "POST /v1/builds/build-123/relationships/betaGroups":
 						attached = true
+						if strings.Contains(patch, "false") && !settled {
+							t.Error("groups were assigned while the build was still MISSING_EXPORT_COMPLIANCE")
+						}
 						return publishCommandJSONResponse(http.StatusNoContent, "")
 					case "GET /v1/apps/app-123/appStoreVersions":
 						return publishCommandJSONResponse(http.StatusOK, publishAttachToPreparedVersion[0].body)
@@ -79,7 +97,7 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 					return nil, errors.New("unexpected request")
 				}))
 
-				args := append([]string{"--app", "app-123", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--output", "json"}, command.args...)
+				args := append([]string{"--app", "app-123", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--output", "json", "--poll-interval", "1ms"}, command.args...)
 				stdout, _, err := runPublishCommand(t, command.new, append(args, tc.args...))
 				if waits != 1 || patch != tc.wantPatch || patchedLate {
 					t.Fatalf("waits = %d, PATCH body = %q, sent after the build was attached = %t; want one wait and %q first", waits, patch, patchedLate, tc.wantPatch)
@@ -99,6 +117,13 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 			})
 		}
 	}
+}
+
+func usesNonExemptEncryptionField(value *bool) string {
+	if value == nil {
+		return ""
+	}
+	return fmt.Sprintf(`,"usesNonExemptEncryption":%t`, *value)
 }
 
 func TestPublishRejectsInvalidExportComplianceAnswer(t *testing.T) {

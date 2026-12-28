@@ -526,12 +526,17 @@ Examples:
 				if encryptionAnswer == nil {
 					return nil
 				}
-				answered, err := answerPublishExportCompliance(requestCtx, d, client, resolvedPublishAppID, buildResp, *encryptionAnswer)
+				answered, err := answerPublishExportCompliance(requestCtx, d, client, resolvedPublishAppID, buildResp, *encryptionAnswer, *pollInterval)
 				if err != nil {
 					return reportPartialFailure(publishFailureStageExportCompliance, fmt.Errorf("publish testflight: %w", err))
 				}
 				hasProgress = hasProgress || answered
 				completedStages = append(completedStages, publishCompletedStageExportCompliance)
+				if answered && !*uploadOnly {
+					if _, err := shared.WaitForSettledExternalBuildState(requestCtx, d.IO.ErrOut, client, buildResp.Data.ID, buildResp.Data.Attributes.UsesNonExemptEncryption, *pollInterval); err != nil {
+						return reportPartialFailure(publishFailureStageBetaDistribution, fmt.Errorf("publish testflight: read the TestFlight state of build %q: %w", buildResp.Data.ID, err))
+					}
+				}
 				return nil
 			}
 
@@ -1128,7 +1133,7 @@ Examples:
 
 			if encryptionAnswer != nil {
 				run.start(publishPlanStepAnswerExportCompliance)
-				answered, err := answerPublishExportCompliance(ctx, d, client, resolvedPublishAppID, buildResp, *encryptionAnswer)
+				answered, err := answerPublishExportCompliance(requestCtx, d, client, resolvedPublishAppID, buildResp, *encryptionAnswer, *pollInterval)
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -42,8 +43,21 @@ func (e *oppositeComplianceAnswerError) Unwrap() error { return e.error }
 // answerPublishExportCompliance saves answer on a processed build that has no
 // export compliance answer. It reports whether it changed the build, and
 // refuses a build that carries the opposite answer or belongs to another app.
-func answerPublishExportCompliance(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, build *asc.BuildResponse, answer bool) (bool, error) {
+func answerPublishExportCompliance(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, build *asc.BuildResponse, answer bool, pollInterval time.Duration) (bool, error) {
 	buildID := build.Data.ID
+	if build.Data.Attributes.UsesNonExemptEncryption == nil {
+		// The answer from the build's Info.plist can follow a moment after VALID.
+		if _, err := shared.WaitForSettledExternalBuildState(ctx, d.IO.ErrOut, client, buildID, nil, pollInterval); err != nil {
+			return false, fmt.Errorf("read the TestFlight state of build %q: %w", buildID, err)
+		}
+		readCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		current, err := client.GetBuild(readCtx, buildID)
+		if err != nil {
+			return false, fmt.Errorf("read the export compliance answer of build %q: %w", buildID, err)
+		}
+		build.Data.Attributes.UsesNonExemptEncryption = current.Data.Attributes.UsesNonExemptEncryption
+	}
 	if current := build.Data.Attributes.UsesNonExemptEncryption; current != nil {
 		if *current == answer {
 			return false, nil
