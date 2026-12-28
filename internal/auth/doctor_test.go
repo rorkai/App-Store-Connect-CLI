@@ -1083,7 +1083,7 @@ func TestDoctorFixRemovesOnlyAbandonedTempKeys(t *testing.T) {
 	}
 }
 
-func TestDoctorFixKeepsTempKeysWhenConfigIsInvalid(t *testing.T) {
+func TestDoctorKeepsTempKeysWhenConfigIsInvalid(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_CONFIG_PATH", configPath)
@@ -1102,9 +1102,11 @@ func TestDoctorFixKeepsTempKeysWhenConfigIsInvalid(t *testing.T) {
 		t.Fatalf("Chtimes() error: %v", err)
 	}
 
-	section := findDoctorSection(t, Doctor(DoctorOptions{Fix: true}), "Temp Files")
-	if !sectionHasStatus(section, DoctorWarn, "Kept 1 orphaned temp key file") {
-		t.Errorf("checks = %#v, want the key kept with a warning", section.Checks)
+	for _, fix := range []bool{false, true} {
+		section := findDoctorSection(t, Doctor(DoctorOptions{Fix: fix}), "Temp Files")
+		if len(section.Checks) != 1 || strings.Count(section.Checks[0].Message, configPath) != 1 || !strings.HasPrefix(section.Checks[0].Recommendation, "Repair the config file") {
+			t.Errorf("fix %t: checks = %#v, want one warning that names the config file once", fix, section.Checks)
+		}
 	}
 	if _, err := os.Stat(key); err != nil {
 		t.Errorf("key file: %v, want it kept", err)
