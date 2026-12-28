@@ -282,7 +282,7 @@ Examples:
 			if strings.TrimSpace(resp.Data.ID) == "" {
 				safeID := asc.SanitizeTerminalText(ownerID)
 				fmt.Fprintf(d.IO.ErrOut, "--%s %s has no promoted purchase yet; create one with: %s create --app APP_ID --product-id %s --visible-for-all-users true\n", ownerIDFlag, safeID, cfg.PathPrefix, safeID)
-				return d.PrintOutput(&asc.NullResponse{Links: resp.Links}, stringFlagValue(cmd.FlagSet, "output"), boolFlagValue(cmd.FlagSet, "pretty"))
+				return d.PrintOutput(&asc.NullResponse{Links: resp.Links, Resource: resp}, stringFlagValue(cmd.FlagSet, "output"), boolFlagValue(cmd.FlagSet, "pretty"))
 			}
 			output := stringFlagValue(cmd.FlagSet, "output")
 			pretty := boolFlagValue(cmd.FlagSet, "pretty")

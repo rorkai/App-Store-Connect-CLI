@@ -102,7 +102,7 @@ Examples:
 			if strings.TrimSpace(resp.Data.ID) == "" {
 				safeID := asc.SanitizeTerminalText(iapValue)
 				fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no review screenshot yet; upload one with: asc iap review-screenshots create --iap-id %s --file \"./screenshot.png\"\n", safeID, safeID)
-				return d.PrintOutput(&asc.NullResponse{Links: resp.Links}, *output.Output, *output.Pretty)
+				return d.PrintOutput(&asc.NullResponse{Links: resp.Links, Resource: resp}, *output.Output, *output.Pretty)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
