@@ -2000,7 +2000,7 @@ func runSubscriptionsSetupPriceFailureCase(t *testing.T, mode subscriptionsSetup
 		// Catches the failure report dropping the next step the root error
 		// renderer gives every other command for a transport failure.
 		if mode == subscriptionsSetupPriceFailureUnappliedEOF || mode == subscriptionsSetupPriceFailureForcedRepairUnchanged {
-			wantStderr += "Hint: Check your network connection and proxy settings (HTTPS_PROXY), then retry.\n"
+			wantStderr += "Hint: App Store Connect did not answer this change, so it may already be applied. Check the current state before retrying.\n"
 		}
 	}
 	if stderr != wantStderr {
