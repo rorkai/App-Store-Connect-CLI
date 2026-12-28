@@ -2,6 +2,7 @@ package bundleids
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
@@ -49,6 +50,9 @@ Examples:
 				return nil, err
 			}
 			appID, err := shared.ResolveAppIDByExactBundleID(ctx, client, bundle.Data.Attributes.Identifier)
+			if errors.Is(err, asc.ErrNotFound) {
+				return nil, shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "--id")
+			}
 			if err != nil {
 				return nil, err
 			}

@@ -82,6 +82,9 @@ func TestBundleIDsAppViewFindsAppByIdentifier(t *testing.T) {
 		case "/v1/bundleIds/bundle-1":
 			_, _ = io.WriteString(w, `{"data":{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}}`)
 		case "/v1/apps":
+			if got := req.URL.Query().Get("filter[bundleId]"); got != "com.example.app" {
+				t.Errorf("filter[bundleId] = %q", got)
+			}
 			_, _ = io.WriteString(w, `{"data":[{"type":"apps","id":"app-2","attributes":{"bundleId":"com.example.app.other"}},{"type":"apps","id":"app-1","attributes":{"bundleId":"com.example.app"}}]}`)
 		case "/v1/apps/app-1":
 			_, _ = io.WriteString(w, `{"data":{"type":"apps","id":"app-1","attributes":{"bundleId":"com.example.app"}}}`)
@@ -92,7 +95,7 @@ func TestBundleIDsAppViewFindsAppByIdentifier(t *testing.T) {
 		}
 	})
 	stdout, stderr, err := runRootWithDeps(t, client, "bundle-ids", "app", "view", "--id", "bundle-1", "--output", "json")
-	if err != nil || !strings.Contains(stdout, `"id":"app-1"`) {
+	if err != nil || !strings.HasPrefix(stdout, `{"data":{"type":"apps","id":"app-1"`) {
 		t.Fatalf("stdout = %q, stderr = %q, error = %v, want app-1", stdout, stderr, err)
 	}
 }
@@ -114,8 +117,8 @@ func TestBundleIDsListRejectsInvalidQueryBeforeClient(t *testing.T) {
 		{name: "include", args: []string{"--include", "invalid"}, want: "--include must be one of"},
 		{name: "profile fields require include", args: []string{"--profile-fields", "name"}, want: "--profile-fields requires --include profiles"},
 		{name: "capability fields require include", args: []string{"--capability-fields", "settings"}, want: "--capability-fields requires --include bundleIdCapabilities"},
-		{name: "bundle field app", args: []string{"--fields", "name,app"}, want: "--fields must be one of"},
-		{name: "include app", args: []string{"--include", "app"}, want: "--include must be one of"},
+		{name: "bundle field app", args: []string{"--fields", "name,app"}, want: "asc bundle-ids app view --id"},
+		{name: "include app", args: []string{"--include", "app"}, want: "asc bundle-ids app view --id"},
 		{name: "profile limit zero", args: []string{"--profiles-limit", "0"}, want: "--profiles-limit must be between 1 and 50"},
 		{name: "profile limit range", args: []string{"--profiles-limit", "51"}, want: "--profiles-limit must be between 1 and 50"},
 		{name: "capability limit zero", args: []string{"--capabilities-limit", "0"}, want: "--capabilities-limit must be between 1 and 50"},
@@ -176,7 +179,7 @@ func TestBundleIDsListIncludeRequirementsUseConciseUsageErrors(t *testing.T) {
 			name:      "app fields unavailable",
 			args:      []string{"--app-fields", "name"},
 			parameter: "--app-fields",
-			want:      "Error: --app-fields is not available because App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view --id BUNDLE_RESOURCE_ID\n",
+			want:      "Error: --app-fields cannot select the app. App Store Connect does not return apps with bundle IDs. View the app of one bundle ID with asc bundle-ids app view --id BUNDLE_RESOURCE_ID.\n",
 		},
 		{
 			name:      "profile limit requires include",

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -101,6 +102,14 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
+			switch {
+			case slices.Contains(shared.SplitCSV(*include), "app"):
+				return bundleIDsListAppUnavailableUsageError(d, "--include")
+			case slices.Contains(shared.SplitCSV(*fields), "app"):
+				return bundleIDsListAppUnavailableUsageError(d, "--fields")
+			case shared.FlagProvided(fs, "app-fields"):
+				return bundleIDsListAppUnavailableUsageError(d, "--app-fields")
+			}
 			fieldValues, err := shared.NormalizeSelection(*fields, bundleIDFieldsList(), "--fields")
 			if err != nil {
 				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
@@ -122,9 +131,6 @@ Examples:
 			}
 			if len(capabilityFieldValues) > 0 && !shared.HasInclude(includeValues, "bundleIdCapabilities") {
 				return bundleIDsListIncludeRequirementUsageError(d, "--capability-fields", "--capability-fields requires --include bundleIdCapabilities")
-			}
-			if len(shared.SplitCSV(*appFields)) > 0 {
-				return bundleIDsListIncludeRequirementUsageError(d, "--app-fields", "--app-fields is not available because App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view --id BUNDLE_RESOURCE_ID")
 			}
 			if profilesLimitSet && !shared.HasInclude(includeValues, "profiles") {
 				return bundleIDsListIncludeRequirementUsageError(d, "--profiles-limit", "--profiles-limit requires --include profiles")
@@ -190,6 +196,11 @@ Examples:
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func bundleIDsListAppUnavailableUsageError(d *shared.Deps, parameter string) error {
+	const recovery = "App Store Connect does not return apps with bundle IDs. View the app of one bundle ID with asc bundle-ids app view --id BUNDLE_RESOURCE_ID."
+	return shared.WithJSONRecoveryHint(bundleIDsListIncludeRequirementUsageError(d, parameter, parameter+" cannot select the app. "+recovery), recovery)
 }
 
 func bundleIDsListIncludeRequirementUsageError(d *shared.Deps, parameter, message string) error {
