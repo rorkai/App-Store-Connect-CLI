@@ -174,6 +174,7 @@ func TestUsersUpdateVisibleAppsConfirmPairingFailsBeforeHTTP(t *testing.T) {
 	}{
 		{name: "visible apps without confirm", args: []string{"--roles", "developer", "--visible-app", "app-1"}, wantStderr: "Error: --confirm is required when --visible-app is set\n"},
 		{name: "confirm without visible apps", args: []string{"--roles", "access_to_reports", "--confirm"}, wantStderr: "Error: --confirm requires --visible-app\n"},
+		{name: "blank visible apps", args: []string{"--roles", "developer", "--visible-app", ""}, wantStderr: "Error: --visible-app must not be empty\n"},
 		{name: "explicit false confirm without visible apps", args: []string{"--roles", "access_to_reports", "--confirm=false"}, wantStderr: "Error: --confirm requires --visible-app\n"},
 	}
 

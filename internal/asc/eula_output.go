@@ -34,10 +34,13 @@ func formatEndUserLicenseAgreementTerritories(resource EndUserLicenseAgreementRe
 
 func endUserLicenseAgreementRows(resp *EndUserLicenseAgreementResponse) ([]string, [][]string) {
 	headers := []string{"ID", "App ID", "Territories", "Agreement Text"}
+	if resp.Data == nil {
+		return headers, nil
+	}
 	rows := [][]string{{
 		resp.Data.ID,
-		compactWhitespace(endUserLicenseAgreementAppID(resp.Data)),
-		compactWhitespace(formatEndUserLicenseAgreementTerritories(resp.Data)),
+		compactWhitespace(endUserLicenseAgreementAppID(*resp.Data)),
+		compactWhitespace(formatEndUserLicenseAgreementTerritories(*resp.Data)),
 		compactWhitespace(resp.Data.Attributes.AgreementText),
 	}}
 	return headers, rows

@@ -50,7 +50,9 @@ type RequestRelationship struct {
 type Parameter struct {
 	Name     string   `json:"name"`
 	In       string   `json:"in"`
+	Type     string   `json:"type,omitempty"`
 	Enum     []string `json:"enum,omitempty"`
+	Maximum  int      `json:"maximum,omitempty"`
 	Required bool     `json:"required,omitempty"`
 }
 
@@ -275,6 +277,10 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			queryArgs, err := shared.ParseInterspersedFlags(fs, args)
+			if misplaced, ok := errors.AsType[shared.FlagAfterTerminatorError](err); ok {
+				fmt.Fprintf(d.IO.ErrOut, "Note: %s\n", misplaced)
+				err = nil
+			}
 			if err != nil {
 				if err.Error() == "flag provided but not defined: --output" {
 					return shared.WithJSONRecoveryHint(d.UsageError(OutputFlagHint), OutputFlagHint)

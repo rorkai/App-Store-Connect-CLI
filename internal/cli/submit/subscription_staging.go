@@ -11,6 +11,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 var (
@@ -33,10 +34,6 @@ var (
 	ReviewSubscriptionAppVersionStates = []string{
 		"DEVELOPER_REJECTED", "INVALID_BINARY", "METADATA_REJECTED", "PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "REJECTED",
 	}
-
-	// ReviewSubscriptionPastApprovalStates lists subscription states that only
-	// a subscription approved at least once can hold.
-	ReviewSubscriptionPastApprovalStates = []string{"APPROVED", "DEVELOPER_REMOVED_FROM_SALE", "REMOVED_FROM_SALE"}
 )
 
 // ReviewSubscriptionRecord captures one subscription and its group as returned
@@ -501,7 +498,7 @@ func AppHasApprovedSubscription(subscriptions []ReviewSubscriptionRecord, groupV
 		}
 	}
 	return slices.ContainsFunc(subscriptions, func(subscription ReviewSubscriptionRecord) bool {
-		return slices.Contains(ReviewSubscriptionPastApprovalStates, strings.ToUpper(strings.TrimSpace(subscription.State)))
+		return validation.SubscriptionWasApproved(subscription.State)
 	})
 }
 

@@ -13,6 +13,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -314,6 +315,43 @@ func TestWebServicesDoGetRetriesThrottledResponses(t *testing.T) {
 type webRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f webRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestParseFilterRejectsTwoConditionsInOneExpression(t *testing.T) {
+	for _, tc := range []struct {
+		expr string
+		want any // nil when the expression must be rejected
+	}{
+		{expr: `region IN ["US","CA"] AND status == draft`},
+		{expr: `region IN ["US"] ["CA"]`},
+		{expr: `status != "draft" AND region == "US"`},
+		{expr: `status != 'draft' && region == 'US'`},
+		{expr: `status != draft or region IN ["US"]`},
+		{expr: `status != draft AND region ==US`},
+		{expr: `status != draft&&region==US`},
+		{expr: `status != draft AND region BEGINS_WITH U`},
+		{expr: `status != draft AND region equals US`},
+		{expr: `views > 5 and status == draft`},
+		{expr: `region IN ["US","CA"] `, want: []any{"US", "CA"}},
+		{expr: `title == "salt AND pepper == tasty"`, want: "salt AND pepper == tasty"},
+		{expr: `title == 'Bob's notes AND score > 1'`, want: "Bob's notes AND score > 1"},
+		{expr: `title == Jack and Jill in Paris`, want: "Jack and Jill in Paris"},
+		{expr: `title == salt and pepper`, want: "salt and pepper"},
+		{expr: `title == say "hi"`, want: `say "hi"`},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			filter, err := ParseFilter(tc.expr)
+			if tc.want == nil {
+				if err == nil || !strings.Contains(err.Error(), "one condition") {
+					t.Fatalf("ParseFilter() = %+v, %v, want an error asking for one condition", filter, err)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(filter.Value, tc.want) {
+				t.Fatalf("ParseFilter() = %#v, %v, want value %#v", filter.Value, err, tc.want)
+			}
+		})
+	}
+}
 
 func TestParseFilterSendsOnlyJSONNumbersAsNumbers(t *testing.T) {
 	for _, tc := range []struct {

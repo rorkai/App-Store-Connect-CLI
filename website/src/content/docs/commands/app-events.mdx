@@ -360,7 +360,7 @@ asc app-events video-clips create \
   --locale "en-US" \
   --path "./event-preview.mov" \
   --asset-type EVENT_DETAILS_PAGE \
-  --time-code "00:00:02.500"
+  --time-code "00:00:02:15"
 
 # Change the poster frame of an existing clip
 asc app-events video-clips set-poster-frame \
@@ -377,7 +377,7 @@ asc app-events video-clips delete \
   --confirm
 ```
 
-`--time-code` accepts `HH:MM:SS:FF` or `HH:MM:SS.mmm`. On `create`, `--preview-frame-time-code` is an alias.
+`--time-code` takes `HH:MM:SS:FF`, where `FF` is a frame number. On `create`, `--preview-frame-time-code` is an alias.
 
 **Video Requirements:**
 

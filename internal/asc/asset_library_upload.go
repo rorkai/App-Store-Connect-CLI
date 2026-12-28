@@ -27,6 +27,22 @@ type assetLibraryImageUploadResponse struct {
 	} `json:"data"`
 }
 
+func (r assetLibraryImageUploadResponse) processingError() error {
+	if r.Data.Attributes.State != "FAILED" {
+		return nil
+	}
+	var codes []string
+	for _, detail := range r.Data.Attributes.StateDetails {
+		if code := strings.TrimSpace(detail.Code); code != "" {
+			codes = append(codes, code)
+		}
+	}
+	if len(codes) == 0 {
+		return errImageProcessingFailed
+	}
+	return fmt.Errorf("%w: %s", errImageProcessingFailed, strings.Join(codes, ", "))
+}
+
 func (r assetLibraryImageUploadResponse) ready() bool {
 	attrs := r.Data.Attributes
 	return attrs.State == "PREPARE_FOR_SUBMISSION" && attrs.ImageAsset != nil && attrs.ImageAsset.Width > 0 && attrs.ImageAsset.Height > 0
@@ -146,7 +162,7 @@ func (c *Client) UploadAssetLibraryImageWithCategory(ctx context.Context, stderr
 			return result, commitErr
 		}
 		switch committed.Data.Attributes.State {
-		case "UPLOAD_COMPLETE", "COMPLETE", "PREPARE_FOR_SUBMISSION":
+		case "UPLOAD_COMPLETE", "COMPLETE", "PREPARE_FOR_SUBMISSION", "FAILED":
 			result.State = committed.Data.Attributes.State
 		default:
 			return result, commitErr
@@ -154,6 +170,11 @@ func (c *Client) UploadAssetLibraryImageWithCategory(ctx context.Context, stderr
 	}
 	result.Uploaded = true
 	nextStage("processing")
+	if commitErr != nil {
+		if err := committed.processingError(); err != nil {
+			return result, fmt.Errorf("wait for image %s processing (state %q): %w", result.ImageID, result.State, err)
+		}
+	}
 	if decodeErr == nil &&
 		committed.Data.ID == result.ImageID && committed.Data.Type == "appAssetLibraryImages" &&
 		committed.ready() && strings.TrimSpace(committed.Data.Attributes.SpecID) != "" {
@@ -177,17 +198,8 @@ func (c *Client) UploadAssetLibraryImageWithCategory(ctx context.Context, stderr
 		}
 		attrs := current.Data.Attributes
 		result.State, result.SpecID = attrs.State, attrs.SpecID
-		if attrs.State == "FAILED" {
-			var codes []string
-			for _, detail := range attrs.StateDetails {
-				if code := strings.TrimSpace(detail.Code); code != "" {
-					codes = append(codes, code)
-				}
-			}
-			if len(codes) > 0 {
-				return struct{}{}, false, fmt.Errorf("%w: %s", errImageProcessingFailed, strings.Join(codes, ", "))
-			}
-			return struct{}{}, false, errImageProcessingFailed
+		if err := current.processingError(); err != nil {
+			return struct{}{}, false, err
 		}
 		if attrs.ImageAsset != nil {
 			result.Width, result.Height = attrs.ImageAsset.Width, attrs.ImageAsset.Height

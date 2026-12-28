@@ -72,6 +72,7 @@ type GitLabSecureFilesStore struct {
 	maxArtifacts   int
 	requestContext RequestContextFunc
 	uploadContext  RequestContextFunc
+	observed       map[string][sha256.Size]byte
 }
 
 type gitLabSecureFile struct {
@@ -121,6 +122,7 @@ func NewGitLabSecureFilesStore(options GitLabSecureFilesOptions) (*GitLabSecureF
 		maxArtifacts:   options.MaxArtifacts,
 		requestContext: options.RequestContext,
 		uploadContext:  options.UploadContext,
+		observed:       make(map[string][sha256.Size]byte),
 	}
 	if store.maxArtifacts <= 0 {
 		store.maxArtifacts = gitLabMaxRemoteArtifacts
@@ -180,6 +182,7 @@ func (s *GitLabSecureFilesStore) Fetch(ctx context.Context, store ArtifactStore)
 	if err := ValidateEncryptedRepositoryPaths(relPaths); err != nil {
 		return fmt.Errorf("gitlab secure files: %w", err)
 	}
+	observed := make(map[string][sha256.Size]byte, len(relPaths))
 	for _, relPath := range relPaths {
 		file := remote[relPath]
 		ciphertext, err := s.download(ctx, file)
@@ -192,13 +195,16 @@ func (s *GitLabSecureFilesStore) Fetch(ctx context.Context, store ArtifactStore)
 		if err := store.WriteEncryptedArtifact(relPath, ciphertext); err != nil {
 			return fmt.Errorf("gitlab secure files: store %s: %w", relPath, err)
 		}
+		observed[relPath] = sha256.Sum256(ciphertext)
 	}
+	s.observed = observed
 	return nil
 }
 
 // Publish uploads every local encrypted artifact that the remote store does
-// not already hold byte-for-byte. Secure files outside the configured prefix
-// are never inspected, replaced, or deleted.
+// not already hold byte-for-byte. If another push changed or deleted one of
+// these files since Fetch, nothing is uploaded. Secure files outside the
+// configured prefix are never inspected, replaced, or deleted.
 func (s *GitLabSecureFilesStore) Publish(ctx context.Context, store ArtifactStore) error {
 	local, err := store.ListEncryptedFiles()
 	if err != nil {
@@ -211,6 +217,20 @@ func (s *GitLabSecureFilesStore) Publish(ctx context.Context, store ArtifactStor
 	remote, err := s.listPrefixedFiles(ctx)
 	if err != nil {
 		return err
+	}
+	for _, relPath := range local {
+		existing, exists := remote[relPath]
+		observed, fetched := s.observed[relPath]
+		if exists == fetched && (!exists || !hasGitLabChecksum(existing) || sameGitLabChecksum(existing, observed)) {
+			continue
+		}
+		ciphertext, err := store.ReadEncryptedArtifact(relPath)
+		if err != nil {
+			return fmt.Errorf("gitlab secure files: read %s: %w", relPath, err)
+		}
+		if !exists || !sameGitLabChecksum(existing, sha256.Sum256(ciphertext)) {
+			return gitLabConflictError(relPath)
+		}
 	}
 
 	for _, relPath := range local {
@@ -225,19 +245,19 @@ func (s *GitLabSecureFilesStore) Publish(ctx context.Context, store ArtifactStor
 		if err := checkGitLabArtifactSize(relPath, len(ciphertext)); err != nil {
 			return err
 		}
+		digest := sha256.Sum256(ciphertext)
 		existing, exists := remote[relPath]
-		if exists && sameGitLabChecksum(existing, ciphertext) {
-			continue
-		}
-		if !exists {
+		switch {
+		case !exists:
 			if err := s.upload(ctx, name, ciphertext); err != nil {
 				return err
 			}
-			continue
+		case !sameGitLabChecksum(existing, digest):
+			if err := s.replace(ctx, existing, name, relPath, ciphertext); err != nil {
+				return err
+			}
 		}
-		if err := s.replace(ctx, existing, name, ciphertext); err != nil {
-			return err
-		}
+		s.observed[relPath] = digest
 	}
 	return nil
 }
@@ -245,13 +265,16 @@ func (s *GitLabSecureFilesStore) Publish(ctx context.Context, store ArtifactStor
 // replace swaps the content of an existing secure file. GitLab names are
 // unique per project and the API has no update operation, so the previous
 // ciphertext is kept in memory and restored if the replacement upload fails.
-func (s *GitLabSecureFilesStore) replace(ctx context.Context, existing gitLabSecureFile, name string, ciphertext []byte) error {
+func (s *GitLabSecureFilesStore) replace(ctx context.Context, existing gitLabSecureFile, name, relPath string, ciphertext []byte) error {
 	previous, err := s.download(ctx, existing)
 	if err != nil {
 		return fmt.Errorf("%w; the previous secure file %s was left unchanged", err, name)
 	}
 	if err := verifyGitLabChecksum(existing, previous); err != nil {
 		return err
+	}
+	if observed, fetched := s.observed[relPath]; !fetched || observed != sha256.Sum256(previous) {
+		return gitLabConflictError(relPath)
 	}
 	if err := s.deleteFile(ctx, existing); err != nil {
 		return err
@@ -283,22 +306,26 @@ func checkGitLabArtifactSize(relPath string, size int) error {
 	return nil
 }
 
-func sameGitLabChecksum(file gitLabSecureFile, ciphertext []byte) bool {
+func gitLabConflictError(relPath string) error {
+	return fmt.Errorf("gitlab secure files: encrypted artifact %s changed since fetch; retry after fetching the current artifacts", relPath)
+}
+
+func sameGitLabChecksum(file gitLabSecureFile, digest [sha256.Size]byte) bool {
 	if !strings.EqualFold(strings.TrimSpace(file.ChecksumAlgorithm), "sha256") {
 		return false
 	}
-	digest := sha256.Sum256(ciphertext)
 	return strings.EqualFold(strings.TrimSpace(file.Checksum), hex.EncodeToString(digest[:]))
 }
 
+func hasGitLabChecksum(file gitLabSecureFile) bool {
+	return strings.TrimSpace(file.Checksum) != "" && strings.EqualFold(strings.TrimSpace(file.ChecksumAlgorithm), "sha256")
+}
+
 func verifyGitLabChecksum(file gitLabSecureFile, ciphertext []byte) error {
-	if strings.TrimSpace(file.Checksum) == "" {
+	if !hasGitLabChecksum(file) {
 		return nil
 	}
-	if !strings.EqualFold(strings.TrimSpace(file.ChecksumAlgorithm), "sha256") {
-		return nil
-	}
-	if !sameGitLabChecksum(file, ciphertext) {
+	if !sameGitLabChecksum(file, sha256.Sum256(ciphertext)) {
 		return fmt.Errorf("gitlab secure files: downloaded artifact %s does not match its published checksum", file.Name)
 	}
 	return nil

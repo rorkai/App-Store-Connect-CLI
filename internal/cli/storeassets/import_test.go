@@ -53,7 +53,7 @@ func TestUploadPreviewKeepsNewerVideoFailureOverPreflightState(t *testing.T) {
 	d := testDeps()
 	plan := &ImportPlan{deps: d, previewGroups: map[string]*previewGroup{"en-US/IPHONE_65": {SetID: "SET"}}, Previews: []PreviewLayout{
 		{Locale: "en-US", DeviceType: "IPHONE_65", existingID: "VIDEO_A", sourceChecksum: "a"},
-		{Locale: "en-US", DeviceType: "IPHONE_65", existingID: "VIDEO_B", sourceChecksum: "b", observedVideoState: &asc.AppMediaVideoState{State: &processing}, PosterFrame: "00:00:02.000"},
+		{Locale: "en-US", DeviceType: "IPHONE_65", existingID: "VIDEO_B", sourceChecksum: "b", observedVideoState: &asc.AppMediaVideoState{State: &processing}, PosterFrame: "00:00:02:00"},
 	}}
 	if err := plan.checkPreviewMatches(ctx, tracked, client); err != nil {
 		t.Fatalf("checkPreviewMatches() error: %v", err)

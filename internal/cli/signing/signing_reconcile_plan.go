@@ -10,13 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
 )
@@ -359,6 +359,9 @@ func planSigningTarget(ctx context.Context, clock func() time.Time, client *asc.
 	}
 	var actions []signingAction
 	var blockers []string
+	// unverifiedBlockers stop a new profile. A selected profile lifts them: its
+	// signed content was already checked to grant every signed entitlement.
+	var unverifiedBlockers []string
 	canCreateProfile := true
 	requiredCapabilities, unverifiedEntitlements := signingCapabilitiesForEntitlements(target.Entitlements)
 	if bundle == nil {
@@ -398,12 +401,12 @@ func planSigningTarget(ctx context.Context, clock func() time.Time, client *asc.
 			}
 		}
 		if len(unverifiedEntitlements) > 0 {
-			blockers = append(blockers, fmt.Sprintf("bundle ID %s uses entitlements whose capability state cannot be verified safely: %s", target.BundleID, strings.Join(unverifiedEntitlements, ",")))
+			unverifiedBlockers = append(unverifiedBlockers, fmt.Sprintf("bundle ID %s uses entitlements whose capability state cannot be verified safely: %s", target.BundleID, strings.Join(unverifiedEntitlements, ",")))
 		}
 	}
 
 	if certificate == nil {
-		return observed, actions, blockers, nil
+		return observed, actions, append(blockers, unverifiedBlockers...), nil
 	}
 	var selected *profileCandidate
 	if bundle != nil {
@@ -441,6 +444,7 @@ func planSigningTarget(ctx context.Context, clock func() time.Time, client *asc.
 		return observed, actions, blockers, nil
 	}
 
+	blockers = append(blockers, unverifiedBlockers...)
 	if !canCreateProfile {
 		return observed, actions, blockers, nil
 	}
@@ -727,7 +731,7 @@ func mobileProvisionContainsCertificate(profile reconcileMobileProvision, wanted
 func entitlementsContain(profile, target map[string]any) bool {
 	for key, wanted := range target {
 		actual, ok := profile[key]
-		if !ok || (!signingResignProfilePermitsAnyList(key, actual, wanted) && !entitlementValueContains(actual, wanted)) {
+		if !ok || (!distribution.ProfileEntitlementPermits(key, actual, wanted) && !entitlementValueContains(actual, wanted)) {
 			return false
 		}
 	}
@@ -735,7 +739,7 @@ func entitlementsContain(profile, target map[string]any) bool {
 }
 
 func entitlementValueContains(actual, wanted any) bool {
-	if reflect.DeepEqual(actual, wanted) {
+	if signingValuesEqual(actual, wanted) {
 		return true
 	}
 	actualString, actualOK := actual.(string)

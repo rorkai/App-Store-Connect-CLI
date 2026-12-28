@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"flag"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -388,6 +389,20 @@ func TestSigningKeychainSetPartitionListRequiresIdentityNotJustCertificate(t *te
 	}
 	if err := cmd.Run(context.Background()); err == nil || !strings.Contains(err.Error(), "was not found") {
 		t.Fatalf("error = %v", err)
+	}
+	assertNoKeychainCall(t, calls, "set-key-partition-list")
+}
+
+func TestSigningKeychainSetPartitionListRefusesBlankIdentity(t *testing.T) {
+	var calls []keychainRunnerCall
+	setKeychainRunner(t, recordingKeychainRunner(&calls, func([]string) ([]byte, []byte, error) { return nil, nil, nil }))
+	d, _, _ := newSigningTestDeps()
+	cmd := newSigningKeychainSetPartitionListCommand(d)
+	if err := cmd.Parse([]string{"--keychain", writeTestKeychainFile(t), "--keychain-password-file", writeTestPasswordFile(t, "s3cret\n"), "--identity-sha256", ""}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(context.Background()); !errors.Is(err, flag.ErrHelp) || !strings.Contains(err.Error(), "--identity-sha256 must not be empty") {
+		t.Fatalf("error = %v, want the blank identity refused", err)
 	}
 	assertNoKeychainCall(t, calls, "set-key-partition-list")
 }

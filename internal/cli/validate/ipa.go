@@ -20,10 +20,12 @@ const (
 // The App Store Connect API does not expose a build's device family, SDK, or
 // localization folders.
 type LocalIPA struct {
-	Path           string
-	BundleID       string
-	Version        string
-	BuildNumber    string
+	Path        string
+	BundleID    string
+	Version     string
+	BuildNumber string
+	// Platforms are the platforms the binary declares, such as iPhoneOS.
+	Platforms      []string
 	DeviceFamilies []int
 	SDKName        string
 	// DevelopmentRegion and Localizations are the app bundle's
@@ -73,6 +75,7 @@ func loadLocalIPA(path string) (*LocalIPA, error) {
 		BundleID:          bundleID,
 		Version:           strings.TrimSpace(manifest.Version),
 		BuildNumber:       strings.TrimSpace(manifest.BuildNumber),
+		Platforms:         manifest.Platforms,
 		DeviceFamilies:    manifest.DeviceFamilies,
 		SDKName:           strings.TrimSpace(manifest.SDKName),
 		DevelopmentRegion: strings.TrimSpace(manifest.DevelopmentRegion),
@@ -92,6 +95,11 @@ func checkLocalIPAMatchesVersion(ipa *LocalIPA, platform, appBundleID, versionSt
 	}
 	if normalized := strings.ToUpper(strings.TrimSpace(platform)); normalized != "IOS" {
 		return fmt.Errorf("--ipa applies only to IOS App Store versions; the selected version's platform is %s", normalized)
+	}
+	if len(ipa.Platforms) > 0 && !slices.ContainsFunc(ipa.Platforms, func(declared string) bool {
+		return strings.EqualFold(strings.TrimSpace(declared), "iPhoneOS")
+	}) {
+		return fmt.Errorf("--ipa is built for %s, not for iOS; pass the IPA of the IOS version", strings.Join(ipa.Platforms, ", "))
 	}
 	appBundleID = strings.TrimSpace(appBundleID)
 	if appBundleID != "" && ipa.BundleID != appBundleID {

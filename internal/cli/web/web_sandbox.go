@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -148,7 +149,12 @@ Examples:
 
 func validateSandboxDeletePreflight(snapshot *webcore.SandboxAccountListResponse, requestedIDs []string) error {
 	if err := validateSandboxAccountListSnapshot(snapshot); err != nil {
-		return fmt.Errorf("web sandbox delete failed: %w", err)
+		err = fmt.Errorf("web sandbox delete failed: %w", err)
+		if snapshot != nil && snapshot.TotalAccounts > len(snapshot.Accounts) {
+			const hint = "Apple returned only part of this team's sandbox testers (its web list stops at 50), so asc deleted nothing. Delete the tester in App Store Connect under Users and Access > Sandbox."
+			return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticStateNotReady, "")
+		}
+		return err
 	}
 
 	requested := make(map[string]struct{}, len(requestedIDs))
@@ -167,7 +173,8 @@ func validateSandboxDeletePreflight(snapshot *webcore.SandboxAccountListResponse
 		accounts := matches[id]
 		switch len(accounts) {
 		case 0:
-			return fmt.Errorf("web sandbox delete failed: sandbox account %q was not found in Apple's private account list", id)
+			err := fmt.Errorf("web sandbox delete failed: sandbox account %q was not found in Apple's private account list", id)
+			return shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "--id")
 		case 1:
 			account := accounts[0]
 			if account.IsInFamily == nil {
@@ -237,7 +244,11 @@ func sandboxDeleteUnknownOutcome(stage string, err error) error {
 	if err == nil {
 		return fmt.Errorf("web sandbox delete failed: outcome unknown after %s", stage)
 	}
-	return fmt.Errorf("web sandbox delete failed: outcome unknown after %s; Apple may have processed the request, so do not retry until a fresh sandbox account list confirms state: %w", stage, err)
+	err = fmt.Errorf("web sandbox delete failed: outcome unknown after %s; Apple may have processed the request, so do not retry until a fresh sandbox account list confirms state: %w", stage, err)
+	return shared.WithJSONRecoveryHint(
+		&shared.MutationOutcomeUnknownError{Err: err},
+		"Apple may have deleted the testers. Check with asc sandbox list --paginate before deleting them again.",
+	)
 }
 
 func sandboxDeleteVerifiedOutputError(ids []string, err error) error {
@@ -294,8 +305,7 @@ Examples:
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			passwordValue, err := normalizeWebSandboxPassword(*password)
-			if err != nil {
+			if err := validateWebSandboxPassword(*password); err != nil {
 				return d.UsageErr(err)
 			}
 			territoryValue, err := sandboxcmd.NormalizeSandboxTerritoryCode(*territory)
@@ -314,7 +324,7 @@ Examples:
 				FirstName:       firstNameValue,
 				LastName:        lastNameValue,
 				AccountName:     emailValue,
-				AccountPassword: passwordValue,
+				AccountPassword: *password,
 				StoreFront:      territoryValue,
 			}
 
@@ -418,16 +428,18 @@ func withWebSandboxCreateRefusalHint(err error) error {
 	)
 }
 
-func normalizeWebSandboxPassword(value string) (string, error) {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return "", &shared.MissingFlagError{Flag: "--password"}
+func validateWebSandboxPassword(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return &shared.MissingFlagError{Flag: "--password"}
+	}
+	if strings.ContainsFunc(value, unicode.IsControl) {
+		return fmt.Errorf("--password must not contain line breaks, tabs, or other control characters")
 	}
 
 	hasUpper := false
 	hasLower := false
 	hasDigit := false
-	for _, r := range trimmed {
+	for _, r := range value {
 		switch {
 		case r >= 'A' && r <= 'Z':
 			hasUpper = true
@@ -438,10 +450,10 @@ func normalizeWebSandboxPassword(value string) (string, error) {
 		}
 	}
 
-	if utf8.RuneCountInString(trimmed) < 8 || !hasUpper || !hasLower || !hasDigit {
-		return "", fmt.Errorf("--password must be at least 8 characters and include uppercase, lowercase, and numeric characters")
+	if utf8.RuneCountInString(value) < 8 || !hasUpper || !hasLower || !hasDigit {
+		return fmt.Errorf("--password must be at least 8 characters and include uppercase, lowercase, and numeric characters")
 	}
-	return trimmed, nil
+	return nil
 }
 
 func renderWebSandboxCreateTable(d *shared.Deps, result *webSandboxCreateResult) error {

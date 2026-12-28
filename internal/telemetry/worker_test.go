@@ -275,6 +275,52 @@ func TestMaintenanceWorkerPurgesQueueWhenEnvironmentOptsOut(t *testing.T) {
 	}
 }
 
+func TestMaintenanceWorkerSendsOnlyTheCurrentInstallID(t *testing.T) {
+	tests := map[string]struct {
+		change func() error
+		want   bool
+	}{
+		"unchanged": {change: func() error { return nil }, want: true},
+		"opted out": {change: func() error { _, err := SetInstallIDEnabled(false); return err }},
+		"reset":     {change: func() error { _, err := ResetInstallID(); return err }},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			clearContextEnv(t)
+			clearTelemetryOptOutEnv(t)
+			setTelemetryTestHome(t)
+			store, err := defaultSpoolStore()
+			if err != nil {
+				t.Fatalf("defaultSpoolStore() error = %v", err)
+			}
+			installID, err := SetInstallIDEnabled(true)
+			if err != nil {
+				t.Fatalf("SetInstallIDEnabled(true) error = %v", err)
+			}
+			record := testSpoolRecord("event-01")
+			record.Event.InstallID = &installID
+			if err := store.append(record); err != nil {
+				t.Fatalf("append event: %v", err)
+			}
+			if err := test.change(); err != nil {
+				t.Fatalf("change install ID: %v", err)
+			}
+
+			var sent []Event
+			err = runMaintenanceWorker(filepath.Join(filepath.Dir(store.path), workerResourceName), store, func(event Event, _ string) error {
+				sent = append(sent, event)
+				return nil
+			})
+			if err != nil || len(sent) != 1 {
+				t.Fatalf("runMaintenanceWorker() error = %v, sent %d events, want 1", err, len(sent))
+			}
+			if got := sent[0].InstallID != nil; got != test.want {
+				t.Fatalf("event carries the queued install ID = %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
 func TestSetEnabledFalsePurgesQueuedEvents(t *testing.T) {
 	clearContextEnv(t)
 	setTelemetryTestHome(t)

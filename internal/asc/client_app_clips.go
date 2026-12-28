@@ -479,6 +479,10 @@ func (c *Client) UploadAppClipAdvancedExperienceImage(ctx context.Context, fileP
 		}
 	}
 
+	if err := imageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState, "upload a corrected file"); err != nil {
+		return nil, err
+	}
+
 	state := ""
 	if committed.Data.Attributes.AssetDeliveryState != nil {
 		state = committed.Data.Attributes.AssetDeliveryState.State
@@ -494,7 +498,8 @@ func (c *Client) UploadAppClipAdvancedExperienceImage(ctx context.Context, fileP
 }
 
 // readCommittedAppClipImage reads an image back after a commit that may have
-// been applied, returning it only when its upload is confirmed.
+// been applied, returning it only when its upload is confirmed or
+// was processed and failed.
 func readCommittedAppClipImage[A any](ctx context.Context, commitErr error, resourceType ResourceType, id, checksum string,
 	get func(context.Context, string) (*SingleResponse[A], error), delivery func(A) (string, *AssetDeliveryState),
 ) *SingleResponse[A] {
@@ -510,7 +515,7 @@ func readCommittedAppClipImage[A any](ctx context.Context, commitErr error, reso
 		return nil
 	}
 	switch strings.ToUpper(strings.TrimSpace(state.State)) {
-	case "UPLOAD_COMPLETE", "COMPLETE":
+	case "UPLOAD_COMPLETE", "COMPLETE", "FAILED":
 		return current
 	}
 	return nil
@@ -525,6 +530,12 @@ func (c *Client) discardAppClipHeaderImage(ctx context.Context, imageID string, 
 		return fmt.Errorf("%w; deleting the reserved image also failed, delete it with asc app-clips header-images delete --id %q --confirm: %s", cause, imageID, err.Error())
 	}
 	return cause
+}
+
+// AppClipHeaderImageDeliveryError reports a header image that App Store Connect
+// could not process. It stays on its localization until it is deleted.
+func AppClipHeaderImageDeliveryError(imageID string, state *AssetDeliveryState) error {
+	return imageDeliveryError(imageID, state, fmt.Sprintf("delete it with asc app-clips header-images delete --id %q --confirm, then upload a corrected file", imageID))
 }
 
 // UploadAppClipHeaderImage performs the full upload flow for a header image.
@@ -573,6 +584,10 @@ func (c *Client) UploadAppClipHeaderImage(ctx context.Context, localizationID st
 			}
 			return nil, c.discardAppClipHeaderImage(ctx, imageID, commitErr)
 		}
+	}
+
+	if err := AppClipHeaderImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
 	}
 
 	state := ""

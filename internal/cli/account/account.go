@@ -303,8 +303,10 @@ func firstCheckMessageByStatus(checks []accountCheck, status string) string {
 	return ""
 }
 
+// isPermissionWarning reports a 403 that comes from the key's role. A missing
+// or expired agreement blocks every request instead.
 func isPermissionWarning(err error) bool {
-	return errors.Is(err, asc.ErrForbidden)
+	return errors.Is(err, asc.ErrForbidden) && !asc.IsRequiredAgreementError(err)
 }
 
 func errorsIsNotFound(err error) bool {

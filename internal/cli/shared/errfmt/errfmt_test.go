@@ -482,6 +482,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			notWant:     []string{"asc users invites list --email"},
 		},
 		{
+			name:        "accessibility declaration for an unavailable device family",
+			commandPath: "asc accessibility update",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.CANNOT_PUBLISH_APP_MUST_BE_AVAILABLE_ON_APP_STORE_WITH_IPHONE_DEVICE_FAMILY","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc versions list --app APP_ID"},
+		},
+		{
 			name:        "asset library image reference name taken",
 			commandPath: "asc asset-library images upload",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/referenceName"}}]}`,
@@ -543,6 +549,18 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			commandPath: "asc subscriptions offers offer-codes custom-codes create",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail."}]}`,
 			wantSubstr:  []string{"Hint:", "asc subscriptions offers offer-codes custom-codes list --offer-code-id OFFER_CODE_ID"},
+		},
+		{
+			name:        "iap offer code name taken",
+			commandPath: "asc iap offer-codes create",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"An attribute value is invalid.","detail":"The attribute 'referenceName' is already used."}]}`,
+			wantSubstr:  []string{"Hint:", "asc iap offer-codes list --iap-id IAP_ID", "different --name"},
+		},
+		{
+			name:        "subscription offer code name taken",
+			commandPath: "asc subscriptions offers offer-codes create",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"The provided entity includes an attribute with a value that has already been used","detail":"Name is not unique among all existing offers"}]}`,
+			wantSubstr:  []string{"Hint:", "asc subscriptions offers offer-codes list --subscription-id SUB_ID", "different --name"},
 		},
 		{
 			name:        "prices set start date too early",

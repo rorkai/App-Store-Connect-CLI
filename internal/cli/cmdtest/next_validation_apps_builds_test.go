@@ -386,6 +386,29 @@ func TestBuildsMetricsBetaUsagesFetchFromNextWithoutBuild(t *testing.T) {
 	}
 }
 
+// App Store Connect answers 400 "The parameter 'limit' can only be used together
+// with 'groupBy' or 'filter' parameters", and this endpoint has neither.
+func TestBuildsMetricsBetaUsagesDoesNotSendLimit(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/builds/build-1/metrics/betaBuildUsages"),
+		asctest.JSON(http.StatusOK, `{"data":[{"dataPoints":[{"values":{"sessionCount":7}}]}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds/build-1/metrics/betaBuildUsages"}}`))
+
+	stdout, stderr, err := runCommand(t, []string{"builds", "metrics", "beta-usages", "--build-id", "build-1", "--limit", "50"})
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if query := reg.Requests()[0].URL.RawQuery; query != "" {
+		t.Fatalf("query = %q, want none", query)
+	}
+	if !strings.Contains(stdout, `"sessionCount":7`) || !strings.Contains(stderr, "--limit has no effect") {
+		t.Fatalf("stdout = %q, stderr = %q", stdout, stderr)
+	}
+}
+
 func TestBuildBundlesRejectsInvalidNextURL(t *testing.T) {
 	runInvalidNextURLCases(t, []invalidNextURLCase{
 		{args: []string{"build-bundles", "file-sizes", "list", "--id", "bundle-1"}, wantErr: "build-bundles file-sizes list: --next", deps: true},

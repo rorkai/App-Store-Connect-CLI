@@ -35,8 +35,10 @@ func TestVersionsCreateCopyMetadataAppliesSelectedFields(t *testing.T) {
 	}))
 	reg.Register(asctest.POST("/v1/appStoreVersions").JSONBody(`{"data":{"type":"appStoreVersions","attributes":{"platform":"IOS","versionString":"2.4.0"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"appStoreVersions","id":"ver-new","attributes":{"platform":"IOS","versionString":"2.4.0","appVersionState":"PREPARE_FOR_SUBMISSION"}}}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[versionString]=2.3.2", "filter[platform]=IOS", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-source","attributes":{"platform":"IOS","versionString":"2.3.2","appVersionState":"READY_FOR_SALE"}}]}`))
+	for range 2 {
+		reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[versionString]=2.3.2", "filter[platform]=IOS", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-source","attributes":{"platform":"IOS","versionString":"2.3.2","appVersionState":"READY_FOR_SALE"}}]}`))
+	}
 	reg.Register(asctest.GET("/v1/appStoreVersions/ver-source/appStoreVersionLocalizations", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"src-en","attributes":{"locale":"en-US","description":"English description","keywords":"en,keywords","whatsNew":"ignored"}},{"type":"appStoreVersionLocalizations","id":"src-fr","attributes":{"locale":"fr-FR","description":"Description FR","keywords":"fr,motscles","whatsNew":"ignored"}}]}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/ver-new/appStoreVersionLocalizations", "limit=200"),
@@ -85,8 +87,10 @@ func TestVersionsCreateCopyMetadataSkipsSourceLocalesMissingOnDestination(t *tes
 	reg.Install()
 	reg.Register(asctest.POST("/v1/appStoreVersions").JSONBody(`{"data":{"type":"appStoreVersions","attributes":{"platform":"IOS","versionString":"2.4.0"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"appStoreVersions","id":"ver-new","attributes":{"platform":"IOS","versionString":"2.4.0","appVersionState":"PREPARE_FOR_SUBMISSION"}}}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[versionString]=2.3.2", "filter[platform]=IOS", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-source","attributes":{"platform":"IOS","versionString":"2.3.2","appVersionState":"READY_FOR_SALE"}}]}`))
+	for range 2 {
+		reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[versionString]=2.3.2", "filter[platform]=IOS", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-source","attributes":{"platform":"IOS","versionString":"2.3.2","appVersionState":"READY_FOR_SALE"}}]}`))
+	}
 	reg.Register(asctest.GET("/v1/appStoreVersions/ver-source/appStoreVersionLocalizations", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"src-en","attributes":{"locale":"en-US","description":"English description"}},{"type":"appStoreVersionLocalizations","id":"src-fr","attributes":{"locale":"fr-FR","description":"Description FR"}}]}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/ver-new/appStoreVersionLocalizations", "limit=200"),
@@ -114,6 +118,23 @@ func TestVersionsCreateCopyMetadataSkipsSourceLocalesMissingOnDestination(t *tes
 	}
 	if !strings.Contains(stdout, `"skippedLocales":["fr-FR"]`) {
 		t.Fatalf("expected skipped locale summary in output, got %q", stdout)
+	}
+}
+
+// A missing --copy-metadata-from version is refused before the new version is
+// created, so a corrected rerun does not meet a version that already exists.
+func TestVersionsCreateCopyMetadataMissingSourceCreatesNothing(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[versionString]=9.9.9", "filter[platform]=IOS", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+
+	_, _, err := runCommand(t, []string{"versions", "create", "--app", "app-1", "--version", "2.4.0", "--platform", "IOS", "--copy-metadata-from", "9.9.9"})
+	if cmd.ExitCodeFromError(err) != cmd.ExitNotFound || !strings.Contains(err.Error(), `source version "9.9.9" not found for platform IOS`) {
+		t.Fatalf("error = %v, want the missing source version", err)
 	}
 }
 

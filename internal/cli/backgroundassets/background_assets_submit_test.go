@@ -3,6 +3,7 @@ package backgroundassets
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -354,7 +355,7 @@ func TestResolveBackgroundAssetSubmitItems_PlatformFilter(t *testing.T) {
 	}
 }
 
-func TestFetchAlreadyAttachedBackgroundAssetVersions(t *testing.T) {
+func TestFetchBackgroundAssetDraftItems(t *testing.T) {
 	client := newFakeSubmitClient()
 	client.existingItems = map[string][]asc.ReviewSubmissionItemResource{
 		"sub-1": {
@@ -385,21 +386,13 @@ func TestFetchAlreadyAttachedBackgroundAssetVersions(t *testing.T) {
 			},
 		},
 	}
-	attached, err := fetchAlreadyAttachedBackgroundAssetVersions(context.Background(), newBackgroundAssetsTestDeps(nil), client, "sub-1")
+	items, err := fetchBackgroundAssetDraftItems(context.Background(), newBackgroundAssetsTestDeps(nil), client, "sub-1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(attached) != 2 {
-		t.Fatalf("expected 2 background-asset versions, got %d (%v)", len(attached), attached)
-	}
-	if _, ok := attached["ver-a"]; !ok {
-		t.Errorf("missing ver-a")
-	}
-	if _, ok := attached["ver-b"]; !ok {
-		t.Errorf("missing ver-b")
-	}
-	if _, ok := attached["ver-removed"]; ok {
-		t.Errorf("expected REMOVED item ver-removed to be excluded")
+	want := []backgroundAssetsSubmitDraftItem{{"item-a", "ver-a"}, {"item-b", "ver-b"}, {"item-app-version", ""}}
+	if !slices.Equal(items, want) {
+		t.Fatalf("items = %v, want %v", items, want)
 	}
 }
 

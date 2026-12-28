@@ -153,6 +153,7 @@ Examples:
 			resolvedVersionID := strings.TrimSpace(*versionID)
 			effectivePlatform := requestedPlatform
 			versionString := strings.TrimSpace(*version)
+			versionState := ""
 
 			if resolvedVersionID != "" {
 				versionData, err := shared.ResolveOwnedAppStoreVersionByID(lookupCtx, client, resolvedAppID, resolvedVersionID, requestedPlatform)
@@ -169,8 +170,9 @@ Examples:
 					)
 				}
 				versionString = strings.TrimSpace(versionData.Attributes.VersionString)
+				versionState = shared.ResolveAppStoreVersionState(versionData.Attributes)
 			} else {
-				resolvedVersionID, err = shared.ResolveAppStoreVersionID(lookupCtx, client, resolvedAppID, versionString, effectivePlatform)
+				resolvedVersionID, versionState, err = shared.ResolveAppStoreVersionIDAndState(lookupCtx, client, resolvedAppID, versionString, effectivePlatform)
 				if err != nil {
 					return fmt.Errorf("review submit: %w", err)
 				}
@@ -224,6 +226,11 @@ Examples:
 					}, nil
 				}
 
+				if existingSubmissionID == "" {
+					if err := submitcli.RequireVersionNotApproved(resolvedAppID, resolvedVersionID, versionString, effectivePlatform, versionState); err != nil {
+						return reviewSubmitResult{}, err
+					}
+				}
 				if !replacementChecked {
 					if err := preflight(); err != nil {
 						return reviewSubmitResult{}, err

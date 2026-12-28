@@ -114,6 +114,7 @@ type ScmRepositoryResponse struct {
 // ScmRepositoriesResponse is the response from SCM repositories endpoints.
 type ScmRepositoriesResponse struct {
 	Data     []ScmRepositoryResource `json:"data"`
+	Meta     json.RawMessage         `json:"meta,omitempty"`
 	Links    Links                   `json:"links"`
 	Included json.RawMessage         `json:"included,omitempty"`
 }
@@ -226,12 +227,15 @@ type ScmPullRequestResource struct {
 	ID            string                       `json:"id"`
 	Attributes    ScmPullRequestAttributes     `json:"attributes"`
 	Relationships *ScmPullRequestRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage              `json:"links,omitempty"`
 }
 
 // ScmPullRequestsResponse is the response from SCM pull request endpoints.
 type ScmPullRequestsResponse struct {
-	Data  []ScmPullRequestResource `json:"data"`
-	Links Links                    `json:"links"`
+	Data     []ScmPullRequestResource `json:"data"`
+	Included json.RawMessage          `json:"included,omitempty"`
+	Meta     json.RawMessage          `json:"meta,omitempty"`
+	Links    Links                    `json:"links"`
 }
 
 // GetLinks returns the links field for pagination.
@@ -246,8 +250,9 @@ func (r *ScmPullRequestsResponse) GetData() any {
 
 // ScmPullRequestResponse is the response from SCM pull request detail endpoints.
 type ScmPullRequestResponse struct {
-	Data  ScmPullRequestResource `json:"data"`
-	Links Links                  `json:"links"`
+	Data     ScmPullRequestResource `json:"data"`
+	Included json.RawMessage        `json:"included,omitempty"`
+	Links    Links                  `json:"links"`
 }
 
 // GetScmRepository retrieves an SCM repository by ID.

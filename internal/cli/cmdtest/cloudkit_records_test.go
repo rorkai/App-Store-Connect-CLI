@@ -829,24 +829,36 @@ func TestCloudKitRecordsChooseBackendFromDatabaseAndCredentials(t *testing.T) {
 // An upsert that would not change a record sends nothing for it, so its
 // change tag stays.
 func TestCloudKitRecordsUpsertSkipsUnchangedRecords(t *testing.T) {
-	file := `[{"recordName":"note-1","recordType":"Note","fields":{"title":"First","priority":{"value":1.0,"type":"INT64"}}}]`
 	for _, tc := range []struct {
 		name   string
+		fields string
 		setup  func(t *testing.T)
 		lookup string
 	}{
 		{
 			name: "web services", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			fields: `{"title":"First","priority":{"value":1.0,"type":"INT64"}}`,
 			lookup: `{"records":[{"recordName":"note-1","recordType":"Note","fields":{"title":{"value":"First","type":"STRING"},"priority":{"value":1,"type":"INT64"}},"recordChangeTag":"mxajqrcw"}]}`,
 		},
 		{
 			name: "user token", setup: setupCloudKitUserToken,
+			fields: `{"title":"First","priority":{"value":1.0,"type":"INT64"}}`,
 			lookup: `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + ckUserNote1 + `}]}`,
+		},
+		{
+			name: "user token true is stored as 1", setup: setupCloudKitUserToken,
+			fields: `{"priority":true}`,
+			lookup: `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + ckUserNote1 + `}]}`,
+		},
+		{
+			name: "user token Boolean list is stored as numbers", setup: setupCloudKitUserToken,
+			fields: `{"flags":[true,false]}`,
+			lookup: `{"recordResults":[{"type":"existing","recordName":"note-1","record":{"recordName":"note-1","recordType":"Note","recordChangeTag":"mxajqrcw","fields":{"flags":{"type":"int64ListType","value":[1,0]}}}}]}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.setup(t)
-			path := writeCloudKitRecordsFile(t, file)
+			path := writeCloudKitRecordsFile(t, `[{"recordName":"note-1","recordType":"Note","fields":`+tc.fields+`}]`)
 			fake := &ckUserFake{respond: func(ckCall, int) (int, string) { return http.StatusOK, tc.lookup }}
 			stdout, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "upsert", "--file", path)...)
 			if code != rootcmd.ExitSuccess {
@@ -867,6 +879,40 @@ func TestCloudKitRecordsUpsertSkipsUnchangedRecords(t *testing.T) {
 			}
 			if receipt.Skipped != 1 || len(receipt.Operations) != 1 || receipt.Operations[0].OperationType != "skip" || receipt.Operations[0].RecordChangeTag != "mxajqrcw" {
 				t.Fatalf("receipt = %+v, want note-1 skipped at mxajqrcw", receipt)
+			}
+		})
+	}
+}
+
+// The skip of an unchanged record must not hide a needed write, and Booleans
+// are sent as the numbers CloudKit stores.
+func TestCloudKitRecordsUpsertUserTokenSendsTypedFields(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields, lookup, want string
+	}{
+		{
+			name: "Boolean list of a new record", fields: `{"flags":[true,false]}`,
+			lookup: `{"recordResults":[{"type":"error","errorCode":"NOT_FOUND","message":"Record not found","recordName":"note-1"}]}`,
+			want:   `"flags":{"type":"int64ListType","value":[1,0]}`,
+		},
+		{
+			name: "number over the same text", fields: `{"title":1}`,
+			lookup: `{"recordResults":[{"type":"existing","recordName":"note-1","record":{"recordName":"note-1","recordType":"Note","recordChangeTag":"mxajqrcw","fields":{"title":{"type":"stringType","value":"1"}}}}]}`,
+			want:   `"title":{"type":"int64Type","value":1}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupCloudKitUserToken(t)
+			path := writeCloudKitRecordsFile(t, `[{"recordName":"note-1","recordType":"Note","fields":`+tc.fields+`}]`)
+			fake := &ckUserFake{respond: func(c ckCall, _ int) (int, string) {
+				if strings.HasSuffix(c.path, "/records/lookup") {
+					return http.StatusOK, tc.lookup
+				}
+				return http.StatusOK, `{"record":` + ckUserNote1 + `}`
+			}}
+			_, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "upsert", "--file", path)...)
+			if code != rootcmd.ExitSuccess || len(fake.calls) != 2 || !strings.Contains(fake.calls[1].body, tc.want) {
+				t.Fatalf("exit %d, stderr %q, calls %+v, want a write with %s", code, stderr, fake.calls, tc.want)
 			}
 		})
 	}
@@ -959,6 +1005,9 @@ func TestCloudKitRecordsWritesRefusedBeforeAnyRequest(t *testing.T) {
 		{name: "filter without type", args: func() []string {
 			return ckDevArgs("cloudkit", "records", "delete", "--name", "a", "--filter", "n == 1", "--confirm")
 		}, wantExit: rootcmd.ExitUsage, wantErr: "--filter needs --type"},
+		{name: "delete with two conditions in one filter", args: func() []string {
+			return ckDevArgs("cloudkit", "records", "delete", "--type", "Note", "--filter", `region IN ["US","CA"] AND status == draft`, "--confirm")
+		}, wantExit: rootcmd.ExitUsage, wantErr: "repeat --filter"},
 		{name: "zones on the public database", args: func() []string {
 			return ckDevArgs("cloudkit", "zones", "list", "--database", "public")
 		}, wantExit: rootcmd.ExitUsage, wantErr: "--database must be private or shared"},

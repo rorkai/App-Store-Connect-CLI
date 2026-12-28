@@ -314,7 +314,7 @@ func componentAppBundle(bundles []packageBundle) (*packageBundle, string) {
 		if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || path.IsAbs(cleaned) {
 			continue
 		}
-		if strings.HasSuffix(cleaned, ".app") {
+		if strings.HasSuffix(cleaned, ".app") && !strings.Contains(cleaned, ".app/") {
 			return &bundles[index], cleaned
 		}
 	}

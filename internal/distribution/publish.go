@@ -626,6 +626,9 @@ func Publish(ctx context.Context, ipa io.ReadSeeker, descriptor PreparedDescript
 
 	var expiresAt *time.Time
 	if options.Access == AccessPrivate {
+		if !pageDeadline.After(clock()) {
+			return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("%w: the install link expired while its objects were uploaded and verified; publish again with a longer link lifetime", ErrPrivatePublishLinkExpired)
+		}
 		expiresAt = &pageDeadline
 	}
 	sensitive := SensitiveLinks{SchemaVersion: "1", InstallURL: installURL, DirectInstallURL: directInstallURL, ArtifactURL: ipaURL, ManifestURL: manifestURL, ExpiresAt: expiresAt}
@@ -644,7 +647,7 @@ func Publish(ctx context.Context, ipa io.ReadSeeker, descriptor PreparedDescript
 }
 
 // Reverify checks a stored publication against clock: the saved profile and
-// links when it starts, and the profile again after the remote checks.
+// links when it starts, and their expiry again after the remote checks.
 func Reverify(ctx context.Context, verifier Verifier, receipt PublishReceipt, links SensitiveLinks, clock func() time.Time) error {
 	return reverifyWithClock(ctx, verifier, receipt, links, clock(), clock)
 }
@@ -742,6 +745,9 @@ func reverifyWithClock(ctx context.Context, verifier Verifier, receipt PublishRe
 	}
 	if receipt.Access == AccessPublic && !profileExpiry.After(clock().Add(time.Minute)) {
 		return fmt.Errorf("saved publication signing profile is expired or expires too soon")
+	}
+	if receipt.Access == AccessPrivate && !links.ExpiresAt.After(clock()) {
+		return fmt.Errorf("%w: saved install link expired during verification", ErrPrivatePublishLinkExpired)
 	}
 	return nil
 }

@@ -101,17 +101,39 @@ func ValidateVersionLocalizationAttributes(attrs asc.AppStoreVersionLocalization
 		{name: "marketingUrl", value: attrs.MarketingURL},
 		{name: "supportUrl", value: attrs.SupportURL},
 	} {
-		if field.value == "" {
-			continue
-		}
-		// The request schema declares these attributes as URI-formatted strings.
-		// Scheme-specific suitability remains a non-blocking validation concern.
-		parsed, err := url.Parse(field.value)
-		if err != nil || !parsed.IsAbs() || strings.ContainsAny(field.value, " \t\r\n") {
-			return fmt.Errorf("%s must be a valid URI", field.name)
+		if err := validateLocalizationURI(field.name, field.value); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func validateLocalizationURI(name, value string) error {
+	if value == "" {
+		return nil
+	}
+	// The request schema declares these attributes as URI-formatted strings.
+	// Scheme-specific suitability remains a non-blocking validation concern.
+	parsed, err := url.Parse(value)
+	if err != nil || !parsed.IsAbs() || strings.ContainsAny(value, " \t\r\n") {
+		return fmt.Errorf("%s must be a valid URI", name)
+	}
+	return nil
+}
+
+// ValidateAppInfoLocalizationAttributes validates app-info localization
+// attributes that App Store Connect refuses whatever the app's state.
+func ValidateAppInfoLocalizationAttributes(attrs asc.AppInfoLocalizationAttributes) error {
+	if issues := validation.AppInfoLocalizationLengthIssues(validation.AppInfoLocalization{
+		Name:     attrs.Name,
+		Subtitle: attrs.Subtitle,
+	}); len(issues) > 0 {
+		return errors.New(issues[0].Message())
+	}
+	if err := validateLocalizationURI("privacyPolicyUrl", attrs.PrivacyPolicyURL); err != nil {
+		return err
+	}
+	return validateLocalizationURI("privacyChoicesUrl", attrs.PrivacyChoicesURL)
 }
 
 // ValidateVersionLocalizationValues validates .strings keys and value limits for one locale.
@@ -181,6 +203,9 @@ func ValidateAppInfoLocalizationValueSet(valuesByLocale map[string]map[string]st
 		if err := ValidateAppInfoLocalizationKeys(locale, values); err != nil {
 			return err
 		}
+		if err := ValidateAppInfoLocalizationAttributes(buildAppInfoLocalizationAttributes(locale, values, false)); err != nil {
+			return fmt.Errorf("locale %q: %w", locale, err)
+		}
 	}
 	return nil
 }
@@ -249,6 +274,18 @@ func writeLocalizationStrings(outputPath string, valuesByLocale map[string]map[s
 	paths, err := resolveLocalizationOutputPaths(outputPath, locales)
 	if err != nil {
 		return nil, err
+	}
+
+	// Check every file first, so an existing one does not leave half the locales.
+	for _, locale := range locales {
+		if _, err := os.Lstat(paths[locale]); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		const hint = "Nothing was written. Pass an empty directory to --path, or move the existing files away and run the command again."
+		exists := NewValidationError(fmt.Errorf("output file already exists: %q", paths[locale]))
+		return nil, WithDiagnostic(WithRecoveryHints(exists, hint, hint), DiagnosticResourceConflict, "--path")
 	}
 
 	results := make([]asc.LocalizationFileResult, 0, len(locales))
@@ -1181,7 +1218,7 @@ func readStringsFile(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	values, err := parseStringsContent(string(data))
+	values, err := parseStringsContent(strings.TrimPrefix(string(data), "\ufeff"))
 	if err != nil {
 		return nil, newLocalizationInputError(err)
 	}

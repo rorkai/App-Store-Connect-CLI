@@ -279,6 +279,49 @@ func TestConfigProfileListAndSwitch(t *testing.T) {
 	}
 }
 
+func TestNewDefaultProfileKeepsUnnamedCredential(t *testing.T) {
+	tests := map[string]func(t *testing.T, configPath string) error{
+		"login": func(_ *testing.T, configPath string) error {
+			return StoreCredentialsConfigAt("work", "KEY2", "ISSUER2", "/tmp/work.p8", configPath)
+		},
+		"export to config": func(t *testing.T, configPath string) error {
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+			withSeparateKeyrings(t)
+			keyPath := filepath.Join(t.TempDir(), "work.p8")
+			writeECDSAPEM(t, keyPath, 0o600, true)
+			if err := StoreCredentialsWithKeyType("work", "KEY2", "ISSUER2", keyPath, config.CredentialKeyTypeTeam); err != nil {
+				return err
+			}
+			_, err := MigrateKeychainToConfig(MigrateKeychainToConfigOptions{ConfigPath: configPath})
+			return err
+		},
+	}
+	for name, addProfile := range tests {
+		t.Run(name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "config.json")
+			if err := config.SaveAt(configPath, &config.Config{KeyID: "KEY1", IssuerID: "ISSUER1", PrivateKeyPath: "/tmp/old.p8"}); err != nil {
+				t.Fatalf("SaveAt() error: %v", err)
+			}
+
+			if err := addProfile(t, configPath); err != nil {
+				t.Fatalf("add profile: %v", err)
+			}
+
+			cfg, err := config.LoadAt(configPath)
+			if err != nil {
+				t.Fatalf("LoadAt() error: %v", err)
+			}
+			old, err := selectConfigCredential(cfg, "default")
+			if err != nil || old.KeyID != "KEY1" || old.PrivateKeyPath != "/tmp/old.p8" {
+				t.Fatalf("default profile = %+v, %v; want the credential that was stored first", old, err)
+			}
+			if cfg.DefaultKeyName != "work" || cfg.KeyID != "KEY2" {
+				t.Fatalf("default = %q (%s), want work (KEY2)", cfg.DefaultKeyName, cfg.KeyID)
+			}
+		})
+	}
+}
+
 func TestSaveDefaultNameAlignsLegacyFields(t *testing.T) {
 	tempDir := t.TempDir()
 	configPath := filepath.Join(tempDir, "config.json")
@@ -1840,6 +1883,7 @@ func TestRemoveAllCredentialsWithOptions_ReportsKeychainRemovalErrors(t *testing
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
 			withSeparateKeyrings(t)
 			if tt.current != nil {
 				keyringOpener = tt.current

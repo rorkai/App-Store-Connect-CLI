@@ -138,6 +138,13 @@ Examples:
 			defer cancel()
 
 			resp, err := client.GetInAppPurchasePriceSchedule(requestCtx, iapValue, opts...)
+			if asc.IsMissingResourceOfType(err, "inAppPurchasePriceSchedules") {
+				return shared.WithDiagnostic(shared.WithRecoveryTemplate(
+					fmt.Errorf("iap pricing schedules view: in-app purchase %q has no price schedule yet: %w", iapValue, err),
+					"Set its first price with asc iap pricing schedules create --iap-id IAP_ID --base-territory USA --price PRICE.",
+					"IAP_ID", asc.SanitizeTerminalText(iapValue),
+				), shared.DiagnosticResourceNotFound, "--iap-id")
+			}
 			if err != nil {
 				return shared.WithNotFoundRecovery(fmt.Errorf("iap pricing schedules view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
 			}
@@ -313,6 +320,13 @@ same command with --confirm to apply it.`,
 				return flag.ErrHelp
 			}
 			if !hasTierOrPrice {
+				if pricesValue != "" && strings.TrimSpace(*startDate) != "" {
+					return shared.WithDiagnostic(
+						d.InvalidUsageError("--start-date applies only to --tier or --price; with --prices, put the date in each entry: PRICE_POINT_ID:YYYY-MM-DD"),
+						shared.DiagnosticConflictingInput,
+						"--start-date",
+					)
+				}
 				parsedPrices, err := parsePriceSchedulePrices(pricesValue)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())

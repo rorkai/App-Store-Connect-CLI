@@ -64,7 +64,7 @@ Example workflow file (.asc/workflow.json):
   "error": "echo workflow_failed",
   "workflows": {
     "beta": {
-      "description": "Distribute a build to a TestFlight group",
+      "description": "Distribute the latest iOS build to a TestFlight group",
       "env": {
         "GROUP_ID": ""
       },
@@ -122,7 +122,7 @@ Try it:
   asc workflow validate
   asc workflow list
   asc workflow run --dry-run beta
-  asc workflow run beta BUILD_ID:123456789 GROUP_ID:abcdef
+  asc workflow run beta GROUP_ID:abcdef
   asc workflow run beta --resume beta-20260312T120000Z-deadbeef
 
 More docs:
@@ -197,7 +197,8 @@ Environment files:
   a value are removed. There is no interpolation, no escape sequences, and no
   multi-line values. A line that does not fit is a usage error naming the file
   and line number; values are never printed.
-  Env files are not saved in run state; pass them again with --resume.
+  Env files are not saved in run state; pass them again with --resume, as the
+  printed resume command does.
 
 Security note:
   Workflows intentionally execute arbitrary shell commands.
@@ -209,7 +210,7 @@ Tip: See "asc workflow --help" for a complete workflow.json example and file for
 
 Examples:
   asc workflow run beta
-  asc workflow run beta BUILD_ID:123456789 GROUP_ID:abcdef
+  asc workflow run beta GROUP_ID:abcdef
   asc workflow run --env-file ./release.env beta
   asc workflow run --dry-run beta
   asc workflow run beta --resume beta-20260312T120000Z-deadbeef
@@ -241,6 +242,9 @@ Examples:
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("%w", err))
 			}
+			if shared.FlagProvided(fs, "resume") && strings.TrimSpace(*resume) == "" {
+				return d.UsageError("--resume requires a value")
+			}
 			if *dryRun && strings.TrimSpace(*resume) != "" {
 				return d.InvalidUsageError("--resume cannot be used with --dry-run")
 			}
@@ -255,6 +259,10 @@ Examples:
 			fileEnv, err := wf.LoadEnvFiles(envFilePaths)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("--env-file: %w", err))
+			}
+
+			if envFilePaths, err = absoluteEnvFiles(d, envFiles); err != nil {
+				return fmt.Errorf("workflow run: resolve path: %w", err)
 			}
 
 			progressSet := shared.FlagProvided(fs, "progress-file")
@@ -276,6 +284,7 @@ Examples:
 				WorkflowName: workflowName,
 				Params:       params,
 				FileEnv:      fileEnv,
+				EnvFiles:     envFilePaths,
 				DryRun:       *dryRun,
 				WorkflowFile: absPath,
 				StateDir:     stateDir,
@@ -296,6 +305,32 @@ Examples:
 			return printJSON(d.IO.Out, result, *pretty)
 		},
 	}
+}
+
+// absoluteEnvFiles returns paths that open the same files from any folder. A
+// path with ".." is not cleaned, because the element before it can be a
+// symbolic link.
+func absoluteEnvFiles(d *shared.Deps, paths []string) ([]string, error) {
+	absolute := make([]string, len(paths))
+	for i, path := range paths {
+		switch {
+		case filepath.IsAbs(path):
+			absolute[i] = path
+		case strings.Contains(path, "..") && filepath.VolumeName(path) == "" && !os.IsPathSeparator(path[0]):
+			wd, err := d.Getwd()
+			if err != nil {
+				return nil, err
+			}
+			absolute[i] = wd + string(filepath.Separator) + path
+		default:
+			resolved, err := d.Abs(path)
+			if err != nil {
+				return nil, err
+			}
+			absolute[i] = resolved
+		}
+	}
+	return absolute, nil
 }
 
 func workflowValidateCommand(d *shared.Deps) *ffcli.Command {

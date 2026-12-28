@@ -125,7 +125,7 @@ func installMetadataAssetExportTransport(t *testing.T, empty *bool) {
 		case "/v1/appStoreVersionLocalizations/LOC/appPreviewSets":
 			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
 		case "/v1/appPreviewSets/SET/appPreviews":
-			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"PREVIEW","attributes":{"fileName":"demo.mp4","videoUrl":"https://media.example/demo.mp4","previewFrameTimeCode":"00:00:01.000"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"PREVIEW","attributes":{"fileName":"demo.mp4","videoUrl":"https://media.example/demo.mp4","previewFrameTimeCode":"00:00:01:00"}}]}`), nil
 		case "/v1/appPreviewSets/SET/relationships/appPreviews":
 			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"PREVIEW"}]}`), nil
 		case "/v1/apps/123456789/appInfos":

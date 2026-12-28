@@ -45,6 +45,11 @@ func TestWebSandboxCreateValidationErrors(t *testing.T) {
 			wantErr: "--password must be at least 8 characters and include uppercase, lowercase, and numeric characters",
 		},
 		{
+			name:    "password with a trailing line break",
+			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Passwordtest1\n", "--territory", "USA"},
+			wantErr: "--password must not contain line breaks",
+		},
+		{
 			name:    "invalid territory",
 			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Passwordtest1", "--territory", "ZZZ"},
 			wantErr: "--territory must be a valid App Store territory code",
@@ -74,8 +79,8 @@ func TestWebSandboxCreateValidationErrors(t *testing.T) {
 	}
 }
 
-func TestNormalizeWebSandboxPasswordCountsCharactersNotBytes(t *testing.T) {
-	_, err := normalizeWebSandboxPassword("Aéééé1b")
+func TestValidateWebSandboxPasswordCountsCharactersNotBytes(t *testing.T) {
+	err := validateWebSandboxPassword("Aéééé1b")
 	if err == nil {
 		t.Fatal("expected too-short password error")
 	}
@@ -148,7 +153,7 @@ func TestWebSandboxCreateSubmitsNormalizedRequest(t *testing.T) {
 		"--first-name", " Jane ",
 		"--last-name", " Tester ",
 		"--email", "jane+sandbox@example.com",
-		"--password", "Passwordtest1",
+		"--password", " Passwordtest1 ",
 		"--territory", "usa",
 		"--output", "json",
 	}); err != nil {
@@ -188,7 +193,7 @@ func TestWebSandboxCreateSubmitsNormalizedRequest(t *testing.T) {
 	if received.AccountName != "jane+sandbox@example.com" {
 		t.Fatalf("expected account name email, got %q", received.AccountName)
 	}
-	if received.AccountPassword != "Passwordtest1" {
+	if received.AccountPassword != " Passwordtest1 " {
 		t.Fatalf("expected password preserved, got %q", received.AccountPassword)
 	}
 	if received.StoreFront != "USA" {
@@ -425,6 +430,9 @@ func TestWebSandboxDeleteRefusesIncompleteListBeforeMutation(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "only 1 of 2") {
 		t.Fatalf("expected incomplete-list refusal, got %v", err)
 	}
+	if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticStateNotReady || !strings.Contains(shared.JSONRecoveryHint(err), "in App Store Connect") {
+		t.Fatalf("diagnostic = %+v, JSON hint = %q, want the refusal typed with the manual step", diagnostic, shared.JSONRecoveryHint(err))
+	}
 	if deleteCalls != 0 {
 		t.Fatalf("delete calls = %d, want 0", deleteCalls)
 	}
@@ -467,6 +475,9 @@ func TestWebSandboxDeleteReportsUnknownTransportOutcome(t *testing.T) {
 	err := cmd.Exec(context.Background(), nil)
 	if err == nil || !strings.Contains(err.Error(), "outcome unknown") {
 		t.Fatalf("expected unknown-outcome error, got %v", err)
+	}
+	if _, ok := errors.AsType[*shared.MutationOutcomeUnknownError](err); !ok || !strings.Contains(shared.JSONRecoveryHint(err), "asc sandbox list") {
+		t.Fatalf("err = %v, JSON hint = %q, want an unknown write outcome with the command that checks it", err, shared.JSONRecoveryHint(err))
 	}
 	if listCalls != 1 {
 		t.Fatalf("list calls = %d, want 1 after ambiguous delete", listCalls)

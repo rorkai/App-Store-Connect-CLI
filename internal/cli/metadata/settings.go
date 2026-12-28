@@ -138,12 +138,16 @@ func metadataSettingsNeedAppInfo(scopes []metadataSettingScope) bool {
 	return false
 }
 
-// requireMetadataDir reports a missing metadata directory before any selected
-// scope reads from it. Other failures to open it surface when a scope reads it.
+// requireMetadataDir reports a missing metadata directory, or a file in its
+// place, before any selected scope reads from it. Other failures to open it
+// surface when a scope reads it.
 func requireMetadataDir(d *shared.Deps, dir, dirFlag string, includes []string) error {
 	root, err := rootfs.NewExisting(dir)
 	if err == nil {
 		return root.Close()
+	}
+	if info, statErr := os.Stat(dir); statErr == nil && !info.IsDir() {
+		return shared.WithDiagnostic(d.InvalidUsageErrorf("%s must be a directory; %q is a file", dirFlag, dir), shared.DiagnosticInvalidInput, dirFlag)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -169,6 +173,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		}
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	invalidSchemaWithHint := func(hintOverride, detail, format string, args ...any) error {
 		err := d.InvalidUsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
@@ -320,12 +325,7 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 		if err != nil {
 			return "", fmt.Errorf("%s: cannot read the referenced file below the JSON file's directory: %w", field.name, err)
 		}
-		resolved = string(data)
-		if strings.HasSuffix(resolved, "\r\n") {
-			resolved = strings.TrimSuffix(resolved, "\r\n")
-		} else {
-			resolved = strings.TrimSuffix(resolved, "\n")
-		}
+		resolved = shared.IndirectFileText(data)
 	default:
 		if value == asc.RedactedValuePlaceholder {
 			return "", fmt.Errorf("%s contains the redacted placeholder %q and must reference the secret with @env:NAME or @file:PATH instead of storing it in the file (or omit %s to leave it unchanged)", field.name, asc.RedactedValuePlaceholder, field.name)

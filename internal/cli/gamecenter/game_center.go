@@ -124,3 +124,20 @@ func gameCenterDetailParent[T any](errorPrefix string) func(context.Context, *as
 		return detailID, nil
 	}
 }
+
+// requireGameCenterDetailID looks up the app's Game Center detail ID for a
+// command that writes to it. Without one, App Store Connect refuses the write
+// with an error that names only a relationship.
+func requireGameCenterDetailID(ctx context.Context, client *asc.Client, appID, errorPrefix string) (string, error) {
+	detailID, err := client.GetGameCenterDetailID(ctx, appID)
+	if err != nil {
+		return "", fmt.Errorf("%s: failed to get Game Center detail: %w", errorPrefix, err)
+	}
+	if detailID = strings.TrimSpace(detailID); detailID != "" {
+		return detailID, nil
+	}
+	err = shared.NewErrorWithCause(fmt.Errorf("%s: app %s has no Game Center detail", errorPrefix, appID), asc.ErrNotFound)
+	hint := "Create one with `asc game-center details create --app " + appID + "`, then retry."
+	const recovery = "Create one with `asc game-center details create --app APP_ID`, then retry."
+	return "", shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, recovery), shared.DiagnosticResourceNotFound, "--app")
+}

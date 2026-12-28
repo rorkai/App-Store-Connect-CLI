@@ -21,6 +21,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 // NewSubscriptionsCommand returns the subscriptions command group built on d.
@@ -452,7 +453,7 @@ Examples:
 				if nextURL != "" {
 					return err
 				}
-				return shared.WithNotFoundRecovery(err, "--group-id", subscriptionGroupIDHint)
+				return shared.WithNotFoundRecovery(withMissingAvailabilityHint(err), "--group-id", subscriptionGroupIDHint)
 			}
 
 			opts := []asc.SubscriptionsOption{
@@ -476,7 +477,7 @@ Examples:
 					return client.GetSubscriptions(ctx, id, asc.NextURL[asc.SubscriptionsOption](nextURL))
 				})
 				if err != nil {
-					return fmt.Errorf("subscriptions list: %w", err)
+					return withMissingAvailabilityHint(fmt.Errorf("subscriptions list: %w", err))
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -793,7 +794,11 @@ Examples:
 				}
 				id = resolved
 			}
-			return client.GetSubscription(ctx, id, opts...)
+			resp, err := client.GetSubscription(ctx, id, opts...)
+			if err != nil {
+				return nil, withMissingAvailabilityHint(err)
+			}
+			return resp, nil
 		},
 	})
 }
@@ -916,6 +921,9 @@ func validateSubscriptionReviewFlags(d *shared.Deps, fs *flag.FlagSet, reviewNot
 	if reviewNoteSet && reviewNote == "" {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 		return flag.ErrHelp
+	}
+	if message := validation.ProductReviewNoteOverLimit("--review-note", reviewNote); message != "" {
+		return d.InvalidUsageError(message)
 	}
 	if groupLevel.IsSet() && groupLevel.Value() <= 0 {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --group-level must be a positive integer")

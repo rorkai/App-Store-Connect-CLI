@@ -334,6 +334,26 @@ func newPricesImportTestDeps(t *testing.T, rt http.RoundTripper, now time.Time) 
 	return d, &stdout
 }
 
+// withPricesImportPricePoints answers price point reads with the points the
+// test CSV files name and passes every other request to rt.
+func withPricesImportPricePoints(rt http.RoundTripper) http.RoundTripper {
+	points := map[string]map[string]string{
+		"USA": {"pp-usa": "9.99", "pp-usa-explicit": "9.99", "pp-usa-auto": "10.99"},
+		"CAN": {"pp-can": "12.99", "pp-can-auto": "12.99"},
+		"GBR": {"pp-gbr": "8.99"},
+	}
+	return introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || !strings.HasSuffix(req.URL.Path, "/pricePoints") {
+			return rt.RoundTrip(req)
+		}
+		var data []string
+		for id, price := range points[req.URL.Query().Get("filter[territory]")] {
+			data = append(data, `{"type":"subscriptionPricePoints","id":"`+id+`","attributes":{"customerPrice":"`+price+`"}}`)
+		}
+		return pricesImportJSONResponse(http.StatusOK, `{"data":[`+strings.Join(data, ",")+`],"links":{}}`), nil
+	})
+}
+
 func pricesImportJSONResponse(status int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
@@ -503,7 +523,7 @@ func TestSubscriptionsPricesImport_FailFastStopsDeterministically(t *testing.T) 
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	d, stdout := newPricesImportTestDeps(t, rt, time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC))
+	d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC))
 	cmd := newSubscriptionsPricesImportCommand(d)
 	runErr := cmd.ParseAndRun(context.Background(), []string{
 		"--subscription-id", "8000000001",
@@ -588,7 +608,7 @@ func TestSubscriptionsPricesImport_AutoStartDateAndEarliestAdoption(t *testing.T
 			t.Fatalf("WriteFile() error: %v", err)
 		}
 
-		d, stdout := newPricesImportTestDeps(t, rt, now)
+		d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
 		cmd := newSubscriptionsPricesImportCommand(d)
 		if err := cmd.ParseAndRun(context.Background(), []string{
 			"--subscription-id", "8000000001",
@@ -662,7 +682,7 @@ func TestSubscriptionsPricesImport_AutoStartDateAndEarliestAdoption(t *testing.T
 			t.Fatalf("WriteFile() error: %v", err)
 		}
 
-		d, _ := newPricesImportTestDeps(t, rt, now)
+		d, _ := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
 		cmd := newSubscriptionsPricesImportCommand(d)
 		if err := cmd.ParseAndRun(context.Background(), []string{
 			"--subscription-id", "8000000001",
@@ -722,7 +742,7 @@ func TestSubscriptionsPricesImport_DuplicateTerritoryRowsSerializeAndSkipSecondP
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	d, stdout := newPricesImportTestDeps(t, rt, time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC))
+	d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC))
 	cmd := newSubscriptionsPricesImportCommand(d)
 	if err := cmd.ParseAndRun(context.Background(), []string{
 		"--subscription-id", "8000000001",
@@ -829,7 +849,7 @@ func TestSubscriptionsPricesImport_AutoStartDateFailureEmitsSummaryAndRunsExplic
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	d, stdout := newPricesImportTestDeps(t, rt, now)
+	d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
 	cmd := newSubscriptionsPricesImportCommand(d)
 	runErr := cmd.ParseAndRun(context.Background(), []string{
 		"--subscription-id", "8000000001",
@@ -917,7 +937,7 @@ func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
 			t.Fatalf("WriteFile() error: %v", err)
 		}
 
-		d, stdout := newPricesImportTestDeps(t, rt, now)
+		d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
 		cmd := newSubscriptionsPricesImportCommand(d)
 		if err := cmd.ParseAndRun(context.Background(), []string{
 			"--subscription-id", "8000000001",
@@ -1001,7 +1021,7 @@ func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
 			t.Fatalf("WriteFile() error: %v", err)
 		}
 
-		d, stdout := newPricesImportTestDeps(t, rt, now)
+		d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
 		cmd := newSubscriptionsPricesImportCommand(d)
 		if err := cmd.ParseAndRun(context.Background(), []string{
 			"--subscription-id", "8000000001",
@@ -1101,7 +1121,7 @@ func TestSubscriptionsPricesImport_AutoStartDateProbePreservesCSVOrderForTerrito
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	d, stdout := newPricesImportTestDeps(t, rt, now)
+	d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
 	cmd := newSubscriptionsPricesImportCommand(d)
 	if err := cmd.ParseAndRun(context.Background(), []string{
 		"--subscription-id", "8000000001",

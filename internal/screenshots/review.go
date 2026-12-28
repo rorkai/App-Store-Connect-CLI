@@ -110,7 +110,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	}
 	framedInfo, err := os.Stat(absFramedDir)
 	if err != nil {
-		return nil, fmt.Errorf("read framed directory: %w", err)
+		return nil, &FramedDirectoryError{Err: err}
 	}
 	if !framedInfo.IsDir() {
 		return nil, fmt.Errorf("framed directory must be a directory")

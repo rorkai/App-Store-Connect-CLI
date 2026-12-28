@@ -225,19 +225,30 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	// resolves before any analysis, so help, diagnostics and telemetry all
 	// name the command that runs. The root holds only the top-level command
 	// the caller named, so an alias that lands on another one rebuilds it.
-	if aliased := resolveCommandAliases(root, args); !slices.Equal(aliased, args) {
-		if topLevelCommand(root, aliased) != topLevelCommand(root, args) {
+	for helpToken := false; ; {
+		aliased, help := resolveCommandAliases(root, args, helpToken)
+		helpToken = help
+		rebuild := topLevelCommand(root, aliased) != topLevelCommand(root, args)
+		if rebuild {
 			root = rootCommandForArgs(versionInfo, d, aliased)
-			aliased = hoistRootProfileFlag(root, aliased)
-			aliased = resolveCommandAliases(root, normalizeSpacedBooleanFlags(root, aliased))
 		}
 		// The first hoist and normalization stopped at the guessed token, so
 		// flags after the resolved command still need theirs.
-		args = normalizeSpacedBooleanFlags(root, hoistRootProfileFlag(root, aliased))
+		if !slices.Equal(aliased, args) {
+			args = normalizeSpacedBooleanFlags(root, hoistRootProfileFlag(root, aliased))
+		}
+		if rebuild {
+			continue
+		}
+		if helpToken {
+			args = insertHelpFlag(root, args)
+		}
+		break
 	}
 	analysis := analyzeInvocation(root, args)
 	runCtx, stopSignals := shared.NotifyTerminationContext(context.Background())
 	defer stopSignals()
+	d.IO.CancelStdinWith(runCtx)
 
 	// Resolve @env:/@file: flag values before parsing so every value-taking
 	// flag, including typed and repeat-safe values, validates the resolved
@@ -282,7 +293,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		}
 		parseArgs = resolvedArgs
 	}
-	parseArgs = markLeadingSearchFlagTerminator(root, parseArgs)
+	parseArgs = markLeadingFlagTerminator(root, parseArgs)
 
 	parseOutput := &parseOutputBuffer{}
 	restoreFlagOutputs := prepareFlagParsing(root, parseArgs, parseOutput)
@@ -1028,16 +1039,21 @@ func requestedHelpArgs(root *ffcli.Command, args []string) ([]string, bool) {
 	return args, false
 }
 
-// markLeadingSearchFlagTerminator preserves a terminator that the search flag
-// set would otherwise remove before Exec. A terminator after the first query
-// token is already retained because flag parsing stops at that positional.
-func markLeadingSearchFlagTerminator(root *ffcli.Command, args []string) []string {
-	rootSearch := findDirectSubcommand(root, "search")
+// markLeadingFlagTerminator preserves a terminator that the flag set would
+// otherwise remove before Exec, for the root commands that read flags after
+// their positional arguments. A terminator after the first positional is
+// already retained because flag parsing stops at that positional.
+func markLeadingFlagTerminator(root *ffcli.Command, args []string) []string {
+	interspersed := []*ffcli.Command{
+		findDirectSubcommand(root, "api"),
+		findDirectSubcommand(root, "schema"),
+		findDirectSubcommand(root, "search"),
+	}
 	command := root
 	for i := 0; command != nil && i < len(args); {
 		token := args[i]
 		if token == "--" {
-			if command != rootSearch {
+			if !slices.Contains(interspersed, command) {
 				return args
 			}
 			marked := append([]string(nil), args...)
@@ -1466,6 +1482,7 @@ const (
 // unknownFlagHints maps a command path and an unknown flag name to the next
 // step for that exact misuse.
 var unknownFlagHints = map[unknownFlagHintKey]string{
+	{"asc api", "X"}:                                                                api.MethodFlagHint,
 	{"asc apps view", "version"}:                                                    "To inspect an App Store version, run asc versions view --app APP_ID --version VERSION or asc versions view --version-id VERSION_ID.",
 	{"asc video-previews upload", "app"}:                                            "asc video-previews upload targets one version localization. Pass --version-localization VERSION_LOCALIZATION_ID; find it with asc localizations list --app APP_ID --version VERSION.",
 	{"asc review submissions-submit", "app"}:                                        "Pass the review submission with --id SUBMISSION_ID. Find it with asc review submissions-list --app APP_ID.",

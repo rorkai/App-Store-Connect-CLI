@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 var iapListStates = []string{
@@ -254,14 +255,14 @@ Examples:
 
 				firstPage, err := client.GetInAppPurchasesV2(requestCtx, resolvedAppID, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("iap list: failed to fetch: %w", err)
+					return withMissingAvailabilityHint(fmt.Errorf("iap list: failed to fetch: %w", err))
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 					return client.GetInAppPurchasesV2(ctx, resolvedAppID, asc.NextURL[asc.IAPOption](nextURL))
 				})
 				if err != nil {
-					return fmt.Errorf("iap list: %w", err)
+					return withMissingAvailabilityHint(fmt.Errorf("iap list: %w", err))
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -278,7 +279,7 @@ Examples:
 
 			resp, err := client.GetInAppPurchasesV2(requestCtx, resolvedAppID, opts...)
 			if err != nil {
-				return fmt.Errorf("iap list: failed to fetch: %w", err)
+				return withMissingAvailabilityHint(fmt.Errorf("iap list: failed to fetch: %w", err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -395,7 +396,11 @@ Examples:
 			if *legacy {
 				return client.GetInAppPurchase(ctx, id)
 			}
-			return client.GetInAppPurchaseV2(ctx, id, opts...)
+			resp, err := client.GetInAppPurchaseV2(ctx, id, opts...)
+			if err != nil {
+				return nil, withMissingAvailabilityHint(err)
+			}
+			return resp, nil
 		},
 	})
 }
@@ -451,6 +456,9 @@ Examples:
 			if shared.FlagProvided(fs, "review-note") && note == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 				return flag.ErrHelp
+			}
+			if message := validation.ProductReviewNoteOverLimit("--review-note", note); message != "" {
+				return d.InvalidUsageError(message)
 			}
 
 			client, err := d.Client()
@@ -515,6 +523,9 @@ Examples:
 			if shared.FlagProvided(fs, "review-note") && note == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 				return flag.ErrHelp
+			}
+			if message := validation.ProductReviewNoteOverLimit("--review-note", note); message != "" {
+				return d.InvalidUsageError(message)
 			}
 			if name == "" && note == "" && !*familySharable {
 				return d.UpdateFlagRequired(fs, refName, familySharable, reviewNote)

@@ -99,7 +99,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	clip, previews, cleanup, err := loadStoreAssetInputs(ctx, dirValue, includes)
 	if err != nil {
-		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
+		return PushPlanResult{}, nil, storeassets.LocalInputError(fmt.Errorf("%s: %w", errorPrefix, err), dirFlag)
 	}
 	defer cleanup()
 	if err := requireConfirmedStoreAssets(d, opts, clip, previews); err != nil {
@@ -512,6 +512,22 @@ func validateVersionClearOnlyLocales(
 		if _, exists := remoteVersion[locale]; !exists {
 			return fmt.Errorf("version localization %q cannot be cleared because no existing localization was found", locale)
 		}
+	}
+	return nil
+}
+
+// RequireLocalMetadata refuses a dir whose localization files ExecutePushWith
+// would refuse for version, before the caller changes anything.
+func RequireLocalMetadata(d *shared.Deps, dir, dirFlag, version string) error {
+	if err := requireMetadataDir(d, dir, dirFlag, []string{includeLocalizations}); err != nil {
+		return err
+	}
+	bundle, err := loadLocalMetadataWithAssets(d, dir, dirFlag, version, false)
+	if err != nil {
+		return err
+	}
+	if err := validateDefaultClearFields(bundle, version); err != nil {
+		return metadataUsageHintError(d, dirFlag, err, metadataDefaultClearHint)
 	}
 	return nil
 }

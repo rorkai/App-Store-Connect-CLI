@@ -180,20 +180,28 @@ func SelectedProfile() string {
 	return selectedProfile
 }
 
-// RootFlagsForReinvocation returns the root-level flags that were explicitly
-// set, in binding order, so a command can print a re-invocation that keeps the
-// caller's behavior instead of silently dropping flags such as --strict-auth.
-// Values are rendered with ShellQuote; ok is false when any of them cannot be
-// rendered as a copyable argument, so callers omit the suggestion entirely
-// rather than print a command that would run with a different value.
-func RootFlagsForReinvocation() (args []string, ok bool) {
-	return rootFlagsForReinvocation(true)
-}
-
-// RootFlagsForNextCommand preserves authentication flags without reusing the
-// report output path from a completed command.
+// RootFlagsForNextCommand returns the explicitly set root flags that a printed
+// follow-up command repeats to behave like the current one. Values are rendered
+// with ShellQuote; ok is false when any of them cannot be rendered as a copyable
+// argument, so callers omit the suggestion entirely rather than print a command
+// that would run with a different value.
+//
+// --report and --report-file are left out because the current command writes
+// that file and a report never overwrites one. --debug, --api-debug, and
+// --retry-log only add stderr diagnostics.
 func RootFlagsForNextCommand() (args []string, ok bool) {
-	return rootFlagsForReinvocation(false)
+	args = make([]string, 0, 3)
+	if profile := strings.TrimSpace(selectedProfile); profile != "" {
+		quoted, quotable := ShellQuote(profile)
+		if !quotable {
+			return nil, false
+		}
+		args = append(args, "--profile", quoted)
+	}
+	if strictAuth {
+		args = append(args, "--strict-auth")
+	}
+	return args, true
 }
 
 // NextCommandPrefix returns "asc" with the authentication flags a suggested
@@ -205,43 +213,6 @@ func NextCommandPrefix() string {
 		rootFlags = []string{"--profile", "PROFILE"}
 	}
 	return strings.Join(append([]string{"asc"}, rootFlags...), " ")
-}
-
-func rootFlagsForReinvocation(includeReport bool) (args []string, ok bool) {
-	args = make([]string, 0, 8)
-	if profile := strings.TrimSpace(selectedProfile); profile != "" {
-		quoted, quotable := ShellQuote(profile)
-		if !quotable {
-			return nil, false
-		}
-		args = append(args, "--profile", quoted)
-	}
-	if strictAuth {
-		args = append(args, "--strict-auth")
-	}
-	if !includeReport {
-		return args, true
-	}
-	// --debug, --api-debug, and --retry-log are deliberately omitted: they only
-	// add stderr diagnostics and never change what a command does, so repeating
-	// them would lengthen the printed command without preserving behavior.
-	for _, report := range []struct {
-		name  string
-		value string
-	}{
-		{name: "--report", value: ReportFormat()},
-		{name: "--report-file", value: ReportFile()},
-	} {
-		if report.value == "" {
-			continue
-		}
-		quoted, quotable := ShellQuote(report.value)
-		if !quotable {
-			return nil, false
-		}
-		args = append(args, report.name, quoted)
-	}
-	return args, true
 }
 
 // ProgressEnabled reports whether it's safe/appropriate to emit progress messages.
@@ -1068,7 +1039,8 @@ func storedCredentialsError(profile string, err error) error {
 	case errors.Is(err, auth.ErrIncompleteCredentials):
 		return unusableCredentialsError(err, DiagnosticRequiredInputMissing)
 	case errors.Is(err, os.ErrPermission):
-		return unusableCredentialsError(err, DiagnosticFilePermissionDenied)
+		const hint = "This process cannot read the config file. Let it read that file, or set ASC_CONFIG_PATH to the absolute path of one it can read. To run without a config file, select no profile, leave ASC_BYPASS_KEYCHAIN unset, and set ASC_KEY_ID, ASC_ISSUER_ID, and ASC_PRIVATE_KEY_PATH."
+		return WithRecoveryHints(unusableCredentialsError(err, DiagnosticFilePermissionDenied), hint, hint)
 	case errors.Is(err, auth.ErrKeychainReadFailed):
 		return unusableCredentialsError(fmt.Errorf("keychain read failed; set ASC_BYPASS_KEYCHAIN=1 to bypass: %w", err), DiagnosticDependencyFailed)
 	case profile != "" && (errors.Is(err, config.ErrNotFound) || errors.Is(err, auth.ErrProfileNotFound)):

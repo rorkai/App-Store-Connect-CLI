@@ -1,8 +1,10 @@
 package assets
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -32,6 +34,37 @@ func collectOrderedLinkageIDs(ctx context.Context, firstPage *asc.LinkagesRespon
 	}
 
 	return orderedIDs, nil
+}
+
+// SortMediaPaths puts media files in upload order.
+func SortMediaPaths(paths []string) {
+	slices.SortFunc(paths, CompareMediaPaths)
+}
+
+// CompareMediaPaths compares paths by name, reading runs of digits as numbers
+// so 2.png comes before 10.png.
+func CompareMediaPaths(a, b string) int {
+	restA, restB := a, b
+	for restA != "" && restB != "" {
+		digitsA, digitsB := leadingDigits(restA), leadingDigits(restB)
+		if digitsA == "" || digitsB == "" {
+			if restA[0] != restB[0] {
+				return cmp.Compare(restA[0], restB[0])
+			}
+			restA, restB = restA[1:], restB[1:]
+			continue
+		}
+		numberA, numberB := strings.TrimLeft(digitsA, "0"), strings.TrimLeft(digitsB, "0")
+		if order := cmp.Or(cmp.Compare(len(numberA), len(numberB)), strings.Compare(numberA, numberB)); order != 0 {
+			return order
+		}
+		restA, restB = restA[len(digitsA):], restB[len(digitsB):]
+	}
+	return cmp.Or(cmp.Compare(len(restA), len(restB)), strings.Compare(a, b))
+}
+
+func leadingDigits(value string) string {
+	return value[:len(value)-len(strings.TrimLeft(value, "0123456789"))]
 }
 
 // orderAssetIDsForLocalFiles orders asset IDs by the local file order of the
