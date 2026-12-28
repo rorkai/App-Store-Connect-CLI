@@ -125,7 +125,7 @@ Examples:
 				}
 			}
 
-			reportDefaultProfile := shared.TrackDefaultProfile(*local, appleads.ConfigStorePath, func(cfg *config.Config) string { return cfg.Ads.DefaultKeyName })
+			previousDefault := shared.DefaultProfile(*local, appleads.ConfigStorePath, func(cfg *config.Config) string { return cfg.Ads.DefaultKeyName })
 			if *bypassKeychain || appleads.ShouldBypassKeychain() {
 				if *local {
 					path, err := config.LocalPath()
@@ -145,7 +145,7 @@ Examples:
 				return fmt.Errorf("ads auth login: failed to store credentials: %w", err)
 			}
 			fmt.Fprintf(d.IO.Out, "Successfully registered Apple Ads API key '%s'\n", strings.TrimSpace(*name))
-			reportDefaultProfile(d.IO.Out, *name)
+			shared.PrintDefaultProfileChange(d.IO.Out, previousDefault, *name)
 			return nil
 		},
 	}

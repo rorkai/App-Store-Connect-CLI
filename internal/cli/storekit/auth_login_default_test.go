@@ -59,9 +59,9 @@ func TestAuthLoginNamesTheDefaultProfileItReplaces(t *testing.T) {
 	}
 }
 
-// Storing the only profile of a repo config in the keychain empties that config,
-// so the default is saved in the global one, which had another default.
-func TestAuthLoginNamesTheGlobalDefaultWhenItEmptiesARepoConfig(t *testing.T) {
+// Storing the only profile of a repo config in the keychain empties that config.
+// The default still belongs there, not in the global one that other folders use.
+func TestAuthLoginKeepsTheGlobalDefaultWhenItEmptiesARepoConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -74,6 +74,7 @@ func TestAuthLoginNamesTheGlobalDefaultWhenItEmptiesARepoConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	credentials := storekitapi.Credentials{KeyID: "KEY", IssuerID: "ISSUER", PrivateKeyPath: keyPath, BundleID: "com.example.app"}
+	paths := map[string]string{}
 	for name, find := range map[string]func() (string, error){"work": config.GlobalPath, "client": config.LocalPath} {
 		path, err := find()
 		if err != nil {
@@ -82,6 +83,7 @@ func TestAuthLoginNamesTheGlobalDefaultWhenItEmptiesARepoConfig(t *testing.T) {
 		if err := storekitapi.StoreCredentialsConfigAt(name, credentials, path); err != nil {
 			t.Fatal(err)
 		}
+		paths[name] = path
 	}
 
 	var stdout bytes.Buffer
@@ -92,7 +94,16 @@ func TestAuthLoginNamesTheGlobalDefaultWhenItEmptiesARepoConfig(t *testing.T) {
 	if err := cmd.Exec(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if want := "Default profile set to 'client' (was 'work')\n"; !strings.HasSuffix(stdout.String(), want) {
-		t.Errorf("login output = %q, want it to end with %q", stdout.String(), want)
+	if strings.Contains(stdout.String(), "Default profile") {
+		t.Errorf("login reports a change although 'client' was already the default here: %q", stdout.String())
+	}
+	for name, path := range paths {
+		cfg, err := config.LoadAt(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.StoreKit.DefaultKeyName != name {
+			t.Errorf("default in %s = %q, want %q", path, cfg.StoreKit.DefaultKeyName, name)
+		}
 	}
 }

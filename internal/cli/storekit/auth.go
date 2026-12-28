@@ -124,7 +124,7 @@ Examples:
 					return fmt.Errorf("storekit auth login: network validation failed: %w", err)
 				}
 			}
-			reportDefaultProfile := shared.TrackDefaultProfile(*local, storekitapi.ConfigStorePath, func(cfg *config.Config) string { return cfg.StoreKit.DefaultKeyName })
+			previousDefault := shared.DefaultProfile(*local, storekitapi.ConfigStorePath, func(cfg *config.Config) string { return cfg.StoreKit.DefaultKeyName })
 			if *bypassKeychain || storekitapi.ShouldBypassKeychain() {
 				if *local {
 					path, err := config.LocalPath()
@@ -144,7 +144,7 @@ Examples:
 				return fmt.Errorf("storekit auth login: store credentials: %w", err)
 			}
 			fmt.Fprintf(d.IO.Out, "Successfully registered StoreKit API key %q for %s\n", cleanName, cleanBundleID)
-			reportDefaultProfile(d.IO.Out, cleanName)
+			shared.PrintDefaultProfileChange(d.IO.Out, previousDefault, cleanName)
 			return nil
 		},
 	}
