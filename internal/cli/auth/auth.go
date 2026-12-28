@@ -609,7 +609,27 @@ func savedDefaultProfile(bypassKeychain, local bool) string {
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(cfg.DefaultKeyName)
+	name := strings.TrimSpace(cfg.DefaultKeyName)
+	if name == "" && strings.TrimSpace(cfg.KeyID) != "" {
+		// A config file with one unnamed key lists it under this name.
+		return defaultLoginProfileName
+	}
+	return name
+}
+
+// warnFolderHasOwnCredentials tells the user when commands in this folder don't
+// use the config file that login wrote, because the folder has its own.
+func warnFolderHasOwnCredentials(d *shared.Deps, writtenPath string) {
+	path, err := authsvc.ConfigStorePath()
+	if err != nil || config.SamePath(path, writtenPath) {
+		return
+	}
+	fmt.Fprintf(
+		d.IO.ErrOut,
+		"Warning: commands in this folder use the credentials in %s, not the ones just stored in %s; log in again with --local to store them for this folder.\n",
+		shared.SanitizeTerminal(path),
+		shared.SanitizeTerminal(writtenPath),
+	)
 }
 
 // warnRetainedGlobalCredentials tells the user when logout left credentials in
@@ -887,6 +907,8 @@ so commands continue to work even if the original .p8 file is removed.`,
 				}
 				if *local {
 					d.WarnLocalConfigShadowed(path)
+				} else {
+					warnFolderHasOwnCredentials(d, path)
 				}
 			} else {
 				var err error

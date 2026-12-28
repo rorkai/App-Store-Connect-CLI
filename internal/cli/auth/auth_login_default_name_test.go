@@ -327,3 +327,57 @@ func TestAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthLoginToTheGlobalConfigFromAFolder(t *testing.T) {
+	keyPath := writeTempECDSAKeyFile(t)
+	unnamedKey := config.Config{KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}
+	tests := []struct {
+		name         string
+		folderConfig config.Config
+		wantWarning  bool
+	}{
+		{name: "folder with its own credentials", folderConfig: unnamedKey, wantWarning: true},
+		{name: "folder with other settings only", folderConfig: config.Config{AppID: "123"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			withTempRepo(t, func(string) {
+				home := t.TempDir()
+				t.Setenv("HOME", home)
+				t.Setenv("USERPROFILE", home)
+				isolateLoginEnv(t, home)
+				t.Setenv("ASC_CONFIG_PATH", "")
+				globalPath, err := config.GlobalPath()
+				if err != nil {
+					t.Fatal(err)
+				}
+				folderPath, err := config.LocalPath()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := config.SaveAt(globalPath, &unnamedKey); err != nil {
+					t.Fatal(err)
+				}
+				if err := config.SaveAt(folderPath, &test.folderConfig); err != nil {
+					t.Fatal(err)
+				}
+
+				d := newAuthTestDeps()
+				cmd := newAuthLoginCommand(d)
+				if err := cmd.FlagSet.Parse([]string{"--name", "client", "--key-id", defaultNameTestKeyID, "--issuer-id", defaultNameTestIssuerID, "--private-key", keyPath, "--bypass-keychain", "--skip-validation"}); err != nil {
+					t.Fatal(err)
+				}
+				stdout, stderr := captureAuthOutput(t, d, func() { err = cmd.Exec(context.Background(), nil) })
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := "Default profile set to 'client' (was 'default')"; !strings.Contains(stdout, want) {
+					t.Errorf("stdout = %q, want %q for a config that held one unnamed key", stdout, want)
+				}
+				if got := strings.Contains(stderr, "commands in this folder use the credentials in "+folderPath); got != test.wantWarning {
+					t.Errorf("warning about the folder's own credentials = %t, want %t: %q", got, test.wantWarning, stderr)
+				}
+			})
+		})
+	}
+}
