@@ -513,6 +513,13 @@ func TestReadTwoFactorCodeFromCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("does not wait for a process that keeps stdout open", func(t *testing.T) {
+		code, err := readTwoFactorCodeFromCommand(context.Background(), "echo 123456; (sleep 3; echo late) &")
+		if err != nil || code != "123456" {
+			t.Fatalf("code = %q, err = %v, want 123456", code, err)
+		}
+	})
+
 	t.Run("rejects empty output", func(t *testing.T) {
 		t.Setenv("SHELL", "/bin/sh")
 

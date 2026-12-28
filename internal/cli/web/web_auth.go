@@ -452,7 +452,7 @@ func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, 
 	if hasRequestedAt {
 		cmd.Env = append(os.Environ(), webTwoFactorCodeRequestedAtEnv+"="+requestedAt.UTC().Format(time.RFC3339Nano))
 	}
-	output, err := cmd.Output()
+	output, err := shared.ShellCommandOutput(cmd)
 	if err != nil {
 		if ctxErr := commandCtx.Err(); ctxErr != nil {
 			return "", fmt.Errorf("2fa required: two-factor code command interrupted: %w", ctxErr)
