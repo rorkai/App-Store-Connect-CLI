@@ -80,8 +80,14 @@ func StoreCredentials(name string, credentials Credentials) error {
 	}
 	if !ShouldBypassKeychain() {
 		if err := storeInKeychain(name, payload); err == nil {
+			// Removing the last local profile would make storeKitConfigPath
+			// select the global config, so the path is found first.
+			path, err := storeKitConfigPath()
 			_ = removeFromConfigIfPresent(name)
-			if err := saveDefaultName(name); err != nil {
+			if err == nil {
+				err = saveDefaultNameAt(name, path)
+			}
+			if err != nil {
 				_, kept, _ := findCredentialInActiveConfig(name)
 				if !kept {
 					_, kept, _ = findCredentialInResolvedConfig(name)

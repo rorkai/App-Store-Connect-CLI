@@ -8,35 +8,22 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
-// TrackDefaultProfile reads the default profile of each config file a login may
-// update. Call it before storing the credentials and call the function it
-// returns after, to print how the login changed the default. storePath resolves
-// the updated file, and local selects ./.asc/config.json instead.
-func TrackDefaultProfile(local bool, storePath func() (string, error), defaultName func(*config.Config) string) func(w io.Writer, name string) {
-	candidates := []func() (string, error){config.Path, config.DefaultWritePath}
+// DefaultProfile returns the default profile saved in the config file that a
+// login is about to update. storePath resolves that file, and local selects
+// ./.asc/config.json instead.
+func DefaultProfile(local bool, storePath func() (string, error), defaultName func(*config.Config) string) string {
 	if local {
 		storePath = config.LocalPath
-		candidates = []func() (string, error){config.LocalPath}
 	}
-	saved := map[string]string{}
-	for _, candidate := range candidates {
-		path, err := candidate()
-		if err != nil {
-			continue
-		}
-		if cfg, err := config.LoadAt(path); err == nil {
-			saved[path] = strings.TrimSpace(defaultName(cfg))
-		}
+	path, err := storePath()
+	if err != nil {
+		return ""
 	}
-	return func(w io.Writer, name string) {
-		// Storing a key can remove the last profile of a repo config, and the
-		// default is then saved in another file than before.
-		path, err := storePath()
-		if err != nil {
-			path = ""
-		}
-		PrintDefaultProfileChange(w, saved[path], name)
+	cfg, err := config.LoadAt(path)
+	if err != nil {
+		return ""
 	}
+	return strings.TrimSpace(defaultName(cfg))
 }
 
 // PrintDefaultProfileChange names the profile that a login made the default and
