@@ -174,15 +174,18 @@ func (c *Client) EnableDeveloperBundleIDCapability(ctx context.Context, req Deve
 	}
 	path := "/bundleIds/" + url.PathEscape(req.BundleID)
 	_, writeErr := c.doDeveloperPortalRequest(ctx, http.MethodPatch, path, payload, developerPortalHeaders(req.BundleID), true)
-	if writeErr != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(writeErr) && !isICloudClearConflict(req, writeErr) {
+	conflict := ""
+	if isICloudClearConflict(req, writeErr) {
+		conflict = fmt.Sprintf(" (Developer Portal answered: %v)", writeErr)
+	} else if writeErr != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(writeErr) {
 		return nil, writeErr
 	}
 	verified, verifyErr := c.loadDeveloperBundleIDExact(ctx, req.BundleID)
 	if verifyErr != nil {
-		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v", req.Capability, verifyErr)
+		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v%s", req.Capability, verifyErr, conflict)
 	}
 	if err := verifyDeveloperBundleIDCapabilityGraph(expected, verified, ""); err != nil {
-		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v", req.Capability, err)
+		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v%s", req.Capability, err, conflict)
 	}
 
 	return &DeveloperBundleIDCapabilityEnableResult{
