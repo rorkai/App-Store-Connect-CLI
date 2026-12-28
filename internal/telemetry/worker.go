@@ -67,8 +67,8 @@ func runMaintenanceWorker(workerPath string, store spoolStore, deliver eventSend
 		}
 		return deliver(event, endpoint)
 	}, func() (allowed bool, err error) {
-		allowed, installID, err = telemetryDeliveryAllowed(store)
-		return allowed, err
+		allowed, installID = telemetryDeliveryAllowed(store)
+		return allowed, nil
 	})
 }
 
@@ -124,24 +124,24 @@ func flushSpoolWhileEnabled(
 
 // telemetryDeliveryAllowed reports whether queued events may be sent and the
 // install ID they may carry, empty when none.
-func telemetryDeliveryAllowed(store spoolStore) (allowed bool, installID string, err error) {
+func telemetryDeliveryAllowed(store spoolStore) (allowed bool, installID string) {
 	if reason := environmentOptOutReason(); reason != "" {
 		purgeSpoolAfterOptOut(store, reason)
-		return false, "", nil
+		return false, ""
 	}
 	state, err := loadCurrentState()
 	if err != nil {
 		debugf("telemetry worker disabled: %v", err)
-		return false, "", nil
+		return false, ""
 	}
 	if enabled, reason := enabledFromState(state); !enabled {
 		purgeSpoolAfterOptOut(store, reason)
-		return false, "", nil
+		return false, ""
 	}
 	if state.InstallIDOptIn {
 		installID = state.InstallID
 	}
-	return true, installID, nil
+	return true, installID
 }
 
 func purgeSpoolAfterOptOut(store spoolStore, reason string) {
