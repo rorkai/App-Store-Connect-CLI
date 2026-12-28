@@ -563,38 +563,31 @@ func TestRunReviewsRespondBatchPartialFailureReturnsExitError(t *testing.T) {
 	}
 }
 
+// App Store Connect answers a review without a response with 200 and null data,
+// or with 404.
 func TestReviewsResponseForReviewReturnsNotConfiguredStateWhenUnset(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/customerReviews/review-1/response"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
-	reg.Register(asctest.GET("/v1/customerReviews/review-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"customerReviews","id":"review-1","attributes":{"rating":5,"title":"Great","body":"Loved it"}}}`))
+	nullData := asctest.NewRegistry(t)
+	nullData.Register(asctest.GET("/v1/customerReviews/review-1/response"), asctest.JSON(http.StatusOK, `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/customerReviews/review-1/response"}}`))
+	notFound := asctest.NewRegistry(t)
+	notFound.Register(asctest.GET("/v1/customerReviews/review-1/response"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+	notFound.Register(asctest.GET("/v1/customerReviews/review-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"customerReviews","id":"review-1","attributes":{"rating":5,"title":"Great","body":"Loved it"}}}`))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "reviews", "response", "for-review", "--review-id", "review-1", "--output", "json")
-	if err != nil {
-		t.Fatalf("run error: %v", err)
-	}
-
-	if !strings.Contains(stderr, "Warning: Customer review response is not configured for review \"review-1\".") {
-		t.Fatalf("expected not-configured warning, got %q", stderr)
-	}
-
-	var payload struct {
-		ReviewID   string `json:"reviewId"`
-		Configured bool   `json:"configured"`
-		Message    string `json:"message"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
-		t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
-	}
-	if payload.ReviewID != "review-1" {
-		t.Fatalf("expected reviewId review-1, got %q", payload.ReviewID)
-	}
-	if payload.Configured {
-		t.Fatal("expected configured=false")
-	}
-	if payload.Message == "" {
-		t.Fatal("expected message")
+	for name, reg := range map[string]*asctest.Registry{"null data": nullData, "not found": notFound} {
+		t.Run(name, func(t *testing.T) {
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "reviews", "response", "for-review", "--review-id", "review-1", "--output", "json")
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if !strings.Contains(stderr, "Warning: Customer review response is not configured for review \"review-1\".") {
+				t.Fatalf("expected not-configured warning, got %q", stderr)
+			}
+			want := `{"reviewId":"review-1","configured":false,"message":"Customer review response is not configured for review \"review-1\"."}`
+			if strings.TrimSpace(stdout) != want {
+				t.Fatalf("stdout = %s, want %s", stdout, want)
+			}
+		})
 	}
 }
 

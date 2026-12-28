@@ -154,32 +154,38 @@ Examples:
 
 			reviewIDValue := strings.TrimSpace(*reviewID)
 			resp, err := client.GetCustomerReviewResponseForReview(requestCtx, reviewIDValue)
-			if err != nil {
-				if asc.IsNotFound(err) {
-					if _, reviewErr := client.GetCustomerReview(requestCtx, reviewIDValue); reviewErr != nil {
-						return shared.WithNotFoundRecovery(fmt.Errorf("reviews response for-review: failed to fetch: %w", reviewErr), "--review-id", reviewNotFoundHint)
-					}
-					message := reviewResponseNotConfiguredMessage(reviewIDValue)
-					warnNotConfigured(d, message)
-					result := reviewResponseNotConfiguredResult{
-						ReviewID:   reviewIDValue,
-						Configured: false,
-						Message:    message,
-					}
-					return d.PrintOutputWithRenderers(
-						result,
-						*output.Output,
-						*output.Pretty,
-						func() error {
-							renderNotConfiguredState(d, "Review Response", "reviewId", reviewIDValue, message, false)
-							return nil
-						},
-						func() error {
-							renderNotConfiguredState(d, "Review Response", "reviewId", reviewIDValue, message, true)
-							return nil
-						},
-					)
+			// App Store Connect answers 200 with "data": null for a review
+			// without a response.
+			missing := err == nil && strings.TrimSpace(resp.Data.ID) == ""
+			if err != nil && asc.IsNotFound(err) {
+				if _, reviewErr := client.GetCustomerReview(requestCtx, reviewIDValue); reviewErr != nil {
+					return shared.WithNotFoundRecovery(fmt.Errorf("reviews response for-review: failed to fetch: %w", reviewErr), "--review-id", reviewNotFoundHint)
 				}
+				missing = true
+			}
+			if missing {
+				message := reviewResponseNotConfiguredMessage(reviewIDValue)
+				warnNotConfigured(d, message)
+				result := reviewResponseNotConfiguredResult{
+					ReviewID:   reviewIDValue,
+					Configured: false,
+					Message:    message,
+				}
+				return d.PrintOutputWithRenderers(
+					result,
+					*output.Output,
+					*output.Pretty,
+					func() error {
+						renderNotConfiguredState(d, "Review Response", "reviewId", reviewIDValue, message, false)
+						return nil
+					},
+					func() error {
+						renderNotConfiguredState(d, "Review Response", "reviewId", reviewIDValue, message, true)
+						return nil
+					},
+				)
+			}
+			if err != nil {
 				return fmt.Errorf("reviews response for-review: failed to fetch: %w", err)
 			}
 
