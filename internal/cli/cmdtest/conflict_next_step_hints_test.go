@@ -136,7 +136,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			args:     []string{"age-rating", "edit", "--id", "decl-1", "--gambling", "false"},
 			request:  asctest.PATCH("/v1/ageRatingDeclarations/decl-1"),
 			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","title":"The provided entity is missing a required attribute","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/matureOrSuggestiveThemes"}}]}`,
-			wantHint: "Hint: App Store Connect also needs answers this declaration does not have yet. Pass the rejected flag in the same command, or answer every question with `asc age-rating edit --app APP_ID --all-none` plus the flags that differ.",
+			wantHint: "Hint: This declaration has no answer for --mature-suggestive yet, and App Store Connect needs one. Pass --mature-suggestive in the same command, or answer every question with `asc age-rating edit --app APP_ID --all-none` plus the flags that differ.",
 		},
 		{
 			args:     []string{"localizations", "create", "--version", "version-1", "--locale", "sr"},
