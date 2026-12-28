@@ -22,6 +22,16 @@ const capabilityBundleHelp = `--bundle accepts the bundle ID's resource ID or it
 (com.example.app). An identifier must match exactly one bundle ID; when it
 matches several, rerun with one of the listed resource IDs.`
 
+const capabilityProfilesHelp = `Changing the capabilities of an App ID makes the provisioning profiles that
+contain it invalid. List them with "asc profiles list --stale-only" and create
+new ones before the next signed build.`
+
+// printCapabilityProfilesNote tells the caller that a successful capability
+// change can invalidate existing provisioning profiles.
+func printCapabilityProfilesNote(d *shared.Deps) {
+	fmt.Fprintln(d.IO.ErrOut, `Note: provisioning profiles that contain this App ID may now be invalid. List them with "asc profiles list --stale-only" and create new ones before the next signed build.`)
+}
+
 // newBundleIDsCapabilitiesCommand returns the bundle IDs capabilities command group.
 func newBundleIDsCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewGroupCommand(d, shared.GroupHelp{
@@ -31,6 +41,8 @@ func newBundleIDsCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Manage bundle ID capabilities.
 
 ` + capabilityBundleHelp + `
+
+` + capabilityProfilesHelp + `
 
 Examples:
   asc bundle-ids capabilities list --bundle "com.example.app"
@@ -142,6 +154,8 @@ func newBundleIDsCapabilitiesAddCommand(d *shared.Deps) *ffcli.Command {
 
 ` + capabilityBundleHelp + `
 
+` + capabilityProfilesHelp + `
+
 Settings require exact JSON field names and value types. Setting and option key
 strings are sent unchanged so values newer than Apple's published schema work.
 
@@ -199,6 +213,7 @@ the API cannot create, even when that capability is already enabled.`,
 				CapabilityType: capabilityValue,
 				Settings:       settingsValue,
 			}
+			changed := true
 			resp, err := client.CreateBundleIDCapability(requestCtx, resolvedBundle, attrs)
 			if err != nil {
 				existing, handled, resolveErr := shared.ResolveIfExistsConflict(ifExistsMode, err, capabilitiesAddExistsCodes, func() (*asc.BundleIDCapabilityResponse, bool, error) {
@@ -214,6 +229,7 @@ the API cannot create, even when that capability is already enabled.`,
 				}
 				resp = existing
 				outcome := "left unchanged"
+				changed = false
 				if ifExistsMode == shared.IfExistsUpdate && len(settingsValue) > 0 {
 					updated, updateErr := client.UpdateBundleIDCapability(requestCtx, existing.Data.ID, asc.BundleIDCapabilityUpdateAttributes{
 						Settings: settingsValue,
@@ -223,9 +239,13 @@ the API cannot create, even when that capability is already enabled.`,
 					}
 					resp = updated
 					outcome = "updated it in place"
+					changed = true
 				}
 				fmt.Fprintf(d.IO.ErrOut, "bundle-ids capabilities add: capability %s already enabled on bundle ID %s as %s; %s (--if-exists %s)\n",
 					capabilityValue, bundleValue, existing.Data.ID, outcome, ifExistsMode)
+			}
+			if changed {
+				printCapabilityProfilesNote(d)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -247,6 +267,8 @@ func newBundleIDsCapabilitiesUpdateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc bundle-ids capabilities update --id \"CAPABILITY_ID\" [flags]",
 		ShortHelp:  "Update a bundle ID capability.",
 		LongHelp: `Update a bundle ID capability.
+
+` + capabilityProfilesHelp + `
 
 Settings require exact JSON field names and value types. Setting and option key
 strings are sent unchanged so values newer than Apple's published schema work.
@@ -290,6 +312,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("bundle-ids capabilities update: failed to update: %w", err)
 			}
+			printCapabilityProfilesNote(d)
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
@@ -305,13 +328,19 @@ func newBundleIDsCapabilitiesRemoveCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Remove a capability from a bundle ID.",
 		LongHelp: `Remove a capability from a bundle ID.
 
+` + capabilityProfilesHelp + `
+
 Examples:
   asc bundle-ids capabilities remove --id "CAPABILITY_ID" --confirm`,
 		IDFlag:  "id",
 		IDUsage: "Capability ID",
 		IDType:  "bundleIdCapabilities",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteBundleIDCapability(ctx, id)
+			if err := client.DeleteBundleIDCapability(ctx, id); err != nil {
+				return err
+			}
+			printCapabilityProfilesNote(d)
+			return nil
 		},
 		Result: func(id string) any {
 			return &asc.DeleteResult{ID: id, Deleted: true}

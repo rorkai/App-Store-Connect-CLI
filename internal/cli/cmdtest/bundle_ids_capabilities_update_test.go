@@ -129,8 +129,8 @@ func TestBundleIDCapabilitiesAddWithSettings(t *testing.T) {
 	if payload := reg.Requests()[1].Body; string(payload) != wantPayload {
 		t.Fatalf("request body = %q, want %q", payload, wantPayload)
 	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if !strings.Contains(stderr, "asc profiles list --stale-only") || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("stderr = %q, want only the provisioning profile note", stderr)
 	}
 	if !strings.Contains(stdout, `"id":"cap1"`) {
 		t.Fatalf("unexpected stdout: %q", stdout)
@@ -158,8 +158,8 @@ func TestBundleIDCapabilitiesUpdateSuccessOutput(t *testing.T) {
 		t.Fatalf("request body = %q, want %q", payload, wantPayload)
 	}
 
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if !strings.Contains(stderr, "asc profiles list --stale-only") || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("stderr = %q, want only the provisioning profile note", stderr)
 	}
 	if !strings.Contains(stdout, `"id":"cap1"`) {
 		t.Fatalf("expected capability id in output, got %q", stdout)
@@ -186,8 +186,8 @@ func TestBundleIDCapabilitiesUpdateWithCapabilityType(t *testing.T) {
 		t.Fatalf("run error: %v", err)
 	}
 
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if !strings.Contains(stderr, "asc profiles list --stale-only") || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("stderr = %q, want only the provisioning profile note", stderr)
 	}
 	if !strings.Contains(stdout, `"id":"cap1"`) {
 		t.Fatalf("expected capability id in output, got %q", stdout)

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -34,6 +35,9 @@ plan shows add, update, keep, unmanaged, and ignored actions. apply requires
 --confirm. ignored marks entitlement keys that no bundle ID capability
 controls, such as signing, keychain, App Sandbox and Hardened Runtime keys, and
 unknown keys skipped with --ignore-unknown; apply leaves them unchanged.
+
+` + capabilityProfilesHelp + `
+
 Identifier linkage is reported separately as unverified because the public API
 cannot read group, merchant or container assignments. Apply changes capability
 states only; it does not assign identifiers. Use the explicit Developer Portal
@@ -110,7 +114,11 @@ func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.
 			}
 			plan := buildCapabilityReconcilePlan(resolved, desired, existing, *allowRemove)
 			if apply {
-				if err := applyCapabilityReconcilePlan(requestCtx, client, resolved, plan); err != nil {
+				err := applyCapabilityReconcilePlan(requestCtx, client, resolved, plan)
+				if slices.ContainsFunc(plan.Actions, func(action asc.CapabilityReconcileAction) bool { return action.Status == "applied" }) {
+					printCapabilityProfilesNote(d)
+				}
+				if err != nil {
 					if outputErr := d.PrintOutput(plan, *output.Output, *output.Pretty); outputErr != nil {
 						return fmt.Errorf("bundle-ids capabilities reconcile: %w (partial receipt output: %w)", err, outputErr)
 					}
