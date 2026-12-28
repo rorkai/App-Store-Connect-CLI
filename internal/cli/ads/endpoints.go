@@ -1127,7 +1127,7 @@ func inspectLegacyPlatformSorting(raw json.RawMessage, legacy *legacyPlatformQue
 }
 
 func platformQuerySupportsFields(bodySchema string) bool {
-	return bodySchema == "AppsReportingRequest" || bodySchema == "BrandsReportingRequest"
+	return bodySchema != "AuditQuery"
 }
 
 func platformQuerySupportsTimeRange(bodySchema string) bool {
