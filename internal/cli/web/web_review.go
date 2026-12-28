@@ -1361,15 +1361,11 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 					"--app",
 				)
 			}
+			if err := d.RejectBlankFlags(fs, "submission", "thread-id"); err != nil {
+				return err
+			}
 			trimmedThreadID := strings.TrimSpace(*threadID)
 			if shared.FlagProvided(fs, "thread-id") {
-				if trimmedThreadID == "" {
-					return shared.WithDiagnostic(
-						d.InvalidUsageError("--thread-id must not be empty"),
-						shared.DiagnosticInvalidInput,
-						"--thread-id",
-					)
-				}
 				if strings.TrimSpace(*submissionID) != "" {
 					return shared.WithDiagnostic(
 						d.InvalidUsageError("--thread-id and --submission are mutually exclusive"),

@@ -96,6 +96,9 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RejectBlankFlags(fs, "plan-availability-id"); err != nil {
+				return err
+			}
 			trimmedSubscriptionID := strings.TrimSpace(*subscriptionID)
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			trimmedPlanAvailabilityID := strings.TrimSpace(*planAvailabilityID)

@@ -104,6 +104,9 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RejectBlankFlags(fs, "expected-bundle-id", "expected-name"); err != nil {
+				return err
+			}
 			selector := strings.TrimSpace(*app)
 			wantBundleID := strings.TrimSpace(*expectedBundleID)
 			wantName := strings.TrimSpace(*expectedName)
