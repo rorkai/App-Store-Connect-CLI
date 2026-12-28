@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -285,7 +286,6 @@ func TestNewDefaultProfileKeepsUnnamedCredential(t *testing.T) {
 			return StoreCredentialsConfigAt("work", "KEY2", "ISSUER2", "/tmp/work.p8", configPath)
 		},
 		"export to config": func(t *testing.T, configPath string) error {
-			t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
 			withSeparateKeyrings(t)
 			keyPath := filepath.Join(t.TempDir(), "work.p8")
 			writeECDSAPEM(t, keyPath, 0o600, true)
@@ -317,6 +317,46 @@ func TestNewDefaultProfileKeepsUnnamedCredential(t *testing.T) {
 			}
 			if cfg.DefaultKeyName != "work" || cfg.KeyID != "KEY2" {
 				t.Fatalf("default = %q (%s), want work (KEY2)", cfg.DefaultKeyName, cfg.KeyID)
+			}
+		})
+	}
+}
+
+func TestStoringTheUnnamedCredentialUnderAName(t *testing.T) {
+	tests := []struct {
+		name         string
+		defaultName  string
+		keys         []config.Credential
+		storedKeyID  string
+		wantProfiles []string
+	}{
+		{name: "unnamed", storedKeyID: "KEY1", wantProfiles: []string{"work"}},
+		{name: "already named", defaultName: "personal", storedKeyID: "KEY1", wantProfiles: []string{"personal", "work"}},
+		{name: "other key beside an incomplete copy", keys: []config.Credential{{Name: "old", KeyID: "KEY1"}}, storedKeyID: "KEY2", wantProfiles: []string{"default", "work"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "config.json")
+			keyPath := filepath.Join(t.TempDir(), "key.p8")
+			for i := range test.keys {
+				test.keys[i].PrivateKeyPath = keyPath
+			}
+			if err := config.SaveAt(configPath, &config.Config{DefaultKeyName: test.defaultName, KeyID: "KEY1", IssuerID: "ISSUER1", PrivateKeyPath: keyPath, Keys: test.keys}); err != nil {
+				t.Fatalf("SaveAt() error: %v", err)
+			}
+			if err := StoreCredentialsConfigAt("work", test.storedKeyID, "ISSUER1", keyPath, configPath); err != nil {
+				t.Fatalf("StoreCredentialsConfigAt() error: %v", err)
+			}
+			cfg, err := config.LoadAt(configPath)
+			if err != nil {
+				t.Fatalf("LoadAt() error: %v", err)
+			}
+			var profiles []string
+			for _, cred := range configCredentialList(cfg) {
+				profiles = append(profiles, cred.Name)
+			}
+			if !slices.Equal(profiles, test.wantProfiles) {
+				t.Fatalf("profiles = %q, want %q", profiles, test.wantProfiles)
 			}
 		})
 	}
@@ -1883,7 +1923,6 @@ func TestRemoveAllCredentialsWithOptions_ReportsKeychainRemovalErrors(t *testing
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
 			withSeparateKeyrings(t)
 			if tt.current != nil {
 				keyringOpener = tt.current

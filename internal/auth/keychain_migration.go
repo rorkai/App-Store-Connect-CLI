@@ -381,7 +381,7 @@ func applyMigratedDefault(cfg *config.Config, sourceCreds []Credential, migrated
 	if defaultName == "" {
 		return
 	}
-	keepUnnamedCredential(cfg)
+	keepUnnamedCredential(cfg, migratedCreds)
 	cfg.DefaultKeyName = defaultName
 	if alignDefaultCredentialFields(cfg, defaultName) {
 		return
