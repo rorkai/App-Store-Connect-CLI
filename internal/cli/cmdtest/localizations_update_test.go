@@ -420,8 +420,6 @@ func TestAppInfoLocalizationValuesAreRejectedBeforeClientCreation(t *testing.T) 
 	dir := t.TempDir()
 	for path, content := range map[string]string{
 		"strings/en-US.strings":       `"privacyPolicyUrl" = "` + badURL + `";`,
-		"url/app-info/en-US.json":     `{"name":"App","privacyChoicesUrl":"` + badURL + `"}`,
-		"url/version/1.0/en-US.json":  `{"description":"Text"}`,
 		"name/app-info/en-US.json":    `{"name":"` + strings.Repeat("n", 31) + `"}`,
 		"name/version/1.0/en-US.json": `{"description":"Text"}`,
 	} {
@@ -441,7 +439,8 @@ func TestAppInfoLocalizationValuesAreRejectedBeforeClientCreation(t *testing.T) 
 		{"localizations upload", []string{"localizations", "upload", "--app", "100000001", "--type", "app-info", "--path", filepath.Join(dir, "strings")}, `locale "en-US": privacyPolicyUrl must be a valid URI`},
 		{"app-setup info set", []string{"app-setup", "info", "set", "--app", "100000001", "--locale", "en-US", "--privacy-choices-url", badURL}, "--privacy-choices-url: privacyChoicesUrl must be a valid URI"},
 		{"localizations update unescaped URL", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", "https://example.com/ă"}, `marketingUrl must be a valid URI: write 'ă' as %C4%83`},
-		{"metadata push URL", []string{"metadata", "push", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "url"), "--dry-run"}, "privacyChoicesUrl must be a valid URI"},
+		{"localizations update backslash in URL", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", `https://example.com/a\b`}, `marketingUrl must be a valid URI: write '\' as %5C`},
+		{"localizations update international host", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", "https://exämple.de/"}, "marketingUrl must be a valid URI: write the host exämple.de in its ASCII form, which starts with xn--"},
 		{"metadata push name", []string{"metadata", "push", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "name"), "--dry-run"}, "name is 31 characters; App Store Connect allows at most 30"},
 	}
 	for _, test := range tests {

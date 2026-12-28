@@ -101,14 +101,16 @@ func ValidateVersionLocalizationAttributes(attrs asc.AppStoreVersionLocalization
 		{name: "marketingUrl", value: attrs.MarketingURL},
 		{name: "supportUrl", value: attrs.SupportURL},
 	} {
-		if err := validateLocalizationURI(field.name, field.value); err != nil {
+		if err := ValidateLocalizationURI(field.name, field.value); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateLocalizationURI(name, value string) error {
+// ValidateLocalizationURI checks a store URL against the characters and form
+// App Store Connect accepts. An empty value is valid.
+func ValidateLocalizationURI(name, value string) error {
 	if value == "" {
 		return nil
 	}
@@ -124,7 +126,8 @@ func validateLocalizationURI(name, value string) error {
 			if strings.ContainsRune(parsed.Host, char) {
 				return fmt.Errorf("%s must be a valid URI: write the host %s in its ASCII form, which starts with xn--", name, parsed.Host)
 			}
-			return fmt.Errorf("%s must be a valid URI: write %q as %s", name, char, url.PathEscape(string(char)))
+			quoted := strings.ReplaceAll(strconv.QuoteRune(char), `\\`, `\`)
+			return fmt.Errorf("%s must be a valid URI: write %s as %s", name, quoted, url.PathEscape(string(char)))
 		}
 	}
 	return nil
@@ -139,10 +142,10 @@ func ValidateAppInfoLocalizationAttributes(attrs asc.AppInfoLocalizationAttribut
 	}); len(issues) > 0 {
 		return errors.New(issues[0].Message())
 	}
-	if err := validateLocalizationURI("privacyPolicyUrl", attrs.PrivacyPolicyURL); err != nil {
+	if err := ValidateLocalizationURI("privacyPolicyUrl", attrs.PrivacyPolicyURL); err != nil {
 		return err
 	}
-	return validateLocalizationURI("privacyChoicesUrl", attrs.PrivacyChoicesURL)
+	return ValidateLocalizationURI("privacyChoicesUrl", attrs.PrivacyChoicesURL)
 }
 
 // ValidateVersionLocalizationValues validates .strings keys and value limits for one locale.
