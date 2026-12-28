@@ -75,6 +75,9 @@ func buildsExpireAllVersionServer(t *testing.T, patched *[]string, mu *sync.Mute
 				if len(allowed) > 0 && !allowed[build.preReleaseVersionID] {
 					continue
 				}
+				if query.Get("filter[preReleaseVersion.platform]") == "IOS" && build.preReleaseVersionID != "prv-123" {
+					continue
+				}
 				payload, err := json.Marshal(map[string]any{
 					"type": "builds",
 					"id":   build.id,
@@ -240,6 +243,30 @@ func TestBuildsExpireAllVersionCombinesWithOlderThan(t *testing.T) {
 	}
 	if result.SelectedCount != 1 || result.ExpiredCount != 1 {
 		t.Fatalf("unexpected summary: %+v", result)
+	}
+}
+
+func TestBuildsExpireAllPlatformKeepsOtherPlatforms(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	var mu sync.Mutex
+	patched := []string{}
+	server := buildsExpireAllVersionServer(t, &patched, &mu)
+	t.Cleanup(server.Close)
+	setBuildsExpireAllTestClient(t, server)
+
+	stdout, stderr, err := runCommand(t, []string{
+		"builds", "expire-all", "--app", "app-1", "--platform", "ios",
+		"--keep-latest", "1", "--confirm", "--output", "json",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v; stderr=%q", err, stderr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(patched) != 1 || patched[0] != "build-old-123" || !strings.Contains(stdout, `"platform":"IOS"`) {
+		t.Fatalf("expired %v, want only build-old-123; stdout=%q", patched, stdout)
 	}
 }
 
