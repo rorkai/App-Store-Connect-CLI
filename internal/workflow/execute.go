@@ -286,7 +286,7 @@ func newRunner(def *Definition, opts RunOptions, result *RunResult) (*runner, er
 		r.result.RunID = state.RunID
 		r.result.RunFile = runFile
 		r.result.Resumed = true
-		r.outputs = r.outputsFromState(state)
+		r.outputs = outputsFromState(state, "")
 		r.result.Outputs = cloneNestedStringMap(r.outputs)
 		return r, nil
 	}
@@ -326,19 +326,32 @@ func (r *runner) validateResumeState(state *persistedRunState) error {
 	}
 }
 
-func (r *runner) outputsFromState(state *persistedRunState) map[string]map[string]string {
+// outputsFromState returns the outputs of the successful steps in state whose
+// step key starts with keyPrefix.
+func outputsFromState(state *persistedRunState, keyPrefix string) map[string]map[string]string {
 	outputs := map[string]map[string]string{}
 	if state == nil || len(state.Steps) == 0 {
 		return outputs
 	}
 	for _, stepKey := range slices.Sorted(maps.Keys(state.Steps)) {
 		step := state.Steps[stepKey]
-		if step.Status != "ok" || strings.TrimSpace(step.Name) == "" || len(step.Outputs) == 0 {
+		if !strings.HasPrefix(stepKey, keyPrefix) || step.Status != "ok" || strings.TrimSpace(step.Name) == "" || len(step.Outputs) == 0 {
 			continue
 		}
 		outputs[step.Name] = cloneStringMap(step.Outputs)
 	}
 	return outputs
+}
+
+// resetOutputs forgets what an earlier call of workflowName produced, so a step
+// skipped in this call has no output. A resumed call keeps its own outputs.
+func (r *runner) resetOutputs(workflowName, callPath string) {
+	for name := range workflowsReachableFrom(r.def, workflowName, map[string]map[string]struct{}{}, map[string]bool{}) {
+		for _, step := range r.def.Workflows[name].Steps {
+			delete(r.outputs, step.Name)
+		}
+	}
+	maps.Copy(r.outputs, outputsFromState(r.state, callPath+"/"))
 }
 
 func (r *runner) resumedHook(which, command string) *HookResult {
@@ -525,6 +538,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 				fmt.Fprintf(r.opts.Stderr, "[dry-run] step %d: workflow %s\n", idx, ref)
 			}
 
+			r.resetOutputs(ref, stepKey)
 			if err := r.executeSteps(ctx, ref, subWf.Steps, subEnv, stepKey, depth+1); err != nil {
 				if errors.Is(err, errToleratedFailureReplayed) && step.ContinueOnError {
 					continue
