@@ -412,6 +412,18 @@ func TestPublishRejectsPublicProfileThatExpiresDuringVerification(t *testing.T) 
 	}
 }
 
+func TestPublishRejectsPrivateLinkThatExpiresDuringVerification(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	_, _, err := Publish(context.Background(), bytes.NewReader([]byte("ipa")), minimalDescriptor([]byte("ipa")), PublishOptions{
+		Store: &fakeObjectStore{}, Verifier: &advancingVerifier{now: &now, advance: 30 * time.Second}, Bucket: "bucket", Prefix: "app", Access: AccessPrivate,
+		URLTTL: 80 * time.Second, DownloadGrace: time.Hour, Now: func() time.Time { return now },
+		RandomID: func() (string, error) { return "id", nil },
+	})
+	if !errors.Is(err, ErrPrivatePublishLinkExpired) {
+		t.Fatalf("Publish() error = %v, want %v", err, ErrPrivatePublishLinkExpired)
+	}
+}
+
 func TestReverifyRejectsPublicProfileThatExpiresDuringVerification(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	profileExpiry := now.Add(2 * time.Minute)
@@ -679,6 +691,12 @@ func TestReverifyAcceptsBoundPrivatePathStyleLinks(t *testing.T) {
 	}
 	if len(verifier.urls) != 3 {
 		t.Fatalf("verified URLs = %d, want 3", len(verifier.urls))
+	}
+
+	now := expires.Add(-time.Minute)
+	slow := &advancingVerifier{now: &now, advance: 30 * time.Second}
+	if err := Reverify(context.Background(), slow, receipt, links, func() time.Time { return now }); !errors.Is(err, ErrPrivatePublishLinkExpired) {
+		t.Fatalf("Reverify() of a link that expires during the checks = %v, want %v", err, ErrPrivatePublishLinkExpired)
 	}
 }
 
