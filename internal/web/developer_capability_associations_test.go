@@ -167,9 +167,7 @@ func TestICloudLinksContainersWithoutMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(result.Relationships["cloudContainers"]), `{"data":[{"id":"one","type":"cloudContainers"},{"id":"two","type":"cloudContainers"}]}`; got != want {
-		t.Fatalf("cloudContainers = %s, want %s", got, want)
-	}
+	assertRawJSONEqual(t, result.Relationships["cloudContainers"], `{"data":[{"id":"one","type":"cloudContainers"},{"id":"two","type":"cloudContainers"}]}`)
 	if _, err := link(capability("ICLOUD", ""), "one", "one"); err == nil || !strings.Contains(err.Error(), `repeats resource "one"`) {
 		t.Fatalf("repeated container error = %v", err)
 	}
