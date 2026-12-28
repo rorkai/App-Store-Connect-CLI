@@ -30,6 +30,8 @@ type BuildAttachmentResult struct {
 type SubmitResolvedVersionOptions struct {
 	AppID                      string
 	VersionID                  string
+	VersionString              string
+	VersionState               string
 	BuildID                    string
 	Platform                   string
 	SubscriptionIDs            []string
@@ -334,6 +336,10 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		result.SubmissionID = openSubmission.id
 		emit(fmt.Sprintf("Version %s is already in review submission %s (%s); nothing to submit.", versionID, openSubmission.id, openSubmission.state))
 		return result, nil
+	}
+
+	if err := requireVersionNotApproved(opts); err != nil {
+		return result, fmt.Errorf("submit review: %w", err)
 	}
 
 	if openSubmission.id == "" && strings.TrimSpace(opts.ExistingLegacySubmissionID) != "" && (len(opts.SubscriptionIDs) > 0 || len(opts.SubscriptionGroupIDs) > 0) {
@@ -792,6 +798,33 @@ func findOpenSubmissionForVersion(ctx context.Context, client *asc.Client, appID
 		}
 	}
 	return openReviewSubmission{}, nil
+}
+
+// requireVersionNotApproved refuses a version App Review already approved
+// before a review submission is created for it: App Store Connect rejects its
+// item, and the new submission would stay behind as an empty draft.
+func requireVersionNotApproved(opts SubmitResolvedVersionOptions) error {
+	state := strings.ToUpper(strings.TrimSpace(opts.VersionState))
+	var hint string
+	var recovery shared.JSONHint
+	switch state {
+	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION":
+		hint = fmt.Sprintf("To ship another build, create the next version with `asc versions create --app %q --version NEXT_VERSION --platform %s` and submit that one.", opts.AppID, opts.Platform)
+		recovery = "This version was already released. To ship another build, create the next version with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM and submit that one."
+	case "PENDING_DEVELOPER_RELEASE":
+		hint = fmt.Sprintf("App Review approved this version. Release it with `asc versions release --version-id %q --confirm`.", opts.VersionID)
+		recovery = "App Review approved this version. Release it with asc versions release --version-id VERSION_ID --confirm."
+	case "ACCEPTED", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_DISTRIBUTION", "PROCESSING_FOR_APP_STORE":
+		hint = fmt.Sprintf("App Review approved this version and App Store Connect is releasing it. Check its state with `asc versions view --version-id %q`.", opts.VersionID)
+		recovery = "App Review approved this version and App Store Connect is releasing it. Check its state with asc versions view --version-id VERSION_ID."
+	default:
+		return nil
+	}
+	return shared.WithRecoveryHints(shared.WithDiagnostic(
+		shared.NewErrorWithCause(fmt.Errorf("version %s (%s) is %s, so it cannot be submitted for review; no review submission was created", opts.VersionString, opts.VersionID, state), asc.ErrConflict),
+		shared.DiagnosticStateNotReady,
+		"",
+	), hint, recovery)
 }
 
 // submittedWithOtherBuild marks a submit refused because the version is

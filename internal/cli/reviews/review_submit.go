@@ -153,6 +153,7 @@ Examples:
 			resolvedVersionID := strings.TrimSpace(*versionID)
 			effectivePlatform := requestedPlatform
 			versionString := strings.TrimSpace(*version)
+			versionState := ""
 
 			if resolvedVersionID != "" {
 				versionData, err := shared.ResolveOwnedAppStoreVersionByID(lookupCtx, client, resolvedAppID, resolvedVersionID, requestedPlatform)
@@ -169,8 +170,9 @@ Examples:
 					)
 				}
 				versionString = strings.TrimSpace(versionData.Attributes.VersionString)
+				versionState = shared.ResolveAppStoreVersionState(versionData.Attributes)
 			} else {
-				resolvedVersionID, err = shared.ResolveAppStoreVersionID(lookupCtx, client, resolvedAppID, versionString, effectivePlatform)
+				resolvedVersionID, versionState, err = shared.ResolveAppStoreVersionIDAndState(lookupCtx, client, resolvedAppID, versionString, effectivePlatform)
 				if err != nil {
 					return fmt.Errorf("review submit: %w", err)
 				}
@@ -228,6 +230,8 @@ Examples:
 				submitResult, err := submitcli.SubmitResolvedVersionWith(ctx, d, client, submitcli.SubmitResolvedVersionOptions{
 					AppID:                      resolvedAppID,
 					VersionID:                  resolvedVersionID,
+					VersionString:              versionString,
+					VersionState:               versionState,
 					BuildID:                    buildID,
 					Platform:                   effectivePlatform,
 					SubscriptionIDs:            *subscriptionIDs,

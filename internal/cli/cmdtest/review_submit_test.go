@@ -331,6 +331,63 @@ func TestReviewSubmitDryRunPreviewsWithoutMutations(t *testing.T) {
 	}
 }
 
+// App Store Connect refuses the item of an approved version, so creating a
+// review submission first would leave an empty draft behind.
+func TestReviewSubmitRefusesApprovedVersionBeforeCreatingSubmission(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	byID := asctest.GET("/v1/appStoreVersions/version-1", "include=app")
+	byVersion := asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10")
+	tests := []struct {
+		name     string
+		selector []string
+		read     asctest.Matcher
+		body     string
+		mode     string
+		wantErr  string
+		wantHint string
+	}{
+		{
+			name:     "released, by ID",
+			selector: []string{"--version-id", "version-1"},
+			read:     byID,
+			body:     `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appStoreState":"READY_FOR_SALE","appVersionState":"READY_FOR_DISTRIBUTION"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`,
+			mode:     "--confirm",
+			wantErr:  "version 1.2.3 (version-1) is READY_FOR_DISTRIBUTION, so it cannot be submitted for review; no review submission was created",
+			wantHint: `asc versions create --app "app-1" --version NEXT_VERSION --platform IOS`,
+		},
+		{
+			name:     "waiting for release, by version string",
+			selector: []string{"--version", "1.2.3"},
+			read:     byVersion,
+			body:     `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appStoreState":"PENDING_DEVELOPER_RELEASE","appVersionState":"PENDING_DEVELOPER_RELEASE"}}]}`,
+			mode:     "--dry-run",
+			wantErr:  "version 1.2.3 (version-1) is PENDING_DEVELOPER_RELEASE",
+			wantHint: `asc versions release --version-id "version-1" --confirm`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(test.read, asctest.JSON(http.StatusOK, test.body))
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support","whatsNew":"Fixes"}}]}`))
+			reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE,DEVELOPER_REMOVED_FROM_SALE,REMOVED_FROM_SALE", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appVersionState]=READY_FOR_DISTRIBUTION", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			registerSubmitPreflightAppInfos(reg, completeAgeRatingAttributes)
+			reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+
+			args := append([]string{"review", "submit", "--app", "app-1", "--build-id", "build-1", test.mode}, test.selector...)
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+			if code != cmd.ExitConflict || stdout != "" || !strings.Contains(stderr, test.wantErr) || !strings.Contains(stderr, test.wantHint) {
+				t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestReviewSubmitUsesModernReviewSubmissionFlow(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
