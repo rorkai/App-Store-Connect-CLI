@@ -305,9 +305,9 @@ Examples:
 
 			gcDetailID := ""
 			if len(ids) == 0 {
-				gcDetailID, err = client.GetGameCenterDetailID(requestCtx, resolvedAppID)
+				gcDetailID, err = requireGameCenterDetailID(requestCtx, client, resolvedAppID, "game-center leaderboard-sets create")
 				if err != nil {
-					return fmt.Errorf("game-center leaderboard-sets create: failed to get Game Center detail: %w", err)
+					return err
 				}
 			}
 
@@ -458,9 +458,9 @@ Examples:
 			defer cancel()
 
 			// Get Game Center detail ID first
-			gcDetailID, err := client.GetGameCenterDetailID(requestCtx, resolvedAppID)
+			gcDetailID, err := requireGameCenterDetailID(requestCtx, client, resolvedAppID, "game-center leaderboard-sets releases create")
 			if err != nil {
-				return fmt.Errorf("game-center leaderboard-sets releases create: failed to get Game Center detail: %w", err)
+				return err
 			}
 
 			resp, err := client.CreateGameCenterLeaderboardSetRelease(requestCtx, gcDetailID, id)

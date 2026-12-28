@@ -407,9 +407,9 @@ Examples:
 			if group == "" && len(ids) == 0 {
 				// Get Game Center detail ID first
 				var err error
-				gcDetailID, err = client.GetGameCenterDetailID(requestCtx, resolvedAppID)
+				gcDetailID, err = requireGameCenterDetailID(requestCtx, client, resolvedAppID, "game-center leaderboards create")
 				if err != nil {
-					return fmt.Errorf("game-center leaderboards create: failed to get Game Center detail: %w", err)
+					return err
 				}
 			}
 
@@ -880,9 +880,9 @@ Examples:
 			defer cancel()
 
 			// Get Game Center detail ID first
-			gcDetailID, err := client.GetGameCenterDetailID(requestCtx, resolvedAppID)
+			gcDetailID, err := requireGameCenterDetailID(requestCtx, client, resolvedAppID, "game-center leaderboards releases create")
 			if err != nil {
-				return fmt.Errorf("game-center leaderboards releases create: failed to get Game Center detail: %w", err)
+				return err
 			}
 
 			resp, err := client.CreateGameCenterLeaderboardRelease(requestCtx, gcDetailID, lbID)
