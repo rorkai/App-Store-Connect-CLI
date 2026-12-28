@@ -279,6 +279,15 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("%s: failed to fetch: %w", errorPrefix, err)
 			}
+			if strings.TrimSpace(resp.Data.ID) == "" {
+				fmt.Fprintf(d.IO.ErrOut, "--%s %s has no promoted purchase yet; create one with: %s create --app APP_ID --product-id %s --visible-for-all-users true\n",
+					ownerIDFlag, asc.SanitizeTerminalText(ownerID), cfg.PathPrefix, asc.SanitizeTerminalText(ownerID))
+				var hint shared.JSONHint = "This in-app purchase has no promoted purchase yet. Create one with asc iap promoted-purchases create --app APP_ID --product-id IAP_ID --visible-for-all-users true."
+				if cfg.ProductType == "SUBSCRIPTION" {
+					hint = "This subscription has no promoted purchase yet. Create one with asc subscriptions promoted-purchases create --app APP_ID --product-id SUB_ID --visible-for-all-users true."
+				}
+				return shared.NewNotConfiguredReportedError(fmt.Errorf("%s: %s %q has no promoted purchase", errorPrefix, ownerIDFlag, ownerID), hint)
+			}
 			output := stringFlagValue(cmd.FlagSet, "output")
 			pretty := boolFlagValue(cmd.FlagSet, "pretty")
 			return d.PrintOutput(resp, output, pretty)

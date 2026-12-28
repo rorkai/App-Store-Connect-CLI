@@ -91,6 +91,13 @@ Examples:
 			if err != nil {
 				return shared.WithNotFoundRecovery(fmt.Errorf("iap content view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
 			}
+			if strings.TrimSpace(resp.Data.ID) == "" {
+				fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no content hosted by Apple.\n", asc.SanitizeTerminalText(iapValue))
+				return shared.NewNotConfiguredReportedError(
+					fmt.Errorf("iap content view: in-app purchase %q has no hosted content", iapValue),
+					"This in-app purchase has no content hosted by Apple, so there is nothing to view.",
+				)
+			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
