@@ -745,27 +745,33 @@ func TestAnalyticsCompareCountsPublishedDaysWithoutSalesAsZero(t *testing.T) {
 	const noSales = "There were no sales for the date specified."
 	for _, tc := range []struct {
 		name      string
+		frequency string
 		now       time.Time
 		detail    string
 		wantUnits string
 	}{
-		{"published without sales", time.Date(2026, 2, 21, 0, 0, 0, 0, time.UTC), noSales, `{"name":"units","unit":"count","baseline":2,"comparison":0,"delta":-2,"deltaPercent":-100,"status":"ok"}`},
-		{"unfinished day", time.Date(2026, 2, 19, 12, 0, 0, 0, time.UTC), noSales, ""},
-		{"not published", time.Date(2026, 2, 21, 0, 0, 0, 0, time.UTC), "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", ""},
+		{"published without sales", "DAILY", time.Date(2026, 2, 21, 0, 0, 0, 0, time.UTC), noSales, `{"name":"units","unit":"count","baseline":2,"comparison":0,"delta":-2,"deltaPercent":-100,"status":"ok"}`},
+		{"unfinished day", "DAILY", time.Date(2026, 2, 19, 12, 0, 0, 0, time.UTC), noSales, ""},
+		{"not published", "DAILY", time.Date(2026, 2, 21, 0, 0, 0, 0, time.UTC), "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", ""},
+		{"due month", "MONTHLY", time.Date(2026, 6, 21, 0, 0, 0, 0, time.UTC), noSales, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reg := registerInsightsSalesReports(t, "DAILY", "2026-02-16", nil, "2026-02-17", []string{
+			dates := []string{"2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19"}
+			if tc.frequency == "MONTHLY" {
+				dates = []string{"2026-01", "2026-02", "2026-03", "2026-04"}
+			}
+			reg := registerInsightsSalesReports(t, tc.frequency, dates[0], nil, dates[1], []string{
 				"foo\tcom.example.app.plus\tiap-1\texample-sku-1\tRenewal\t2\t3.50\tUSD\tUSD\t5.00",
 			})
-			for _, date := range []string{"2026-02-18", "2026-02-19"} {
-				reg.Register(asctest.GET("/v1/salesReports", "filter[vendorNumber]=12345678", "filter[reportType]=SALES", "filter[reportSubType]=SUMMARY", "filter[frequency]=DAILY", "filter[reportDate]="+date, "filter[version]=1_0"), asctest.JSON(http.StatusNotFound,
+			for _, date := range dates[2:] {
+				reg.Register(asctest.GET("/v1/salesReports", "filter[vendorNumber]=12345678", "filter[reportType]=SALES", "filter[reportSubType]=SUMMARY", "filter[frequency]="+tc.frequency, "filter[reportDate]="+date, "filter[version]=1_0"), asctest.JSON(http.StatusNotFound,
 					`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The request expected results but none were found","detail":"`+tc.detail+`"}]}`))
 			}
 			d, stdout, stderr := newTestDeps(t, stubClient(t, reg))
 			d.Now = func() time.Time { return tc.now }
-			code := cmd.RunWithDeps([]string{"analytics", "compare", "--app", "app-1", "--source", "sales", "--vendor", "12345678", "--from", "2026-02-16", "--from-end", "2026-02-18", "--to", "2026-02-19", "--frequency", "DAILY", "--by-currency", "--output", "json"}, "1.2.3", d)
+			code := cmd.RunWithDeps([]string{"analytics", "compare", "--app", "app-1", "--source", "sales", "--vendor", "12345678", "--from", dates[0], "--from-end", dates[2], "--to", dates[3], "--frequency", tc.frequency, "--by-currency", "--output", "json"}, "1.2.3", d)
 			if tc.wantUnits == "" {
-				if code == cmd.ExitSuccess || !strings.Contains(stderr.String(), "missing 2026-02-19") {
+				if code == cmd.ExitSuccess || !strings.Contains(stderr.String(), "missing "+dates[3]) {
 					t.Fatalf("exit = %d, stderr = %q, want the day reported as missing", code, stderr)
 				}
 				return

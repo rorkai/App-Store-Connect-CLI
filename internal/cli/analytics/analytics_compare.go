@@ -38,8 +38,8 @@ type comparePeriod struct {
 	Start        string `json:"start"`
 	End          string `json:"end"`
 	ReportsFound int    `json:"reportsFound"`
-	// NoSalesDates are published periods for which Apple has no report because
-	// nothing was sold. They count as zero.
+	// NoSalesDates are published days or weeks for which Apple has no report
+	// because nothing was sold. They count as zero.
 	NoSalesDates []string `json:"noSalesDates,omitempty"`
 }
 
@@ -95,8 +95,9 @@ delta and percentage-change output scoped to the specified app.
 
 For WEEKLY frequency, each boundary must be a Monday (week start) or Sunday
 (week end). All requested report dates in both ranges must be available and
-parse successfully before comparison output is produced. A published date for
-which Apple reports no sales counts as zero and is listed in noSalesDates.
+parse successfully before comparison output is produced. A published day or
+week for which Apple reports no sales counts as zero and is listed in
+noSalesDates. A month or year without a report is missing.
 
 For SALES SUMMARY reports, use --by-currency to multiply per-unit amounts by Units
 and compare each currency separately. JSON lists the comparisons in byCurrency.
@@ -319,7 +320,7 @@ func fetchAndAggregate(ctx context.Context, d *shared.Deps, client *asc.Client, 
 					ReportDate:    periods[job.period][job.index],
 					Version:       defaultSalesReportVersion(salesType, subType, freq),
 				}, scope, byCurrency)
-				noSales := isPublishedWithoutSales(err, freq, periods[job.period][job.index], d.Now())
+				noSales := countsAsZeroSales(err, freq, periods[job.period][job.index], d.Now())
 				if noSales {
 					err = nil
 				}
@@ -386,15 +387,22 @@ func reduceSalesPeriod(ctx context.Context, dates []string, results []chan sales
 		period.found++
 	}
 
-	known := period.found + len(period.noSalesDates)
 	switch {
 	case len(missingDates) == 0:
-	case known == 0:
+	case period.found+len(period.noSalesDates) == 0:
 		period.err = analyticsNotReadyError(fmt.Errorf("no reports available for the requested period (missing %s)", summarizeMissingReportDates(missingDates)))
 	default:
-		period.err = analyticsNotReadyError(fmt.Errorf("requested range is incomplete: found %d of %d reports (missing %s)", known, len(dates), summarizeMissingReportDates(missingDates)))
+		period.err = analyticsNotReadyError(fmt.Errorf("requested range is incomplete: found %d of %d reports%s (missing %s)", period.found, len(dates), withoutSalesSuffix(period.noSalesDates), summarizeMissingReportDates(missingDates)))
 	}
 	return period
+}
+
+// countsAsZeroSales reports whether a failed download means that nothing was
+// sold on a day or in a week. Apple can answer an unpublished month like a month
+// without sales, so a late monthly or yearly report must stay missing.
+func countsAsZeroSales(err error, freq asc.SalesReportFrequency, reportDate string, now time.Time) bool {
+	return (freq == asc.SalesReportFrequencyDaily || freq == asc.SalesReportFrequencyWeekly) &&
+		isPublishedWithoutSales(err, freq, reportDate, now)
 }
 
 func isAnalyticsNotReadyDiagnostic(err error) bool {
@@ -586,11 +594,14 @@ func ptrFloat(v float64) *float64 {
 }
 
 func formatComparePeriod(period comparePeriod) string {
-	noSales := ""
-	if count := len(period.NoSalesDates); count > 0 {
-		noSales = fmt.Sprintf(", %d without sales", count)
+	return fmt.Sprintf("%s to %s (%d reports%s)", period.Start, period.End, period.ReportsFound, withoutSalesSuffix(period.NoSalesDates))
+}
+
+func withoutSalesSuffix(dates []string) string {
+	if len(dates) == 0 {
+		return ""
 	}
-	return fmt.Sprintf("%s to %s (%d reports%s)", period.Start, period.End, period.ReportsFound, noSales)
+	return fmt.Sprintf(", %d without sales", len(dates))
 }
 
 func renderCompareOutput(d *shared.Deps, resp *compareResponse, markdown bool) {
