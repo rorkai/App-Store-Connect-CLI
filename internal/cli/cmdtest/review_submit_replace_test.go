@@ -134,7 +134,7 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 		wantHint      string
 	}{
 		{name: "waiting for review", openState: "WAITING_FOR_REVIEW", wantHint: replace},
-		{name: "waiting for review, with subscriptions", openState: "WAITING_FOR_REVIEW", extraArgs: []string{"--subscription-id", "sub-1"}, wantHint: "with the same subscriptions instead, run this command again with --replace-in-review"},
+		{name: "waiting for review, with subscriptions", openState: "WAITING_FOR_REVIEW", extraArgs: []string{"--subscription-id", "sub-1"}, wantHint: "with the same subscriptions instead, run this command again with --replace-in-review --confirm"},
 		{name: "no submission waiting for or in review", openState: "", wantHint: cancel},
 		{name: "review submissions unreadable", openFails: true, wantErr: "check whether --replace-in-review can replace it", wantHint: "then resume with `asc review submit --app \"app-1\" --version-id \"version-1\" --build-id \"build-1\" --confirm`. If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `" + replace + "`"},
 		{name: "replace of unresolved issues says why not", openState: "UNRESOLVED_ISSUES", replaceArg: true, wantErr: "--replace-in-review was not applied: review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced", wantHint: cancel},

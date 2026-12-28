@@ -104,9 +104,9 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 func withReplaceInReviewHint(err error, appID, versionID, buildID string, hasSubscriptions bool) error {
 	if hasSubscriptions {
 		return shared.WithRecoveryHints(err, fmt.Sprintf(
-			"To cancel that submission and submit build %q with the same subscriptions instead, run this command again with --replace-in-review.",
+			"To cancel that submission and submit build %q with the same subscriptions instead, run this command again with --replace-in-review --confirm.",
 			buildID,
-		), "To cancel that submission and submit the requested build with the same subscriptions instead, run this command again with --replace-in-review.")
+		), "To cancel that submission and submit the requested build with the same subscriptions instead, run this command again with --replace-in-review --confirm.")
 	}
 	return shared.WithRecoveryHints(err, fmt.Sprintf(
 		"To cancel that submission and submit build %q instead, run `asc review submit --app %q --version-id %q --build-id %q --replace-in-review --confirm`.",
@@ -124,8 +124,8 @@ func withUncheckedReplaceInReviewHint(err error, appID, versionID, buildID strin
 	)
 	var recovery shared.JSONHint = "If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --replace-in-review --confirm to cancel it and submit the requested build instead; in any other state that rerun cancels nothing."
 	if hasSubscriptions {
-		hint = fmt.Sprintf("If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run this command again with --replace-in-review to cancel it and submit build %q with the same subscriptions instead; in any other state that rerun cancels nothing.", buildID)
-		recovery = "If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run this command again with --replace-in-review to cancel it and submit the requested build with the same subscriptions instead; in any other state that rerun cancels nothing."
+		hint = fmt.Sprintf("If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run this command again with --replace-in-review --confirm to cancel it and submit build %q with the same subscriptions instead; in any other state that rerun cancels nothing.", buildID)
+		recovery = "If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run this command again with --replace-in-review --confirm to cancel it and submit the requested build with the same subscriptions instead; in any other state that rerun cancels nothing."
 	}
 	if inner, ok := errors.AsType[*shared.HintedError](err); ok && inner.Hint != "" {
 		hint = inner.Hint + " " + hint
