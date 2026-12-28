@@ -1479,8 +1479,6 @@ func TestRun_UnknownFlagReturnsConciseRecovery(t *testing.T) {
 	want := "Error: unknown flag `--ap` for `asc builds list`\n" +
 		"Try:\n" +
 		"  --app\n" +
-		"  --app-fields\n" +
-		"  --app-store-version-fields\n" +
 		"For help:\n" +
 		"  asc builds list --help\n"
 	if stderr != want {
@@ -2109,6 +2107,12 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "root private-key flag",
 			args: []string{"--private-key", "DO_NOT_PRINT", "apps", "list"},
 			want: []string{"asc auth login --name MyKey --key-id KEY_ID", "ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH"},
+		},
+		{
+			name:    "app id on a grace period",
+			args:    []string{"subscriptions", "grace-periods", "view", "--app-id", "DO_NOT_PRINT"},
+			want:    []string{"asc apps subscription-grace-period view --app APP_ID"},
+			without: "Try:",
 		},
 		{
 			name: "apps info list paginate",
@@ -2803,8 +2807,8 @@ func TestRun_UnknownIdentifierFlagsSuggestCommandSpecificFlags(t *testing.T) {
 			wantSuggestion: "Try:\n  --version-id\n",
 		},
 		{
-			name:           "qualified subscription ID",
-			args:           []string{"subscriptions", "groups", "view", "--subscription-id", "SUBSCRIPTION_ID"},
+			name:           "qualified subscription group ID",
+			args:           []string{"subscriptions", "groups", "view", "--subscription-group-id", "GROUP_ID"},
 			wantSuggestion: "Try:\n  --id\n",
 		},
 	}

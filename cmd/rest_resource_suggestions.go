@@ -65,7 +65,7 @@ var restResourceCommands = map[string][]string{
 	"beta-app-clip-invocations":                            {"app-clips invocations"},
 	"beta-app-localizations":                               {"testflight app-localizations"},
 	"beta-app-review-details":                              {"testflight review"},
-	"beta-build-localizations":                             {"build-localizations"},
+	"beta-build-localizations":                             {"builds test-notes"},
 	"beta-crash-logs":                                      {"testflight crashes"},
 	"beta-feedback-crash-submissions":                      {"testflight crashes"},
 	"beta-feedback-screenshot-submissions":                 {"testflight feedback"},

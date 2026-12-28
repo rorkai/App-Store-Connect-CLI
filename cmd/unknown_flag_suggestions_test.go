@@ -241,9 +241,48 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 				fs.String("build-id", "", "Build ID whose groups should be listed")
 				fs.String("output", "", "Output format")
 			},
-			unknown:  "--app",
+			unknown:  "--build-ids",
 			fallback: true,
 			want:     []string{"build-id"},
+		},
+		{
+			name: "a flag for another resource's ID is no answer",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("id", "", "Subscription grace period ID")
+				fs.String("app-info", "", "App info ID")
+				fs.String("apple-id", "", "Apple Account email used to scope a user-owned session cache")
+			},
+			unknown:  "--app",
+			fallback: true,
+			want:     nil,
+		},
+		{
+			name: "the resource named in the help text is the answer",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("id", "", "User ID")
+			},
+			unknown:  "--user-id",
+			fallback: true,
+			want:     []string{"id"},
+		},
+		{
+			name: "a misspelled ID flag still finds its flag",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("version-id", "", "App Store version ID")
+				fs.String("app", "", "App Store Connect app ID")
+			},
+			unknown:  "--verison-id",
+			fallback: true,
+			want:     []string{"version-id"},
+		},
+		{
+			name: "sparse-field flags answer only sparse-field spellings",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("app", "", "App Store Connect app ID")
+				fs.String("territory-fields", "", "Sparse fields for included territories")
+			},
+			unknown: "--territory",
+			want:    nil,
 		},
 		{
 			name: "selector fallback stays out of the way of a real match",
@@ -253,7 +292,7 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			},
 			unknown:  "--version-id",
 			fallback: true,
-			want:     []string{"app-store-version-id", "id"},
+			want:     []string{"app-store-version-id"},
 		},
 		{
 			name: "selector fallback skips sparse-field and paging flags",
@@ -337,7 +376,7 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			},
 			unknown:  "--bundle-id",
 			fallback: true,
-			want:     []string{"id"},
+			want:     nil,
 		},
 		{
 			name: "an identifier inside a filename template is not a selector",
@@ -374,7 +413,7 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			},
 			unknown:  "--app-store-version-id",
 			fallback: true,
-			want:     []string{"version", "app"},
+			want:     []string{"version"},
 		},
 		{
 			name: "a format-only output flag is not a near name for an unknown output directory",

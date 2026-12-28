@@ -122,9 +122,9 @@ func isPathValuedUsage(usage string) bool {
 // nearest-name ranking instead of a list of unrelated identifier flags.
 var identifierFlagNouns = map[string]struct{}{
 	"app": {}, "application": {}, "build": {}, "bundle": {}, "certificate": {},
-	"device": {}, "experience": {}, "group": {}, "item": {}, "key": {},
+	"device": {}, "experience": {}, "group": {}, "iap": {}, "item": {}, "key": {},
 	"localization": {}, "page": {}, "product": {}, "profile": {}, "run": {}, "screenshot": {},
-	"submission": {}, "subscription": {}, "tester": {},
+	"submission": {}, "subscription": {}, "tester": {}, "user": {},
 	"version": {}, "workflow": {},
 }
 
@@ -175,12 +175,12 @@ func unknownFlagSuggestions(flags *flag.FlagSet, flagName string, options unknow
 
 	defined := make(map[string]string, len(candidates))
 	names := make([]string, 0, len(candidates))
-	identifierInput := isInventedIdentifierFlag(name)
 	for _, candidate := range candidates {
-		defined[candidate.Name] = candidate.Usage
-		if !identifierInput || !isSparseFieldFlag(candidate.Name) {
-			names = append(names, candidate.Name)
+		if !answersUnknownFlag(name, candidate) {
+			continue
 		}
+		defined[candidate.Name] = candidate.Usage
+		names = append(names, candidate.Name)
 	}
 
 	skip := map[string]struct{}{name: {}}
@@ -235,6 +235,7 @@ func unknownFlagSuggestions(flags *flag.FlagSet, flagName string, options unknow
 		}
 	}
 	if len(suggestions) == 0 && options.allowSelectorFallback {
+		// add drops a selector that takes another resource's ID.
 		if selector := identifierSelectorFlag(name, candidates); selector != "" && !slices.Contains(options.passed, selector) {
 			add(selector)
 		}
@@ -244,6 +245,58 @@ func unknownFlagSuggestions(flags *flag.FlagSet, flagName string, options unknow
 
 func isSparseFieldFlag(name string) bool {
 	return name == "fields" || strings.HasSuffix(name, "-fields")
+}
+
+// answersUnknownFlag reports whether candidate can hold the kind of value the
+// unknown spelling name asks for. Sparse-field flags answer only sparse-field
+// spellings, and a flag that takes one resource's ID never answers a spelling
+// that names another resource: an app ID is not a grace period ID.
+func answersUnknownFlag(name string, candidate *flag.Flag) bool {
+	if isSparseFieldFlag(name) || isSparseFieldFlag(candidate.Name) {
+		return isSparseFieldFlag(candidate.Name) && strings.Contains(name, "field")
+	}
+	if name == "id" || !isInventedIdentifierFlag(name) {
+		return true
+	}
+	if !isInventedIdentifierFlag(candidate.Name) && !isIdentifierSelectorFlag(candidate.Name, candidate.Usage) {
+		return true
+	}
+	resource, candidateResource := identifierResource(name), identifierResource(candidate.Name)
+	if resource == candidateResource || strings.HasSuffix(resource, "-"+candidateResource) || strings.HasSuffix(candidateResource, "-"+resource) {
+		return true
+	}
+	noun := resource[strings.LastIndexByte(resource, '-')+1:]
+	for _, match := range usageIDNounPattern.FindAllStringSubmatch(candidate.Usage, -1) {
+		if usageNoun := strings.ToLower(match[1]); usageNoun == noun || slices.Contains(identifierNounUsageWords[noun], usageNoun) {
+			return true
+		}
+	}
+	_, known := identifierFlagNouns[noun]
+	return !known && suggest.Distance(name, candidate.Name) <= maxIdentifierTypoDistance
+}
+
+// maxIdentifierTypoDistance is how far a misspelled identifier flag
+// (`--verison-id`) may sit from the flag it meant.
+const maxIdentifierTypoDistance = 2
+
+// usageIDNounPattern reads the resource out of an ID flag's help text: the
+// `period` of "Subscription grace period ID".
+var usageIDNounPattern = &lazyregexp.Regexp{Expr: `(?i)([a-z]+)(?: resource)? IDs?\b`}
+
+// identifierNounUsageWords lists the words help text uses for a resource that
+// flag names spell differently.
+var identifierNounUsageWords = map[string][]string{
+	"application": {"app"},
+	"iap":         {"purchase"},
+	"image":       {"asset"},
+	"repo":        {"repository"},
+	"video":       {"asset"},
+}
+
+// identifierResource names the resource an identifier flag selects: `app` for
+// `--app` and `--app-id`.
+func identifierResource(name string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(name, "-ids"), "-id")
 }
 
 // suggestibleFlags lists the flags a suggestion may name: visible in help and
