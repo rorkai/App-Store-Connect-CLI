@@ -245,6 +245,9 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 	}
 	if len(extra) > 0 {
 		if strings.Contains(extra[0], "=") {
+			if isMethodName(positional[0]) && !strings.EqualFold(strings.TrimSpace(positional[0]), http.MethodGet) {
+				return rawRequest{}, d.UsageErrorf("api: unexpected argument %q; put query parameters in PATH, as in PATH?key=value", extra[0])
+			}
 			return rawRequest{}, d.UsageErrorf("api: unexpected argument %q; pass query parameters with --query key=value", extra[0])
 		}
 		return rawRequest{}, d.UsageErrorf("api: unexpected argument %q", extra[0])

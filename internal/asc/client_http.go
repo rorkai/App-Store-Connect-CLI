@@ -542,6 +542,9 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	elapsed := time.Since(start)
 
 	if err != nil {
+		if message := redactSubmittedSecret(ctx, err.Error()); message != err.Error() {
+			err = &submittedSecretRedactedError{message: message, cause: err}
+		}
 		if debugSettings.verboseHTTP {
 			debugLogger.Info(
 				"← HTTP Error",
@@ -584,6 +587,8 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 			}
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			statusErr.apiErr.recordRequest(resp)
+			statusErr.apiErr.redactSubmittedSecret(ctx)
+			statusErr.message = redactSubmittedSecret(ctx, statusErr.message)
 			appendRateLimitHint(statusErr, resp.StatusCode, retryAfter, rateLimit)
 			return nil, &RetryableError{
 				Err:        statusErr,
@@ -592,6 +597,9 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 		}
 
 		if err := c.parseAuthenticatedResponseError(respBody, resp); err != nil {
+			if apiErr, ok := errors.AsType[*APIError](err); ok {
+				apiErr.redactSubmittedSecret(ctx)
+			}
 			if isIntermittentBuildUploadsNotFound(method, path, err) {
 				// No Retry-After accompanies the flake; the shared exponential
 				// backoff (1s/2s/4s by default) and retry budget apply.

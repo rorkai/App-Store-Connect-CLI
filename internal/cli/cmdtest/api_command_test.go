@@ -51,6 +51,11 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 			wantErr: "api: unexpected argument \"limit=2\"; pass query parameters with --query key=value",
 		},
 		{
+			name:    "query parameter after the path of a write",
+			args:    []string{"api", "DELETE", "/v1/betaGroups/g1", "limit=2", "--confirm"},
+			wantErr: "api: unexpected argument \"limit=2\"; put query parameters in PATH, as in PATH?key=value",
+		},
+		{
 			name:    "limit above the maximum",
 			args:    []string{"api", "/v1/apps", "--query", "limit=500"},
 			wantErr: "api: query parameter limit must be a number up to 200 for GET /v1/apps, got \"500\"; use --paginate to read every page",

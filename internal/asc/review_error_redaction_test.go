@@ -3,6 +3,8 @@ package asc
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,10 +12,10 @@ import (
 
 const submittedPasswordErrorSentinel = "asc-submitted-password-sentinel-91a47f"
 
-func echoedPasswordErrorResponse() *http.Response {
+func echoedPasswordErrorResponse(status int, code string) *http.Response {
 	return jsonResponse(
-		http.StatusBadRequest,
-		`{"errors":[{"code":"BAD_REQUEST","title":"Invalid password `+
+		status,
+		`{"errors":[{"code":"`+code+`","title":"Invalid password `+
 			submittedPasswordErrorSentinel+
 			`","detail":"demoAccountPassword `+
 			submittedPasswordErrorSentinel+
@@ -23,7 +25,7 @@ func echoedPasswordErrorResponse() *http.Response {
 			submittedPasswordErrorSentinel+
 			`","source":{"pointer":"/`+
 			submittedPasswordErrorSentinel+
-			`"}}]}}},{"code":"BAD_REQUEST","title":"Invalid `+
+			`"}}]}}},{"code":"`+code+`","title":"Invalid `+
 			submittedPasswordErrorSentinel+
 			`","source":{"pointer":"/`+
 			submittedPasswordErrorSentinel+
@@ -68,6 +70,18 @@ func assertSubmittedPasswordRedacted(t *testing.T, err error) {
 }
 
 func TestReviewDetailWritesRedactSubmittedPasswordFromAPIError(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	on := true
+	SetRetryLogOverride(&on)
+	SetDebugOverride(&on)
+	originalRetryLogger, originalDebugLogger := retryLogger, debugLogger
+	t.Cleanup(func() {
+		SetRetryLogOverride(nil)
+		SetDebugOverride(nil)
+		retryLogger, debugLogger = originalRetryLogger, originalDebugLogger
+	})
+
 	password := submittedPasswordErrorSentinel
 	tests := []struct {
 		name string
@@ -88,7 +102,24 @@ func TestReviewDetailWritesRedactSubmittedPasswordFromAPIError(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assertSubmittedPasswordRedacted(t, tc.call(newTestClient(t, nil, echoedPasswordErrorResponse())))
+			var retryLog, debugLog strings.Builder
+			retryLogger = slog.New(slog.NewTextHandler(&retryLog, nil))
+			debugLogger = slog.New(slog.NewTextHandler(&debugLog, nil))
+			client := newTestClient(t, nil, echoedPasswordErrorResponse(http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED"), echoedPasswordErrorResponse(http.StatusBadRequest, "BAD_REQUEST"))
+			assertSubmittedPasswordRedacted(t, tc.call(client))
+			for name, log := range map[string]string{"retry": retryLog.String(), "debug": debugLog.String()} {
+				if strings.Contains(log, submittedPasswordErrorSentinel) || !strings.Contains(log, RedactedValuePlaceholder) {
+					t.Errorf("%s log did not redact the submitted password: %s", name, log)
+				}
+			}
+
+			client.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return nil, fmt.Errorf("proxy refused %s: %w", password, context.DeadlineExceeded)
+			})}
+			err := tc.call(client)
+			if err == nil || strings.Contains(err.Error(), password) || !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("transport error = %v, want it redacted with its cause", err)
+			}
 		})
 	}
 }

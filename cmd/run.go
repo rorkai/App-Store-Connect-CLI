@@ -1053,6 +1053,13 @@ func markLeadingFlagTerminator(root *ffcli.Command, args []string) []string {
 	for i := 0; command != nil && i < len(args); {
 		token := args[i]
 		if token == "--" {
+			if i+1 < len(args) {
+				if subcommand := findDirectSubcommand(command, args[i+1]); subcommand != nil {
+					command = subcommand
+					i += 2
+					continue
+				}
+			}
 			if !slices.Contains(interspersed, command) {
 				return args
 			}
@@ -1610,7 +1617,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc asset-library placements list", "localization-id"}:               "Name the kind of localization: --version-localization-id, --custom-page-localization-id, --event-localization-id, or --treatment-localization-id.",
 	{iapPricingScheduleManualPrices, "territory"}:                          iapPriceScheduleTerritoryHint,
 	{iapPricingScheduleAutomaticPrices, "territory"}:                       iapPriceScheduleTerritoryHint,
-	{"asc api", "method"}:                                                  "Pass the method as the first argument, for example asc api GET /v1/apps.",
 }
 
 func targetedUnknownFlagHint(commandName, flagName string) string {
