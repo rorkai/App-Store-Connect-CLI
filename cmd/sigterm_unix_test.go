@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"bufio"
+	"bytes"
 	"io"
 	"net/http"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // Service managers and container runtimes stop processes with SIGTERM.
@@ -68,5 +71,26 @@ func TestWebhooksServeDrainsQueuedExecOnSIGTERMWithBuiltBinary(t *testing.T) {
 	}
 	if !strings.Contains(string(got), "evt-sigterm") {
 		t.Fatalf("--exec stdin = %q, want the queued event", got)
+	}
+}
+
+// blockedStdin sends the process SIGTERM once a command reads it, and never
+// returns data.
+type blockedStdin struct{}
+
+func (blockedStdin) Read([]byte) (int, error) {
+	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	select {}
+}
+
+func TestSignalStopsCommandWaitingForStdin(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var stdout, stderr bytes.Buffer
+	deps := shared.DefaultDeps()
+	deps.IO = &shared.IO{In: blockedStdin{}, Out: &stdout, ErrOut: &stderr}
+
+	code := RunWithDeps([]string{"api", "POST", "/v1/bundleIds", "--body-file", "-", "--confirm"}, "test-version", deps)
+	if code != ExitError || !strings.Contains(stderr.String(), "context canceled") || strings.Contains(stderr.String(), "USAGE") {
+		t.Fatalf("exit code = %d, want %d without usage help; stderr %q", code, ExitError, stderr.String())
 	}
 }

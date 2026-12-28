@@ -248,6 +248,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	analysis := analyzeInvocation(root, args)
 	runCtx, stopSignals := shared.NotifyTerminationContext(context.Background())
 	defer stopSignals()
+	d.IO.CancelStdinWith(runCtx)
 
 	// Resolve @env:/@file: flag values before parsing so every value-taking
 	// flag, including typed and repeat-safe values, validates the resolved
