@@ -33,6 +33,7 @@ func ensureOutputRegistryPopulated() {
 		registerAllOutputRenderers()
 		registerValidationRenderers()
 		registerSubscriptionPriceBulkDeleteRenderers()
+		registerNullResponseRenderer()
 	})
 }
 
