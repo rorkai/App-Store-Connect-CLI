@@ -428,12 +428,44 @@ const (
 
 // Relationship represents a generic API relationship.
 type Relationship struct {
-	Data ResourceData `json:"data"`
+	Data  ResourceData    `json:"data"`
+	Links json.RawMessage `json:"links,omitempty"`
+
+	dataOmitted bool
+}
+
+// UnmarshalJSON records whether the response carried data, which App Store
+// Connect leaves out of a relationship that was not requested.
+func (r *Relationship) UnmarshalJSON(data []byte) error {
+	var decoded struct {
+		Data  json.RawMessage `json:"data"`
+		Links json.RawMessage `json:"links"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*r = Relationship{Links: decoded.Links, dataOmitted: decoded.Data == nil}
+	if r.dataOmitted {
+		return nil
+	}
+	return json.Unmarshal(decoded.Data, &r.Data)
+}
+
+// MarshalJSON leaves out data that the decoded response did not carry.
+func (r Relationship) MarshalJSON() ([]byte, error) {
+	if r.dataOmitted && r.Data == (ResourceData{}) {
+		return json.Marshal(struct {
+			Links json.RawMessage `json:"links,omitempty"`
+		}{r.Links})
+	}
+	type relationship Relationship
+	return json.Marshal(relationship(r))
 }
 
 // RelationshipList represents a relationship containing multiple resources.
+// Data keeps an explicit empty list distinct from links alone.
 type RelationshipList struct {
-	Data  []ResourceData  `json:"data"`
+	Data  []ResourceData  `json:"data,omitzero"`
 	Links json.RawMessage `json:"links,omitempty"`
 	Meta  json.RawMessage `json:"meta,omitempty"`
 }
@@ -491,4 +523,13 @@ func (r *ResourceData) UnmarshalJSON(data []byte) error {
 	}
 	*r = ResourceData(tmp)
 	return nil
+}
+
+// MarshalJSON writes an unset linkage back as null.
+func (r ResourceData) MarshalJSON() ([]byte, error) {
+	if r == (ResourceData{}) {
+		return []byte("null"), nil
+	}
+	type resourceData ResourceData
+	return json.Marshal(resourceData(r))
 }

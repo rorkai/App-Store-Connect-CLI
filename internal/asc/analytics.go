@@ -2,6 +2,7 @@ package asc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
@@ -98,18 +99,22 @@ type AnalyticsReportRequestResource struct {
 	ID            string                               `json:"id"`
 	Attributes    AnalyticsReportRequestAttributes     `json:"attributes"`
 	Relationships *AnalyticsReportRequestRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage                      `json:"links,omitempty"`
 }
 
 // AnalyticsReportRequestResponse is the response for a single analytics report request.
 type AnalyticsReportRequestResponse struct {
-	Data  AnalyticsReportRequestResource `json:"data"`
-	Links Links                          `json:"links"`
+	Data     AnalyticsReportRequestResource `json:"data"`
+	Included json.RawMessage                `json:"included,omitempty"`
+	Links    Links                          `json:"links"`
 }
 
 // AnalyticsReportRequestsResponse is the response for analytics report requests.
 type AnalyticsReportRequestsResponse struct {
-	Data  []AnalyticsReportRequestResource `json:"data"`
-	Links Links                            `json:"links"`
+	Data     []AnalyticsReportRequestResource `json:"data"`
+	Links    Links                            `json:"links"`
+	Included json.RawMessage                  `json:"included,omitempty"`
+	Meta     json.RawMessage                  `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination
