@@ -579,6 +579,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			notWant:     []string{"prices delete"},
 		},
 		{
+			name:        "testflight app localization language exists",
+			commandPath: "asc testflight app-localizations create",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"The provided entity includes an attribute with an invalid value","detail":"There is an entity with same 'locale'","source":{"pointer":"/data/attributes/locale"}}]}`,
+			wantSubstr:  []string{"Hint:", "asc testflight app-localizations list --app APP_ID --locale LOCALE", "asc testflight app-localizations update --id LOCALIZATION_ID"},
+		},
+		{
 			name:        "screenshots upload version not editable",
 			commandPath: "asc screenshots upload",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict","detail":"Apple conflict detail."}]}`,
