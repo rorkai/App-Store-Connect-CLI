@@ -37,6 +37,9 @@ type introductoryOfferBulkResult struct {
 	refused      error
 	firstFailure error
 	rateLimited  int
+	// repeatWouldFail is set when the same command cannot finish the work, so
+	// every failure needs the retry advice, not only a rate limit.
+	repeatWouldFail bool
 }
 
 type introductoryOfferTarget struct {
@@ -250,8 +253,14 @@ func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, retry str
 		cause = res.firstFailure
 	}
 	err := fmt.Errorf("%s: %d %s failed", commandPrefix, failed, pluralizeWord(failed, singular, plural))
-	if res.rateLimited > 0 {
-		hint := fmt.Sprintf("App Store Connect rate-limited %d %s; %s", res.rateLimited, pluralizeWord(res.rateLimited, singular, plural), retry)
+	hint := ""
+	switch {
+	case res.rateLimited > 0:
+		hint = fmt.Sprintf("App Store Connect rate-limited %d %s; %s", res.rateLimited, pluralizeWord(res.rateLimited, singular, plural), retry)
+	case res.repeatWouldFail && res.refused == nil:
+		hint = bulkDeleteCheckFirst + retry
+	}
+	if hint != "" {
 		hinted := &shared.HintedError{Err: err, Hint: hint}
 		return shared.WithJSONRecoveryHint(shared.NewReportedError(shared.NewErrorWithCause(hinted, cause)), jsonRecoveryHint)
 	}
@@ -469,11 +478,13 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 	)
 	var remaining []string
 	for idx, target := range targets {
-		if !gone[idx] && !slices.Contains(remaining, target.territory) {
+		if !opts.dryRun && !gone[idx] && target.territory != "" && !slices.Contains(remaining, target.territory) {
 			remaining = append(remaining, target.territory)
 		}
 	}
-	retry, jsonRetry := bulkDeleteRetry(len(opts.selectedTerritories) > 0, remaining)
+	byTerritory := len(opts.selectedTerritories) > 0
+	retry, jsonRetry := bulkDeleteRetry(byTerritory, remaining, res.rateLimited > 0)
+	res.repeatWouldFail = byTerritory && len(remaining) > 0
 
 	failures := buildIntroductoryOfferBulkFailures(targets, res.failures)
 	summary := &asc.SubscriptionIntroductoryOfferDeleteSummary{
@@ -486,6 +497,8 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		Deleted:         res.succeeded,
 		Failed:          len(failures),
 		Failures:        failures,
+
+		RemainingTerritories: remaining,
 	}
 
 	if err := d.PrintOutput(summary, opts.output, opts.pretty); err != nil {
