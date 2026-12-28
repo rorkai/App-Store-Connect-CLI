@@ -68,6 +68,15 @@ func warnIfAccountHomeLocalConfig(localPath string) {
 	)
 }
 
+// isHomeDirectory reports whether dir is HOME or the account home.
+func isHomeDirectory(dir string) bool {
+	if home, err := os.UserHomeDir(); err == nil && sameDirectory(dir, home) {
+		return true
+	}
+	accountHome, err := accountHomeDir()
+	return err == nil && sameDirectory(dir, accountHome)
+}
+
 func sameDirectory(a, b string) bool {
 	a = strings.TrimSpace(a)
 	b = strings.TrimSpace(b)
