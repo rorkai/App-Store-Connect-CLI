@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1253,16 +1254,19 @@ func TestIntroductoryCreateAllTerritoriesSkipsOnlyOverlappingOffers(t *testing.T
 
 // Both bulk deletes refuse a listed territory without a match, so repeating
 // the original list after a partial success would fail.
-func TestBulkDeleteRateLimitHintNamesUnfinishedTerritories(t *testing.T) {
+func TestBulkDeletePartialFailureNamesUnfinishedTerritories(t *testing.T) {
 	row := func(resourceType, territory string) string {
 		return `{"type":"` + resourceType + `","id":"` + territory + `","attributes":{"startDate":"2099-01-15"},"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
 	}
 	for _, tc := range []struct {
 		name, resourceType, list string
+		status                   int
 		command                  func(*shared.Deps) *ffcli.Command
 	}{
-		{"prices", "subscriptionPrices", "prices", newSubscriptionsPricesDeleteCommand},
-		{"introductory offers", "subscriptionIntroductoryOffers", "introductoryOffers", newSubscriptionsIntroductoryOffersDeleteCommand},
+		{"prices rate limited", "subscriptionPrices", "prices", http.StatusTooManyRequests, newSubscriptionsPricesDeleteCommand},
+		{"prices server error", "subscriptionPrices", "prices", http.StatusInternalServerError, newSubscriptionsPricesDeleteCommand},
+		{"introductory offers rate limited", "subscriptionIntroductoryOffers", "introductoryOffers", http.StatusTooManyRequests, newSubscriptionsIntroductoryOffersDeleteCommand},
+		{"introductory offers server error", "subscriptionIntroductoryOffers", "introductoryOffers", http.StatusInternalServerError, newSubscriptionsIntroductoryOffersDeleteCommand},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "0")
@@ -1275,17 +1279,20 @@ func TestBulkDeleteRateLimitHintNamesUnfinishedTerritories(t *testing.T) {
 				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+tc.resourceType+"/FRA":
 					return introJSONResp(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource with id 'FRA'"}]}`), nil
 				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+tc.resourceType+"/GBR":
-					return introJSONResp(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Too Many Requests","detail":"slow down"}]}`), nil
+					return introJSONResp(tc.status, `{"errors":[{"status":"`+strconv.Itoa(tc.status)+`","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred.","detail":"Apple error detail."}]}`), nil
 				default:
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 					return introJSONResp(http.StatusInternalServerError, `{}`), nil
 				}
 			})
-			d, _ := newIntroBulkTestDeps(t, rt)
-			err := tc.command(d).ParseAndRun(context.Background(), []string{"--subscription-id", "8000000001", "--territory", "USA,FRA,GBR", "--workers", "1", "--confirm"})
+			d, stdout := newIntroBulkTestDeps(t, rt)
+			err := tc.command(d).ParseAndRun(context.Background(), []string{"--subscription-id", "8000000001", "--territory", "USA,FRA,GBR", "--workers", "1", "--confirm", "--output", "json"})
 			var hinted *shared.HintedError
 			if !errors.As(err, &hinted) || !strings.Contains(hinted.Hint, `--territory "GBR"`) {
 				t.Fatalf("err = %v, hint = %+v, want a retry with only GBR", err, hinted)
+			}
+			if !strings.Contains(stdout.String(), `"remainingTerritories":["GBR"]`) {
+				t.Fatalf("stdout = %s, want GBR as the only remaining territory", stdout.String())
 			}
 		})
 	}

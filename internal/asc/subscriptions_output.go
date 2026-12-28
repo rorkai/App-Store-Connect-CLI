@@ -82,6 +82,9 @@ type SubscriptionIntroductoryOfferDeleteSummary struct {
 	Deleted         int                                        `json:"deleted"`
 	Failed          int                                        `json:"failed"`
 	Failures        []SubscriptionIntroductoryOfferBulkFailure `json:"failures,omitempty"`
+
+	// RemainingTerritories still have a targeted offer after a partial failure.
+	RemainingTerritories []string `json:"remainingTerritories,omitempty"`
 }
 
 func subscriptionGroupsRows(resp *SubscriptionGroupsResponse) ([]string, [][]string) {

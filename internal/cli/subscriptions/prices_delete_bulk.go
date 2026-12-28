@@ -516,6 +516,7 @@ enqueueLoop:
 	}
 
 	operationErr := ctx.Err()
+	summary.RemainingTerritories = remaining
 
 	if err := d.PrintOutput(summary, outputFormat, pretty); err != nil {
 		return err
@@ -538,12 +539,16 @@ enqueueLoop:
 			cause = firstFailure
 		}
 		err := fmt.Errorf("subscriptions prices delete: %d scheduled price(s) failed to delete", summary.Failed)
-		if rateLimited > 0 {
-			retry, jsonRetry := bulkDeleteRetry(!summary.AllTerritories, remaining)
-			hinted := &shared.HintedError{
-				Err:  err,
-				Hint: fmt.Sprintf("App Store Connect rate-limited %d request(s); %s", rateLimited, retry),
-			}
+		retry, jsonRetry := bulkDeleteRetry(!summary.AllTerritories, remaining)
+		hint := ""
+		switch {
+		case rateLimited > 0:
+			hint = fmt.Sprintf("App Store Connect rate-limited %d request(s); %s", rateLimited, retry)
+		case refused == nil && !summary.AllTerritories && len(remaining) > 0:
+			hint = "Check the reported failures, then " + retry
+		}
+		if hint != "" {
+			hinted := &shared.HintedError{Err: err, Hint: hint}
 			return shared.WithJSONRecoveryHint(shared.NewReportedError(shared.NewErrorWithCause(hinted, cause)), jsonRetry)
 		}
 		return shared.NewReportedError(shared.NewErrorWithCause(err, cause))
@@ -552,7 +557,7 @@ enqueueLoop:
 	return nil
 }
 
-// bulkDeleteRetry tells how to finish a bulk delete that was rate limited.
+// bulkDeleteRetry tells how to finish a bulk delete that failed in part.
 // Repeating a --territory list would fail on the territories already done,
 // because a listed territory without a match is an error. A target that is
 // already gone needs no retry either.
@@ -560,8 +565,8 @@ func bulkDeleteRetry(byTerritory bool, remaining []string) (string, shared.JSONH
 	if !byTerritory {
 		return "rerun the same command later.", "Inspect the results. After rate limiting clears, repeat the same bulk command to delete what remains."
 	}
-	return fmt.Sprintf("rerun the command later with --territory %q, the territories that are not finished.", strings.Join(remaining, ",")),
-		"Inspect the results. After rate limiting clears, repeat the bulk command with --territory set to only the territories that were not deleted."
+	return fmt.Sprintf("rerun the command with --territory %q, the territories that are not finished.", strings.Join(remaining, ",")),
+		"Inspect the failures in the results, then repeat the bulk command with --territory set to only the territories in remainingTerritories."
 }
 
 func isSubscriptionPriceBulkDeleteRateLimited(err error) bool {

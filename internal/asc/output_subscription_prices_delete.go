@@ -38,6 +38,9 @@ type SubscriptionPriceBulkDeleteSummary struct {
 	Failed          int                                  `json:"failed"`
 	Prices          []SubscriptionPriceBulkDeleteTarget  `json:"prices,omitempty"`
 	Failures        []SubscriptionPriceBulkDeleteFailure `json:"failures,omitempty"`
+
+	// RemainingTerritories still have a targeted price after a partial failure.
+	RemainingTerritories []string `json:"remainingTerritories,omitempty"`
 }
 
 func registerSubscriptionPriceBulkDeleteRenderers() {
