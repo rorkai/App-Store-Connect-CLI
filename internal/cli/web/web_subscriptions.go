@@ -87,6 +87,10 @@ func newWebSubscriptionsAvailabilityRemoveFromSaleCommand(d *shared.Deps) *ffcli
 Remove an approved auto-renewable subscription from sale using the same internal web API flow
 as App Store Connect. Apple allows this action only for Account Holder users.
 
+A subscription with a monthly commitment has two plans, UPFRONT and MONTHLY.
+Without --plan-availability-id only the UPFRONT plan is removed from sale, and
+a note on stderr names a plan that may still be on sale.
+
 Examples:
   asc web subscriptions availability remove-from-sale --subscription-id "SUB_ID" --confirm
   asc web subscriptions availability remove-from-sale --app "APP_ID" --subscription-id "com.example.monthly" --confirm
@@ -178,6 +182,14 @@ Examples:
 					verified.AvailableTerritoriesLoaded,
 					len(verified.AvailableTerritories),
 				)
+			}
+
+			if strings.TrimSpace(*planAvailabilityID) == "" {
+				for _, other := range verifiedAvailabilities {
+					if !strings.EqualFold(other.ID, trimmedPlanAvailabilityID) && !subscriptionPlanAvailabilityRemovedFromSale(other) {
+						fmt.Fprintf(d.IO.ErrOut, "Note: only the %s plan was removed from sale. The %s plan %q was not changed and may still be on sale; remove it with --plan-availability-id %q.\n", verified.PlanType, other.PlanType, other.ID, other.ID)
+					}
+				}
 			}
 
 			result := webSubscriptionRemoveFromSaleResult{
