@@ -271,7 +271,7 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 				fs.String("version-id", "", "App Store version ID")
 				fs.String("app", "", "App Store Connect app ID")
 			},
-			unknown:  "--verison-id",
+			unknown:  "--versio-id",
 			fallback: true,
 			want:     []string{"version-id"},
 		},

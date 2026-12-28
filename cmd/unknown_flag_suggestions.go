@@ -277,7 +277,7 @@ func answersUnknownFlag(name string, candidate *flag.Flag) bool {
 }
 
 // maxIdentifierTypoDistance is how far a misspelled identifier flag
-// (`--verison-id`) may sit from the flag it meant.
+// (`--versio-id`) may sit from the flag it meant.
 const maxIdentifierTypoDistance = 2
 
 // usageIDNounPattern reads the resource out of an ID flag's help text: the
