@@ -195,6 +195,9 @@ func (v *stagedLibraryVideo) close() {
 // flag that selected it, unless err already says what else is wrong.
 func libraryFileError(d *shared.Deps, flagName string, err error) error {
 	if _, diagnosed := shared.DiagnosticFromError(err); !diagnosed && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+		if errors.Is(err, rootfs.ErrSymlink) {
+			return shared.WithJSONRecoveryHint(d.UsageErr(shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, flagName)), "The path goes through a symbolic link. Pass the path of the file itself.")
+		}
 		if code, ok := shared.LocalFileDiagnostic(err, shared.DiagnosticFileInvalidFormat); ok {
 			err = shared.WithDiagnostic(err, code, flagName)
 		}

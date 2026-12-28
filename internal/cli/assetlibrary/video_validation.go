@@ -62,7 +62,11 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 		if bounded.Err() != nil {
 			return properties, fmt.Errorf("ffprobe: %w", bounded.Err())
 		}
-		return properties, fmt.Errorf("ffprobe could not inspect video: %w", err)
+		err = fmt.Errorf("ffprobe could not inspect video: %w", err)
+		if _, ran := errors.AsType[*exec.ExitError](err); !ran {
+			err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+		}
+		return properties, err
 	}
 	if buffer.truncated {
 		return properties, fmt.Errorf("ffprobe output exceeded 64 KiB")

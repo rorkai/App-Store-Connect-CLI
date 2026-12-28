@@ -33,14 +33,15 @@ func TestAssetLibraryUploadInputErrorsNameTheProblemInJSON(t *testing.T) {
 		{"wrong extension", []string{"videos", "upload", "--library-id", "lib", "--file", text}, "file_invalid_format", "asc asset-library specs"},
 		{"not an image", []string{"images", "upload", "--library-id", "lib", "--file", text}, "file_invalid_format", "asc asset-library specs"},
 		{"unknown category", []string{"images", "upload", "--library-id", "lib", "--file", text, "--category", "OTHER"}, "invalid_input", "--category must be one of"},
-		{"both selectors", []string{"videos", "upload", "--library-id", "lib", "--app", "123456789", "--file", video}, "conflicting_input", ""},
+		{"both selectors", []string{"videos", "upload", "--library-id", "lib", "--app", "123456789", "--file", video}, "conflicting_input", "either --app or --library-id"},
+		{"no selector", []string{"images", "upload", "--file", text}, "required_input_missing", "--library-id LIBRARY_ID"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{"--error-format", "json", "asset-library"}, tc.args...)
 			_, stderr, exitCode := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), args...)
-			line := stderr[strings.LastIndex(stderr, `{"schema_version"`):]
+			assertSingleJSONErrorEnvelope(t, exitCode, stderr)
 			var envelope struct{ Error struct{ Type, Hint string } }
-			if err := json.Unmarshal([]byte(line), &envelope); err != nil {
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
 				t.Fatalf("decode %q: %v", stderr, err)
 			}
 			if exitCode != rootcmd.ExitUsage || envelope.Error.Type != tc.wantType || !strings.Contains(envelope.Error.Hint, tc.wantHint) {
