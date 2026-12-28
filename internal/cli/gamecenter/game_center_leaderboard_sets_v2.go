@@ -153,9 +153,9 @@ Examples:
 			gcDetailID := ""
 			if group == "" && len(ids) == 0 {
 				var err error
-				gcDetailID, err = client.GetGameCenterDetailID(requestCtx, resolvedAppID)
+				gcDetailID, err = requireGameCenterDetailID(requestCtx, client, resolvedAppID, "game-center leaderboard-sets v2 create")
 				if err != nil {
-					return fmt.Errorf("game-center leaderboard-sets v2 create: failed to get Game Center detail: %w", err)
+					return err
 				}
 			}
 
