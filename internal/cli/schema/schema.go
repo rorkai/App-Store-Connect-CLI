@@ -50,7 +50,9 @@ type RequestRelationship struct {
 type Parameter struct {
 	Name     string   `json:"name"`
 	In       string   `json:"in"`
+	Type     string   `json:"type,omitempty"`
 	Enum     []string `json:"enum,omitempty"`
+	Maximum  int      `json:"maximum,omitempty"`
 	Required bool     `json:"required,omitempty"`
 }
 

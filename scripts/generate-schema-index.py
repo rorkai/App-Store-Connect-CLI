@@ -136,6 +136,10 @@ def compact_parameter(parameter_components: dict, parameter: dict):
     enum = schema.get("enum") or schema.get("items", {}).get("enum")
     if enum:
         compact["enum"] = enum
+    if schema.get("type"):
+        compact["type"] = schema["type"]
+    if "maximum" in schema:
+        compact["maximum"] = schema["maximum"]
     if p.get("required"):
         compact["required"] = True
     return compact
