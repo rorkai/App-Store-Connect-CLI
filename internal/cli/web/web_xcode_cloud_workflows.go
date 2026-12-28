@@ -284,12 +284,11 @@ Examples:
 			if pid == "" {
 				return d.RequiredFlag("--product-id")
 			}
-			fileValue := strings.TrimSpace(*file)
-			if fileValue == "" {
+			if strings.TrimSpace(*file) == "" {
 				return d.RequiredFlag("--file")
 			}
 
-			payload, err := d.ReadJSONFilePayload(fileValue)
+			payload, err := d.ReadJSONFilePayload(*file)
 			if err != nil {
 				return fmt.Errorf("xcode-cloud workflows create: %w", err)
 			}
@@ -396,12 +395,11 @@ Examples:
 			if wfID == "" {
 				return d.RequiredFlag("--workflow-id")
 			}
-			patchFileValue := strings.TrimSpace(*patchFile)
-			if patchFileValue == "" {
+			if strings.TrimSpace(*patchFile) == "" {
 				return d.RequiredFlag("--patch-file")
 			}
 
-			patchPayload, err := d.ReadJSONFilePayload(patchFileValue)
+			patchPayload, err := d.ReadJSONFilePayload(*patchFile)
 			if err != nil {
 				return fmt.Errorf("xcode-cloud workflows edit: %w", err)
 			}

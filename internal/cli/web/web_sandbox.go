@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -420,6 +421,9 @@ func withWebSandboxCreateRefusalHint(err error) error {
 func validateWebSandboxPassword(value string) error {
 	if strings.TrimSpace(value) == "" {
 		return &shared.MissingFlagError{Flag: "--password"}
+	}
+	if strings.ContainsFunc(value, unicode.IsControl) {
+		return fmt.Errorf("--password must not contain line breaks, tabs, or other control characters")
 	}
 
 	hasUpper := false

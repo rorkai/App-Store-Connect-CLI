@@ -45,6 +45,11 @@ func TestWebSandboxCreateValidationErrors(t *testing.T) {
 			wantErr: "--password must be at least 8 characters and include uppercase, lowercase, and numeric characters",
 		},
 		{
+			name:    "password with a trailing line break",
+			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Passwordtest1\n", "--territory", "USA"},
+			wantErr: "--password must not contain line breaks",
+		},
+		{
 			name:    "invalid territory",
 			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Passwordtest1", "--territory", "ZZZ"},
 			wantErr: "--territory must be a valid App Store territory code",

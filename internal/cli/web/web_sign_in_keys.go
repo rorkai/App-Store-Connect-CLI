@@ -280,7 +280,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 			return d.UsageErr(err)
 		}
-		root, err := rootfs.New(d.OSPath(strings.TrimSpace(*outputDir)))
+		root, err := rootfs.New(d.OSPath(*outputDir))
 		if err != nil {
 			return err
 		}
