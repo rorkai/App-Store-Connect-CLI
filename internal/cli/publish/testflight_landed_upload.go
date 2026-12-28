@@ -33,10 +33,12 @@ func (e *landedUploadError) Unwrap() error { return e.err }
 
 const (
 	testFlightWaitTemplate       = "asc builds wait --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM"
+	testFlightInfoTemplate       = "asc builds info --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM"
 	testFlightComplianceTemplate = "asc builds update --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --uses-non-exempt-encryption ANSWER"
 	testFlightContinueTemplate   = "asc publish testflight --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --group GROUP_ID --wait"
 
 	committedUploadLead     = "The build is already uploaded, so do not run this command again. "
+	uploadedBuildLead       = "The build is already uploaded, and running this command again uploads a second one. Where this says to run the command again or retry, do this instead. "
 	landedUploadLead        = "If that upload is a different build, upload this one with a higher build number. If it is this build, do not upload it again. "
 	testFlightStepsJSONHint = "Wait for it with " + testFlightWaitTemplate + ". To add it to beta groups, run " + testFlightContinueTemplate + "."
 )
@@ -76,8 +78,9 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 	set := collectSetFlags(fs)
 	if uploadOnly {
 		if set[publishEncryptionFlag] {
+			info := renderPublishCommand(testFlightInfoTemplate, append([]string{"builds", "info"}, selector...))
 			answer := renderPublishCommand(testFlightComplianceTemplate, append(append([]string{"builds", "update"}, selector...), "--"+publishEncryptionFlag, d.TypedFlagValue(fs.Lookup(publishEncryptionFlag))))
-			return fmt.Sprintf("Wait for it with `%s`, then answer export compliance with `%s`.", wait, answer)
+			return fmt.Sprintf("Wait for it with `%s`, then read its export compliance answer (usesNonExemptEncryption) with `%s`. Only if it has none, answer with `%s`.", wait, info, answer)
 		}
 		return fmt.Sprintf("Wait for it with `%s`.", wait)
 	}

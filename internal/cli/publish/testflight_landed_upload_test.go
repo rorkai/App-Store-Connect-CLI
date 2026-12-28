@@ -18,6 +18,8 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 	const (
 		waitCommand     = `asc builds wait --app app-1 --build-number 42 --version 1.2.3 --platform IOS`
 		continueCommand = `asc publish testflight --app app-1 --build-number 42 --version 1.2.3 --platform IOS --group External --notify --wait`
+		infoCommand     = `asc builds info --app app-1 --build-number 42 --version 1.2.3 --platform IOS`
+		updateCommand   = `asc builds update --app app-1 --build-number 42 --version 1.2.3 --platform IOS --uses-non-exempt-encryption false`
 		forbidden       = `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`
 		processing      = `"attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS","state":{"state":"PROCESSING"}}`
 	)
@@ -41,6 +43,7 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 	for _, tc := range []struct {
 		name     string
 		local    bool
+		args     []string
 		requests []publishRequest
 		wantHint []string
 	}{
@@ -60,6 +63,15 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 			},
 			wantHint: []string{waitCommand, continueCommand},
 		},
+		{
+			name: "upload only with an export compliance answer",
+			args: []string{"--upload-only", "--uses-non-exempt-encryption", "false"},
+			requests: []publishRequest{
+				app, refused, landed,
+				{http.MethodGet, "/v1/buildUploads/upload-1", http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1",` + processing + `}}`},
+			},
+			wantHint: []string{waitCommand, infoCommand + "`. Only if it has none, answer with `" + updateCommand},
+		},
 		{name: "local build committed", local: true, requests: committed, wantHint: []string{waitCommand, continueCommand}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -68,7 +80,13 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 				return appID, nil
 			}
 			validatePublishIPAPathFn = shared.ValidateIPAPath
-			args := []string{"--app", "app-1", "--group", "External", "--notify"}
+			args := []string{"--app", "app-1"}
+			requests := tc.requests
+			if tc.args == nil {
+				args = append(args, "--group", "External", "--notify")
+				requests = append([]publishRequest{{http.MethodGet, "/v1/apps/app-1/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`}}, requests...)
+			}
+			args = append(args, tc.args...)
 			if tc.local {
 				resolvePublishNextBuildNumberFn = func(context.Context, *shared.Deps, *asc.Client, shared.NextBuildNumberOptions) (*asc.BuildsNextBuildNumberResult, error) {
 					return &asc.BuildsNextBuildNumberResult{NextBuildNumber: "42"}, nil
@@ -84,8 +102,7 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 			} else {
 				args = append(args, "--ipa", ipaPath)
 			}
-			groups := publishRequest{http.MethodGet, "/v1/apps/app-1/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`}
-			scriptPublishRequests(t, append([]publishRequest{groups}, tc.requests...)...)
+			scriptPublishRequests(t, requests...)
 
 			_, _, err := runPublishCommand(t, newPublishTestFlightCommand, args)
 			if err == nil || !strings.Contains(err.Error(), `build upload "upload-1"`) {

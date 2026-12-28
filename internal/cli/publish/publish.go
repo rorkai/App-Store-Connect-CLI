@@ -496,6 +496,10 @@ Examples:
 				result.ProcessingState = buildResp.Data.Attributes.ProcessingState
 				populateBuildVersion()
 				attachTestFlightLocalPublishResult(result, localBuildResult)
+				if localBuildResult != nil && uploaded {
+					steps := testFlightNextSteps(d, fs, resolvedPublishAppID, resolvedVersionValue, resolvedBuildNumberValue, normalizedPlatform, *uploadOnly, true)
+					failure = withUploadedBuildSteps(failure, steps, testFlightStepsJSONHint)
+				}
 				return writePublishFailure(d, *output.Output, *output.Pretty, result, failure)
 			}
 
