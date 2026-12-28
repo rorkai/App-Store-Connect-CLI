@@ -826,14 +826,14 @@ func ValidPreviewFrameTimeCode(tc string) bool {
 		return false
 	}
 
-	return parseFixedWidthInt(parts[0], 2, 99) &&
-		parseFixedWidthInt(parts[1], 2, 59) &&
-		parseFixedWidthInt(parts[2], 2, 59) &&
-		parseFixedWidthInt(parts[3], 2, 29)
+	return isTwoDigitNumber(parts[0], 99) &&
+		isTwoDigitNumber(parts[1], 59) &&
+		isTwoDigitNumber(parts[2], 59) &&
+		isTwoDigitNumber(parts[3], 29)
 }
 
-func parseFixedWidthInt(value string, width int, max int) bool {
-	if len(value) != width {
+func isTwoDigitNumber(value string, max int) bool {
+	if len(value) != 2 {
 		return false
 	}
 
