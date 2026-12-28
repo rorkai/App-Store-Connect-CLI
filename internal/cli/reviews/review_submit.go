@@ -208,7 +208,7 @@ Examples:
 				// canceled build, so the open review submissions decide.
 				if !afterReplace {
 					var err error
-					existingSubmissionID, err = submitcli.LookupExistingSubmissionForBuild(ctx, client, resolvedAppID, resolvedVersionID, buildID, requestTimeout)
+					existingSubmissionID, err = submitcli.LookupExistingSubmissionForBuild(ctx, client, resolvedAppID, resolvedVersionID, buildID, hasSubscriptions, requestTimeout)
 					if err != nil {
 						return reviewSubmitResult{}, err
 					}
@@ -291,11 +291,11 @@ Examples:
 				if *replaceInReview {
 					return fmt.Errorf("%w; find the review submission to replace: %s", err, holderErr.Error())
 				}
-				return withUncheckedReplaceInReviewHint(fmt.Errorf("%w; check whether --replace-in-review can replace it: %s", err, holderErr.Error()), resolvedAppID, resolvedVersionID, buildID, hasSubscriptions)
+				return withUncheckedReplaceInReviewHint(fmt.Errorf("%w; check whether --replace-in-review can replace it: %s", err, holderErr.Error()), resolvedAppID, resolvedVersionID, buildID, hasSubscriptions, *dryRun)
 			}
 			if holder.Replaceable() {
 				if !*replaceInReview {
-					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID, hasSubscriptions)
+					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID, hasSubscriptions, *dryRun)
 				}
 				checkReplacement := func() error {
 					if !build.NeedsScope() {

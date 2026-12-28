@@ -929,7 +929,10 @@ func RollbackReviewSubscriptionItems(
 		if !item.Added || strings.TrimSpace(item.ReviewSubmissionItemID) == "" {
 			continue
 		}
-		if err := client.DeleteReviewSubmissionItem(ctx, item.ReviewSubmissionItemID); err != nil {
+		if err := client.DeleteReviewSubmissionItem(ctx, item.ReviewSubmissionItemID); asc.IsNotFound(err) {
+			notes = append(notes, fmt.Sprintf("review item %s (%s %s), which this run added, was already removed", item.ReviewSubmissionItemID, item.ItemType, item.ResourceID))
+			continue
+		} else if err != nil {
 			notes = append(notes, fmt.Sprintf("could not remove review item %s (%s %s), which this run added: %v; remove it with `asc review items remove --id %q --confirm`", item.ReviewSubmissionItemID, item.ItemType, item.ResourceID, err, item.ReviewSubmissionItemID))
 			continue
 		}

@@ -1230,6 +1230,7 @@ Examples:
 					resolvedPublishAppID,
 					versionResp.Data.ID,
 					buildResp.Data.ID,
+					false,
 					timeoutValue,
 				)
 				if err != nil {
