@@ -60,7 +60,7 @@ func (c appStoreContinuation) explain(err error, localBuild, localBuildUploaded 
 
 func (c appStoreContinuation) steps() string {
 	render := func(template string, args ...string) string {
-		return "`" + renderPublishCommand(template, shared.RootFlagsForNextCommand, args) + "`"
+		return "`" + renderPublishCommand(template, args) + "`"
 	}
 	create := render(appStoreCreateTemplate, "versions", "create", "--app", c.appID, "--version", c.version, "--platform", c.platform, "--if-exists", "skip")
 	finish := render(appStoreAttachTemplate, "versions", "attach-build", "--app", c.appID, "--version", c.version, "--build-number", c.buildNumber, "--platform", c.platform, "--wait")
