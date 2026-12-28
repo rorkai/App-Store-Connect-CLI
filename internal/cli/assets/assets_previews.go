@@ -1263,15 +1263,12 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	videoStateTracker := &previewVideoStateTracker{}
 	uploadCtx = context.WithValue(uploadCtx, previewVideoStateTrackerKey{}, videoStateTracker)
 
-	if replace {
-		if err := deleteExistingPreviews(uploadCtx, client, existingPreviews); err != nil {
-			return asc.AppPreviewUploadResult{}, err
-		}
+	if !replace {
+		existingPreviews = nil
 	}
-
 	// Without these flags, running the same command again uploads every file again.
 	keepProcessing := skipExisting || replace
-	uploadedResults, err := uploadPreviewFilesWithSetCleanup(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, keepProcessing, files, uploadPreviewAsset)
+	uploadedResults, err := replacePreviewFiles(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, keepProcessing, existingPreviews, files, uploadPreviewAsset)
 	result := asc.AppPreviewUploadResult{
 		VersionLocalizationID: localizationID,
 		SetID:                 set.ID,
@@ -1279,17 +1276,19 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 		PreviewFrameTimeCode:  timeCode,
 		Results:               append(append([]asc.AssetUploadResultItem{}, skippedResults...), uploadedResults...),
 	}
-	if err != nil {
+	if failure, ok := errors.AsType[*previewUploadFailure](err); ok {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
-		if failure, ok := errors.AsType[*previewUploadFailure](err); ok && keepProcessing && previewCommitted(failure.Item.State) {
+		if keepProcessing && previewCommitted(failure.Item.State) {
 			err = previewProcessingHint(err, localizationID, uploadedResults, timeCode)
 		}
 		return result, err
 	}
+	if err != nil && len(uploadedResults) == 0 {
+		return asc.AppPreviewUploadResult{}, err
+	}
 
-	err = syncPreviewOrder(uploadCtx, client, set.ID, runFiles, skippedResults, uploadedResults)
-	if err != nil {
-		err = fmt.Errorf("preview order: %w; the previews were kept, rerun with --skip-existing and without --replace to set their order", err)
+	if orderErr := syncPreviewOrder(uploadCtx, client, set.ID, runFiles, skippedResults, uploadedResults); orderErr != nil {
+		err = errors.Join(err, fmt.Errorf("preview order: %w; the previews were kept, rerun with --skip-existing and without --replace to set their order", orderErr))
 	}
 	if timeCode != "" {
 		var frameErr error
@@ -1380,11 +1379,42 @@ func (e *previewUploadFailure) Unwrap() error {
 // run on failure. keepProcessing makes one exception: when the wait for a
 // committed preview ends without a result, App Store Connect can still finish
 // it, so all are kept. Set it only when a rerun does not upload them again.
-// setCreated must be true only when this run created the preview set.
-func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated, keepProcessing bool, files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
-	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, keepProcessing, files, uploadPreviewAsset)
+// setCreated must be true only when this run created the preview set. replaced
+// lists the previews the files take the place of.
+func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated, keepProcessing bool, replaced []asc.Resource[asc.AppPreviewAttributes], files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
+	results, err := replacePreviewFiles(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, keepProcessing, replaced, files, uploadPreviewAsset)
 	results, failures := previewUploadFailureReceipt(results, err)
 	return results, failures, err
+}
+
+// replacePreviewFiles uploads files and only then deletes the replaced previews,
+// so a file App Store Connect refuses leaves them in place. Previews whose
+// slots the files need in a full set are deleted first.
+func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, setID string, setCreated, keepProcessing bool, replaced []asc.Resource[asc.AppPreviewAttributes], files []string, upload previewAssetUploadFunc) ([]asc.AssetUploadResultItem, error) {
+	first := max(0, len(replaced)+len(files)-maxPreviewsPerSet)
+	if err := deleteExistingPreviews(uploadCtx, client, replaced[:first]); err != nil {
+		return nil, fmt.Errorf("%w; nothing was uploaded", err)
+	}
+	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, timeout, client, setID, setCreated, keepProcessing, files, upload)
+	if failure, ok := errors.AsType[*previewUploadFailure](err); ok && !(keepProcessing && previewCommitted(failure.Item.State)) {
+		if first > 0 {
+			ids := make([]string, first)
+			for i, preview := range replaced[:first] {
+				ids[i] = preview.ID
+			}
+			failure.Err = fmt.Errorf("%w; existing previews already deleted to make room: %s", failure.Err, strings.Join(ids, ", "))
+		}
+		return results, err
+	}
+	if len(replaced) == first {
+		return results, err
+	}
+	deleteCtx, cancel := timeout(context.WithoutCancel(shared.ContextWithoutTimeout(rollbackBase)))
+	defer cancel()
+	if deleteErr := deleteExistingPreviews(deleteCtx, client, replaced[first:]); deleteErr != nil {
+		err = errors.Join(err, fmt.Errorf("%w; the new previews were uploaded, delete the remaining old ones with asc video-previews delete --id PREVIEW_ID --confirm", deleteErr))
+	}
+	return results, err
 }
 
 func previewUploadFailureReceipt(results []asc.AssetUploadResultItem, err error) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem) {
@@ -1588,7 +1618,7 @@ func deleteExistingPreviews(ctx context.Context, client *asc.Client, previews []
 	deleted := make([]string, 0, len(previews))
 	for _, preview := range previews {
 		if err := client.DeleteAppPreview(ctx, preview.ID); err != nil && !asc.IsNotFound(err) {
-			err = fmt.Errorf("delete existing preview %s: %w; nothing was uploaded", preview.ID, err)
+			err = fmt.Errorf("delete existing preview %s: %w", preview.ID, err)
 			if len(deleted) > 0 {
 				err = fmt.Errorf("%w; already deleted: %s", err, strings.Join(deleted, ", "))
 			}

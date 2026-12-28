@@ -360,14 +360,17 @@ func uploadLocalizationPreviews(ctx context.Context, d *shared.Deps, opts locali
 	if err != nil {
 		return nil, err
 	}
+	var replaced []asc.Resource[asc.AppPreviewAttributes]
 	if opts.sync {
-		if err := deleteAllPreviewsInSet(requestCtx, client, set.ID); err != nil {
+		existing, err := client.GetAppPreviews(requestCtx, set.ID)
+		if err != nil {
 			return nil, err
 		}
+		replaced = existing.Data
 	}
 
 	// A rerun of sync replaces kept previews; a rerun of upload would duplicate them.
-	results, failures, err := assets.UploadPreviewFiles(requestCtx, ctx, client, set.ID, setCreated, opts.sync, files)
+	results, failures, err := assets.UploadPreviewFiles(requestCtx, ctx, client, set.ID, setCreated, opts.sync, replaced, files)
 
 	return &localizationPreviewUpload{
 		localizationID: trimmedLocalizationID,
@@ -400,17 +403,4 @@ func ensureLocalizationPreviewSet(ctx context.Context, client *asc.Client, acces
 		return asc.Resource[asc.AppPreviewSetAttributes]{}, false, err
 	}
 	return created.Data, true, nil
-}
-
-func deleteAllPreviewsInSet(ctx context.Context, client *asc.Client, setID string) error {
-	resp, err := client.GetAppPreviews(ctx, setID)
-	if err != nil {
-		return err
-	}
-	for _, preview := range resp.Data {
-		if err := client.DeleteAppPreview(ctx, preview.ID); err != nil {
-			return err
-		}
-	}
-	return nil
 }

@@ -41,6 +41,7 @@ func TestProductPagesPreviewSetsUploadRequests(t *testing.T) {
 		setsPath     string
 		existingSets string
 		wantFirst    []string
+		wantLast     []string
 		wantIDField  string
 	}{
 		{
@@ -59,11 +60,9 @@ func TestProductPagesPreviewSetsUploadRequests(t *testing.T) {
 			extraArgs:    []string{"--confirm"},
 			setsPath:     "/v1/appCustomProductPageLocalizations/loc-1/appPreviewSets",
 			existingSets: iphone65Set,
-			wantFirst: []string{
-				`GET /v1/appPreviewSets/set-1/appPreviews `,
-				`DELETE /v1/appPreviews/old-1 `,
-			},
-			wantIDField: "customProductPageLocalizationId",
+			wantFirst:    []string{`GET /v1/appPreviewSets/set-1/appPreviews `},
+			wantLast:     []string{`DELETE /v1/appPreviews/old-1 `},
+			wantIDField:  "customProductPageLocalizationId",
 		},
 		{
 			name:         "treatment upload creates the missing set",
@@ -135,6 +134,7 @@ func TestProductPagesPreviewSetsUploadRequests(t *testing.T) {
 			want := []string{"GET " + tc.setsPath + " "}
 			want = append(want, tc.wantFirst...)
 			want = append(want, previewUploadCreateAppPreview, previewUploadPutBytes, previewUploadCommit, previewUploadPoll)
+			want = append(want, tc.wantLast...)
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
