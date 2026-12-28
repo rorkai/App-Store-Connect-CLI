@@ -120,7 +120,7 @@ func assetsPreviewsUploadCommandWithDependencies(d *shared.Deps, deps previewUpl
 	dryRun := fs.Bool("dry-run", false, "Show what would be uploaded, skipped, or deleted without making changes")
 	assetLibrary := fs.Bool("asset-library", false, "Upload to the Asset Library and place on the localization instead of using a preview set")
 	placementGroup := fs.String("placement-group", "", "Placement group to use with --asset-library (defaults to the group Apple publishes for --device-type)")
-	timeCode := fs.String("time-code", "", "Poster frame timecode, set after Apple finishes processing each video (e.g., 00:00:05:00 or 00:00:05.000); not available with --asset-library")
+	timeCode := fs.String("time-code", "", "Poster frame timecode, set after Apple finishes processing each video HH:MM:SS:FF, where FF is a frame number (e.g., 00:00:05:00); not available with --asset-library")
 	noWait := fs.Bool("no-wait", false, "Return once each preview is uploaded and committed instead of waiting for its asset delivery state to reach COMPLETE; check later with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`")
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
@@ -169,7 +169,7 @@ comes before 10.mp4.
 --time-code sets the poster frame of every uploaded file after Apple finishes
 processing its video, which can take minutes and counts against
 ASC_UPLOAD_TIMEOUT, then checks that Apple reports the requested value.
-Accepted formats are HH:MM:SS:FF and HH:MM:SS.mmm. If processing fails or does
+The format is HH:MM:SS:FF, where FF is a frame number. If processing fails or does
 not finish in time, or Apple rejects or does not keep the value, the command
 exits non-zero with a failure in the receipt, but the delivered preview is
 kept; retry with asc video-previews set-poster-frame. Files skipped by
@@ -237,8 +237,8 @@ Examples:
 				if *noWait {
 					return d.InvalidUsageError("--no-wait cannot be combined with --time-code; set the poster frame later with asc video-previews set-poster-frame")
 				}
-				if !isValidPreviewFrameTimeCode(frameTimeCode) {
-					return d.InvalidUsageError("--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
+				if !ValidPreviewFrameTimeCode(frameTimeCode) {
+					return d.InvalidUsageError("--time-code must be in HH:MM:SS:FF format, where FF is a frame number (e.g., 00:00:05:00)")
 				}
 			}
 
@@ -763,7 +763,7 @@ func NewAssetsPreviewsSetPosterFrameCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("set-poster-frame", flag.ExitOnError)
 
 	id := shared.BindResourceIDFlag(fs, "id", "appPreviews", "Preview ID")
-	timeCode := fs.String("time-code", "", "Poster frame timecode (e.g., 00:00:05:00 or 00:00:05.000)")
+	timeCode := fs.String("time-code", "", "Poster frame timecode HH:MM:SS:FF, where FF is a frame number (e.g., 00:00:05:00)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -773,12 +773,11 @@ func NewAssetsPreviewsSetPosterFrameCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Set the poster frame timecode for a preview.
 
 The poster frame is the still image shown before the video plays on the
-App Store product page. Accepted timecode formats are HH:MM:SS:FF (frames)
-and HH:MM:SS.mmm (milliseconds).
+App Store product page. The timecode format is HH:MM:SS:FF, where FF is a
+frame number.
 
 Examples:
-  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00"
-  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05.000"`,
+  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -790,8 +789,8 @@ Examples:
 			if tc == "" {
 				return d.RequiredFlag("--time-code")
 			}
-			if !isValidPreviewFrameTimeCode(tc) {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
+			if !ValidPreviewFrameTimeCode(tc) {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --time-code must be in HH:MM:SS:FF format, where FF is a frame number (e.g., 00:00:05:00)")
 				return flag.ErrHelp
 			}
 
@@ -828,42 +827,22 @@ func normalizePreviewType(input string) (string, error) {
 	return value, nil
 }
 
-// isValidPreviewFrameTimeCode checks supported poster frame timecode formats.
-func isValidPreviewFrameTimeCode(tc string) bool {
-	return isValidFrameTimeCode(tc) || isValidMillisecondTimeCode(tc)
-}
-
-func isValidFrameTimeCode(tc string) bool {
+// ValidPreviewFrameTimeCode reports whether tc is HH:MM:SS:FF, the only poster
+// frame format App Store Connect accepts.
+func ValidPreviewFrameTimeCode(tc string) bool {
 	parts := strings.Split(tc, ":")
 	if len(parts) != 4 {
 		return false
 	}
 
-	return parseFixedWidthInt(parts[0], 2, 99) &&
-		parseFixedWidthInt(parts[1], 2, 59) &&
-		parseFixedWidthInt(parts[2], 2, 59) &&
-		parseFixedWidthInt(parts[3], 2, 29)
+	return isTwoDigitNumber(parts[0], 99) &&
+		isTwoDigitNumber(parts[1], 59) &&
+		isTwoDigitNumber(parts[2], 59) &&
+		isTwoDigitNumber(parts[3], 29)
 }
 
-func isValidMillisecondTimeCode(tc string) bool {
-	parts := strings.Split(tc, ":")
-	if len(parts) != 3 {
-		return false
-	}
-
-	secondParts := strings.Split(parts[2], ".")
-	if len(secondParts) != 2 {
-		return false
-	}
-
-	return parseFixedWidthInt(parts[0], 2, 99) &&
-		parseFixedWidthInt(parts[1], 2, 59) &&
-		parseFixedWidthInt(secondParts[0], 2, 59) &&
-		parseFixedWidthInt(secondParts[1], 3, 999)
-}
-
-func parseFixedWidthInt(value string, width int, max int) bool {
-	if len(value) != width {
+func isTwoDigitNumber(value string, max int) bool {
+	if len(value) != 2 {
 		return false
 	}
 
@@ -1955,6 +1934,3 @@ func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, tim
 	}
 	return nil
 }
-
-// ValidPreviewFrameTimeCode reports whether a timecode matches the upload contract.
-func ValidPreviewFrameTimeCode(tc string) bool { return isValidPreviewFrameTimeCode(tc) }
