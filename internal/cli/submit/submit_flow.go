@@ -803,7 +803,9 @@ func findOpenSubmissionForVersion(ctx context.Context, client *asc.Client, appID
 
 // RequireVersionNotApproved refuses a version App Review already approved
 // before a review submission is created for it: App Store Connect rejects its
-// item, and the new submission would stay behind as an empty draft.
+// item, and the new submission would stay behind as an empty draft. ACCEPTED is
+// not such a state: another item of its submission was rejected, and the
+// submission still needs an answer.
 func RequireVersionNotApproved(appID, versionID, versionString, platform, state string) error {
 	state = strings.ToUpper(strings.TrimSpace(state))
 	var hint string
@@ -818,7 +820,7 @@ func RequireVersionNotApproved(appID, versionID, versionString, platform, state 
 	case "PENDING_CONTRACT":
 		hint = "App Review approved this version, and it waits for an App Store Connect agreement. List the agreements to accept with `asc web business agreements list`."
 		recovery = "App Review approved this version, and it waits for an App Store Connect agreement. List the agreements to accept with asc web business agreements list."
-	case "ACCEPTED", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_DISTRIBUTION", "PROCESSING_FOR_APP_STORE", "PREORDER_READY_FOR_SALE":
+	case "PENDING_APPLE_RELEASE", "PROCESSING_FOR_DISTRIBUTION", "PROCESSING_FOR_APP_STORE", "PREORDER_READY_FOR_SALE":
 		hint = fmt.Sprintf("App Review approved this version and its release is in progress. Check it with `asc versions view --version-id %q`.", versionID)
 		recovery = "App Review approved this version and its release is in progress. Check it with asc versions view --version-id VERSION_ID."
 	default:
