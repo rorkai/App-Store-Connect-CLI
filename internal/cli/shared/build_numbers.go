@@ -675,6 +675,12 @@ func findPreReleaseVersionIDsForVersions(ctx context.Context, client *asc.Client
 	seen := make(map[string]struct{}, len(firstPage.Data))
 	appendIDs := func(page *asc.PreReleaseVersionsResponse) {
 		for _, preReleaseVersion := range page.Data {
+			// App Store Connect can answer a platform filter with the same
+			// version of another platform as well.
+			trainPlatform := strings.TrimSpace(string(preReleaseVersion.Attributes.Platform))
+			if platform != "" && trainPlatform != "" && !strings.EqualFold(trainPlatform, strings.TrimSpace(platform)) {
+				continue
+			}
 			if !matchesRequestedVersion(preReleaseVersion) {
 				continue
 			}
