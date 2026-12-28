@@ -76,7 +76,7 @@ Examples:
 			if err != nil {
 				return nil, err
 			}
-			groups := &asc.GameCenterGroupsResponse{Data: []asc.Resource[asc.GameCenterGroupAttributes]{}, Links: group.Links}
+			groups := &asc.GameCenterGroupsResponse{Data: []asc.Resource[asc.GameCenterGroupAttributes]{}, Links: group.Links, Included: group.Included, Meta: group.Meta}
 			if group.Data.ID != "" {
 				groups.Data = append(groups.Data, group.Data)
 			}
