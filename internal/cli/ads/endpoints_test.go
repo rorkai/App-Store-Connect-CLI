@@ -1,6 +1,7 @@
 package ads
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -323,6 +324,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 	validAppsReport := json.RawMessage(`{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-02","timeZone":"ORTZ","granularity":"DAILY"},"fields":["impressions"],"pagination":{"offset":0,"pageSize":5}}`)
 	validCategorySuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`)
 	validPhraseSuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"phrase","operator":"LIKE","value":["music"]}]}`)
+	validPromotedObjectQuery := json.RawMessage(`{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["123"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}],"pagination":{"offset":0,"pageSize":5}}`)
 	validSearchTermPopularity := json.RawMessage(`{"filters":[{"field":"countryOrRegion","operator":"EQUALS","value":"US"}],"sorting":[{"field":"rankInGenre","sortOrder":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
 	legacyConditions := json.RawMessage(`{"conditions":null}`)
 	for _, spec := range querySpecs {
@@ -337,6 +339,8 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 				validBody = validCategorySuggestion
 			case spec.Name == "platform-query-phrase-suggestions":
 				validBody = validPhraseSuggestion
+			case spec.BodyType == "RecommendationQueryRequest":
+				validBody = validPromotedObjectQuery
 			}
 			if err := validateEndpointBody(spec, validBody, false); err != nil {
 				t.Fatalf("valid Platform v1 query rejected: %v", err)
@@ -1591,6 +1595,29 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "promotedObjectId filter must use operator EQUALS",
 		},
 		{
+			name:    "phrase suggestion with a single value outside an array",
+			path:    []string{"suggestions", "phrases", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "non-empty JSON array of strings",
+		},
+		{
+			name:    "keyword suggestion with a single value outside an array",
+			path:    []string{"suggestions", "keywords", "find"},
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":"123456"},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "non-empty JSON array of strings",
+		},
+		{
+			name:    "daily budget recommendation without promotedObjectType",
+			path:    []string{"recommendations", "daily-budgets", "find"},
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["123456"]}]}`,
+			wantErr: "filters must include promotedObjectId and promotedObjectType",
+		},
+		{
+			name: "phrase suggestion with a numeric promotedObjectId",
+			path: []string{"suggestions", "phrases", "find"},
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":[123456]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+		},
+		{
 			name: "category valid search",
 			path: []string{"suggestions", "categories", "find"},
 			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`,
@@ -2090,36 +2117,6 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 	})
 }
 
-func TestPlatformSuggestionQueryAllowsScalarEquals(t *testing.T) {
-	spec, ok := appleads.PlatformEndpointByCommandPath("suggestions", "phrases", "find")
-	if !ok {
-		t.Fatal("missing suggestions phrases find endpoint")
-	}
-	for _, tc := range []struct {
-		name string
-		body string
-	}{
-		{
-			name: "scalar string EQUALS",
-			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"},{"field":"phrase","operator":"LIKE","value":["photo"]}]}`,
-		},
-		{
-			name: "numeric array promotedObjectId",
-			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":[123456]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
-		},
-		{
-			name: "scalar numeric promotedObjectId",
-			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SUGGESTION"},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":"APPSTORE_APP"}]}`,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if err := validateEndpointBody(spec, json.RawMessage(tc.body), false); err != nil {
-				t.Fatalf("validateEndpointBody() rejected valid query: %v", err)
-			}
-		})
-	}
-}
-
 func TestExecuteEndpointDoesNotRetryKeywordCreateOnConcurrentUpdate(t *testing.T) {
 	previousDelays := concurrentUpdateRetryDelays
 	concurrentUpdateRetryDelays = []time.Duration{0, 0}
@@ -2193,19 +2190,27 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 		name       string
 		path       []string
 		flags      map[string]string
+		body       string
 		noFile     bool
 		statusCode int
 		want       string
 	}{
 		{
 			name:       "http 400 with body hint",
-			path:       []string{"suggestions", "keywords", "find"},
+			path:       []string{"apps", "eligibility", "find"},
 			statusCode: http.StatusBadRequest,
-			want:       "filters must include promotedObjectId and promotedObjectType. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000.",
+			want:       "Use an adamId filter with a single numeric app ID from asc ads apps search --return-owned-apps.",
+		},
+		{
+			name:       "http 400 for a category search",
+			path:       []string{"suggestions", "categories", "find"},
+			body:       `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`,
+			statusCode: http.StatusBadRequest,
+			want:       "Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a category filter using IN or LIKE. Every filter value is an array. Sorting by popularity is not supported.",
 		},
 		{
 			name:       "http 500 with body hint",
-			path:       []string{"suggestions", "keywords", "find"},
+			path:       []string{"apps", "eligibility", "find"},
 			statusCode: http.StatusInternalServerError,
 		},
 		{
@@ -2257,7 +2262,7 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			}
 
 			file := filepath.Join(t.TempDir(), "query.json")
-			if err := os.WriteFile(file, []byte(`{"filters":[]}`), 0o600); err != nil {
+			if err := os.WriteFile(file, []byte(cmp.Or(tc.body, `{"filters":[]}`)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			fs, flags := bindEndpointFlags(d, spec, strings.Join(tc.path, " "))

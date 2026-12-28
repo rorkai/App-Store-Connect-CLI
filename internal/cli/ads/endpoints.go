@@ -486,19 +486,12 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		if isConcurrentUpdateConflict(err) {
 			return shared.WithJSONRecoveryHint(requestErr, "Another update is modifying this campaign or ad group concurrently. Retry sequentially or batch changes with create-bulk/update-bulk.")
 		}
-		switch spec.Name {
-		case "platform-query-category-suggestions":
-			return suggestionQueryError{error: requestErr, searchField: "category"}
-		case "platform-query-phrase-suggestions":
-			return suggestionQueryError{error: requestErr, searchField: "phrase"}
-		default:
-			if apiErr, ok := errors.AsType[*appleads.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
-				if hint := badRequestBodyHint(spec, value(flags.file)); hint != "" {
-					return shared.WithRecoveryHints(requestErr, hint, shared.JSONHint(hint))
-				}
+		if apiErr, ok := errors.AsType[*appleads.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
+			if hint := badRequestBodyHint(spec, value(flags.file)); hint != "" {
+				return shared.WithRecoveryHints(requestErr, hint, shared.JSONHint(hint))
 			}
-			return requestErr
 		}
+		return requestErr
 	}
 	return printAdsResponse(d, "ads "+strings.Join(spec.CommandPath, " "), result, outputFormat, *flags.output.Pretty)
 }
@@ -589,22 +582,6 @@ func isConcurrentUpdateConflict(err error) bool {
 		}
 	}
 	return false
-}
-
-type suggestionQueryError struct {
-	error
-	searchField string
-}
-
-func (e suggestionQueryError) Unwrap() error { return e.error }
-
-// SuggestionQueryRecoveryHint returns JSON-safe guidance for category and phrase query failures.
-func SuggestionQueryRecoveryHint(err error) string {
-	failure, ok := errors.AsType[suggestionQueryError](err)
-	if !ok {
-		return ""
-	}
-	return fmt.Sprintf("Check the filters in --file. Use queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a %s filter using IN or LIKE.", failure.searchField)
 }
 
 func collectPathParams(spec appleads.EndpointSpec, flags endpointFlagValues) (map[string]string, error) {
@@ -868,6 +845,11 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 		}
 	case "platform-query-category-suggestions", "platform-query-phrase-suggestions":
 		if err := validateSuggestionQuery(spec, body); err != nil {
+			return withBodyHint(err, spec)
+		}
+	case "platform-query-keyword-suggestions", "platform-query-target-cpa-suggestion",
+		"platform-query-daily-budget-recommendations", "platform-query-target-cpa-recommendations":
+		if err := validatePromotedObjectQuery(body); err != nil {
 			return withBodyHint(err, spec)
 		}
 	}
@@ -1288,6 +1270,70 @@ func validateQuerySelectorFilter(filter querySelectorFilter) error {
 	}
 }
 
+// recommendationFilterValues reads the value array that every recommendation
+// and suggestion filter requires, even for a single value. It returns the raw
+// values and those that are strings.
+func recommendationFilterValues(filter querySelectorFilter) ([]json.RawMessage, []string, error) {
+	field := strings.TrimSpace(filter.Field)
+	if field == "" {
+		return nil, nil, bodyRule("each filter requires a non-empty field")
+	}
+	if strings.TrimSpace(filter.Operator) == "" {
+		return nil, nil, bodyValueError("each filter requires a non-empty operator", "filter %q requires a non-empty operator", field)
+	}
+	var rawValues []json.RawMessage
+	if err := json.Unmarshal(filter.Value, &rawValues); err != nil || len(rawValues) == 0 {
+		return nil, nil, bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
+	}
+	stringValues := make([]string, 0, len(rawValues))
+	for _, raw := range rawValues {
+		var strVal string
+		if err := json.Unmarshal(raw, &strVal); err == nil {
+			if strings.TrimSpace(strVal) == "" {
+				return nil, nil, bodyValueError("a filter value array must not contain empty strings", "filter %q value array must not contain empty strings", field)
+			}
+			stringValues = append(stringValues, strVal)
+			continue
+		}
+		var numVal json.Number
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if err := dec.Decode(&numVal); err == nil && strings.TrimSpace(numVal.String()) != "" {
+			var extra any
+			if dec.Decode(&extra) == io.EOF {
+				continue
+			}
+		}
+		return nil, nil, bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
+	}
+	return rawValues, stringValues, nil
+}
+
+func validatePromotedObjectQuery(body json.RawMessage) error {
+	var payload struct {
+		Filters []querySelectorFilter `json:"filters"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return fmt.Errorf("invalid query filters: %w", bodyShapeError(err))
+	}
+	var hasID, hasType bool
+	for _, filter := range payload.Filters {
+		if _, _, err := recommendationFilterValues(filter); err != nil {
+			return err
+		}
+		switch strings.TrimSpace(filter.Field) {
+		case "promotedObjectId":
+			hasID = true
+		case "promotedObjectType":
+			hasType = true
+		}
+	}
+	if !hasID || !hasType {
+		return bodyRule("filters must include promotedObjectId and promotedObjectType")
+	}
+	return nil
+}
+
 func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) error {
 	searchField := "category"
 	if spec.Name == "platform-query-phrase-suggestions" {
@@ -1313,44 +1359,9 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 	for _, filter := range payload.Filters {
 		field := strings.TrimSpace(filter.Field)
 		operator := strings.TrimSpace(filter.Operator)
-		if field == "" {
-			return bodyRule("each filter requires a non-empty field")
-		}
-		if operator == "" {
-			return bodyValueError("each filter requires a non-empty operator", "filter %q requires a non-empty operator", field)
-		}
-		var rawValues []json.RawMessage
-		if err := json.Unmarshal(filter.Value, &rawValues); err != nil {
-			trimmedVal := bytes.TrimSpace(filter.Value)
-			if operator == "EQUALS" && len(trimmedVal) > 0 && trimmedVal[0] != '[' && trimmedVal[0] != '{' {
-				rawValues = []json.RawMessage{trimmedVal}
-			} else {
-				return bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
-			}
-		}
-		if len(rawValues) == 0 {
-			return bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
-		}
-		stringValues := make([]string, 0, len(rawValues))
-		for _, raw := range rawValues {
-			var strVal string
-			if err := json.Unmarshal(raw, &strVal); err == nil {
-				if strings.TrimSpace(strVal) == "" {
-					return bodyValueError("a filter value array must not contain empty strings", "filter %q value array must not contain empty strings", field)
-				}
-				stringValues = append(stringValues, strVal)
-				continue
-			}
-			var numVal json.Number
-			dec := json.NewDecoder(bytes.NewReader(raw))
-			dec.UseNumber()
-			if err := dec.Decode(&numVal); err == nil && strings.TrimSpace(numVal.String()) != "" {
-				var extra any
-				if dec.Decode(&extra) == io.EOF {
-					continue
-				}
-			}
-			return bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
+		rawValues, stringValues, err := recommendationFilterValues(filter)
+		if err != nil {
+			return err
 		}
 		switch field {
 		case "queryType":
