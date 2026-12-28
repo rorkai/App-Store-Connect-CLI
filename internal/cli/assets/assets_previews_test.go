@@ -2075,7 +2075,7 @@ func TestDeleteExistingPreviewsContinuesPastMissingPreview(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	err := deleteExistingPreviews(context.Background(), client, []asc.Resource[asc.AppPreviewAttributes]{{ID: "one"}, {ID: "two"}})
+	_, err := deleteExistingPreviews(context.Background(), client, []asc.Resource[asc.AppPreviewAttributes]{{ID: "one"}, {ID: "two"}})
 	if want := []string{"DELETE /v1/appPreviews/one", "DELETE /v1/appPreviews/two"}; err != nil || !reflect.DeepEqual(deleted, want) {
 		t.Fatalf("err = %v, requests = %v, want %v", err, deleted, want)
 	}
