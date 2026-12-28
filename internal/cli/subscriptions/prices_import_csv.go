@@ -321,7 +321,7 @@ func (c *subscriptionPricePointLookupCache) lookupPricePointID(
 	case len(ids) == 0:
 		return "", shared.NewValidationError(fmt.Errorf("row price %q was not found in subscription price points for territory %q", row.price, territoryID))
 	case row.pricePointID != "" && !slices.Contains(ids, row.pricePointID):
-		return "", shared.NewValidationError(fmt.Errorf("price_point_id %q is not this subscription's price point for price %q in territory %q, which is %s; correct the row, or leave price_point_id empty to use the price", row.pricePointID, row.price, territoryID, strings.Join(ids, " or ")))
+		return "", shared.NewValidationError(fmt.Errorf("price_point_id %q is not this subscription's price point for price %q in territory %q, which is %s; correct price or price_point_id in the row", row.pricePointID, row.price, territoryID, strings.Join(ids, " or ")))
 	case row.pricePointID != "":
 		return row.pricePointID, nil
 	case len(ids) == 1:

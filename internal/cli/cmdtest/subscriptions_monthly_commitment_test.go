@@ -1070,6 +1070,9 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 				return nil, nil
 			}
 		case req.URL.Path == "/v1/subscriptions/8000000001/pricePoints" && req.Method == http.MethodGet:
+			if got := req.URL.Query().Get("filter[territory]"); got != "DEU" {
+				t.Fatalf("expected price-point lookup for preserved DEU, got %q", got)
+			}
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-monthly-deu","attributes":{"customerPrice":"10.00"}}],"links":{"next":""}}`)
 		case req.URL.Path == "/v1/subscriptionPrices" && req.Method == http.MethodPost:
 			var payload asc.SubscriptionPriceCreateRequest

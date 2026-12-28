@@ -79,8 +79,9 @@ the upfront annual price when the current upfront price can be read from App
 Store Connect. The CLI configures MONTHLY plan availability before
 creating MONTHLY subscriptionPrices because Apple rejects the reverse order.
 Each eligible territory must already have an UPFRONT subscription price.
-Territories that already offer monthly commitment stay available and keep their
-monthly prices; one that has no monthly price yet gets --price.
+Territories that already offer monthly commitment but are not in --territories
+stay available and keep their monthly prices; one that has no monthly price yet
+gets --price.
 
 Use --start-date to schedule the MONTHLY prices; a territory already priced at
 --price on that date is skipped. Plan availability still changes immediately,
@@ -206,7 +207,7 @@ Examples:
 				_, priced := monthlyPrices[territoryID]
 				return priced && !slices.Contains(territoryIDs, territoryID)
 			})
-			upfrontPrices, err := validateMonthlyCommitmentUpfrontPrices(ctx, d, client, id, priceTerritoryIDs, monthlyPrice)
+			upfrontPrices, err := validateMonthlyCommitmentUpfrontPrices(ctx, d, client, id, availabilityTerritoryIDs, priceTerritoryIDs, monthlyPrice)
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing monthly-commitment enable: %w", err)
 			}
@@ -578,6 +579,7 @@ func validateMonthlyCommitmentUpfrontPrices(
 	client *asc.Client,
 	subscriptionID string,
 	territoryIDs []string,
+	priceTerritoryIDs []string,
 	monthlyPrice string,
 ) (map[string]string, error) {
 	resolved, err := fetchResolvedSubscriptionPrices(
@@ -618,7 +620,7 @@ func validateMonthlyCommitmentUpfrontPrices(
 			subscriptionID, missing, "--territories")
 	}
 
-	for _, territoryID := range territoryIDs {
+	for _, territoryID := range priceTerritoryIDs {
 		territoryID = strings.ToUpper(strings.TrimSpace(territoryID))
 		if err := validateMonthlyCommitmentPriceRange(subscriptionID, territoryID, monthlyPrice, upfrontPrices[territoryID]); err != nil {
 			return nil, fmt.Errorf("monthly price is invalid for %s: %w", territoryID, err)

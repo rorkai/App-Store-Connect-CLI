@@ -57,7 +57,7 @@ func TestMonthlyCommitmentResolvedPriceCallersUseFreshDeadlinePerPage(t *testing
 		{
 			name: "validate upfront prices",
 			run: func(ctx context.Context, client *asc.Client) error {
-				_, err := validateMonthlyCommitmentUpfrontPrices(ctx, shared.DefaultDeps(), client, "sub-1", nil, "9.99")
+				_, err := validateMonthlyCommitmentUpfrontPrices(ctx, shared.DefaultDeps(), client, "sub-1", nil, nil, "9.99")
 				return err
 			},
 		},
