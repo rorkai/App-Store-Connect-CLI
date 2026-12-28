@@ -319,6 +319,31 @@ func TestGitLabSecureFilesPublishSkipsUnchangedAndReplacesChangedArtifacts(t *te
 	}
 }
 
+func TestGitLabSecureFilesPublishKeepsAnotherPushersArtifact(t *testing.T) {
+	fake, server := newFakeGitLabServer(t)
+	remote := newGitLabTestStore(t, server)
+	source := newLocalArtifactStore(t)
+	relPath := "profiles/development/dev.mobileprovision"
+	if err := source.WriteEncryptedFile(relPath, []byte("profile-one"), gitLabTestPassword); err != nil {
+		t.Fatal(err)
+	}
+	if err := remote.Publish(context.Background(), source); err != nil {
+		t.Fatal(err)
+	}
+
+	name := gitLabTestPrefix + "/" + relPath + EncryptedArtifactSuffix
+	fake.put(name, []byte("another push"))
+	if err := source.ReplaceEncryptedFile(relPath, []byte("profile-two"), gitLabTestPassword); err != nil {
+		t.Fatal(err)
+	}
+	if err := remote.Publish(context.Background(), source); err == nil || !strings.Contains(err.Error(), "changed since fetch") {
+		t.Fatalf("Publish() error = %v, want the concurrent change reported", err)
+	}
+	if stored, _ := fake.storedContent(name); string(stored) != "another push" {
+		t.Fatalf("stored secure file = %q, want the other push kept", stored)
+	}
+}
+
 func TestGitLabSecureFilesRestoresPreviousArtifactWhenReplacementFails(t *testing.T) {
 	fake, server := newFakeGitLabServer(t)
 	remote := newGitLabTestStore(t, server)
