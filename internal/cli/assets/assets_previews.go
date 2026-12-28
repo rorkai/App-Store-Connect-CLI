@@ -1345,7 +1345,7 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 		failures, frameErr := setPreviewFrames(uploadCtx, client, kept, timeCode, videoStateTracker)
 		result.Failures = append(result.Failures, failures...)
 		if frameErr != nil {
-			err = fmt.Errorf("%w\n%v", err, frameErr) // the first failure decides the exit code
+			err = fmt.Errorf("%w\n%s", err, frameErr.Error()) // the first failure decides the exit code
 		}
 	}
 	return result, err
