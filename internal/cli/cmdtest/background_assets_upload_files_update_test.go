@@ -150,7 +150,7 @@ func assertBackgroundAssetUploadFileID(t *testing.T, output, want string) {
 // Catches a failed upload that does not say which upload file it left behind,
 // so an already transferred file cannot be committed.
 func TestBackgroundAssetsUploadFilesCreateNamesUnfinishedUploadFile(t *testing.T) {
-	filePath := filepath.Join(t.TempDir(), "asset.zip")
+	filePath := filepath.Join(t.TempDir(), "asset $1.zip")
 	if err := os.WriteFile(filePath, []byte("background"), 0o600); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
@@ -158,9 +158,10 @@ func TestBackgroundAssetsUploadFilesCreateNamesUnfinishedUploadFile(t *testing.T
 		name     string
 		transfer int
 		want     string
+		jsonWant string
 	}{
-		{"transfer refused", http.StatusForbidden, `upload file "UPLOAD_ID" failed`},
-		{"commit refused", http.StatusOK, `asc background-assets upload-files update --upload-file-id "UPLOAD_ID" --uploaded true --file `},
+		{"transfer refused", http.StatusForbidden, `upload file "UPLOAD_ID" failed`, "asc background-assets upload-files list --version-id VERSION_ID"},
+		{"commit refused", http.StatusOK, "asc background-assets upload-files update --upload-file-id UPLOAD_ID --uploaded true --file '" + filePath + "' --checksum", "--upload-file-id UPLOAD_FILE_ID --uploaded true --file FILE_PATH --checksum"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -178,10 +179,14 @@ func TestBackgroundAssetsUploadFilesCreateNamesUnfinishedUploadFile(t *testing.T
 				return nil, fmt.Errorf("unexpected request")
 			})
 			installDefaultTransport(t, transport)
-			_, _, err := runRootWithDeps(t, stubClient(t, transport),
-				"background-assets", "upload-files", "create", "--version-id", "VERSION_ID", "--file", filePath, "--asset-type", "ASSET")
-			if err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("err = %v, want it to contain %q", err, test.want)
+			args := []string{"background-assets", "upload-files", "create", "--version-id", "VERSION_ID", "--file", filePath, "--asset-type", "ASSET"}
+			_, stderr, exitCode := runWithDeps(t, stubClient(t, transport), args...)
+			if exitCode == 0 || !strings.Contains(stderr, test.want) {
+				t.Fatalf("exit code = %d, stderr = %q, want it to contain %q", exitCode, stderr, test.want)
+			}
+			_, stderr, _ = runWithDeps(t, stubClient(t, transport), append([]string{"--error-format", "json"}, args...)...)
+			if !strings.Contains(stderr, test.jsonWant) {
+				t.Fatalf("JSON stderr = %q, want it to contain %q", stderr, test.jsonWant)
 			}
 		})
 	}

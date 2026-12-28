@@ -79,6 +79,14 @@ Examples:
 	})
 }
 
+// App Store Connect has no request that deletes an upload file, so a failed
+// create names the one it reserved instead of leaving the caller to reserve
+// another without knowing.
+const (
+	unfinishedUploadFileTransferHint = "The transfer did not finish, and the reserved upload file stays on the version. Find its ID with `asc background-assets upload-files list --version-id VERSION_ID` and check it with `asc background-assets upload-files view --upload-file-id UPLOAD_FILE_ID` before creating another."
+	unfinishedUploadFileCommitHint   = "The file was transferred, so do not create another upload file. Find its ID with `asc background-assets upload-files list --version-id VERSION_ID` and check its state with `asc background-assets upload-files view --upload-file-id UPLOAD_FILE_ID`. If it is still AWAITING_UPLOAD, commit it with `asc background-assets upload-files update --upload-file-id UPLOAD_FILE_ID --uploaded true --file FILE_PATH --checksum`."
+)
+
 func newBackgroundAssetsUploadFilesCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("create", flag.ExitOnError)
 
@@ -149,11 +157,16 @@ Examples:
 				return fmt.Errorf("background-assets upload-files create: no upload operations returned")
 			}
 
+			unfinished := []string{
+				"UPLOAD_FILE_ID", shared.ShellQuoteFlagValueOr(resp.Data.ID, "UPLOAD_FILE_ID"),
+				"VERSION_ID", shared.ShellQuoteFlagValueOr(versionIDValue, "VERSION_ID"),
+				"FILE_PATH", shared.ShellQuoteFlagValueOr(pathValue, "FILE_PATH"),
+			}
 			uploadCtx, uploadCancel := d.UploadTimeout(ctx)
 			err = asc.ExecuteUploadOperations(uploadCtx, pathValue, resp.Data.Attributes.UploadOperations)
 			uploadCancel()
 			if err != nil {
-				return fmt.Errorf("background-assets upload-files create: upload to upload file %q failed: %w", resp.Data.ID, err)
+				return shared.WithRecoveryTemplate(fmt.Errorf("background-assets upload-files create: upload to upload file %q failed: %w", resp.Data.ID, err), unfinishedUploadFileTransferHint, unfinished...)
 			}
 
 			var checksums *asc.Checksums
@@ -182,7 +195,7 @@ Examples:
 			commitResp, err := client.UpdateBackgroundAssetUploadFile(commitCtx, resp.Data.ID, updateAttrs)
 			commitCancel()
 			if err != nil {
-				return fmt.Errorf("background-assets upload-files create: failed to commit upload: %w; the file was transferred to upload file %q: check its state with asc background-assets upload-files view --upload-file-id %q and, if it is still AWAITING_UPLOAD, commit it with asc background-assets upload-files update --upload-file-id %q --uploaded true --file %q --checksum", err, resp.Data.ID, resp.Data.ID, resp.Data.ID, pathValue)
+				return shared.WithRecoveryTemplate(fmt.Errorf("background-assets upload-files create: failed to commit upload file %q: %w", resp.Data.ID, err), unfinishedUploadFileCommitHint, unfinished...)
 			}
 
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)
