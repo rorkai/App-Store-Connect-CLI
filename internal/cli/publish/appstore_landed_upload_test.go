@@ -125,7 +125,7 @@ func TestPublishLocalBuildContinuesWithTheUploadedBuildWhenToldToRunAgain(t *tes
 			},
 			wantErr: "is not in valid state",
 			wantHint: []string{
-				"App Store Connect still reports it as PREPARE_FOR_SUBMISSION",
+				"App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION",
 				"uploads a second one",
 				"`asc review submit --app app-123 --version 1.2.3 --build-number 42 --platform IOS --wait --confirm`",
 			},

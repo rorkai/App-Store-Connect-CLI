@@ -334,8 +334,8 @@ func TestReviewSubmitWithSubscriptionsDryRun(t *testing.T) {
 
 // TestReviewSubmitWithSubscriptionsRollback verifies that staging or submit
 // failures roll back ONLY the items added by this run in reverse order, leave
-// pre-existing draft items untouched, attempt draft cancel only if this run
-// created the draft, and emit rollback notes to stderr.
+// pre-existing draft items untouched, never cancel a submission, and emit
+// rollback notes to stderr.
 func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 	registerCommon := func(reg *asctest.Registry, draftID, draftItems string) {
 		registerReviewSubmitPreflight(reg, "")
@@ -345,13 +345,37 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 			asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"45","processingState":"VALID"}}}`))
 	}
 
+	// registerSubmittedDuringWait stages a new draft whose first submit is
+	// refused, then reports that something else submitted it.
+	registerSubmittedDuringWait := func(reg *asctest.Registry, versionState string, read asctest.Matcher, answer asctest.Responder) {
+		registerCommon(reg, "", "")
+		reg.Register(asctest.POST("/v1/reviewSubmissions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
+		registerSubmissionReadAndItems(reg, "rs-new", reviewSubmissionItemsCollectionJSON("rs-new"))
+		reg.Register(reviewSubmissionItemCreateMatcher("rs-new", "appStoreVersion", "appStoreVersions", "version-1"), reviewSubmissionItemCreatedResponse("item-v"))
+		reg.Register(reviewSubmissionItemCreateMatcher("rs-new", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"), reviewSubmissionItemCreatedResponse("item-gv1"))
+		reg.Register(reviewSubmissionItemCreateMatcher("rs-new", "subscriptionVersion", "subscriptionVersions", "sv-1"), reviewSubmissionItemCreatedResponse("item-sv1"))
+		registerSubmissionReadAndItems(reg, "rs-new", reviewSubmissionItemsCollectionJSON("rs-new",
+			reviewSubmissionItemJSON("item-v", "appStoreVersion", "appStoreVersions", "version-1"),
+			reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"),
+			reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1"),
+		))
+		reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
+		for _, state := range []string{"PREPARE_FOR_SUBMISSION", versionState} {
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"}}}`))
+		}
+		reg.Register(read, answer)
+	}
+	submitted := asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"platform":"IOS","state":"WAITING_FOR_REVIEW"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`)
+	const submittedErr = "review submission rs-new is now in state WAITING_FOR_REVIEW; something else changed it while this command was running, so nothing was undone"
+	const submittedHint = "`asc review submissions-get --id \"rs-new\" --include items,appStoreVersionForReview`"
+
 	tests := []struct {
-		name           string
-		register       func(*asctest.Registry)
-		wantErr        []string
-		wantStderr     []string
-		wantDeletes    []string
-		wantCancelCall bool
+		name        string
+		register    func(*asctest.Registry)
+		wantErr     []string
+		wantHint    string
+		wantStderr  []string
+		wantDeletes []string
 	}{
 		{
 			name: "submit failure on reused draft deletes only newly staged items in reverse order",
@@ -371,6 +395,7 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 				))
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"submitted":true}}}`),
 					asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Cannot submit","detail":"Missing pricing"}]}`))
+				reg.Register(asctest.GET("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-sv1"), asctest.JSON(http.StatusNoContent, ""))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-gv1"), asctest.JSON(http.StatusNoContent, ""))
 			},
@@ -398,6 +423,7 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 					reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"}}}`))
 				}
 				registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, group))
+				reg.Register(asctest.GET("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-sv1"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-gv1"), asctest.JSON(http.StatusNoContent, ""))
 			},
@@ -405,7 +431,31 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 			wantDeletes: []string{"DELETE /v1/reviewSubmissionItems/item-sv1", "DELETE /v1/reviewSubmissionItems/item-gv1"},
 		},
 		{
-			name: "submit failure on newly created draft deletes version and subscription items in reverse order and attempts cancel",
+			name: "submitted elsewhere during the wait is left alone",
+			register: func(reg *asctest.Registry) {
+				registerSubmittedDuringWait(reg, "WAITING_FOR_REVIEW", asctest.GET("/v1/reviewSubmissions/rs-new"), submitted)
+			},
+			wantErr:  []string{submittedErr},
+			wantHint: submittedHint,
+		},
+		{
+			name: "a draft whose state cannot be read after the wait is left alone",
+			register: func(reg *asctest.Registry) {
+				registerSubmittedDuringWait(reg, "WAITING_FOR_REVIEW", asctest.GET("/v1/reviewSubmissions/rs-new"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`))
+			},
+			wantErr:  []string{"is not in valid state", "nothing was undone, because the state of review submission rs-new could not be read"},
+			wantHint: submittedHint,
+		},
+		{
+			name: "submitted elsewhere right after the wait is left alone",
+			register: func(reg *asctest.Registry) {
+				registerSubmittedDuringWait(reg, "READY_FOR_REVIEW", asctest.GET("/v1/reviewSubmissions/rs-new", "include=app"), submitted)
+			},
+			wantErr:  []string{submittedErr},
+			wantHint: submittedHint,
+		},
+		{
+			name: "submit failure on newly created draft deletes version and subscription items in reverse order and keeps the draft",
 			register: func(reg *asctest.Registry) {
 				registerCommon(reg, "", "")
 				reg.Register(asctest.POST("/v1/reviewSubmissions").JSONBody(`{"data":{"type":"reviewSubmissions","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`),
@@ -421,11 +471,10 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 				))
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new").JSONBody(`{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"submitted":true}}}`),
 					asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Cannot submit","detail":"Age rating mismatch"}]}`))
+				reg.Register(asctest.GET("/v1/reviewSubmissions/rs-new"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-sv1"), asctest.JSON(http.StatusNoContent, ""))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-gv1"), asctest.JSON(http.StatusNoContent, ""))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-v"), asctest.JSON(http.StatusNoContent, ""))
-				reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new").JSONBody(`{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"canceled":true}}}`),
-					asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Resource state is invalid.","detail":"Resource is not in cancellable state"}]}`))
 			},
 			wantErr: []string{"Age rating mismatch", "removed review item item-sv1", "removed review item item-gv1", "removed review item item-v", "kept review submission rs-new"},
 			wantStderr: []string{
@@ -439,7 +488,6 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 				"DELETE /v1/reviewSubmissionItems/item-gv1",
 				"DELETE /v1/reviewSubmissionItems/item-v",
 			},
-			wantCancelCall: true,
 		},
 		{
 			name: "submit failure with an unknown outcome keeps every item and the created draft",
@@ -474,20 +522,17 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 					asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Invalid subscription item","detail":"subscriptionVersions with id 'sv-1' is not in valid state"}]}`))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-gv1"), asctest.JSON(http.StatusNoContent, ""))
 				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-v"), asctest.JSON(http.StatusNoContent, ""))
-				reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new").JSONBody(`{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"canceled":true}}}`),
-					asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"platform":"IOS","state":"CANCELING"}}}`))
 			},
-			wantErr: []string{"subscriptionVersions with id 'sv-1' is not in valid state", "removed review item item-gv1", "removed review item item-v", "canceled review submission rs-new"},
+			wantErr: []string{"subscriptionVersions with id 'sv-1' is not in valid state", "removed review item item-gv1", "removed review item item-v", "kept review submission rs-new, which this run created"},
 			wantStderr: []string{
 				"Rollback: removed review item item-gv1 (subscriptionGroupVersions gv-1), which this run added",
 				"Rollback: removed review item item-v (appStoreVersions version-1), which this run added",
-				"Rollback: canceled review submission rs-new, which this run created",
+				"Rollback: kept review submission rs-new, which this run created",
 			},
 			wantDeletes: []string{
 				"DELETE /v1/reviewSubmissionItems/item-gv1",
 				"DELETE /v1/reviewSubmissionItems/item-v",
 			},
-			wantCancelCall: true,
 		},
 	}
 
@@ -512,6 +557,9 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 					t.Fatalf("err = %q, want %q", err.Error(), want)
 				}
 			}
+			if tt.wantHint != "" && (rootcmd.ExitCodeFromError(err) != rootcmd.ExitConflict || !strings.Contains(errorHint(err), tt.wantHint)) {
+				t.Fatalf("err = %v, hint = %q, want a conflict with hint %q", err, errorHint(err), tt.wantHint)
+			}
 			for _, want := range tt.wantStderr {
 				if !strings.Contains(stderr, want) {
 					t.Fatalf("stderr = %q, want %q", stderr, want)
@@ -519,22 +567,15 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 			}
 
 			var deletes []string
-			sawCancel := false
 			for _, req := range reg.Requests() {
 				if req.Method == http.MethodDelete {
 					deletes = append(deletes, req.Method+" "+req.URL.Path)
-				}
-				if req.Method == http.MethodPatch && strings.HasPrefix(req.URL.Path, "/v1/reviewSubmissions/") && strings.Contains(string(req.Body), `"canceled":true`) {
-					sawCancel = true
 				}
 			}
 			gotDeletes, _ := json.Marshal(deletes)
 			wantDeletes, _ := json.Marshal(tt.wantDeletes)
 			if string(gotDeletes) != string(wantDeletes) {
 				t.Fatalf("DELETE sequence = %s, want %s", gotDeletes, wantDeletes)
-			}
-			if sawCancel != tt.wantCancelCall {
-				t.Fatalf("sawCancel = %t, want %t", sawCancel, tt.wantCancelCall)
 			}
 		})
 	}

@@ -529,10 +529,30 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	)
 	verifyCancel()
 	undoDraft := func(err error) error {
-		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
-			return RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
+		added := hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created)
+		state, stateErr := asc.ReviewSubmissionStateReadyForReview, error(nil)
+		if changed, ok := errors.AsType[*reviewSubmissionStateError](err); ok {
+			state = changed.state
+		} else if added || SubmitRefusedByState(err) {
+			// Read the state even after Ctrl-C: only a draft may be undone.
+			stateCtx, stateCancel := submitResolvedVersionPhaseContext(context.WithoutCancel(ctx), opts.RequestTimeout)
+			defer stateCancel()
+			var current *asc.ReviewSubmissionResponse
+			if current, stateErr = client.GetReviewSubmissionStrict(stateCtx, submissionIDToSubmit); stateErr == nil {
+				state = current.Data.Attributes.SubmissionState
+			}
 		}
-		if submissionIDToSubmit == createdSubmissionID {
+		switch {
+		case stateErr == nil && state != asc.ReviewSubmissionStateReadyForReview:
+			return withInspectSubmissionHint(reviewSubmissionConflict(fmt.Errorf(
+				"review submission %s is now in state %s; something else changed it while this command was running, so nothing was undone",
+				submissionIDToSubmit, state,
+			), ""), submissionIDToSubmit)
+		case stateErr != nil && added:
+			return withInspectSubmissionHint(fmt.Errorf("%w (nothing was undone, because the state of review submission %s could not be read: %s)", err, submissionIDToSubmit, stateErr.Error()), submissionIDToSubmit)
+		case added:
+			return RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
+		case submissionIDToSubmit == createdSubmissionID:
 			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 		}
 		return err
@@ -670,6 +690,12 @@ func requireAttachedBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 		"version %s carries build %q now, not %q; nothing was submitted",
 		versionID, attachment.CurrentBuildID, attachment.BuildID,
 	))
+}
+
+func withInspectSubmissionHint(err error, submissionID string) error {
+	return shared.WithRecoveryHints(err,
+		fmt.Sprintf("Look at it with `asc review submissions-get --id %q --include items,appStoreVersionForReview` before you run this command again.", submissionID),
+		"Look at it with asc review submissions-get --id SUBMISSION_ID --include items,appStoreVersionForReview before you run this command again.")
 }
 
 func changedDuringWaitError(err error) error {
