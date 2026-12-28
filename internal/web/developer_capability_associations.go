@@ -3,14 +3,9 @@ package web
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 )
-
-// errDeveloperRelationshipWithoutData means that Developer Portal answered with
-// a link to the resources instead of the resources.
-var errDeveloperRelationshipWithoutData = errors.New("relationship has no resource data")
 
 type developerCapabilityAssociation struct {
 	RelationshipName string `json:"relationshipName"`
@@ -109,11 +104,11 @@ func applyDeveloperCapabilityAssociations(metadata developerCapabilityMetadataAt
 
 func validateDeveloperCapabilityAssociationValues(definitions map[string]developerCapabilityAssociation, capability developerResource) error {
 	for name, definition := range definitions {
-		resources, _, err := developerCapabilityAssociationResources(capability.Relationships[name])
-		if errors.Is(err, errDeveloperRelationshipWithoutData) {
+		if developerRelationshipUnresolved(capability.Relationships[name]) {
 			// Developer Portal did not list these links, and the request leaves them alone.
 			continue
 		}
+		resources, _, err := developerCapabilityAssociationResources(capability.Relationships[name])
 		if err != nil {
 			return fmt.Errorf("capability association %q: %w", name, err)
 		}
@@ -155,7 +150,7 @@ func developerCapabilityAssociationResources(raw json.RawMessage) ([]developerRe
 	}
 	data := bytes.TrimSpace(relationship.Data)
 	if len(data) == 0 {
-		return nil, false, errDeveloperRelationshipWithoutData
+		return nil, false, fmt.Errorf("relationship has no resource data")
 	}
 	if bytes.Equal(data, []byte("null")) {
 		return nil, false, nil

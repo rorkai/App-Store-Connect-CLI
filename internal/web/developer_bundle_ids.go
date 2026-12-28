@@ -174,7 +174,7 @@ func (c *Client) EnableDeveloperBundleIDCapability(ctx context.Context, req Deve
 	}
 	path := "/bundleIds/" + url.PathEscape(req.BundleID)
 	_, writeErr := c.doDeveloperPortalRequest(ctx, http.MethodPatch, path, payload, developerPortalHeaders(req.BundleID), true)
-	if writeErr != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(writeErr) {
+	if writeErr != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(writeErr) && !isICloudClearConflict(req, writeErr) {
 		return nil, writeErr
 	}
 	verified, verifyErr := c.loadDeveloperBundleIDExact(ctx, req.BundleID)
@@ -400,6 +400,15 @@ func isAmbiguousDeveloperBundleIDCapabilityWriteFailure(err error) bool {
 	return isAmbiguousDeveloperPortalWriteFailure(err) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
+// isICloudClearConflict reports the 409 that Apple answers, after it saved the
+// capability, to an empty list of iCloud containers when none was linked. Only a
+// read shows the outcome then.
+func isICloudClearConflict(req DeveloperBundleIDCapabilityEnableRequest, err error) bool {
+	ids, requested := req.Associations["cloudContainers"]
+	var apiErr *APIError
+	return requested && len(ids) == 0 && errors.As(err, &apiErr) && apiErr.Status == http.StatusConflict
+}
+
 func (c *Client) editableDeveloperCapability(ctx context.Context, bundleID, capabilityID string) (DeveloperCapability, error) {
 	catalog, err := c.ListDeveloperBundleIDCapabilities(ctx, bundleID)
 	if err != nil {
@@ -598,15 +607,14 @@ func developerBundleIDCapabilitiesPatch(current developerBundleIDResponse, chang
 // did not list. Apple reads any other empty list of iCloud containers as a
 // container named "[]" and answers 409 after it saved the capability.
 func developerCapabilityLinksForPatch(wanted, current map[string]json.RawMessage) map[string]json.RawMessage {
-	linked := func(relationship json.RawMessage) (bool, error) {
+	linked := func(relationship json.RawMessage) bool {
 		resources, _, err := developerCapabilityAssociationResources(relationship)
-		return err == nil && len(resources) > 0, err
+		return err == nil && len(resources) > 0
 	}
 	links := make(map[string]json.RawMessage, len(wanted))
 	for name, relationship := range wanted {
-		wantedLinked, wantedErr := linked(relationship)
-		currentLinked, currentErr := linked(current[name])
-		if wantedLinked || currentLinked || (wantedErr == nil && currentErr != nil) {
+		replacesUnlisted := developerRelationshipUnresolved(current[name]) && !developerRelationshipUnresolved(relationship)
+		if linked(relationship) || linked(current[name]) || replacesUnlisted {
 			links[name] = relationship
 		}
 	}
