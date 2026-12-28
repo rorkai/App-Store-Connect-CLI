@@ -271,7 +271,7 @@ func planCreativeSource(ctx context.Context, d *shared.Deps, root rootfs.Root, e
 			result.MediaFormat = "jpeg"
 		}
 	} else {
-		staged, err := stageLibraryVideoFile(ctx, d, "manifest plan", entry.File, file)
+		staged, err := stageLibraryVideoFile(ctx, d, "manifest plan", "--manifest", entry.File, file)
 		if err != nil {
 			return result, err
 		}

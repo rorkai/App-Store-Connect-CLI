@@ -380,6 +380,18 @@ func TestTestFlightBetaTestersSelectorUsageErrors(t *testing.T) {
 			wantErr: "Error: invalid email format",
 		},
 		{
+			name:    "RemoveRejectsEmailList",
+			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--email", "a@example.com,b@example.com", "--confirm"},
+			deps:    true,
+			wantErr: "Error: --email takes one address, not a comma-separated list",
+		},
+		{
+			name:    "InviteRejectsEmailList",
+			args:    []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "a@example.com,b@example.com"},
+			deps:    true,
+			wantErr: "Error: --email takes one address, not a comma-separated list",
+		},
+		{
 			name:    "ListRejectsGroupAndBuildID",
 			args:    []string{"testflight", "testers", "list", "--app", "app-1", "--group", "group-1", "--build-id", "build-1"},
 			deps:    true,
@@ -707,13 +719,19 @@ func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 		{"add other app from ASC_APP_ID", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to app "app-1" from ASC_APP_ID or config`, "app-1", 2, []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "other-build"}},
 		{"list ignores app from ASC_APP_ID", "", "", "app-1", 0, listArgs},
 		{"list without any app", "", "", "", 0, listArgs},
+		{"export other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "export", "--app", "app-1", "--build-id", "other-build", "--output", "testers.csv"}},
+		{"export ignores app from ASC_APP_ID", "", "", "app-1", 0, []string{"testflight", "testers", "export", "--build-id", "other-build", "--output", filepath.Join(t.TempDir(), "testers.csv")}},
 		{"list missing app", `{"data":null}`, "no verified owning app", "", 1, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", test.envAppID)
 			reg := asctest.NewRegistry(t)
 			if test.owner == "" {
-				reg.Register(asctest.GET("/v1/betaTesters", "filter[builds]=other-build"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+				query := []string{"filter[builds]=other-build"}
+				if test.args[2] == "export" {
+					query = append(query, "limit=200")
+				}
+				reg.Register(asctest.GET("/v1/betaTesters", query...), asctest.JSON(http.StatusOK, `{"data":[]}`))
 			} else {
 				reg.Register(asctest.GET("/v1/builds/other-build/relationships/app"), asctest.JSON(http.StatusOK, test.owner))
 			}

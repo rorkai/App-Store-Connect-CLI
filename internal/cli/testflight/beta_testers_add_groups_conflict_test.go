@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +42,13 @@ func newBetaTesterAddGroupsServer(
 	requests := make([]betaTesterAddGroupsRequest, 0, 2)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requests = append(requests, betaTesterAddGroupsRequest{method: req.Method, path: req.URL.Path})
+		if groupID, ok := strings.CutPrefix(req.URL.Path, "/v1/betaGroups/"); ok {
+			w.Header().Set("Content-Type", "application/json")
+			if _, err := fmt.Fprintf(w, `{"data":{"type":"betaGroups","id":%q,"attributes":{"name":"Beta","isInternalGroup":%t}}}`, groupID, groupID == "group-2"); err != nil {
+				t.Errorf("write group: %v", err)
+			}
+			return
+		}
 		if req.URL.Path != "/v1/betaTesters/tester-1/relationships/betaGroups" {
 			t.Errorf("unexpected request path %q", req.URL.Path)
 			http.Error(w, "unexpected path", http.StatusNotFound)
@@ -169,8 +178,11 @@ func TestBetaTestersAddGroupsConflictWithoutMembershipStillFails(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("expected no receipt for a failed add, got %q", stdout)
 	}
-	if got := *requests; len(got) != 2 {
-		t.Fatalf("expected one POST and one read-back, got %v", got)
+	if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || !strings.Contains(hinted.Hint, `"Beta" (group-2) is an internal group`) {
+		t.Fatalf("expected the refusal to name the internal group, got %v", err)
+	}
+	if got := *requests; len(got) != 3 {
+		t.Fatalf("expected one POST, one read-back and one read of the missing group, got %v", got)
 	}
 }
 

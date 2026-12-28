@@ -963,6 +963,9 @@ Examples:
 				return appInfoRequiresAppInfoTypeError(d, "upload")
 			}
 
+			if err := d.RejectBlankFlags(fs, "locale"); err != nil {
+				return err
+			}
 			locales := shared.SplitCSV(*locale)
 
 			switch normalizedType {

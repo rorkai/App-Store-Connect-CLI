@@ -44,7 +44,7 @@ func (c appStoreContinuation) explain(err error, localBuild, localBuildUploaded 
 		return err
 	}
 	if committed, ok := errors.AsType[*committedUploadError](err); ok {
-		if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Code == shared.DiagnosticStateNotReady {
+		if buildUploadRejected(err) {
 			return err
 		}
 		c.version, c.buildNumber = committed.version, committed.buildNumber
