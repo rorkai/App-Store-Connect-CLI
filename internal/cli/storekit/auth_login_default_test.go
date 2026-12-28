@@ -30,7 +30,7 @@ func TestAuthLoginNamesTheDefaultProfileItReplaces(t *testing.T) {
 			t.Setenv("USERPROFILE", home)
 			t.Setenv("ASC_CONFIG_PATH", "")
 			t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "")
-			t.Chdir(t.TempDir())
+			chdirTempRepo(t)
 			t.Cleanup(storekitapi.SetKeyringForTest(keyring.NewArrayKeyring(nil)))
 			keyPath := filepath.Join(home, "key.pem")
 			if err := os.WriteFile(keyPath, []byte("key"), 0o600); err != nil {
@@ -60,30 +60,43 @@ func TestAuthLoginNamesTheDefaultProfileItReplaces(t *testing.T) {
 }
 
 // Storing the only profile of a repo config in the keychain empties that config.
-// The default still belongs there, not in the global one that other folders use.
-func TestAuthLoginKeepsTheGlobalDefaultWhenItEmptiesARepoConfig(t *testing.T) {
+// The default still belongs there, and the global config that other folders use
+// keeps its own, also when that is a profile with the same name.
+func TestAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T) {
+	for _, globalDefault := range []string{"work", "client"} {
+		t.Run("global default "+globalDefault, func(t *testing.T) {
+			testAuthLoginKeepsTheDefaultOfEachConfig(t, globalDefault)
+		})
+	}
+}
+
+func testAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T, globalDefault string) {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("ASC_CONFIG_PATH", "")
 	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "")
-	t.Chdir(t.TempDir())
+	chdirTempRepo(t)
 	t.Cleanup(storekitapi.SetKeyringForTest(keyring.NewArrayKeyring(nil)))
 	keyPath := filepath.Join(home, "key.p8")
 	if err := os.WriteFile(keyPath, []byte("key"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	credentials := storekitapi.Credentials{KeyID: "KEY", IssuerID: "ISSUER", PrivateKeyPath: keyPath, BundleID: "com.example.app"}
-	paths := map[string]string{}
-	for name, find := range map[string]func() (string, error){"work": config.GlobalPath, "client": config.LocalPath} {
-		path, err := find()
-		if err != nil {
-			t.Fatal(err)
-		}
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoPath, err := config.LocalPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaults := map[string]string{globalPath: globalDefault, repoPath: "client"}
+	for path, name := range defaults {
 		if err := storekitapi.StoreCredentialsConfigAt(name, credentials, path); err != nil {
 			t.Fatal(err)
 		}
-		paths[name] = path
 	}
 
 	var stdout bytes.Buffer
@@ -97,7 +110,7 @@ func TestAuthLoginKeepsTheGlobalDefaultWhenItEmptiesARepoConfig(t *testing.T) {
 	if strings.Contains(stdout.String(), "Default profile") {
 		t.Errorf("login reports a change although 'client' was already the default here: %q", stdout.String())
 	}
-	for name, path := range paths {
+	for path, name := range defaults {
 		cfg, err := config.LoadAt(path)
 		if err != nil {
 			t.Fatal(err)
@@ -106,4 +119,15 @@ func TestAuthLoginKeepsTheGlobalDefaultWhenItEmptiesARepoConfig(t *testing.T) {
 			t.Errorf("default in %s = %q, want %q", path, cfg.StoreKit.DefaultKeyName, name)
 		}
 	}
+}
+
+// chdirTempRepo changes to a temporary repo. Without .git, the search for a
+// repo config goes on above the temporary folder.
+func chdirTempRepo(t *testing.T) {
+	t.Helper()
+	repo := t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
 }

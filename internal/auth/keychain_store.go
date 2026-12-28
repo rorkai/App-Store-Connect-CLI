@@ -166,8 +166,11 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 				return err
 			}
 		}
+		// Removing the only profile of a repo config would make ConfigStorePath
+		// select the global config, so the path is found first.
+		defaultPath, defaultErr := ConfigStorePath()
 		// Successfully stored in keychain - remove matching config entry for security
-		if err := removeFromConfigIfPresent(name, false); err != nil && !errors.Is(err, config.ErrNotFound) {
+		if err := removeFromConfigIfPresent(name, false, true); err != nil && !errors.Is(err, config.ErrNotFound) {
 			// Log but don't fail - keychain is the authoritative storage
 			_ = err
 		}
@@ -179,8 +182,11 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 			PrivateKeyPEM:  payload.PrivateKeyPEM,
 			KeyType:        payload.KeyType,
 		}, true)
-		if err := saveDefaultName(name); err != nil {
-			return &DefaultProfileSaveError{Name: name, Err: err}
+		if defaultErr == nil {
+			defaultErr = saveDefaultNameAt(name, defaultPath)
+		}
+		if defaultErr != nil {
+			return &DefaultProfileSaveError{Name: name, Err: defaultErr}
 		}
 		return nil
 	} else if !isKeyringUnavailable(err) {
