@@ -71,7 +71,7 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 			name:    "extension in sandbox",
 			command: []string{"storekit", "subscriptions", "extend", "--days", "7", "--reason", "3", "--request-id", "outage-1", "--confirm"}, environment: "sandbox",
 			status: http.StatusNotFound, code: 4040005, write: true,
-			wantHint: []string{"4040005 in sandbox", "`asc storekit transactions view --transaction-id ID --environment production`"},
+			wantHint: []string{"4040005 in sandbox", "`asc storekit transactions view --transaction-id ID --environment production`", "the same --storekit-profile and --bundle-id"},
 		},
 		{
 			name:    "account not found",
