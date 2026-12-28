@@ -71,7 +71,8 @@ func TestLocalizationsMediaSetViewInclude(t *testing.T) {
 			var gotPath, gotQuery string
 			installScreenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
 				gotPath, gotQuery = req.URL.Path, req.URL.RawQuery
-				writeScreenshotsListJSON(t, w, `{"data":{"type":"resources","id":"set-1","attributes":{}},"included":[`+tt.included+`],"links":{}}`)
+				setType := strings.Split(req.URL.Path, "/")[2]
+				writeScreenshotsListJSON(t, w, `{"data":{"type":"`+setType+`","id":"set-1","attributes":{}},"included":[`+tt.included+`],"links":{}}`)
 			})
 
 			stdout, stderr, err := runRootCommand(t, []string{"localizations", tt.group, "view", "--id", "set-1", "--include", tt.include, "--output", "json"})
