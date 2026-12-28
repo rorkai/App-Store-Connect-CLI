@@ -44,18 +44,22 @@ func OutputPathsAlias(first, second string) (bool, error) {
 		return false, err
 	}
 	defer func() { _ = os.RemoveAll(probe) }()
-	probePath := filepath.Join(probe, firstName)
-	if err := os.MkdirAll(filepath.Dir(probePath), 0o700); err != nil {
+	root, err := os.OpenRoot(probe)
+	if err != nil {
 		return false, err
 	}
-	probeFile, err := os.OpenFile(probePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	defer func() { _ = root.Close() }()
+	if err := root.MkdirAll(filepath.Dir(firstName), 0o700); err != nil {
+		return false, err
+	}
+	probeFile, err := root.OpenFile(firstName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return false, err
 	}
 	if err := probeFile.Close(); err != nil {
 		return false, err
 	}
-	_, err = os.Lstat(filepath.Join(probe, secondName))
+	_, err = root.Lstat(secondName)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -72,7 +76,7 @@ func existingOutputParent(path string) (string, string) {
 	for {
 		parent, base := filepath.Split(path)
 		name = filepath.Join(base, name)
-		leaves := !filepath.IsLocal(name) && filepath.Base(name) != ".."
+		leaves := strings.HasPrefix(name, ".."+string(filepath.Separator)) && filepath.Base(name) != ".."
 		if parent == "" {
 			if leaves {
 				return existingOutputParent(name)
