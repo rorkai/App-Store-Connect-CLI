@@ -154,6 +154,8 @@ func TestBetaGroupsAddTestersConflictWithoutMembershipStillFails(t *testing.T) {
 	requests := stubAddTestersTransport(t, []string{"tester-1"}, http.StatusConflict, betaGroupAddTestersStateConflictBody, map[string][]string{
 		"tester-1": {"group-0"},
 	}, http.StatusOK)
+	requests.Register(asctest.GET("/v1/betaGroups/group-1"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta","isInternalGroup":false}}}`))
 
 	stdout, _, err := runAddTesters(
 		t,
@@ -172,11 +174,14 @@ func TestBetaGroupsAddTestersConflictWithoutMembershipStillFails(t *testing.T) {
 	if !strings.Contains(err.Error(), "not in group group-1: tester-1") {
 		t.Fatalf("expected the read-back result in the diagnostic, got %v", err)
 	}
+	if strings.Contains(err.Error(), "internal group") {
+		t.Fatalf("an external group was explained as internal: %v", err)
+	}
 	if stdout != "" {
 		t.Fatalf("expected no receipt for a failed add, got %q", stdout)
 	}
-	if got := requests.Requests(); len(got) != 2 {
-		t.Fatalf("expected one POST and one read-back, got %v", got)
+	if got := requests.Requests(); len(got) != 3 {
+		t.Fatalf("expected one POST, one read-back and one group read, got %v", got)
 	}
 }
 
