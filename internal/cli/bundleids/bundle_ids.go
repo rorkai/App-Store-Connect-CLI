@@ -124,7 +124,7 @@ Examples:
 				return bundleIDsListIncludeRequirementUsageError(d, "--capability-fields", "--capability-fields requires --include bundleIdCapabilities")
 			}
 			if len(shared.SplitCSV(*appFields)) > 0 {
-				return bundleIDsListIncludeRequirementUsageError(d, "--app-fields", "--app-fields is not available because App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view --id BUNDLE_ID")
+				return bundleIDsListIncludeRequirementUsageError(d, "--app-fields", "--app-fields is not available because App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view --id BUNDLE_RESOURCE_ID")
 			}
 			if profilesLimitSet && !shared.HasInclude(includeValues, "profiles") {
 				return bundleIDsListIncludeRequirementUsageError(d, "--profiles-limit", "--profiles-limit requires --include profiles")

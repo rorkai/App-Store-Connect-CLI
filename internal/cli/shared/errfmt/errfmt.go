@@ -629,11 +629,6 @@ func JSONBearerTokenRecoveryHint(err error) string {
 }
 
 func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
-	const appLookup = "Read the bundle ID without app in --include or --fields and omit --app-fields. Use its attributes.identifier with asc apps list --bundle-id IDENTIFIER."
-	if path == "asc bundle-ids app view" && apiErr.HTTPStatusCode() == http.StatusNotFound &&
-		strings.Contains(apiErr.Detail, "The relationship 'app' does not exist on resource 'bundleIds'") {
-		return "Run asc bundle-ids view --id BUNDLE_ID, then use data.attributes.identifier with asc apps list --bundle-id IDENTIFIER."
-	}
 	if apiErr.HTTPStatusCode() != http.StatusBadRequest {
 		return ""
 	}
@@ -652,10 +647,6 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 			}
 		case "asc analytics sales":
 			return "Verify --vendor, --type, --subtype, --frequency, and --date match an available App Store Connect sales report. If --type is INSTALLS, Apple stopped generating new INSTALLS reports on November 4, 2026."
-		case "asc bundle-ids list":
-			if strings.Contains(entry.Detail, "'app' does not exist") {
-				return appLookup
-			}
 		case "asc apps", "asc apps list", "asc apps view", "asc apps info list", "asc apps info view", "asc localizations list", "asc xcode-cloud products app":
 			if strings.Contains(entry.Detail, "'kidsAgeBand' is not a valid field name") {
 				return "Remove kidsAgeBand from the app info fields. Read it with asc age-rating view --app APP_ID --app-info-id APP_INFO_ID."

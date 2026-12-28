@@ -75,6 +75,28 @@ func TestBundleIDsListEmitsQuerySurface(t *testing.T) {
 	}
 }
 
+func TestBundleIDsAppViewFindsAppByIdentifier(t *testing.T) {
+	client := bundleIDPlatformTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch req.URL.Path {
+		case "/v1/bundleIds/bundle-1":
+			_, _ = io.WriteString(w, `{"data":{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}}`)
+		case "/v1/apps":
+			_, _ = io.WriteString(w, `{"data":[{"type":"apps","id":"app-2","attributes":{"bundleId":"com.example.app.other"}},{"type":"apps","id":"app-1","attributes":{"bundleId":"com.example.app"}}]}`)
+		case "/v1/apps/app-1":
+			_, _ = io.WriteString(w, `{"data":{"type":"apps","id":"app-1","attributes":{"bundleId":"com.example.app"}}}`)
+		default:
+			// Live answer of GET /v1/bundleIds/{id}/app.
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"errors":[{"status":"404","code":"PATH_ERROR","title":"The URL path is not valid","detail":"The relationship 'app' does not exist on resource 'bundleIds'"}]}`)
+		}
+	})
+	stdout, stderr, err := runRootWithDeps(t, client, "bundle-ids", "app", "view", "--id", "bundle-1", "--output", "json")
+	if err != nil || !strings.Contains(stdout, `"id":"app-1"`) {
+		t.Fatalf("stdout = %q, stderr = %q, error = %v, want app-1", stdout, stderr, err)
+	}
+}
+
 func TestBundleIDsListRejectsInvalidQueryBeforeClient(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -154,7 +176,7 @@ func TestBundleIDsListIncludeRequirementsUseConciseUsageErrors(t *testing.T) {
 			name:      "app fields unavailable",
 			args:      []string{"--app-fields", "name"},
 			parameter: "--app-fields",
-			want:      "Error: --app-fields is not available because App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view --id BUNDLE_ID\n",
+			want:      "Error: --app-fields is not available because App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view --id BUNDLE_RESOURCE_ID\n",
 		},
 		{
 			name:      "profile limit requires include",

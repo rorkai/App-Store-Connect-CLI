@@ -831,7 +831,8 @@ func profileFieldsList() []string {
 }
 
 func profileBundleIDFieldsList() []string {
-	return []string{"name", "platform", "identifier", "seedId", "profiles", "bundleIdCapabilities", "app"}
+	// Apple rejects the published value app: 400 "'app' does not exist".
+	return []string{"name", "platform", "identifier", "seedId", "profiles", "bundleIdCapabilities"}
 }
 
 func profileDeviceFieldsList() []string {
