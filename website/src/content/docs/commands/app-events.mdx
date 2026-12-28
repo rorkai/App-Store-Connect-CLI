@@ -267,7 +267,7 @@ YYYY-MM-DDTHH:MM:SSZ
 **Schedule limits** (checked before any request):
 
 * An event lasts at least 15 minutes and at most 31 days
-* `--publish-start` is at most 14 days before `--start` and cannot be after `--end`. Publication during the event is allowed
+* `--publish-start` is no later than `--start` and at most 14 days before it
 * `--territories` and `--publish-start` are required with a schedule
 
 **Converting from Local Time:**

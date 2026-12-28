@@ -376,8 +376,8 @@ Examples:
 	}
 }
 
-// withProcessedClipHint explains the internal server error App Store Connect
-// answers every poster frame change with once it has processed the clip.
+// withProcessedClipHint names the way out of the internal server error App
+// Store Connect answers when the poster frame of a processed clip changes.
 func withProcessedClipHint(err error, clipID string) error {
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok || apiErr.StatusCode != http.StatusInternalServerError {
