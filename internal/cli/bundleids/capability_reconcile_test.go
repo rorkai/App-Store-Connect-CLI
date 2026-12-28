@@ -155,7 +155,28 @@ func TestReadDesiredEntitlementsMapsCapabilities(t *testing.T) {
 			want: []string{"PUSH_NOTIFICATIONS", "", "", ""},
 		},
 		{
-			name:         "known unmanaged memory limit",
+			name: "HealthKit and iCloud sub-keys share their capability",
+			entitlements: map[string]any{
+				"com.apple.developer.healthkit":                     true,
+				"com.apple.developer.healthkit.access":              []string{"health-records"},
+				"com.apple.developer.healthkit.background-delivery": true,
+				"com.apple.developer.icloud-container-environment":  "Production",
+				"com.apple.developer.icloud-services":               []string{"CloudKit"},
+			},
+			want: []string{"HEALTHKIT", "ICLOUD"},
+		},
+		{
+			name:         "value that a separate capability grants",
+			entitlements: map[string]any{"com.apple.developer.user-fonts": []string{"app-usage", "font-enumeration"}},
+			wantErr:      []string{`unknown value "font-enumeration"`, "--ignore-unknown"},
+		},
+		{
+			name:         "App Clip link needs no capability",
+			entitlements: map[string]any{"com.apple.developer.parent-application-identifiers": []string{"$(AppIdentifierPrefix)com.example.app"}},
+			want:         []string{""},
+		},
+		{
+			name:         "portal-only memory limit",
 			entitlements: map[string]any{"com.apple.developer.kernel.increased-memory-limit": true},
 			want:         []string{""},
 		},
