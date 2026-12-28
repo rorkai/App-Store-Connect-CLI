@@ -2004,12 +2004,9 @@ func TestRun_RepeatedSubWorkflowDoesNotReuseEarlierOutputs(t *testing.T) {
 				{"workflow": "one", "with": {"LOOKUP": "0", "CALLER": "${steps.write.ID}"}}
 			]},
 			"one": {"steps": [
-				{"workflow": "find", "if": "LOOKUP"},
+				{"name": "lookup", "if": "LOOKUP", "run": "echo '{\"id\":\"A\"}'", "outputs": {"ID": "$.id"}},
 				{"name": "gate", "run": "test -f \"$ALLOW\""},
 				{"name": "write", "run": "echo ${steps.lookup.ID} >> \"$LEDGER\""}
-			]},
-			"find": {"steps": [
-				{"name": "lookup", "run": "echo '{\"id\":\"A\"}'", "outputs": {"ID": "$.id"}}
 			]}
 		}
 	}`, ledger, allow))

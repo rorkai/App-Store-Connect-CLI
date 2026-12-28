@@ -316,7 +316,7 @@ func absoluteEnvFiles(d *shared.Deps, paths []string) ([]string, error) {
 		switch {
 		case filepath.IsAbs(path):
 			absolute[i] = path
-		case strings.Contains(path, ".."):
+		case strings.Contains(path, "..") && filepath.VolumeName(path) == "" && !os.IsPathSeparator(path[0]):
 			wd, err := d.Getwd()
 			if err != nil {
 				return nil, err
