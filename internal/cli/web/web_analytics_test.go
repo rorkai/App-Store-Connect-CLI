@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -436,30 +436,67 @@ func TestWebAnalyticsMetricsCommandOutputsJSON(t *testing.T) {
 	}
 }
 
-func TestWebAnalyticsMetricsRejectedQueryNamesMeasures(t *testing.T) {
+func TestWebAnalyticsMetricsRejectedQueryNamesTheProblem(t *testing.T) {
 	origResolveSession := resolveSessionFn
-	origGetMeasures := getAnalyticsMeasuresFn
-	t.Cleanup(func() {
-		resolveSessionFn = origResolveSession
-		getAnalyticsMeasuresFn = origGetMeasures
-	})
-	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
-		return &webcore.AuthSession{Client: &http.Client{}}, "cache", nil
-	}
+	t.Cleanup(func() { resolveSessionFn = origResolveSession })
 
+	const settings = `{
+		"measures": [{"key": "units"}, {"key": "crashes"}],
+		"dimensions": [{"key": "campaignId"}],
+		"configuration": {"dataStartDate": "2015-04-01T00:00:00Z", "dataEndDate": "2026-03-23T00:00:00Z"}
+	}`
 	for _, test := range []struct {
+		name     string
 		status   int
-		wantHint bool
-	}{{400, true}, {452, true}, {500, false}} {
-		t.Run(strconv.Itoa(test.status), func(t *testing.T) {
-			var sent []string
-			getAnalyticsMeasuresFn = func(_ context.Context, _ *webcore.Client, req webcore.AnalyticsMeasuresRequest) (*webcore.AnalyticsMeasuresResponse, error) {
-				sent = req.Measures
-				return nil, &webcore.APIError{Status: test.status}
+		settings string
+		args     []string
+		want     []string
+		wantJSON []string
+		notWant  []string
+	}{
+		{
+			name: "unlisted measure and dimension", status: 400, settings: settings,
+			args:     []string{"--start", "2025-12-24", "--end", "2026-03-23", "--measures", "units,crashes,eventOpens,downloads", "--filter", "campaignId=a", "--filter", "country=US"},
+			want:     []string{"--measures downloads is not a measure Apple lists", "--filter country is not a dimension Apple lists", "redownloads"},
+			wantJSON: []string{"--measures has a key", "--filter has a dimension", "redownloads"},
+			notWant:  []string{"--end 2026", "--start 2025", "--frequency month"},
+		},
+		{
+			name: "dates and frequency", status: 452, settings: settings,
+			args:     []string{"--start", "2015-01-01", "--end", "2026-03-24", "--measures", "revenue-recurring"},
+			want:     []string{"--start 2015-01-01 is before 2015-04-01", "--end 2026-03-24 is after 2026-03-23", "revenue-recurring needs --frequency month"},
+			wantJSON: []string{"--start is before", "--end is after", "revenue-recurring needs --frequency month"},
+			notWant:  []string{"Apple lists"},
+		},
+		{
+			name: "settings unavailable", status: 400,
+			args:     []string{"--start", "2025-12-24", "--end", "2026-03-23", "--measures", "downloads"},
+			want:     []string{"Known --measures keys include", "--frequency"},
+			wantJSON: []string{"Known --measures keys include", "--frequency"},
+			notWant:  []string{"does not match"},
+		},
+		{
+			name: "server error", status: 500, settings: settings,
+			args:    []string{"--start", "2025-12-24", "--end", "2026-03-23", "--measures", "downloads"},
+			notWant: []string{"--measures"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+				return &webcore.AuthSession{Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					status, body := test.status, `{}`
+					if req.URL.Path == "/analytics/api/v1/settings/all" {
+						status, body = http.StatusOK, test.settings
+						if body == "" {
+							status = http.StatusForbidden
+						}
+					}
+					return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+				})}}, "cache", nil
 			}
 			d, depsStdout, depsStderr := newWebTestDeps()
 			cmd := newWebAnalyticsMetricsCommand(d)
-			if err := cmd.FlagSet.Parse([]string{"--app", "app-1", "--start", "2025-12-24", "--end", "2026-03-23", "--measures", "downloads"}); err != nil {
+			if err := cmd.FlagSet.Parse(append([]string{"--app", "app-1"}, test.args...)); err != nil {
 				t.Fatal(err)
 			}
 			var err error
@@ -467,13 +504,24 @@ func TestWebAnalyticsMetricsRejectedQueryNamesMeasures(t *testing.T) {
 			if apiErr, ok := errors.AsType[*webcore.APIError](err); !ok || apiErr.Status != test.status {
 				t.Fatalf("err = %v, want status %d", err, test.status)
 			}
-			if len(sent) != 1 || sent[0] != "downloads" {
-				t.Fatalf("sent measures = %v, want the unlisted key passed to Apple", sent)
-			}
-			for _, got := range []string{errfmt.FormatStderr(err), shared.JSONRecoveryHint(err)} {
-				if strings.Contains(got, "Check --measures") != test.wantHint || strings.Contains(got, "redownloads") != test.wantHint {
-					t.Fatalf("error = %q, want measure keys=%v", got, test.wantHint)
+			text, jsonHint := errfmt.FormatStderr(err), shared.JSONRecoveryHint(err)
+			for _, want := range test.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("text = %q, want %q", text, want)
 				}
+			}
+			for _, want := range test.wantJSON {
+				if !strings.Contains(jsonHint, want) {
+					t.Errorf("JSON hint = %q, want %q", jsonHint, want)
+				}
+			}
+			for _, notWant := range test.notWant {
+				if strings.Contains(text+jsonHint, notWant) {
+					t.Errorf("text = %q, JSON hint = %q, do not want %q", text, jsonHint, notWant)
+				}
+			}
+			if strings.Contains(jsonHint, "downloads is") || strings.Contains(jsonHint, "country") {
+				t.Errorf("JSON hint = %q holds an invocation value", jsonHint)
 			}
 		})
 	}
