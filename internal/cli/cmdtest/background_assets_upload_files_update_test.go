@@ -160,7 +160,7 @@ func TestBackgroundAssetsUploadFilesCreateNamesUnfinishedUploadFile(t *testing.T
 		want     string
 	}{
 		{"transfer refused", http.StatusForbidden, `upload file "UPLOAD_ID" failed`},
-		{"commit refused", http.StatusOK, `asc background-assets upload-files update --upload-file-id "UPLOAD_ID" --uploaded true`},
+		{"commit refused", http.StatusOK, `asc background-assets upload-files update --upload-file-id "UPLOAD_ID" --uploaded true --file `},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -168,11 +168,11 @@ func TestBackgroundAssetsUploadFilesCreateNamesUnfinishedUploadFile(t *testing.T
 			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch {
 				case req.Method == http.MethodPost && req.URL.Path == "/v1/backgroundAssetUploadFiles":
-					return statusJSONResponse(`{"data":{"type":"backgroundAssetUploadFiles","id":"UPLOAD_ID","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/file","length":10,"offset":0}]}}}`), nil
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"backgroundAssetUploadFiles","id":"UPLOAD_ID","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/file","length":10,"offset":0}]}}}`), nil
 				case req.Method == http.MethodPut && req.URL.Host == "upload.example":
 					return &http.Response{StatusCode: test.transfer, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 				case req.Method == http.MethodPatch && req.URL.Path == "/v1/backgroundAssetUploadFiles/UPLOAD_ID":
-					return jsonHTTPResponse(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Unprocessable"}]}`), nil
+					return jsonHTTPResponse(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Unprocessable","detail":"The upload file cannot be committed."}]}`), nil
 				}
 				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 				return nil, fmt.Errorf("unexpected request")

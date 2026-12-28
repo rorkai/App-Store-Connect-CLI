@@ -182,7 +182,7 @@ Examples:
 			commitResp, err := client.UpdateBackgroundAssetUploadFile(commitCtx, resp.Data.ID, updateAttrs)
 			commitCancel()
 			if err != nil {
-				return fmt.Errorf("background-assets upload-files create: failed to commit upload: %w; the file was transferred to upload file %q: check its state with asc background-assets upload-files view --upload-file-id %q and, if it is still AWAITING_UPLOAD, commit it with asc background-assets upload-files update --upload-file-id %q --uploaded true", err, resp.Data.ID, resp.Data.ID, resp.Data.ID)
+				return fmt.Errorf("background-assets upload-files create: failed to commit upload: %w; the file was transferred to upload file %q: check its state with asc background-assets upload-files view --upload-file-id %q and, if it is still AWAITING_UPLOAD, commit it with asc background-assets upload-files update --upload-file-id %q --uploaded true --file %q --checksum", err, resp.Data.ID, resp.Data.ID, resp.Data.ID, pathValue)
 			}
 
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)
