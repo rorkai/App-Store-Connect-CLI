@@ -1039,7 +1039,10 @@ func continueDistributionRun(ctx context.Context, d *shared.Deps, plan persisted
 			return nil, guardErr
 		}
 		if err != nil {
-			terminal := errors.Is(err, errPrivatePublishIntentConflict) || errors.Is(err, core.ErrPrivatePublishConflict) || errors.Is(err, core.ErrPrivatePublishLinkExpired) || errors.Is(err, core.ErrPrivatePublishProfileExpired)
+			if errors.Is(err, core.ErrPrivatePublishLinkExpired) || errors.Is(err, core.ErrPrivatePublishProfileExpired) {
+				return checkpointDistributionFailure(ctx, d, plan, state, "publish", "publication_expired", false, err)
+			}
+			terminal := errors.Is(err, errPrivatePublishIntentConflict) || errors.Is(err, core.ErrPrivatePublishConflict)
 			return checkpointDistributionFailure(ctx, d, plan, state, "publish", "provider_outcome_unknown", !terminal, err)
 		}
 		receiptFile, hashErr := distributionOrchestrationDeps.hashFile(filepath.Join(runDir, distributionPublishReceiptRel))
