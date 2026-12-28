@@ -4,17 +4,22 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-// salesReportPacific approximates Pacific Time, in which Apple dates and
-// publishes Sales and Trends reports. Standard time is used all year, so in
-// summer a report is treated as published an hour later than Apple's
-// "by 8 a.m. PT".
-var salesReportPacific = time.FixedZone("PST", -8*60*60)
+// salesReportPacific is Pacific Time, in which Apple dates and publishes Sales
+// and Trends reports. Without a time zone database it is standard time all
+// year, so in summer a report counts as published an hour late.
+var salesReportPacific = sync.OnceValue(func() *time.Location {
+	if location, err := time.LoadLocation("America/Los_Angeles"); err == nil {
+		return location
+	}
+	return time.FixedZone("PST", -8*60*60)
+})
 
 // salesReportPublishHour is the Pacific hour by which Apple says its Sales and
 // Trends reports are generally available.
@@ -22,7 +27,8 @@ const salesReportPublishHour = 8
 
 type salesReportUnavailableError struct {
 	error
-	noSales bool
+	noSales    bool
+	reportType asc.SalesReportType
 }
 
 func (e salesReportUnavailableError) Unwrap() error { return e.error }
@@ -34,9 +40,19 @@ func SalesReportUnavailableHint(err error) string {
 		return ""
 	}
 	if missing.noSales {
-		return "Apple reported no sales for this period. Check the report date. Use --allow-missing to get available=false when a report file is unavailable."
+		what, _ := salesReportSubject(missing.reportType)
+		return "Apple reported no " + what + " for this period. Check the report date. Use --allow-missing to get available=false when a report file is unavailable."
 	}
 	return "Apple says the report is not available yet: daily reports appear the day after, weekly reports on the Monday after the week, monthly reports five days after the month ends and yearly reports six days after the year ends, by about 8 a.m. Pacific. Pass a --date that is already published, or use --allow-missing to get available=false."
+}
+
+// salesReportSubject names, in plural and singular, what a period without a
+// report had none of.
+func salesReportSubject(reportType asc.SalesReportType) (string, string) {
+	if reportType == asc.SalesReportTypePreOrder {
+		return "pre-orders", "pre-order"
+	}
+	return "sales", "sale"
 }
 
 func salesReportPeriod(freq asc.SalesReportFrequency, reportDate string, now time.Time) (time.Time, time.Time) {
@@ -101,8 +117,9 @@ func missingSalesReportHint(err error, retry salesReportRetry, reportDate string
 		return hint + "."
 	}
 	if noSales {
-		return fmt.Sprintf("Apple publishes no %s report for a period without sales, so %s had no sales (for example, it is before the first sale); count it as zero, re-running will not change it. When looping over dates, add --allow-missing to get available=false with exit 0 for such periods.",
-			freq, label)
+		what, first := salesReportSubject(retry.reportType)
+		return fmt.Sprintf("Apple publishes no %s report for a period without %s, so %s had no %s (for example, it is before the first %s); count it as zero, re-running will not change it. When looping over dates, add --allow-missing to get available=false with exit 0 for such periods.",
+			freq, what, label, what, first)
 	}
 	previous := formatSalesPeriod(freq, previousSalesPeriod(freq, periodEnd))
 	hint := fmt.Sprintf("Apple has not published the %s report for %s yet, although it is usually out by now; re-running will not help until it is. The period before is %s", freq, label, previous)
@@ -117,20 +134,20 @@ func missingSalesReportHint(err error, retry salesReportRetry, reportDate string
 func salesPeriodEnd(freq asc.SalesReportFrequency, reportDate string) (time.Time, bool) {
 	switch freq {
 	case asc.SalesReportFrequencyMonthly:
-		start, err := time.ParseInLocation("2006-01", reportDate, salesReportPacific)
+		start, err := time.ParseInLocation("2006-01", reportDate, salesReportPacific())
 		if err != nil {
 			return time.Time{}, false
 		}
 		return start.AddDate(0, 1, -1), true
 	case asc.SalesReportFrequencyYearly:
-		start, err := time.ParseInLocation("2006", reportDate, salesReportPacific)
+		start, err := time.ParseInLocation("2006", reportDate, salesReportPacific())
 		if err != nil {
 			return time.Time{}, false
 		}
 		return start.AddDate(1, 0, -1), true
 	default:
 		// DAILY dates name the day and WEEKLY dates the week's Sunday.
-		end, err := time.ParseInLocation("2006-01-02", reportDate, salesReportPacific)
+		end, err := time.ParseInLocation("2006-01-02", reportDate, salesReportPacific())
 		if err != nil {
 			return time.Time{}, false
 		}
@@ -150,7 +167,7 @@ func salesPeriodPublishedAt(freq asc.SalesReportFrequency, periodEnd time.Time) 
 	case asc.SalesReportFrequencyYearly:
 		days = 6
 	}
-	return periodEnd.AddDate(0, 0, days).Add(salesReportPublishHour * time.Hour)
+	return time.Date(periodEnd.Year(), periodEnd.Month(), periodEnd.Day()+days, salesReportPublishHour, 0, 0, 0, salesReportPacific())
 }
 
 func salesPublishSchedule(freq asc.SalesReportFrequency) string {
@@ -169,16 +186,16 @@ func salesPublishSchedule(freq asc.SalesReportFrequency) string {
 // latestPublishedSalesPeriod returns the end of the most recent period whose
 // report the availability schedule says is out at now.
 func latestPublishedSalesPeriod(freq asc.SalesReportFrequency, now time.Time) time.Time {
-	local := now.In(salesReportPacific)
-	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, salesReportPacific)
+	local := now.In(salesReportPacific())
+	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, salesReportPacific())
 	var end time.Time
 	switch freq {
 	case asc.SalesReportFrequencyWeekly:
 		end = today.AddDate(0, 0, (7-int(today.Weekday()))%7)
 	case asc.SalesReportFrequencyMonthly:
-		end = time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, salesReportPacific)
+		end = time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, salesReportPacific())
 	case asc.SalesReportFrequencyYearly:
-		end = time.Date(today.Year(), time.December, 31, 0, 0, 0, 0, salesReportPacific)
+		end = time.Date(today.Year(), time.December, 31, 0, 0, 0, 0, salesReportPacific())
 	default:
 		end = today
 	}
@@ -193,9 +210,9 @@ func previousSalesPeriod(freq asc.SalesReportFrequency, periodEnd time.Time) tim
 	case asc.SalesReportFrequencyWeekly:
 		return periodEnd.AddDate(0, 0, -7)
 	case asc.SalesReportFrequencyMonthly:
-		return time.Date(periodEnd.Year(), periodEnd.Month(), 0, 0, 0, 0, 0, salesReportPacific)
+		return time.Date(periodEnd.Year(), periodEnd.Month(), 0, 0, 0, 0, 0, salesReportPacific())
 	case asc.SalesReportFrequencyYearly:
-		return time.Date(periodEnd.Year()-1, time.December, 31, 0, 0, 0, 0, salesReportPacific)
+		return time.Date(periodEnd.Year()-1, time.December, 31, 0, 0, 0, 0, salesReportPacific())
 	default:
 		return periodEnd.AddDate(0, 0, -1)
 	}
