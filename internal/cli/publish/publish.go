@@ -522,7 +522,11 @@ Examples:
 						return reportPartialFailure(publishFailureStageBetaReview, fmt.Errorf("publish testflight: %w", err))
 					}
 				}
-				if err := shared.CheckBuildBetaReviewReadiness(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
+				if err := shared.CheckBuildBetaReviewReadiness(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID, shared.BuildBetaReviewReadinessOptions{
+					UsesNonExemptEncryption: buildResp.Data.Attributes.UsesNonExemptEncryption,
+					PollInterval:            *pollInterval,
+					Stderr:                  d.IO.ErrOut,
+				}); err != nil {
 					return reportPartialFailure(publishFailureStageBetaReview, fmt.Errorf("publish testflight: %w", err))
 				}
 			}
