@@ -63,6 +63,24 @@ func TestPreparePrivatePublishIntentHasNoRemoteWritesAndExecutionUsesSavedIdenti
 	}
 }
 
+func TestExecutePrivatePublishIntentRejectsLinkThatExpiresDuringVerification(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	clock := func() time.Time { return now }
+	descriptor := minimalDescriptor([]byte("ipa"))
+	descriptor.Signing.ExpiresAt = now.Add(48 * time.Hour).Format(time.RFC3339)
+	options := PublishOptions{
+		Store: &intentTestStore{now: clock}, Verifier: &advancingVerifier{now: &now, advance: 30 * time.Second}, Bucket: "bucket", Prefix: "app", Access: AccessPrivate,
+		URLTTL: 80 * time.Second, DownloadGrace: time.Hour, Now: clock, RandomID: func() (string, error) { return "id", nil },
+	}
+	intent, err := PreparePrivatePublishIntent(context.Background(), descriptor, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ExecutePrivatePublishIntent(context.Background(), bytes.NewReader([]byte("ipa")), descriptor, options, intent); !errors.Is(err, ErrPrivatePublishLinkExpired) {
+		t.Fatalf("ExecutePrivatePublishIntent() error = %v, want %v", err, ErrPrivatePublishLinkExpired)
+	}
+}
+
 func TestPreparePrivatePublishIntentPresignsToFixedDeadlines(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	store := &delayedPresignStore{now: now}

@@ -236,6 +236,9 @@ func TestExecutePrivatePublishIntentPersistsBeforeExecutionAndRecoversWithoutPre
 	}
 	executePrivatePublicationIntent = func(ctx context.Context, _ io.ReadSeeker, _ core.PreparedDescriptor, options core.PublishOptions, got core.PrivatePublishIntent) (core.PublishReceipt, core.SensitiveLinks, error) {
 		executeCalls++
+		if started := options.Now(); !options.Now().After(started) {
+			t.Fatal("intent execution cannot see time pass")
+		}
 		if _, ok := ctx.Deadline(); ok {
 			t.Fatal("intent execution inherited an expiring phase context")
 		}
@@ -249,6 +252,9 @@ func TestExecutePrivatePublishIntentPersistsBeforeExecutionAndRecoversWithoutPre
 	}
 	afterPrivatePublicationIntentPersisted = func() error { return errors.New("injected crash after intent") }
 
+	now := time.Now()
+	deps := newDistributeTestDeps()
+	deps.Now = func() time.Time { now = now.Add(time.Millisecond); return now }
 	stateDir := t.TempDir()
 	request := privatePublishIntentRequest{
 		BundleDir: bundleDir, ExpectedBundle: privatePublishTestAuthorization(t, bundle), Endpoint: "https://objects.example.com", DownloadEndpoint: "https://downloads.example.com",
@@ -256,7 +262,7 @@ func TestExecutePrivatePublishIntentPersistsBeforeExecutionAndRecoversWithoutPre
 		URLTTL: time.Hour, DownloadGrace: time.Minute, VerifyTimeout: time.Second,
 		ReceiptPath: filepath.Join(stateDir, "receipt.json"), IntentPath: filepath.Join(stateDir, "private-intent.json"), DiagnosticWriter: io.Discard,
 	}
-	if _, err := executePrivatePublishIntent(context.Background(), newDistributeTestDeps(), request); err == nil || !strings.Contains(err.Error(), "injected crash") {
+	if _, err := executePrivatePublishIntent(context.Background(), deps, request); err == nil || !strings.Contains(err.Error(), "injected crash") {
 		t.Fatalf("first execution error = %v", err)
 	}
 	if prepareCalls != 1 || executeCalls != 0 {
@@ -279,7 +285,7 @@ func TestExecutePrivatePublishIntentPersistsBeforeExecutionAndRecoversWithoutPre
 
 	afterPrivatePublicationIntentPersisted = func() error { return nil }
 	afterPrivatePublicationIntentExecuted = func() error { return errors.New("injected crash after remote execution") }
-	if _, err := executePrivatePublishIntent(context.Background(), newDistributeTestDeps(), request); err == nil || !strings.Contains(err.Error(), "after remote execution") {
+	if _, err := executePrivatePublishIntent(context.Background(), deps, request); err == nil || !strings.Contains(err.Error(), "after remote execution") {
 		t.Fatalf("post-execution crash error = %v", err)
 	}
 	if prepareCalls != 1 || executeCalls != 1 {
@@ -289,7 +295,7 @@ func TestExecutePrivatePublishIntentPersistsBeforeExecutionAndRecoversWithoutPre
 		t.Fatalf("receipt exists after injected post-execution crash: %v", err)
 	}
 	afterPrivatePublicationIntentExecuted = func() error { return nil }
-	result, err := executePrivatePublishIntent(context.Background(), newDistributeTestDeps(), request)
+	result, err := executePrivatePublishIntent(context.Background(), deps, request)
 	if err != nil {
 		t.Fatalf("recovery error = %v", err)
 	}
