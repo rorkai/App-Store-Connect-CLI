@@ -294,6 +294,14 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			want:    []string{"app-fields"},
 		},
 		{
+			name: "a sparse-field flag without its hyphen finds its flag",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("profile-fields", "", "Sparse fields for included profiles")
+			},
+			unknown: "--profilefields",
+			want:    []string{"profile-fields"},
+		},
+		{
 			name: "sparse-field flags answer only sparse-field spellings",
 			flags: func(fs *flag.FlagSet) {
 				fs.String("app", "", "App Store Connect app ID")

@@ -252,7 +252,8 @@ func isSparseFieldFlag(name string) bool {
 // spellings, and a flag that takes one resource's ID never answers a spelling
 // that names another resource: an app ID is not a grace period ID.
 func answersUnknownFlag(name string, candidate *flag.Flag) bool {
-	if asksForFields := suggest.Distance(name[strings.LastIndexByte(name, '-')+1:], "fields") <= 1; asksForFields || isSparseFieldFlag(candidate.Name) {
+	asksForFields := strings.HasSuffix(name, "fields") || suggest.Distance(name[strings.LastIndexByte(name, '-')+1:], "fields") <= 1
+	if asksForFields || isSparseFieldFlag(candidate.Name) {
 		return asksForFields && isSparseFieldFlag(candidate.Name)
 	}
 	if name == "id" || !isInventedIdentifierFlag(name) {
@@ -291,7 +292,9 @@ var identifierNounUsageWords = map[string][]string{
 	"iap":             {"in-app purchase"},
 	"image":           {"asset"},
 	"in-app-purchase": {"in-app purchase"},
+	"invite":          {"invitation"},
 	"repo":            {"repository"},
+	"user":            {"recipient"},
 	"video":           {"asset"},
 }
 

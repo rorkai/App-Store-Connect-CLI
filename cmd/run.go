@@ -1575,7 +1575,7 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc game-center details view", "app"}:                                "Use asc game-center details list --app APP_ID. asc game-center details view reads one detail by --id DETAIL_ID.",
 	{"asc game-center achievements list", "v2"}:                            "Use asc game-center achievements v2 list --app APP_ID.",
 	{"asc game-center leaderboards list", "v2"}:                            "Use asc game-center leaderboards v2 list --app APP_ID.",
-	{"asc testflight groups testers list", "app"}:                          "Pass --group-id GROUP_ID. Find group IDs with asc testflight groups list --app APP_ID. To list all testers of an app, run asc testflight testers list --app APP_ID.",
+	{"asc testflight groups testers list", "app"}:                          "Pass --group-id GROUP_ID. Find group IDs with asc testflight groups list --app APP_ID. To list all testers of an app, run asc testflight testers list --app APP_ID --paginate.",
 	{"asc testflight review view", "build"}:                                testFlightReviewBuildHint,
 	{"asc testflight review view", "build-id"}:                             testFlightReviewBuildHint,
 	{"asc testflight feedback list", "build-number"}:                       "Pass --build-id BUILD_ID. Find the build ID with asc builds info --app APP_ID --build-number NUMBER --platform PLATFORM.",
