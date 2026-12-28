@@ -121,6 +121,9 @@ func validateLocalizationURI(name, value string) error {
 	// url.Parse accepts characters RFC 3986 excludes; App Store Connect does not.
 	for _, char := range value {
 		if char > unicode.MaxASCII || strings.ContainsRune("\"<>\\^`{|}", char) {
+			if strings.ContainsRune(parsed.Host, char) {
+				return fmt.Errorf("%s must be a valid URI: write the host %s in its ASCII form, which starts with xn--", name, parsed.Host)
+			}
 			return fmt.Errorf("%s must be a valid URI: write %q as %s", name, char, url.PathEscape(string(char)))
 		}
 	}
