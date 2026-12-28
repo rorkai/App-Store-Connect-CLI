@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -52,7 +53,9 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 	confirm := fs.Bool("confirm", false, "Required for POST, PATCH, and DELETE requests")
 	allowUnknownPath := fs.Bool("allow-unknown-path", false, "Send the request even when METHOD and PATH, its query parameter names and values, or the body's attribute and relationship names, are not in the embedded schema index")
 	output := shared.BindOutputFlagsWithAllowed(fs, "output", "json", "Output format: json", "json")
+	method := fs.String("method", "", "HTTP method, in place of the METHOD argument")
 	// curl's and gh's spellings, and a common guess for the query flag.
+	shared.BindFlagAlias(fs, "X", "method")
 	shared.BindFlagAlias(fs, "data", "body")
 	shared.BindFlagAlias(fs, "url-params", "query")
 
@@ -117,6 +120,13 @@ Examples:
 
 			if err := positionalBodyError(d, args, positional); err != nil {
 				return err
+			}
+
+			if *method != "" {
+				if len(positional) > 0 && isMethodName(positional[0]) {
+					return d.InvalidUsageError("api: pass the HTTP method once, as the METHOD argument or with --method")
+				}
+				positional = append([]string{*method}, positional...)
 			}
 
 			bodyProvided, bodyFileProvided := false, false
@@ -218,8 +228,17 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 	if len(positional) < 2 {
 		return rawRequest{}, d.MissingUsageError("api: METHOD and PATH are required")
 	}
+	extra := ""
 	if len(positional) > 2 {
-		return rawRequest{}, d.UsageErrorf("api: unexpected argument %q", positional[2])
+		extra = positional[2]
+	} else if !isMethodName(positional[0]) && strings.Contains(positional[0], "/") {
+		extra = positional[1]
+	}
+	if extra != "" {
+		if strings.Contains(extra, "=") {
+			return rawRequest{}, d.UsageErrorf("api: unexpected argument %q; pass query parameters with --query key=value", extra)
+		}
+		return rawRequest{}, d.UsageErrorf("api: unexpected argument %q", extra)
 	}
 
 	method, err := normalizeMethod(d, positional[0])
@@ -372,10 +391,12 @@ const (
 // snapshot can lag Apple, which adds attributes and states between releases.
 const schemaLagHint = ". If Apple accepts it after this snapshot, pass --allow-unknown-path to send it anyway."
 
-// validateQuery checks every query parameter name, and each comma-separated
-// value of a parameter with documented values, against the matched
-// operation, so a request Apple would answer with 400 PARAMETER_ERROR fails
-// first as a usage error that lists what the operation accepts.
+// validateQuery checks every query parameter name, each comma-separated
+// value of a parameter with documented values, and the maximum of a number,
+// against the matched operation, so a request Apple would answer with 400
+// PARAMETER_ERROR fails first as a usage error that lists what the operation
+// accepts. A repeated list parameter becomes the comma-separated list Apple
+// takes.
 func validateQuery(d *shared.Deps, endpoint schema.Endpoint, values url.Values) error {
 	operation := endpoint.Method + " " + endpoint.Path
 	documented := map[string]schema.Parameter{}
@@ -395,6 +416,20 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, values url.Values) 
 		if !ok {
 			return undocumentedQueryNameError(d, operation, key, names, documented)
 		}
+		if len(values[key]) > 1 && param.Type != "array" {
+			return d.InvalidUsageErrorf("api: query parameter %s takes one value for %s, got %d", key, operation, len(values[key]))
+		}
+		if param.Maximum > 0 {
+			number, err := strconv.Atoi(strings.TrimSpace(values.Get(key)))
+			if err != nil || number > param.Maximum {
+				paginate := ""
+				if key == "limit" {
+					paginate = "; use --paginate to read every page"
+				}
+				return d.InvalidUsageErrorf("api: query parameter %s must be a number up to %d for %s, got %q%s"+schemaLagHint, key, param.Maximum, operation, values.Get(key), paginate)
+			}
+		}
+		values.Set(key, strings.Join(values[key], ","))
 		if len(param.Enum) == 0 {
 			continue
 		}

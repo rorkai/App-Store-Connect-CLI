@@ -46,6 +46,26 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 			wantErr: "api: unexpected argument \"extra\"",
 		},
 		{
+			name:    "query parameter after the path",
+			args:    []string{"api", "/v1/apps", "limit=2"},
+			wantErr: "api: unexpected argument \"limit=2\"; pass query parameters with --query key=value",
+		},
+		{
+			name:    "limit above the maximum",
+			args:    []string{"api", "/v1/apps", "--query", "limit=500"},
+			wantErr: "api: query parameter limit must be a number up to 200 for GET /v1/apps, got \"500\"; use --paginate to read every page",
+		},
+		{
+			name:    "single-value parameter twice",
+			args:    []string{"api", "/v1/apps?limit=5", "--query", "limit=10"},
+			wantErr: "api: query parameter limit takes one value for GET /v1/apps, got 2",
+		},
+		{
+			name:    "method argument and flag",
+			args:    []string{"api", "GET", "/v1/apps", "--method", "POST"},
+			wantErr: "api: pass the HTTP method once, as the METHOD argument or with --method",
+		},
+		{
 			name:    "quoted method and path",
 			args:    []string{"api", "GET /v1/ageRatingDeclarations"},
 			wantErr: "api: METHOD and PATH must be separate arguments; pass e.g. `asc api GET /v1/apps`",
@@ -617,6 +637,8 @@ func TestAPIAcceptsCommonArgumentShapes(t *testing.T) {
 		{name: "url-params before and after the positionals", args: []string{"api", "--url-params", "limit=1", "GET", "/v1/apps", "--url-params", "fields[apps]=name"}, matcher: asctest.GET("/v1/apps", "fields[apps]=name", "limit=1"), want: "GET /v1/apps?fields%5Bapps%5D=name&limit=1"},
 		{name: "query and url-params after the positionals", args: []string{"api", "GET", "/v1/apps", "--query", "limit=1", "--url-params", "fields[apps]=name"}, matcher: asctest.GET("/v1/apps", "fields[apps]=name", "limit=1"), want: "GET /v1/apps?fields%5Bapps%5D=name&limit=1"},
 		{name: "query and url-params before the positionals", args: []string{"api", "--query", "limit=1", "--url-params", "fields[apps]=name", "GET", "/v1/apps"}, matcher: asctest.GET("/v1/apps", "fields[apps]=name", "limit=1"), want: "GET /v1/apps?fields%5Bapps%5D=name&limit=1"},
+		{name: "method flag", args: []string{"api", "-X", "PATCH", "/v1/betaGroups/g1", "--confirm", "--body", body}, matcher: asctest.PATCH("/v1/betaGroups/g1").JSONBody(body), want: "PATCH /v1/betaGroups/g1"},
+		{name: "repeated list parameter", args: []string{"api", "/v1/apps/123/appStoreVersions", "--query", "filter[platform]=IOS", "--query", "filter[platform]=MAC_OS"}, matcher: asctest.GET("/v1/apps/123/appStoreVersions", "filter[platform]=IOS,MAC_OS"), want: "GET /v1/apps/123/appStoreVersions?filter%5Bplatform%5D=IOS%2CMAC_OS"},
 		{name: "data", args: []string{"api", "PATCH", "/v1/betaGroups/g1", "--confirm", "--data", body}, matcher: asctest.PATCH("/v1/betaGroups/g1").JSONBody(body), want: "PATCH /v1/betaGroups/g1"},
 	}
 	for _, test := range tests {
