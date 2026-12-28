@@ -139,7 +139,7 @@ func DiscoverScreenshotPlanGroups(path string, deviceTypes []string) ([]Screensh
 	}
 	result := make([]ScreenshotPlanGroup, 0, len(groups))
 	for _, group := range groups {
-		sort.Strings(group.Files)
+		SortMediaPaths(group.Files)
 		if err := validateUniqueScreenshotUploadFileNames(group.Files); err != nil {
 			return nil, nil, err
 		}
