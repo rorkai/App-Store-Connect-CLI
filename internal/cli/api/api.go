@@ -36,6 +36,9 @@ const SparseFieldsFlagHint = "api: --fields is not an `asc api` flag; pass spars
 // InputFlagHint distinguishes request-body sources without interpreting an unsupported flag.
 const InputFlagHint = "Use --body-file PATH for a JSON file, or --body-file - for stdin. Use --body '<json>' for inline JSON. Request bodies are supported only for POST, PATCH, and DELETE, which require --confirm."
 
+// MethodFlagHint answers -X, before or after PATH.
+const MethodFlagHint = "Pass the HTTP method as the METHOD argument, as in asc api GET /v1/apps, or with --method."
+
 // ErrUnsupportedInputFlag carries the same safe guidance through either parser.
 var ErrUnsupportedInputFlag = shared.NewReportedUsageError(shared.UsageErrorOther, "api: --input is not supported. "+InputFlagHint)
 
@@ -111,6 +114,9 @@ Examples:
 				if err.Error() == "flag provided but not defined: --fields" {
 					return shared.WithJSONRecoveryHint(d.UsageError(SparseFieldsFlagHint), SparseFieldsFlagHint)
 				}
+				if err.Error() == "flag provided but not defined: --X" {
+					return shared.WithJSONRecoveryHint(d.UsageError("api: -X is not an `asc api` flag. "+MethodFlagHint), MethodFlagHint)
+				}
 				return d.UsageErr(fmt.Errorf("api: %w", err))
 			}
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
@@ -121,22 +127,28 @@ Examples:
 				return err
 			}
 
-			if *method != "" {
-				if len(positional) > 0 && isMethodName(positional[0]) {
-					return d.InvalidUsageError("api: pass the HTTP method once, as the METHOD argument or with --method")
-				}
-				positional = append([]string{*method}, positional...)
-			}
-
-			bodyProvided, bodyFileProvided := false, false
+			bodyProvided, bodyFileProvided, methodProvided := false, false, false
 			fs.Visit(func(f *flag.Flag) {
 				switch f.Name {
 				case "body":
 					bodyProvided = true
 				case "body-file":
 					bodyFileProvided = true
+				case "method":
+					methodProvided = true
 				}
 			})
+
+			if methodProvided {
+				name, err := normalizeMethod(d, *method)
+				if err != nil {
+					return err
+				}
+				if len(positional) > 0 && isMethodName(positional[0]) {
+					return d.InvalidUsageError("api: pass the HTTP method once, as the METHOD argument or with --method")
+				}
+				positional = append([]string{name}, positional...)
+			}
 
 			request, err := parseRequest(ctx, d, positional, query, *body, *bodyFile, bodyProvided, bodyFileProvided, *paginate, *confirm, *allowUnknownPath)
 			if err != nil {
@@ -227,17 +239,15 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 	if len(positional) < 2 {
 		return rawRequest{}, d.MissingUsageError("api: METHOD and PATH are required")
 	}
-	extra := ""
-	if len(positional) > 2 {
-		extra = positional[2]
-	} else if !isMethodName(positional[0]) && strings.Contains(positional[0], "/") {
-		extra = positional[1]
+	extra := positional[2:]
+	if !isMethodName(positional[0]) && strings.Contains(positional[0], "/") {
+		extra = positional[1:]
 	}
-	if extra != "" {
-		if strings.Contains(extra, "=") {
-			return rawRequest{}, d.UsageErrorf("api: unexpected argument %q; pass query parameters with --query key=value", extra)
+	if len(extra) > 0 {
+		if strings.Contains(extra[0], "=") {
+			return rawRequest{}, d.UsageErrorf("api: unexpected argument %q; pass query parameters with --query key=value", extra[0])
 		}
-		return rawRequest{}, d.UsageErrorf("api: unexpected argument %q", extra)
+		return rawRequest{}, d.UsageErrorf("api: unexpected argument %q", extra[0])
 	}
 
 	method, err := normalizeMethod(d, positional[0])

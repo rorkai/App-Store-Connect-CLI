@@ -61,6 +61,21 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 			wantErr: "api: query parameter limit takes one value for GET /v1/apps, got 2",
 		},
 		{
+			name:    "empty extra argument",
+			args:    []string{"api", "DELETE", "/v1/betaGroups/g1", "", "stray", "--confirm"},
+			wantErr: "api: unexpected argument \"\"",
+		},
+		{
+			name:    "path as the method flag's value",
+			args:    []string{"api", "--method", "/v1/apps"},
+			wantErr: "api: METHOD must be one of GET, POST, PATCH, DELETE, got \"/v1/apps\"",
+		},
+		{
+			name:    "one-letter method flag after the path",
+			args:    []string{"api", "/v1/apps", "-X", "GET"},
+			wantErr: "or with --method",
+		},
+		{
 			name:    "method argument and flag",
 			args:    []string{"api", "GET", "/v1/apps", "--method", "POST"},
 			wantErr: "api: pass the HTTP method once, as the METHOD argument or with --method",
