@@ -245,13 +245,15 @@ func analyticsQueryProblems(req webcore.AnalyticsMeasuresRequest, settings *webc
 		add("revenue-recurring needs --frequency month", "revenue-recurring needs --frequency month.")
 	}
 	if first, err := time.Parse(time.RFC3339, settings.Configuration.DataStartDate); err == nil {
+		first = first.UTC().Truncate(24 * time.Hour)
 		if start, err := time.Parse(time.DateOnly, req.StartDate); err == nil && start.Before(first) {
-			add("--start "+req.StartDate+" is before "+first.UTC().Format(time.DateOnly)+", the first day Apple has data for", "--start is before the first day Apple has data for.")
+			add("--start "+req.StartDate+" is before "+first.Format(time.DateOnly)+", the first day Apple has data for", "--start is before the first day Apple has data for.")
 		}
 	}
 	if last, err := time.Parse(time.RFC3339, settings.Configuration.DataEndDate); err == nil {
+		last = last.UTC().Truncate(24 * time.Hour)
 		if end, err := time.Parse(time.DateOnly, req.EndDate); err == nil && end.After(last) {
-			add("--end "+req.EndDate+" is after "+last.UTC().Format(time.DateOnly)+", the last day Apple has data for", "--end is after the last day Apple has data for.")
+			add("--end "+req.EndDate+" is after "+last.Format(time.DateOnly)+", the last day Apple has data for", "--end is after the last day Apple has data for.")
 		}
 	}
 	return problems, jsonHint
