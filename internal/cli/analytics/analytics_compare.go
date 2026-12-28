@@ -223,17 +223,14 @@ Examples:
 }
 
 func normalizeAnalyticsCompareReportType(value string) (asc.SalesReportType, error) {
-	reportType, err := normalizeSalesReportType(value)
-	if err != nil {
-		return "", err
-	}
+	reportType := asc.SalesReportType(strings.ToUpper(strings.TrimSpace(value)))
 	switch reportType {
 	case asc.SalesReportTypeSales,
 		asc.SalesReportTypePreOrder,
 		asc.SalesReportTypeNewsstand:
 		return reportType, nil
 	default:
-		return "", fmt.Errorf("--type for analytics compare must be SALES, PRE_ORDER, or NEWSSTAND; asc analytics sales downloads the other reports")
+		return "", fmt.Errorf("--type for analytics compare must be SALES, PRE_ORDER, or NEWSSTAND")
 	}
 }
 

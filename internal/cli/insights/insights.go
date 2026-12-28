@@ -812,7 +812,7 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 	lines := bufio.NewReader(gzipReader)
 
 	if strings.TrimSpace(scope.AppSKU) != "" {
-		headers, err := readSalesReportRow(lines)
+		headers, err := readSalesReportRow(lines, nil)
 		if err == io.EOF {
 			return salesWeekMetrics{}, fmt.Errorf("report is empty")
 		}
@@ -820,8 +820,9 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 			return salesWeekMetrics{}, fmt.Errorf("parse report rows: %w", err)
 		}
 		accumulator, headerErr := newSalesReportAccumulator(headers, scope, byCurrency)
+		var row []string
 		for {
-			row, err := readSalesReportRow(lines)
+			row, err = readSalesReportRow(lines, row)
 			if err == io.EOF {
 				break
 			}
@@ -844,7 +845,7 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 	// full report so enrichment precedes aggregation for this fallback.
 	var rows [][]string
 	for {
-		row, err := readSalesReportRow(lines)
+		row, err := readSalesReportRow(lines, nil)
 		if err == io.EOF {
 			break
 		}
@@ -867,16 +868,17 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 	return accumulator.metrics, nil
 }
 
-// readSalesReportRow returns the next line's tab-separated fields. Apple's
-// reports are not CSV: a quotation mark, as in a product title, is plain text.
-func readSalesReportRow(lines *bufio.Reader) ([]string, error) {
+// readSalesReportRow returns the next line's tab-separated fields, stored in row
+// when it has room. Apple's reports are not CSV: a quotation mark, as in a
+// product title, is plain text.
+func readSalesReportRow(lines *bufio.Reader, row []string) ([]string, error) {
 	for {
 		line, err := lines.ReadString('\n')
 		if err != nil && (err != io.EOF || line == "") {
 			return nil, err
 		}
 		if line = strings.TrimRight(line, "\r\n"); line != "" {
-			return strings.Split(line, "\t"), nil
+			return slices.AppendSeq(row[:0], strings.SplitSeq(line, "\t")), nil
 		}
 	}
 }
