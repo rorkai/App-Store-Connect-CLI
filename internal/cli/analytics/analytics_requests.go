@@ -182,14 +182,14 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("analytics requests: failed to fetch: %w", err)
 				}
-				if app := strings.TrimSpace(*appID); app != "" {
+				if strings.TrimSpace(*appID) != "" {
 					// The request itself does not name its app.
-					owned, err := listAnalyticsReportRequestsForReuse(requestCtx, client, app)
+					owned, err := listAnalyticsReportRequestsForReuse(requestCtx, client, resolvedAppID)
 					if err != nil {
 						return fmt.Errorf("analytics requests: %w", err)
 					}
 					if !slices.ContainsFunc(owned.Data, func(request asc.AnalyticsReportRequestResource) bool { return request.ID == single.Data.ID }) {
-						return analyticsNotFoundError(fmt.Errorf("analytics requests: request %q does not belong to app %q", single.Data.ID, app), "--request-id")
+						return analyticsNotFoundError(fmt.Errorf("analytics requests: request %q does not belong to app %q", single.Data.ID, resolvedAppID), "--request-id")
 					}
 				}
 				response = &asc.AnalyticsReportRequestsResponse{

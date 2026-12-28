@@ -120,17 +120,19 @@ func TestAnalyticsRequestsListChecksThatTheRequestBelongsToTheApp(t *testing.T) 
 	const request = `{"type":"analyticsReportRequests","id":"` + analyticsUsageExitRequestID + `","attributes":{"accessType":"ONGOING","stoppedDueToInactivity":false}}`
 	for _, test := range []struct {
 		name     string
+		app      string
 		listed   string
 		wantCode int
 	}{
-		{"own request", request, rootcmd.ExitSuccess},
-		{"request of another app", "", rootcmd.ExitNotFound},
+		{"own request", "123456789", request, rootcmd.ExitSuccess},
+		{"app link", "https://api.appstoreconnect.apple.com/v1/apps/123456789", request, rootcmd.ExitSuccess},
+		{"request of another app", "123456789", "", rootcmd.ExitNotFound},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/analyticsReportRequests/"+analyticsUsageExitRequestID), asctest.JSON(http.StatusOK, `{"data":`+request+`,"links":{}}`))
 			reg.Register(asctest.GET("/v1/apps/123456789/analyticsReportRequests", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.listed+`],"links":{}}`))
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "analytics", "requests", "list", "--app", "123456789", "--request-id", analyticsUsageExitRequestID, "--output", "json")
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "analytics", "requests", "list", "--app", test.app, "--request-id", analyticsUsageExitRequestID, "--output", "json")
 			if code != test.wantCode || strings.Contains(stdout, analyticsUsageExitRequestID) != (test.wantCode == rootcmd.ExitSuccess) {
 				t.Fatalf("exit = %d, stdout = %q, stderr = %q, want exit %d", code, stdout, stderr, test.wantCode)
 			}
