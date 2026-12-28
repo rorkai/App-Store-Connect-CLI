@@ -434,26 +434,40 @@ func TestLocalPathFallsBackToCwd(t *testing.T) {
 }
 
 func TestLocalPathNeverSelectsTheGlobalConfigAboveAProject(t *testing.T) {
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+	tests := map[string]func(t *testing.T, home string){
+		"HOME": func(t *testing.T, home string) {
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+		},
+		"account home": func(t *testing.T, home string) {
+			previous := accountHomeDir
+			accountHomeDir = func() (string, error) { return home, nil }
+			t.Cleanup(func() { accountHomeDir = previous })
+		},
 	}
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	project := filepath.Join(home, "project")
-	for _, dir := range []string{filepath.Join(home, ".asc"), filepath.Join(home, ".git"), project} {
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Chdir(project)
+	for name, setHome := range tests {
+		t.Run(name, func(t *testing.T) {
+			home, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			setHome(t, home)
+			project := filepath.Join(home, "project")
+			for _, dir := range []string{filepath.Join(home, ".asc"), filepath.Join(home, ".git"), project} {
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(project)
 
-	path, err := LocalPath()
-	if err != nil {
-		t.Fatalf("LocalPath() error: %v", err)
-	}
-	if want := filepath.Join(project, ".asc", "config.json"); path != want {
-		t.Fatalf("LocalPath() = %q, want %q, not the global config", path, want)
+			path, err := LocalPath()
+			if err != nil {
+				t.Fatalf("LocalPath() error: %v", err)
+			}
+			if want := filepath.Join(project, ".asc", "config.json"); path != want {
+				t.Fatalf("LocalPath() = %q, want %q, not the global config", path, want)
+			}
+		})
 	}
 }
 
