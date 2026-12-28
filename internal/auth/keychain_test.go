@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -321,20 +322,43 @@ func TestNewDefaultProfileKeepsUnnamedCredential(t *testing.T) {
 	}
 }
 
-func TestNamingTheUnnamedCredentialKeepsOneProfile(t *testing.T) {
-	configPath := filepath.Join(t.TempDir(), "config.json")
-	if err := config.SaveAt(configPath, &config.Config{KeyID: "KEY1", IssuerID: "ISSUER1", PrivateKeyPath: "/tmp/key.p8"}); err != nil {
-		t.Fatalf("SaveAt() error: %v", err)
+func TestStoringTheUnnamedCredentialUnderAName(t *testing.T) {
+	tests := []struct {
+		name         string
+		defaultName  string
+		keys         []config.Credential
+		storedKeyID  string
+		wantProfiles []string
+	}{
+		{name: "unnamed", storedKeyID: "KEY1", wantProfiles: []string{"work"}},
+		{name: "already named", defaultName: "personal", storedKeyID: "KEY1", wantProfiles: []string{"personal", "work"}},
+		{name: "other key beside an incomplete copy", keys: []config.Credential{{Name: "old", KeyID: "KEY1"}}, storedKeyID: "KEY2", wantProfiles: []string{"default", "work"}},
 	}
-	if err := StoreCredentialsConfigAt("work", "KEY1", "ISSUER1", "/tmp/key.p8", configPath); err != nil {
-		t.Fatalf("StoreCredentialsConfigAt() error: %v", err)
-	}
-	cfg, err := config.LoadAt(configPath)
-	if err != nil {
-		t.Fatalf("LoadAt() error: %v", err)
-	}
-	if profiles := configCredentialList(cfg); len(profiles) != 1 || profiles[0].Name != "work" {
-		t.Fatalf("profiles = %+v, want only work", profiles)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "config.json")
+			keyPath := filepath.Join(t.TempDir(), "key.p8")
+			for i := range test.keys {
+				test.keys[i].PrivateKeyPath = keyPath
+			}
+			if err := config.SaveAt(configPath, &config.Config{DefaultKeyName: test.defaultName, KeyID: "KEY1", IssuerID: "ISSUER1", PrivateKeyPath: keyPath, Keys: test.keys}); err != nil {
+				t.Fatalf("SaveAt() error: %v", err)
+			}
+			if err := StoreCredentialsConfigAt("work", test.storedKeyID, "ISSUER1", keyPath, configPath); err != nil {
+				t.Fatalf("StoreCredentialsConfigAt() error: %v", err)
+			}
+			cfg, err := config.LoadAt(configPath)
+			if err != nil {
+				t.Fatalf("LoadAt() error: %v", err)
+			}
+			var profiles []string
+			for _, cred := range configCredentialList(cfg) {
+				profiles = append(profiles, cred.Name)
+			}
+			if !slices.Equal(profiles, test.wantProfiles) {
+				t.Fatalf("profiles = %q, want %q", profiles, test.wantProfiles)
+			}
+		})
 	}
 }
 

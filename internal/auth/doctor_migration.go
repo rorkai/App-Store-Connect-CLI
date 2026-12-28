@@ -192,7 +192,7 @@ func fastlaneFileNames() []string {
 var (
 	appfileIdentifierRegex  = &lazyregexp.Regexp{Expr: `^\s*app_identifier\s*(?:\(\s*)?["']([^"']+)["']`}
 	deliverfileOptionRegex  = &lazyregexp.Regexp{Expr: `^(app_identifier|app_version|platform)\b\s*[(=]?\s*(.*?)\s*\)?$`}
-	deliverfileLiteralRegex = &lazyregexp.Regexp{Expr: `^(?:["'][^"']+["']|[0-9][\w.]*)$`}
+	deliverfileLiteralRegex = &lazyregexp.Regexp{Expr: `^(?:["'][^"']+["']|[0-9][\w.]*$)`}
 	marketingVersionRegex   = &lazyregexp.Regexp{Expr: `\bMARKETING_VERSION\s*=\s*([^;]+);`}
 )
 

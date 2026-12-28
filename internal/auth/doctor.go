@@ -939,8 +939,12 @@ func configuredKeyFiles() ([]os.FileInfo, error) {
 			continue
 		}
 		if err != nil {
+			// These two errors name the file themselves.
+			if !errors.Is(err, config.ErrParse) && !errors.Is(err, config.ErrSymlinkedConfig) {
+				err = fmt.Errorf("%s: %w", path, err)
+			}
 			if unreadable == nil {
-				unreadable = fmt.Errorf("could not read %s: %w", path, err)
+				unreadable = err
 			}
 			continue
 		}

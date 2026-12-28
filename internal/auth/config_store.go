@@ -156,14 +156,15 @@ func storeInConfigAt(name string, payload credentialPayload, configPath string) 
 	name = strings.TrimSpace(name)
 	keyType := normalizedStoredKeyType(payload.KeyType)
 	return config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
-		upsertConfigCredential(cfg, config.Credential{
+		stored := config.Credential{
 			Name:           name,
 			KeyID:          payload.KeyID,
 			IssuerID:       payload.IssuerID,
 			PrivateKeyPath: payload.PrivateKeyPath,
 			KeyType:        keyType,
-		})
-		keepUnnamedCredential(cfg)
+		}
+		keepUnnamedCredential(cfg, []config.Credential{stored})
+		upsertConfigCredential(cfg, stored)
 
 		cfg.KeyID = payload.KeyID
 		cfg.IssuerID = payload.IssuerID
@@ -176,16 +177,18 @@ func storeInConfigAt(name string, payload credentialPayload, configPath string) 
 
 // keepUnnamedCredential copies a complete credential held only in the top-level
 // key fields into cfg.Keys, under the name it is listed by, so that a new
-// default can replace those fields without losing it. A key that cfg.Keys
-// already holds under another name is not copied.
-func keepUnnamedCredential(cfg *config.Config) {
+// default can replace those fields without losing it. A credential
+// that never had a name is not copied when stored gives the same one a name.
+func keepUnnamedCredential(cfg *config.Config, stored []config.Credential) {
 	name := strings.TrimSpace(cfg.DefaultKeyName)
-	if name == "" {
+	unnamed := name == ""
+	if unnamed {
 		name = "default"
 	}
 	cred, _, complete := findConfigCredential(cfg, name)
-	if !complete || slices.ContainsFunc(cfg.Keys, func(key config.Credential) bool {
-		return key.KeyID == cred.KeyID && key.PrivateKeyPath == cred.PrivateKeyPath
+	if !complete || unnamed && slices.ContainsFunc(stored, func(renamed config.Credential) bool {
+		renamed.Name = cred.Name
+		return renamed == cred
 	}) {
 		return
 	}
