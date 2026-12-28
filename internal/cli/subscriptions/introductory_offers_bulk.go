@@ -451,7 +451,7 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		return fmt.Errorf("subscriptions introductory-offers delete: %w", err)
 	}
 
-	deleted := make([]bool, len(targets))
+	gone := make([]bool, len(targets))
 	res := runIntroductoryOfferBulkWork(
 		operationCtx,
 		len(targets),
@@ -463,13 +463,13 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 			reqCtx, reqCancel := d.Timeout(operationCtx)
 			defer reqCancel()
 			err := client.DeleteSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID)
-			deleted[idx] = err == nil
+			gone[idx] = err == nil || asc.IsNotFound(err)
 			return err
 		},
 	)
 	var remaining []string
 	for idx, target := range targets {
-		if !deleted[idx] && !slices.Contains(remaining, target.territory) {
+		if !gone[idx] && !slices.Contains(remaining, target.territory) {
 			remaining = append(remaining, target.territory)
 		}
 	}

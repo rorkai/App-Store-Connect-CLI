@@ -483,7 +483,8 @@ enqueueLoop:
 	rateLimited := 0
 	var remaining []string
 	for idx, outcome := range outcomes {
-		if (!outcome.attempted || outcome.err != nil) && !slices.Contains(remaining, targets[idx].Territory) {
+		gone := outcome.attempted && (outcome.err == nil || asc.IsNotFound(outcome.err))
+		if !gone && !slices.Contains(remaining, targets[idx].Territory) {
 			remaining = append(remaining, targets[idx].Territory)
 		}
 		if !outcome.attempted {
@@ -553,7 +554,8 @@ enqueueLoop:
 
 // bulkDeleteRetry tells how to finish a bulk delete that was rate limited.
 // Repeating a --territory list would fail on the territories already done,
-// because a listed territory without a match is an error.
+// because a listed territory without a match is an error. A target that is
+// already gone needs no retry either.
 func bulkDeleteRetry(byTerritory bool, remaining []string) (string, shared.JSONHint) {
 	if !byTerritory {
 		return "rerun the same command later.", "Inspect the results. After rate limiting clears, repeat the same bulk command to delete what remains."

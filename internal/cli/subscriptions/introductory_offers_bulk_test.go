@@ -1269,15 +1269,20 @@ func TestBulkDeleteRateLimitHintNamesUnfinishedTerritories(t *testing.T) {
 			rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch {
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/"+tc.list:
-					return introJSONResp(http.StatusOK, `{"data":[`+row(tc.resourceType, "USA")+`,`+row(tc.resourceType, "GBR")+`],"links":{}}`), nil
-				case req.Method == http.MethodDelete && strings.HasSuffix(req.URL.Path, "/USA"):
+					return introJSONResp(http.StatusOK, `{"data":[`+row(tc.resourceType, "USA")+`,`+row(tc.resourceType, "FRA")+`,`+row(tc.resourceType, "GBR")+`],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/`+tc.list+`"}}`), nil
+				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+tc.resourceType+"/USA":
 					return introJSONResp(http.StatusNoContent, ""), nil
+				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+tc.resourceType+"/FRA":
+					return introJSONResp(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource with id 'FRA'"}]}`), nil
+				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+tc.resourceType+"/GBR":
+					return introJSONResp(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Too Many Requests","detail":"slow down"}]}`), nil
 				default:
-					return introJSONResp(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`), nil
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+					return introJSONResp(http.StatusInternalServerError, `{}`), nil
 				}
 			})
 			d, _ := newIntroBulkTestDeps(t, rt)
-			err := tc.command(d).ParseAndRun(context.Background(), []string{"--subscription-id", "8000000001", "--territory", "USA,GBR", "--workers", "1", "--confirm"})
+			err := tc.command(d).ParseAndRun(context.Background(), []string{"--subscription-id", "8000000001", "--territory", "USA,FRA,GBR", "--workers", "1", "--confirm"})
 			var hinted *shared.HintedError
 			if !errors.As(err, &hinted) || !strings.Contains(hinted.Hint, `--territory "GBR"`) {
 				t.Fatalf("err = %v, hint = %+v, want a retry with only GBR", err, hinted)
