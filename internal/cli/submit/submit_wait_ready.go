@@ -60,8 +60,8 @@ func waitForVersionReadyForReview(ctx context.Context, d *shared.Deps, client *a
 		}
 		if !d.Now().Before(deadline) {
 			return shared.WithRecoveryHints(submitErr,
-				fmt.Sprintf("Version %s is on review submission %s, but App Store Connect still reports it as %s. Wait a few minutes, then run this command again. If the state does not change, check the version with `asc validate`.", versionID, submissionID, state),
-				"The version is on the review submission, but App Store Connect does not report it as READY_FOR_REVIEW yet. Wait a few minutes, then run this command again. If the state does not change, check the version with asc validate --app APP_ID --version-id VERSION_ID.")
+				fmt.Sprintf("App Store Connect still reports version %s as %s after it was added to review submission %s. Wait a few minutes, then run this command again. If the state does not change, check the version with `asc validate`.", versionID, state, submissionID),
+				"App Store Connect does not report the version as READY_FOR_REVIEW yet after it was added to the review submission. Wait a few minutes, then run this command again. If the state does not change, check the version with asc validate --app APP_ID --version-id VERSION_ID.")
 		}
 		if !waited {
 			emit(fmt.Sprintf("App Store Connect still reports version %s as %s; waiting up to %s until it is READY_FOR_REVIEW, then submitting again.", versionID, state, submitVersionReadyTimeout))

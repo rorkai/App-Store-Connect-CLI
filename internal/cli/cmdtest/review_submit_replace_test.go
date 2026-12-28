@@ -395,10 +395,11 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 		build      string
 		wantStderr string
 		wantErr    string
+		wantHint   string
 	}{
 		{name: "ready after a wait", step: 10 * time.Second, moves: true, build: "build-1", wantStderr: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION; waiting up to 3m0s until it is READY_FOR_REVIEW, then submitting again."},
-		{name: "another build attached during the wait", step: 10 * time.Second, moves: true, build: "build-0", wantErr: `version version-1 carries build "build-0" now, not "build-1"; nothing was submitted`},
-		{name: "never ready", step: 3 * time.Minute, wantErr: "appStoreVersions with id 'version-1' is not in valid state."},
+		{name: "another build attached during the wait", step: 10 * time.Second, moves: true, build: "build-0", wantErr: `version version-1 carries build "build-0" now, not "build-1"; nothing was submitted`, wantHint: "run this command again"},
+		{name: "never ready", step: 3 * time.Minute, wantErr: "appStoreVersions with id 'version-1' is not in valid state.", wantHint: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION after it was added to review submission review-sub-2. Wait a few minutes, then run this command again."},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -429,6 +430,7 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2").JSONBody(`{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-12-01T00:00:00Z"}}}`))
 			}
 			if !test.moves {
+				reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"}}}`))
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("PREPARE_FOR_SUBMISSION"))
 			}
 
@@ -439,7 +441,7 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 				}
 				return
 			}
-			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict || !strings.Contains(err.Error(), test.wantErr) || !strings.Contains(errorHint(err), "un this command again") {
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict || !strings.Contains(err.Error(), test.wantErr) || !strings.Contains(errorHint(err), test.wantHint) {
 				t.Fatalf("exit = %d, err = %v, hint = %q", got, err, errorHint(err))
 			}
 		})
