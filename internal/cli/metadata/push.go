@@ -728,7 +728,10 @@ func readAppInfoLocalizationPatchFromFile(path string) (appInfoLocalPatch, error
 	}
 
 	normalized := NormalizeAppInfoLocalization(loc)
-	if err := shared.ValidateAppInfoLocalizationAttributes(appInfoAttributes("", normalized, false)); err != nil {
+	// The plan checks the URLs, because only it knows which ones change.
+	withoutURLs := normalized
+	withoutURLs.PrivacyPolicyURL, withoutURLs.PrivacyChoicesURL = "", ""
+	if err := shared.ValidateAppInfoLocalizationAttributes(appInfoAttributes("", withoutURLs, false)); err != nil {
 		return appInfoLocalPatch{}, localizationAttributeError{error: err}
 	}
 
@@ -800,7 +803,10 @@ func readVersionLocalizationPatchFromFile(path string) (versionLocalPatch, error
 	}
 
 	normalized := NormalizeVersionLocalization(loc)
-	if err := shared.ValidateVersionLocalizationAttributes(versionAttributes("", normalized, false)); err != nil {
+	// The plan checks the URLs, because only it knows which ones change.
+	withoutURLs := normalized
+	withoutURLs.MarketingURL, withoutURLs.SupportURL = "", ""
+	if err := shared.ValidateVersionLocalizationAttributes(versionAttributes("", withoutURLs, false)); err != nil {
 		return versionLocalPatch{}, localizationAttributeError{error: err}
 	}
 
@@ -1171,6 +1177,20 @@ func appInfoCreatedVersionLocales(
 		}
 	}
 	return createdLocales
+}
+
+// validatePlannedURLs checks the URLs a plan sends. A URL App Store Connect
+// already holds is not sent again, so it does not stop other changes.
+func validatePlannedURLs(items []PlanItem) error {
+	for _, item := range items {
+		switch item.Field {
+		case "marketingUrl", "supportUrl", "privacyPolicyUrl", "privacyChoicesUrl":
+			if err := shared.ValidateLocalizationURI(item.Field, item.To); err != nil {
+				return fmt.Errorf("%s localization %q: %w", item.Scope, item.Locale, err)
+			}
+		}
+	}
+	return nil
 }
 
 func applyAppInfoChanges(

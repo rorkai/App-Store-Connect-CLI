@@ -699,8 +699,16 @@ func metadataURLIssues(scope, filePath, locale, version string, fields []metadat
 	issues := make([]ValidateIssue, 0, len(fields))
 	for _, field := range fields {
 		value := strings.TrimSpace(field.value)
-		if value == "" || validation.IsValidHTTPURL(value) {
+		if value == "" {
 			continue
+		}
+		message := field.label + " is not a valid HTTP/HTTPS URL"
+		if validation.IsValidHTTPURL(value) {
+			err := shared.ValidateLocalizationURI(field.field, value)
+			if err == nil {
+				continue
+			}
+			message = err.Error()
 		}
 		issues = append(issues, ValidateIssue{
 			Scope:    scope,
@@ -709,7 +717,7 @@ func metadataURLIssues(scope, filePath, locale, version string, fields []metadat
 			Version:  version,
 			Field:    field.field,
 			Severity: issueSeverityWarning,
-			Message:  fmt.Sprintf("%s is not a valid HTTP/HTTPS URL", field.label),
+			Message:  message,
 		})
 	}
 	return issues

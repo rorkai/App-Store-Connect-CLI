@@ -275,6 +275,9 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	adds = append(adds, versionAdds...)
 	updates = append(updates, versionUpdates...)
 	deletes = append(deletes, versionDeletes...)
+	if err := validatePlannedURLs(slices.Concat(adds, updates)); err != nil {
+		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err, metadataLocalizationAttrHint)
+	}
 
 	sortPlanItems(adds)
 	sortPlanItems(updates)
