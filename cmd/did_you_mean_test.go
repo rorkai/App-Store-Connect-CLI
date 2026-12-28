@@ -925,19 +925,25 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc apps info",
 		"asc apps info relationships",
 		"asc asset-library",
+		"asc asset-library placements",
+		"asc asset-library videos",
 		"asc auth",
 		"asc builds",
 		"asc builds uploads",
+		"asc builds uploads files",
 		"asc builds test-notes",
 		"asc bundle-ids capabilities",
 		"asc bundle-ids profiles",
 		"asc certificates",
+		"asc devices",
+		"asc docs",
 		"asc encryption",
 		"asc finance",
 		"asc game-center achievements v2",
 		"asc iap",
 		"asc iap pricing",
 		"asc iap pricing availability",
+		"asc iap versions",
 		"asc localizations",
 		"asc metadata",
 		"asc pricing",
@@ -959,10 +965,12 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc subscriptions offers",
 		"asc subscriptions pricing",
 		"asc subscriptions pricing availability",
+		"asc subscriptions pricing plan-availability",
 		"asc subscriptions review",
 		"asc subscriptions review screenshots",
 		"asc subscriptions versions images",
 		"asc testflight",
+		"asc testflight app-localizations",
 		"asc testflight feedback",
 		"asc testflight groups",
 		"asc testflight review",
@@ -1482,6 +1490,10 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// iap/version_images.go: list requires only --version-id and has no
 	// documented example.
 	"asc iap versions images list --version-id VERSION_ID": "list requires only --version-id",
+	// assetlibrary/lifecycle.go: both take --id and one value, and have no
+	// documented example.
+	"asc asset-library videos rename --id VIDEO_ID --name NAME":                       "rename requires --id and --name",
+	"asc asset-library videos set-poster-frame --id VIDEO_ID --time-code 00:00:05:00": "set-poster-frame requires --id and --time-code",
 }
 
 // A curated suggestion must carry every flag some documented example of the
