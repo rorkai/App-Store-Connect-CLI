@@ -66,9 +66,7 @@ func resolveBetaTesterAddConflict(
 func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, client *asc.Client, tester *asc.BetaTesterResponse, groupIDs, buildIDs []string) (*betaTesterAddConflictOutcome, error) {
 	testerID := strings.TrimSpace(tester.Data.ID)
 
-	missingGroups, err := missingBetaTesterLinkages(ctx, d, client, groupIDs, "/v1/betaTesters/"+url.PathEscape(testerID)+"/relationships/betaGroups", func(ctx context.Context, opts ...asc.LinkagesOption) (*asc.LinkagesResponse, error) {
-		return client.GetBetaTesterBetaGroupsRelationships(ctx, testerID, opts...)
-	})
+	missingGroups, err := missingBetaTesterGroups(ctx, d, client, testerID, groupIDs)
 	if err != nil {
 		return nil, fmt.Errorf("read groups of tester %s: %w", testerID, err)
 	}
@@ -156,6 +154,13 @@ func unacceptedTeamInvitationRefusal(refusal error, email string, internalGroups
 			email, invitationID, expires, strings.Join(internalGroups, ", "), invitationID),
 		"The person has not accepted their App Store Connect team invitation yet, and an internal TestFlight group accepts only team users. Run this command again after they accept; check the invitation with asc users invites view --id INVITATION_ID.",
 	)
+}
+
+// missingBetaTesterGroups returns the groupIDs the tester is not in yet.
+func missingBetaTesterGroups(ctx context.Context, d *shared.Deps, client *asc.Client, testerID string, groupIDs []string) ([]string, error) {
+	return missingBetaTesterLinkages(ctx, d, client, groupIDs, "/v1/betaTesters/"+url.PathEscape(testerID)+"/relationships/betaGroups", func(ctx context.Context, opts ...asc.LinkagesOption) (*asc.LinkagesResponse, error) {
+		return client.GetBetaTesterBetaGroupsRelationships(ctx, testerID, opts...)
+	})
 }
 
 // missingBetaTesterLinkages returns the requested IDs the tester's

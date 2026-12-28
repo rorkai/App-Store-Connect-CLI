@@ -1001,7 +1001,7 @@ Examples:
 			if err := d.PrintOutput(group, *output.Output, *output.Pretty); err != nil {
 				return err
 			}
-			if accessAllBuilds.Value() && !group.Data.Attributes.HasAccessToAllBuilds {
+			if accessAllBuilds.Value() && !internal.Value() && !group.Data.Attributes.HasAccessToAllBuilds {
 				fmt.Fprintf(d.IO.ErrOut, "Warning: --access-all-builds had no effect on group %q: only internal groups can get every build. Add builds with asc builds add-groups --build-id BUILD_ID --group %q\n",
 					group.Data.ID, group.Data.ID)
 			}

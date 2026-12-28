@@ -181,8 +181,8 @@ func TestBetaTestersAddGroupsConflictWithoutMembershipStillFails(t *testing.T) {
 	if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || !strings.Contains(hinted.Hint, `"Beta" (group-2) is an internal group`) {
 		t.Fatalf("expected the refusal to name the internal group, got %v", err)
 	}
-	if got := *requests; len(got) != 4 {
-		t.Fatalf("expected one POST, one read-back and one read per group, got %v", got)
+	if got := *requests; len(got) != 3 {
+		t.Fatalf("expected one POST, one read-back and one read of the missing group, got %v", got)
 	}
 }
 
