@@ -49,11 +49,12 @@ Use --version to restrict the candidate set to one marketing version
 (CFBundleShortVersionString). It only narrows candidates and never expires
 anything on its own, so it must still be combined with --older-than or
 --keep-latest. Builds of other versions are left untouched, and an empty
---version is rejected.
+--version or --older-than is rejected.
 
 Candidates are ordered newest first by uploaded date, so --keep-latest N
 preserves the N most recently uploaded candidates, and it is applied after the
---version filter.
+--version filter. It counts the builds of all platforms together: for an app
+with iOS and macOS builds, --keep-latest 1 keeps one build in total.
 
 Examples:
   asc builds expire-all --app "123456789" --older-than 90d --dry-run
@@ -77,6 +78,9 @@ Examples:
 			}
 
 			olderThanValue := strings.TrimSpace(*olderThan)
+			if olderThanValue == "" && shared.FlagProvided(fs, "older-than") {
+				return d.InvalidUsageErrorf("builds expire-all: --older-than must not be empty")
+			}
 			if olderThanValue == "" && *keepLatest == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --older-than or --keep-latest is required")
 				return shared.MissingRequiredUsageError("")
