@@ -215,8 +215,9 @@ Examples:
 					return shared.WithDiagnostic(
 						&shared.HintedError{
 							Err: salesReportUnavailableError{
-								error:   err,
-								noSales: noSales,
+								error:      err,
+								noSales:    noSales,
+								reportType: salesType,
 							},
 							Hint: missingSalesReportHint(err, retry, reportDate, now),
 						},

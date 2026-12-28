@@ -153,8 +153,12 @@ func reportVendorHint(apiErr *asc.APIError) string {
 	switch status := apiErr.HTTPStatusCode(); {
 	case requestPath == "/v1/salesReports" && status == http.StatusInternalServerError:
 		return "App Store Connect also answers this way when --vendor is not a vendor number of this API key's team. Check it first: " + vendorNumberLocation + ". If it is right, check Apple's service health with `asc system-status --service \"App Store Connect\"`."
-	case (requestPath == "/v1/salesReports" || requestPath == "/v1/financeReports") && status == http.StatusBadRequest && strings.Contains(apiErr.Detail, "Invalid vendor number"):
+	case status != http.StatusBadRequest || !strings.Contains(apiErr.Detail, "Invalid vendor number"):
+		return ""
+	case requestPath == "/v1/salesReports":
 		return "Check --vendor: " + vendorNumberLocation + ". Apple also answers this way for a report type that this vendor does not have, such as NEWSSTAND."
+	case requestPath == "/v1/financeReports":
+		return "Check --vendor: " + vendorNumberLocation + "."
 	}
 	return ""
 }

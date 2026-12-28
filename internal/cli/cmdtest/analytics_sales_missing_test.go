@@ -19,20 +19,20 @@ import (
 
 func TestAnalyticsSalesAllowMissingReturnsStructuredResultWithoutFile(t *testing.T) {
 	t.Run("no sales", func(t *testing.T) {
-		assertSalesReportUnavailable(t, "There were no sales for the date specified.", false)
+		assertSalesReportUnavailable(t, "SALES", "There were no sales for the date specified.", false)
 	})
 	t.Run("no pre-orders", func(t *testing.T) {
-		assertSalesReportUnavailable(t, "There were no pre-orders for the date specified.", false)
+		assertSalesReportUnavailable(t, "PRE_ORDER", "There were no pre-orders for the date specified.", false)
 	})
 	t.Run("not published yet", func(t *testing.T) {
-		assertSalesReportUnavailable(t, "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", false)
+		assertSalesReportUnavailable(t, "SALES", "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", false)
 	})
 	t.Run("not published yet with existing output file", func(t *testing.T) {
-		assertSalesReportUnavailable(t, "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", true)
+		assertSalesReportUnavailable(t, "SALES", "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", true)
 	})
 }
 
-func assertSalesReportUnavailable(t *testing.T, detail string, existing bool) {
+func assertSalesReportUnavailable(t *testing.T, reportType, detail string, existing bool) {
 	t.Helper()
 	client, requestCount := newSalesReportNotFoundTestClient(t, detail)
 
@@ -45,7 +45,7 @@ func assertSalesReportUnavailable(t *testing.T, detail string, existing bool) {
 	stdout, stderr, runErr := runRootWithDeps(t, client,
 		"analytics", "sales",
 		"--vendor", "12345678",
-		"--type", "SALES",
+		"--type", reportType,
 		"--subtype", "SUMMARY",
 		"--frequency", "DAILY",
 		"--date", "2026-08-18",
@@ -86,7 +86,7 @@ func assertSalesReportUnavailable(t *testing.T, detail string, existing bool) {
 	if result.Available == nil || *result.Available {
 		t.Fatalf("available = %v, want false", result.Available)
 	}
-	if result.VendorNumber != "12345678" || result.ReportType != "SALES" || result.ReportSubType != "SUMMARY" || result.Frequency != "DAILY" || result.ReportDate != "2026-08-18" || result.Version != "1_0" {
+	if result.VendorNumber != "12345678" || result.ReportType != reportType || result.ReportSubType != "SUMMARY" || result.Frequency != "DAILY" || result.ReportDate != "2026-08-18" || result.Version != "1_0" {
 		t.Fatalf("unexpected result metadata: %+v", result)
 	}
 	if result.FilePath != "" {
@@ -408,16 +408,23 @@ func TestAnalyticsSalesWithoutDateDownloadsTheLatestPublishedDay(t *testing.T) {
 		fmt.Fprint(w, "report")
 	}))
 	t.Cleanup(server.Close)
-	d, stdout, stderr := newTestDeps(t, stubServerClient(t, server))
-	// 2026-12-28 00:11 UTC is 2026-12-27 16:11 Pacific: Apple has published 2026-12-26.
-	d.Now = func() time.Time { return time.Date(2026, 12, 28, 0, 11, 0, 0, time.UTC) }
-
-	code := cmd.RunWithDeps([]string{
-		"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY",
-		"--output", filepath.Join(t.TempDir(), "report.tsv.gz"), "--output-format", "json",
-	}, "1.2.3", d)
-	if code != cmd.ExitSuccess || strings.Join(dates, ",") != ",2026-12-26" || !strings.Contains(stdout.String(), `"reportDate":"2026-12-26"`) {
-		t.Fatalf("exit = %d, requested dates = %q, stdout = %q, stderr = %q; want the 2026-12-26 report", code, dates, stdout, stderr)
+	for _, test := range []struct {
+		now  time.Time
+		want string
+	}{
+		{time.Date(2026, 12, 28, 0, 11, 0, 0, time.UTC), "2026-12-26"}, // 16:11 PST on 2026-12-27
+		{time.Date(2026, 7, 6, 15, 30, 0, 0, time.UTC), "2026-07-05"},  // 08:30 PDT on 2026-07-06
+	} {
+		dates = nil
+		d, stdout, stderr := newTestDeps(t, stubServerClient(t, server))
+		d.Now = func() time.Time { return test.now }
+		code := cmd.RunWithDeps([]string{
+			"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY",
+			"--output", filepath.Join(t.TempDir(), "report.tsv.gz"), "--output-format", "json",
+		}, "1.2.3", d)
+		if code != cmd.ExitSuccess || strings.Join(dates, ",") != ","+test.want || !strings.Contains(stdout.String(), `"reportDate":"`+test.want+`"`) {
+			t.Fatalf("exit = %d, requested dates = %q, stdout = %q, stderr = %q; want the %s report", code, dates, stdout, stderr, test.want)
+		}
 	}
 }
 
