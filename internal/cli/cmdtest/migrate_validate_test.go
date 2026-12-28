@@ -76,7 +76,12 @@ func TestMigrateValidateChecksDefaultTemplateLikeImport(t *testing.T) {
 		"en-US/keywords.txt":        "short",
 		"default/name.txt":          strings.Repeat("n", 31),
 		"default/release_notes.txt": "Fixes",
-		"en-US/privacy_url.txt":     "https://example.com/ü",
+		"en-US/privacy_url.txt":     "https://example.com/{app}",
+		"ja/description.txt":        "Japanese description",
+		"ja/keywords.txt":           "short",
+		"ja/name.txt":               "App",
+		"ja/marketing_url.txt":      "https://example.com/app",
+		"ja/privacy_url.txt":        "https://exämple.com/ü",
 		"en-US/support_url.txt":     "example.com",
 		"en-US/marketing_url.txt":   "https://example.com/app",
 		"default/marketing_url.txt": "https://example.com/{app}",
@@ -98,8 +103,8 @@ func TestMigrateValidateChecksDefaultTemplateLikeImport(t *testing.T) {
 	if result.Valid || strings.Join(fields, ",") != "default keywords,default marketingUrl,default name,en-US privacyPolicyUrl,en-US supportUrl" {
 		t.Fatalf("valid = %v, issues = %+v, want the same refusals as migrate import", result.Valid, result.Issues)
 	}
-	if len(result.Locales) != 1 || result.Locales[0] != "en-US" {
-		t.Fatalf("locales = %v, want only en-US", result.Locales)
+	if !slices.Equal(result.Locales, []string{"en-US", "ja"}) {
+		t.Fatalf("locales = %v, want en-US and ja", result.Locales)
 	}
 }
 

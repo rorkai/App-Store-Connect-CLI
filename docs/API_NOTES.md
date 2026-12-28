@@ -236,6 +236,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - An update whose `whatsNew` contains an HTML comment (`<!-- … -->`) is refused: `An attribute value has invalid characters.: What's New In This Version in English (U.S.) must not contain markup language (for example, HTML tags).` Seen on 2026-12-19 through `asc release stage --metadata-dir`, which had already created the version. App Store Connect Help says of the description that "HTML format isn't supported"; no API refusal of description markup has been recorded. `asc metadata validate` reports markup in `whatsNew` as an error and in `description` as a warning.
 
 - `marketingUrl` is refused with "does not match the uri pattern must be a valid RFC 3986 URI" when it contains one of `|`, `"`, `<`, `>`, `\`, `^`, `{`, `}`, a backtick, a non-ASCII letter in the path, or a non-ASCII host. The percent-encoded form and the `xn--` host are accepted (live-verified 2026-12-28).
+- `privacyPolicyUrl` and `privacyChoicesUrl` of an app info localization (`appInfoLocalizations`) follow another rule. `https://example.com/ü`, `https://exämple.com/`, `ftp://example.com/x`, and the percent-encoded form are accepted. A URL without a scheme, a `mailto:` address, and each of `|`, `"`, `<`, `>`, `\`, `^`, `{`, `}`, and the backtick are refused with "'privacyPolicyUrl' is invalid. Check the URL and try again." (live-verified 2026-12-28).
 
 ## App Store review details (`appStoreReviewDetails`)
 
