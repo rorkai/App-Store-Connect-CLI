@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -191,32 +193,25 @@ func GetCredentialsWithSource(profile string) (Credentials, string, error) {
 	} else if ok {
 		return selected.Credentials, "config", nil
 	}
-	if !ShouldBypassKeychain() {
+	if strings.TrimSpace(profile) == "" {
+		// Commands use the profile that auth status marks as the default.
+		stored, err := ListCredentials()
+		if err != nil {
+			return Credentials{}, "", err
+		}
+		if selected, ok := selectCredential("", stored); ok {
+			return selected.Credentials, selected.Source, nil
+		}
+		if len(stored) > 0 {
+			return Credentials{}, "", noDefaultAmongError(stored)
+		}
+	} else if !ShouldBypassKeychain() {
 		credentials, err := listFromKeychain()
 		if err == nil {
 			if selected, ok := selectCredential(profile, credentials); ok {
-				// A keychain copy of a config profile does not make it the only one.
-				if _, ok, err := findCredentialInConfig(selected.Name); err == nil && ok {
-					configured, err := getCredentialFromConfig(profile)
-					if err != nil {
-						return Credentials{}, "", err
-					}
-					return configured.Credentials, "config", nil
-				}
 				return selected.Credentials, "keychain", nil
 			}
-			if strings.TrimSpace(profile) != "" {
-				if cfgCred, err := getCredentialFromConfig(profile); err == nil {
-					return cfgCred.Credentials, "config", nil
-				}
-				return Credentials{}, "", profileNotFoundError{profile: profile}
-			}
-			if cfgCred, err := getCredentialFromConfig(""); err == nil {
-				return cfgCred.Credentials, "config", nil
-			}
-			if len(credentials) > 0 {
-				return Credentials{}, "", ErrDefaultCredentialsNotFound
-			}
+			return Credentials{}, "", profileNotFoundError{profile: profile}
 		} else if !isKeyringUnavailable(err) {
 			return Credentials{}, "", err
 		}
@@ -226,6 +221,16 @@ func GetCredentialsWithSource(profile string) (Credentials, string, error) {
 		return Credentials{}, "", err
 	}
 	return selected.Credentials, "config", nil
+}
+
+// noDefaultAmongError reports stored profiles of which none is the default.
+func noDefaultAmongError(stored []StoredCredential) error {
+	names := make([]string, 0, len(stored))
+	for _, cred := range stored {
+		names = append(names, strconv.Quote(cred.Name))
+	}
+	slices.Sort(names)
+	return fmt.Errorf("%w; choose a stored profile (%s) with 'asc ads auth switch --name NAME'", ErrDefaultCredentialsNotFound, strings.Join(names, ", "))
 }
 
 // ListCredentials lists Apple Ads credentials. A profile stored in both places
