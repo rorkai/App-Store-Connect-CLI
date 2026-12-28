@@ -97,13 +97,12 @@ func (c *Client) CreateAppStoreReviewDetail(ctx context.Context, versionID strin
 		return nil, err
 	}
 
+	if attrs != nil {
+		ctx = withSubmittedSecret(ctx, attrs.DemoAccountPassword)
+	}
 	data, err := c.do(ctx, "POST", "/v1/appStoreReviewDetails", body)
 	if err != nil {
-		var password *string
-		if attrs != nil {
-			password = attrs.DemoAccountPassword
-		}
-		return nil, redactSubmittedSecretFromError(err, password)
+		return nil, err
 	}
 
 	var response AppStoreReviewDetailResponse
@@ -137,9 +136,9 @@ func (c *Client) UpdateAppStoreReviewDetail(ctx context.Context, detailID string
 		return nil, err
 	}
 
-	data, err := c.do(ctx, "PATCH", fmt.Sprintf("/v1/appStoreReviewDetails/%s", detailID), body)
+	data, err := c.do(withSubmittedSecret(ctx, attrs.DemoAccountPassword), "PATCH", fmt.Sprintf("/v1/appStoreReviewDetails/%s", detailID), body)
 	if err != nil {
-		return nil, redactSubmittedSecretFromError(err, attrs.DemoAccountPassword)
+		return nil, err
 	}
 
 	var response AppStoreReviewDetailResponse
