@@ -177,7 +177,11 @@ func storeInConfigAt(name string, payload credentialPayload, configPath string) 
 // key fields into cfg.Keys, under the name it is listed by, so that a new
 // default can replace those fields without losing it.
 func keepUnnamedCredential(cfg *config.Config) {
-	for _, cred := range configCredentialList(cfg) {
+	name := strings.TrimSpace(cfg.DefaultKeyName)
+	if name == "" {
+		name = "default"
+	}
+	if cred, _, complete := findConfigCredential(cfg, name); complete {
 		upsertConfigCredential(cfg, cred)
 	}
 }
