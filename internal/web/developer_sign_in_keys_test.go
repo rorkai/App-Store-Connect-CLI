@@ -252,7 +252,7 @@ func TestDeveloperPushKeyCreateSendsTeamScopedAPNsRequestAndDownloads(t *testing
 			return nil, nil
 		}
 	})
-	created, err := client.CreateDeveloperPushKey(context.Background(), "Push")
+	created, err := client.CreateDeveloperPushKey(context.Background(), "Push", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,6 +265,55 @@ func TestDeveloperPushKeyCreateSendsTeamScopedAPNsRequestAndDownloads(t *testing
 	}
 	if _, err := client.DownloadDeveloperSignInKey(context.Background(), created.KeyID); err == nil || !strings.Contains(err.Error(), "not a Sign in with Apple key") {
 		t.Fatalf("expected APNs key to be rejected by the Sign in with Apple download, got %v", err)
+	}
+}
+
+// A topic-specific key that Apple reads back wider than requested must never be
+// reported as created, or its caller would hand out a key for the whole team.
+func TestDeveloperPushKeyCreateLimitsKeyToBundleIDs(t *testing.T) {
+	const topicKey = `{"name":"APNs","id":"U27F4V844T","environment":"prod","scope":"topic","configurations":[{"id":"BUNDLE1","type":"bundle"},{"id":"BUNDLE2","type":"bundle"}]}`
+	for _, tc := range []struct {
+		name, service string
+		ok            bool
+	}{
+		{name: "limited", service: topicKey, ok: true},
+		{name: "whole team", service: `{"id":"U27F4V844T","environment":"prod","scope":"team","configurations":[]}`},
+		{name: "team scope beside bundles", service: strings.Replace(topicKey, `"topic"`, `"team"`, 1)},
+		{name: "other environment", service: strings.Replace(topicKey, `"prod"`, `"sandbox"`, 1)},
+		{name: "other bundle", service: strings.Replace(topicKey, "BUNDLE2", "BUNDLE3", 1)},
+		{name: "extra bundle", service: strings.Replace(topicKey, `"configurations":[`, `"configurations":[{"id":"BUNDLE3","type":"bundle"},`, 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := developerPortalTestClient(t, func(r *http.Request) (*http.Response, error) {
+				switch r.URL.Path {
+				case developerPortalTeamsPath:
+					return developerPortalTestResponse(200, developerPortalTeamsFixture(), http.Header{"csrf": {"team"}, "csrf_ts": {"team-ts"}}), nil
+				case developerPortalLegacyPath + "/account/auth/key/list":
+					return developerPortalTestResponse(200, `{"resultCode":0,"keys":[]}`, http.Header{"csrf": {"key"}, "csrf_ts": {"key-ts"}}), nil
+				case developerPortalLegacyPath + "/account/auth/key/v2/create":
+					var payload struct {
+						Services json.RawMessage `json:"serviceConfigurationsRequests"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+						t.Fatal(err)
+					}
+					want := `[{"environment":"prod","identifiers":{"bundle":["BUNDLE1","BUNDLE2"]},"isNew":true,"scope":"topic","serviceId":"U27F4V844T"}]`
+					if string(payload.Services) != want {
+						t.Fatalf("services = %s, want %s", payload.Services, want)
+					}
+					return developerPortalTestResponse(200, `{"resultCode":0,"keys":[{"keyId":"KEY123"}]}`, nil), nil
+				default:
+					return developerPortalTestResponse(200, `{"resultCode":0,"keys":[{"keyId":"KEY123","services":[`+tc.service+`]}]}`, nil), nil
+				}
+			})
+			_, err := client.CreateDeveloperPushKey(context.Background(), "Push", []string{"BUNDLE1", "BUNDLE2"}, "production")
+			if tc.ok && err != nil {
+				t.Fatal(err)
+			}
+			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "key KEY123 created, but its limit")) {
+				t.Fatalf("err = %v, want the unverified limit", err)
+			}
+		})
 	}
 }
 
@@ -347,7 +396,7 @@ func TestDeveloperPushKeyCreateFailuresSayWhetherAKeyExists(t *testing.T) {
 					return developerPortalTestResponse(tc.status, tc.body, nil), nil
 				}
 			})
-			_, err := client.CreateDeveloperPushKey(context.Background(), "Push")
+			_, err := client.CreateDeveloperPushKey(context.Background(), "Push", nil, "")
 			if err == nil || !strings.HasPrefix(strings.TrimPrefix(err.Error(), "key creation "), tc.want) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
@@ -376,7 +425,7 @@ func TestDeveloperKeysUnderReadOnly(t *testing.T) {
 	if _, err := client.GetDeveloperSignInKey(ctx, "KEY123"); err != nil {
 		t.Errorf("view: %v", err)
 	}
-	_, createErr := client.CreateDeveloperPushKey(ctx, "Push")
+	_, createErr := client.CreateDeveloperPushKey(ctx, "Push", nil, "")
 	_, downloadErr := client.DownloadDeveloperPushKey(ctx, "KEY123")
 	for name, err := range map[string]error{"create": createErr, "download": downloadErr, "revoke": client.RevokeDeveloperPushKey(ctx, "KEY123")} {
 		if !errors.Is(err, readonly.ErrRefused) || strings.Contains(err.Error(), "unknown") {

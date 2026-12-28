@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
@@ -27,6 +28,8 @@ type DeveloperSignInKey struct {
 	CanRevoke   bool            `json:"canRevoke"`
 	Services    []struct {
 		ID             string            `json:"id"`
+		Environment    string            `json:"environment"`
+		Scope          string            `json:"scope"`
 		Configurations []json.RawMessage `json:"configurations"`
 	} `json:"services,omitempty"`
 }
@@ -134,32 +137,45 @@ func (c *Client) CreateDeveloperSignInKey(ctx context.Context, name, bundleID st
 	if err != nil {
 		return nil, err
 	}
-	for _, service := range detail.Services {
-		if service.ID != signInKeyService {
-			continue
-		}
-		for _, raw := range service.Configurations {
-			var config struct {
-				ID   string `json:"id"`
-				Type string `json:"type"`
-			}
-			if json.Unmarshal(raw, &config) == nil && config.ID == bundleID && config.Type == "bundle" {
-				return detail, nil
-			}
-		}
+	if !slices.Contains(detail.bundleIDs(signInKeyService), bundleID) {
+		return nil, fmt.Errorf("key %s created, but requested Sign in with Apple bundle association was not verified; inspect before retrying", detail.KeyID)
 	}
-	return nil, fmt.Errorf("key %s created, but requested Sign in with Apple bundle association was not verified; inspect before retrying", detail.KeyID)
+	return detail, nil
 }
 
-// CreateDeveloperPushKey creates a team-scoped APNs key for sandbox and production.
-func (c *Client) CreateDeveloperPushKey(ctx context.Context, name string) (*DeveloperSignInKey, error) {
-	request := map[string]any{"isNew": true, "serviceId": pushKeyService, "identifiers": map[string]any{}, "environment": "all", "scope": "team"}
+// pushKeyEnvironments maps APNs environments to the portal's names for them.
+var pushKeyEnvironments = map[string]string{"": "all", "production": "prod", "sandbox": "sandbox"}
+
+// CreateDeveloperPushKey creates an APNs key. With bundleIDs it is topic-specific:
+// it can push to those Bundle IDs only, in one environment. Without them it is
+// team-scoped, and an empty environment means sandbox and production.
+func (c *Client) CreateDeveloperPushKey(ctx context.Context, name string, bundleIDs []string, environment string) (*DeveloperSignInKey, error) {
+	portalEnvironment, ok := pushKeyEnvironments[environment]
+	if !ok {
+		return nil, fmt.Errorf("environment must be production or sandbox")
+	}
+	scope, identifiers := "team", map[string]any{}
+	if len(bundleIDs) > 0 {
+		if environment == "" {
+			return nil, fmt.Errorf("a topic-specific key requires an environment")
+		}
+		for _, bundleID := range bundleIDs {
+			if !developerKeyIDPattern.MatchString(bundleID) {
+				return nil, fmt.Errorf("invalid opaque bundle resource ID")
+			}
+		}
+		scope, identifiers["bundle"] = "topic", bundleIDs
+	}
+	request := map[string]any{"isNew": true, "serviceId": pushKeyService, "identifiers": identifiers, "environment": portalEnvironment, "scope": scope}
 	detail, err := c.createDeveloperKey(ctx, name, request)
 	if err != nil {
 		return nil, err
 	}
 	if !detail.hasService(pushKeyService) {
 		return nil, fmt.Errorf("key %s created, but the APNs service was not verified; inspect before retrying", detail.KeyID)
+	}
+	if len(bundleIDs) > 0 && !detail.isTopicKey(bundleIDs, portalEnvironment) {
+		return nil, fmt.Errorf("key %s created, but its limit to the requested Bundle IDs and environment was not verified; inspect before retrying", detail.KeyID)
 	}
 	return detail, nil
 }
@@ -220,6 +236,39 @@ func (c *Client) checkDeveloperKeyWrite(ctx context.Context, path string) error 
 // which can differ from the team a later command would select.
 func (c *Client) developerKeyListCommand() string {
 	return "asc web sign-in-keys list --developer-team " + c.developerPortalTeamID()
+}
+
+// bundleIDs returns the resource IDs of the Bundle IDs configured for one service.
+func (k *DeveloperSignInKey) bundleIDs(serviceID string) []string {
+	var ids []string
+	for _, service := range k.Services {
+		if service.ID != serviceID {
+			continue
+		}
+		for _, raw := range service.Configurations {
+			var config struct {
+				ID   string `json:"id"`
+				Type string `json:"type"`
+			}
+			if json.Unmarshal(raw, &config) == nil && config.Type == "bundle" {
+				ids = append(ids, config.ID)
+			}
+		}
+	}
+	return ids
+}
+
+// isTopicKey reports whether the APNs key is limited to exactly these Bundle IDs in this environment.
+func (k *DeveloperSignInKey) isTopicKey(bundleIDs []string, environment string) bool {
+	for _, service := range k.Services {
+		if service.ID == pushKeyService && (service.Scope != "topic" || service.Environment != environment) {
+			return false
+		}
+	}
+	got, want := k.bundleIDs(pushKeyService), slices.Clone(bundleIDs)
+	slices.Sort(got)
+	slices.Sort(want)
+	return slices.Equal(slices.Compact(got), slices.Compact(want))
 }
 
 func (k *DeveloperSignInKey) hasService(serviceID string) bool {
