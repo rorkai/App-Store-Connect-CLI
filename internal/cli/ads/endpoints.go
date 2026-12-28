@@ -1306,7 +1306,7 @@ func recommendationFilterValues(filter querySelectorFilter) ([]json.RawMessage, 
 		rawValues = []json.RawMessage{filter.Value}
 	}
 	if len(rawValues) == 0 {
-		return nil, nil, bodyValueError("each filter value must be a string, a number, or a non-empty JSON array of them", "filter %q value must be a string, a number, or a non-empty JSON array of them", field)
+		return nil, nil, bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 	}
 	stringValues := make([]string, 0, len(rawValues))
 	for _, raw := range rawValues {
@@ -1327,7 +1327,7 @@ func recommendationFilterValues(filter querySelectorFilter) ([]json.RawMessage, 
 				continue
 			}
 		}
-		return nil, nil, bodyValueError("each filter value must be a string, a number, or a non-empty JSON array of them", "filter %q value must be a string, a number, or a non-empty JSON array of them", field)
+		return nil, nil, bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 	}
 	return rawValues, stringValues, nil
 }
