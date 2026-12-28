@@ -578,6 +578,9 @@ Examples:
 						namedIDs = append(namedIDs, group.ID)
 					}
 				}
+				if len(named) > 0 && len(namedIDs) == 0 {
+					return d.PrintOutput(&asc.BetaGroupsResponse{Data: []asc.Resource[asc.BetaGroupAttributes]{}}, *output.Output, *output.Pretty)
+				}
 				if len(namedIDs) > 0 {
 					filterIDs, nameFilter = namedIDs, ""
 				}
@@ -986,8 +989,8 @@ Examples:
 			if len(buildIDs) > 0 && internal.Value() && accessAllBuilds.Value() {
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
-						d.InvalidUsageError("--build-id cannot be used with --internal --access-all-builds: such a group already gets every build"),
-						"An internal group with access to all builds already gets every build. Omit --build-id, or omit --access-all-builds to choose the builds.",
+						d.InvalidUsageError("--build-id cannot be used with --internal --access-all-builds: such a group already gets every build except Xcode Cloud builds. Add an Xcode Cloud build after creating the group: asc builds add-groups --build-id BUILD_ID --group GROUP_ID"),
+						"An internal group with access to all builds already gets every build except Xcode Cloud builds. Omit --build-id and add an Xcode Cloud build after creating the group: asc builds add-groups --build-id BUILD_ID --group GROUP_ID. Or omit --access-all-builds to choose the builds.",
 					),
 					shared.DiagnosticConflictingInput,
 					"--build-id",

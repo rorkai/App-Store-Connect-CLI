@@ -158,7 +158,7 @@ func TestBetaGroupsCreateRejectsInternalPublicLinkControlsBeforeRequest(t *testi
 // for this combination and still created the group.
 func TestBetaGroupsCreateRejectsBuildsForAllBuildsGroupBeforeRequest(t *testing.T) {
 	assertUsageExitWithDeps(t, nil, []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Staff", "--internal", "--access-all-builds", "--build-id", "build-1"},
-		"--build-id cannot be used with --internal --access-all-builds: such a group already gets every build")
+		"--build-id cannot be used with --internal --access-all-builds: such a group already gets every build except Xcode Cloud builds. Add an Xcode Cloud build after creating the group: asc builds add-groups --build-id BUILD_ID --group GROUP_ID")
 }
 
 func TestBetaGroupsCreateExplainsRefusedApp(t *testing.T) {

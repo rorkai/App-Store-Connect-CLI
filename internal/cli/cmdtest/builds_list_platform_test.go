@@ -46,7 +46,7 @@ func TestBuildsListPlatformFilterWithVersionLookup(t *testing.T) {
 				],
 				"links":{"next":""}
 			}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion.platform]=IOS", "filter[preReleaseVersion]=prv-ios,prv-vision", "include=preReleaseVersion"),
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion.platform]=IOS", "filter[preReleaseVersion]=prv-ios", "include=preReleaseVersion"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-ios-1"}]}`))
 
 	stdout, stderr, err := runCommand(t, []string{"builds", "list", "--app", "123456789", "--version", "1.2.3", "--platform", "ios"})

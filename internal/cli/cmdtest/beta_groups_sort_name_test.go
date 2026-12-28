@@ -93,6 +93,15 @@ func TestBetaGroupsListNameFilterUsesTopLevelEndpoint(t *testing.T) {
 			wantStdout: `"id":"bg-both"`,
 		},
 		{
+			name:     "another --id excludes the group whose name has a comma",
+			nameFlag: "QA,Family",
+			args:     []string{"--id", "bg-qa"},
+			requests: []request{
+				{"/v1/apps/app-1/betaGroups", "", `{"data":[{"type":"betaGroups","id":"bg-qa","attributes":{"name":"QA"}},{"type":"betaGroups","id":"bg-both","attributes":{"name":"QA,Family"}}]}`},
+			},
+			wantStdout: `"data":[]`,
+		},
+		{
 			name:     "a list of names still filters by each name",
 			nameFlag: "QA,Beta",
 			requests: []request{
