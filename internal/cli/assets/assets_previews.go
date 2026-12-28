@@ -154,11 +154,13 @@ asc video-previews list --version-localization VERSION_LOCALIZATION_ID.
 --no-wait cannot be combined with --asset-library, --time-code, or
 --poll-interval.
 
---replace deletes the existing previews only after the new ones are uploaded and
-processed, so a refused file leaves them in place. When the set has no room for
+--replace deletes the existing previews only after App Store Connect accepted the
+new ones, so a refused file leaves them in place. When the set has no room for
 both, it deletes the last existing preview right before each file that needs its
 slot, and keeps the new previews already accepted if a later file is refused. With
---no-wait it deletes them once the new ones are uploaded.
+--no-wait it deletes them once the new ones are uploaded. If only the poster frame
+or the order cannot be set, the existing previews not yet deleted stay next to the
+new ones; the error names them and the command that deletes them.
 
 If App Store Connect does not finish processing before ASC_UPLOAD_TIMEOUT, the
 command exits non-zero and removes the previews it uploaded, so running it again

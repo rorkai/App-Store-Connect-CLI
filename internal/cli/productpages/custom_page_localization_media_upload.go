@@ -178,7 +178,7 @@ func newCustomPageLocalizationsPreviewSetsSyncCommand(d *shared.Deps) *ffcli.Com
 	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "appCustomProductPageLocalizations", "Custom product page localization ID")
 	path := fs.String("path", "", "Path to preview file or directory")
 	deviceType := fs.String("device-type", "", "Device type (e.g., IPHONE_65)")
-	confirm := fs.Bool("confirm", false, "Confirm sync (deletes existing media in the matching set before upload)")
+	confirm := fs.Bool("confirm", false, "Confirm sync (replaces the existing media in the matching set)")
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
 
@@ -189,7 +189,7 @@ func newCustomPageLocalizationsPreviewSetsSyncCommand(d *shared.Deps) *ffcli.Com
 		LongHelp: `Sync previews for a custom product page localization.
 
 This replaces existing previews in the matching preview-type set with files from --path.
-Existing previews are deleted only after the new ones are uploaded and processed;
+Existing previews are deleted only after App Store Connect accepted the new ones;
 when the set has no room for both, only the slots the new files need are cleared first.
 
 Examples:
