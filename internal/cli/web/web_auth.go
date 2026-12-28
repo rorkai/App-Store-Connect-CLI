@@ -1422,7 +1422,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 			return resumed, "cache", true, nil
 		}
 		if !cacheExpired {
-			if refuseProviderSwitchUnder != "" && resumed != nil && resumed.Client == nil && targetAppleID != "" && strings.EqualFold(resumed.UserEmail, targetAppleID) {
+			if (refuseProviderSwitchUnder != "" || hasProviderSelection(opts.providerSelection)) && resumed != nil && resumed.Client == nil && targetAppleID != "" && strings.EqualFold(resumed.UserEmail, targetAppleID) {
 				cachedProviderSession = resumed
 			}
 			return nil, "", false, nil
@@ -1956,7 +1956,7 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 		if !errors.Is(err, webcore.ErrInvalidProviderSelection) {
 			return shared.WithJSONRecoveryHint(
 				shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""),
-				"The sign-in worked, but selecting the provider failed. Run the command again with the same provider flag.",
+				"Selecting the provider failed. Run the command again with the same provider flag.",
 			)
 		}
 		parameter := "--provider-id"

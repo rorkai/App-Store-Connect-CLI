@@ -2378,6 +2378,7 @@ func TestResolveSessionAutoReauthRestoresCachedProvider(t *testing.T) {
 	}{
 		{name: "unknown provider keeps the sign-in on the cached provider", providerFlag: "--public-provider-id", provider: "ABCDE12345", wantProvider: 42, wantUnknown: true},
 		{name: "unknown provider keeps the cached provider after fresh fallback", providerFlag: "--public-provider-id", provider: "ABCDE12345", fresh: true, wantProvider: 42, wantUnknown: true},
+		{name: "unknown provider keeps the cached provider after all cached cookies expire", providerFlag: "--provider-id", provider: "99", wantProvider: 42, wantUnknown: true, metadataAppleID: "user@example.com"},
 		{name: "read-only cannot restore cached provider when selecting Apple default", providerFlag: "--provider-id", provider: "7", readOnly: true, wantRefusedProvider: 42},
 		{name: "dry-run cannot restore cached provider after fresh fallback", providerFlag: "--public-provider-id", provider: "TEAM7", dryRun: true, fresh: true, wantRefusedProvider: 42},
 		{name: "read-only cannot select cached provider after sign-in lands elsewhere", providerFlag: "--provider-id", provider: "42", readOnly: true, wantRefusedProvider: 42},
