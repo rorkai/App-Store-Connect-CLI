@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -178,6 +179,23 @@ func TestGetMedicalDeviceDeclarationReadsFormPayloadShapes(t *testing.T) {
 				t.Fatalf("declaration = %q, want %q", got.Declaration, tc.want)
 			}
 		})
+	}
+}
+
+func TestGetMedicalDeviceDeclarationReportsRegionsOfRegistrationRows(t *testing.T) {
+	server := medicalDeclarationServer(t, `{"data":{"countriesOrRegions":["USA"],"medicalDeviceData":{"declaration":"yes","registrationInfo":[
+		{"countriesOrRegions":["EEA"],"declaration":"yes"},
+		{"countriesOrRegions":["GBR"],"declaration":"no"},
+		{"countriesOrRegions":["USA"],"declaration":"yes"}
+	]}}}`)
+	defer server.Close()
+
+	got, err := testWebClient(server).GetMedicalDeviceDeclaration(context.Background(), "account-123", "app-123")
+	if err != nil {
+		t.Fatalf("GetMedicalDeviceDeclaration() error = %v", err)
+	}
+	if want := []string{"EEA", "USA"}; !slices.Equal(got.CountriesOrRegions, want) {
+		t.Fatalf("regions = %v, want %v", got.CountriesOrRegions, want)
 	}
 }
 
