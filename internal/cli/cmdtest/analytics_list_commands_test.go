@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestAnalyticsHierarchyListCommands(t *testing.T) {
@@ -109,6 +111,29 @@ func TestAnalyticsHierarchyListCommands(t *testing.T) {
 				t.Fatalf("requests = %d, stderr = %q", requests, stderr)
 			}
 			assertAnalyticsViewJSONEqual(t, stdout, test.body)
+		})
+	}
+}
+
+func TestAnalyticsRequestsListChecksThatTheRequestBelongsToTheApp(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const request = `{"type":"analyticsReportRequests","id":"` + analyticsUsageExitRequestID + `","attributes":{"accessType":"ONGOING","stoppedDueToInactivity":false}}`
+	for _, test := range []struct {
+		name     string
+		listed   string
+		wantCode int
+	}{
+		{"own request", request, rootcmd.ExitSuccess},
+		{"request of another app", "", rootcmd.ExitNotFound},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/analyticsReportRequests/"+analyticsUsageExitRequestID), asctest.JSON(http.StatusOK, `{"data":`+request+`,"links":{}}`))
+			reg.Register(asctest.GET("/v1/apps/123456789/analyticsReportRequests", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.listed+`],"links":{}}`))
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "analytics", "requests", "list", "--app", "123456789", "--request-id", analyticsUsageExitRequestID, "--output", "json")
+			if code != test.wantCode || strings.Contains(stdout, analyticsUsageExitRequestID) != (test.wantCode == rootcmd.ExitSuccess) {
+				t.Fatalf("exit = %d, stdout = %q, stderr = %q, want exit %d", code, stdout, stderr, test.wantCode)
+			}
 		})
 	}
 }
