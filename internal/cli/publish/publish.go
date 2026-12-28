@@ -1187,6 +1187,8 @@ Examples:
 				submitResult, err := submitcli.SubmitResolvedVersionWith(ctx, d, client, submitcli.SubmitResolvedVersionOptions{
 					AppID:                    resolvedPublishAppID,
 					VersionID:                versionResp.Data.ID,
+					VersionString:            versionValue,
+					VersionState:             shared.ResolveAppStoreVersionState(versionResp.Data.Attributes),
 					BuildID:                  buildResp.Data.ID,
 					Platform:                 normalizedPlatform,
 					RequestTimeout:           timeoutValue,
