@@ -207,8 +207,7 @@ Examples:
 						retry.version = reportVersion
 					}
 					now := d.Now()
-					_, publishedAt := salesReportPeriod(freq, reportDate, now)
-					noSales := !now.Before(publishedAt) && isNoSalesAPIError(err)
+					noSales := isPublishedWithoutSales(err, freq, reportDate, now)
 					dateParam := ""
 					if !noSales && strings.TrimSpace(*date) != "" {
 						dateParam = "--date"

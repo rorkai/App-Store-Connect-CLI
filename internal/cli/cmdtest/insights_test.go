@@ -10,7 +10,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -735,6 +737,57 @@ func TestAnalyticsCompareSalesCurrencyOptIn(t *testing.T) {
 				t.Fatalf("run error: %v, stderr=%q", err, stderr)
 			}
 			assertInsightsCurrencyMetric(t, findMetric(t, decodeInsightsMetrics(t, stdout), "developer_proceeds"), tc.want, nil)
+		})
+	}
+}
+
+func TestAnalyticsCompareCountsPublishedDaysWithoutSalesAsZero(t *testing.T) {
+	const noSales = "There were no sales for the date specified."
+	for _, tc := range []struct {
+		name      string
+		frequency string
+		now       time.Time
+		detail    string
+		wantUnits string
+	}{
+		{"published without sales", "DAILY", time.Date(2026, 2, 21, 0, 0, 0, 0, time.UTC), noSales, `{"name":"units","unit":"count","baseline":2,"comparison":0,"delta":-2,"deltaPercent":-100,"status":"ok"}`},
+		{"unfinished day", "DAILY", time.Date(2026, 2, 19, 12, 0, 0, 0, time.UTC), noSales, ""},
+		{"not published", "DAILY", time.Date(2026, 2, 21, 0, 0, 0, 0, time.UTC), "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", ""},
+		{"due month", "MONTHLY", time.Date(2026, 6, 21, 0, 0, 0, 0, time.UTC), noSales, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dates := []string{"2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19"}
+			if tc.frequency == "MONTHLY" {
+				dates = []string{"2026-01", "2026-02", "2026-03", "2026-04"}
+			}
+			reg := registerInsightsSalesReports(t, tc.frequency, dates[0], nil, dates[1], []string{
+				"foo\tcom.example.app.plus\tiap-1\texample-sku-1\tRenewal\t2\t3.50\tUSD\tUSD\t5.00",
+			})
+			for _, date := range dates[2:] {
+				reg.Register(asctest.GET("/v1/salesReports", "filter[vendorNumber]=12345678", "filter[reportType]=SALES", "filter[reportSubType]=SUMMARY", "filter[frequency]="+tc.frequency, "filter[reportDate]="+date, "filter[version]=1_0"), asctest.JSON(http.StatusNotFound,
+					`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The request expected results but none were found","detail":"`+tc.detail+`"}]}`))
+			}
+			d, stdout, stderr := newTestDeps(t, stubClient(t, reg))
+			d.Now = func() time.Time { return tc.now }
+			code := cmd.RunWithDeps([]string{"analytics", "compare", "--app", "app-1", "--source", "sales", "--vendor", "12345678", "--from", dates[0], "--from-end", dates[2], "--to", dates[3], "--frequency", tc.frequency, "--by-currency", "--output", "json"}, "1.2.3", d)
+			if tc.wantUnits == "" {
+				if code == cmd.ExitSuccess || !strings.Contains(stderr.String(), "missing "+dates[3]) {
+					t.Fatalf("exit = %d, stderr = %q, want the day reported as missing", code, stderr)
+				}
+				return
+			}
+			type period struct {
+				ReportsFound int      `json:"reportsFound"`
+				NoSalesDates []string `json:"noSalesDates"`
+			}
+			var got struct{ Baseline, Comparison period }
+			if err := json.Unmarshal(stdout.Bytes(), &got); code != cmd.ExitSuccess || err != nil {
+				t.Fatalf("exit = %d, stdout = %s, stderr = %q", code, stdout, stderr)
+			}
+			if !reflect.DeepEqual(got.Baseline, period{2, dates[2:3]}) || !reflect.DeepEqual(got.Comparison, period{0, dates[3:]}) {
+				t.Fatalf("periods = %+v, want one date without sales in each", got)
+			}
+			assertInsightsCurrencyMetric(t, findMetric(t, decodeInsightsMetrics(t, stdout.String()), "units"), tc.wantUnits, nil)
 		})
 	}
 }
