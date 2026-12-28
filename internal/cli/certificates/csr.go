@@ -186,9 +186,15 @@ func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResu
 		}
 	}
 
-	alias, err := shared.OutputPathsAlias(d.OSPath(keyOutValue), d.OSPath(csrOutValue))
+	keyPath, csrPath := d.OSPath(keyOutValue), d.OSPath(csrOutValue)
+	if !opts.Force {
+		// Creating a new file resolves ".." before symbolic links; replacing
+		// one leaves that to the filesystem.
+		keyPath, csrPath = filepath.Clean(keyPath), filepath.Clean(csrPath)
+	}
+	alias, err := shared.OutputPathsAlias(keyPath, csrPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("compare --key-out and --csr-out: %w", err)
+		return nil, nil, fmt.Errorf("write --key-out: %w", err)
 	}
 	if alias {
 		return nil, nil, d.InvalidUsageError("--key-out and --csr-out must be different paths")
