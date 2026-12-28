@@ -16,6 +16,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
 )
@@ -730,7 +731,7 @@ func mobileProvisionContainsCertificate(profile reconcileMobileProvision, wanted
 func entitlementsContain(profile, target map[string]any) bool {
 	for key, wanted := range target {
 		actual, ok := profile[key]
-		if !ok || (!signingResignProfilePermitsAnyList(key, actual, wanted) && !entitlementValueContains(actual, wanted)) {
+		if !ok || (!distribution.ProfileEntitlementPermits(key, actual, wanted) && !entitlementValueContains(actual, wanted)) {
 			return false
 		}
 	}
