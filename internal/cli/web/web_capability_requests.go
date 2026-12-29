@@ -5,7 +5,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -14,6 +16,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -66,7 +69,8 @@ including any terms, and a version for ` + "`submit`" + `. It leaves out account
 
 A question with ` + "`conditional`" + ` true starts hidden. Apple's page shows it depending
 on other answers, and only then does its ` + "`required`" + ` hold. ` + "`unsupported`" + ` says why a
-form can be read but not sent with asc. Files cannot be sent.
+form can be read but not sent with asc. A file question has ` + "`accept`" + `, its file
+extensions or media types, and ` + "`maxBytes`" + `, if the page states them.
 
 Examples:
   asc web capability-requests view --form "notifications-critical-alerts-entitlement" --output json
@@ -110,6 +114,8 @@ func newWebCapabilityRequestsSubmitCommand(d *shared.Deps) *ffcli.Command {
 	form := fs.String("form", "", webCapabilityRequestFormUsage)
 	version := fs.String("version", "", "Version of the form the answers were written for, from view")
 	answersFile := fs.String("answers", "", "JSON file with an object of field names to answers (\"-\" for stdin); use {} for a form without questions")
+	var files shared.MultiStringFlag
+	fs.Var(&files, "file", "Send the file at PATH as the answer to the file question FIELD, as FIELD=PATH (repeatable)")
 	dryRun := fs.Bool("dry-run", false, "Read the form and check the answers without sending them")
 	confirm := fs.Bool("confirm", false, "Confirm sending the request and accepting the form's terms (required unless --dry-run)")
 	authFlags := bindWebSessionFlags(fs)
@@ -118,7 +124,7 @@ func newWebCapabilityRequestsSubmitCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "submit",
-		ShortUsage: "asc web capability-requests submit --form FORM --version VERSION --answers FILE [--dry-run | --confirm] [flags]",
+		ShortUsage: "asc web capability-requests submit --form FORM --version VERSION --answers FILE [--file FIELD=PATH ...] [--dry-run | --confirm] [flags]",
 		ShortHelp:  "Answer a request form and send it to Apple.",
 		LongHelp: `Send one of Apple's capability request forms as the signed-in Account Holder.
 Sending it accepts the terms the form shows; read them with ` + "`view`" + ` first.
@@ -127,6 +133,9 @@ Sending it accepts the terms the form shows; read them with ` + "`view`" + ` fir
 for a field with ` + "`multiple`" + ` true. Options are given by their value.
 
   {"app_type": "AUDIO", "chk_policy_agree": "yes"}
+
+--file answers a question of type ` + "`file`" + `; repeat it for each such question. The
+file's name, type, content and size are checked against the form first.
 
 The command exits 0 whenever it reached a verdict. ` + "`outcome`" + ` in the output is:
 
@@ -146,6 +155,7 @@ exits non-zero, as in every command. Read-only mode (` + "`ASC_READ_ONLY`" + ` o
 Examples:
   asc web capability-requests submit --form "carplay" --version "VERSION" --answers "./answers.json" --dry-run
   asc web capability-requests submit --form "carplay" --version "VERSION" --answers "./answers.json" --confirm
+  asc web capability-requests submit --form "carplay" --version "VERSION" --answers "./answers.json" --file "screenshot_upload=./map.jpg" --file "screenshot_upload_1=./route.jpg" --file "screenshot_upload_2=./search.jpg" --confirm
 `,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -161,6 +171,11 @@ Examples:
 			}
 			if strings.TrimSpace(*answersFile) == "" {
 				return d.RequiredFlag("--answers")
+			}
+			for _, value := range files {
+				if field, path, ok := strings.Cut(value, "="); !ok || strings.TrimSpace(field) == "" || strings.TrimSpace(path) == "" {
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("--file must be FIELD=PATH, got %q", value), shared.DiagnosticInvalidInput, "--file")
+				}
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -187,6 +202,13 @@ Examples:
 			if err != nil {
 				return shared.ClassifyLocalFileError(fmt.Errorf("--answers: %w", err), "--answers", shared.DiagnosticFileInvalidFormat)
 			}
+			for _, value := range files {
+				file, err := readWebCapabilityRequestFile(d, value)
+				if err != nil {
+					return shared.ClassifyLocalFileError(fmt.Errorf("--file: %w", err), "--file", shared.DiagnosticFileInvalidFormat)
+				}
+				submission.Files = append(submission.Files, file)
+			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 			defer cancel()
@@ -196,6 +218,10 @@ Examples:
 			label := "Sending capability request"
 			if *dryRun {
 				label = "Checking capability request"
+			} else if len(files) > 0 {
+				uploadCtx, uploadCancel := d.UploadTimeout(shared.ContextWithoutTimeout(ctx))
+				defer uploadCancel()
+				requestCtx = uploadCtx
 			}
 			var result *asc.WebCapabilityRequestResult
 			err = withWebSpinnerWith(d, label, func() error {
@@ -210,6 +236,23 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// readWebCapabilityRequestFile reads the file of a FIELD=PATH value, up to one
+// byte more than any form takes, so that the check against the form refuses it.
+func readWebCapabilityRequestFile(d *shared.Deps, value string) (webcore.CapabilityRequestFile, error) {
+	field, path, _ := strings.Cut(value, "=")
+	path = strings.TrimSpace(path)
+	opened, err := rootfs.OpenFile(d.OSPath(path))
+	if err != nil {
+		return webcore.CapabilityRequestFile{}, err
+	}
+	defer opened.Close()
+	data, err := io.ReadAll(io.LimitReader(opened, webcore.CapabilityRequestMaxFileBytes+1))
+	if err != nil {
+		return webcore.CapabilityRequestFile{}, err
+	}
+	return webcore.CapabilityRequestFile{Field: strings.TrimSpace(field), Name: filepath.Base(path), Data: data}, nil
 }
 
 func classifyWebCapabilityRequestError(err error, operation string) error {

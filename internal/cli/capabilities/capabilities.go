@@ -645,8 +645,8 @@ func capabilityRows() []Capability {
 			Capability: "Managed capability requests",
 			Status:     statusWebSession,
 			Commands:   []string{"asc web capability-requests view", "asc web capability-requests submit"},
-			Notes:      []string{"Reads and sends the forms at developer.apple.com/contact/request, such as CarPlay, Critical Alerts, Family Controls, and Multicast Networking. Only the team's Account Holder can use them; files cannot be sent. A request is sent once and never repeated."},
-			NextAction: "Use asc web capability-requests view --form FORM to read the questions and terms, then submit with --version, --answers, and --dry-run or --confirm. Once Apple grants the capability, enable it with asc web bundle-ids capabilities enable.",
+			Notes:      []string{"Reads and sends the forms at developer.apple.com/contact/request, such as CarPlay, Critical Alerts, Family Controls, and Multicast Networking. Only the team's Account Holder can use them. A request is sent once and never repeated."},
+			NextAction: "Use asc web capability-requests view --form FORM to read the questions and terms, then submit with --version, --answers, --file for file questions, and --dry-run or --confirm. Once Apple grants the capability, enable it with asc web bundle-ids capabilities enable.",
 		},
 		{
 			Area:         "signing",

@@ -63,7 +63,7 @@ func newCapabilityRequestServer(t *testing.T) *capabilityRequestServer {
 				value, _ := io.ReadAll(part)
 				fileName := ""
 				if strings.Contains(part.Header.Get("Content-Disposition"), "filename=") {
-					fileName = "file:" + part.FileName()
+					fileName = part.Header.Get("Content-Type") + ":" + part.FileName()
 				}
 				fake.parts = append(fake.parts, capabilityRequestPart{part.FormName(), string(value), fileName})
 			}
@@ -127,7 +127,7 @@ func TestViewCapabilityRequestForm(t *testing.T) {
 		{Name: "manager_email", Label: "Manager Email", Type: "email", Section: "App Information"},
 		{Name: "platform[]", Label: "Platforms", Type: "checkbox", Multiple: true, Section: "App Information", Options: []asc.WebCapabilityRequestOption{{Value: "iOS", Label: "iOS"}, {Value: "macOS", Label: "macOS"}}},
 		{Name: "on_store", Label: "Is your app on the App Store?", Type: "radio", Required: true, Section: "App Information", Options: yesNo},
-		{Name: "screenshot", Label: "Upload screenshots. (optional)", Type: "file", Section: "App Information", Help: "JPG (2MB max)\nasc cannot send files; the field is sent empty."},
+		{Name: "screenshot", Label: "Upload screenshots. (optional)", Type: "file", Section: "App Information", Help: "JPG (2MB max)", Accept: []string{".jpg"}, MaxBytes: 2 << 20},
 		{Name: "agree_1", Label: "Your app is an example app;", Type: "checkbox", Required: true, Section: "Terms", Help: "You agree that:", Options: []asc.WebCapabilityRequestOption{{Value: "I Confirm", Label: "Your app is an example app;"}}},
 		{Name: "agree_2", Label: "Your app follows these terms.", Type: "checkbox", Required: true, Section: "Terms", Help: "You agree that:", Options: []asc.WebCapabilityRequestOption{{Value: "I Confirm", Label: "Your app follows these terms."}}},
 	}
@@ -167,7 +167,7 @@ func TestCapabilityRequestFormVersionFollowsOnlyWhatAPersonAnswers(t *testing.T)
 	}
 	for name, edit := range map[string][]string{
 		"label": {"App Type", "Kind of App"}, "option": {`value="audio"`, `value="sound"`}, "required": {`value="yes" required`, `value="yes"`},
-		"limit": {`maxlength="20"`, `maxlength="30"`}, "terms": {"only for example apps.", "for any app."},
+		"limit": {`maxlength="20"`, `maxlength="30"`}, "file size": {"maximum of 2MB", "maximum of 3MB"}, "terms": {"only for example apps.", "for any app."},
 	} {
 		if name == "required" {
 			edit = append(edit, `value="no" required`, `value="no"`)
@@ -192,10 +192,21 @@ func TestSubmitCapabilityRequestSendsTheFormOnceLikeABrowser(t *testing.T) {
 		t.Errorf("warnings = %+v, want one for the unanswered conditional field", result.Warnings)
 	}
 	want := []capabilityRequestPart{
-		{"contact_name", "Jane Doe", ""}, {"contact_email", "jane@example.com", ""}, {"contact_team_id", "TEAM123456", ""},
-		{"app_type", "audio", ""}, {"app_type_other", "", ""}, {"bundle_id", "com.example.app", ""}, {"website", "", ""},
-		{"describe", "One\r\nTwo", ""}, {"manager_email", "", ""}, {"platform[]", "macOS", ""}, {"on_store", "no", ""},
-		{"screenshot", "", "file:"}, {"agree_1", "I Confirm", ""}, {"agree_2", "I Confirm", ""}, {"token", "csrf-secret", ""},
+		{"contact_name", "Jane Doe", ""},
+		{"contact_email", "jane@example.com", ""},
+		{"contact_team_id", "TEAM123456", ""},
+		{"app_type", "audio", ""},
+		{"app_type_other", "", ""},
+		{"bundle_id", "com.example.app", ""},
+		{"website", "", ""},
+		{"describe", "One\r\nTwo", ""},
+		{"manager_email", "", ""},
+		{"platform[]", "macOS", ""},
+		{"on_store", "no", ""},
+		{"screenshot", "", "application/octet-stream:"},
+		{"agree_1", "I Confirm", ""},
+		{"agree_2", "I Confirm", ""},
+		{"token", "csrf-secret", ""},
 	}
 	if fake.posts != 1 || !reflect.DeepEqual(fake.parts, want) {
 		t.Errorf("%d POSTs, parts =\n%q, want\n%q", fake.posts, fake.parts, want)
@@ -215,6 +226,14 @@ func TestSubmitCapabilityRequestSendsNothing(t *testing.T) {
 	}{
 		{"changed form", func(s *CapabilityRequestSubmission) { s.Version = "old" }, CapabilityRequestChanged, nil},
 		{"dry run", func(s *CapabilityRequestSubmission) { s.DryRun = true }, CapabilityRequestReady, nil},
+		{"dry run with a file", func(s *CapabilityRequestSubmission) {
+			s.DryRun, s.Files = true, []CapabilityRequestFile{{Field: "screenshot", Name: "Map.JPG", Data: []byte("\xff\xd8\xff\xe0")}}
+		}, CapabilityRequestReady, nil},
+		{"wrong files", func(s *CapabilityRequestSubmission) {
+			s.Answers["zzz"] = []string{"x"}
+			file := CapabilityRequestFile{Field: "screenshot", Name: "a.jpg", Data: []byte("\xff\xd8\xff")}
+			s.Files = []CapabilityRequestFile{file, file, {Field: "describe", Name: "a.jpg"}, {Field: "zzz"}, {Field: "agree_3"}}
+		}, CapabilityRequestInvalid, []string{"describe", "screenshot", "agree_3", "zzz"}},
 		{"wrong answers", func(s *CapabilityRequestSubmission) {
 			s.Answers = map[string][]string{
 				"app_type": {"video"}, "bundle_id": {strings.Repeat("a", 21)}, "website": {"example.com"}, "manager_email": {"nobody"},
@@ -237,6 +256,76 @@ func TestSubmitCapabilityRequestSendsNothing(t *testing.T) {
 				t.Errorf("page = %+v", result.Page)
 			}
 		})
+	}
+}
+
+func TestSubmitCapabilityRequestSendsFiles(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	fake.post = func(http.ResponseWriter, *http.Request) {}
+	image := "\xff\xd8\xff\xe0\r\n\x00image"
+	fake.submit(t, func(s *CapabilityRequestSubmission) {
+		s.Files = []CapabilityRequestFile{{Field: "screenshot", Name: `My "map".jpg`, Data: []byte(image)}}
+	})
+	want := capabilityRequestPart{"screenshot", image, `image/jpeg:My "map".jpg`}
+	if index := slices.Index(fake.parts, want); index != 11 || fake.posts != 1 || len(fake.parts) != 15 {
+		t.Errorf("%d POSTs, parts = %q, want %q in place of the empty file", fake.posts, fake.parts, want)
+	}
+}
+
+func TestCapabilityRequestFileRules(t *testing.T) {
+	tests := []struct {
+		attributes string
+		accept     []string
+		maxBytes   int64
+	}{
+		{`accept=".docx, .PDF" data-error-message-file-size="File size exceeds the maximum of 5MB." data-error-message-file-extension="This file must be a Word or PDF."`, []string{".docx", ".pdf"}, 5 << 20},
+		{`accept="image/*" data-error-message-file-size="At most 1.5 MB."`, []string{"image/*"}, 3 << 19},
+		{`data-error-message-file-size="At most 500KB."`, nil, 500 << 10},
+		{``, nil, 0},
+	}
+	for _, test := range tests {
+		page := strings.Replace(capabilityRequestFixture(t), `<input type="file" name="screenshot"`, `<input type="file" name="other" `+test.attributes+`><input type="file" name="screenshot"`, 1)
+		parsed, err := parseCapabilityRequestPage("example", "https://developer.apple.com/contact/request/example/", []byte(page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		index := slices.IndexFunc(parsed.form.Fields, func(field asc.WebCapabilityRequestField) bool { return field.Name == "other" })
+		if index < 0 || !slices.Equal(parsed.form.Fields[index].Accept, test.accept) || parsed.form.Fields[index].MaxBytes != test.maxBytes {
+			t.Errorf("%s: fields = %+v", test.attributes, parsed.form.Fields)
+		}
+	}
+}
+
+func TestCheckCapabilityRequestFile(t *testing.T) {
+	jpeg := "\xff\xd8\xff\xe0"
+	documents := []string{".docx", ".pdf", ".tiff", ".png", ".jpg", ".jpeg", ".pages"}
+	tests := []struct {
+		name, data string
+		accept     []string
+		maxBytes   int64
+		want       string
+	}{
+		{"a.JPG", jpeg, []string{".jpg"}, 4, ""},
+		{"a.jpeg", jpeg, []string{"image/*"}, 0, ""},
+		{"a.jpeg", jpeg, []string{"image/jpeg"}, 0, ""},
+		{"a.tiff", "II*\x00", documents, 0, ""},
+		{"a.pages", "PK", documents, 0, ""},
+		{"notes", "x", nil, 0, ""},
+		{"a.jpeg", jpeg, []string{".jpg"}, 0, "not an accepted file type (.jpg)"},
+		{"jpg", jpeg, []string{".jpg"}, 0, "not an accepted file type"},
+		{"a.png", "\x89PNG\r\n\x1a\n", []string{"image/jpeg"}, 0, "not an accepted file type"},
+		{"a.jpg", "\x89PNG\r\n\x1a\n", documents, 0, "not image/jpeg"},
+		{"a.png", "\x89P", documents, 0, "not image/png"},
+		{"a.jpg", "", documents, 0, "is empty"},
+		{"a.jpg", jpeg + "x", documents, 4, "larger than 4 bytes"},
+		{"a.pdf", strings.Repeat("x", CapabilityRequestMaxFileBytes+1), documents, 1 << 40, "larger than 20971520 bytes"},
+	}
+	for _, test := range tests {
+		field := asc.WebCapabilityRequestField{Accept: test.accept, MaxBytes: test.maxBytes}
+		got := checkCapabilityRequestFile(field, CapabilityRequestFile{Name: test.name, Data: []byte(test.data)})
+		if (got == "") != (test.want == "") || !strings.Contains(got, test.want) {
+			t.Errorf("%s with %v: %q, want %q", test.name, test.accept, got, test.want)
+		}
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/mail"
@@ -54,6 +55,8 @@ type CapabilityRequestSubmission struct {
 	Version string
 	// Answers maps field names to values. An empty list leaves a field empty.
 	Answers map[string][]string
+	// Files answer the form's file fields, at most one for each.
+	Files []CapabilityRequestFile
 	// DryRun checks everything and sends nothing.
 	DryRun bool
 }
@@ -121,12 +124,12 @@ func (c *Client) SubmitCapabilityRequest(ctx context.Context, submission Capabil
 		return nil, err
 	}
 	result.TeamID = team.TeamID
-	result.Errors, result.Warnings = checkCapabilityRequestAnswers(page.form.Fields, submission.Answers)
+	result.Errors, result.Warnings = checkCapabilityRequestAnswers(page.form.Fields, submission.Answers, submission.Files)
 	if len(result.Errors) > 0 {
 		result.Outcome, result.Message = CapabilityRequestInvalid, "The answers do not fit the form. Nothing was sent."
 		return result, nil
 	}
-	body, contentType, err := encodeCapabilityRequest(page, submission.Answers, team.TeamID)
+	body, contentType, err := encodeCapabilityRequest(page, submission.Answers, submission.Files, team.TeamID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode the capability request: %w", err)
 	}
@@ -192,15 +195,36 @@ func (c *Client) capabilityRequestTeam(page *capabilityRequestPage) (developerPo
 // checkCapabilityRequestAnswers applies the checks of Apple's page. Whether a
 // conditional field is shown is only known to the page's script, so a missing
 // one is a warning.
-func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answers map[string][]string) (issues, warnings []asc.WebCapabilityRequestIssue) {
-	known := map[string]bool{}
+func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answers map[string][]string, files []CapabilityRequestFile) (issues, warnings []asc.WebCapabilityRequestIssue) {
+	unknown := map[string]bool{}
+	for name := range answers {
+		unknown[name] = true
+	}
+	filesOf := map[string][]CapabilityRequestFile{}
+	for _, file := range files {
+		unknown[file.Field] = true
+		filesOf[file.Field] = append(filesOf[file.Field], file)
+	}
 	for _, field := range fields {
-		known[field.Name] = true
+		delete(unknown, field.Name)
 		add := func(format string, args ...any) {
 			issues = append(issues, asc.WebCapabilityRequestIssue{Field: field.Name, Message: fmt.Sprintf(format, args...)})
 		}
-		values := answers[field.Name]
-		if len(values) == 0 || (len(values) == 1 && strings.TrimSpace(values[0]) == "") {
+		values, given := answers[field.Name], filesOf[field.Name]
+		empty := len(values) == 0 || (len(values) == 1 && strings.TrimSpace(values[0]) == "")
+		if field.Type == "file" && len(given) > 0 {
+			if len(given) > 1 {
+				add("This question takes one file.")
+			} else if problem := checkCapabilityRequestFile(field, given[0]); problem != "" {
+				add("%s", problem)
+			}
+			if empty {
+				continue
+			}
+		} else if len(given) > 0 {
+			add("This question does not take a file.")
+		}
+		if empty {
 			switch {
 			case field.Required && !field.Conditional:
 				add("This question needs an answer.")
@@ -210,7 +234,7 @@ func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answe
 			continue
 		}
 		if field.Type == "file" {
-			add("Files cannot be sent with asc.")
+			add("Give this file with --file, not with --answers.")
 			continue
 		}
 		if len(values) > 1 && !field.Multiple {
@@ -240,18 +264,9 @@ func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answe
 			seen[value] = true
 		}
 	}
-	for name := range answers {
-		if !known[name] {
-			issues = append(issues, asc.WebCapabilityRequestIssue{Field: name, Message: "The form has no such field."})
-		}
+	for _, name := range slices.Sorted(maps.Keys(unknown)) {
+		issues = append(issues, asc.WebCapabilityRequestIssue{Field: name, Message: "The form has no such field."})
 	}
-	slices.SortStableFunc(issues, func(a, b asc.WebCapabilityRequestIssue) int {
-		// Unknown names come from a map; keep them last and in a fixed order.
-		if known[a.Field] || known[b.Field] {
-			return 0
-		}
-		return strings.Compare(a.Field, b.Field)
-	})
 	return issues, warnings
 }
 
@@ -261,7 +276,7 @@ func normalizeNewlines(value, newline string) string {
 
 // encodeCapabilityRequest builds the body a browser sends: every named control
 // in document order, empty text and file fields included, unchecked boxes not.
-func encodeCapabilityRequest(page *capabilityRequestPage, answers map[string][]string, teamID string) ([]byte, string, error) {
+func encodeCapabilityRequest(page *capabilityRequestPage, answers map[string][]string, files []CapabilityRequestFile, teamID string) ([]byte, string, error) {
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	submitted := false
@@ -287,10 +302,18 @@ func encodeCapabilityRequest(page *capabilityRequestPage, answers map[string][]s
 				continue
 			}
 		case "file":
+			var file CapabilityRequestFile // without a file, a browser sends an empty one
+			if index := slices.IndexFunc(files, func(file CapabilityRequestFile) bool { return file.Field == control.name }); index >= 0 {
+				file = files[index]
+			}
 			header := make(textproto.MIMEHeader)
-			header.Set("Content-Disposition", multipart.FileContentDisposition(control.name, ""))
-			header.Set("Content-Type", "application/octet-stream")
-			if _, err := writer.CreatePart(header); err != nil {
+			header.Set("Content-Disposition", multipart.FileContentDisposition(control.name, file.Name))
+			header.Set("Content-Type", capabilityRequestFileType(file.Name))
+			part, err := writer.CreatePart(header)
+			if err != nil {
+				return nil, "", err
+			}
+			if _, err := part.Write(file.Data); err != nil {
 				return nil, "", err
 			}
 			continue
@@ -346,7 +369,9 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 		return nil
 	}
 	// Redirects are followed by hand: a client would repeat the POST for some.
+	// ctx has the time limit, which is longer when files are sent.
 	httpClient := *c.httpClient
+	httpClient.Timeout = 0
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	response, err := httpClient.Do(request)
 	logWebAuthHTTP("capability_request", request, response, nil, err)

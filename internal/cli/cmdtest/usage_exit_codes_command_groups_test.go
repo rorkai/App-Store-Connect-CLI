@@ -1187,6 +1187,12 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "web capability-requests submit with a file without a field",
+			args:    []string{"web", "capability-requests", "submit", "--form", "carplay", "--version", "v", "--answers", "answers.json", "--file", "map.jpg", "--confirm"},
+			wantErr: `--file must be FIELD=PATH, got "map.jpg"`,
+			deps:    true,
+		},
+		{
 			name:    "web capability-requests submit without confirm",
 			args:    []string{"web", "capability-requests", "submit", "--form", "carplay", "--version", "v", "--answers", "answers.json"},
 			wantErr: "--confirm is required unless --dry-run is set",

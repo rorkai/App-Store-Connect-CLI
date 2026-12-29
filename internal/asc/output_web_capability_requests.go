@@ -35,8 +35,12 @@ type WebCapabilityRequestField struct {
 	Multiple    bool                         `json:"multiple"`
 	Options     []WebCapabilityRequestOption `json:"options,omitempty"`
 	MaxLength   int                          `json:"maxLength,omitempty"`
-	Help        string                       `json:"help,omitempty"`
-	Section     string                       `json:"section,omitempty"`
+	// Accept and MaxBytes limit a file field: extensions such as ".jpg" or
+	// media types, and the size.
+	Accept   []string `json:"accept,omitempty"`
+	MaxBytes int64    `json:"maxBytes,omitempty"`
+	Help     string   `json:"help,omitempty"`
+	Section  string   `json:"section,omitempty"`
 }
 
 // WebCapabilityRequestOption is one choice of a select, radio or checkbox field.

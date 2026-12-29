@@ -280,9 +280,6 @@ func (page *capabilityRequestPage) collectFields(form *html.Node, base *url.URL)
 			if previousLabel = own; own == "" {
 				own = name
 			}
-			if field.Type == "file" {
-				ownHelp = append(slices.Clone(ownHelp), "asc cannot send files; the field is sent empty.")
-			}
 			field.Label, field.Help = own, strings.Join(ownHelp, "\n")
 			page.form.Fields = append(page.form.Fields, field)
 		}
@@ -417,7 +414,9 @@ func capabilityRequestField(name string, controls []capabilityRequestControl, ba
 		}
 	case "checkbox":
 		field.Multiple = len(field.Options) > 1 || strings.HasSuffix(name, "[]")
-	case "radio", "file":
+	case "file":
+		field.Accept, field.MaxBytes = capabilityRequestFileRules(first.node)
+	case "radio":
 	default:
 		if limit, err := strconv.Atoi(htmlAttr(first.node, "maxlength")); err == nil && limit > 0 {
 			field.MaxLength = limit

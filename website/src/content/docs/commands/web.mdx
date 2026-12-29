@@ -1503,12 +1503,18 @@ asc web capability-requests submit --form "carplay" --version "VERSION" --answer
 asc web capability-requests submit --form "carplay" --version "VERSION" --answers ./answers.json --confirm
 ```
 
-`view` returns each question with its name, type, options, and limits, the page's other text including any terms, and a `version`. A question with `conditional: true` starts hidden; Apple's page shows it depending on other answers, and only then does `required` hold. `unsupported` says why a form can be read but not sent with `asc`.
+`view` returns each question with its name, type, options, and limits, the page's other text including any terms, and a `version`. A question with `conditional: true` starts hidden; Apple's page shows it depending on other answers, and only then does `required` hold. A question of type `file` has `accept`, its file extensions or media types, and `maxBytes`, if the page states them. `unsupported` says why a form can be read but not sent with `asc`.
 
 `submit` takes a JSON object of field names to a string, or to a list of strings for a question with `multiple: true`:
 
 ```json
 {"app_type": "AUDIO", "chk_policy_agree": "yes"}
+```
+
+Answer a question of type `file` with `--file FIELD=PATH`, once for each question. The file's extension, size, and, for images, content must fit the form:
+
+```bash
+asc web capability-requests submit --form "carplay" --version "VERSION" --answers ./answers.json --file "screenshot_upload=./map.jpg" --file "screenshot_upload_1=./route.jpg" --file "screenshot_upload_2=./search.jpg" --dry-run
 ```
 
 Sending a form accepts the terms it shows. The command reads the form again first and sends nothing if it is not at `--version` or the answers do not fit. It prints a verdict and exits `0` whenever it reached one:
@@ -1522,7 +1528,7 @@ Sending a form accepts the terms it shows. The command reads the form again firs
 | `changed` | The form changed; `page` is the current one. Nothing was sent. |
 | `ready` | `--dry-run` found nothing wrong. Nothing was sent. |
 
-`warnings` lists questions left empty that Apple requires if its page shows them for these answers. Files cannot be sent. A request is sent once and never repeated.
+`warnings` lists questions left empty that Apple requires if its page shows them for these answers. A request is sent once and never repeated.
 
 ## Session upkeep
 
