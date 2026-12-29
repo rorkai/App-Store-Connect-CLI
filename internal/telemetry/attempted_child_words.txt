@@ -68,6 +68,7 @@ business-categories
 campaigns
 cancel
 capabilities
+capability-requests
 capture
 catalog
 categories

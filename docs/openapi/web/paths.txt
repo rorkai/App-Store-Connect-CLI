@@ -47,6 +47,7 @@ GET /ci/api/teams/{teamId}/products/{productId}/workflows-v15
 GET /ci/api/teams/{teamId}/products/{productId}/workflows-v15/{workflowId}
 GET /ci/api/teams/{teamId}/scm-providers/{scmProviderId}/connection-v2
 GET /ci/auth/keys/client-encryption
+GET /contact/request/{form}/
 GET /iris/v1/apiKeys
 GET /iris/v1/apiKeys/{id}
 GET /iris/v1/appBundles
@@ -139,6 +140,7 @@ POST /appleauth/auth/signin/init
 POST /appleauth/auth/verify/phone/securitycode
 POST /appleauth/auth/verify/security/key
 POST /appleauth/auth/verify/trusteddevice/securitycode
+POST /contact/request/{form}/
 POST /iris/v1/apiKeys
 POST /iris/v1/appDataUsages
 POST /iris/v1/appSandboxEntitlementUsages

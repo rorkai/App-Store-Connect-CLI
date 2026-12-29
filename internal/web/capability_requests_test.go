@@ -1,0 +1,375 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+)
+
+// capabilityRequestFixture has the structure of Apple's forms as read on
+// 2026-12-29, with one question of each kind and invented text.
+func capabilityRequestFixture(t *testing.T) string {
+	t.Helper()
+	body, err := os.ReadFile("testdata/capability_request_form.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
+
+type capabilityRequestPart struct{ name, value, fileName string }
+
+type capabilityRequestServer struct {
+	client *Client
+	page   string
+	// post answers the form. other answers every further page.
+	post  http.HandlerFunc
+	other http.HandlerFunc
+	// parts and header are what the last POST carried; posts counts them.
+	posts  int
+	parts  []capabilityRequestPart
+	header http.Header
+}
+
+func newCapabilityRequestServer(t *testing.T) *capabilityRequestServer {
+	t.Helper()
+	fake := &capabilityRequestServer{page: capabilityRequestFixture(t)}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost:
+			fake.posts++
+			fake.header = r.Header.Clone()
+			fake.parts = nil
+			reader, err := r.MultipartReader()
+			if err != nil {
+				t.Errorf("POST is not multipart: %v", err)
+				return
+			}
+			for {
+				part, err := reader.NextRawPart()
+				if err != nil {
+					break
+				}
+				value, _ := io.ReadAll(part)
+				fileName := ""
+				if strings.Contains(part.Header.Get("Content-Disposition"), "filename=") {
+					fileName = "file:" + part.FileName()
+				}
+				fake.parts = append(fake.parts, capabilityRequestPart{part.FormName(), string(value), fileName})
+			}
+			fake.post(w, r)
+		case r.URL.Path == "/contact/request/example/":
+			_, _ = io.WriteString(w, fake.page)
+		case fake.other != nil:
+			fake.other(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	fake.client = &Client{httpClient: server.Client(), developerPortalURL: server.URL}
+	return fake
+}
+
+func (fake *capabilityRequestServer) view(t *testing.T) *asc.WebCapabilityRequestForm {
+	t.Helper()
+	form, err := fake.client.ViewCapabilityRequestForm(context.Background(), "example")
+	if err != nil {
+		t.Fatalf("ViewCapabilityRequestForm() error = %v", err)
+	}
+	return form
+}
+
+func (fake *capabilityRequestServer) submit(t *testing.T, change func(*CapabilityRequestSubmission)) *asc.WebCapabilityRequestResult {
+	t.Helper()
+	submission := CapabilityRequestSubmission{Form: "example", Version: fake.view(t).Version, Answers: capabilityRequestAnswers()}
+	if change != nil {
+		change(&submission)
+	}
+	result, err := fake.client.SubmitCapabilityRequest(context.Background(), submission)
+	if err != nil {
+		t.Fatalf("SubmitCapabilityRequest() error = %v", err)
+	}
+	return result
+}
+
+func capabilityRequestAnswers() map[string][]string {
+	return map[string][]string{
+		"app_type": {"audio"}, "bundle_id": {"com.example.app"}, "describe": {"One\nTwo"},
+		"platform[]": {"macOS"}, "on_store": {"no"}, "agree_1": {"I Confirm"}, "agree_2": {"I Confirm"},
+	}
+}
+
+func TestViewCapabilityRequestForm(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	form := fake.view(t)
+	origin := fake.client.developerPortalURL
+	if form.Title != "Example Capability Entitlement Request" || form.SubmitLabel != "Agree" || form.Unsupported != "" || form.URL != origin+"/contact/request/example/" {
+		t.Errorf("form = %+v", form)
+	}
+	yesNo := []asc.WebCapabilityRequestOption{{Value: "yes", Label: "Yes"}, {Value: "no", Label: "No"}}
+	want := []asc.WebCapabilityRequestField{
+		{Name: "app_type", Label: "App Type", Type: "select", Required: true, Section: "App Information", Options: []asc.WebCapabilityRequestOption{{Value: "audio", Label: "Audio"}, {Value: "other", Label: "Other"}}},
+		{Name: "app_type_other", Label: "Please Specify", Type: "text", Required: true, Conditional: true, Section: "App Information"},
+		{Name: "bundle_id", Label: "Bundle ID", Type: "text", Required: true, MaxLength: 20, Section: "App Information", Help: "How to find this ID (" + origin + "/help/bundle-id)"},
+		{Name: "website", Label: "Provide a page that states:", Type: "url", MaxLength: 100, Section: "App Information", Help: "your policy; and\nyour contact."},
+		{Name: "describe", Label: "Describe your app.", Type: "textarea", MaxLength: 2000, Section: "App Information"},
+		{Name: "manager_email", Label: "Manager Email", Type: "email", Section: "App Information"},
+		{Name: "platform[]", Label: "Platforms", Type: "checkbox", Multiple: true, Section: "App Information", Options: []asc.WebCapabilityRequestOption{{Value: "iOS", Label: "iOS"}, {Value: "macOS", Label: "macOS"}}},
+		{Name: "on_store", Label: "Is your app on the App Store?", Type: "radio", Required: true, Section: "App Information", Options: yesNo},
+		{Name: "screenshot", Label: "Upload screenshots. (optional)", Type: "file", Section: "App Information", Help: "JPG (2MB max)\nasc cannot send files; the field is sent empty."},
+		{Name: "agree_1", Label: "Your app is an example app;", Type: "checkbox", Required: true, Section: "Terms", Help: "You agree that:", Options: []asc.WebCapabilityRequestOption{{Value: "I Confirm", Label: "Your app is an example app;"}}},
+		{Name: "agree_2", Label: "Your app follows these terms.", Type: "checkbox", Required: true, Section: "Terms", Help: "You agree that:", Options: []asc.WebCapabilityRequestOption{{Value: "I Confirm", Label: "Your app follows these terms."}}},
+	}
+	if len(form.Fields) != len(want) {
+		t.Fatalf("got %d fields, want %d: %+v", len(form.Fields), len(want), form.Fields)
+	}
+	for index := range want {
+		if !reflect.DeepEqual(form.Fields[index], want[index]) {
+			t.Errorf("field %d =\n%+v, want\n%+v", index, form.Fields[index], want[index])
+		}
+	}
+	wantText := []string{
+		"Request the Example Entitlement",
+		"This entitlement is for example apps. Learn more (" + origin + "/documentation/example)",
+		"Developer Information",
+		"App Information",
+		"Shown for some answers: Your app is not eligible.",
+		"Terms",
+		"You may use the entitlement only for example apps.",
+	}
+	if !reflect.DeepEqual(form.Text, wantText) {
+		t.Errorf("text = %q, want %q", form.Text, wantText)
+	}
+}
+
+func TestCapabilityRequestFormVersionFollowsOnlyWhatAPersonAnswers(t *testing.T) {
+	version := func(edit ...string) string {
+		page, err := parseCapabilityRequestPage("example", "https://developer.apple.com/contact/request/example/", []byte(strings.NewReplacer(edit...).Replace(capabilityRequestFixture(t))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page.form.Version
+	}
+	original := version()
+	if got := version("csrf-secret", "another", "contact.js?111", "contact.js?222", "Jane Doe", "John Doe", "jane@", "john@", "TEAM123456", "TEAM654321"); got != original {
+		t.Error("version changed with the token, an asset or the account")
+	}
+	for name, edit := range map[string][]string{
+		"label": {"App Type", "Kind of App"}, "option": {`value="audio"`, `value="sound"`}, "required": {`value="yes" required`, `value="yes"`},
+		"limit": {`maxlength="20"`, `maxlength="30"`}, "terms": {"only for example apps.", "for any app."},
+	} {
+		if name == "required" {
+			edit = append(edit, `value="no" required`, `value="no"`)
+		}
+		if version(edit...) == original {
+			t.Errorf("version did not change with a changed %s", name)
+		}
+	}
+}
+
+func TestSubmitCapabilityRequestSendsTheFormOnceLikeABrowser(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	fake.post = func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `<html><body><main><nav>Jane Doe</nav><h1>Thank you for your submission.</h1><p>We’ll review your request and contact you soon with a status update.</p></main></body></html>`)
+	}
+	result := fake.submit(t, nil)
+	if result.Outcome != CapabilityRequestSent || result.TeamID != "TEAM123456" ||
+		result.Message != "Thank you for your submission. We’ll review your request and contact you soon with a status update." {
+		t.Errorf("result = %+v", result)
+	}
+	if len(result.Warnings) != 1 || result.Warnings[0].Field != "app_type_other" {
+		t.Errorf("warnings = %+v, want one for the unanswered conditional field", result.Warnings)
+	}
+	want := []capabilityRequestPart{
+		{"contact_name", "Jane Doe", ""}, {"contact_email", "jane@example.com", ""}, {"contact_team_id", "TEAM123456", ""},
+		{"app_type", "audio", ""}, {"app_type_other", "", ""}, {"bundle_id", "com.example.app", ""}, {"website", "", ""},
+		{"describe", "One\r\nTwo", ""}, {"manager_email", "", ""}, {"platform[]", "macOS", ""}, {"on_store", "no", ""},
+		{"screenshot", "", "file:"}, {"agree_1", "I Confirm", ""}, {"agree_2", "I Confirm", ""}, {"token", "csrf-secret", ""},
+	}
+	if fake.posts != 1 || !reflect.DeepEqual(fake.parts, want) {
+		t.Errorf("%d POSTs, parts =\n%q, want\n%q", fake.posts, fake.parts, want)
+	}
+	origin := fake.client.developerPortalURL
+	if fake.header.Get("Origin") != origin || fake.header.Get("Referer") != origin+"/contact/request/example/" {
+		t.Errorf("Origin = %q, Referer = %q", fake.header.Get("Origin"), fake.header.Get("Referer"))
+	}
+}
+
+func TestSubmitCapabilityRequestSendsNothing(t *testing.T) {
+	tests := []struct {
+		name       string
+		change     func(*CapabilityRequestSubmission)
+		outcome    string
+		wantFields []string
+	}{
+		{"changed form", func(s *CapabilityRequestSubmission) { s.Version = "old" }, CapabilityRequestChanged, nil},
+		{"dry run", func(s *CapabilityRequestSubmission) { s.DryRun = true }, CapabilityRequestReady, nil},
+		{"wrong answers", func(s *CapabilityRequestSubmission) {
+			s.Answers = map[string][]string{
+				"app_type": {"video"}, "bundle_id": {strings.Repeat("a", 21)}, "website": {"example.com"}, "manager_email": {"nobody"},
+				"platform[]": {"iOS", "iOS"}, "on_store": {"yes", "no"}, "screenshot": {"a.jpg"}, "agree_1": {" "}, "zzz": {"x"}, "contact_name": {"x"},
+			}
+		}, CapabilityRequestInvalid, []string{"app_type", "bundle_id", "website", "manager_email", "platform[]", "on_store", "screenshot", "agree_1", "agree_2", "contact_name", "zzz"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fake := newCapabilityRequestServer(t)
+			result := fake.submit(t, test.change)
+			var fields []string
+			for _, issue := range result.Errors {
+				fields = append(fields, issue.Field)
+			}
+			if result.Outcome != test.outcome || !slices.Equal(fields, test.wantFields) || fake.posts != 0 {
+				t.Errorf("outcome %q, error fields %q, %d POSTs", result.Outcome, fields, fake.posts)
+			}
+			if (result.Page != nil) != (test.outcome == CapabilityRequestChanged) {
+				t.Errorf("page = %+v", result.Page)
+			}
+		})
+	}
+}
+
+func TestSubmitCapabilityRequestVerdicts(t *testing.T) {
+	html := func(status int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, "<html><body><main>"+body+"</main></body></html>")
+		}
+	}
+	redirect := func(status int, target string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", target)
+			w.WriteHeader(status)
+		}
+	}
+	thanks := html(http.StatusOK, "<h1>Thank you for your submission.</h1>")
+	fixture := capabilityRequestFixture(t)
+	page := func(edit ...string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, strings.NewReplacer(edit...).Replace(fixture))
+		}
+	}
+	tests := []struct {
+		name        string
+		post, other http.HandlerFunc
+		outcome     string
+		message     string
+		errors      []asc.WebCapabilityRequestIssue
+	}{
+		{name: "confirmation after a redirect", post: redirect(http.StatusSeeOther, "/contact/request/thanks/"), other: thanks, outcome: CapabilityRequestSent, message: "Thank you for your submission."},
+		{
+			name: "form again with errors", outcome: CapabilityRequestRejected, message: "with errors",
+			post:   page(`<h4>App Information</h4>`, `<p class="error">Check your answers.</p>`, `value="" required="">`, `value="" required=""><span class="error">Unknown Bundle ID.</span>`),
+			errors: []asc.WebCapabilityRequestIssue{{Message: "Check your answers."}, {Field: "bundle_id", Message: "Unknown Bundle ID."}},
+		},
+		{name: "form again without errors", post: page(), outcome: CapabilityRequestUnknown, message: "without an error"},
+		{name: "unclear page", post: html(http.StatusOK, "<h1>Contact Us</h1>"), outcome: CapabilityRequestUnknown, message: "Contact Us"},
+		{name: "error page with thanks", post: html(http.StatusOK, "<h1>Something went wrong</h1><p>Thank you for contacting us.</p>"), outcome: CapabilityRequestUnknown, message: "Something went wrong"},
+		{name: "confirmation outside the contact section", post: redirect(http.StatusFound, "/account/"), other: thanks, outcome: CapabilityRequestUnknown},
+		{name: "server error", post: html(http.StatusBadGateway, "<h1>Thank you for your submission.</h1>"), outcome: CapabilityRequestUnknown, message: "502"},
+		{name: "sign-in redirect", post: redirect(http.StatusFound, "https://idmsa.apple.com/IDMSWebAuth/signin.html"), outcome: CapabilityRequestUnknown, message: "idmsa.apple.com"},
+		{name: "redirect that repeats the POST", post: redirect(http.StatusTemporaryRedirect, "/contact/request/other/"), other: thanks, outcome: CapabilityRequestUnknown, message: "307"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fake := newCapabilityRequestServer(t)
+			fake.post, fake.other = test.post, test.other
+			result := fake.submit(t, nil)
+			if result.Outcome != test.outcome || !strings.Contains(result.Message, test.message) || !reflect.DeepEqual(result.Errors, test.errors) {
+				t.Errorf("result = %+v", result)
+			}
+			if fake.posts != 1 {
+				t.Errorf("%d POSTs, want 1", fake.posts)
+			}
+		})
+	}
+}
+
+func TestSubmitCapabilityRequestTimeoutIsUnknownAndNotRepeated(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	version := fake.view(t).Version
+	next, posts := fake.client.httpClient.Transport, 0
+	fake.client.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			posts++
+			return nil, context.DeadlineExceeded
+		}
+		return next.RoundTrip(r)
+	})
+	result, err := fake.client.SubmitCapabilityRequest(context.Background(), CapabilityRequestSubmission{Form: "example", Version: version, Answers: capabilityRequestAnswers()})
+	if err != nil || result.Outcome != CapabilityRequestUnknown || !strings.Contains(result.Message, "in time") || posts != 1 {
+		t.Errorf("result = %+v, error = %v, %d POSTs", result, err, posts)
+	}
+}
+
+func TestSubmitCapabilityRequestReadOnlyModeRefusesThePost(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	version := fake.view(t).Version
+	t.Setenv(readonly.EnvVar, "1")
+	_, err := fake.client.SubmitCapabilityRequest(context.Background(), CapabilityRequestSubmission{Form: "example", Version: version, Answers: capabilityRequestAnswers()})
+	if !errors.Is(err, readonly.ErrRefused) || fake.posts != 0 {
+		t.Errorf("error = %v, %d POSTs", err, fake.posts)
+	}
+}
+
+func TestSubmitCapabilityRequestSelectsTheTeam(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	fake.page = strings.Replace(fake.page, `<input type="hidden" class="hidden" name="contact_team_id" value="TEAM123456">`,
+		`<select name="contact_team_id" id="contact_team_id"><option value="">Select</option><option value="TEAM123456">One - TEAM123456</option><option value="TEAM654321">Two - TEAM654321</option></select>`, 1)
+	version := fake.view(t).Version
+	submission := CapabilityRequestSubmission{Form: "example", Version: version, Answers: capabilityRequestAnswers()}
+	if _, err := fake.client.SubmitCapabilityRequest(context.Background(), submission); err == nil || !strings.Contains(err.Error(), "--developer-team") || fake.posts != 0 {
+		t.Fatalf("without a team: error = %v, %d POSTs", err, fake.posts)
+	}
+	fake.post = func(http.ResponseWriter, *http.Request) {}
+	fake.client.SetDeveloperTeamSelector("Two")
+	fake.submit(t, nil)
+	if !slices.Contains(fake.parts, capabilityRequestPart{"contact_team_id", "TEAM654321", ""}) {
+		t.Errorf("parts = %q, want the selected team", fake.parts)
+	}
+}
+
+func TestCapabilityRequestFormThatCannotBeSent(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	fake.page = strings.Replace(fake.page, `<input type="submit" class="button" id="submit" value="Agree">`, "", 1)
+	if result := fake.submit(t, nil); result.Outcome != CapabilityRequestInvalid || !strings.Contains(result.Message, "no button") || fake.posts != 0 {
+		t.Errorf("result = %+v, %d POSTs", result, fake.posts)
+	}
+}
+
+func TestCapabilityRequestFormAccessErrors(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	fake.other = func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/contact/request/organization/":
+			http.Redirect(w, r, "/unauthorized/org-account-holder/", http.StatusFound)
+		case "/unauthorized/org-account-holder/":
+			_, _ = io.WriteString(w, "<h1>Unauthorized</h1>")
+		case "/contact/request/signed-out/":
+			http.Redirect(w, r, "https://idmsa.apple.com/IDMSWebAuth/signin.html", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}
+	for form, want := range map[string]string{"organization": "Account Holder of an organization", "missing": "no request form named"} {
+		_, err := fake.client.ViewCapabilityRequestForm(context.Background(), form)
+		unavailable, ok := errors.AsType[*CapabilityRequestUnavailableError](err)
+		if !ok || !strings.Contains(err.Error(), want) || unavailable.NotFound != (form == "missing") {
+			t.Errorf("%s: error = %v", form, err)
+		}
+	}
+	if _, err := fake.client.ViewCapabilityRequestForm(context.Background(), "signed-out"); !IsDeveloperPortalSessionError(err) {
+		t.Errorf("signed out: error = %v", err)
+	}
+}

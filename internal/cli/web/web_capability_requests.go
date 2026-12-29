@@ -1,0 +1,226 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
+)
+
+const webCapabilityRequestFormUsage = "Form name: the last part of https://developer.apple.com/contact/request/FORM/, such as carplay"
+
+var webCapabilityRequestFormPattern = &lazyregexp.Regexp{Expr: `^[a-z0-9-]+$`}
+
+func newWebCapabilityRequestsCommand(d *shared.Deps) *ffcli.Command {
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web capability-requests",
+		Name:        "capability-requests",
+		ShortUsage:  "asc web capability-requests <subcommand> [flags]",
+		ShortHelp:   "Read and send Apple's request forms for managed capabilities.",
+		LongHelp: `Read and send the forms at https://developer.apple.com/contact/request/ with which
+a team asks Apple for a managed capability, such as CarPlay, Critical Alerts,
+Family Controls (Distribution) or Multicast Networking. Apple shows them only to
+the Account Holder of the team, and some only to organizations.
+
+Examples:
+  asc web capability-requests view --form "carplay"
+  asc web capability-requests submit --form "carplay" --version "VERSION" --answers "./answers.json" --dry-run
+`,
+	}, newWebCapabilityRequestsViewCommand(d), newWebCapabilityRequestsSubmitCommand(d))
+}
+
+func validateWebCapabilityRequestForm(d *shared.Deps, form string) error {
+	if form == "" {
+		return d.RequiredFlag("--form")
+	}
+	if !webCapabilityRequestFormPattern.MatchString(form) {
+		return shared.WithDiagnostic(d.InvalidUsageError("--form must be a form name of lowercase letters, digits and hyphens, such as carplay"), shared.DiagnosticInvalidInput, "--form")
+	}
+	return nil
+}
+
+func newWebCapabilityRequestsViewCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("web capability-requests view", flag.ExitOnError)
+	form := fs.String("form", "", webCapabilityRequestFormUsage)
+	authFlags := bindWebSessionFlags(fs)
+	portalFlags := bindDeveloperPortalFlags(fs)
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "view",
+		ShortUsage: "asc web capability-requests view --form FORM [flags]",
+		ShortHelp:  "Read a request form: its questions, limits and terms.",
+		LongHelp: `Read one of Apple's capability request forms. JSON output has every question
+with its name, type, options and limits, the page's other text in reading order,
+including any terms, and a version for ` + "`submit`" + `. It leaves out account details.
+
+A question with ` + "`conditional`" + ` true starts hidden. Apple's page shows it depending
+on other answers, and only then does its ` + "`required`" + ` hold. ` + "`unsupported`" + ` says why a
+form can be read but not sent with asc. Files cannot be sent.
+
+Examples:
+  asc web capability-requests view --form "notifications-critical-alerts-entitlement" --output json
+  asc web capability-requests view --form "family-controls-distribution" --output json --pretty
+`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			name := strings.TrimSpace(*form)
+			if err := validateWebCapabilityRequestForm(d, name); err != nil {
+				return err
+			}
+			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
+				return err
+			}
+			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
+				return d.UsageErr(err)
+			}
+			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
+			defer cancel()
+			if err != nil {
+				return err
+			}
+			var result *asc.WebCapabilityRequestForm
+			err = withWebSpinnerWith(d, "Loading capability request form", func() error {
+				var err error
+				result, err = newDeveloperPortalClient(session, portalFlags).ViewCapabilityRequestForm(requestCtx, name)
+				return err
+			})
+			if err != nil {
+				return classifyWebCapabilityRequestError(err, "web capability-requests view")
+			}
+			persistDeveloperPortalSessionWith(d, session)
+			return d.PrintOutput(result, *output.Output, *output.Pretty)
+		},
+	}
+}
+
+func newWebCapabilityRequestsSubmitCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("web capability-requests submit", flag.ExitOnError)
+	form := fs.String("form", "", webCapabilityRequestFormUsage)
+	version := fs.String("version", "", "Version of the form the answers were written for, from view")
+	answersFile := fs.String("answers", "", "JSON file with an object of field names to answers (\"-\" for stdin); use {} for a form without questions")
+	dryRun := fs.Bool("dry-run", false, "Read the form and check the answers without sending them")
+	confirm := fs.Bool("confirm", false, "Confirm sending the request and accepting the form's terms (required unless --dry-run)")
+	authFlags := bindWebSessionFlags(fs)
+	portalFlags := bindDeveloperPortalFlags(fs)
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "submit",
+		ShortUsage: "asc web capability-requests submit --form FORM --version VERSION --answers FILE [--dry-run | --confirm] [flags]",
+		ShortHelp:  "Answer a request form and send it to Apple.",
+		LongHelp: `Send one of Apple's capability request forms as the signed-in Account Holder.
+Sending it accepts the terms the form shows; read them with ` + "`view`" + ` first.
+
+--answers is a JSON object of field names to a string, or to a list of strings
+for a field with ` + "`multiple`" + ` true. Options are given by their value.
+
+  {"app_type": "AUDIO", "chk_policy_agree": "yes"}
+
+The command exits 0 whenever it reached a verdict. ` + "`outcome`" + ` in the output is:
+
+  sent      Apple confirmed the request; ` + "`message`" + ` is its text
+  rejected  Apple showed the form again with ` + "`errors`" + `
+  unknown   the request left, but Apple's answer is missing or unclear; check
+            your email before sending it again
+  invalid   the answers do not fit the form (` + "`errors`" + `); nothing was sent
+  changed   the form is not at --version (` + "`page`" + ` is the current one); nothing was sent
+  ready     --dry-run found nothing wrong; nothing was sent
+
+` + "`warnings`" + ` lists questions left empty that Apple requires if its page shows them for
+these answers. The request is sent once and never repeated. An error before that
+exits non-zero, as in every command. Read-only mode (` + "`ASC_READ_ONLY`" + ` or
+` + "`--read-only`" + `) allows only --dry-run.
+
+Examples:
+  asc web capability-requests submit --form "carplay" --version "VERSION" --answers "./answers.json" --dry-run
+  asc web capability-requests submit --form "carplay" --version "VERSION" --answers "./answers.json" --confirm
+`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			submission := webcore.CapabilityRequestSubmission{
+				Form: strings.TrimSpace(*form), Version: strings.TrimSpace(*version), DryRun: *dryRun,
+			}
+			if err := validateWebCapabilityRequestForm(d, submission.Form); err != nil {
+				return err
+			}
+			if submission.Version == "" {
+				return d.RequiredFlag("--version")
+			}
+			if strings.TrimSpace(*answersFile) == "" {
+				return d.RequiredFlag("--answers")
+			}
+			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
+				return err
+			}
+			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
+				return err
+			}
+			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
+				return d.UsageErr(err)
+			}
+			if !*dryRun {
+				if err := readonly.Check(ctx, http.MethodPost, "capability request form "+submission.Form); err != nil {
+					return err
+				}
+			}
+			path := *answersFile
+			if path != "-" {
+				path = d.OSPath(path)
+			}
+			payload, err := d.ReadJSONFilePayload(path)
+			if err == nil {
+				submission.Answers, err = webcore.ParseCapabilityRequestAnswers(payload)
+			}
+			if err != nil {
+				return shared.ClassifyLocalFileError(fmt.Errorf("--answers: %w", err), "--answers", shared.DiagnosticFileInvalidFormat)
+			}
+
+			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
+			defer cancel()
+			if err != nil {
+				return err
+			}
+			label := "Sending capability request"
+			if *dryRun {
+				label = "Checking capability request"
+			}
+			var result *asc.WebCapabilityRequestResult
+			err = withWebSpinnerWith(d, label, func() error {
+				var err error
+				result, err = newDeveloperPortalClient(session, portalFlags).SubmitCapabilityRequest(requestCtx, submission)
+				return err
+			})
+			if err != nil {
+				return classifyWebCapabilityRequestError(err, "web capability-requests submit")
+			}
+			persistDeveloperPortalSessionWith(d, session)
+			return d.PrintOutput(result, *output.Output, *output.Pretty)
+		},
+	}
+}
+
+func classifyWebCapabilityRequestError(err error, operation string) error {
+	wrapped := withWebAuthHint(err, operation)
+	unavailable, ok := errors.AsType[*webcore.CapabilityRequestUnavailableError](err)
+	switch {
+	case !ok:
+		return wrapped
+	case unavailable.NotFound:
+		return shared.WithDiagnostic(wrapped, shared.DiagnosticResourceNotFound, "--form")
+	default:
+		return shared.WithDiagnostic(wrapped, shared.DiagnosticAuthenticationRejected, "")
+	}
+}

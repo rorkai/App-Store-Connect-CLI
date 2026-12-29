@@ -1181,6 +1181,18 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "web capability-requests view with a path as form",
+			args:    []string{"web", "capability-requests", "view", "--form", "../account"},
+			wantErr: "--form must be a form name of lowercase letters, digits and hyphens, such as carplay",
+			deps:    true,
+		},
+		{
+			name:    "web capability-requests submit without confirm",
+			args:    []string{"web", "capability-requests", "submit", "--form", "carplay", "--version", "v", "--answers", "answers.json"},
+			wantErr: "--confirm is required unless --dry-run is set",
+			deps:    true,
+		},
+		{
 			name:    "web push-keys revoke without key-id",
 			args:    []string{"web", "push-keys", "revoke", "--confirm"},
 			wantErr: "--key-id is required",

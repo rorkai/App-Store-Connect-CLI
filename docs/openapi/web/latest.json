@@ -2863,6 +2863,93 @@
         ]
       }
     },
+    "/contact/request/{form}/": {
+      "parameters": [
+        {
+          "name": "form",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "style": "simple"
+        }
+      ],
+      "servers": [
+        {
+          "url": "https://developer.apple.com"
+        }
+      ],
+      "get": {
+        "tags": [
+          "CapabilityRequests"
+        ],
+        "description": "Reads the HTML form Apple uses to take requests for a managed capability.",
+        "operationId": "capabilityRequests_getInstance",
+        "responses": {
+          "2XX": {
+            "description": "Success. The client reads the page's HTML.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. The client reads the status code."
+          }
+        },
+        "x-asc-observed": {
+          "code": "2026-12-29"
+        },
+        "x-asc-source": [
+          "Client.SubmitCapabilityRequest",
+          "Client.ViewCapabilityRequestForm"
+        ]
+      },
+      "post": {
+        "tags": [
+          "CapabilityRequests"
+        ],
+        "description": "Sends the form once and is never repeated. The fields differ per form and are read from its page.",
+        "operationId": "capabilityRequests_createInstance",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success. The client reads the page's HTML.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. The client reads the status code."
+          }
+        },
+        "x-asc-observed": {
+          "code": "2026-12-29"
+        },
+        "x-asc-source": [
+          "Client.SubmitCapabilityRequest"
+        ]
+      }
+    },
     "/iris/v1/ageRatingDeclarations/{id}": {
       "parameters": [
         {
@@ -20515,6 +20602,10 @@
     {
       "source": "Client.DownloadTransactionTaxReport",
       "description": "Report archive link read from the report status response."
+    },
+    {
+      "source": "Client.SubmitCapabilityRequest",
+      "description": "Page Apple redirects to after it takes a capability request, read only on the same origin."
     }
   ]
 }
