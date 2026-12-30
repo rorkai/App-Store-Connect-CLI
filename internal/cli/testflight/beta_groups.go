@@ -1197,11 +1197,11 @@ Examples:
 		Flags: func(fs *flag.FlagSet) func() error {
 			value := shared.BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(betaGroupIncludeValues, ", "))
 			return func() (err error) {
+				if err := d.RejectBlankFlags(fs, "include"); err != nil {
+					return err
+				}
 				if include, err = shared.NormalizeSelection(value.String(), betaGroupIncludeValues, "--include"); err != nil {
 					return d.UsageErr(err)
-				}
-				if value.Provided() && len(include) == 0 {
-					return shared.WithDiagnostic(d.InvalidUsageError("--include must not be empty"), shared.DiagnosticInvalidInput, "--include")
 				}
 				return nil
 			}

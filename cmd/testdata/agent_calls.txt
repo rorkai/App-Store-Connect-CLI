@@ -1177,7 +1177,7 @@ ok pricing current --json
 unknown-command pricing list --app X --output X
 unknown-flag pricing price-points --app X --base-territory X --output X
 unknown-command pricing schedule list --app X
-unknown-flag pricing schedule view --app X --include X
+ok pricing schedule view --app X --include X
 unknown-command pricing schedules list --app X
 unknown-command pricing summary --app X --output X X X X ---; X X X -- X X --version-id X --include-build --output X X X X ---; X X X -- X X --version-id X --output X X X
 unknown-command privacy --help

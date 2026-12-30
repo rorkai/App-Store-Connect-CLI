@@ -389,12 +389,12 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --id and --app are mutually exclusive")
 				return flag.ErrHelp
 			}
+			if err := d.RejectBlankFlags(fs, "include"); err != nil {
+				return err
+			}
 			includeValues, err := shared.NormalizeSelection(include.String(), priceScheduleIncludeValues, "--include")
 			if err != nil {
 				return d.UsageErr(err)
-			}
-			if include.Provided() && len(includeValues) == 0 {
-				return shared.WithDiagnostic(d.InvalidUsageError("--include must not be empty"), shared.DiagnosticInvalidInput, "--include")
 			}
 
 			client, err := d.Client()
