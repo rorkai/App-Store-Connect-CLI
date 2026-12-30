@@ -622,6 +622,38 @@ func TestResolveSigningAssetsRenewExpiredKeepsCertificateMismatchErrorWhenActive
 	}
 }
 
+func TestResolveSigningAssetsDeveloperIDProfileWithExpiredCertificateNamesCreateMissing(t *testing.T) {
+	const certificate = `{"type":"certificates","id":%q,"attributes":{"certificateType":"DEVELOPER_ID_APPLICATION_G2","activated":true,"expirationDate":%q}}`
+	api := newLifecycleAPI(t)
+	api.bundleProfiles = `{"data":[{"type":"profiles","id":"profile-old","attributes":{"name":"Direct","profileType":"MAC_APP_DIRECT","profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z"}}]}`
+	api.profileCerts = `{"data":[` + fmt.Sprintf(certificate, "cert-old", "2020-01-01T00:00:00Z") + `]}`
+	api.certificates = `{"data":[` + fmt.Sprintf(certificate, "cert-new", "2100-01-01T00:00:00Z") + `]}`
+	options := signingAssetsOptions{
+		Now:                time.Now,
+		BundleIDResourceID: "bundle-1",
+		BundleIdentifier:   "com.example.app",
+		ProfileType:        "MAC_APP_DIRECT",
+		RenewExpired:       true,
+		Progress:           &signingAssetsProgress{},
+	}
+	_, _, _, err := resolveSigningAssets(context.Background(), api.client(), options)
+	if !errors.Is(err, errNoMatchingProfileCertificates) || !strings.Contains(err.Error(), "--create-missing") {
+		t.Fatalf("error = %v, want the dead certificate and --create-missing", err)
+	}
+
+	options.CreateMissing = true
+	_, _, created, err := resolveSigningAssets(context.Background(), api.client(), options)
+	if err != nil || !created {
+		t.Fatalf("created = %t, error = %v, want a new profile", created, err)
+	}
+	if want := []string{"POST /v1/profiles"}; !reflect.DeepEqual(api.mutations(), want) {
+		t.Fatalf("mutations = %v, want the old profile kept: %v", api.mutations(), want)
+	}
+	if got := api.createBodies[0].Data.Relationships.Certificates.Data; len(got) != 1 || got[0].ID != "cert-new" {
+		t.Fatalf("certificates = %v, want the current one", got)
+	}
+}
+
 func TestResolveSigningAssetsReplacementCreateFailureNamesRecovery(t *testing.T) {
 	api := newLifecycleAPI(t)
 	api.bundleProfiles = activeDevelopmentProfile

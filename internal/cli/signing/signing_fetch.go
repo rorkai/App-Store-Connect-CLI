@@ -1158,6 +1158,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 	if !options.CreateMissing && replacement == nil {
 		if certificateMatchErr != nil {
+			if isDirectDistributionProfile(options.ProfileType) {
+				certificateMatchErr = fmt.Errorf("%w; a Developer ID profile outlives its certificate, so use --create-missing to create a new profile with a current certificate", certificateMatchErr)
+			}
 			if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 {
 				return nil, nil, false, fmt.Errorf("%w; certificates must stay valid for at least %d more days (--minimum-validity-days)", certificateMatchErr, days)
 			}
