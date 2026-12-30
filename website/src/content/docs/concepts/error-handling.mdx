@@ -54,6 +54,12 @@ The CLI maps HTTP status codes to exit codes:
 | 502 Bad Gateway           | `62`      | Gateway error                   |
 | 503 Service Unavailable   | `63`      | Service temporarily unavailable |
 
+#### StoreKit
+
+`asc storekit` commands exit `3` when Apple refuses the In-App Purchase key (401)
+or when no StoreKit credential is configured. Every other HTTP status from the
+StoreKit APIs exits `1`; `--error-format json` reports it as `http_status`.
+
 <Note>
   Exit codes follow the deterministic formula defined in `cmd/exit_codes.go`.
 </Note>

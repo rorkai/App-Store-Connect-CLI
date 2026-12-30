@@ -110,9 +110,14 @@ func ExitCodeFromError(err error) int {
 		// Fall back to API error code mapping
 		return APIErrorCodeToExitCode(apiErr.Code)
 	}
-	// StoreKit keeps the generic exit code it has always had. Public storefront
-	// endpoints take no credentials, so their 401 and 403 are not auth failures.
-	if _, ok := errors.AsType[*storekit.APIError](err); !ok && !isPublicStorefrontError(err) {
+	// A refused StoreKit key exits like missing StoreKit credentials. Every other
+	// StoreKit status keeps the generic exit code. Public storefront endpoints
+	// take no credentials, so their 401 and 403 are not auth failures.
+	storeKitErr, isStoreKit := errors.AsType[*storekit.APIError](err)
+	if isStoreKit && storeKitErr.StoreKitKeyRefused() {
+		return ExitAuth
+	}
+	if !isStoreKit && !isPublicStorefrontError(err) {
 		if status := httpStatusFromError(err); status > 0 {
 			return HTTPStatusToExitCode(status)
 		}
