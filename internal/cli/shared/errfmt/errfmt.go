@@ -646,6 +646,68 @@ var conflictPointerNextSteps = map[string]map[string]string{
 	},
 }
 
+var reviewDetailFlags = map[string]string{
+	"contactFirstName":    "--contact-first-name",
+	"contactLastName":     "--contact-last-name",
+	"contactPhone":        "--contact-phone",
+	"contactEmail":        "--contact-email",
+	"demoAccountName":     "--demo-account-name",
+	"demoAccountPassword": "--demo-account-password",
+	"demoAccountRequired": "--demo-account-required",
+	"notes":               "--notes",
+}
+
+// refusedAttributeInputs names, per command path, where the caller sets the
+// attribute that Apple's 409 points at.
+var refusedAttributeInputs = map[string]map[string]string{
+	"asc testflight review edit": reviewDetailFlags,
+	"asc review details-create":  reviewDetailFlags,
+	"asc review details-update":  reviewDetailFlags,
+	"asc review details set": {
+		"contactFirstName":    "contactFirstName in the --file JSON",
+		"contactLastName":     "contactLastName in the --file JSON",
+		"contactPhone":        "contactPhone in the --file JSON",
+		"contactEmail":        "contactEmail in the --file JSON",
+		"demoAccountName":     "demoAccountName in the --file JSON",
+		"demoAccountPassword": "demoAccountPassword in the --file JSON",
+		"demoAccountRequired": "demoAccountRequired in the --file JSON",
+		"notes":               "notes in the --file JSON",
+	},
+	"asc iap create": {"reviewNote": "--review-note"},
+	"asc iap update": {"reviewNote": "--review-note"},
+	"asc iap setup":  {"reviewNote": "--review-note"},
+}
+
+// refusedAttributeNextStep names the inputs App Store Connect asked for or
+// refused. Every other error code, and every attribute the command does not
+// set, gets "".
+func refusedAttributeNextStep(path string, entries []asc.APIErrorEntry) string {
+	var steps []string
+	for _, entry := range entries {
+		attribute, found := strings.CutPrefix(entry.Pointer, "/data/attributes/")
+		input := refusedAttributeInputs[path][attribute]
+		if !found || input == "" {
+			continue
+		}
+		step := ""
+		switch entry.Code {
+		case "ENTITY_ERROR.ATTRIBUTE.REQUIRED":
+			step = "App Store Connect needs a value for " + input + ": add it and run the command again."
+		case "ENTITY_ERROR.ATTRIBUTE.INVALID":
+			step = "App Store Connect did not accept the value of " + input + ": correct it and run the command again."
+			if attribute == "contactPhone" {
+				step += " Write the phone number with a plus sign and country code, for example +1 408 555 0100."
+			}
+		case "ENTITY_ERROR.ATTRIBUTE.NOT_ALLOWED":
+			step = "App Store Connect does not take " + input + " in this request and saved nothing from it: leave it out to save the rest."
+		}
+		if step != "" && !slices.Contains(steps, step) {
+			steps = append(steps, step)
+		}
+	}
+	return strings.Join(steps, " ")
+}
+
 // posterFramePointer is where Apple's 409 points when it refuses a
 // well-formed poster frame time code with ENTITY_ERROR.ATTRIBUTE.INVALID.
 const (
@@ -737,6 +799,9 @@ func conflictNextStep(path string, err error) string {
 			if hint := conflictPointerNextSteps[path][entry.Pointer]; hint != "" {
 				return hint
 			}
+		}
+		if hint := refusedAttributeNextStep(path, apiErr.Entries); hint != "" {
+			return hint
 		}
 		details := apiErr.AllDetails
 		if len(details) == 0 {
