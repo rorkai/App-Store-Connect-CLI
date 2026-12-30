@@ -71,8 +71,8 @@ if [ "${OS}" = "macOS" ] && [ "${MACOS_MAJOR}" -lt 13 ]; then
     exit 1
   }
   RELEASE_GO_MOD="$(curl_with_retry "https://raw.githubusercontent.com/${REPO}/${VERSION}/go.mod")" || compatibility_unknown
-  RELEASE_GO_VERSION="$(printf '%s\n' "${RELEASE_GO_MOD}" | awk '$1 == "go" { print $2; exit }')"
-  RELEASE_TOOLCHAIN="$(printf '%s\n' "${RELEASE_GO_MOD}" | awk '$1 == "toolchain" { print $2; exit }')"
+  RELEASE_GO_VERSION="$(printf '%s\n' "${RELEASE_GO_MOD}" | awk '$1 == "go" && !found++ { print $2 }')"
+  RELEASE_TOOLCHAIN="$(printf '%s\n' "${RELEASE_GO_MOD}" | awk '$1 == "toolchain" && !found++ { print $2 }')"
   if [[ ! "${RELEASE_GO_VERSION}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
     compatibility_unknown
   fi
