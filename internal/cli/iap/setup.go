@@ -1068,7 +1068,7 @@ func verifyScheduledIAPSetupPrice(ctx context.Context, client *asc.Client, iapID
 		return nil, "", fmt.Errorf("parse price schedule for verification: %w", err)
 	}
 	if scheduleEntriesRequireFullFetch(entries) {
-		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
+		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID, nil)
 		if err == nil {
 			err = unreadableIAPPricesError(unreadable)
 		}
@@ -1517,7 +1517,7 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 		return scheduleID, false, nil
 	}
 	if len(entries) >= maxIncludedScheduleLimit {
-		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleID)
+		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleID, nil)
 		if err == nil {
 			err = unreadableIAPPricesError(unreadable)
 		}

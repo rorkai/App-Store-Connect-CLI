@@ -143,7 +143,7 @@ func TestIAPPricesByIDNormalizesTerritory(t *testing.T) {
 			"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}},
 			"included":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}]
 		}`))
-	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices", "limit=200"),
+	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[territories]=currency", "include=inAppPurchasePricePoint,territory", "limit=200"),
 		asctest.JSON(http.StatusOK, `{
 			"data":[
 				{
@@ -159,7 +159,7 @@ func TestIAPPricesByIDNormalizesTerritory(t *testing.T) {
 			"included":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],
 			"links":{"next":""}
 		}`))
-	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/automaticPrices", "limit=200"),
+	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/automaticPrices", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[territories]=currency", "include=inAppPurchasePricePoint,territory", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
 	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/pricePoints", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[territories]=currency", "filter[territory]=USA", "include=territory", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{
@@ -313,7 +313,7 @@ func TestIAPPricesFetchesAllScheduleEntriesWhenIncludedHitsLimit(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"9000000001","attributes":{"name":"Lifetime Unlock","productId":"com.example.lifetime","inAppPurchaseType":"NON_CONSUMABLE"}}}`))
 	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/iapPriceSchedule", "fields[inAppPurchasePriceSchedules]=baseTerritory,manualPrices,automaticPrices", "fields[inAppPurchasePrices]=startDate,endDate,manual,inAppPurchasePricePoint,territory", "fields[territories]=currency", "include=baseTerritory,manualPrices,automaticPrices", "limit[automaticPrices]=50", "limit[manualPrices]=50"),
 		asctest.JSON(http.StatusOK, scheduleBody))
-	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices", "limit=200"),
+	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[territories]=currency", "include=inAppPurchasePricePoint,territory", "limit=200"),
 		asctest.JSON(http.StatusOK, `{
 			"data":[
 				{
@@ -326,9 +326,13 @@ func TestIAPPricesFetchesAllScheduleEntriesWhenIncludedHitsLimit(t *testing.T) {
 					}
 				}
 			],
+			"included":[
+				{"type":"inAppPurchasePricePoints","id":"pp-current","attributes":{"customerPrice":"9.99","proceeds":"8.49"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},
+				{"type":"territories","id":"USA","attributes":{"currency":"USD"}}
+			],
 			"links":{"next":""}
 		}`))
-	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/automaticPrices", "limit=200"),
+	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/automaticPrices", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[territories]=currency", "include=inAppPurchasePricePoint,territory", "limit=200"),
 		asctest.JSON(http.StatusOK, `{
 			"data":[
 				{
@@ -350,17 +354,11 @@ func TestIAPPricesFetchesAllScheduleEntriesWhenIncludedHitsLimit(t *testing.T) {
 					}
 				}
 			],
-			"links":{"next":""}
-		}`))
-	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/pricePoints", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[territories]=currency", "filter[territory]=USA", "include=territory", "limit=8000"),
-		asctest.JSON(http.StatusOK, `{
-			"data":[
-				{"type":"inAppPurchasePricePoints","id":"pp-current","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}
+			"included":[
+				{"type":"inAppPurchasePricePoints","id":"pp-current","attributes":{"customerPrice":"499.00","proceeds":"400.00"},"relationships":{"territory":{"data":{"type":"territories","id":"MUS"}}}}
 			],
-			"included":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],
 			"links":{"next":""}
 		}`))
-
 	root := RootCommand("1.2.3")
 	root.FlagSet.SetOutput(io.Discard)
 
@@ -390,6 +388,9 @@ func TestIAPPricesFetchesAllScheduleEntriesWhenIncludedHitsLimit(t *testing.T) {
 	}
 	if automaticSubresourceCalls == 0 {
 		t.Fatalf("expected automaticPrices subresource to be requested when included hits limit")
+	}
+	if !strings.Contains(stdout, `"currentPrice":{"amount":"9.99","currency":"USD"},"estimatedProceeds":{"amount":"8.49","currency":"USD"}`) {
+		t.Fatalf("expected the current price from the schedule reads, got %q", stdout)
 	}
 	if !strings.Contains(stdout, `"scheduledChanges":[{"territory":"MUS","fromPricePoint":"pp-mus-old","toPricePoint":"pp-mus-new","effectiveDate":"2099-01-01"}]`) {
 		t.Fatalf("expected MUS scheduled change in output, got %q", stdout)

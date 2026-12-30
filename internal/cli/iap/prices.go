@@ -277,22 +277,23 @@ func resolveIAPPriceSummary(
 	if err != nil {
 		return iapPriceSummary{}, err
 	}
+	targetTerritory := territoryFilter
+	if targetTerritory == "" {
+		targetTerritory = baseTerritoryID
+	}
+
 	fetchedAllScheduleEntries := false
+	points := &iapSchedulePoints{territory: targetTerritory, values: make(map[string]iapPricePointValue)}
 	if unreadable != nil || scheduleEntriesRequireFullFetch(entries) {
-		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
+		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID, points)
 		if err != nil {
 			return iapPriceSummary{}, fmt.Errorf("fetch full price schedule entries: %w", err)
 		}
 		fetchedAllScheduleEntries = true
 	}
 
-	targetTerritory := territoryFilter
-	if targetTerritory == "" {
-		targetTerritory = baseTerritoryID
-	}
-
 	if territoryFilter != "" && !entriesContainTerritory(entries, territoryFilter) && !fetchedAllScheduleEntries {
-		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
+		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID, points)
 		if err != nil {
 			return iapPriceSummary{}, fmt.Errorf("fetch full price schedule entries: %w", err)
 		}
@@ -312,9 +313,13 @@ func resolveIAPPriceSummary(
 	currentPrice := (*iapMoney)(nil)
 	estimatedProceeds := (*iapMoney)(nil)
 	if hasCurrent && targetTerritory != "" {
-		pointValues, currency, err := fetchIAPPricePointValues(ctx, client, iap.ID, targetTerritory)
-		if err != nil {
-			return iapPriceSummary{}, err
+		// The full schedule reads usually carry the price point already.
+		pointValues, currency := points.values, points.currency
+		if _, ok := pointValues[currentEntry.PricePointID]; !ok {
+			pointValues, currency, err = fetchIAPPricePointValues(ctx, client, iap.ID, targetTerritory)
+			if err != nil {
+				return iapPriceSummary{}, err
+			}
 		}
 		if _, ok := pointValues[currentEntry.PricePointID]; !ok {
 			fallbackValues, fallbackCurrency, fallbackErr := fetchManualSchedulePricePointValues(ctx, client, scheduleResp.Data.ID, targetTerritory)
@@ -364,17 +369,19 @@ func resolveIAPPriceSummary(
 	}, nil
 }
 
-func fetchAllSchedulePriceEntries(ctx context.Context, client *asc.Client, scheduleID string) ([]iapPriceEntry, []unreadableIAPPrice, error) {
+// fetchAllSchedulePriceEntries reads every manual and automatic price of a
+// schedule. When points is not nil, the same reads also fill it.
+func fetchAllSchedulePriceEntries(ctx context.Context, client *asc.Client, scheduleID string, points *iapSchedulePoints) ([]iapPriceEntry, []unreadableIAPPrice, error) {
 	manualEntries, manualUnreadable, err := fetchSchedulePriceEntries(ctx, func(ctx context.Context, opts ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error) {
 		return client.GetInAppPurchasePriceScheduleManualPrices(ctx, scheduleID, opts...)
-	})
+	}, points)
 	if err != nil {
 		return nil, nil, fmt.Errorf("fetch manual prices: %w", err)
 	}
 
 	automaticEntries, automaticUnreadable, err := fetchSchedulePriceEntries(ctx, func(ctx context.Context, opts ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error) {
 		return client.GetInAppPurchasePriceScheduleAutomaticPrices(ctx, scheduleID, opts...)
-	})
+	}, points)
 	if err != nil {
 		return nil, nil, fmt.Errorf("fetch automatic prices: %w", err)
 	}
@@ -424,29 +431,60 @@ func pendingUnreadableIAPPrices(entries []iapPriceEntry, unreadable []unreadable
 	return pending
 }
 
+// iapSchedulePoints collects the price point values and currency of one
+// territory. Price point IDs repeat across territories, so values of others
+// must stay out.
+type iapSchedulePoints struct {
+	territory string
+	currency  string
+	values    map[string]iapPricePointValue
+}
+
 type schedulePriceFetcher func(context.Context, ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error)
 
-func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher) ([]iapPriceEntry, []unreadableIAPPrice, error) {
-	firstPage, err := fetch(ctx, asc.Limit[asc.IAPPriceSchedulePricesOption](200))
+func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher, points *iapSchedulePoints) ([]iapPriceEntry, []unreadableIAPPrice, error) {
+	opts := []asc.IAPPriceSchedulePricesOption{asc.Limit[asc.IAPPriceSchedulePricesOption](200)}
+	if points != nil {
+		opts = append(opts,
+			asc.WithIAPPriceSchedulePricesInclude([]string{"inAppPurchasePricePoint", "territory"}),
+			asc.WithIAPPriceSchedulePricesPricePointFields([]string{"customerPrice", "proceeds", "territory"}),
+			asc.WithIAPPriceSchedulePricesTerritoryFields([]string{"currency"}),
+		)
+	}
+	firstPage, err := fetch(ctx, opts...)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	paginated, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+	var prices []asc.Resource[asc.InAppPurchasePriceAttributes]
+	err = asc.PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 		return fetch(ctx, asc.NextURL[asc.IAPPriceSchedulePricesOption](nextURL))
+	}, func(page asc.PaginatedResponse) error {
+		resp, ok := page.(*asc.InAppPurchasePricesResponse)
+		if !ok {
+			return fmt.Errorf("unexpected schedule prices response type %T", page)
+		}
+		prices = append(prices, resp.Data...)
+		if points == nil {
+			return nil
+		}
+		values, currency, err := parseSchedulePricePointValues(resp.Included, points.territory)
+		if err != nil {
+			return err
+		}
+		maps.Copy(points.values, values)
+		if currency != "" {
+			points.currency = currency
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	resp, ok := paginated.(*asc.InAppPurchasePricesResponse)
-	if !ok {
-		return nil, nil, fmt.Errorf("unexpected schedule prices response type %T", paginated)
-	}
-
-	entries := make([]iapPriceEntry, 0, len(resp.Data))
+	entries := make([]iapPriceEntry, 0, len(prices))
 	var unreadable []unreadableIAPPrice
-	for _, item := range resp.Data {
+	for _, item := range prices {
 		decodedMeta, decodedOK := decodeIAPPriceResourceMetadata(item.ID)
 
 		territoryID, err := relationshipID(item.Relationships, "territory")
@@ -574,7 +612,7 @@ func fetchManualSchedulePricePointValues(
 				return fmt.Errorf("unexpected response type %T", page)
 			}
 
-			pageValues, pageCurrency, err := parseManualSchedulePricePointValues(typed.Included, territoryID)
+			pageValues, pageCurrency, err := parseSchedulePricePointValues(typed.Included, territoryID)
 			if err != nil {
 				return err
 			}
@@ -591,7 +629,7 @@ func fetchManualSchedulePricePointValues(
 	return values, currency, nil
 }
 
-func parseManualSchedulePricePointValues(
+func parseSchedulePricePointValues(
 	raw json.RawMessage,
 	territoryID string,
 ) (map[string]iapPricePointValue, string, error) {
@@ -606,7 +644,7 @@ func parseManualSchedulePricePointValues(
 		Relationships json.RawMessage `json:"relationships"`
 	}
 	if err := json.Unmarshal(raw, &included); err != nil {
-		return nil, "", fmt.Errorf("parse manual schedule included resources: %w", err)
+		return nil, "", fmt.Errorf("parse schedule price points: %w", err)
 	}
 
 	targetTerritory := strings.ToUpper(strings.TrimSpace(territoryID))
