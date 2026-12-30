@@ -39,6 +39,8 @@ const (
 	keychainReadFailedHint     = "This process cannot read the system keychain. Set ASC_BYPASS_KEYCHAIN=1 to use credentials from the config file instead. " + keychainEnvCredentialsHint
 	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
+	storeKitUnauthorizedHint = "Apple rejected the StoreKit key in use. These commands need an In-App Purchase key (App Store Connect > Users and Access > Integrations > In-App Purchase), not an App Store Connect API key. " +
+		"Check that the key is active and that its key ID, issuer ID, private key and bundle ID belong together. They come from a StoreKit profile (--storekit-profile) or the ASC_STOREKIT_* variables, and --bundle-id replaces the bundle ID."
 	downloadTimeoutHint  = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
 	unansweredWriteHint  = "App Store Connect did not answer this change, so it may already be applied. Check the current state before retrying."
@@ -355,10 +357,21 @@ func classify(path string, err error) ClassifiedError {
 		}
 	}
 
+	if isStoreKitKeyRefused(err) {
+		return ClassifiedError{Message: err.Error(), Hint: storeKitUnauthorizedHint}
+	}
+
 	return ClassifiedError{
 		Message: err.Error(),
 		Hint:    "",
 	}
+}
+
+// isStoreKitKeyRefused matches storekit.APIError without importing its package,
+// which would make this shared package depend on it.
+func isStoreKitKeyRefused(err error) bool {
+	var refused interface{ StoreKitKeyRefused() bool }
+	return errors.As(err, &refused) && refused.StoreKitKeyRefused()
 }
 
 // IsNetworkFailure reports whether err is a failure to reach a server (dial,
@@ -810,6 +823,8 @@ func JSONRecoveryHint(path string, err error) string {
 		return missingAuthHint
 	case errors.Is(err, asc.ErrUploadDeadline):
 		return uploadTimeoutHint + " Continue only after verifying the outcome of any write."
+	case isStoreKitKeyRefused(err):
+		return storeKitUnauthorizedHint
 	}
 
 	apiErr, ok := errors.AsType[*asc.APIError](err)
