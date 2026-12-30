@@ -903,16 +903,16 @@ func TestRun_GroupUnknownFlagNamesSubcommandsThatAcceptIt(t *testing.T) {
 func TestRun_GroupUnknownFlagResolvesSynonymsAndNestedSubcommands(t *testing.T) {
 	t.Run("synonym on direct child", func(t *testing.T) {
 		stdout, stderr := captureCommandOutput(t, func() {
-			if code := Run([]string{"apps", "info", "territory-age-ratings", "--app-info-id", "123"}, "1.0.0"); code != ExitUsage {
+			if code := Run([]string{"categories", "--app-info-id", "123"}, "1.0.0"); code != ExitUsage {
 				t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
 			}
 		})
 		if stdout != "" {
 			t.Fatalf("stdout = %q, want empty", stdout)
 		}
-		want := "Error: unknown flag `--app-info-id` for `asc apps info territory-age-ratings`\n" +
-			"Did you mean a subcommand? These accept `--info-id`: list\n" +
-			"For help:\n  asc apps info territory-age-ratings --help\n"
+		want := "Error: unknown flag `--app-info-id` for `asc categories`\n" +
+			"Did you mean a subcommand? These accept `--app-info`: set\n" +
+			"For help:\n  asc categories --help\n"
 		if stderr != want {
 			t.Fatalf("stderr = %q, want %q", stderr, want)
 		}
