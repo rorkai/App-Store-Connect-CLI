@@ -60,6 +60,10 @@ type betaReviewReadinessClient interface {
 // status reference says a rejected build "can no longer be used in TestFlight"
 // and to upload a new build, so that is said instead.
 //
+// ENTITY_UNPROCESSABLE.SUBMISSION_LIMIT_REACHED is the limit of Apple's
+// TestFlight help, "up to six builds for TestFlight App Review within a
+// 24-hour period", so only waiting clears it.
+//
 // submitErr is returned unchanged when it is not a 422, when a read fails, or
 // when nothing is missing and Apple named its own reason, so Apple's error is
 // never replaced.
@@ -77,6 +81,9 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 		explanation = describeClosedBetaReviewVersion(apiErr)
 	}
 	if explanation == "" {
+		explanation, hint = describeBetaReviewSubmissionLimit(buildID, apiErr)
+	}
+	if explanation == "" {
 		explanation, hint = describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
 	}
 	if explanation == "" {
@@ -89,6 +96,10 @@ const (
 	betaReviewNoWithdrawal = "The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish."
 
 	anotherBuildInBetaReviewJSONHint JSONHint = "Another build of the same version is already waiting for or in beta app review. " + betaReviewNoWithdrawal + " Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm."
+
+	betaReviewSubmissionLimit = "Apple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached. Uploading again or editing TestFlight information does not help."
+
+	betaReviewSubmissionLimitJSONHint JSONHint = betaReviewSubmissionLimit + " Wait until the oldest of those submissions is more than 24 hours old, then run asc testflight review submit --build-id BUILD_ID --confirm. See the submissions with asc testflight review submissions list --app APP_ID."
 
 	// RejectedBetaBuildNextStep says how to replace a build TestFlight App Review rejected.
 	RejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build"
@@ -153,6 +164,22 @@ func describeAnotherBuildInBetaReview(ctx context.Context, client buildBetaRevie
 			"Once it is reviewed, run again: asc testflight review submit --build-id %q --confirm",
 		SanitizeTerminal(OtherBuildInBetaReviewSummary(*other)), strings.TrimSpace(other.ID), buildID,
 	), anotherBuildInBetaReviewJSONHint
+}
+
+// describeBetaReviewSubmissionLimit explains Apple's 422 for a submission over
+// the number of builds it reviews in a day.
+func describeBetaReviewSubmissionLimit(buildID string, apiErr *asc.APIError) (string, JSONHint) {
+	if !slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
+		return strings.HasSuffix(strings.ToUpper(strings.TrimSpace(code)), "SUBMISSION_LIMIT_REACHED")
+	}) {
+		return "", ""
+	}
+	return fmt.Sprintf(
+		betaReviewSubmissionLimit+"\n"+
+			"Wait until the oldest of those submissions is more than 24 hours old, then run: asc testflight review submit --build-id %q --confirm\n"+
+			"See the submissions with: asc testflight review submissions list --app \"APP_ID\"",
+		buildID,
+	), betaReviewSubmissionLimitJSONHint
 }
 
 func describeRejectedBetaBuild(buildID string) string {
