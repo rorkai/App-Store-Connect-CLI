@@ -68,8 +68,8 @@ func applyPublishVersionMetadata(ctx context.Context, d *shared.Deps, client *as
 // requireAcceptedMetadataURLs refuses a URL that App Store Connect is certain to
 // refuse, before the build is uploaded. Applying the metadata skips a locale
 // that the version already has unchanged, and a new version starts with the text
-// of an earlier one, so a match there passes. When a read fails, applying the
-// metadata still checks the URLs.
+// of an earlier one, so a match there passes. When a read fails or there are
+// more than five earlier versions, only applying the metadata checks the URLs.
 func requireAcceptedMetadataURLs(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform string, valuesByLocale map[string]map[string]string) error {
 	urlErr := shared.ValidateVersionLocalizationURLs(valuesByLocale)
 	if urlErr == nil {
@@ -87,7 +87,7 @@ func requireAcceptedMetadataURLs(ctx context.Context, d *shared.Deps, client *as
 		versions = append(versions, existing.Data)
 	} else {
 		requestCtx, cancel := d.Timeout(ctx)
-		all, err := client.GetAppStoreVersions(requestCtx, appID, asc.Limit[asc.AppStoreVersionsOption](200))
+		all, err := client.GetAppStoreVersions(requestCtx, appID, asc.WithAppStoreVersionsPlatforms([]string{platform}), asc.Limit[asc.AppStoreVersionsOption](5))
 		cancel()
 		if err != nil || strings.TrimSpace(all.Links.Next) != "" {
 			return nil
@@ -99,6 +99,7 @@ func requireAcceptedMetadataURLs(ctx context.Context, d *shared.Deps, client *as
 		if !shared.IsLocalizationInputError(err) {
 			return nil
 		}
+		urlErr = err
 	}
 	return urlErr
 }

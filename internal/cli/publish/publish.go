@@ -984,6 +984,9 @@ Examples:
 				if err := checkMetadataURLs(ctx, versionValue); err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}
+				cancel()
+				requestCtx, cancel = newPublishRequestCtx()
+				defer cancel()
 			default:
 				if err := shared.ValidateVersionLocalizationURLs(metadataValuesByLocale); err != nil {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: --metadata-dir %q: %v; unless App Store Connect already has this text, the publish stops before the upload\n", metadataDirValue, err)
