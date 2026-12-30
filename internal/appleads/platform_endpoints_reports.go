@@ -116,13 +116,13 @@ func AppReportGroupBy(specName string) []string {
 }
 
 func appReportTimeRangeHint(specName string) string {
-	hint := "timeZone is ORTZ or UTC. granularity is HOURLY (at most 7 days), DAILY (at most 90 days), WEEKLY (at least 14 days), or MONTHLY (at least 90 days); omit it for a single day."
+	hint := "timeZone is ORTZ or UTC. granularity is HOURLY (at most 7 days), DAILY (at most 90 days), WEEKLY (at least 14 days), or MONTHLY (at least 90 days or three calendar months); omit it for a single day."
 	switch specName {
 	case "platform-get-app-ad-reports":
 		return strings.Replace(hint, "HOURLY (at most 7 days), ", "", 1)
 	case "platform-get-app-search-term-reports":
 		hint = strings.Replace(hint, "HOURLY (at most 7 days), ", "", 1)
-		return strings.Replace(hint, "ORTZ or UTC", "ORTZ", 1) + " Search term reports take no EMPTY_METRICS and no sorting by id or creationTime."
+		return strings.Replace(hint, "ORTZ or UTC", "ORTZ", 1) + " Sorting by id or creationTime is not supported."
 	}
 	return hint
 }
@@ -203,6 +203,9 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 		case strings.HasPrefix(spec.Path, "v1/reports/"):
 			spec.BodyFileExample = "report.json"
 			spec.BodyHint = "Use nested timeRange {start,end,timeZone,granularity}; pagination is {offset,pageSize}, with pageSize max 5000. Put campaign and ad-group selectors in filters. EMPTY_METRICS cannot be combined with groupBy; brand reports support only GRAND_TOTAL."
+			if spec.Name == "platform-get-app-search-term-reports" {
+				spec.BodyHint = strings.Replace(spec.BodyHint, "EMPTY_METRICS cannot be combined with groupBy; brand reports support only GRAND_TOTAL.", "options.includeRows takes only GRAND_TOTAL.", 1)
+			}
 			if groups := AppReportGroupBy(spec.Name); groups != nil {
 				spec.BodyHint += " groupBy takes " + strings.Join(groups, ", ") + ". " + appReportTimeRangeHint(spec.Name)
 			}

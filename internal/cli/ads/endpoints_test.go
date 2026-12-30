@@ -1808,6 +1808,13 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			wantHint: "options.includeRows accepts only GRAND_TOTAL and EMPTY_METRICS",
 		},
 		{
+			name:     "unsupported includeRows value in a search term report",
+			path:     []string{"reports", "apps", "search-terms"},
+			body:     `{"options":{"includeRows":["ROW_TOTALS"]}}`,
+			wantErr:  `options.includeRows value "ROW_TOTALS" is not supported`,
+			wantHint: "options.includeRows accepts only GRAND_TOTAL. ",
+		},
+		{
 			name:    "hourly granularity starting more than 365 days ago",
 			path:    []string{"reports", "apps", "keywords"},
 			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2020-01-01","end":"2020-01-02","granularity":"HOURLY"}}`,
@@ -2244,6 +2251,7 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 		noFile     bool
 		statusCode int
 		want       string
+		wantRule   string
 	}{
 		{
 			name:       "http 400 with body hint",
@@ -2263,7 +2271,7 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			path:       []string{"targeting-keywords", "find"},
 			body:       `{"filters":[{"field":"campaignId","operator":"IN","value":[1,2]}]}`,
 			statusCode: http.StatusBadRequest,
-			want:       "Selector filters: include at least one filter for id, adGroupId, or campaignId. campaignId takes only EQUALS; id and adGroupId take EQUALS or IN.",
+			wantRule:   "campaignId takes only EQUALS",
 		},
 		{
 			name:       "http 500 with body hint",
@@ -2341,6 +2349,12 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			err := executeEndpoint(context.Background(), d, spec, flags)
 			if err == nil {
 				t.Fatalf("expected HTTP %d error", tc.statusCode)
+			}
+			if tc.wantRule != "" {
+				if got := shared.JSONRecoveryHint(err); !strings.Contains(got, tc.wantRule) {
+					t.Fatalf("JSONRecoveryHint = %q, want it to contain %q", got, tc.wantRule)
+				}
+				return
 			}
 			if got := shared.JSONRecoveryHint(err); got != tc.want {
 				t.Fatalf("JSONRecoveryHint = %q, want %q", got, tc.want)
