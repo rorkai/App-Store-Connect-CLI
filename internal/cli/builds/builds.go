@@ -159,6 +159,9 @@ readiness, the command stops without sending that request.`,
 
 			submissionResult, err := shared.SubmitBuildBetaReviewIfNeeded(requestCtx, client, buildID, resolvedGroups, addResult.AddedGroupIDs, *submit, "builds add-groups")
 			if err != nil {
+				if hint := shared.CarriedJSONHint(err); hint != "" {
+					return shared.WithJSONRecoveryHint(err, "Beta groups were assigned. "+hint)
+				}
 				return shared.WithJSONRecoveryHint(err, "Beta groups were assigned. Check whether a review submission already exists with asc testflight review submissions list --build-id BUILD_ID. If there is no submission and the build is ready, submit only the review with asc testflight review submit --build-id BUILD_ID --confirm.")
 			}
 
