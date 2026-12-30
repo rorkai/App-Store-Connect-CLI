@@ -85,7 +85,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 	}
 
 	outputDir = filepath.Clean(outputDir)
-	root, parent, _, destination, err := openAnalyticsOutputParent(d, outputDir)
+	root, parent, _, destination, exists, err := openAnalyticsOutputParent(d, outputDir)
 	if err != nil {
 		return err
 	}
@@ -124,11 +124,13 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		return cmp.Or(cmp.Compare(a.Attributes.ProcessingDate, b.Attributes.ProcessingDate), cmp.Compare(a.ID, b.ID)) < 0
 	})
 
-	if err := parent.Mkdir(destination, 0o700); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return analyticsOutputDirExists(outputDir)
+	if !exists {
+		if err := parent.Mkdir(destination, 0o700); err != nil {
+			if errors.Is(err, os.ErrExist) {
+				return analyticsOutputDirExists(outputDir)
+			}
+			return analyticsOutputDirError(fmt.Errorf("create output directory: %w", err))
 		}
-		return analyticsOutputDirError(fmt.Errorf("create output directory: %w", err))
 	}
 	info, err := parent.Lstat(destination)
 	if err != nil {
@@ -138,9 +140,20 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		if resultErr == nil {
 			return
 		}
+		created := []string{destination}
+		if exists {
+			created = nil
+			for _, instance := range result.Instances {
+				if instance.OutputDir != "" {
+					created = append(created, filepath.Join(destination, filepath.Base(instance.OutputDir)))
+				}
+			}
+		}
 		err := checkAnalyticsStagingDirectory(parent, destination, info)
-		if err == nil {
-			err = parent.RemoveAll(destination)
+		for _, name := range created {
+			if err == nil {
+				err = parent.RemoveAll(name)
+			}
 		}
 		if err != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("remove output directory %q: %w", outputDir, err))

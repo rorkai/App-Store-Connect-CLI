@@ -64,43 +64,58 @@ func analyticsDownloadSegments(ctx context.Context, d *shared.Deps, client *asc.
 	return segments, nil
 }
 
-// openAnalyticsOutputParent opens the parent of a new --output-dir and checks
-// that the directory itself does not exist yet. The caller closes both roots.
-func openAnalyticsOutputParent(d *shared.Deps, outputDir string) (rootfs.Root, *os.Root, string, string, error) {
+// openAnalyticsOutputParent opens the parent of --output-dir, creating missing
+// parents, and reports whether the directory itself is already there. Only an
+// empty directory is accepted. The caller closes both roots.
+func openAnalyticsOutputParent(d *shared.Deps, outputDir string) (_ rootfs.Root, _ *os.Root, parentPath, destination string, exists bool, _ error) {
+	fail := func(err error) (rootfs.Root, *os.Root, string, string, bool, error) {
+		return rootfs.Root{}, nil, "", "", false, err
+	}
 	absolute, err := d.Abs(outputDir)
 	if err != nil {
-		return rootfs.Root{}, nil, "", "", fmt.Errorf("resolve output directory: %w", err)
+		return fail(fmt.Errorf("resolve output directory: %w", err))
 	}
-	parentPath, destination := filepath.Dir(absolute), filepath.Base(absolute)
+	parentPath, destination = filepath.Dir(absolute), filepath.Base(absolute)
 	if absolute == parentPath {
-		return rootfs.Root{}, nil, "", "", analyticsOutputDirExists(outputDir)
+		return fail(analyticsOutputDirExists(outputDir))
 	}
 	root, err := rootfs.New(parentPath)
 	if err != nil {
-		return rootfs.Root{}, nil, "", "", shared.ClassifyLocalFileError(fmt.Errorf("open output directory parent: %w", err), "--output-dir", "")
+		return fail(analyticsOutputDirError(fmt.Errorf("open output directory parent: %w", err)))
+	}
+	if err := root.MkdirAll(".", 0o755); err != nil {
+		root.Close()
+		return fail(analyticsOutputDirError(fmt.Errorf("create the parent of the output directory: %w", err)))
 	}
 	parent, err := root.OpenRoot()
 	if err != nil {
 		root.Close()
-		if _, statErr := os.Lstat(parentPath); errors.Is(statErr, os.ErrNotExist) {
-			missing := fmt.Errorf("parent directory of --output-dir does not exist: %q", filepath.Dir(outputDir))
-			return rootfs.Root{}, nil, "", "", shared.WithJSONRecoveryHint(
-				shared.ClassifyLocalFileError(shared.NewErrorWithCause(missing, statErr), "--output-dir", ""),
-				"Create the parent directory before retrying, or pass an existing parent path to --output-dir.",
-			)
-		}
-		return rootfs.Root{}, nil, "", "", shared.ClassifyLocalFileError(fmt.Errorf("open output directory parent: %w", err), "--output-dir", "")
+		return fail(analyticsOutputDirError(fmt.Errorf("open output directory parent: %w", err)))
 	}
-	if _, err = parent.Lstat(destination); err == nil {
-		err = analyticsOutputDirExists(outputDir)
-	} else if errors.Is(err, os.ErrNotExist) {
-		return root, parent, parentPath, destination, nil
-	} else {
+	info, err := parent.Lstat(destination)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return root, parent, parentPath, destination, false, nil
+	case err != nil:
 		err = analyticsOutputDirError(fmt.Errorf("inspect output directory %q: %w", outputDir, err))
+	case info.IsDir() && isEmptyAnalyticsDirectory(parent, destination):
+		return root, parent, parentPath, destination, true, nil
+	default:
+		err = analyticsOutputDirExists(outputDir)
 	}
 	parent.Close()
 	root.Close()
-	return rootfs.Root{}, nil, "", "", err
+	return fail(err)
+}
+
+func isEmptyAnalyticsDirectory(parent *os.Root, name string) bool {
+	directory, err := parent.Open(name)
+	if err != nil {
+		return false
+	}
+	defer directory.Close()
+	_, err = directory.Readdirnames(1)
+	return errors.Is(err, io.EOF)
 }
 
 const analyticsDownloadConcurrency = 4
@@ -174,12 +189,25 @@ func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, i
 
 func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, client *asc.Client, requestID, instanceID, outputDir string, decompress bool, segmentSem chan struct{}) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
 	outputDir = filepath.Clean(outputDir)
-	root, parent, parentPath, destination, err := openAnalyticsOutputParent(d, outputDir)
+	root, parent, parentPath, destination, exists, err := openAnalyticsOutputParent(d, outputDir)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
 	defer parent.Close()
+	if exists {
+		// Stage inside the empty directory: it may be a mount point or the
+		// working directory, which a new directory cannot take the place of.
+		parentPath = filepath.Join(parentPath, destination)
+		if root, err = rootfs.New(parentPath); err != nil {
+			return nil, analyticsOutputDirError(fmt.Errorf("open output directory: %w", err))
+		}
+		defer root.Close()
+		if parent, err = parent.OpenRoot(destination); err != nil {
+			return nil, analyticsOutputDirError(fmt.Errorf("open output directory: %w", err))
+		}
+		defer parent.Close()
+	}
 
 	if client == nil {
 		client, err = d.Client()
@@ -270,6 +298,16 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 	if err := checkAnalyticsStagingDirectory(parent, stagingName, stagingInfo); err != nil {
 		return nil, err
 	}
+	if exists {
+		if err := publishAnalyticsFiles(parent, stagingName, result.Segments); err != nil {
+			if errors.Is(err, os.ErrExist) {
+				return nil, analyticsOutputDirExists(outputDir)
+			}
+			return nil, analyticsOutputDirError(fmt.Errorf("publish into output directory %q: %w", outputDir, err))
+		}
+		published = true
+		return result, nil
+	}
 	if err := renameNoReplaceInRoot(parent, stagingName, destination); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return nil, analyticsOutputDirExists(outputDir)
@@ -283,6 +321,37 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 	}
 	published = true
 	return result, nil
+}
+
+// publishAnalyticsFiles moves the staged files of segments into dir and removes
+// the staging directory. On failure, none of the files stay in dir.
+func publishAnalyticsFiles(dir *os.Root, stagingName string, segments []asc.AnalyticsReportSegmentDownload) (resultErr error) {
+	var moved []string
+	defer func() {
+		if resultErr == nil {
+			return
+		}
+		for _, name := range moved {
+			resultErr = errors.Join(resultErr, dir.Remove(name))
+		}
+	}()
+	for _, segment := range segments {
+		for _, path := range []string{segment.FilePath, segment.DecompressedPath} {
+			if path == "" {
+				continue
+			}
+			name := filepath.Base(path)
+			// Rename replaces files, so claim the name before moving to it.
+			if _, err := writeStagedAnalyticsFile(dir, name, strings.NewReader("")); err != nil {
+				return err
+			}
+			moved = append(moved, name)
+			if err := dir.Rename(filepath.Join(stagingName, name), name); err != nil {
+				return err
+			}
+		}
+	}
+	return dir.Remove(stagingName)
 }
 
 var renameNoReplaceInRoot = secureopen.RenameNoReplaceInRoot
@@ -299,7 +368,7 @@ func checkAnalyticsStagingDirectory(parent *os.Root, name string, expected os.Fi
 }
 
 func analyticsOutputDirExists(path string) error {
-	const hint = "Pass a new directory path that does not exist yet to --output-dir."
+	const hint = "Pass a new or empty directory to --output-dir."
 	err := &shared.HintedError{
 		Err:  shared.NewValidationError(fmt.Errorf("output directory already exists: %q", path)),
 		Hint: hint,

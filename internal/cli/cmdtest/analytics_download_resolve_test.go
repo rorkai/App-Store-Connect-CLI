@@ -110,6 +110,15 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed download left output directory: %v", err)
 	}
+	if err := os.Mkdir(destination, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code = runAnalyticsResolve(t, server, args...); code != rootcmd.ExitError || !strings.Contains(stderr, "size mismatch") {
+		t.Fatalf("failed download into an empty directory: code=%d stderr=%q", code, stderr)
+	}
+	if entries, err := os.ReadDir(destination); err != nil || len(entries) != 0 {
+		t.Fatalf("failed download left %v in the empty directory (%v)", entries, err)
+	}
 
 	lateSizeMismatch.Store(false)
 	requestsMu.Lock()
