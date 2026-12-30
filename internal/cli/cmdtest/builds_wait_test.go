@@ -12,7 +12,9 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestBuildsWaitByBuildIDPollsUntilValid(t *testing.T) {
@@ -575,4 +577,54 @@ func buildsWaitNoBuildUploads(req *http.Request) (*http.Response, bool) {
 		Body:       io.NopCloser(strings.NewReader(`{"data":[]}`)),
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
 	}, true
+}
+
+// A caller that passes the uploadId of asc builds upload must get its build,
+// and an ID that is neither must be told where build IDs come from.
+func TestBuildsWaitByBuildIDFollowsBuildUpload(t *testing.T) {
+	missing := func(resource string) string {
+		return `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type '` + resource + `' with id 'upload-1'"}]}`
+	}
+	args := []string{"builds", "wait", "--build-id", "upload-1", "--poll-interval", "1ms", "--timeout", "200ms"}
+
+	t.Run("upload", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/builds/upload-1"), asctest.JSON(http.StatusNotFound, missing("builds")))
+		reg.Register(asctest.GET("/v1/buildUploads/upload-1", "include=build"),
+			asctest.JSON(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleVersion":"42","state":{"state":"PROCESSING"}}}}`))
+		reg.Register(asctest.GET("/v1/buildUploads/upload-1", "include=build"),
+			asctest.JSON(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleVersion":"42","state":{"state":"COMPLETE"}},"relationships":{"build":{"data":{"type":"builds","id":"build-1"}}}}}`))
+		for range 2 {
+			reg.Register(asctest.GET("/v1/builds/build-1"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","version":"42"}}}`))
+		}
+
+		stdout, _, err := runCommandOnFakeClock(t, args)
+		if err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+		if got := parseBuildsWaitJSON(t, stdout); got.BuildID != "build-1" || got.ProcessingState != "VALID" {
+			t.Fatalf("result = %+v, want build-1 VALID", got)
+		}
+	})
+
+	t.Run("neither", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/builds/upload-1"), asctest.JSON(http.StatusNotFound, missing("builds")))
+		reg.Register(asctest.GET("/v1/buildUploads/upload-1", "include=build"), asctest.JSON(http.StatusNotFound, missing("buildUploads")))
+
+		_, _, err := runCommandOnFakeClock(t, args)
+		if !asc.IsNotFound(err) {
+			t.Fatalf("error = %v, want the build's 404", err)
+		}
+		if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "asc builds list --app APP_ID") {
+			t.Fatalf("hint = %q, want how to find a build ID", hint)
+		}
+	})
 }

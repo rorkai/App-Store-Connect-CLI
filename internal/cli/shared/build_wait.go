@@ -110,6 +110,34 @@ func getBuildUploadWithLinkedBuild(ctx context.Context, client *asc.Client, uplo
 	return client.GetBuildUpload(ctx, uploadID, asc.WithBuildUploadInclude([]string{"build"}))
 }
 
+// WaitForBuildOfUpload waits until App Store Connect exposes the build created
+// from uploadID and returns it. It fails when the upload does not exist or
+// failed. observe receives every upload state it reads.
+func WaitForBuildOfUpload(ctx context.Context, stderr io.Writer, client *asc.Client, uploadID string, pollInterval time.Duration, observe func(*asc.BuildUploadResponse)) (*asc.BuildResponse, error) {
+	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
+		upload, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID)
+		if err != nil {
+			return nil, false, err
+		}
+		observe(upload)
+		if err := BuildUploadFailureError(upload); err != nil {
+			return nil, false, err
+		}
+		buildID, err := buildIDForUpload(upload)
+		if err != nil || buildID == "" {
+			return nil, false, err
+		}
+		build, err := client.GetBuild(ctx, buildID)
+		if err != nil {
+			if shouldIgnoreBuildWaitLookupError(err) {
+				return nil, false, nil
+			}
+			return nil, false, err
+		}
+		return build, true, nil
+	}, asc.PollOptions{Tolerate: isTransientBuildWaitError, Stderr: stderr})
+}
+
 // BuildUploadWaitSelector identifies the build uploads a build wait reports on
 // while no build matching its selector is visible yet. Empty fields do not
 // filter.

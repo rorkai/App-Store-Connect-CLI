@@ -59,6 +59,8 @@ FAILED is still reported as a failure.
 
 Build selector modes (mutually exclusive):
   - --build-id BUILD_ID
+      Also takes the uploadId that asc builds upload prints, and then waits for
+      the build of that upload.
   - --app APP_ID --latest
       [--version VERSION] [--platform PLATFORM] [--since RFC3339]
   - --app APP_ID --build-number NUMBER --platform PLATFORM
@@ -180,7 +182,18 @@ Examples:
 			}
 
 			waitBuildID := buildResp.Data.ID
-			buildResp, err = waitForBuildProcessingState(requestCtx, d, client, buildResp.Data.ID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
+			buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
+			if buildValue != "" && asc.IsNotFound(err) {
+				var uploaded *asc.BuildResponse
+				uploaded, err = waitForUploadedBuild(requestCtx, d, client, buildValue, *pollInterval, &timedOut.observed, err)
+				if err != nil && timedOut.observed.upload != nil && requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+					return timedOut.uploadTimeout(buildValue)
+				}
+				if err == nil {
+					waitBuildID = uploaded.Data.ID
+					buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
+				}
+			}
 			if err != nil {
 				if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
 					return timedOut.processingTimeout(waitBuildID)
@@ -419,6 +432,30 @@ func waitForBuildProcessingState(
 		return nil, buildProcessingFailureError(ctx, client, buildID, terminal.build, terminal.state, failure)
 	}
 	return buildResp, err
+}
+
+// waitForUploadedBuild handles a --build-id that names no build. When it is the
+// ID of a build upload, it waits for the build of that upload; otherwise it
+// returns notFound with how to find a build's ID.
+func waitForUploadedBuild(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	uploadID string,
+	pollInterval time.Duration,
+	observed *buildWaitObservation,
+	notFound error,
+) (*asc.BuildResponse, error) {
+	build, err := shared.WaitForBuildOfUpload(ctx, d.IO.ErrOut, client, uploadID, pollInterval, func(upload *asc.BuildUploadResponse) {
+		if observed.upload == nil {
+			fmt.Fprintf(d.IO.ErrOut, "%s is a build upload; waiting for its build...\n", shared.SanitizeTerminal(uploadID))
+		}
+		observed.upload = upload
+	})
+	if err != nil && observed.upload == nil {
+		return nil, withBuildIDNotFoundRecovery(notFound)
+	}
+	return build, err
 }
 
 // terminalBuildProcessingState stops polling at a failing processing state.
