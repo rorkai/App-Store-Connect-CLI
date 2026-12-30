@@ -82,7 +82,7 @@ const betaTesterIncludedRelationshipsWarning = "Warning: included relationships 
 func newBetaTestersListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to filter")
 	shared.BindFlagAlias(fs, "build", "build-id")
 	group := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group name or ID to filter")
@@ -203,7 +203,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("beta-testers list: %w", err)
 			}
-			if strings.TrimSpace(*next) == "" {
+			if strings.TrimSpace(*next) == "" && (strings.TrimSpace(*appID) != "" || strings.TrimSpace(*buildID) == "") {
 				resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
 				if err != nil {
 					return fmt.Errorf("beta-testers list: %w", err)
@@ -384,7 +384,7 @@ See also: asc testflight beta-testers beta-groups list --id "TESTER_ID" for the 
 func newBetaTestersAddCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("add", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name; scopes groups and builds (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID, scopes groups and builds (or ASC_APP_ID env)")
 	email := fs.String("email", "", "Tester email address")
 	firstName := fs.String("first-name", "", "Tester first name")
 	lastName := fs.String("last-name", "", "Tester last name")
@@ -601,7 +601,7 @@ Examples:
 func newBetaTestersRemoveCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("remove", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	email := fs.String("email", "", "Tester email address")
 	confirm := fs.Bool("confirm", false, "Confirm removal")
 	wait := fs.Bool("wait", false, "Wait until the removal is visible (tester is gone or reports REVOKED)")
@@ -1106,7 +1106,7 @@ Examples:
 func newBetaTestersInviteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("invite", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	email := fs.String("email", "", "Tester email address")
 	group := shared.BindOnceCSVFlag(fs, "group", "Comma-separated beta group names or IDs (optional; creates the tester if missing, or adds a removed tester back)")
 	output := d.BindOutputFlags(fs)

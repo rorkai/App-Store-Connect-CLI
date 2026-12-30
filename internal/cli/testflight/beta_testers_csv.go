@@ -37,7 +37,7 @@ type betaTestersCSVRow struct {
 func newBetaTestersExportCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("export", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	outputPath := fs.String("output", "", "Output CSV file path (required)")
 	group := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group name or ID to filter (optional)")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to filter (optional)")
@@ -105,9 +105,11 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("beta-testers export: %w", err)
 			}
-			resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
-			if err != nil {
-				return fmt.Errorf("beta-testers export: %w", err)
+			if strings.TrimSpace(*appID) != "" || strings.TrimSpace(*buildID) == "" || *includeGroups {
+				resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("beta-testers export: %w", err)
+				}
 			}
 
 			if strings.TrimSpace(*appID) != "" {
@@ -269,7 +271,7 @@ Examples:
 func newBetaTestersImportCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("import", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	inputPath := fs.String("input", "", "Input CSV file path (required)")
 	dryRun := fs.Bool("dry-run", false, "Validate and print plan without mutating network state")
 	confirm := fs.Bool("confirm", false, "Confirm creating and updating beta testers (required unless --dry-run)")

@@ -92,7 +92,7 @@ func TestBetaTestersRemoveWaitCompletesWhenTesterIsGone(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				stdout, _, err = runRootWithDeps(t, stubClient(t, transport),
 					"testflight", "testers", "remove",
-					"--app", "1001", "--email", "tester@example.com", "--confirm",
+					"--app", "app-1", "--email", "tester@example.com", "--confirm",
 					"--wait", "--poll-interval", "10ms", "--timeout", "5s",
 				)
 			})
@@ -118,7 +118,7 @@ func TestBetaTestersRemoveWaitTimesOutButPrintsReceipt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		stdout, _, runErr = runRootWithDeps(t, stubClient(t, transport),
 			"testflight", "testers", "remove",
-			"--app", "1001", "--email", "tester@example.com", "--confirm",
+			"--app", "app-1", "--email", "tester@example.com", "--confirm",
 			"--wait", "--poll-interval", "20ms", "--timeout", "150ms",
 		)
 	})
@@ -170,7 +170,7 @@ func TestBetaTestersRemoveWaitValidatesDurations(t *testing.T) {
 
 			args := append([]string{
 				"testflight", "testers", "remove",
-				"--app", "1001", "--email", "tester@example.com", "--confirm",
+				"--app", "app-1", "--email", "tester@example.com", "--confirm",
 			}, tc.args...)
 			stdout, stderr, runErr := runRootWithDeps(t, nil, args...)
 			if runErr == nil {
@@ -197,13 +197,13 @@ func TestBetaTestersExportForwardsNameFilters(t *testing.T) {
 	setupBetaTesterRemoveWaitEnv(t)
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[firstName]=Ada", "filter[lastName]=Lovelace", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[firstName]=Ada", "filter[lastName]=Lovelace", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	csvPath := filepath.Join(t.TempDir(), "testers.csv")
 	if _, _, err := runRootWithDeps(t, stubClient(t, reg),
 		"testflight", "testers", "export",
-		"--app", "1001", "--first-name", "Ada", "--last-name", "Lovelace",
+		"--app", "app-1", "--first-name", "Ada", "--last-name", "Lovelace",
 		"--output", csvPath,
 	); err != nil {
 		t.Fatalf("run error: %v", err)

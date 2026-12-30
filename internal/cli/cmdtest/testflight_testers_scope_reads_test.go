@@ -19,11 +19,11 @@ func TestTesterReconciliationReadsStayInScope(t *testing.T) {
 			allowed          bool
 		}{
 			{name: "tester redirect", path: "/v1/betaTesters"},
-			{name: "group discovery redirect", path: "/v1/apps/1001/betaGroups"},
+			{name: "group discovery redirect", path: "/v1/apps/app-1/betaGroups"},
 			{name: "group membership redirect", path: "/v1/betaTesters/t1/relationships/betaGroups"},
 			{name: "build ownership redirect", path: "/v1/builds/b1/relationships/app"},
 			{name: "build membership redirect", path: "/v1/builds/b1/relationships/individualTesters"},
-			{name: "group discovery continuation", path: "/v1/apps/1001/betaGroups", next: "/fixture/scope-sentinel"},
+			{name: "group discovery continuation", path: "/v1/apps/app-1/betaGroups", next: "/fixture/scope-sentinel"},
 			{name: "group membership continuation", path: "/v1/betaTesters/t1/relationships/betaGroups", next: "/fixture/scope-sentinel"},
 			{name: "build membership continuation", path: "/v1/builds/b1/relationships/individualTesters", next: "/fixture/scope-sentinel"},
 			{name: "changed tester filter", path: "/v1/betaTesters", next: "/v1/betaTesters?filter%5Bapps%5D=other"},
@@ -59,13 +59,13 @@ func TestTesterReconciliationReadsStayInScope(t *testing.T) {
 						q := r.URL.Query()
 						fields := q.Get("fields[betaTesters]")
 						validFields := fields == "email,firstName,lastName,inviteType,state" || fields == "state,inviteType,lastName,firstName,email"
-						if q.Get("filter[apps]") != "1001" || q.Get("filter[email]") != "tester@example.com" || !validFields {
+						if q.Get("filter[apps]") != "app-1" || q.Get("filter[email]") != "tester@example.com" || !validFields {
 							t.Errorf("tester page omitted request scope: %v", q)
 						}
 					}
 					var body string
 					switch r.URL.Path {
-					case "/v1/apps/1001/betaGroups":
+					case "/v1/apps/app-1/betaGroups":
 						body = `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Beta"}}]}`
 					case "/v1/betaTesters", "/fixture/scope-sentinel":
 						if r.URL.Path == "/fixture/scope-sentinel" {
@@ -77,7 +77,7 @@ func TestTesterReconciliationReadsStayInScope(t *testing.T) {
 					case "/v1/betaTesters/t1/relationships/betaGroups":
 						body = `{"data":[{"type":"betaGroups","id":"g1"}]}`
 					case "/v1/builds/b1/relationships/app":
-						body = `{"data":{"type":"apps","id":"1001"}}`
+						body = `{"data":{"type":"apps","id":"app-1"}}`
 					case "/v1/builds/b1/relationships/individualTesters":
 						body = `{"data":[{"type":"betaTesters","id":"t1"}]}`
 					default:
@@ -103,7 +103,7 @@ func TestTesterReconciliationReadsStayInScope(t *testing.T) {
 					_, _ = w.Write([]byte(body))
 				}))
 				defer server.Close()
-				args := []string{"testflight", "testers", command, "--app", "1001"}
+				args := []string{"testflight", "testers", command, "--app", "app-1"}
 				if command == "add" {
 					args = append(args, "--email", "tester@example.com", "--group", "Beta", "--build-id", "b1")
 				} else {
@@ -122,8 +122,8 @@ func TestTesterReconciliationReadsStayInScope(t *testing.T) {
 	}
 }
 
-// --app takes a bundle ID or name like the other --app flags. Sent as it is,
-// App Store Connect gets it as an app ID.
+// Sent as it is, a bundle ID reaches App Store Connect as an app ID. It must
+// match a bundle ID exactly, never an app name.
 func TestTestersCommandsLookUpApp(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.app", "limit=200"),
@@ -148,12 +148,33 @@ func TestTestersCommandsLookUpApp(t *testing.T) {
 	} {
 		t.Run(args[0], func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			for _, query := range [][]string{{"filter[bundleId]=com.missing", "limit=200"}, {"filter[name]=com.missing", "limit=200"}, {"limit=200"}} {
-				reg.Register(asctest.GET("/v1/apps", query...), asctest.JSON(http.StatusOK, `{"data":[]}`))
-			}
+			reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.missing", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 			_, _, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "testers", args[0], "--app", "com.missing"}, args[1:]...)...)
-			if err == nil || !strings.Contains(err.Error(), `app "com.missing" not found`) {
+			if err == nil || !strings.Contains(err.Error(), `no app found for bundle ID "com.missing"`) {
 				t.Fatalf("error = %v, want the app lookup to fail", err)
+			}
+		})
+	}
+}
+
+func TestTestersReadsWithoutAppLookup(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "com.missing")
+	outputPath := filepath.Join(t.TempDir(), "out.csv")
+	for _, test := range []struct {
+		name  string
+		query []string
+		args  []string
+	}{
+		{"list build alone", []string{"filter[builds]=build-1"}, []string{"list", "--build-id", "build-1"}},
+		{"export build alone", []string{"filter[builds]=build-1", "limit=200"}, []string{"export", "--build-id", "build-1", "--output", outputPath}},
+		{"list several apps", []string{"filter[apps]=1001,1002"}, []string{"list", "--app", "1001,1002"}},
+		{"export several apps", []string{"filter[apps]=1001,1002", "limit=200"}, []string{"export", "--app", "1001,1002", "--output", outputPath}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/betaTesters", test.query...), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			if _, _, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "testers"}, test.args...)...); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

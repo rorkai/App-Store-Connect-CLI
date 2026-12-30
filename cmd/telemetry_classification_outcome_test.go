@@ -79,10 +79,10 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 		},
 		{
 			name: "testflight testers add missing group",
-			args: []string{"testflight", "testers", "add", "--app", "1001", "--email", "tester@example.com", "--group", "Missing"},
+			args: []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "Missing"},
 			handler: func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				if req.URL.Path == "/v1/apps/1001/betaGroups" {
+				if req.URL.Path == "/v1/apps/app-1/betaGroups" {
 					fmt.Fprint(w, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External"}}],"links":{}}`)
 					return
 				}

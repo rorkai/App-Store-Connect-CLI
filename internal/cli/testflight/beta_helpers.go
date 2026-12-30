@@ -26,12 +26,12 @@ func parseCreateRelationshipIDs(d *shared.Deps, value *shared.OnceCSVValue, flag
 	return ids, nil
 }
 
-// lookupAppID resolves a bundle ID or exact app name to the app's ID. An app ID
-// and "" are returned without a request.
+// lookupAppID resolves a bundle ID to the app's ID. Any other value is returned
+// without a request.
 func lookupAppID(ctx context.Context, d *shared.Deps, client *asc.Client, app string) (string, error) {
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
-	return shared.ResolveAppIDWithLookup(requestCtx, client, app)
+	return shared.ResolveAppBundleIDSelector(requestCtx, client, app)
 }
 
 func resolveBetaGroupID(ctx context.Context, client *asc.Client, appID, group string) (string, error) {

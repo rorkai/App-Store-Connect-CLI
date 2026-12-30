@@ -11,7 +11,7 @@ import (
 )
 
 func TestTestFlightTesterDeviceView(t *testing.T) {
-	const nextURL = "https://api.appstoreconnect.apple.com/v1/betaTesters?cursor=next&fields%5BbetaTesters%5D=appDevices&filter%5Bapps%5D=1001"
+	const nextURL = "https://api.appstoreconnect.apple.com/v1/betaTesters?cursor=next&fields%5BbetaTesters%5D=appDevices&filter%5Bapps%5D=app-1"
 	const body = `{"data":[
 		{"type":"betaTesters","id":"tester-1","attributes":{"email":"synthetic@example.invalid","firstName":"Synthetic","appDevices":[
 			{"model":"iPhone17,1","platform":"IOS","osVersion":"18.0","appBuildVersion":"41"},
@@ -40,8 +40,8 @@ func TestTestFlightTesterDeviceView(t *testing.T) {
 			if tc.fields != "" {
 				fields = tc.fields + ",appDevices"
 			}
-			query := []string{"filter[apps]=1001"}
-			args := []string{"testflight", "testers", "list", "--app", "1001", "--output", tc.format}
+			query := []string{"filter[apps]=app-1"}
+			args := []string{"testflight", "testers", "list", "--app", "app-1", "--output", tc.format}
 			if !tc.standard {
 				query = append(query, "fields[betaTesters]="+fields)
 				args = append(args, "--devices")
@@ -53,7 +53,7 @@ func TestTestFlightTesterDeviceView(t *testing.T) {
 			if tc.paginate {
 				query = append(query, "limit=200")
 				args = append(args, "--paginate")
-				reg.Register(asctest.GET("/v1/betaTesters", "cursor=next", "fields[betaTesters]=appDevices", "filter[apps]=1001"),
+				reg.Register(asctest.GET("/v1/betaTesters", "cursor=next", "fields[betaTesters]=appDevices", "filter[apps]=app-1"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-page-two","attributes":{"appDevices":[{"model":"Mac14,2","platform":"MAC_OS","osVersion":"15.0","appBuildVersion":"43"}]}}],"links":{}}`))
 			}
 			if tc.fields != "" {

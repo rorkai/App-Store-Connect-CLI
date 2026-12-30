@@ -15,12 +15,12 @@ func TestTestFlightBetaTestersListSendsSortIncludeAndInviteType(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[inviteType]=EMAIL,PUBLIC_LINK", "include=betaGroups", "sort=-lastName"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[inviteType]=EMAIL,PUBLIC_LINK", "include=betaGroups", "sort=-lastName"),
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	_, stderr, err := runRootWithDeps(t, stubClient(t, reg),
 		"testflight", "testers", "list",
-		"--app", "1001",
+		"--app", "app-1",
 		"--sort", "-lastName",
 		"--include", "betaGroups",
 		"--invite-type", "EMAIL,PUBLIC_LINK",
@@ -48,8 +48,8 @@ func TestTestFlightBetaTestersListSendsSortIncludeAndInviteType(t *testing.T) {
 	if got := query.Get("filter[inviteType]"); got != "EMAIL,PUBLIC_LINK" {
 		t.Fatalf("expected filter[inviteType]=EMAIL,PUBLIC_LINK, got %q", got)
 	}
-	if got := query.Get("filter[apps]"); got != "1001" {
-		t.Fatalf("expected filter[apps]=1001, got %q", got)
+	if got := query.Get("filter[apps]"); got != "app-1" {
+		t.Fatalf("expected filter[apps]=app-1, got %q", got)
 	}
 }
 
@@ -57,12 +57,12 @@ func TestTestFlightBetaTestersListLowercaseInviteTypeIsNormalized(t *testing.T) 
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[inviteType]=PUBLIC_LINK"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[inviteType]=PUBLIC_LINK"),
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	_, stderr, err := runRootWithDeps(t, stubClient(t, reg),
 		"testflight", "testers", "list",
-		"--app", "1001",
+		"--app", "app-1",
 		"--invite-type", "public_link",
 		"--output", "json",
 	)
@@ -99,13 +99,13 @@ func TestTestFlightBetaTestersListNotesIncludeIsJSONOnly(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "include=betaGroups"),
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "include=betaGroups"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com"}}],`+
 					`"included":[{"type":"betaGroups","id":"group-a","attributes":{"name":"Alpha"}}],"links":{}}`))
 
 			_, stderr, err := runRootWithDeps(t, stubClient(t, reg),
 				"testflight", "testers", "list",
-				"--app", "1001",
+				"--app", "app-1",
 				"--include", "betaGroups",
 				"--output", test.format,
 			)
@@ -156,22 +156,22 @@ func TestTestFlightBetaTestersListRejectsInvalidFilterValues(t *testing.T) {
 	}{
 		{
 			name:     "invalid sort",
-			args:     []string{"testflight", "testers", "list", "--app", "1001", "--sort", "createdDate"},
+			args:     []string{"testflight", "testers", "list", "--app", "app-1", "--sort", "createdDate"},
 			wantHint: "--sort must be one of: firstName, -firstName, lastName, -lastName, email, -email, inviteType, -inviteType, state, -state",
 		},
 		{
 			name:     "invalid include",
-			args:     []string{"testflight", "testers", "list", "--app", "1001", "--include", "appDevices"},
+			args:     []string{"testflight", "testers", "list", "--app", "app-1", "--include", "appDevices"},
 			wantHint: "--include must be a comma-separated list of: apps, betaGroups, builds",
 		},
 		{
 			name:     "invalid fields",
-			args:     []string{"testflight", "testers", "list", "--app", "1001", "--fields", "name"},
+			args:     []string{"testflight", "testers", "list", "--app", "app-1", "--fields", "name"},
 			wantHint: "--fields must be one of: firstName, lastName, email",
 		},
 		{
 			name:     "invalid invite type",
-			args:     []string{"testflight", "testers", "list", "--app", "1001", "--invite-type", "SMS"},
+			args:     []string{"testflight", "testers", "list", "--app", "app-1", "--invite-type", "SMS"},
 			wantHint: "--invite-type must be a comma-separated list of: EMAIL, PUBLIC_LINK",
 		},
 	}
@@ -252,21 +252,21 @@ func TestTestFlightBetaTestersListRejectsFiltersWithNextURL(t *testing.T) {
 func TestTestFlightBetaTestersListPaginateMergesIncludedBetaGroups(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-	const secondURL = "https://api.appstoreconnect.apple.com/v1/betaTesters?cursor=BQ&filter%5Bapps%5D=1001&include=betaGroups&limit=200"
+	const secondURL = "https://api.appstoreconnect.apple.com/v1/betaTesters?cursor=BQ&filter%5Bapps%5D=app-1&include=betaGroups&limit=200"
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "include=betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "include=betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"group-a"}]}}}],`+
 			`"included":[{"type":"betaGroups","id":"group-a","attributes":{"name":"Alpha"}}],`+
 			`"links":{"next":"`+secondURL+`"}}`))
-	reg.Register(asctest.GET("/v1/betaTesters", "cursor=BQ", "filter[apps]=1001", "include=betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "cursor=BQ", "filter[apps]=app-1", "include=betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-2","relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"group-b"}]}}}],`+
 			`"included":[{"type":"betaGroups","id":"group-a","attributes":{"name":"Alpha updated"}},{"type":"betaGroups","id":"group-b","attributes":{"name":"Bravo"}}],`+
 			`"links":{}}`))
 
 	stdout, _, err := runRootWithDeps(t, stubClient(t, reg),
 		"testflight", "testers", "list",
-		"--app", "1001",
+		"--app", "app-1",
 		"--include", "betaGroups",
 		"--paginate",
 		"--output", "json",
