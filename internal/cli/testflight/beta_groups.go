@@ -1175,6 +1175,7 @@ func optionalBetaGroupCreateBool(value shared.OptionalBool) *bool {
 
 // newBetaGroupsGetCommand returns the beta groups get subcommand built on d.
 func newBetaGroupsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	command := shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Deps:       d,
 		Name:       "view",
@@ -1182,13 +1183,31 @@ func newBetaGroupsGetCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "View a TestFlight beta group by ID.",
 		LongHelp: `View a TestFlight beta group by ID.
 
+--include adds the related resources to the response's "included" array. Apple
+may include only some of the testers and builds. For all of them, run
+asc testflight groups testers list or asc testflight groups builds list with
+--group-id and --paginate.
+
 Examples:
-  asc testflight beta-groups view --id "GROUP_ID"`,
+  asc testflight beta-groups view --id "GROUP_ID"
+  asc testflight beta-groups view --id "GROUP_ID" --include app,betaRecruitmentCriteria --output json`,
 		IDUsage:     "Beta group ID",
 		IDType:      "betaGroups",
 		ErrorPrefix: "beta-groups view",
+		Flags: func(fs *flag.FlagSet) func() error {
+			value := shared.BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(betaGroupIncludeValues, ", "))
+			return func() (err error) {
+				if err := d.RejectBlankFlags(fs, "include"); err != nil {
+					return err
+				}
+				if include, err = shared.NormalizeSelection(value.String(), betaGroupIncludeValues, "--include"); err != nil {
+					return d.UsageErr(err)
+				}
+				return nil
+			}
+		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetBetaGroup(ctx, id)
+			return client.GetBetaGroup(ctx, id, asc.WithBetaGroupInclude(include))
 		},
 	})
 	shared.BindFlagAlias(command.FlagSet, "group-id", "id")

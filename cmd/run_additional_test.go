@@ -1876,15 +1876,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc testflight testers list", "--include apps,betaGroups,builds"},
 		},
 		{
-			name: "testflight groups view include",
-			args: []string{"testflight", "groups", "view", "--id", "GROUP_1", "--include", "DO_NOT_PRINT"},
-			want: []string{
-				"asc testflight groups builds list --group-id GROUP_ID",
-				"asc testflight groups testers list --group-id GROUP_ID",
-				"asc testflight groups list --app APP_ID --include app,builds,betaTesters,betaRecruitmentCriteria",
-			},
-		},
-		{
 			name: "testflight testers builds list app",
 			args: []string{"testflight", "testers", "builds", "list", "--app", "DO_NOT_PRINT"},
 			want: []string{
@@ -2040,11 +2031,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "pricing availability view include",
 			args: []string{"pricing", "availability", "view", "--app", "123456789", "--include", "DO_NOT_PRINT"},
 			want: []string{"has no --include", "asc pricing availability territory-availabilities --app APP_ID"},
-		},
-		{
-			name: "pricing schedule view include",
-			args: []string{"pricing", "schedule", "view", "--app", "123456789", "--include", "DO_NOT_PRINT"},
-			want: []string{"has no --include", "asc pricing schedule manual-prices --schedule SCHEDULE_ID", "/v1/apps/APP_ID/appPriceSchedule --query 'include=baseTerritory,manualPrices,automaticPrices'"},
 		},
 		{
 			name: "iap pricing schedules manual-prices include",

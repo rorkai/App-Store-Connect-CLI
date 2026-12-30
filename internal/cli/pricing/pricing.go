@@ -346,6 +346,8 @@ Examples:
 	}
 }
 
+var priceScheduleIncludeValues = []string{"app", "baseTerritory", "manualPrices", "automaticPrices"}
+
 // newPricingScheduleGetCommand returns the schedule get subcommand.
 func newPricingScheduleGetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pricing schedule view", flag.ExitOnError)
@@ -353,6 +355,7 @@ func newPricingScheduleGetCommand(d *shared.Deps) *ffcli.Command {
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
 	shared.BindFlagAlias(fs, "app-id", "app")
 	id := shared.BindResourceIDFlag(fs, "id", "appPriceSchedules", "App price schedule ID")
+	include := shared.BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(priceScheduleIncludeValues, ", "))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -361,8 +364,14 @@ func newPricingScheduleGetCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "View the current app price schedule.",
 		LongHelp: `View the current app price schedule.
 
+--include adds the related resources to the response's "included" array. Apple
+may include only some of the prices. For every price, run
+asc pricing schedule manual-prices or asc pricing schedule automatic-prices
+with --schedule SCHEDULE_ID and --paginate.
+
 Examples:
   asc pricing schedule view --app "123456789"
+  asc pricing schedule view --app "123456789" --include baseTerritory,manualPrices --output json
   asc pricing schedule view --id "SCHEDULE_ID"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -380,6 +389,13 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --id and --app are mutually exclusive")
 				return flag.ErrHelp
 			}
+			if err := d.RejectBlankFlags(fs, "include"); err != nil {
+				return err
+			}
+			includeValues, err := shared.NormalizeSelection(include.String(), priceScheduleIncludeValues, "--include")
+			if err != nil {
+				return d.UsageErr(err)
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -391,9 +407,9 @@ Examples:
 
 			var resp *asc.AppPriceScheduleResponse
 			if idValue != "" {
-				resp, err = client.GetAppPriceScheduleByID(requestCtx, idValue)
+				resp, err = client.GetAppPriceScheduleByID(requestCtx, idValue, asc.WithAppPriceScheduleInclude(includeValues))
 			} else {
-				resp, err = client.GetAppPriceSchedule(requestCtx, appValue)
+				resp, err = client.GetAppPriceSchedule(requestCtx, appValue, asc.WithAppPriceScheduleInclude(includeValues))
 			}
 			if err != nil {
 				return fmt.Errorf("pricing schedule view: %w", err)

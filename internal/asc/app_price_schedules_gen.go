@@ -48,13 +48,15 @@ func (c *Client) GetAppPriceScheduleBaseTerritory(ctx context.Context, scheduleI
 }
 
 // GetAppPriceScheduleByID sends GET /v1/appPriceSchedules/{id} (appPriceSchedules_getInstance).
-func (c *Client) GetAppPriceScheduleByID(ctx context.Context, scheduleID string) (*AppPriceScheduleResponse, error) {
+func (c *Client) GetAppPriceScheduleByID(ctx context.Context, scheduleID string, opts ...AppPriceScheduleOption) (*AppPriceScheduleResponse, error) {
 	scheduleID = strings.TrimSpace(scheduleID)
 	if scheduleID == "" {
 		return nil, fmt.Errorf("scheduleID is required")
 	}
+	query := applyOptions(opts)
 	return getJSON[AppPriceScheduleResponse](ctx, c, readRequest{
 		Path:     fmt.Sprintf("/v1/appPriceSchedules/%s", scheduleID),
+		Query:    buildAppPriceScheduleQuery(query),
 		ParseErr: "failed to parse app price schedule response",
 	})
 }
@@ -121,5 +123,25 @@ func buildAppPriceSchedulePricesQuery(query *appPriceSchedulePricesQuery) string
 	addCSV(values, "fields[appPricePoints]", query.pricePointFields)
 	addCSV(values, "fields[territories]", query.territoryFields)
 	addLimit(values, query.limit)
+	return values.Encode()
+}
+
+// AppPriceScheduleOption sets the query of GET /v1/appPriceSchedules/{id} (appPriceSchedules_getInstance) and GET /v1/apps/{id}/appPriceSchedule (apps_appPriceSchedule_getToOneRelated).
+type AppPriceScheduleOption func(*appPriceScheduleQuery)
+
+type appPriceScheduleQuery struct {
+	include []string
+}
+
+// WithAppPriceScheduleInclude sets include.
+func WithAppPriceScheduleInclude(include []string) AppPriceScheduleOption {
+	return func(q *appPriceScheduleQuery) {
+		q.include = normalizeList(include)
+	}
+}
+
+func buildAppPriceScheduleQuery(query *appPriceScheduleQuery) string {
+	values := url.Values{}
+	addCSV(values, "include", query.include)
 	return values.Encode()
 }
