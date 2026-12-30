@@ -409,9 +409,9 @@ func TestBuildsWaitReportPendingDuringDiscoveryWithoutVisibleUpload(t *testing.T
 				if result.Upload != nil {
 					t.Fatalf("expected no upload, got %+v", *result.Upload)
 				}
-				want := `No build or build upload matching the selector is visible yet (see what App Store Connect received with asc builds uploads list --app "123456789").`
-				if result.Summary != want {
-					t.Fatalf("summary = %q, want %q", result.Summary, want)
+				want := `No build or build upload matching the selector is visible yet; the build may still be uploading or processing, or have another platform or version: see the received uploads with asc builds uploads list --app "123456789".`
+				if result.Summary != want || !strings.Contains(stderr, want) {
+					t.Fatalf("summary = %q, stderr = %q, want %q", result.Summary, stderr, want)
 				}
 				return
 			}
@@ -536,24 +536,6 @@ func TestBuildsWaitReportPendingDuringProcessingResumesByBuildID(t *testing.T) {
 	}
 }
 
-// A wait with the wrong --platform never finds its build, so resuming it as
-// told would wait forever.
-func TestBuildsWaitDiscoveryTimeoutNamesBuildsWithTheNumberElsewhere(t *testing.T) {
-	setupBuildsWaitPendingTest(t)
-	api := roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		body := buildsWaitPendingEmptyCollection
-		if query := req.URL.Query(); query.Get("include") == "preReleaseVersion" && query.Get("filter[version]") == "78" {
-			body = `{"data":[{"type":"builds","id":"build-mac","attributes":{"version":"78","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"train-1"}}}}],"included":[{"type":"preReleaseVersions","id":"train-1","attributes":{"version":"1.0.12","platform":"MAC_OS"}}]}`
-		}
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"Content-Type": []string{"application/json"}}}, nil
-	})
-	_, stderr, code := runBuildsWaitPending(t, api, []string{"builds", "wait", "--app", "123456789", "--build-number", "78", "--platform", "IOS", "--timeout", "200ms", "--poll-interval", "20ms"})
-	want := `visible yet, but build number "78" exists as: version 1.0.12  platform MAC_OS  VALID  --build-id build-mac; resume with: asc builds wait `
-	if code != cmd.ExitError || !strings.Contains(stderr, want) {
-		t.Fatalf("exit %d, stderr = %q, want %q", code, stderr, want)
-	}
-}
-
 func TestBuildsWaitTimeoutWithoutReportPendingKeepsFailureAndAddsState(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -572,6 +554,17 @@ func TestBuildsWaitTimeoutWithoutReportPendingKeepsFailureAndAddsState(t *testin
 			},
 			wantPrefix: "Error: builds wait: timed out resolving build selector after 0s; ",
 			wantState:  `build upload "upload-78" (version 1.0.12, build 78, IOS) is COMPLETE and not yet visible as a build`,
+			wantResume: "resume with: asc builds wait --app 123456789 --build-number 78 --platform IOS --poll-interval 20ms --timeout 200ms; add --report-pending to print this state on stdout and exit 7",
+		},
+		{
+			name: "discovery without an upload",
+			args: []string{"builds", "wait", "--app", "123456789", "--build-number", "78", "--platform", "IOS", "--timeout", "200ms", "--poll-interval", "20ms"},
+			responses: map[string]string{
+				"/v1/builds":                      buildsWaitPendingEmptyCollection,
+				"/v1/apps/123456789/buildUploads": buildsWaitPendingEmptyCollection,
+			},
+			wantPrefix: "Error: builds wait: timed out resolving build selector after 0s; no build or build upload matching the selector is visible yet; ",
+			wantState:  `the build may still be uploading or processing, or have another platform or version: see the received uploads with asc builds uploads list --app "123456789", and the builds with this number with asc builds list --app "123456789" --build-number 78 --include preReleaseVersion --output json`,
 			wantResume: "resume with: asc builds wait --app 123456789 --build-number 78 --platform IOS --poll-interval 20ms --timeout 200ms; add --report-pending to print this state on stdout and exit 7",
 		},
 		{

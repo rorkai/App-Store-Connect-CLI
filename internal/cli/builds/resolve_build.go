@@ -412,29 +412,14 @@ const buildNumberMatchesShown = 5
 // filters excluded the build sees which selector finds it. Lookup failures
 // and an empty result leave notFound unchanged.
 func withBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber string, notFound error) error {
-	matches := buildNumberMatches(ctx, client, appID, buildNumber)
-	if len(matches) == 0 {
-		return notFound
-	}
-	lines := []string{fmt.Sprintf("Builds with build number %q for app %s (newest first):", buildNumber, appID)}
-	for _, match := range matches {
-		lines = append(lines, "  "+match)
-	}
-	lines = append(lines, "Retry with the listed --version and --platform, or pass the listed --build-id.")
-	return shared.WithJSONRecoveryHint(shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound), buildNumberOtherTrainJSONHint)
-}
-
-// buildNumberMatches describes the app's newest builds that carry buildNumber,
-// or returns nil when there are none or the lookup fails.
-func buildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber string) []string {
 	resp, err := client.GetBuilds(ctx, appID,
 		asc.WithBuildsBuildNumber(buildNumber),
 		asc.WithBuildsInclude([]string{"preReleaseVersion"}),
 		asc.WithBuildsSort("-uploadedDate"),
 		asc.Limit[asc.BuildsOption](buildNumberMatchesShown),
 	)
-	if err != nil || resp == nil {
-		return nil
+	if err != nil || resp == nil || len(resp.Data) == 0 {
+		return notFound
 	}
 	var included []asc.Resource[asc.PrereleaseVersionAttributes]
 	_ = json.Unmarshal(resp.Included, &included)
@@ -444,17 +429,18 @@ func buildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNum
 			trains[item.ID] = item.Attributes
 		}
 	}
-	matches := make([]string, 0, len(resp.Data))
+	lines := []string{fmt.Sprintf("Builds with build number %q for app %s (newest first):", buildNumber, appID)}
 	for _, build := range resp.Data {
 		var relationships struct {
 			PreReleaseVersion asc.Relationship `json:"preReleaseVersion"`
 		}
 		_ = json.Unmarshal(build.Relationships, &relationships)
 		train := trains[relationships.PreReleaseVersion.Data.ID]
-		matches = append(matches, asc.SanitizeTerminalText(fmt.Sprintf("version %s  platform %s  %s  --build-id %s",
+		lines = append(lines, asc.SanitizeTerminalText(fmt.Sprintf("  version %s  platform %s  %s  --build-id %s",
 			valueOrDash(train.Version), valueOrDash(string(train.Platform)), valueOrDash(build.Attributes.ProcessingState), build.ID)))
 	}
-	return matches
+	lines = append(lines, "Retry with the listed --version and --platform, or pass the listed --build-id.")
+	return shared.WithJSONRecoveryHint(shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound), buildNumberOtherTrainJSONHint)
 }
 
 func valueOrDash(value string) string {
