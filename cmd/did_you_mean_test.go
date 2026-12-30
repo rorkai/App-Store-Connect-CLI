@@ -342,6 +342,26 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		want  []string
 	}{
 		{
+			args:  []string{"review", "items", "get"},
+			group: "asc review items",
+			want:  []string{"asc review items list --submission SUBMISSION_ID"},
+		},
+		{
+			args:  []string{"subscriptions", "pricing", "availability", "territories"},
+			group: "asc subscriptions pricing availability",
+			want:  []string{"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID"},
+		},
+		{
+			args:  []string{"screenshots", "sync"},
+			group: "asc screenshots",
+			want:  []string{"asc screenshots plan --app APP_ID --version VERSION", "asc screenshots apply --app APP_ID --version VERSION --confirm"},
+		},
+		{
+			args:  []string{"metadata", "import"},
+			group: "asc metadata",
+			want:  []string{"asc metadata plan --app APP_ID --version VERSION --dir ./metadata", "asc metadata push --app APP_ID --version VERSION --dir ./metadata --confirm"},
+		},
+		{
 			args:  []string{"bundle-ids", "capabilities", "view"},
 			group: "asc bundle-ids capabilities",
 			want:  []string{"asc bundle-ids capabilities list --bundle BUNDLE_RESOURCE_ID"},
@@ -878,26 +898,6 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			args:  []string{"web", "business", "agreements", "status"},
 			group: "asc web business agreements",
 			want:  []string{"asc web business agreements list --output json", "asc web agreements status"},
-		},
-		{
-			args:  []string{"review", "items", "get"},
-			group: "asc review items",
-			want:  []string{"asc review items list --submission SUBMISSION_ID"},
-		},
-		{
-			args:  []string{"subscriptions", "pricing", "availability", "territories"},
-			group: "asc subscriptions pricing availability",
-			want:  []string{"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID"},
-		},
-		{
-			args:  []string{"screenshots", "sync"},
-			group: "asc screenshots",
-			want:  []string{"asc screenshots plan --app APP_ID --version VERSION", "asc screenshots apply --app APP_ID --version VERSION --confirm"},
-		},
-		{
-			args:  []string{"metadata", "import"},
-			group: "asc metadata",
-			want:  []string{"asc metadata plan --app APP_ID --version VERSION --dir ./metadata", "asc metadata push --app APP_ID --version VERSION --dir ./metadata --confirm"},
 		},
 	}
 
