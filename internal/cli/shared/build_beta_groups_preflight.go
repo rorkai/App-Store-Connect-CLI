@@ -124,7 +124,19 @@ func ExternalStateSettlingFix(buildID string) string {
 type buildBetaGroupPrecondition struct {
 	Summary string
 	Fix     string
+	// Hint says both for --error-format json, which prints neither.
+	Hint JSONHint
 }
+
+const (
+	replacementBuildJSONHint      JSONHint = "Upload a replacement build with a higher build number: asc builds upload --app APP_ID --ipa PATH_TO_IPA, or for macOS asc builds upload --app APP_ID --pkg PATH_TO_PKG --version VERSION --build-number BUILD_NUMBER."
+	unexpiredBuildJSONHint        JSONHint = "The build has expired. Pick one that has not: asc builds list --app APP_ID --not-expired --limit 5."
+	internalOnlyJSONHint          JSONHint = "The build is not eligible for external testing. Use an internal beta group, or upload a build eligible for App Store distribution: asc builds upload --app APP_ID --ipa PATH_TO_IPA."
+	complianceJSONHint            JSONHint = "The build has no export-compliance declaration. If the app uses no non-exempt encryption, run asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false; otherwise assign a declaration with asc encryption declarations assign-builds --id DECLARATION_ID --build-id BUILD_ID."
+	buildStateJSONHint            JSONHint = "App Store Connect did not report a state that proves the build is ready. Re-check it with asc builds info --build-id BUILD_ID, then retry."
+	externalStateSettlingJSONHint JSONHint = "TestFlight is still preparing the build. Wait a few minutes, then run the same command again. Watch externalBuildState with asc builds build-beta-detail view --build-id BUILD_ID."
+	externalStateJSONHint         JSONHint = "The build is not ready for external testing yet. Check externalBuildState with asc builds build-beta-detail view --build-id BUILD_ID, then retry."
+)
 
 // PreflightBuildBetaGroupAssignment checks the provider state required for a
 // relationship assignment. A normal assignment fails closed when the current
@@ -211,6 +223,7 @@ func preflightBuildBetaGroupAssignmentTo(
 				strings.Join(plan.GroupIDsToAdd(), ","),
 				buildID,
 			),
+			Hint: "Another build of the same version is already waiting for or in beta app review, so no groups were added. Wait for that review to finish, then run again, or add the groups now with asc builds add-groups --build-id BUILD_ID --group GROUP_ID and submit once the review finishes with asc testflight review submit --build-id BUILD_ID --confirm.",
 		})
 	}
 	return nil
@@ -293,16 +306,19 @@ func evaluateBuildBetaGroupBuildState(buildID string, attributes asc.BuildAttrib
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is still processing (processingState %s) and cannot be assigned to beta groups yet", buildID, state),
 			Fix:     fmt.Sprintf("Wait for processing to finish, then retry: asc builds wait --build-id %q", buildID),
+			Hint:    "The build is still processing. Wait with asc builds wait --build-id BUILD_ID, then retry.",
 		}, true
 	case asc.BuildProcessingStateFailed:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s failed processing (processingState %s) and can never be assigned to beta groups", buildID, state),
 			Fix:     replacementBuildGuidance(),
+			Hint:    "The build failed processing. " + replacementBuildJSONHint,
 		}, true
 	case asc.BuildProcessingStateInvalid:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is invalid (processingState %s) and cannot be assigned to beta groups", buildID, state),
 			Fix:     replacementBuildGuidance(),
+			Hint:    "The build is invalid. " + replacementBuildJSONHint,
 		}, true
 	case asc.BuildProcessingStateValid:
 		// Continue with the expiry and external-only checks below.
@@ -324,6 +340,7 @@ func evaluateBuildBetaGroupBuildState(buildID string, attributes asc.BuildAttrib
 		return buildBetaGroupPrecondition{
 			Summary: summary,
 			Fix:     `Pick a build that has not expired: asc builds list --app "APP_ID" --limit 5`,
+			Hint:    unexpiredBuildJSONHint,
 		}, true
 	}
 
@@ -339,6 +356,7 @@ func evaluateBuildBetaGroupBuildState(buildID string, attributes asc.BuildAttrib
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is marked buildAudienceType %s and cannot be assigned to external beta groups", buildID, audience),
 			Fix:     `Use an internal beta group, or upload a build eligible for App Store distribution: asc builds upload --app "APP_ID" --ipa "PATH_TO_IPA"`,
+			Hint:    internalOnlyJSONHint,
 		}, true
 	case "":
 		return unknownBuildStatePrecondition(buildID, "buildAudienceType was not reported for an external assignment")
@@ -354,17 +372,20 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is still processing for external testing (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
 			Fix:     ExternalStateSettlingFix(buildID),
+			Hint:    externalStateSettlingJSONHint,
 		}, true
 	case externalBetaStateProcessingException:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s hit a processing exception for external testing (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
 			Fix:     replacementBuildGuidance(),
+			Hint:    "The build hit a processing exception. " + replacementBuildJSONHint,
 		}, true
 	case externalBetaStateMissingExportCompliance:
 		if externalStateSettling(state, attributes.UsesNonExemptEncryption) {
 			return buildBetaGroupPrecondition{
 				Summary: fmt.Sprintf("build %s already has its export-compliance answer, but TestFlight has not taken it over yet (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
 				Fix:     ExternalStateSettlingFix(buildID),
+				Hint:    externalStateSettlingJSONHint,
 			}, true
 		}
 		return buildBetaGroupPrecondition{
@@ -374,16 +395,19 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 				buildID,
 				buildID,
 			),
+			Hint: complianceJSONHint,
 		}, true
 	case externalBetaStateInExportComplianceRev:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is in export-compliance review (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
 			Fix:     fmt.Sprintf("Re-check the state and retry once review finishes: asc builds build-beta-detail view --build-id %q", buildID),
+			Hint:    "The build is in export-compliance review. Check externalBuildState with asc builds build-beta-detail view --build-id BUILD_ID and retry once the review finishes.",
 		}, true
 	case externalBetaStateExpired:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s has expired for external testing (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
 			Fix:     `Pick a build that has not expired: asc builds list --app "APP_ID" --limit 5`,
+			Hint:    unexpiredBuildJSONHint,
 		}, true
 	case externalBetaStateReadyForBetaSubmission:
 		// Apple accepts the documented two-step workflow: stage the external
@@ -392,16 +416,19 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s did not pass beta app review (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
 			Fix:     RejectedBetaBuildNextStep + `: asc testflight review submit --build-id "NEW_BUILD_ID" --confirm`,
+			Hint:    rejectedBetaBuildJSONHint,
 		}, true
 	case externalBetaStateNotApplicable:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is not eligible for external testing (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
 			Fix:     `Use an internal beta group, or upload a build eligible for App Store distribution: asc builds upload --app "APP_ID" --ipa "PATH_TO_IPA"`,
+			Hint:    internalOnlyJSONHint,
 		}, true
 	case externalBetaStateNotReadyForTesting:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is not ready for external testing (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
 			Fix:     fmt.Sprintf("Re-check the current build state, then retry: asc builds build-beta-detail view --build-id %q", buildID),
+			Hint:    externalStateJSONHint,
 		}, true
 	case externalBetaStateWaitingForBetaReview, externalBetaStateInBetaReview,
 		externalBetaStateReadyForBetaTesting, externalBetaStateReadyForTesting, externalBetaStateInBetaTesting, externalBetaStateBetaApproved:
@@ -423,6 +450,7 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 				buildID,
 				buildID,
 			),
+			Hint: complianceJSONHint,
 		}, true
 	}
 
@@ -437,6 +465,7 @@ func unknownBuildStatePrecondition(buildID, reason string) (buildBetaGroupPrecon
 	return buildBetaGroupPrecondition{
 		Summary: fmt.Sprintf("builds add-groups: cannot prove build %s is ready for beta-group assignment: %s", buildID, reason),
 		Fix:     fmt.Sprintf("Re-check the current build state, then retry: asc builds info --build-id %q", buildID),
+		Hint:    buildStateJSONHint,
 	}, true
 }
 
@@ -444,6 +473,7 @@ func unknownExternalStatePrecondition(buildID, reason string) (buildBetaGroupPre
 	return buildBetaGroupPrecondition{
 		Summary: fmt.Sprintf("builds add-groups: cannot prove build %s is ready for external beta-group assignment: %s", buildID, reason),
 		Fix:     fmt.Sprintf("Re-check the current build state, then retry: asc builds build-beta-detail view --build-id %q", buildID),
+		Hint:    externalStateJSONHint,
 	}, true
 }
 
@@ -458,11 +488,11 @@ func reportBuildBetaGroupPrecondition(stderr io.Writer, operationName string, pr
 		fmt.Fprintln(stderr, SanitizeTerminal(fix))
 	}
 
-	return WithDiagnostic(
+	return WithJSONRecoveryHint(WithDiagnostic(
 		NewStderrReportedError(NewValidationError(errors.New(message))),
 		DiagnosticStateNotReady,
 		"",
-	)
+	), precondition.Hint)
 }
 
 func reportBuildBetaGroupPreflightUnknown(stderr io.Writer, operationName, buildID, subject string, cause error) error {
@@ -491,5 +521,5 @@ func reportBuildBetaGroupPreflightUnknown(stderr io.Writer, operationName, build
 			"",
 		)
 	}
-	return WithDiagnostic(NewStderrReportedError(NewValidationError(errors.New(message))), DiagnosticStateNotReady, "")
+	return WithJSONRecoveryHint(WithDiagnostic(NewStderrReportedError(NewValidationError(errors.New(message))), DiagnosticStateNotReady, ""), buildStateJSONHint)
 }

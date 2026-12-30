@@ -39,6 +39,9 @@ func TestEvaluateBuildBetaGroupBuildState(t *testing.T) {
 			if blocked != test.wantBlocked {
 				t.Fatalf("blocked = %t, want %t (precondition=%+v)", blocked, test.wantBlocked, precondition)
 			}
+			if blocked && !contains(string(precondition.Hint), "asc ") {
+				t.Fatalf("JSON hint = %q, want the next command", precondition.Hint)
+			}
 			if test.wantMessage != "" && !contains(precondition.Summary, test.wantMessage) {
 				t.Fatalf("summary = %q, want %q", precondition.Summary, test.wantMessage)
 			}
@@ -74,6 +77,9 @@ func TestEvaluateBuildBetaGroupExternalState(t *testing.T) {
 			precondition, blocked := evaluateBuildBetaGroupExternalState("build-1", attributes, test.state)
 			if blocked != test.wantBlocked {
 				t.Fatalf("blocked = %t, want %t (precondition=%+v)", blocked, test.wantBlocked, precondition)
+			}
+			if blocked && !contains(string(precondition.Hint), "asc ") {
+				t.Fatalf("JSON hint = %q, want the next command", precondition.Hint)
 			}
 			if test.wantMessage != "" && !contains(precondition.Summary, test.wantMessage) {
 				t.Fatalf("summary = %q, want %q", precondition.Summary, test.wantMessage)

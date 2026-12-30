@@ -93,6 +93,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL. Then run asc testflight review submit --build-id BUILD_ID --confirm.",
 		},
 		{
 			name:          "beta app localization in the primary locale on a later page",
@@ -104,6 +105,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			primaryLocale: "en-US",
 			wantAdded:     []string{"  - beta app review contact email"},
 			notAdded:      []string{"primary locale"},
+			wantJSONHint:  "external testing. Beta app review contact or demo account: see which fields are empty with asc testflight review view --app APP_ID",
 		},
 		{
 			name:          "build missing export compliance",
@@ -116,6 +118,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc builds update --build-id "build-1" --uses-non-exempt-encryption=false`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "external testing. The build has no export-compliance declaration.",
 		},
 		{
 			name:          "nothing missing and Apple names no reason",
@@ -228,8 +231,8 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 					t.Errorf("error must not contain %q:\n%s", unwanted, message)
 				}
 			}
-			if got := shared.JSONRecoveryHint(runErr); got != test.wantJSONHint {
-				t.Errorf("JSON recovery hint = %q, want %q", got, test.wantJSONHint)
+			if got := shared.JSONRecoveryHint(runErr); !strings.Contains(got, test.wantJSONHint) || (got != "") != (len(test.wantAdded) > 0) {
+				t.Errorf("JSON recovery hint = %q, want it to contain %q", got, test.wantJSONHint)
 			}
 			if len(test.wantAdded) == 0 && strings.Contains(message, "\n") {
 				t.Errorf("expected Apple's error alone, got:\n%s", message)

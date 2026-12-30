@@ -72,13 +72,12 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 	if !errors.As(submitErr, &apiErr) || apiErr.HTTPStatusCode() != http.StatusUnprocessableEntity {
 		return submitErr
 	}
-	var hint JSONHint
-	explanation := describeExistingBetaReviewSubmission(ctx, client, buildID, apiErr)
+	explanation, hint := describeExistingBetaReviewSubmission(ctx, client, buildID, apiErr)
 	if explanation == "" {
 		explanation, hint = describeAnotherBuildInBetaReview(ctx, client, buildID, apiErr)
 	}
 	if explanation == "" {
-		explanation = describeClosedBetaReviewVersion(apiErr)
+		explanation, hint = describeClosedBetaReviewVersion(apiErr), closedBetaReviewVersionJSONHint
 	}
 	if explanation == "" {
 		explanation, hint = describeBetaReviewSubmissionLimit(buildID, apiErr)
@@ -104,6 +103,16 @@ const (
 	// RejectedBetaBuildNextStep says how to replace a build TestFlight App Review rejected.
 	RejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build"
 
+	existingBetaReviewSubmissionJSONHint JSONHint = "The build already has a beta app review submission, so there is nothing to submit again. Check it with asc testflight review submissions list --build-id BUILD_ID."
+
+	closedBetaReviewVersionJSONHint JSONHint = "App Store Connect no longer accepts beta app review submissions for this build's version number. Raise the version number (CFBundleShortVersionString), upload a new build, and submit it with asc testflight review submit --build-id NEW_BUILD_ID --confirm."
+
+	unexplainedBetaReviewJSONHint JSONHint = "App Store Connect gave no reason, and nothing asc can set is missing. The Account Holder needs to accept any pending agreement at https://appstoreconnect.apple.com/agreements. Otherwise submit the build in App Store Connect under TestFlight, and contact Apple Developer Support if it fails there too."
+
+	betaLocalizationJSONHint JSONHint = " Beta app description and feedback email: find the localization with asc testflight app-localizations list --app APP_ID, then run asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION --feedback-email EMAIL. If there is none in the app's primary locale, run asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL."
+
+	betaReviewDetailJSONHint JSONHint = " Beta app review contact or demo account: see which fields are empty with asc testflight review view --app APP_ID, then set them with asc testflight review edit --id DETAIL_ID and --contact-first-name, --contact-last-name, --contact-phone, --contact-email, --demo-account-name or --demo-account-password."
+
 	rejectedBetaBuildJSONHint JSONHint = "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. " + RejectedBetaBuildNextStep + " with asc testflight review submit --build-id NEW_BUILD_ID --confirm."
 )
 
@@ -124,15 +133,15 @@ func (e betaReviewSubmissionExplainedError) Unwrap() error { return e.err }
 // VerbatimText marks the error text as literal: Apple's message and commands.
 func (betaReviewSubmissionExplainedError) VerbatimText() {}
 
-func describeExistingBetaReviewSubmission(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, apiErr *asc.APIError) string {
+func describeExistingBetaReviewSubmission(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, apiErr *asc.APIError) (string, JSONHint) {
 	if !slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
 		return strings.EqualFold(strings.TrimSpace(code), "ENTITY_UNPROCESSABLE.INVALID_QC_STATE")
 	}) {
-		return ""
+		return "", ""
 	}
 	submission, err := client.GetBuildBetaAppReviewSubmission(ctx, buildID)
 	if err != nil || submission == nil || strings.TrimSpace(submission.Data.ID) == "" {
-		return ""
+		return "", ""
 	}
 	state := ""
 	if value := strings.TrimSpace(submission.Data.Attributes.BetaReviewState); value != "" {
@@ -141,7 +150,7 @@ func describeExistingBetaReviewSubmission(ctx context.Context, client buildBetaR
 	return fmt.Sprintf(
 		"Build %s already has beta app review submission %s%s, so there is nothing to submit again. Check it with: asc testflight review submissions list --build-id %q",
 		SanitizeTerminal(buildID), SanitizeTerminal(strings.TrimSpace(submission.Data.ID)), state, buildID,
-	)
+	), existingBetaReviewSubmissionJSONHint
 }
 
 // describeAnotherBuildInBetaReview names the build that blocks a submission
@@ -231,6 +240,7 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 
 	primaryLocale := strings.TrimSpace(appResp.Data.Attributes.PrimaryLocale)
 	var missing, fixes []string
+	var hint JSONHint = "App Store Connect needs more TestFlight information before external testing."
 	missing, fixes = appendMissingBetaLocalizationInfo(missing, fixes, appID, primaryLocale, localizations.Data)
 	if primaryLocale != "" && len(localizations.Data) > 0 && !slices.ContainsFunc(localizations.Data, func(localization asc.Resource[asc.BetaAppLocalizationAttributes]) bool {
 		return strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), primaryLocale)
@@ -238,17 +248,25 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 		missing = append(missing, fmt.Sprintf("beta app localization in the app's primary locale %s", SanitizeTerminal(primaryLocale)))
 		fixes = append(fixes, betaAppLocalizationCreateCommand(appID, primaryLocale))
 	}
+	if len(missing) > 0 {
+		hint += betaLocalizationJSONHint
+	}
 	if len(details.Data) > 0 {
+		before := len(missing)
 		missing, fixes = appendMissingBetaReviewDetailInfo(missing, fixes, details.Data[0])
+		if len(missing) > before {
+			hint += betaReviewDetailJSONHint
+		}
 	}
 	if externalState == externalBetaStateMissingExportCompliance {
 		missing = append(missing, "export compliance for build "+buildID)
 		exempt, nonExempt := betaReviewExportComplianceCommands(buildID)
 		fixes = append(fixes, exempt, "(or, if the app uses non-exempt encryption: "+nonExempt+")")
+		hint += " " + complianceJSONHint
 	}
 	if len(missing) == 0 {
 		if externalState == externalBetaStateReadyForBetaSubmission && len(details.Data) > 0 && betaReviewErrorNamesNoReason(apiErr) {
-			return describeUnexplainedBetaReviewRejection(buildID, apiErr), ""
+			return describeUnexplainedBetaReviewRejection(buildID, apiErr), unexplainedBetaReviewJSONHint
 		}
 		return "", ""
 	}
@@ -263,7 +281,7 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 		fmt.Fprintf(&b, "  %s\n", fix)
 	}
 	fmt.Fprintf(&b, "Then run again: asc testflight review submit --build-id %q --confirm", buildID)
-	return b.String(), ""
+	return b.String(), hint + " Then run asc testflight review submit --build-id BUILD_ID --confirm."
 }
 
 // betaReviewErrorNamesNoReason reports whether every entry of Apple's 422 is
