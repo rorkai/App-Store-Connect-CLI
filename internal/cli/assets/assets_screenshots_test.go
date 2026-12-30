@@ -455,31 +455,31 @@ func TestAssetsScreenshotsUploadCommandValidatesFlagsBeforeUpload(t *testing.T) 
 		},
 		{
 			name:     "missing upload mode",
-			want:     "choose an upload mode: --version-localization VERSION_LOCALIZATION_ID; (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID; or --resume ARTIFACT_PATH\nHint: Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. To resume a failure artifact instead (without --path), pass --resume ARTIFACT_PATH with --app APP_ID (or ASC_APP_ID), --version-localization VERSION_LOCALIZATION_ID, and --device-type DEVICE_TYPE.",
+			want:     "choose an upload mode: --version-localization VERSION_LOCALIZATION_ID; (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID; or --resume ARTIFACT_PATH\nHint: Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. For one locale, run asc screenshots upload --app APP_ID --version VERSION --locale LOCALE --path PATH --device-type DEVICE_TYPE. To resume a failure artifact instead (without --path), pass --resume ARTIFACT_PATH with --app APP_ID (or ASC_APP_ID), --version-localization VERSION_LOCALIZATION_ID, and --device-type DEVICE_TYPE.",
 			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{
 			name:     "missing upload mode dry run",
 			args:     []string{"--dry-run", "--path", "./screenshots", "--device-type", "IPHONE_65"},
-			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID.",
+			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. For one locale, run asc screenshots upload --app APP_ID --version VERSION --locale LOCALE --path PATH --device-type DEVICE_TYPE --dry-run.",
 			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{
 			name:     "missing upload mode skip existing",
 			args:     []string{"--skip-existing", "--path", "./screenshots", "--device-type", "IPHONE_65"},
-			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID.",
+			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. For one locale, run asc screenshots upload --app APP_ID --version VERSION --locale LOCALE --path PATH --device-type DEVICE_TYPE --skip-existing.",
 			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{
 			name:     "missing upload mode max screenshots",
 			args:     []string{"--max-screenshots", "3", "--path", "./screenshots", "--device-type", "IPHONE_65"},
-			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID.",
+			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. For one locale, run asc screenshots upload --app APP_ID --version VERSION --locale LOCALE --path PATH --device-type DEVICE_TYPE --max-screenshots N.",
 			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{
 			name:     "missing upload mode replace dry run",
 			args:     []string{"--replace", "--dry-run", "--path", "./screenshots", "--device-type", "IPHONE_65"},
-			want:     "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID.",
+			want:     "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID. For one locale, preview it with asc screenshots upload --app APP_ID --version VERSION --locale LOCALE --path PATH --device-type DEVICE_TYPE --replace --dry-run.",
 			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{
