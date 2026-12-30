@@ -78,7 +78,7 @@ func TestAssetsScreenshotsDownloadCommandRequiredFlags(t *testing.T) {
 	}{
 		{
 			name:   "missing source",
-			stderr: "Error: --id or --version-localization is required\n",
+			stderr: "Error: --id, --version-localization, or --app with --version is required\n",
 		},
 		{
 			name:   "missing output file",
@@ -89,6 +89,16 @@ func TestAssetsScreenshotsDownloadCommandRequiredFlags(t *testing.T) {
 			name:   "missing output directory",
 			args:   []string{"--version-localization", "loc-1"},
 			stderr: "Error: --output-dir is required with --version-localization\n",
+		},
+		{
+			name:   "one localization and a whole version",
+			args:   []string{"--version-localization", "loc-1", "--version", "1.2.3", "--output-dir", "shots"},
+			stderr: "Error: --id and --version-localization cannot be combined with --app, --version, --version-id, --platform, --locale, or --device-type\n",
+		},
+		{
+			name:   "file output for a whole version",
+			args:   []string{"--app", "123456789", "--version", "1.2.3", "--output", "shot.png"},
+			stderr: "Error: --output only applies to --id; pass a directory with --output-dir\n",
 		},
 	}
 
