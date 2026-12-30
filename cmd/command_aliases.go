@@ -68,8 +68,11 @@ var commandPathAliases = map[string]map[string][]string{
 		// replacements are version-scoped and share the localization IDs.
 		"localizations":      {"subscriptions", "versions", "localizations"},
 		"offer-codes":        {"subscriptions", "offers", "offer-codes"},
+		"price-points":       {"subscriptions", "pricing", "price-points"},
 		"prices":             {"subscriptions", "pricing", "prices"},
+		"promotional-offers": {"subscriptions", "offers", "promotional"},
 		"review-screenshots": {"subscriptions", "review", "screenshots"},
+		"win-back-offers":    {"subscriptions", "offers", "win-back"},
 	},
 	"asc subscriptions groups": {
 		// v1 and v2 share the subscriptionGroupLocalizations resource type and IDs.
@@ -142,10 +145,7 @@ walk:
 	for index < len(resolved) {
 		token := resolved[index]
 		switch token {
-		case "":
-			index++
-			continue
-		case "--":
+		case "", "--":
 			break walk
 		}
 		if sub := findDirectSubcommand(current, token); sub != nil {
@@ -158,6 +158,9 @@ walk:
 			continue
 		}
 		if isHelpToken(token) {
+			if pathStart >= 0 {
+				contiguous = false
+			}
 			index++
 			continue
 		}
