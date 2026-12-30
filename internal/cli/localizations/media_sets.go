@@ -30,6 +30,22 @@ func mediaSetIncludeFlags(d *shared.Deps, command, media string, include *[]stri
 	}
 }
 
+// validateMediaSetListInclude trims the --include value of a media set list,
+// which accepts only the media relationship and not together with --next.
+func validateMediaSetListInclude(d *shared.Deps, fs *flag.FlagSet, include *string, media string) error {
+	*include = strings.TrimSpace(*include)
+	if *include == "" {
+		return nil
+	}
+	if strings.TrimSpace(fs.Lookup("next").Value.String()) != "" {
+		return d.InvalidUsageErrorf("%s: --next cannot be combined with --include", fs.Name())
+	}
+	if *include != media {
+		return d.InvalidUsageErrorf("%s: --include must be %s", fs.Name(), media)
+	}
+	return nil
+}
+
 // LocalizationsPreviewSetsCommand returns the preview sets command group.
 func newLocalizationsPreviewSetsCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
@@ -51,25 +67,37 @@ Examples:
 
 // LocalizationsPreviewSetsListCommand returns the preview sets list subcommand.
 func newLocalizationsPreviewSetsListCommand(d *shared.Deps) *ffcli.Command {
+	include := new(string)
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Deps:        d,
 		FlagSetName: "localizations preview-sets list",
 		Name:        "list",
-		ShortUsage:  "asc localizations preview-sets list --localization-id \"LOCALIZATION_ID\"",
+		ShortUsage:  "asc localizations preview-sets list --localization-id \"LOCALIZATION_ID\" [--include appPreviews]",
 		ShortHelp:   "List preview sets for an App Store localization.",
 		LongHelp: `List preview sets for an App Store localization.
 
+--include appPreviews adds each set's previews to the response's "included"
+array.
+
 Examples:
-  asc localizations preview-sets list --localization-id "LOCALIZATION_ID"`,
+  asc localizations preview-sets list --localization-id "LOCALIZATION_ID"
+  asc localizations preview-sets list --localization-id "LOCALIZATION_ID" --include appPreviews`,
 		ParentFlag:       "localization-id",
 		ParentUsage:      "App Store version localization ID",
 		ParentType:       "appStoreVersionLocalizations",
 		LimitMax:         200,
 		FetchErrorPrefix: "localizations preview-sets list",
+		Flags: func(fs *flag.FlagSet) func() error {
+			fs.StringVar(include, "include", "", "Include related resources: appPreviews")
+			return func() error { return validateMediaSetListInclude(d, fs, include, "appPreviews") }
+		},
 		FetchPage: func(ctx context.Context, client *asc.Client, localizationID string, limit int, next string) (asc.PaginatedResponse, error) {
 			opts := []asc.AppStoreVersionLocalizationPreviewSetsOption{
 				asc.Limit[asc.AppStoreVersionLocalizationPreviewSetsOption](limit),
 				asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](next),
+			}
+			if *include != "" {
+				opts = append(opts, asc.WithAppStoreVersionLocalizationPreviewSetsIncludePreviews())
 			}
 			resp, err := client.GetAppStoreVersionLocalizationPreviewSets(ctx, localizationID, opts...)
 			if err != nil {
@@ -240,16 +268,11 @@ Examples:
 			fs.StringVar(include, "include", "", "Include related resources: appScreenshots")
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"appScreenshots": "appScreenshots"})
 			return func() error {
-				next := fs.Lookup("next").Value.String()
-				*include = strings.TrimSpace(*include)
-				if *include != "" && strings.TrimSpace(next) != "" {
-					return d.InvalidUsageError("localizations screenshot-sets list: --next cannot be combined with --include")
-				}
-				if *include != "" && *include != "appScreenshots" {
-					return d.InvalidUsageError("localizations screenshot-sets list: --include must be appScreenshots")
+				if err := validateMediaSetListInclude(d, fs, include, "appScreenshots"); err != nil {
+					return err
 				}
 				var err error
-				included, err = includedFields.ResolveWith(d, "localizations screenshot-sets list", next, shared.SplitCSV(*include))
+				included, err = includedFields.ResolveWith(d, fs.Name(), fs.Lookup("next").Value.String(), shared.SplitCSV(*include))
 				return err
 			}
 		},

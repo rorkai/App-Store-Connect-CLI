@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -46,6 +47,33 @@ func TestLocalizationsScreenshotSetsListInclude(t *testing.T) {
 				t.Fatalf("stdout lost included screenshots: %s", stdout)
 			}
 		})
+	}
+}
+
+func TestLocalizationsPreviewSetsListInclude(t *testing.T) {
+	const previews = `"included":[{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"home.mov"}}]`
+	const next = "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/loc-1/appPreviewSets?cursor=AQ"
+	args := []string{"localizations", "preview-sets", "list", "--localization-id", "loc-1", "--output", "json", "--include"}
+	requests := 0
+	installScreenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+		requests++
+		if got, want := req.URL.RequestURI(), "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets?include=appPreviews&limit%5BappPreviews%5D=50"; got != want {
+			t.Errorf("request = %s, want %s", got, want)
+		}
+		writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"},"relationships":{"appPreviews":{"data":[{"type":"appPreviews","id":"preview-1"}]}}}],`+previews+`,"links":{}}`)
+	})
+
+	stdout, stderr, err := runRootCommand(t, append(args, "appPreviews"))
+	if err != nil || !strings.Contains(stdout, previews) {
+		t.Fatalf("list error: %v (stdout %q, stderr %q)", err, stdout, stderr)
+	}
+	for value, extra := range map[string][]string{"appScreenshots": nil, "appPreviews": {"--next", next}} {
+		if _, stderr, err := runRootCommand(t, append(append(slices.Clone(args), value), extra...)); !isUsageClassError(err) {
+			t.Errorf("--include %s %v: err = %v, stderr = %q, want a usage error", value, extra, err, stderr)
+		}
+	}
+	if requests != 1 {
+		t.Fatalf("requests = %d, want 1", requests)
 	}
 }
 
