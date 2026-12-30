@@ -1217,6 +1217,119 @@ func TestPublishAppStoreMetadataInputFailureUsesUsageExit(t *testing.T) {
 	}
 }
 
+func TestPublishAppStoreChecksMetadataURLsBeforeUpload(t *testing.T) {
+	const unchanged, changed = "https://example.com/ü", "https://example.com/"
+	const wantErr = `locale "en-US": supportUrl must be a valid URI`
+	// App Store Connect has the same de-DE text in every version.
+	const wantFirstErr = `locale "de-DE": supportUrl must be a valid URI`
+	for _, test := range []struct {
+		name          string
+		remoteURL     map[string]string // by the version App Store Connect has
+		exported      string
+		next, wantErr string
+		olderVersions bool
+		dryRun        bool
+	}{
+		{name: "first version", wantErr: wantFirstErr},
+		{name: "new version", remoteURL: map[string]string{"1.0.0": changed}, wantErr: wantErr},
+		{name: "new version that starts with the same text", remoteURL: map[string]string{"1.0.0": unchanged}},
+		{name: "new version that has the same text on another platform", remoteURL: map[string]string{"1.0.0": changed, "mac-1.0.0": unchanged}, wantErr: wantErr},
+		{name: "new version with more earlier versions than are compared", remoteURL: map[string]string{"1.0.0": changed}, olderVersions: true},
+		{name: "changed in the version", remoteURL: map[string]string{"1.2.3": changed}, wantErr: wantErr},
+		{name: "unchanged in the version", remoteURL: map[string]string{"1.2.3": unchanged}},
+		{name: "incomplete version list", remoteURL: map[string]string{"1.2.3": unchanged}, next: "https://api.appstoreconnect.apple.com/v1/apps/123456789/appStoreVersions?cursor=next"},
+		{name: "local build of another version", remoteURL: map[string]string{"1.2.3": unchanged, "2.0.0": changed}, exported: "2.0.0", wantErr: wantErr},
+		{name: "offline dry run warns", dryRun: true, wantErr: wantFirstErr},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stubPublishCommandSeams(t)
+			metadataDir := t.TempDir()
+			versionDir := filepath.Join(metadataDir, "version", "1.2.3")
+			if err := os.MkdirAll(versionDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, locale := range []string{"de-DE", "en-US"} {
+				if err := os.WriteFile(filepath.Join(versionDir, locale+".json"), []byte(`{"supportUrl":"https://example.com/ü"}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			resolvePublishAppIDWithLookupFn = func(_ context.Context, _ *asc.Client, appID string) (string, error) {
+				return appID, nil
+			}
+			uploadReached := errors.New("upload reached")
+			var lastRead time.Time
+			uploadBuildAndWaitForIDFn = func(ctx context.Context, _ *shared.Deps, _ *asc.Client, _, _ string, _ os.FileInfo, _, _ string, _ asc.Platform, _, timeout time.Duration, _ bool) (*publishUploadResult, error) {
+				if deadline, ok := ctx.Deadline(); !ok || deadline.Before(lastRead.Add(timeout)) {
+					t.Errorf("upload deadline = %v, want the whole %v after the metadata check", deadline, timeout)
+				}
+				return nil, uploadReached
+			}
+			swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				lastRead = time.Now()
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/appStoreVersions" {
+					query, next := req.URL.Query(), test.next
+					if test.olderVersions && query.Get("filter[versionString]") == "" {
+						next = "https://api.appstoreconnect.apple.com/v1/apps/123456789/appStoreVersions?cursor=next"
+					}
+					var versions []string
+					for version := range test.remoteURL {
+						platform := "IOS"
+						if strings.HasPrefix(version, "mac-") {
+							platform = "MAC_OS"
+						}
+						matches := func(filter, value string) bool { return query.Get(filter) == "" || query.Get(filter) == value }
+						if matches("filter[versionString]", version) && matches("filter[platform]", platform) {
+							versions = append(versions, fmt.Sprintf(`{"type":"appStoreVersions","id":%q,"attributes":{"versionString":%q,"platform":%q}}`, version, version, platform))
+						}
+					}
+					return publishCommandJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{"next":%q}}`, strings.Join(versions, ","), next))
+				}
+				for version, remoteURL := range test.remoteURL {
+					if req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/"+version+"/appStoreVersionLocalizations" {
+						return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","supportUrl":"`+remoteURL+`"}},{"type":"appStoreVersionLocalizations","id":"loc-2","attributes":{"locale":"de-DE","supportUrl":"`+unchanged+`"}}]}`)
+					}
+				}
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+				return nil, nil
+			}))
+
+			args := []string{"--app", "123456789", "--version", "1.2.3", "--build-number", "42", "--metadata-dir", metadataDir}
+			if test.exported == "" {
+				args = append(args, "--ipa", writePublishIPA(t, "iPhoneOS"))
+			} else {
+				stubPublishArchiveAndExport()
+				export := runPublishExportFn
+				runPublishExportFn = func(ctx context.Context, opts localxcode.ExportOptions) (*localxcode.ExportResult, error) {
+					result, err := export(ctx, opts)
+					result.Version = test.exported
+					return result, err
+				}
+				args = append(args, "--workspace", "Demo.xcworkspace", "--scheme", "Demo", "--export-options", "ExportOptions.plist")
+			}
+			if test.dryRun {
+				args = append(args, "--dry-run")
+			}
+			_, stderr, runErr := runPublishCommand(t, newPublishAppStoreCommand, args)
+			switch {
+			case test.dryRun:
+				if runErr != nil || !strings.HasPrefix(stderr, "Warning: ") || !strings.Contains(stderr, test.wantErr) {
+					t.Fatalf("dry run error = %v, stderr = %q, want a warning with %q", runErr, stderr, test.wantErr)
+				}
+			case test.next != "":
+				if !shared.IsAmbiguousSelection(runErr) {
+					t.Fatalf("error = %v, want the version refused as ambiguous before the upload", runErr)
+				}
+			case test.wantErr != "":
+				if !errors.Is(runErr, flag.ErrHelp) || !strings.Contains(stderr, test.wantErr) {
+					t.Fatalf("error = %v, stderr = %q, want %q before the upload", runErr, stderr, test.wantErr)
+				}
+			case !errors.Is(runErr, uploadReached):
+				t.Fatalf("error = %v, want the upload to start", runErr)
+			}
+		})
+	}
+}
+
 func TestPublishAppStoreRefreshesVersionContextAfterProcessingWait(t *testing.T) {
 	stubPublishCommandSeams(t)
 	t.Setenv("ASC_TIMEOUT", "500ms")

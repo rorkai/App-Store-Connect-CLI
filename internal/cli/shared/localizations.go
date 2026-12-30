@@ -177,6 +177,12 @@ func validateUploadURLs(valuesByLocale map[string]map[string]string, unchanged f
 	return nil
 }
 
+// ValidateVersionLocalizationURLs checks every URL in valuesByLocale, also in a
+// locale that App Store Connect may already have.
+func ValidateVersionLocalizationURLs(valuesByLocale map[string]map[string]string) error {
+	return validateUploadURLs(valuesByLocale, func(string, map[string]string) bool { return false })
+}
+
 // ValidateAppInfoLocalizationAttributes validates app-info localization
 // attributes that App Store Connect refuses whatever the app's state.
 func ValidateAppInfoLocalizationAttributes(attrs asc.AppInfoLocalizationAttributes) error {

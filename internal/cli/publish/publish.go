@@ -969,6 +969,30 @@ Examples:
 				}
 			}
 
+			checkMetadataURLs := func(ctx context.Context, version string) error {
+				err := requireAcceptedMetadataURLs(ctx, d, client, resolvedPublishAppID, version, normalizedPlatform, metadataValuesByLocale)
+				if shared.IsLocalizationInputError(err) {
+					return d.UsageErr(fmt.Errorf("--metadata-dir %q: %w", metadataDirValue, err))
+				}
+				return err
+			}
+			switch {
+			case localBuildMode && !*dryRun:
+				// The exported build decides the version.
+				localBuildConfig.beforeUpload = checkMetadataURLs
+			case client != nil && !localBuildMode:
+				if err := checkMetadataURLs(ctx, versionValue); err != nil {
+					return fmt.Errorf("publish appstore: %w", err)
+				}
+				cancel()
+				requestCtx, cancel = newPublishRequestCtx()
+				defer cancel()
+			default:
+				if err := shared.ValidateVersionLocalizationURLs(metadataValuesByLocale); err != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: --metadata-dir %q: %v; unless App Store Connect already has this text, the publish stops before the upload\n", metadataDirValue, err)
+				}
+			}
+
 			var run *publishRun
 			if !localBuildMode && publishJournalsEnabled() {
 				run = &publishRun{
