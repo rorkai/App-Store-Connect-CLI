@@ -136,7 +136,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"list":          {"asc analytics requests --app APP_ID"},
 		"revenue":       {"asc analytics sales --vendor VENDOR_NUMBER --type SALES --subtype SUMMARY --frequency DAILY"},
 		"units":         {"asc analytics sales --vendor VENDOR_NUMBER --type SALES --subtype SUMMARY --frequency DAILY"},
-		"subscriptions": {"asc analytics sales --vendor VENDOR_NUMBER --type SUBSCRIBER --subtype DETAILED --frequency DAILY"},
+		"subscriptions": {"asc analytics sales --vendor VENDOR_NUMBER --type SUBSCRIPTION --subtype SUMMARY --frequency DAILY"},
 		"subscribers":   {"asc analytics sales --vendor VENDOR_NUMBER --type SUBSCRIBER --subtype DETAILED --frequency DAILY"},
 	},
 	"asc analytics instances": {
@@ -341,9 +341,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc iap versions submit --version-id IAP_VERSION_ID --submission SUBMISSION_ID --confirm",
 			"asc review submissions-submit --id SUBMISSION_ID --confirm",
 		},
-		"set-price":      {"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE", "asc iap pricing schedules view --iap-id IAP_ID"},
-		"price-schedule": {"asc iap pricing schedules view --iap-id IAP_ID", "asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE"},
-		"territories":    {"asc iap pricing availability view --iap-id IAP_ID"},
+		"set-price":      {"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices", "asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE"},
+		"price-schedule": {"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices"},
+		"territories":    {"asc iap pricing availability view --iap-id IAP_ID", "asc iap pricing availabilities available-territories --id AVAILABILITY_ID"},
 	},
 	"asc iap offer-codes": {
 		"deactivate": {"asc iap offer-codes update --offer-code-id OFFER_CODE_ID --active false"},
@@ -389,9 +389,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		},
 	},
 	"asc iap pricing schedules": {
-		"set":    {"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE"},
-		"edit":   {"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE"},
-		"update": {"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE"},
+		"set":    {"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices", "asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE"},
+		"edit":   {"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices"},
+		"update": {"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices"},
 	},
 	"asc iap versions": {
 		"update": {
@@ -438,8 +438,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"lint":                      {"asc metadata validate --dir ./metadata"},
 		"create":                    {"asc metadata init --dir ./metadata"},
 		"generate":                  {"asc metadata init --dir ./metadata"},
-		"description":               {"asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},
-		"subtitle":                  {"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE"},
+		"description":               {"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},
+		"subtitle":                  {"asc localizations list --app APP_ID --type app-info", "asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE"},
 	},
 	"asc pricing": {
 		"view": {"asc pricing current --app APP_ID", "asc pricing availability view --app APP_ID"},
@@ -450,9 +450,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
 		},
 		"create": {"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY"},
-		"update": {"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
-		"add":    {"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
-		"change": {"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
+		"update": {"asc pricing current --app APP_ID", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
+		"add":    {"asc pricing current --app APP_ID", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
+		"change": {"asc pricing current --app APP_ID", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
 		"free":   {"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY"},
 	},
 	"asc pricing availability": {
@@ -477,8 +477,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"list": {"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
 	},
 	"asc pricing territories": {
-		"set":  {"asc pricing availability edit --app APP_ID --territory TERRITORIES --available true"},
-		"edit": {"asc pricing availability edit --app APP_ID --territory TERRITORIES --available true"},
+		"set":  {"asc pricing availability territory-availabilities --app APP_ID", "asc pricing availability edit --app APP_ID --territory TERRITORIES --available true"},
+		"edit": {"asc pricing availability territory-availabilities --app APP_ID", "asc pricing availability edit --app APP_ID --territory TERRITORIES --available true"},
 	},
 	"asc product-pages": {
 		"list": {"asc product-pages custom-pages list --app APP_ID", "asc product-pages experiments list --version-id VERSION_ID"},
@@ -509,10 +509,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"create-submission":  {"asc review submissions-create --app APP_ID --platform IOS"},
 		"submission-items":   {"asc review items list --submission SUBMISSION_ID"},
 		"notes":              {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"contact":            {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"demo-account":       {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"information":        {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"review-information": {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+		"contact":            {"asc review details-get --app APP_ID"},
+		"demo-account":       {"asc review details-get --app APP_ID"},
+		"information":        {"asc review details-get --app APP_ID"},
+		"review-information": {"asc review details-get --app APP_ID"},
 		"rejection":          {"asc web review show --app APP_ID --apple-id EMAIL"},
 		"rejection-reasons":  {"asc web review show --app APP_ID --apple-id EMAIL"},
 		"resolution-center":  {"asc web review show --app APP_ID --apple-id EMAIL"},
@@ -540,13 +540,13 @@ var unknownChildSynonyms = map[string]map[string][]string{
 
 		"check":        {"asc screenshots list --app APP_ID --version VERSION", "asc screenshots validate --path PATH --device-type IPHONE_65"},
 		"sets":         {"asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
-		"sync":         {"asc screenshots plan --app APP_ID --version VERSION", "asc screenshots apply --app APP_ID --version VERSION --confirm"},
+		"sync":         {"asc screenshots plan --app APP_ID --version VERSION --skip-existing", "asc screenshots apply --app APP_ID --version VERSION --skip-existing --confirm"},
 		"replace":      {"asc screenshots plan --app APP_ID --version VERSION --replace", "asc screenshots apply --app APP_ID --version VERSION --confirm --replace"},
-		"update":       {"asc screenshots plan --app APP_ID --version VERSION", "asc screenshots apply --app APP_ID --version VERSION --confirm"},
-		"diff":         {"asc screenshots plan --app APP_ID --version VERSION"},
+		"update":       {"asc screenshots plan --app APP_ID --version VERSION --skip-existing", "asc screenshots apply --app APP_ID --version VERSION --skip-existing --confirm"},
+		"diff":         {"asc screenshots plan --app APP_ID --version VERSION --skip-existing"},
 		"pull":         {"asc screenshots download --version-localization VERSION_LOCALIZATION_ID --output-dir ./screenshots"},
 		"export":       {"asc screenshots download --version-localization VERSION_LOCALIZATION_ID --output-dir ./screenshots"},
-		"device-types": {"asc screenshots sizes"},
+		"device-types": {"asc screenshots sizes --all"},
 	},
 	"asc sandbox": {
 		"delete": {"asc web sandbox delete --id SANDBOX_ACCOUNT_ID --confirm"},
@@ -584,7 +584,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"localization":      {"asc subscriptions versions list --subscription-id SUBSCRIPTION_ID", "asc subscriptions versions localizations list --version-id VERSION_ID"},
 		"review-screenshot": {"asc subscriptions review screenshots view --subscription-id SUBSCRIPTION_ID", "asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
 		"screenshot":        {"asc subscriptions review screenshots view --subscription-id SUBSCRIPTION_ID", "asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
-		"territories":       {"asc subscriptions pricing availability view --subscription-id SUBSCRIPTION_ID"},
+		"territories":       {"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID"},
 		"submit-for-review": {"asc review submissions-create --app APP_ID --platform IOS", "asc review items add --submission SUBMISSION_ID --item-type subscriptionVersions --item-id SUBSCRIPTION_VERSION_ID", "asc review submissions-submit --id SUBMISSION_ID --confirm"},
 	},
 	"asc subscriptions groups": {
@@ -624,7 +624,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"get":         {"asc subscriptions pricing summary --app APP_ID", "asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID"},
 		"schedule":    {"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID"},
 		"schedules":   {"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID"},
-		"territories": {"asc subscriptions pricing availability view --subscription-id SUBSCRIPTION_ID"},
+		"territories": {"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID"},
 	},
 	"asc subscriptions pricing availability": {
 		"list": {
