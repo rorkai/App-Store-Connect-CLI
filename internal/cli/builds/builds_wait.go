@@ -179,6 +179,7 @@ Examples:
 					}
 					return fmt.Errorf("builds wait: %w", err)
 				}
+				timedOut.observed.discovered = true
 			}
 
 			waitBuildID := buildResp.Data.ID
@@ -191,6 +192,7 @@ Examples:
 				}
 				if err == nil {
 					waitBuildID = uploaded.Data.ID
+					timedOut.observed.build = uploaded
 					buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
 				}
 			}
@@ -246,8 +248,12 @@ type buildWaitObservation struct {
 	// upload is the newest build upload matching the selector, read while no
 	// build is visible yet. It is nil when none matched or none was read.
 	upload *asc.BuildUploadResponse
-	// build is the last build state read while waiting for processing.
+	// build is the last build state read while waiting for processing. One set
+	// before that wait starts counts as its first read.
 	build *asc.BuildResponse
+	// discovered is set when a list showed the build, so a 404 for its ID
+	// means that App Store Connect does not show it there yet.
+	discovered bool
 }
 
 // waitForBuildDiscovery polls until a build matches selector. When observed is
@@ -389,15 +395,7 @@ func waitForBuildProcessingState(
 ) (*asc.BuildResponse, error) {
 	started := d.Now()
 
-	buildResp, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
-		buildResp, err := client.GetBuild(ctx, buildID)
-		if err != nil {
-			return nil, false, err
-		}
-		if observed != nil {
-			observed.build = buildResp
-		}
-
+	check := func(buildResp *asc.BuildResponse) (*asc.BuildResponse, bool, error) {
 		state := strings.ToUpper(strings.TrimSpace(buildResp.Data.Attributes.ProcessingState))
 		if state == "" {
 			state = "UNKNOWN"
@@ -422,7 +420,35 @@ func waitForBuildProcessingState(
 			return buildResp, true, nil
 		}
 		return nil, false, nil
-	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
+	}
+
+	var buildResp *asc.BuildResponse
+	var done bool
+	var err error
+	alreadyRead := observed != nil && observed.build != nil
+	if alreadyRead {
+		buildResp, done, err = check(observed.build)
+	}
+	if !done && err == nil {
+		buildResp, err = asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
+			if alreadyRead {
+				alreadyRead = false
+				return nil, false, nil
+			}
+			buildResp, err := client.GetBuild(ctx, buildID)
+			if err != nil {
+				if observed != nil && observed.discovered && shared.IsBuildWaitNotVisibleYet(err) {
+					fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s... (not readable yet, %s elapsed)\n", buildID, d.Now().Sub(started).Round(time.Second))
+					return nil, false, nil
+				}
+				return nil, false, err
+			}
+			if observed != nil {
+				observed.build = buildResp
+			}
+			return check(buildResp)
+		}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
+	}
 
 	// Processing details are fetched after polling stops: the poller reports an
 	// expired context in place of any callback error, so a slow details lookup
@@ -435,8 +461,9 @@ func waitForBuildProcessingState(
 }
 
 // waitForUploadedBuild handles a --build-id that names no build. When it is the
-// ID of a build upload, it waits for the build of that upload; otherwise it
-// returns notFound with how to find a build's ID.
+// ID of a build upload, it waits for the build of that upload. When App Store
+// Connect has no such upload either, it returns notFound with how to find a
+// build's ID.
 func waitForUploadedBuild(
 	ctx context.Context,
 	d *shared.Deps,
@@ -452,7 +479,7 @@ func waitForUploadedBuild(
 		}
 		observed.upload = upload
 	})
-	if err != nil && observed.upload == nil {
+	if observed.upload == nil && shared.IsBuildWaitNotVisibleYet(err) {
 		return nil, withBuildIDNotFoundRecovery(notFound)
 	}
 	return build, err

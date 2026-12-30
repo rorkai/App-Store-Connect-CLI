@@ -57,7 +57,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 		if uploadID != "" {
 			upload, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID)
 			if err != nil {
-				if !shouldIgnoreBuildWaitLookupError(err) {
+				if !IsBuildWaitNotVisibleYet(err) {
 					return nil, false, err
 				}
 			} else {
@@ -73,7 +73,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 					// lookups that legitimately have not materialized yet.
 					build, err := client.GetBuild(ctx, buildID)
 					if err != nil {
-						if !shouldIgnoreBuildWaitLookupError(err) {
+						if !IsBuildWaitNotVisibleYet(err) {
 							return nil, false, err
 						}
 					} else {
@@ -129,7 +129,7 @@ func WaitForBuildOfUpload(ctx context.Context, stderr io.Writer, client *asc.Cli
 		}
 		build, err := client.GetBuild(ctx, buildID)
 		if err != nil {
-			if shouldIgnoreBuildWaitLookupError(err) {
+			if IsBuildWaitNotVisibleYet(err) {
 				return nil, false, nil
 			}
 			return nil, false, err
@@ -274,7 +274,7 @@ func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID
 			// Transient lookup errors stay ignorable for the whole verification
 			// window: expiry of the bounded window itself is reported by the
 			// poll context, not by this predicate.
-			if shouldIgnoreBuildWaitLookupError(err) || asc.IsRetryDelayExceeded(err) || asc.IsTransientWaitError(callerCtx, err) {
+			if IsBuildWaitNotVisibleYet(err) || asc.IsRetryDelayExceeded(err) || asc.IsTransientWaitError(callerCtx, err) {
 				return nil, false, nil
 			}
 			return nil, false, err
@@ -911,7 +911,10 @@ func joinDiagnosticDetails(values []string) string {
 	return strings.Join(xcode.UniqueDiagnosticDetails(values), "; ")
 }
 
-func shouldIgnoreBuildWaitLookupError(err error) bool {
+// IsBuildWaitNotVisibleYet reports whether err is App Store Connect's 404 for a
+// resource it does not show, rather than a 404 that outlasted the client's
+// retries.
+func IsBuildWaitNotVisibleYet(err error) bool {
 	return asc.IsNotFound(err) && !isTerminalBuildWaitNotFound(err)
 }
 
