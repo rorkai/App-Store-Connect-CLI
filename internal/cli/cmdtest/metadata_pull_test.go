@@ -66,6 +66,12 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 			wantInvalid: "--include",
 		},
 		{
+			name:        "include named after a metadata directory",
+			args:        []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", "./metadata", "--include", "app-info"},
+			wantErr:     "Error: --include supports localizations, app-clip, previews, categories, age-rating, review-information; localizations covers the app-info and version files",
+			wantInvalid: "--include",
+		},
+		{
 			name:        "invalid platform",
 			args:        []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", "./metadata", "--platform", "iPhone"},
 			wantErr:     "Error: --platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS",
