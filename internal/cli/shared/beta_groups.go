@@ -76,7 +76,7 @@ func ResolveBetaGroups(ctx context.Context, client betaGroupsClient, appID, rawG
 	if err != nil {
 		return nil, fmt.Errorf("failed to list beta groups: %w", err)
 	}
-	if len(groups) > 1 {
+	if strings.Contains(rawGroups, ",") {
 		resolved, err := resolveBetaGroupsFromList([]string{strings.TrimSpace(rawGroups)}, page, opts, appID)
 		if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticResourceNotFound {
 			return resolved, err

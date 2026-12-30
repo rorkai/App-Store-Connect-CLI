@@ -157,22 +157,27 @@ func TestBuildsAddGroupsSkipInternalWithOnlyInternalGroupsIsNoOp(t *testing.T) {
 }
 
 func TestBuildsRemoveGroupsResolvesNames(t *testing.T) {
-	const groupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External Testers"}},{"type":"betaGroups","id":"group-2","attributes":{"name":"QA"}}]}`
+	const groupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External Testers"}},{"type":"betaGroups","id":"group-2","attributes":{"name":"QA"}},{"type":"betaGroups","id":"group-3","attributes":{"name":"QA,"}}]}`
+
+	for _, test := range []struct{ group, wantData, wantIDs string }{
+		{"external testers,group-2", `{"type":"betaGroups","id":"group-1"},{"type":"betaGroups","id":"group-2"}`, `["group-1","group-2"]`},
+		{"QA,", `{"type":"betaGroups","id":"group-3"}`, `["group-3"]`},
+	} {
+		reg := asctest.NewRegistry(t)
+		registerAddGroupsLookups(reg, groupsBody)
+		reg.Register(asctest.DELETE("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[`+test.wantData+`]}`), asctest.JSON(http.StatusNoContent, ""))
+		stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "builds", "remove-groups", "--build-id", "build-1", "--group", test.group, "--confirm", "--output", "json")
+		if err != nil {
+			t.Fatalf("remove %q failed: %v; stderr %q", test.group, err, stderr)
+		}
+		if !strings.Contains(stdout, `"groupIds":`+test.wantIDs) {
+			t.Fatalf("stdout = %q, want group IDs %s", stdout, test.wantIDs)
+		}
+	}
 
 	reg := asctest.NewRegistry(t)
 	registerAddGroupsLookups(reg, groupsBody)
-	reg.Register(asctest.DELETE("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"},{"type":"betaGroups","id":"group-2"}]}`), asctest.JSON(http.StatusNoContent, ""))
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "builds", "remove-groups", "--build-id", "build-1", "--group", "external testers,group-2", "--confirm", "--output", "json")
-	if err != nil {
-		t.Fatalf("remove by name failed: %v; stderr %q", err, stderr)
-	}
-	if !strings.Contains(stdout, `"groupIds":["group-1","group-2"]`) {
-		t.Fatalf("stdout = %q, want the resolved group IDs", stdout)
-	}
-
-	reg = asctest.NewRegistry(t)
-	registerAddGroupsLookups(reg, groupsBody)
-	_, _, err = runRootWithDeps(t, stubClient(t, reg), "builds", "remove-groups", "--build-id", "build-1", "--group", "Typo", "--confirm")
+	_, _, err := runRootWithDeps(t, stubClient(t, reg), "builds", "remove-groups", "--build-id", "build-1", "--group", "Typo", "--confirm")
 	if err == nil || !strings.Contains(err.Error(), `beta group "Typo" not found in app app-1. Its groups: "External Testers" (group-1, external)`) || strings.Contains(err.Error(), "groups create") {
 		t.Fatalf("error = %v, want the app's groups without a create command", err)
 	}
