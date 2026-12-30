@@ -943,10 +943,17 @@ func readTestResultSummary(ctx context.Context, resultBundlePath string) (*TestS
 		return summary, err
 	}
 	for _, testCase := range cases {
-		if len(summary.Failures) >= maxTestFailureCount {
-			break
+		if normalizeTestStatus(testCase.Status) != "failed" {
+			continue
 		}
-		if normalizeTestStatus(testCase.Status) == "failed" && !containsTestFailure(summary.Failures, testCase.Identifier) {
+		// The summary can keep one message of several and never names its device
+		// or configuration. The case has every message, attributed.
+		for i, failure := range summary.Failures {
+			if failure.Identifier == testCase.Identifier && strings.Contains(testCase.Message, failure.Message) {
+				summary.Failures[i].Message = testCase.Message
+			}
+		}
+		if len(summary.Failures) < maxTestFailureCount && !containsTestFailure(summary.Failures, testCase.Identifier) {
 			summary.Failures = append(summary.Failures, TestFailure{
 				Identifier: testCase.Identifier,
 				Message:    boundTestMessage(testCase.Message),
@@ -1441,9 +1448,9 @@ func parseRawTestNode(node rawTestNode) (TestCase, error) {
 
 // testNodeMessage returns the first diagnostic message under a test case and
 // the node it came from.
-// When the case has device, argument, or repetition variants, it instead lists
-// every diagnostic message in tree order, one line each, prefixed by its variant,
-// and reports that the text is attributed.
+// When the case has device, test plan configuration, argument, or repetition
+// variants, it instead lists every diagnostic message in tree order, one line
+// each, prefixed by its variant, and reports that the text is attributed.
 func testNodeMessage(children []rawTestNode, status string) (string, bool, *rawTestNode) {
 	var lines []string
 	var first *rawTestNode
@@ -1500,7 +1507,7 @@ func testNodeVariantLabel(node rawTestNode) string {
 		return ""
 	}
 	switch strings.ToLower(strings.TrimSpace(node.NodeType)) {
-	case "device", "repetition":
+	case "device", "test plan configuration", "repetition":
 		return name
 	case "arguments":
 		return "argument '" + name + "'"

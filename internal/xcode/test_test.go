@@ -662,6 +662,62 @@ func TestReadTestResultSummaryBoundsMergedCaseFailures(t *testing.T) {
 	}
 }
 
+// Trimmed from `xcresulttool get test-results` on Xcode 27.3 for a UI test plan
+// with an English and a Turkish configuration. The summary names neither the
+// configuration nor the second message.
+const (
+	configurationSummaryFixture = `{"totalTestCount":1,"passedTests":0,"failedTests":1,"skippedTests":0,"expectedFailures":0,"testFailures":[
+  {"failureText":"failed - first problem","targetName":"DemoUITests","testIdentifier":1,"testIdentifierString":"ShotTests/testHome()","testName":"testHome()"}
+]}`
+	configurationTestsFixture = `{"testNodes":[{"nodeType":"Test Plan","name":"Demo","result":"Failed","children":[
+  {"nodeType":"UI test bundle","name":"DemoUITests","result":"Failed","children":[
+    {"nodeType":"Test Suite","name":"ShotTests","result":"Failed","children":[
+      {"nodeType":"Test Case","nodeIdentifier":"ShotTests/testHome()","name":"testHome()","result":"Failed","children":[
+        {"nodeType":"Test Plan Configuration","nodeIdentifier":"1","name":"English","result":"Passed"},
+        {"nodeType":"Test Plan Configuration","nodeIdentifier":"2","name":"Turkish","result":"Failed","children":[
+          {"nodeType":"Failure Message","name":"failed - first problem","sourceLocation":{"filePath":"/tmp/UITests.swift","lineNumber":14}},
+          {"nodeType":"Failure Message","name":"failed - second problem","sourceLocation":{"filePath":"/tmp/UITests.swift","lineNumber":15}}
+        ]}
+      ]}
+    ]}
+  ]}
+]}]}`
+)
+
+func TestReadTestResultSummaryNamesTheFailedConfiguration(t *testing.T) {
+	originalCommandContext := commandContextFn
+	originalLookPath := lookPathFn
+	useLookPathAsTrustedResolver(t)
+	t.Cleanup(func() {
+		lookPathFn = originalLookPath
+		commandContextFn = originalCommandContext
+	})
+	lookPathFn = func(string) (string, error) { return "/usr/bin/xcrun", nil }
+	commandContextFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		output := configurationSummaryFixture
+		if len(args) > 3 && args[3] == "tests" {
+			output = configurationTestsFixture
+		}
+		return exec.CommandContext(ctx, "printf", "%s", output)
+	}
+
+	got, err := readTestResultSummary(context.Background(), "/tmp/Demo.xcresult")
+	if err != nil {
+		t.Fatalf("readTestResultSummary() error = %v", err)
+	}
+	const message = "Turkish: failed - first problem\nTurkish: failed - second problem"
+	wantCases := []TestCase{{
+		Identifier: "ShotTests/testHome()", Name: "testHome()", Classname: "ShotTests", Status: "failed",
+		Message: message, File: "/tmp/UITests.swift", Line: 14,
+	}}
+	if got.Total != 1 || got.Failed != 1 || !reflect.DeepEqual(got.Cases, wantCases) {
+		t.Errorf("summary = %+v, want one failed test with cases %+v", got, wantCases)
+	}
+	if want := []TestFailure{{Identifier: "ShotTests/testHome()", Message: message}}; !reflect.DeepEqual(got.Failures, want) {
+		t.Errorf("failures = %+v, want %+v", got.Failures, want)
+	}
+}
+
 func TestParseTestResultCasesAllowsStructuralNodesAfterCaseLimit(t *testing.T) {
 	cases := make([]rawTestNode, maxTestCaseCount)
 	for index := range cases {
