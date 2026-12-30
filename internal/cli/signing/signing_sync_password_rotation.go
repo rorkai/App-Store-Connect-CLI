@@ -173,6 +173,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("signing sync rotate-password: %w", err)
 			}
+			for _, profile := range expiredSigningProfiles(decrypted) {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: stored profile %s is no longer usable; %s\n", profile.Path, profile.Reason)
+			}
 			if err := rewriteSigningFilesWithPassword(store, decrypted, currentPassword, nextPassword); err != nil {
 				return fmt.Errorf("signing sync rotate-password: %w", err)
 			}

@@ -202,6 +202,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("signing sync import: destination store: %w", err)
 			}
+			for _, profile := range expiredSigningProfiles(existing) {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: stored profile %s is no longer usable; %s\n", profile.Path, profile.Reason)
+			}
 			writes, err := planOpenSSLImportWrites(d, certificates, profiles, existing, now)
 			if err != nil {
 				return fmt.Errorf("signing sync import: %w", err)
