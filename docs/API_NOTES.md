@@ -279,7 +279,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `--org`, `ASC_ADS_ORG_ID`, and profile `org_id` only feed the selected organization that `asc ads auth status` and `asc ads auth discover` report; no request sends an `orgId` context.
 - 2026-12-28: `asc` refuses recommendation queries and keyword and target CPA suggestion queries without both `promotedObjectId` and `promotedObjectType` filters, and phrase and category suggestion queries of `queryType` `SUGGESTION` without them. Apple's reference documents HTTP 400 for a missing required filter; not checked against a live answer.
 - 2026-12-28: `asc ads change-history find` refuses a query without both `eventTime` and `entityType` filters. Apple's reference documents HTTP 400 for it; not checked against a live answer.
-- 2026-12-30: `asc ads insights low-volume-search-terms find` refuses a query without a `promotedObjectId` filter, which Apple's reference marks as mandatory. It follows the documented `sorting[].order`; neither is checked against a live answer, and Search Term Popularity accepts only `sortOrder` although its reference says `order`.
+- 2026-12-30: `asc ads insights low-volume-search-terms find` refuses a query without a `promotedObjectId` filter, which Apple's reference marks as mandatory. Its reference says `sorting[].order`, but so does the one of Search Term Popularity, which accepts only `sortOrder`. No live answer is recorded yet, so asc sends either key as written.
 
 ## Authentication & Rate Limiting
 

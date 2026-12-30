@@ -970,7 +970,7 @@ func validatePlatformQueryMigration(spec appleads.EndpointSpec, body json.RawMes
 		if legacy.order {
 			migrations = append(migrations, `sorting "order" -> "sortOrder" for Search Term Popularity`)
 		}
-	} else if legacy.sortOrder {
+	} else if legacy.sortOrder && spec.BodyType != "LowVolumeSearchTermQueryRequest" {
 		migrations = append(migrations, `sorting "sortOrder" -> "order"`)
 	}
 	if legacy.limit {

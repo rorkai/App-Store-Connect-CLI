@@ -1579,6 +1579,12 @@ func TestPlatformLowVolumeSearchTermsQueryRequiresAppFilter(t *testing.T) {
 	if err := validateEndpointBody(spec, body, false); err == nil || !strings.Contains(err.Error(), "requires a promotedObjectId filter") {
 		t.Fatalf("validateEndpointBody() error = %v, want the missing promotedObjectId filter", err)
 	}
+	for _, key := range []string{"order", "sortOrder"} {
+		body := json.RawMessage(`{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["1"]}],"sorting":[{"field":"taps","` + key + `":"DESC"}]}`)
+		if err := validateEndpointBody(spec, body, false); err != nil {
+			t.Errorf("sorting with %q: %v", key, err)
+		}
+	}
 }
 
 func TestPlatformSuggestionQueryValidation(t *testing.T) {
