@@ -661,7 +661,7 @@ func screenshotUploadMissingTargetHint(opts screenshotUploadCommandOptions) shar
 	if opts.Replace {
 		return "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID. For one locale, preview it with " + screenshotUploadTargetExample(opts) + "."
 	}
-	var hint shared.JSONHint = "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. For one locale, run " + screenshotUploadTargetExample(opts) + "."
+	hint := "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. For one locale, run " + screenshotUploadTargetExample(opts) + "."
 	if !opts.DryRun && !opts.SkipExisting && !opts.Confirm && opts.MaxScreenshots == 0 {
 		hint += " To resume a failure artifact instead (without --path), pass --resume ARTIFACT_PATH with --app APP_ID (or ASC_APP_ID), --version-localization VERSION_LOCALIZATION_ID, and --device-type DEVICE_TYPE."
 	}
