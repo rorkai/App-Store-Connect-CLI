@@ -489,14 +489,17 @@ func TestWebPushKeysCreateUsesAPNsServiceAndSavesKey(t *testing.T) {
 	wantBundleIDs, wantEnvironment = []string{"BUNDLE1", "BUNDLE2"}, "production"
 	d, depsStdout, depsStderr = newWebTestDeps()
 	command = newWebPushKeysCommand(d).Subcommands[0]
-	if err := command.FlagSet.Parse([]string{"--name", "Push", "--bundle-id", "BUNDLE1", "--bundle-id", "BUNDLE2", "--environment", "production", "--output-dir", t.TempDir(), "--confirm"}); err != nil {
+	if err := command.FlagSet.Parse([]string{"--name", "Push", "--bundle-id", "BUNDLE1", "--bundle-id", "BUNDLE2", "--environment", "production", "--output-dir", t.TempDir(), "--confirm", "--output", "json"}); err != nil {
 		t.Fatal(err)
 	}
-	runWithWebTestDeps(depsStdout, depsStderr, func() {
+	stdout, _ = runWithWebTestDeps(depsStdout, depsStderr, func() {
 		if err := command.Exec(context.Background(), nil); err != nil {
 			t.Fatal(err)
 		}
 	})
+	if !strings.Contains(stdout, `"bundleIds":["BUNDLE1","BUNDLE2"],"environment":"production"`) {
+		t.Fatalf("receipt = %s, want the bundle IDs and environment the key is limited to", stdout)
+	}
 }
 
 func TestWebPushKeysRevokeRequiresConfirmThenRevokesAPNsKey(t *testing.T) {

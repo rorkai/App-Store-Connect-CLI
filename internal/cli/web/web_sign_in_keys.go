@@ -449,7 +449,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 			return fmt.Errorf("key %s saved at %s but directory durability could not be confirmed; preserve this file and do not retry the one-time download: %w", keyID, filepath.Join(root.Path(), fileName), err)
 		}
 		persistDeveloperPortalSessionWith(d, session)
-		return d.PrintOutput(&asc.WebSignInKeyReceipt{KeyID: keyID, Name: name, BundleID: bundleID, P8Path: filepath.Join(root.Path(), fileName)}, *output.Output, *output.Pretty)
+		return d.PrintOutput(&asc.WebSignInKeyReceipt{KeyID: keyID, Name: name, BundleID: bundleID, BundleIDs: *bundleIDs, Environment: environment, P8Path: filepath.Join(root.Path(), fileName)}, *output.Output, *output.Pretty)
 	}}
 }
 
