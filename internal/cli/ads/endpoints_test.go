@@ -1644,6 +1644,17 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "must not contain empty strings",
 		},
 		{
+			name:    "keyword suggestion with IN on promotedObjectId",
+			path:    []string{"suggestions", "keywords", "find"},
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"IN","value":["123456"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "promotedObjectId filter must use operator EQUALS",
+		},
+		{
+			name: "daily budget recommendations for several apps",
+			path: []string{"recommendations", "daily-budgets", "find"},
+			body: `{"filters":[{"field":"promotedObjectId","operator":"IN","value":["123456","234567"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+		},
+		{
 			name:    "daily budget recommendation without promotedObjectType",
 			path:    []string{"recommendations", "daily-budgets", "find"},
 			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["123456"]}]}`,
@@ -1824,6 +1835,18 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			wantHint: "search term reports only support timeRange.timeZone ORTZ",
 		},
 		{
+			name:    "search term report with empty rows",
+			path:    []string{"reports", "apps", "search-terms"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"options":{"includeRows":["EMPTY_METRICS"]}}`,
+			wantErr: "search term reports don't support EMPTY_METRICS",
+		},
+		{
+			name:    "search term report sorted by creation time",
+			path:    []string{"reports", "apps", "search-terms"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"sorting":[{"field":"creationTime","order":"DESC"}]}`,
+			wantErr: "search term reports can't sort by id or creationTime",
+		},
+		{
 			name:    "ad report with hourly granularity",
 			path:    []string{"reports", "apps", "ads"},
 			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-02","granularity":"HOURLY"}}`,
@@ -1921,6 +1944,18 @@ func TestPlatformKeywordQueryFilterOperatorAndValueValidation(t *testing.T) {
 			path:    []string{"targeting-keywords", "find"},
 			body:    `{"filters":[{"field":"campaignId","operator":"IN","value":"123"}]}`,
 			wantErr: "requires a non-empty JSON array value",
+		},
+		{
+			name:    "targeting several campaigns",
+			path:    []string{"targeting-keywords", "find"},
+			body:    `{"filters":[{"field":"campaignId","operator":"IN","value":[1,2]}]}`,
+			wantErr: "campaignId filter must use operator EQUALS",
+		},
+		{
+			name:    "targeting campaign-level keywords",
+			path:    []string{"targeting-keywords", "find"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":1},{"field":"adGroupId","operator":"IS_NULL"}]}`,
+			wantErr: "adGroupId filter only with operator EQUALS or IN",
 		},
 		{
 			name:    "negative value on IS_NULL rejected",
@@ -2248,7 +2283,7 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			path:       []string{"suggestions", "categories", "find"},
 			body:       `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SUGGESTION"},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":"APPSTORE_APP"}]}`,
 			statusCode: http.StatusBadRequest,
-			want:       "Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a category filter using IN or LIKE. Every filter value is an array. Sorting by popularity is not supported.",
+			want:       "Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a category filter using IN or LIKE. Apple documents no other filters for this query, so it takes no country. Every filter value is an array. Sorting by popularity is not supported.",
 		},
 		{
 			name:       "http 500 with body hint",

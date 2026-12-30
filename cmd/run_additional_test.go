@@ -2130,6 +2130,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}`},
 		},
 		{
+			name: "ads negative-keywords find campaign",
+			args: []string{"ads", "negative-keywords", "find", "--campaign", "DO_NOT_PRINT"},
+			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}`, "IS_NOT_NULL"},
+		},
+		{
 			name: "ads auth status ads profile",
 			args: []string{"ads", "auth", "status", "--ads-profile", "DO_NOT_PRINT"},
 			want: []string{"Omit --ads-profile", "every stored Apple Ads profile", "asc ads auth discover --ads-profile NAME"},

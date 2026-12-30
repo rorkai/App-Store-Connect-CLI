@@ -376,6 +376,9 @@ recommendation queries need `promotedObjectId` and `promotedObjectType`. Write
 every filter value as an array, even a single one, and do not sort suggestions
 by `popularity`, which Apple rejects.
 
+Keyword suggestions also take `terms` and `countriesOrRegions` filters with
+operator `IN`. Phrase and category suggestions have no country filter.
+
 ## Complete Platform API v1 command inventory
 
 The direct v1 surface is organized by resource family. The less frequently
