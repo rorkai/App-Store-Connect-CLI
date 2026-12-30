@@ -318,6 +318,7 @@ type identityMobileProvision struct {
 	UUID                        string         `plist:"UUID"`
 	ProvisionedDevices          []string       `plist:"ProvisionedDevices"`
 	ProvisionsAllDevices        bool           `plist:"ProvisionsAllDevices"`
+	IsXcodeManaged              bool           `plist:"IsXcodeManaged"`
 }
 
 func validateIdentityForResolvedAssets(identity *signingIdentity, profile *asc.ProfileResponse, certificates *asc.CertificatesResponse, bundleID, profileType string, now time.Time) error {

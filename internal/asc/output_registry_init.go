@@ -741,6 +741,7 @@ func registerAllOutputRenderers() {
 	registerDirectTo(signingSyncTables)
 	registerRows(signingSyncNukeRows)
 	registerRows(signingSyncImportRows)
+	registerDirect(signingCheckTables)
 	registerRows(signingKeychainInstallRows)
 	registerRows(signingKeychainActionRows)
 	registerRows(signingKeychainListRows)
