@@ -21,8 +21,9 @@ import (
 // seedExpiredSigningProfile stores a profile of com.example.expired that ends
 // in an hour and one of com.example.valid that ends later, each with its own
 // identity. With alone, the second profile also ends in an hour and has no
-// identity. It returns the identity paths.
-func seedExpiredSigningProfile(t *testing.T, remoteURL string, alone bool) (string, string) {
+// identity. With undated, the first profile has no expiration date. It returns
+// the identity paths.
+func seedExpiredSigningProfile(t *testing.T, remoteURL string, alone, undated bool) (string, string) {
 	t.Helper()
 	store := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "seed"), Branch: "main"}
 	t.Cleanup(func() { _ = store.Cleanup() })
@@ -38,6 +39,9 @@ func seedExpiredSigningProfile(t *testing.T, remoteURL string, alone bool) (stri
 			t.Fatal(err)
 		}
 		payload := bytes.Replace(mustProfilePlist(t, certificate, "TEAM123", "TEAM123."+bundleID, expiration), []byte("profile-1"), []byte("01234567-89ab-cdef-0123-456789abcdef"), 1)
+		if undated && name == "expired" {
+			payload = bytes.Replace(payload, []byte("<key>ExpirationDate</key>"), []byte("<key>Other</key>"), 1)
+		}
 		content := mustSignedCMS(t, payload, certificate, key)
 		profilePath := filepath.Join("profiles", "adhoc", name+".mobileprovision")
 		profile := &asc.ProfileResponse{Data: asc.Resource[asc.ProfileAttributes]{ID: name, Attributes: asc.ProfileAttributes{Name: name}}}
@@ -86,18 +90,23 @@ func TestSigningSyncExpiredProfileAffectsOnlyItself(t *testing.T) {
 		command func(*shared.Deps) *ffcli.Command
 		args    []string
 		alone   bool
+		undated bool
 		wantErr string
 	}{
 		{name: "pull", command: syncPullCommand},
 		{name: "pull another bundle", command: syncPullCommand, args: append(slices.Clone(selected), "com.example.valid")},
 		{name: "pull the expired bundle", command: syncPullCommand, args: append(slices.Clone(selected), "com.example.expired"), wantErr: "no active IOS_APP_ADHOC profile found"},
 		{name: "pull with only expired profiles", command: syncPullCommand, alone: true, wantErr: "no usable profile or signing identity is left"},
+		{
+			name: "pull another bundle next to a profile without an expiration date", command: syncPullCommand, undated: true,
+			args: append(slices.Clone(selected), "com.example.valid"), wantErr: "profiles/adhoc/expired.mobileprovision has no expiration date",
+		},
 		{name: "rotate-password", command: syncRotatePasswordCommand, args: []string{"--new-password-file", nextPassword, "--confirm"}},
 		{name: "import", command: syncImportCommand, args: []string{"--source", newOpenSSLImportFixture(t, 1).dir, "--source-password", importSourcePassword, "--confirm"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			remoteURL, _ := newSigningSyncBareRemote(t)
-			expiredIdentity, validIdentity := seedExpiredSigningProfile(t, remoteURL, test.alone)
+			expiredIdentity, validIdentity := seedExpiredSigningProfile(t, remoteURL, test.alone, test.undated)
 			d, stdout, stderr := newSigningTestDeps()
 			d.Now = func() time.Time { return time.Now().Add(2 * time.Hour) }
 			cmd := test.command(d)
@@ -111,6 +120,12 @@ func TestSigningSyncExpiredProfileAffectsOnlyItself(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := cmd.Run(context.Background())
+			if test.undated {
+				if err == nil || !strings.Contains(err.Error(), test.wantErr) || strings.Contains(stderr.String(), "skipping") {
+					t.Fatalf("error = %v, want %q and nothing skipped", err, test.wantErr)
+				}
+				return
+			}
 			if !strings.Contains(stderr.String(), expiredProfile) || !strings.Contains(stderr.String(), reason) {
 				t.Errorf("stderr = %q, want the expired profile named", stderr)
 			}

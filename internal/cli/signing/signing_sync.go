@@ -1239,6 +1239,9 @@ func validateIdentityArtifactGraph(d *shared.Deps, files []decryptedSigningFile)
 		if !shared.ContainsFoldTrimmed(profile.TeamIdentifier, binding.TeamID) {
 			return nil, fmt.Errorf("identity context profile belongs to another team")
 		}
+		if profile.ExpirationDate.IsZero() {
+			return nil, fmt.Errorf("identity context profile %s has no expiration date", profilePath)
+		}
 		if !identityProfileTypeMatches(profile, binding.ProfileType) || !signingPullProfilePlatformMatches(profile, binding.ProfileType) {
 			return nil, fmt.Errorf("identity context profile distribution type does not match authenticated scope")
 		}
