@@ -287,7 +287,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 			schemaCounts[spec.BodyType]++
 		}
 	}
-	if got, want := len(querySpecs), 38; got != want {
+	if got, want := len(querySpecs), 39; got != want {
 		t.Fatalf("Platform query endpoint count = %d, want %d", got, want)
 	}
 	wantSchemaCounts := map[string]int{
@@ -301,6 +301,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 		"ImpressionShareQueryRequest":         1,
 		"PolicyAssignmentQueryRequest":        1,
 		"SearchTermPopularityQueryRequest":    1,
+		"LowVolumeSearchTermQueryRequest":     1,
 	}
 	if !reflect.DeepEqual(schemaCounts, wantSchemaCounts) {
 		t.Fatalf("Platform query schemas = %#v, want %#v", schemaCounts, wantSchemaCounts)
@@ -308,7 +309,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 	for schema := range wantSchemaCounts {
 		wantFields := schema != "AuditQuery"
 		wantReport := schema == "AppsReportingRequest" || schema == "BrandsReportingRequest"
-		wantTimeRange := wantReport || schema == "ImpressionShareQueryRequest" || schema == "SearchTermPopularityQueryRequest"
+		wantTimeRange := wantReport || schema == "ImpressionShareQueryRequest" || schema == "SearchTermPopularityQueryRequest" || schema == "LowVolumeSearchTermQueryRequest"
 		if got := platformQuerySupportsFields(schema); got != wantFields {
 			t.Errorf("platformQuerySupportsFields(%q) = %v, want %v", schema, got, wantFields)
 		}
@@ -334,6 +335,8 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 			switch {
 			case spec.BodyType == "SearchTermPopularityQueryRequest":
 				validBody = validSearchTermPopularity
+			case spec.BodyType == "LowVolumeSearchTermQueryRequest":
+				validBody = json.RawMessage(spec.BodyExample)
 			case spec.BodyType == "AppsReportingRequest":
 				validBody = validAppsReport
 			case spec.BodyType == "AuditQuery":
@@ -1564,6 +1567,23 @@ func TestPlatformChangeHistoryQueryRequiresTimeAndEntityFilters(t *testing.T) {
 				t.Fatalf("validateEndpointBody() error = %v, want %q", err, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestPlatformLowVolumeSearchTermsQueryRequiresAppFilter(t *testing.T) {
+	spec, ok := appleads.PlatformEndpointByCommandPath("insights", "low-volume-search-terms", "find")
+	if !ok {
+		t.Fatal("missing insights low-volume-search-terms find")
+	}
+	body := json.RawMessage(`{"filters":[{"field":"countryOrRegion","operator":"EQUALS","value":"US"}]}`)
+	if err := validateEndpointBody(spec, body, false); err == nil || !strings.Contains(err.Error(), "requires a promotedObjectId filter") {
+		t.Fatalf("validateEndpointBody() error = %v, want the missing promotedObjectId filter", err)
+	}
+	for _, key := range []string{"order", "sortOrder"} {
+		body := json.RawMessage(`{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["1"]}],"sorting":[{"field":"taps","` + key + `":"DESC"}]}`)
+		if err := validateEndpointBody(spec, body, false); err != nil {
+			t.Errorf("sorting with %q: %v", key, err)
+		}
 	}
 }
 

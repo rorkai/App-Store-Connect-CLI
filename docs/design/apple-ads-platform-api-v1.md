@@ -57,6 +57,8 @@ split by dependency and operator workflow:
 
 The cumulative 4.4.0 stack implements all 99 operations. Its foundation layer registers 13 operations, the campaign layer adds 41, Maps and assets add 21, and reports and optimization add 24. The endpoint specs drive command registration. A separate checked-in contract fixture records method, path, parameters, SDK body optionality, response type, context requirement, confirmation, command path, and Apple source URL for all 99 operations. The final cumulative layer compares the implementation with that fixture and asserts exact count and uniqueness; earlier layers assert their implemented subsets.
 
+Platform API 1.1 (December 2026) added one read, `POST /v1/insights/apps/searchterm-low-volume/query`, exposed as `asc ads insights low-volume-search-terms find`. The fixture now holds 100 operations.
+
 ### Reports and optimization
 
 Reporting requests keep Apple's pagination and selector fields in the JSON payload. The CLI does not expose `--paginate` for these commands because query-string pagination cannot safely advance the reporting response. Successful result and pagination envelopes are printed unchanged; API errors continue through the CLI's structured stderr formatter.

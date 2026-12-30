@@ -843,6 +843,10 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 		if err := validateChangeHistoryQuery(body); err != nil {
 			return withBodyHint(err, spec)
 		}
+	case "platform-query-app-low-volume-search-term-data":
+		if err := validateLowVolumeSearchTermQuery(body); err != nil {
+			return withBodyHint(err, spec)
+		}
 	case "platform-query-keywords", "platform-query-negative-keywords":
 		if err := validateKeywordQuerySelector(spec.Name, body); err != nil {
 			return withBodyHint(err, spec)
@@ -966,7 +970,7 @@ func validatePlatformQueryMigration(spec appleads.EndpointSpec, body json.RawMes
 		if legacy.order {
 			migrations = append(migrations, `sorting "order" -> "sortOrder" for Search Term Popularity`)
 		}
-	} else if legacy.sortOrder {
+	} else if legacy.sortOrder && spec.BodyType != "LowVolumeSearchTermQueryRequest" {
 		migrations = append(migrations, `sorting "sortOrder" -> "order"`)
 	}
 	if legacy.limit {
@@ -1118,7 +1122,8 @@ func platformQuerySupportsFields(bodySchema string) bool {
 
 func platformQuerySupportsTimeRange(bodySchema string) bool {
 	switch bodySchema {
-	case "AppsReportingRequest", "BrandsReportingRequest", "ImpressionShareQueryRequest", "SearchTermPopularityQueryRequest":
+	case "AppsReportingRequest", "BrandsReportingRequest", "ImpressionShareQueryRequest", "SearchTermPopularityQueryRequest",
+		"LowVolumeSearchTermQueryRequest":
 		return true
 	default:
 		return false
@@ -1211,6 +1216,19 @@ func validateChangeHistoryQuery(body json.RawMessage) error {
 		if !slices.ContainsFunc(payload.Filters, func(f querySelectorFilter) bool { return f.Field == field }) {
 			return bodyRule(fmt.Sprintf("change-history find requires an %s filter", field))
 		}
+	}
+	return nil
+}
+
+func validateLowVolumeSearchTermQuery(body json.RawMessage) error {
+	var payload struct {
+		Filters []querySelectorFilter `json:"filters"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return fmt.Errorf("invalid LowVolumeSearchTermQueryRequest filters: %w", bodyShapeError(err))
+	}
+	if !slices.ContainsFunc(payload.Filters, func(f querySelectorFilter) bool { return f.Field == "promotedObjectId" }) {
+		return bodyRule("insights low-volume-search-terms find requires a promotedObjectId filter")
 	}
 	return nil
 }
