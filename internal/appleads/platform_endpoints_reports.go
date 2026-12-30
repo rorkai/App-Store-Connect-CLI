@@ -241,6 +241,9 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 		case strings.HasPrefix(spec.Path, "v1/suggestions/") || (strings.HasPrefix(spec.Path, "v1/recommendations/") && strings.HasSuffix(spec.Path, "/query")):
 			spec.BodyFileExample = "query.json"
 			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType, with operator EQUALS. Every filter value is an array. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000."
+			if spec.Name == "platform-query-daily-budget-recommendations" {
+				spec.BodyHint = strings.Replace(spec.BodyHint, "with operator EQUALS", "with operator EQUALS (promotedObjectId also takes IN)", 1)
+			}
 			if spec.Name == "platform-query-keyword-suggestions" {
 				spec.BodyHint += " Optional filters are terms and countriesOrRegions, both with operator IN. Sorting by popularity is not supported."
 			}

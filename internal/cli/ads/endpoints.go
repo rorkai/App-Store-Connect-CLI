@@ -853,7 +853,7 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 		}
 	case "platform-query-keyword-suggestions", "platform-query-target-cpa-suggestion",
 		"platform-query-daily-budget-recommendations", "platform-query-target-cpa-recommendations":
-		if err := validatePromotedObjectQuery(spec.Name, body); err != nil {
+		if err := validatePromotedObjectQuery(body); err != nil {
 			return withBodyHint(err, spec)
 		}
 	}
@@ -1226,17 +1226,6 @@ func validateKeywordQuerySelector(specName string, body json.RawMessage) error {
 		if err := validateQuerySelectorFilter(filter); err != nil {
 			return err
 		}
-		operator := strings.TrimSpace(filter.Operator)
-		switch strings.TrimSpace(filter.Field) {
-		case "campaignId":
-			if operator != "EQUALS" {
-				return bodyRule("campaignId filter must use operator EQUALS with one campaign ID")
-			}
-		case "adGroupId":
-			if specName == "platform-query-keywords" && (operator == "IS_NULL" || operator == "IS_NOT_NULL" || operator == "NOT_EQUALS") {
-				return bodyRule("targeting-keywords find takes an adGroupId filter only with operator EQUALS or IN")
-			}
-		}
 	}
 	switch specName {
 	case "platform-query-keywords":
@@ -1343,7 +1332,7 @@ func recommendationFilterValues(filter querySelectorFilter) ([]json.RawMessage, 
 	return rawValues, stringValues, nil
 }
 
-func validatePromotedObjectQuery(specName string, body json.RawMessage) error {
+func validatePromotedObjectQuery(body json.RawMessage) error {
 	var payload struct {
 		Filters []querySelectorFilter `json:"filters"`
 	}
@@ -1355,15 +1344,11 @@ func validatePromotedObjectQuery(specName string, body json.RawMessage) error {
 		if _, _, err := recommendationFilterValues(filter); err != nil {
 			return err
 		}
-		switch field := strings.TrimSpace(filter.Field); field {
-		case "promotedObjectId", "promotedObjectType":
-			operator := strings.TrimSpace(filter.Operator)
-			manyIDs := field == "promotedObjectId" && operator == "IN" && specName == "platform-query-daily-budget-recommendations"
-			if operator != "EQUALS" && !manyIDs {
-				return bodyRule(field + " filter must use operator EQUALS")
-			}
-			hasID = hasID || field == "promotedObjectId"
-			hasType = hasType || field == "promotedObjectType"
+		switch strings.TrimSpace(filter.Field) {
+		case "promotedObjectId":
+			hasID = true
+		case "promotedObjectType":
+			hasType = true
 		}
 	}
 	if !hasID || !hasType {
@@ -1464,9 +1449,6 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 		Options *struct {
 			IncludeRows []string `json:"includeRows"`
 		} `json:"options"`
-		Sorting []struct {
-			Field string `json:"field"`
-		} `json:"sorting"`
 		Pagination *struct {
 			Offset   *int `json:"offset"`
 			PageSize *int `json:"pageSize"`
@@ -1554,16 +1536,6 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 			if !slices.Contains(allowedGroups, group) {
 				supported := strings.Join(allowedGroups, ", ")
 				return bodyValueError(entity+" reports support only these groupBy values: "+supported, "%s reports can't group by %q; supported groupBy: %s", entity, group, supported)
-			}
-		}
-	}
-	if specName == "platform-get-app-search-term-reports" {
-		if payload.Options != nil && slices.Contains(payload.Options.IncludeRows, "EMPTY_METRICS") {
-			return bodyRule("search term reports don't support EMPTY_METRICS in options.includeRows")
-		}
-		for _, sort := range payload.Sorting {
-			if sort.Field == "id" || sort.Field == "creationTime" {
-				return bodyRule("search term reports can't sort by id or creationTime")
 			}
 		}
 	}
