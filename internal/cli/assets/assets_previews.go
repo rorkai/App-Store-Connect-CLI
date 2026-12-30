@@ -818,10 +818,12 @@ Examples:
 }
 
 const (
-	posterFrameProcessingHint shared.JSONHint = "Apple is still processing this preview's video and accepts a poster frame only afterwards. Check its videoDeliveryState with asc video-previews list --version-localization VERSION_LOCALIZATION_ID and retry once it is COMPLETE."
-	posterFrameBrokenHint     shared.JSONHint = "This preview's upload did not finish or its video failed processing, so waiting does not help. Delete it with asc video-previews delete --id PREVIEW_ID --confirm and upload the video again."
-	posterFrameLockedHint     shared.JSONHint = "The App Store version this preview belongs to is not editable. Find the editable version with asc versions list --app APP_ID, then set the poster frame on its preview; its previews have their own IDs."
+	posterFrameProcessingHint shared.JSONHint = "Apple is still processing this preview's video and accepts a poster frame only afterwards. Check its videoDeliveryState with asc api GET /v1/appPreviews/PREVIEW_ID and retry once it is COMPLETE."
+	posterFrameFailedHint     shared.JSONHint = "This preview's video failed processing, so waiting does not help. Delete it with asc video-previews delete --id PREVIEW_ID --confirm and upload the video again."
 	posterFrameReadyHint      shared.JSONHint = "This preview's video finished processing, so waiting does not help. App Store Connect changes a preview only while the version, custom product page version or experiment it belongs to is editable."
+	posterFrameEditableHint   shared.JSONHint = "The App Store version this preview belongs to is not editable, but another version is. Find it with asc versions list --app APP_ID and set the poster frame on its preview, which has its own ID."
+	posterFrameInFlightHint   shared.JSONHint = "The App Store version this preview belongs to is not editable, and App Store Connect creates no new version on its platform until the version in progress is released or leaves review. Find that version with asc versions list --app APP_ID --platform PLATFORM."
+	posterFrameCreateNextHint shared.JSONHint = "The App Store version this preview belongs to is not editable, and no version on its platform is. Create the next one with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM --copy-metadata-from VERSION."
 )
 
 // withPosterFrameStateFacts says which state made App Store Connect refuse a
@@ -839,21 +841,21 @@ func withPosterFrameStateFacts(ctx context.Context, d *shared.Deps, client *asc.
 	if readErr != nil || preview.Data.Attributes.VideoDeliveryState == nil || preview.Data.Attributes.VideoDeliveryState.State == nil {
 		return err
 	}
-	localizationID := ""
-	if setID := screenshotRelatedID(requestCtx, client, "/v1/appPreviews/", previewID, "appPreviewSet"); setID != "" {
-		localizationID = screenshotRelatedID(requestCtx, client, "/v1/appPreviewSets/", setID, "appStoreVersionLocalization")
-	}
 	state := *preview.Data.Attributes.VideoDeliveryState.State
 	switch state {
 	case "UPLOAD_COMPLETE", "PROCESSING":
-		return shared.WithRecoveryHints(err, fmt.Sprintf("Apple is still processing the video of preview %s (videoDeliveryState %s) and accepts a poster frame only afterwards. Check it with `asc video-previews list --version-localization %s` and retry once it is COMPLETE.",
-			previewID, state, cmp.Or(localizationID, "VERSION_LOCALIZATION_ID")), posterFrameProcessingHint)
-	case "AWAITING_UPLOAD", "FAILED":
-		return shared.WithRecoveryHints(err, fmt.Sprintf("The video of preview %s is %s, so waiting does not help. Delete it with `asc video-previews delete --id %s --confirm` and upload the video again.",
-			previewID, state, previewID), posterFrameBrokenHint)
+		return shared.WithRecoveryHints(err, fmt.Sprintf("Apple is still processing the video of preview %s (videoDeliveryState %s) and accepts a poster frame only afterwards. Check it with `asc api GET /v1/appPreviews/%s` and retry once it is COMPLETE.",
+			previewID, state, previewID), posterFrameProcessingHint)
+	case "FAILED":
+		return shared.WithRecoveryHints(err, fmt.Sprintf("The video of preview %s failed processing, so waiting does not help. Delete it with `asc video-previews delete --id %s --confirm` and upload the video again.",
+			previewID, previewID), posterFrameFailedHint)
 	case "COMPLETE":
 	default:
 		return err
+	}
+	localizationID := ""
+	if setID := screenshotRelatedID(requestCtx, client, "/v1/appPreviews/", previewID, "appPreviewSet"); setID != "" {
+		localizationID = screenshotRelatedID(requestCtx, client, "/v1/appPreviewSets/", setID, "appStoreVersionLocalization")
 	}
 	var owner localizations.VersionLocalizationOwner
 	locked := false
@@ -865,6 +867,7 @@ func withPosterFrameStateFacts(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	line := fmt.Sprintf("Preview %s belongs to version %s (%s, id %s), which is %s, and App Store Connect changes previews only on an editable version.",
 		previewID, owner.VersionString, owner.Platform, owner.VersionID, owner.State)
+	hint := posterFrameEditableHint
 	switch {
 	case owner.EditableLocalizationID != "":
 		line += fmt.Sprintf(" Version %s (%s) is editable: find its preview with `asc video-previews list --version-localization %s` and set the poster frame there.", owner.EditableVersionString, owner.EditableState, owner.EditableLocalizationID)
@@ -872,10 +875,12 @@ func withPosterFrameStateFacts(ctx context.Context, d *shared.Deps, client *asc.
 		line += fmt.Sprintf(" Version %s (%s) is editable: find its localizations with `asc localizations list --version %s`.", owner.EditableVersionString, owner.EditableState, owner.EditableVersionID)
 	case owner.InFlight != "":
 		line += " " + owner.InFlight
+		hint = posterFrameInFlightHint
 	default:
+		hint = posterFrameCreateNextHint
 		line += fmt.Sprintf(" No %s version is editable: create the next one with `asc versions create --app %s --version NEXT_VERSION --platform %s --copy-metadata-from %q`.", owner.Platform, owner.AppID, owner.Platform, owner.VersionString)
 	}
-	return shared.WithRecoveryHints(err, line, posterFrameLockedHint)
+	return shared.WithRecoveryHints(err, line, hint)
 }
 
 func normalizePreviewType(input string) (string, error) {

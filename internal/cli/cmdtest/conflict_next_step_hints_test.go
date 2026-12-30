@@ -270,7 +270,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			args:      []string{"video-previews", "set-poster-frame", "--id", "preview-1", "--time-code", "00:00:05:00"},
 			readsBack: asctest.GET("/v1/appPreviews/preview-1"),
 			request:   asctest.PATCH("/v1/appPreviews/preview-1").JSONBody(`{"data":{"type":"appPreviews","id":"preview-1","attributes":{"previewFrameTimeCode":"00:00:05:00"}}}`),
-			wantHint:  "Hint: Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
+			wantHint:  "Hint: Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc api GET /v1/appPreviews/PREVIEW_ID` and retry once it is COMPLETE.",
 		},
 		{
 			args:     []string{"video-previews", "set-poster-frame", "--id", "preview-1", "--time-code", "00:00:45:00"},

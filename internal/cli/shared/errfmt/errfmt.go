@@ -494,7 +494,7 @@ var conflictNextSteps = map[string]string{
 
 	"asc screenshots delete":                        "App Store Connect changes screenshots only while their App Store version is editable. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs. Find the editable version with `asc versions list --app APP_ID`, then list its screenshots with `asc screenshots list --version VERSION_ID` and delete those.",
 	"asc screenshots upload":                        "Apple changes screenshots only while the App Store version is editable. Check the version's state with `asc versions view --version-id VERSION_ID`, and inspect the current sets with `asc screenshots list --version-localization VERSION_LOCALIZATION_ID` before retrying.",
-	"asc video-previews set-poster-frame":           "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
+	"asc video-previews set-poster-frame":           "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc api GET /v1/appPreviews/PREVIEW_ID` and retry once it is COMPLETE.",
 	"asc iap review-screenshots create":             iapReviewScreenshotCreateConflictHint,
 	"asc subscriptions versions images upload":      "Check the subscription version's state with `asc subscriptions versions view --id VERSION_ID` and existing images with `asc subscriptions versions images list --version-id VERSION_ID`.",
 	"asc game-center achievements images upload":    gameCenterAchievementImageExistsConflictHint,
