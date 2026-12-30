@@ -161,6 +161,9 @@ walk:
 			continue
 		}
 		if isHelpToken(token) {
+			if pathStart >= 0 {
+				contiguous = false
+			}
 			index++
 			continue
 		}

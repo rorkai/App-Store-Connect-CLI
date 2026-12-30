@@ -145,6 +145,7 @@ func TestRunResolvesGuessedCommands(t *testing.T) {
 		{name: "alias after a spaced root boolean", args: []string{"--debug", "false", "apps", "get"}, wantCode: ExitUsage, wantFirst: "Error: --id is required"},
 		{name: "spaced boolean after an alias", args: []string{"builds", "build-beta-detail", "get", "--pretty", "false"}, wantCode: ExitUsage, wantFirst: "Error: --build-id or --app is required (or set ASC_APP_ID)"},
 		{name: "group flags with a spaced boolean", args: []string{"builds", "--paginate", "true"}, wantCode: ExitUsage, wantFirst: "Error: --app is required (or set ASC_APP_ID)"},
+		{name: "help inside an aliased path never runs the command", args: []string{"subscriptions", "--help", "introductory-offers", "delete", "--id", "OFFER_ID"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION", wantUsage: "asc subscriptions <subcommand>"},
 		{name: "help names a leaf", args: []string{"help", "builds", "list"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION", wantUsage: "asc builds list [flags]"},
 		{name: "help follows aliases across top-level commands", args: []string{"help", "testflight", "groups", "builds", "add"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION", wantUsage: "asc builds add-groups"},
 	}
