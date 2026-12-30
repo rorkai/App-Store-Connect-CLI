@@ -106,7 +106,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			primaryLocale: "en-US",
 			wantAdded:     []string{"  - beta app review contact email"},
 			notAdded:      []string{"primary locale"},
-			wantJSONHint:  "external testing. Missing: beta app review contact email. Find the detail ID with asc testflight review view --app APP_ID --output json",
+			wantJSONHint:  "external testing. Missing: beta app review contact email. Find the detail ID with asc testflight review view --app APP_ID --output json, then set what is missing with asc testflight review edit --id DETAIL_ID --contact-email EMAIL. Then run asc testflight review submit",
 		},
 		{
 			name:          "build missing export compliance",
@@ -119,7 +119,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc builds update --build-id "build-1" --uses-non-exempt-encryption=false`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
-			wantJSONHint: "external testing. The build has no export-compliance declaration.",
+			wantJSONHint: "external testing. TestFlight shows no export-compliance answer for the build. An answer that is already saved can take a few minutes to show",
 		},
 		{
 			name:          "nothing missing and Apple names no reason",

@@ -113,7 +113,7 @@ const (
 
 	betaLocalizationUpdateJSONHint JSONHint = " Find the beta app localization with asc testflight app-localizations list --app APP_ID --paginate --output json, then set only what is missing with asc testflight app-localizations update --id LOCALIZATION_ID"
 
-	betaReviewDetailJSONHint JSONHint = " Find the detail ID with asc testflight review view --app APP_ID --output json, then set only these fields with asc testflight review edit --id DETAIL_ID and their flags (such as --contact-phone or --demo-account-name)."
+	betaReviewDetailJSONHint JSONHint = " Find the detail ID with asc testflight review view --app APP_ID --output json, then set what is missing with asc testflight review edit --id DETAIL_ID "
 
 	rejectedBetaBuildJSONHint JSONHint = "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. " + RejectedBetaBuildNextStep + " with asc testflight review submit --build-id NEW_BUILD_ID --confirm."
 )
@@ -265,9 +265,10 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 	}
 	if len(details.Data) > 0 {
 		before := len(missing)
-		missing, fixes = appendMissingBetaReviewDetailInfo(missing, fixes, details.Data[0])
-		if len(missing) > before {
-			hint += JSONHint(" Missing: "+strings.Join(missing[before:], "; ")+".") + betaReviewDetailJSONHint
+		var flags string
+		missing, fixes, flags = appendMissingBetaReviewDetailInfo(missing, fixes, details.Data[0])
+		if flags != "" {
+			hint += JSONHint(" Missing: "+strings.Join(missing[before:], "; ")+".") + betaReviewDetailJSONHint + JSONHint(strings.ReplaceAll(flags, `"`, "")+".")
 		}
 	}
 	if externalState == externalBetaStateMissingExportCompliance {
@@ -359,7 +360,7 @@ func betaAppLocalizationCreateCommand(appID, locale string) string {
 	return fmt.Sprintf("asc testflight app-localizations create --app %q --locale %q --description \"DESCRIPTION\" --feedback-email \"EMAIL\"", appID, locale)
 }
 
-func appendMissingBetaReviewDetailInfo(missing, fixes []string, detail asc.Resource[asc.BetaAppReviewDetailAttributes]) ([]string, []string) {
+func appendMissingBetaReviewDetailInfo(missing, fixes []string, detail asc.Resource[asc.BetaAppReviewDetailAttributes]) ([]string, []string, string) {
 	attrs := detail.Attributes
 	var flags []string
 	var contact []string
@@ -394,7 +395,7 @@ func appendMissingBetaReviewDetailInfo(missing, fixes []string, detail asc.Resou
 	if len(flags) > 0 {
 		fixes = append(fixes, fmt.Sprintf("asc testflight review edit --id %q %s", detail.ID, strings.Join(flags, " ")))
 	}
-	return missing, fixes
+	return missing, fixes, strings.Join(flags, " ")
 }
 
 // CheckBuildAppOwnership verifies the selected app before acting on an existing build.
@@ -471,7 +472,7 @@ func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSu
 	if details == nil || len(details.Data) == 0 {
 		missing = append(missing, "beta app review details")
 	} else {
-		missing, fixes = appendMissingBetaReviewDetailInfo(missing, fixes, details.Data[0])
+		missing, fixes, _ = appendMissingBetaReviewDetailInfo(missing, fixes, details.Data[0])
 	}
 	if beta != nil && strings.EqualFold(strings.TrimSpace(beta.Data.Attributes.ExternalBuildState), externalBetaStateMissingExportCompliance) {
 		missing = append(missing, "export compliance")
