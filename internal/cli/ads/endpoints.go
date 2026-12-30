@@ -1008,7 +1008,9 @@ func validatePlatformQueryMigration(spec appleads.EndpointSpec, body json.RawMes
 	}
 	if platformQueryIsReport(spec.BodyType) {
 		if legacy.returnRecordsWithNoMetrics {
-			if spec.BodyType == "AppsReportingRequest" {
+			if spec.Name == "platform-get-app-search-term-reports" {
+				migrations = append(migrations, `remove "returnRecordsWithNoMetrics"; search term reports don't support EMPTY_METRICS`)
+			} else if spec.BodyType == "AppsReportingRequest" {
 				migrations = append(migrations, `"returnRecordsWithNoMetrics": true -> add "EMPTY_METRICS" to "options.includeRows"; false -> omit`)
 			} else {
 				migrations = append(migrations, `remove "returnRecordsWithNoMetrics"; BrandsOptions doesn't support EMPTY_METRICS`)
@@ -1475,6 +1477,13 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return fmt.Errorf("invalid AppsReportingRequest body: %w", bodyShapeError(err))
 	}
+	timeZones, granularities, rows := "ORTZ or UTC", "HOURLY, DAILY, WEEKLY, MONTHLY", []string{"GRAND_TOTAL", "EMPTY_METRICS"}
+	switch specName {
+	case "platform-get-app-ad-reports":
+		granularities = "DAILY, WEEKLY, MONTHLY"
+	case "platform-get-app-search-term-reports":
+		timeZones, granularities, rows = "ORTZ", "DAILY, WEEKLY, MONTHLY", rows[:1]
+	}
 	if payload.TimeRange != nil {
 		startStr := strings.TrimSpace(payload.TimeRange.Start)
 		endStr := strings.TrimSpace(payload.TimeRange.End)
@@ -1499,20 +1508,20 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 			return bodyValueError("timeRange.start must not be after timeRange.end", "timeRange.start (%s) must not be after timeRange.end (%s)", startStr, endStr)
 		}
 		if tz := strings.TrimSpace(payload.TimeRange.TimeZone); tz != "" && tz != "ORTZ" && tz != "UTC" {
-			return bodyRule("timeRange.timeZone must be ORTZ or UTC")
+			return bodyRule("timeRange.timeZone must be " + timeZones)
 		}
 		if g := strings.TrimSpace(payload.TimeRange.Granularity); g != "" {
 			switch g {
 			case "HOURLY", "DAILY", "WEEKLY", "MONTHLY":
 			default:
-				return bodyRule("timeRange.granularity must be one of: HOURLY, DAILY, WEEKLY, MONTHLY")
+				return bodyRule("timeRange.granularity must be one of: " + granularities)
 			}
 		}
 	}
 	if payload.Options != nil {
 		for _, row := range payload.Options.IncludeRows {
 			if row != "GRAND_TOTAL" && row != "EMPTY_METRICS" {
-				return bodyValueError("options.includeRows accepts only GRAND_TOTAL and EMPTY_METRICS", "options.includeRows value %q is not supported; use GRAND_TOTAL or EMPTY_METRICS", row)
+				return bodyValueError("options.includeRows accepts only "+strings.Join(rows, " and "), "options.includeRows value %q is not supported; use %s", row, strings.Join(rows, " or "))
 			}
 		}
 	}
@@ -1530,7 +1539,7 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 
 	var (
 		entity        string
-		allowedGroups = []string{"deviceClass", "ageRange", "gender", "countryCode", "adminArea", "locality", "countryOrRegion"}
+		allowedGroups = appleads.AppReportGroupBy(specName)
 		hourly        = true
 		utc           = true
 	)
@@ -1540,11 +1549,11 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	case "platform-get-app-ad-group-reports":
 		entity = "ad group"
 	case "platform-get-app-ad-reports":
-		entity, allowedGroups, hourly = "ad", []string{"countryOrRegion"}, false
+		entity, hourly = "ad", false
 	case "platform-get-app-keyword-reports":
-		entity, allowedGroups = "keyword", []string{"deviceClass", "countryOrRegion"}
+		entity = "keyword"
 	case "platform-get-app-search-term-reports":
-		entity, allowedGroups, hourly, utc = "search term", []string{"deviceClass", "countryOrRegion"}, false, false
+		entity, hourly, utc = "search term", false, false
 	}
 	if entity != "" && entity != "campaign" && !slices.ContainsFunc(payload.Filters, func(f querySelectorFilter) bool { return strings.TrimSpace(f.Field) == "campaignId" }) {
 		return bodyRule(fmt.Sprintf("%s reports require a campaignId filter (from asc ads campaigns find)", entity))
@@ -1584,7 +1593,7 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	case granularity == "WEEKLY" && days < 14:
 		return bodyRule("WEEKLY granularity requires a timeRange of at least 14 days")
 	case granularity == "MONTHLY" && days < 90 && end.Before(start.AddDate(0, 3, -1)):
-		return bodyRule("MONTHLY granularity requires a timeRange of at least 90 days")
+		return bodyRule("MONTHLY granularity requires a timeRange of at least 90 days or three calendar months")
 	}
 	return nil
 }

@@ -58,8 +58,8 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		return spec
 	}
 
-	keywordSelectorHint := "Selector filters: include at least one filter for id, adGroupId, or campaignId."
-	negativeKeywordSelectorHint := "Selector filters: include a filter for id or adGroupId. For campaign-level negative keywords, combine campaignId with an adGroupId IS_NULL filter."
+	keywordSelectorHint := "Selector filters: include at least one filter for id, adGroupId, or campaignId. campaignId takes only EQUALS; id and adGroupId take EQUALS or IN."
+	negativeKeywordSelectorHint := "Selector filters: include a filter for id or adGroupId. For campaign-level negative keywords, combine campaignId with an adGroupId IS_NULL filter. campaignId takes only EQUALS."
 	keywordQueryStarterPayload := `{
   "filters": [{"field": "campaignId", "operator": "EQUALS", "value": ["CAMPAIGN_ID"]}],
   "pagination": {"offset": 0, "pageSize": 20}
@@ -146,9 +146,9 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		platform("platform-get-campaign-legacy-status-reasons", http.MethodGet, "v1/campaigns/{id}/legacy-app-limited-status-reason-details", []string{"campaigns", "legacy-status-reasons"}, ContextAdAccount, BodyNone, false, "", "LegacyAppLimitedStatusReasonDetailsResponse", []ParamSpec{campaignID}, nil),
 
 		platform("platform-search-geo-locations", http.MethodGet, "v1/search/geo", []string{"geo", "search"}, ContextAdAccount, BodyNone, false, "", "GeoSearchResponse", nil, []ParamSpec{
-			{Name: "supplySource", Flag: "supply-source", Type: ParamString, Required: true, Allowed: []string{"APPSTORE", "MAPS"}},
+			{Name: "supplySource", Flag: "supply-source", Description: "where the ads run: the App Store, or Apple Maps (US and Canada only)", Type: ParamString, Required: true, Allowed: []string{"APPSTORE", "MAPS"}},
 			{Name: "query", Flag: "query", Type: ParamString},
-			{Name: "entity", Flag: "entity", Type: ParamString, Allowed: []string{"Country", "AdminArea", "Locality", "PostalCode"}},
+			{Name: "entity", Flag: "entity", Description: "location type; Country only with APPSTORE, PostalCode only with MAPS", Type: ParamString, Allowed: []string{"Country", "AdminArea", "Locality", "PostalCode"}},
 			{Name: "countrycode", Flag: "country-code", Type: ParamString},
 			{Name: "eligible", Flag: "eligible", Type: ParamBool},
 			{Name: "offset", Flag: "offset", Type: ParamInt},
