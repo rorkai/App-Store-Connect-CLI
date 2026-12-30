@@ -1274,7 +1274,7 @@ func reportStaplerFailure(stderr io.Writer, command string, err error) error {
 			}
 			if commandErr.ExitCode > 0 {
 				failure := shared.NewProcessExitErrorWithCause(commandErr.ExitCode, err)
-				if hint := staplerStapleHint(commandErr); hint != "" {
+				if hint := staplerStapleHint(commandErr); hint != "" && !isStaplerTargetStageError(err) {
 					fmt.Fprintf(stderr, "Hint: %s\n", hint)
 					failure = shared.WithJSONRecoveryHint(failure, hint)
 				}
@@ -1341,13 +1341,13 @@ func staplerStapleHint(failure *localxcode.StaplerCommandError) shared.JSONHint 
 	}
 	switch failure.ExitCode {
 	case 65, 68: // EX_DATAERR, EX_NOHOST
-		return "Apple's ticket service returned no usable ticket for this file. Check with asc notarization list that this exact file was accepted; a file that was changed or signed again afterwards needs a new submission."
+		return "Apple's ticket service returned no usable ticket for this file. Check its submission with asc notarization status --id SUBMISSION_ID; a file that was changed or signed again after it was submitted needs a new submission."
 	case 66: // EX_NOINPUT
-		return "The file is not signed, or is not a format that stapler supports. Sign it, submit it with asc notarization submit, then staple it."
+		return "stapler could not find the file, or the file is not signed, or stapler does not support its format."
 	case 73: // EX_CANTCREAT
-		return "Apple has a ticket for this file, but it could not be saved. Make the file and its folder writable, then staple it again."
+		return "Apple has a ticket for this file, but stapler could not write it. Check that the file and its folder are writable."
 	case 77: // EX_NOPERM
-		return "Apple revoked the ticket for this file. Submit a new build with asc notarization submit."
+		return "Apple revoked the ticket for this file, so this build cannot be stapled."
 	}
 	return ""
 }

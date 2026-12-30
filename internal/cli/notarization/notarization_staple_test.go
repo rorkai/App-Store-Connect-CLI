@@ -2594,10 +2594,10 @@ func TestNotarizationStapleFailurePreservesChildExitStatusAndDoesNotPrintJSON(t 
 // Catches a refused staple that shows only stapler's exit status.
 func TestNotarizationStapleFailureNamesNextStep(t *testing.T) {
 	for code, want := range map[int]string{
-		65: "Check with asc notarization list that this exact file was accepted",
-		66: "The file is not signed",
-		68: "Check with asc notarization list that this exact file was accepted",
-		73: "Make the file and its folder writable",
+		65: "asc notarization status --id SUBMISSION_ID",
+		66: "the file is not signed",
+		68: "asc notarization status --id SUBMISSION_ID",
+		73: "the file and its folder are writable",
 		77: "Apple revoked the ticket",
 		70: "",
 	} {
@@ -2610,8 +2610,9 @@ func TestNotarizationStapleFailureNamesNextStep(t *testing.T) {
 			t.Errorf("stapler exit %d: process code = %d/%v", code, got, ok)
 		}
 		_, hint, _ := strings.Cut(stderr.String(), "\nHint: ")
-		if (want == "") != (hint == "") || !strings.Contains(hint, want) || !strings.Contains(shared.JSONRecoveryHint(err), want) {
-			t.Errorf("stapler exit %d: stderr = %q, JSON hint = %q, want hint %q", code, stderr.String(), shared.JSONRecoveryHint(err), want)
+		jsonHint := shared.JSONRecoveryHint(err)
+		if strings.TrimSpace(hint) != jsonHint || (want == "") != (jsonHint == "") || !strings.Contains(jsonHint, want) {
+			t.Errorf("stapler exit %d: stderr = %q, JSON hint = %q, want hint %q", code, stderr.String(), jsonHint, want)
 		}
 	}
 }
@@ -3199,6 +3200,9 @@ func TestNotarizationStapleJoinedChildAndPostStapleVerifierFailureReportsUnverif
 	}
 	if !strings.Contains(stderr, "failed during staple") || !strings.Contains(stderr, "not verified") {
 		t.Fatalf("stderr = %q, want failed-staple partial warning", stderr)
+	}
+	if strings.Contains(stderr, "Hint:") {
+		t.Fatalf("stderr = %q, must not explain the child status when the target check failed too", stderr)
 	}
 	if strings.Contains(stderr, "staple completed") {
 		t.Fatalf("stderr = %q, must not claim completion after child failure", stderr)
