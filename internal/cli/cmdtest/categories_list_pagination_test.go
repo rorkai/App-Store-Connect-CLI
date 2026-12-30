@@ -193,10 +193,13 @@ func TestCategoriesListPlatform(t *testing.T) {
 	if _, stderr, err := runRootCommand(t, []string{"categories", "list", "--platform", "macos,IOS"}); err != nil {
 		t.Fatalf("list error: %v (stderr %q)", err, stderr)
 	}
-	for _, args := range [][]string{{"--platform", "PHONE"}, {"--platform", ""}, {"--platform", "IOS", "--next", next}} {
-		if _, stderr, err := runRootCommand(t, append([]string{"categories", "list"}, args...)); !isUsageClassError(err) {
-			t.Errorf("%q: err = %v, stderr = %q, want a usage error", args, err, stderr)
-		}
+	for want, args := range map[string][]string{
+		"categories list: --platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS": {"--platform", "PHONE"},
+		"categories list: --platform must not be empty":                             {"--platform", ""},
+		"--platform specified multiple times":                                       {"--platform", "IOS", "--platform", "TV_OS"},
+		"categories list: --next cannot be combined with --platform":                {"--platform", "IOS", "--next", next},
+	} {
+		assertUsageExit(t, append([]string{"categories", "list"}, args...), want)
 	}
 	if want := []string{"/v1/appCategories?filter%5Bplatforms%5D=MAC_OS%2CIOS&limit=200"}; !slices.Equal(requests, want) {
 		t.Fatalf("requests = %v, want %v", requests, want)

@@ -38,7 +38,7 @@ Examples:
 func newCategoriesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("categories list", flag.ExitOnError)
 
-	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
+	platform := shared.BindOnceCSVFlag(fs, "platform", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
 	limit := fs.Int("limit", 200, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -69,12 +69,12 @@ Examples:
 			if err := d.ValidatePaginationFlags(ctx, fs, "categories list", 200, "limit", "platform"); err != nil {
 				return err
 			}
-			platforms, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
+			platforms, err := shared.NormalizeAppStoreVersionPlatforms(platform.String())
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("categories list: %w", err))
 			}
-			if shared.FlagProvided(fs, "platform") && len(platforms) == 0 {
-				return d.InvalidUsageError("categories list: --platform must not be empty")
+			if platform.Provided() && len(platforms) == 0 {
+				return shared.WithDiagnostic(d.InvalidUsageError("categories list: --platform must not be empty"), shared.DiagnosticInvalidInput, "--platform")
 			}
 
 			client, err := d.Client()
