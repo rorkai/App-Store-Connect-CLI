@@ -283,6 +283,7 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 	ctx context.Context,
 	d *shared.Deps,
 	client *asc.Client,
+	typedApp string,
 	subscriptionID string,
 	attrs asc.SubscriptionIntroductoryOfferCreateAttributes,
 	dryRun bool,
@@ -293,7 +294,7 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 ) error {
 	ctx = asc.WithBulkMutatingRequestLimit(ctx)
 
-	availability, err := readSubscriptionAvailability(ctx, d, client, "subscriptions introductory-offers create", subscriptionID)
+	availability, err := readSubscriptionAvailability(ctx, d, client, "subscriptions introductory-offers create", typedApp, subscriptionID)
 	if err != nil {
 		return err
 	}

@@ -36,6 +36,7 @@ const (
 )
 
 type subscriptionsSetupOptions struct {
+	TypedApp                  string
 	AppID                     string
 	GroupID                   string
 	GroupReferenceName        string
@@ -278,6 +279,7 @@ Examples:
 			}
 
 			opts := subscriptionsSetupOptions{
+				TypedApp:                  d.TypedFlagValue(fs.Lookup("app")),
 				AppID:                     d.ResolveAppID(*appID),
 				GroupID:                   strings.TrimSpace(*groupID),
 				GroupReferenceName:        groupReferenceNameValue,
@@ -1886,7 +1888,7 @@ func mismatchedExistingSubscriptionSetupAvailabilityError(subscriptionID string,
 	if !opts.AvailableInNewTerritories {
 		selection += "=false"
 	}
-	return newSubscriptionsSetupConflictError("existing subscription %q already has availability but it does not match the requested territories and available-in-new-territories setting; update it with `asc subscriptions pricing availability edit --subscription-id %s %s` or choose a different product ID", subscriptionID, subscriptionID, selection)
+	return newSubscriptionsSetupConflictError("existing subscription %q already has availability but it does not match the requested territories and available-in-new-territories setting; update it with `asc subscriptions pricing availability edit %s--subscription-id %s %s` or choose a different product ID", subscriptionID, subscriptionAppArg(opts.TypedApp), subscriptionID, selection)
 }
 
 func fetchSubscriptionSetupAvailabilityTerritories(ctx context.Context, client *asc.Client, availabilityID string) (map[string]struct{}, []string, error) {
