@@ -65,6 +65,33 @@ func applyPublishVersionMetadata(ctx context.Context, d *shared.Deps, client *as
 	return results, nil
 }
 
+// requireAcceptedMetadataURLs refuses a URL that App Store Connect refuses,
+// before the build is uploaded. A locale that the version already has unchanged
+// passes, because applying the metadata skips it.
+func requireAcceptedMetadataURLs(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform string, valuesByLocale map[string]map[string]string) error {
+	urlErr := shared.ValidateVersionLocalizationURLs(valuesByLocale)
+	if urlErr == nil {
+		return nil
+	}
+	requestCtx, cancel := d.Timeout(ctx)
+	versions, err := client.GetAppStoreVersions(
+		requestCtx,
+		appID,
+		asc.WithAppStoreVersionsVersionStrings([]string{version}),
+		asc.WithAppStoreVersionsPlatforms([]string{platform}),
+		asc.Limit[asc.AppStoreVersionsOption](10),
+	)
+	cancel()
+	if err != nil {
+		return err
+	}
+	if len(versions.Data) != 1 {
+		return urlErr
+	}
+	_, _, err = d.UploadVersionLocalizationsWithWarnings(ctx, client, versions.Data[0].ID, valuesByLocale, true, shared.SubmitReadinessOptions{})
+	return err
+}
+
 // warnPublishNullMetadata names each field that a metadata file sets to null.
 // publish appstore never clears store text, so it says how to do that instead.
 func warnPublishNullMetadata(d *shared.Deps, nulls []publishNullMetadataField, version, platform string) {

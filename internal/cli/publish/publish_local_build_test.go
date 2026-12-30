@@ -1217,6 +1217,70 @@ func TestPublishAppStoreMetadataInputFailureUsesUsageExit(t *testing.T) {
 	}
 }
 
+func TestPublishAppStoreChecksMetadataURLsBeforeUpload(t *testing.T) {
+	const existingVersion = `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}]}`
+	const wantErr = `locale "en-US": supportUrl must be a valid URI`
+	for _, test := range []struct {
+		name, versions, remoteURL, wantErr string
+		dryRun                             bool
+	}{
+		{name: "new version", versions: `{"data":[]}`, wantErr: wantErr},
+		{name: "changed in an existing version", versions: existingVersion, remoteURL: "https://example.com/", wantErr: wantErr},
+		{name: "unchanged in an existing version", versions: existingVersion, remoteURL: "https://example.com/ü"},
+		{name: "offline dry run warns", dryRun: true, wantErr: "Warning: "},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stubPublishCommandSeams(t)
+			metadataDir := t.TempDir()
+			versionDir := filepath.Join(metadataDir, "version", "1.2.3")
+			if err := os.MkdirAll(versionDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(versionDir, "en-US.json"), []byte(`{"supportUrl":"https://example.com/ü"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			resolvePublishAppIDWithLookupFn = func(_ context.Context, _ *asc.Client, appID string) (string, error) {
+				return appID, nil
+			}
+			uploadReached := errors.New("upload reached")
+			uploadBuildAndWaitForIDFn = func(context.Context, *shared.Deps, *asc.Client, string, string, os.FileInfo, string, string, asc.Platform, time.Duration, time.Duration, bool) (*publishUploadResult, error) {
+				return nil, uploadReached
+			}
+			swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/apps/123456789/appStoreVersions":
+					return publishCommandJSONResponse(http.StatusOK, test.versions)
+				case "GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+					return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","supportUrl":"`+test.remoteURL+`"}}]}`)
+				}
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+				return nil, nil
+			}))
+
+			args := []string{"--app", "123456789", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--metadata-dir", metadataDir}
+			if test.dryRun {
+				args = append(args, "--dry-run")
+			}
+			_, stderr, runErr := runPublishCommand(t, newPublishAppStoreCommand, args)
+			if !strings.Contains(stderr, test.wantErr) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantErr)
+			}
+			switch {
+			case test.dryRun:
+				if runErr != nil {
+					t.Fatalf("dry run error: %v", runErr)
+				}
+			case test.wantErr != "":
+				if !errors.Is(runErr, flag.ErrHelp) {
+					t.Fatalf("error = %v, want a usage error before the upload", runErr)
+				}
+			case !errors.Is(runErr, uploadReached):
+				t.Fatalf("error = %v, want the upload to start", runErr)
+			}
+		})
+	}
+}
+
 func TestPublishAppStoreRefreshesVersionContextAfterProcessingWait(t *testing.T) {
 	stubPublishCommandSeams(t)
 	t.Setenv("ASC_TIMEOUT", "500ms")
