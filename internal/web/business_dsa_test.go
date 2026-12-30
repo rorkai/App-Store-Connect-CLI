@@ -17,6 +17,7 @@ import (
 )
 
 func TestDSAStatusTransportFailureKeepsIdentifiersPrivate(t *testing.T) {
+	t.Setenv("ASC_BASE_DELAY", "1ms")
 	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
 	originalLogger, originalDebug := webDebugLogger, webDebugEnabledFn
 	t.Cleanup(func() { webDebugLogger, webDebugEnabledFn = originalLogger, originalDebug })
