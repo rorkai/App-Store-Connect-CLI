@@ -82,7 +82,7 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 			name:    "refused key",
 			command: []string{"storekit", "transactions", "history"}, environment: "production",
 			status: http.StatusUnauthorized, code: 4010000,
-			wantHint: []string{"In-App Purchase key", "`asc storekit auth status`", "ASC_STOREKIT_KEY_ID", "ASC_STOREKIT_BUNDLE_ID"},
+			wantHint: []string{"In-App Purchase key", "--storekit-profile", "ASC_STOREKIT_*", "--bundle-id"},
 		},
 		{
 			name:    "same code with different status",

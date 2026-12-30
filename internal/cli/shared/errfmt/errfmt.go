@@ -39,8 +39,8 @@ const (
 	keychainReadFailedHint     = "This process cannot read the system keychain. Set ASC_BYPASS_KEYCHAIN=1 to use credentials from the config file instead. " + keychainEnvCredentialsHint
 	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
-	storeKitUnauthorizedHint = "Apple rejected the StoreKit key. These commands need an In-App Purchase key (App Store Connect > Users and Access > Integrations > In-App Purchase), not an App Store Connect API key. " +
-		"Check that the key is active and that the key ID, issuer ID, private key, and bundle ID belong together, in the profile shown by `asc storekit auth status` or in ASC_STOREKIT_KEY_ID, ASC_STOREKIT_ISSUER_ID, ASC_STOREKIT_PRIVATE_KEY_PATH, and ASC_STOREKIT_BUNDLE_ID. This computer's clock must also be right."
+	storeKitUnauthorizedHint = "Apple rejected the StoreKit key in use. These commands need an In-App Purchase key (App Store Connect > Users and Access > Integrations > In-App Purchase), not an App Store Connect API key. " +
+		"Check that the key is active and that its key ID, issuer ID, private key and bundle ID belong together. They come from a StoreKit profile (--storekit-profile) or the ASC_STOREKIT_* variables, and --bundle-id replaces the bundle ID."
 	downloadTimeoutHint  = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
 	unansweredWriteHint  = "App Store Connect did not answer this change, so it may already be applied. Check the current state before retrying."
