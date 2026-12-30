@@ -1203,7 +1203,7 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 	}
 	mode, _ := ctx.Value(previewUploadModeKey{}).(previewUploadMode)
 	checkVideoFailure := !mode.posterFrame
-	if mode.stage != nil && !(checkVideoFailure && state == "FAILED") {
+	if mode.stage != nil && (!checkVideoFailure || state != "FAILED") {
 		return result, nil
 	}
 	if mode.noWait || (checkVideoFailure && state == "FAILED") {
