@@ -41,7 +41,9 @@ func (g ResolvedBetaGroup) NameForDisplay() string {
 type ResolveBetaGroupsOptions struct {
 	SkipInternal            bool
 	IncludeSkipInternalHint bool
-	// ExistingOnly keeps a not-found error from suggesting a new group.
+	// ExistingOnly is for removals. A value with a comma is tried as one name
+	// before it is split, an empty part is refused instead of dropped, and a
+	// not-found error does not suggest a new group.
 	ExistingOnly bool
 }
 
@@ -76,10 +78,13 @@ func ResolveBetaGroups(ctx context.Context, client betaGroupsClient, appID, rawG
 	if err != nil {
 		return nil, fmt.Errorf("failed to list beta groups: %w", err)
 	}
-	if strings.Contains(rawGroups, ",") {
+	if len(groups) > 1 || (opts.ExistingOnly && strings.Contains(rawGroups, ",")) {
 		resolved, err := resolveBetaGroupsFromList([]string{strings.TrimSpace(rawGroups)}, page, opts, appID)
 		if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticResourceNotFound {
 			return resolved, err
+		}
+		if opts.ExistingOnly && len(groups) != strings.Count(rawGroups, ",")+1 {
+			return nil, WithDiagnostic(NewValidationError(fmt.Errorf("no beta group is named %q, and as a list it has an empty part; pass group names or IDs separated by single commas", strings.TrimSpace(rawGroups))), DiagnosticInvalidInput, "--group")
 		}
 	}
 	return resolveBetaGroupsFromList(groups, page, opts, appID)

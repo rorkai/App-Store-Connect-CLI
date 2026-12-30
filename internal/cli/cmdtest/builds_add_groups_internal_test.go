@@ -175,10 +175,15 @@ func TestBuildsRemoveGroupsResolvesNames(t *testing.T) {
 		}
 	}
 
-	reg := asctest.NewRegistry(t)
-	registerAddGroupsLookups(reg, groupsBody)
-	_, _, err := runRootWithDeps(t, stubClient(t, reg), "builds", "remove-groups", "--build-id", "build-1", "--group", "Typo", "--confirm")
-	if err == nil || !strings.Contains(err.Error(), `beta group "Typo" not found in app app-1. Its groups: "External Testers" (group-1, external)`) || strings.Contains(err.Error(), "groups create") {
-		t.Fatalf("error = %v, want the app's groups without a create command", err)
+	for group, want := range map[string]string{
+		"Typo":              `beta group "Typo" not found in app app-1. Its groups: "External Testers" (group-1, external)`,
+		"External Testers,": `no beta group is named "External Testers,", and as a list it has an empty part`,
+	} {
+		reg := asctest.NewRegistry(t)
+		registerAddGroupsLookups(reg, groupsBody)
+		_, _, err := runRootWithDeps(t, stubClient(t, reg), "builds", "remove-groups", "--build-id", "build-1", "--group", group, "--confirm")
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "groups create") {
+			t.Fatalf("error = %v, want %q without a create command", err, want)
+		}
 	}
 }
