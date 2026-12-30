@@ -409,7 +409,7 @@ func TestBuildsWaitReportPendingDuringDiscoveryWithoutVisibleUpload(t *testing.T
 				if result.Upload != nil {
 					t.Fatalf("expected no upload, got %+v", *result.Upload)
 				}
-				want := "No build or build upload matching the selector is visible yet."
+				want := `No build or build upload matching the selector is visible yet (see what App Store Connect received with asc builds uploads list --app "123456789").`
 				if result.Summary != want {
 					t.Fatalf("summary = %q, want %q", result.Summary, want)
 				}
@@ -533,6 +533,24 @@ func TestBuildsWaitReportPendingDuringProcessingResumesByBuildID(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "\n  \"status\": \"pending\"") {
 		t.Fatalf("expected --pretty JSON, got %q", stdout)
+	}
+}
+
+// A wait with the wrong --platform never finds its build, so resuming it as
+// told would wait forever.
+func TestBuildsWaitDiscoveryTimeoutNamesBuildsWithTheNumberElsewhere(t *testing.T) {
+	setupBuildsWaitPendingTest(t)
+	api := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		body := buildsWaitPendingEmptyCollection
+		if query := req.URL.Query(); query.Get("include") == "preReleaseVersion" && query.Get("filter[version]") == "78" {
+			body = `{"data":[{"type":"builds","id":"build-mac","attributes":{"version":"78","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"train-1"}}}}],"included":[{"type":"preReleaseVersions","id":"train-1","attributes":{"version":"1.0.12","platform":"MAC_OS"}}]}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"Content-Type": []string{"application/json"}}}, nil
+	})
+	_, stderr, code := runBuildsWaitPending(t, api, []string{"builds", "wait", "--app", "123456789", "--build-number", "78", "--platform", "IOS", "--timeout", "200ms", "--poll-interval", "20ms"})
+	want := `visible yet, but build number "78" exists as: version 1.0.12  platform MAC_OS  VALID  --build-id build-mac; resume with: asc builds wait `
+	if code != cmd.ExitError || !strings.Contains(stderr, want) {
+		t.Fatalf("exit %d, stderr = %q, want %q", code, stderr, want)
 	}
 }
 

@@ -310,7 +310,8 @@ func TestBuildsWaitByBuildNumberDiscoveryPollsUntilTimeout(t *testing.T) {
 			t.Errorf("expected filter[version]=42, got %q", query.Get("filter[version]"))
 			return nil, errors.New("test transport assertion failed")
 		}
-		if query.Get("filter[preReleaseVersion.platform]") != "IOS" {
+		// The lookup after the timeout covers every platform.
+		if query.Get("include") != "preReleaseVersion" && query.Get("filter[preReleaseVersion.platform]") != "IOS" {
 			t.Errorf("expected IOS platform filter, got %q", query.Get("filter[preReleaseVersion.platform]"))
 			return nil, errors.New("test transport assertion failed")
 		}

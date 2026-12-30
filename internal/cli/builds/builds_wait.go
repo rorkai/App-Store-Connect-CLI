@@ -173,7 +173,7 @@ Examples:
 				buildResp, err = waitForBuildDiscovery(requestCtx, d, client, timedOut.selector, *pollInterval, &timedOut.observed)
 				if err != nil {
 					if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-						return timedOut.discoveryTimeout()
+						return timedOut.discoveryTimeout(ctx, client)
 					}
 					return fmt.Errorf("builds wait: %w", err)
 				}

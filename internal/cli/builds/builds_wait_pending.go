@@ -1,6 +1,7 @@
 package builds
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,9 +21,23 @@ const (
 	buildWaitReportPendingHint = "add --report-pending to print this state on stdout and exit 7"
 )
 
-const buildWaitTimeoutJSONHint = "The build was not ready when --timeout expired. Rerun the same asc builds wait command to keep waiting, selecting a build that was already found with --build-id BUILD_ID, or add --report-pending to print the pending state and its resumeCommand on stdout with exit code 7."
+const buildWaitTimeoutJSONHint = "The build was not ready when --timeout expired. Rerun the same asc builds wait command to keep waiting, selecting a build that was already found with --build-id BUILD_ID, or add --report-pending to print the pending state and its resumeCommand on stdout with exit code 7. If no build was found, check --version and --platform with asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion --output json, and the received uploads with asc builds uploads list --app APP_ID."
 
-const buildWaitNothingVisibleState = "no build or build upload matching the selector is visible yet"
+// buildWaitNothingVisibleState describes a wait that found neither a build nor
+// a build upload. A wrong --version or --platform looks the same as an upload
+// that has not arrived, so it lists the builds that carry the build number,
+// or names the command that shows what did arrive. ctx must outlive the wait.
+func buildWaitNothingVisibleState(ctx context.Context, d *shared.Deps, client *asc.Client, selector appBuildWaitSelector) string {
+	const state = "no build or build upload matching the selector is visible yet"
+	if selector.BuildNumber != "" {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		if matches := buildNumberMatches(requestCtx, client, selector.AppID, selector.BuildNumber); len(matches) > 0 {
+			return fmt.Sprintf("%s, but build number %q exists as: %s", state, shared.SanitizeTerminal(selector.BuildNumber), strings.Join(matches, ", "))
+		}
+	}
+	return fmt.Sprintf("%s (see what App Store Connect received with asc builds uploads list --app %q)", state, selector.AppID)
+}
 
 // buildsWaitTimeout turns an expired builds wait --timeout into either the
 // default failure, which now carries the last known state and a resume
@@ -41,7 +56,7 @@ type buildsWaitTimeout struct {
 }
 
 // discoveryTimeout reports a wait that never found a build for its selector.
-func (t *buildsWaitTimeout) discoveryTimeout() error {
+func (t *buildsWaitTimeout) discoveryTimeout(ctx context.Context, client *asc.Client) error {
 	prefix := fmt.Sprintf("builds wait: timed out resolving build selector after %s", t.timeout.Round(time.Second))
 
 	upload := t.observed.upload
@@ -53,10 +68,12 @@ func (t *buildsWaitTimeout) discoveryTimeout() error {
 	result := t.newResult(buildWaitPhaseDiscovery)
 	result.AppID = t.selector.AppID
 	result.BuildNumber = t.selector.BuildNumber
-	state := buildWaitNothingVisibleState
+	var state string
 	if upload != nil {
 		result.Upload = buildWaitPendingUpload(upload)
 		state = describeBuildWaitPendingUpload(result.Upload)
+	} else {
+		state = buildWaitNothingVisibleState(ctx, t.d, client, t.selector)
 	}
 
 	selectorFlags := []buildsWaitResumeFlag{{name: "app", value: t.selector.AppID}}
