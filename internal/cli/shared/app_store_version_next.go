@@ -132,6 +132,17 @@ func compareMarketingVersions(a, b []int) int {
 	return 0
 }
 
+// CompareAppStoreVersions compares two marketing versions component by
+// component. ok is false when either is not one to three integers.
+func CompareAppStoreVersions(a, b string) (result int, ok bool) {
+	left, leftOK := parseMarketingVersion(a)
+	right, rightOK := parseMarketingVersion(b)
+	if !leftOK || !rightOK {
+		return 0, false
+	}
+	return compareMarketingVersions(left, right), true
+}
+
 // bumpMarketingVersion increments the bump component, zeroes the ones after
 // it, and keeps the version's component count, padding it to reach the
 // bumped component.

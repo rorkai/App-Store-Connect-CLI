@@ -87,6 +87,10 @@ a warning on stderr, because it creates the build upload in App Store Connect.
 Presigned URLs and request-header values are redacted from output by default.
 Pass --include-sensitive only when another tool must consume those capabilities.
 
+Check an IPA for known rejections before you upload it with
+asc validate ipa --ipa "path/to/app.ipa" --app "APP_ID". Uploading never runs
+that check for you.
+
 Use --ipa for iOS, tvOS, and visionOS apps. Its platform is detected from the
 top-level app Info.plist when available, with IOS retained as the compatibility
 default for older archives without platform metadata. Use --pkg for macOS apps;
