@@ -16,6 +16,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -39,6 +40,8 @@ const (
 	keychainReadFailedHint     = "This process cannot read the system keychain. Set ASC_BYPASS_KEYCHAIN=1 to use credentials from the config file instead. " + keychainEnvCredentialsHint
 	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
+	storeKitUnauthorizedHint = "Apple rejected the StoreKit key. These commands need an In-App Purchase key (App Store Connect > Users and Access > Integrations > In-App Purchase), not an App Store Connect API key. " +
+		"Check that the key is active and that the key ID, issuer ID, private key, and bundle ID belong together, in the profile shown by `asc storekit auth status` or in ASC_STOREKIT_KEY_ID, ASC_STOREKIT_ISSUER_ID, ASC_STOREKIT_PRIVATE_KEY_PATH, and ASC_STOREKIT_BUNDLE_ID. This computer's clock must also be right."
 	downloadTimeoutHint  = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
 	unansweredWriteHint  = "App Store Connect did not answer this change, so it may already be applied. Check the current state before retrying."
@@ -355,10 +358,19 @@ func classify(path string, err error) ClassifiedError {
 		}
 	}
 
+	if isStoreKitUnauthorized(err) {
+		return ClassifiedError{Message: err.Error(), Hint: storeKitUnauthorizedHint}
+	}
+
 	return ClassifiedError{
 		Message: err.Error(),
 		Hint:    "",
 	}
+}
+
+func isStoreKitUnauthorized(err error) bool {
+	apiErr, ok := errors.AsType[*storekit.APIError](err)
+	return ok && apiErr.HTTPStatusCode() == http.StatusUnauthorized
 }
 
 // IsNetworkFailure reports whether err is a failure to reach a server (dial,
@@ -810,6 +822,8 @@ func JSONRecoveryHint(path string, err error) string {
 		return missingAuthHint
 	case errors.Is(err, asc.ErrUploadDeadline):
 		return uploadTimeoutHint + " Continue only after verifying the outcome of any write."
+	case isStoreKitUnauthorized(err):
+		return storeKitUnauthorizedHint
 	}
 
 	apiErr, ok := errors.AsType[*asc.APIError](err)
