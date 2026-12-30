@@ -23,14 +23,15 @@ func TestEvaluateBuildBetaGroupBuildState(t *testing.T) {
 		includesExternal bool
 		wantBlocked      bool
 		wantMessage      string
+		wantHint         string
 	}{
-		{name: "processing", attributes: withProcessingState(valid, asc.BuildProcessingStateProcessing), wantBlocked: true, wantMessage: "PROCESSING"},
-		{name: "expired", attributes: withExpired(valid, true), wantBlocked: true, wantMessage: "has expired"},
-		{name: "missing expiry", attributes: withExpiredUnknown(valid), wantBlocked: true, wantMessage: "expired was not reported"},
+		{name: "processing", attributes: withProcessingState(valid, asc.BuildProcessingStateProcessing), wantBlocked: true, wantMessage: "PROCESSING", wantHint: "still processing. Wait with asc builds wait --build-id BUILD_ID"},
+		{name: "expired", attributes: withExpired(valid, true), wantBlocked: true, wantMessage: "has expired", wantHint: "asc builds list --app APP_ID --not-expired"},
+		{name: "missing expiry", attributes: withExpiredUnknown(valid), wantBlocked: true, wantMessage: "expired was not reported", wantHint: "asc builds info --build-id BUILD_ID"},
 		{name: "internal does not need audience or encryption", attributes: mustBuildAttributes(t, `{"processingState":"VALID","expired":false}`), wantBlocked: false},
 		{name: "external needs audience", attributes: valid, includesExternal: true, wantBlocked: false},
-		{name: "external internal-only audience", attributes: withAudience(valid, asc.BuildAudienceTypeInternalOnly), includesExternal: true, wantBlocked: true, wantMessage: "INTERNAL_ONLY"},
-		{name: "external unknown audience", attributes: withAudience(valid, ""), includesExternal: true, wantBlocked: true, wantMessage: "buildAudienceType"},
+		{name: "external internal-only audience", attributes: withAudience(valid, asc.BuildAudienceTypeInternalOnly), includesExternal: true, wantBlocked: true, wantMessage: "INTERNAL_ONLY", wantHint: "Use an internal beta group"},
+		{name: "external unknown audience", attributes: withAudience(valid, ""), includesExternal: true, wantBlocked: true, wantMessage: "buildAudienceType", wantHint: "asc builds info --build-id BUILD_ID"},
 	}
 
 	for _, test := range tests {
@@ -38,6 +39,9 @@ func TestEvaluateBuildBetaGroupBuildState(t *testing.T) {
 			precondition, blocked := evaluateBuildBetaGroupBuildState("build-1", test.attributes, test.includesExternal)
 			if blocked != test.wantBlocked {
 				t.Fatalf("blocked = %t, want %t (precondition=%+v)", blocked, test.wantBlocked, precondition)
+			}
+			if !contains(string(precondition.Hint), test.wantHint) {
+				t.Fatalf("JSON hint = %q, want %q", precondition.Hint, test.wantHint)
 			}
 			if test.wantMessage != "" && !contains(precondition.Summary, test.wantMessage) {
 				t.Fatalf("summary = %q, want %q", precondition.Summary, test.wantMessage)
@@ -55,6 +59,7 @@ func TestEvaluateBuildBetaGroupExternalState(t *testing.T) {
 		wantBlocked bool
 		wantMessage string
 		wantFix     string
+		wantHint    string
 	}{
 		{name: "ready for testing", state: externalBetaStateReadyForBetaTesting},
 		{name: "legacy ready for testing", state: externalBetaStateReadyForTesting},
@@ -63,10 +68,10 @@ func TestEvaluateBuildBetaGroupExternalState(t *testing.T) {
 		{name: "ready for submission", state: externalBetaStateReadyForBetaSubmission},
 		{name: "waiting for review", state: externalBetaStateWaitingForBetaReview},
 		{name: "in review", state: externalBetaStateInBetaReview},
-		{name: "rejected", state: externalBetaStateBetaRejected, wantBlocked: true, wantMessage: "did not pass beta app review", wantFix: `upload a new build with a higher build number, and submit that build: asc testflight review submit --build-id "NEW_BUILD_ID" --confirm`},
-		{name: "legacy not ready for testing", state: externalBetaStateNotReadyForTesting, wantBlocked: true, wantMessage: "not ready for external testing"},
-		{name: "missing export compliance", state: externalBetaStateMissingExportCompliance, wantBlocked: true, wantMessage: "MISSING_EXPORT_COMPLIANCE"},
-		{name: "unknown", state: "FUTURE_STATE", wantBlocked: true, wantMessage: "not a recognized"},
+		{name: "rejected", state: externalBetaStateBetaRejected, wantBlocked: true, wantMessage: "did not pass beta app review", wantFix: `upload a new build with a higher build number, and submit that build: asc testflight review submit --build-id "NEW_BUILD_ID" --confirm`, wantHint: "upload a new build with a higher build number"},
+		{name: "legacy not ready for testing", state: externalBetaStateNotReadyForTesting, wantBlocked: true, wantMessage: "not ready for external testing", wantHint: "not ready for external testing yet. Check externalBuildState"},
+		{name: "missing export compliance", state: externalBetaStateMissingExportCompliance, wantBlocked: true, wantMessage: "MISSING_EXPORT_COMPLIANCE", wantHint: "still preparing the build. Wait a few minutes"},
+		{name: "unknown", state: "FUTURE_STATE", wantBlocked: true, wantMessage: "not a recognized", wantHint: "asc builds build-beta-detail view --build-id BUILD_ID"},
 	}
 
 	for _, test := range tests {
@@ -74,6 +79,9 @@ func TestEvaluateBuildBetaGroupExternalState(t *testing.T) {
 			precondition, blocked := evaluateBuildBetaGroupExternalState("build-1", attributes, test.state)
 			if blocked != test.wantBlocked {
 				t.Fatalf("blocked = %t, want %t (precondition=%+v)", blocked, test.wantBlocked, precondition)
+			}
+			if !contains(string(precondition.Hint), test.wantHint) {
+				t.Fatalf("JSON hint = %q, want %q", precondition.Hint, test.wantHint)
 			}
 			if test.wantMessage != "" && !contains(precondition.Summary, test.wantMessage) {
 				t.Fatalf("summary = %q, want %q", precondition.Summary, test.wantMessage)

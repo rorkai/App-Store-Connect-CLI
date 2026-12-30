@@ -65,6 +65,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc testflight review edit --id "app-1" --contact-first-name "FIRST_NAME" --contact-last-name "LAST_NAME" --contact-phone "PHONE" --contact-email "EMAIL"`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL. Missing: ",
 		},
 		{
 			name:          "no beta app localization and a required demo account",
@@ -93,6 +94,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "external testing. The app has no beta app localization in its primary locale. Create it with asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL. Then run asc testflight review submit --build-id BUILD_ID --confirm.",
 		},
 		{
 			name:          "beta app localization in the primary locale on a later page",
@@ -104,6 +106,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			primaryLocale: "en-US",
 			wantAdded:     []string{"  - beta app review contact email"},
 			notAdded:      []string{"primary locale"},
+			wantJSONHint:  "external testing. Missing: beta app review contact email. Find the detail ID with asc testflight review view --app APP_ID --output json, then set what is missing with asc testflight review edit --id DETAIL_ID --contact-email EMAIL. Then run asc testflight review submit",
 		},
 		{
 			name:          "build missing export compliance",
@@ -116,6 +119,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc builds update --build-id "build-1" --uses-non-exempt-encryption=false`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "external testing. TestFlight shows no export-compliance answer for the build. An answer that is already saved can take a few minutes to show",
 		},
 		{
 			name:          "nothing missing and Apple names no reason",
@@ -228,8 +232,8 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 					t.Errorf("error must not contain %q:\n%s", unwanted, message)
 				}
 			}
-			if got := shared.JSONRecoveryHint(runErr); got != test.wantJSONHint {
-				t.Errorf("JSON recovery hint = %q, want %q", got, test.wantJSONHint)
+			if got := shared.JSONRecoveryHint(runErr); !strings.Contains(got, test.wantJSONHint) || (got != "") != (len(test.wantAdded) > 0) {
+				t.Errorf("JSON recovery hint = %q, want it to contain %q", got, test.wantJSONHint)
 			}
 			if len(test.wantAdded) == 0 && strings.Contains(message, "\n") {
 				t.Errorf("expected Apple's error alone, got:\n%s", message)
