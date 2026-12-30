@@ -342,6 +342,12 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 			csrValue := strings.TrimSpace(*csrPath)
 
 			var csrContent string
+			var client *asc.Client
+			var clientErr error
+			resolveClient := func() error {
+				client, clientErr = d.Client()
+				return clientErr
+			}
 			if *generateCSR {
 				if csrValue != "" {
 					return d.InvalidUsageError("--csr cannot be used with --generate-csr")
@@ -368,7 +374,11 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 					KeyType:            *keyType,
 					KeySize:            *keySize,
 					Force:              *force,
+					BeforeKey:          resolveClient,
 				})
+				if clientErr != nil {
+					return fmt.Errorf("%s: %w", spec.commandPath, clientErr)
+				}
 				if err != nil {
 					return fmt.Errorf("%s: generate csr: %w", spec.commandPath, err)
 				}
@@ -390,11 +400,9 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 				if err != nil {
 					return fmt.Errorf("%s: %w", spec.commandPath, err)
 				}
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("%s: %w", spec.commandPath, err)
+				if err := resolveClient(); err != nil {
+					return fmt.Errorf("%s: %w", spec.commandPath, err)
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

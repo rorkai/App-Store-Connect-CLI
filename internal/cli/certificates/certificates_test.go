@@ -514,6 +514,29 @@ func TestCertificatesCreateCommand_GenerateCSRWriteFailures(t *testing.T) {
 	}
 }
 
+func TestCertificatesCreateCommand_GenerateCSRWithoutCredentialsKeepsExistingKey(t *testing.T) {
+	dir := t.TempDir()
+	keyOut, csrOut := filepath.Join(dir, "dist.key"), filepath.Join(dir, "dist.csr")
+	if err := os.WriteFile(keyOut, []byte("earlier key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	noCredentials := errors.New("no credentials")
+	d := certificatesTestDeps(func() (*asc.Client, error) { return nil, noCredentials })
+	cmd := newCertificatesCreateCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--certificate-type", "IOS_DISTRIBUTION", "--generate-csr", "--key-out", keyOut, "--csr-out", csrOut, "--force"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Exec(context.Background(), nil); !errors.Is(err, noCredentials) {
+		t.Fatalf("error = %v, want the missing credentials", err)
+	}
+	if key, err := os.ReadFile(keyOut); err != nil || string(key) != "earlier key" {
+		t.Fatalf("the earlier key was replaced (read error %v)", err)
+	}
+	if _, err := os.Stat(csrOut); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("CSR stat error = %v, want no file", err)
+	}
+}
+
 func TestValidateCSRFileOutputPathRejectsWindowsSeparators(t *testing.T) {
 	windowsPathSeparator := func(character uint8) bool {
 		return character == '\\' || character == '/'
