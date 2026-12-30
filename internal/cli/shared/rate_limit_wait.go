@@ -1,4 +1,4 @@
-package subscriptions
+package shared
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // The client gives up on a 429 after a few seconds of retries, but App Store
@@ -23,7 +22,7 @@ type rateLimitWaiterKey struct{}
 // rateLimitWaiter pauses every request of one bulk command together, so
 // workers do not keep the limit in place by retrying on their own.
 type rateLimitWaiter struct {
-	d       *shared.Deps
+	d       *Deps
 	mu      sync.Mutex
 	waits   int
 	until   time.Time
@@ -32,19 +31,19 @@ type rateLimitWaiter struct {
 	gaveUp  error
 }
 
-// withRateLimitWaits lets the requests that a bulk command sends through
-// waitOutRateLimit share one budget of pauses.
-func withRateLimitWaits(ctx context.Context, d *shared.Deps) context.Context {
+// WithRateLimitWaits lets the requests that a bulk command sends through
+// WaitOutRateLimit share one budget of pauses.
+func WithRateLimitWaits(ctx context.Context, d *Deps) context.Context {
 	if asc.ResolveRetryOptions().MaxRetries == 0 {
 		return ctx
 	}
 	return context.WithValue(ctx, rateLimitWaiterKey{}, &rateLimitWaiter{d: d})
 }
 
-// waitOutRateLimit reruns request after a pause while App Store Connect rate
+// WaitOutRateLimit reruns request after a pause while App Store Connect rate
 // limits it. Once the pauses run out, it fails later requests without sending
 // them. request must be safe to repeat after a 429.
-func waitOutRateLimit[T any](ctx context.Context, request func() (T, error)) (T, error) {
+func WaitOutRateLimit[T any](ctx context.Context, request func() (T, error)) (T, error) {
 	waiter, _ := ctx.Value(rateLimitWaiterKey{}).(*rateLimitWaiter)
 	if waiter == nil {
 		return request()
@@ -62,9 +61,11 @@ func waitOutRateLimit[T any](ctx context.Context, request func() (T, error)) (T,
 	}
 }
 
-func readWaitingOutRateLimit[T any](ctx context.Context, d *shared.Deps, read func(context.Context) (T, error)) (T, error) {
-	return waitOutRateLimit(ctx, func() (T, error) {
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, read)
+// ReadWaitingOutRateLimit is WaitOutRateLimit for a read that gets a fresh
+// request timeout on each attempt.
+func ReadWaitingOutRateLimit[T any](ctx context.Context, d *Deps, read func(context.Context) (T, error)) (T, error) {
+	return WaitOutRateLimit(ctx, func() (T, error) {
+		return RetryReadWithFreshTimeoutWith(ctx, d, read)
 	})
 }
 
@@ -150,17 +151,18 @@ func (w *rateLimitWaiter) pause(ctx context.Context, seen int, err error) bool {
 // isClearableRateLimit reports whether err is a 429 that a pause can outlast.
 // An error that leaves a write's outcome unknown never is.
 func isClearableRateLimit(err error) bool {
-	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown || asc.IsHourlyLimitUsedUp(err) {
+	if _, unknown := errors.AsType[*MutationOutcomeUnknownError](err); unknown || asc.IsHourlyLimitUsedUp(err) {
 		return false
 	}
 	// The pauses are meant to outlast the default cap, but not one the user chose.
 	if asc.IsRetryDelayCapped(err) && asc.ResolveRetryOptions().MaxDelay != asc.DefaultMaxDelay {
 		return false
 	}
-	return isRateLimit(err) && asc.GetRetryAfter(err) <= maxRateLimitRetryAfter
+	return IsRateLimit(err) && asc.GetRetryAfter(err) <= maxRateLimitRetryAfter
 }
 
-func isRateLimit(err error) bool {
+// IsRateLimit reports whether err is a 429 from App Store Connect.
+func IsRateLimit(err error) bool {
 	retryable, ok := errors.AsType[*asc.RetryableError](err)
 	return ok && retryable.HTTPStatusCode() == http.StatusTooManyRequests
 }

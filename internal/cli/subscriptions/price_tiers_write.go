@@ -194,7 +194,7 @@ func subscriptionHasPriceTiers(ctx context.Context, d *shared.Deps, client *asc.
 			}
 			opts = []asc.SubscriptionPriceTiersOption{asc.NextURL[asc.SubscriptionPriceTiersOption](canonical)}
 		}
-		response, err := readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPriceTiersResponse, error) {
+		response, err := shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPriceTiersResponse, error) {
 			return client.GetSubscriptionPriceTiers(requestCtx, opts...)
 		})
 		if err != nil {

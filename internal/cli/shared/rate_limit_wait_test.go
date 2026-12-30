@@ -1,4 +1,4 @@
-package subscriptions
+package shared
 
 import (
 	"io"
@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // Two requests start together. The first is rejected at once without a
@@ -24,13 +23,14 @@ func TestWaitOutRateLimitHonorsLongerRetryAfterOfJoiningRequest(t *testing.T) {
 		{"answered after the pause", 40 * time.Second, 45 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "3")
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
 				allowedAt := start.Add(tc.answeredAt + tc.retryAfter)
-				ctx := withRateLimitWaits(t.Context(), &shared.Deps{IO: &shared.IO{ErrOut: io.Discard}, Now: time.Now, After: time.After})
+				ctx := WithRateLimitWaits(t.Context(), &Deps{IO: &IO{ErrOut: io.Discard}, Now: time.Now, After: time.After})
 				send := func(answeredAt, retryAfter time.Duration) {
 					first := true
-					_, err := waitOutRateLimit(ctx, func() (struct{}, error) {
+					_, err := WaitOutRateLimit(ctx, func() (struct{}, error) {
 						if first {
 							first = false
 							time.Sleep(answeredAt)
@@ -42,7 +42,7 @@ func TestWaitOutRateLimitHonorsLongerRetryAfterOfJoiningRequest(t *testing.T) {
 						return struct{}{}, nil
 					})
 					if err != nil {
-						t.Errorf("waitOutRateLimit() error = %v", err)
+						t.Errorf("WaitOutRateLimit() error = %v", err)
 					}
 				}
 				var group sync.WaitGroup

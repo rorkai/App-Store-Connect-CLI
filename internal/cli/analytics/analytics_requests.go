@@ -515,6 +515,7 @@ Examples:
 				return fmt.Errorf("analytics view: %w", err)
 			}
 
+			ctx = shared.WithRateLimitWaits(ctx, d)
 			targetInstanceID := strings.TrimSpace(*instanceID)
 			paginateReports := *paginate || (strings.TrimSpace(*next) == "" && targetInstanceID != "")
 			result := &asc.AnalyticsReportGetResult{RequestID: reportRequestID}

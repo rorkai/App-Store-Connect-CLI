@@ -96,6 +96,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 	if err != nil {
 		return err
 	}
+	ctx = shared.WithRateLimitWaits(ctx, d)
 	result := &asc.AnalyticsReportResolvedDownloadResult{AppID: appID, Granularity: granularity, Since: since, OutputDir: outputDir}
 	created, err := resolveAnalyticsDownloadRequest(ctx, d, client, appID, opts.createRequest, result)
 	if err != nil {
