@@ -1,7 +1,6 @@
 package cmdtest
 
 import (
-	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -44,30 +43,42 @@ func TestVideoPreviewsSetPosterFrameConflictNamesTheBlockingState(t *testing.T) 
 	const versionSet = `"appStoreVersionLocalization":{"data":{"type":"appStoreVersionLocalizations","id":"loc-116"}},`
 	const pageSet = `"appCustomProductPageLocalization":{"data":{"type":"appCustomProductPageLocalizations","id":"page-loc-1"}},`
 	tests := []struct {
-		name, videoState, set, want, wantJSON string
-		owner                                 func(*asctest.Registry)
+		name, videoState, refused, set, want, wantJSON string
+		owner                                          func(*asctest.Registry)
 	}{
 		{
 			name:       "video still processing",
-			videoState: "PROCESSING",
+			videoState: `{"state":"PROCESSING"}`,
 			want:       "Hint: Apple is still processing the video of preview preview-1 (videoDeliveryState PROCESSING) and accepts a poster frame only afterwards. Check it with `asc api GET /v1/appPreviews/preview-1` and retry once it is COMPLETE.\n",
 			wantJSON:   "asc api GET /v1/appPreviews/PREVIEW_ID",
 		},
 		{
 			name:       "upload under way",
-			videoState: "AWAITING_UPLOAD",
+			videoState: `{"state":"AWAITING_UPLOAD"}`,
 			want:       "Hint: Apple accepts a poster frame only after the preview's video finishes processing.",
 			wantJSON:   "retry once it is COMPLETE",
 		},
 		{
 			name:       "video failed",
-			videoState: "FAILED",
+			videoState: `{"state":"FAILED"}`,
 			want:       "Hint: The video of preview preview-1 failed processing, so waiting does not help. Delete it with `asc video-previews delete --id preview-1 --confirm` and upload the video again.\n",
 			wantJSON:   "asc video-previews delete --id PREVIEW_ID --confirm",
 		},
 		{
+			name:       "video errors without a state",
+			videoState: `{"errors":[{"code":"BAD_VIDEO"}]}`,
+			want:       "Hint: The video of preview preview-1 failed processing, so waiting does not help.",
+			wantJSON:   "asc video-previews delete --id PREVIEW_ID --confirm",
+		},
+		{
+			name:     "time code refused as well",
+			refused:  `,{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Invalid time code.","source":{"pointer":"/data/attributes/previewFrameTimeCode"}}`,
+			want:     "Hint: App Store Connect refused this poster frame time code",
+			wantJSON: "App Store Connect refused this poster frame time code",
+		},
+		{
 			name:       "version live, another editable",
-			videoState: "COMPLETE",
+			videoState: `{"state":"COMPLETE"}`,
 			set:        versionSet,
 			owner:      registerLiveVersionLocalization,
 			want:       "Hint: Preview preview-1 belongs to version 1.16 (IOS, id ver-116), which is READY_FOR_DISTRIBUTION, and App Store Connect changes previews only on an editable version. Version 1.17 (PREPARE_FOR_SUBMISSION) is editable: find its preview with `asc video-previews list --version-localization loc-117` and set the poster frame there.\n",
@@ -75,7 +86,7 @@ func TestVideoPreviewsSetPosterFrameConflictNamesTheBlockingState(t *testing.T) 
 		},
 		{
 			name:       "version in review",
-			videoState: "COMPLETE",
+			videoState: `{"state":"COMPLETE"}`,
 			set:        versionSet,
 			owner:      registerInFlightVersionLocalization,
 			want:       "App Store Connect refuses a new IOS version until version 1.16 is released or leaves review.",
@@ -83,15 +94,15 @@ func TestVideoPreviewsSetPosterFrameConflictNamesTheBlockingState(t *testing.T) 
 		},
 		{
 			name:       "version live, no other",
-			videoState: "COMPLETE",
+			videoState: `{"state":"COMPLETE"}`,
 			set:        versionSet,
 			owner:      registerOnlyLiveVersionLocalization,
-			want:       "No IOS version is editable: create the next one with `asc versions create --app 100 --version NEXT_VERSION --platform IOS --copy-metadata-from \"1.16\"`.\n",
+			want:       "No IOS version is editable: create the next one with `asc versions create --app 100 --version NEXT_VERSION --platform IOS`.\n",
 			wantJSON:   "asc versions create --app APP_ID",
 		},
 		{
 			name:       "custom product page preview",
-			videoState: "COMPLETE",
+			videoState: `{"state":"COMPLETE"}`,
 			set:        pageSet,
 			want:       "Hint: The video of preview preview-1 is COMPLETE, so waiting does not help. App Store Connect changes a preview only while the version, custom product page version or experiment it belongs to is editable.\n",
 			wantJSON:   "custom product page version or experiment",
@@ -102,11 +113,13 @@ func TestVideoPreviewsSetPosterFrameConflictNamesTheBlockingState(t *testing.T) 
 			t.Run(test.name+"/"+mode, func(t *testing.T) {
 				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 				reg := asctest.NewRegistry(t)
-				reg.Register(asctest.PATCH("/v1/appPreviews/preview-1"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`))
-				reg.Register(asctest.GET("/v1/appPreviews/preview-1"), asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"preview-1","attributes":{"videoDeliveryState":{"state":%q}}}}`, test.videoState)))
+				reg.Register(asctest.PATCH("/v1/appPreviews/preview-1"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}`+test.refused+`]}`))
+				if test.videoState != "" {
+					reg.Register(asctest.GET("/v1/appPreviews/preview-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"videoDeliveryState":`+test.videoState+`}},"links":{"self":"x"}}`))
+				}
 				if test.set != "" {
-					reg.Register(asctest.GET("/v1/appPreviews/preview-1", "include=appPreviewSet"), asctest.JSON(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","relationships":{"appPreviewSet":{"data":{"type":"appPreviewSets","id":"set-1"}}}}}`))
-					reg.Register(asctest.GET("/v1/appPreviewSets/set-1", "include=appStoreVersionLocalization"), asctest.JSON(http.StatusOK, `{"data":{"type":"appPreviewSets","id":"set-1","relationships":{`+test.set+`"appPreviews":{"data":[{"type":"appPreviews","id":"preview-1"}]}}}}`))
+					reg.Register(asctest.GET("/v1/appPreviews/preview-1", "include=appPreviewSet"), asctest.JSON(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","relationships":{"appPreviewSet":{"data":{"type":"appPreviewSets","id":"set-1"}}}},"links":{"self":"x"}}`))
+					reg.Register(asctest.GET("/v1/appPreviewSets/set-1", "include=appStoreVersionLocalization"), asctest.JSON(http.StatusOK, `{"data":{"type":"appPreviewSets","id":"set-1","relationships":{`+test.set+`"appPreviews":{"data":[{"type":"appPreviews","id":"preview-1"}]}}},"links":{"self":"x"}}`))
 				}
 				if test.owner != nil {
 					test.owner(reg)

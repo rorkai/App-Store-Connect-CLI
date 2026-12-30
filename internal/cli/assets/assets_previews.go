@@ -823,7 +823,7 @@ const (
 	posterFrameReadyHint      shared.JSONHint = "This preview's video finished processing, so waiting does not help. App Store Connect changes a preview only while the version, custom product page version or experiment it belongs to is editable."
 	posterFrameEditableHint   shared.JSONHint = "The App Store version this preview belongs to is not editable, but another version is. Find it with asc versions list --app APP_ID and set the poster frame on its preview, which has its own ID."
 	posterFrameInFlightHint   shared.JSONHint = "The App Store version this preview belongs to is not editable, and App Store Connect creates no new version on its platform until the version in progress is released or leaves review. Find that version with asc versions list --app APP_ID --platform PLATFORM."
-	posterFrameCreateNextHint shared.JSONHint = "The App Store version this preview belongs to is not editable, and no version on its platform is. Create the next one with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM --copy-metadata-from VERSION."
+	posterFrameCreateNextHint shared.JSONHint = "The App Store version this preview belongs to is not editable, and no version on its platform is. Create the next one with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM."
 )
 
 // withPosterFrameStateFacts says which state made App Store Connect refuse a
@@ -832,20 +832,24 @@ const (
 // unchanged or explained by what was read.
 func withPosterFrameStateFacts(ctx context.Context, d *shared.Deps, client *asc.Client, previewID string, err error) error {
 	apiErr, ok := errors.AsType[*asc.APIError](err)
-	if !ok || apiErr.StatusCode != http.StatusConflict || !strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
+	if errfmt.PosterFrameRefused(err) || !ok || apiErr.StatusCode != http.StatusConflict ||
+		!slices.ContainsFunc(apiErr.AllCodes, func(code string) bool { return strings.HasPrefix(code, "STATE_ERROR") }) {
 		return err
 	}
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	preview, readErr := client.GetAppPreview(requestCtx, previewID)
-	if readErr != nil || preview.Data.Attributes.VideoDeliveryState == nil || preview.Data.Attributes.VideoDeliveryState.State == nil {
+	if readErr != nil {
 		return err
 	}
-	state := *preview.Data.Attributes.VideoDeliveryState.State
-	switch state {
+	video := previewVideoState(preview.Data.Attributes)
+	if video == nil {
+		return err
+	}
+	switch video.State {
 	case "UPLOAD_COMPLETE", "PROCESSING":
 		return shared.WithRecoveryHints(err, fmt.Sprintf("Apple is still processing the video of preview %s (videoDeliveryState %s) and accepts a poster frame only afterwards. Check it with `asc api GET /v1/appPreviews/%s` and retry once it is COMPLETE.",
-			previewID, state, previewID), posterFrameProcessingHint)
+			previewID, video.State, previewID), posterFrameProcessingHint)
 	case "FAILED":
 		return shared.WithRecoveryHints(err, fmt.Sprintf("The video of preview %s failed processing, so waiting does not help. Delete it with `asc video-previews delete --id %s --confirm` and upload the video again.",
 			previewID, previewID), posterFrameFailedHint)
@@ -878,7 +882,7 @@ func withPosterFrameStateFacts(ctx context.Context, d *shared.Deps, client *asc.
 		hint = posterFrameInFlightHint
 	default:
 		hint = posterFrameCreateNextHint
-		line += fmt.Sprintf(" No %s version is editable: create the next one with `asc versions create --app %s --version NEXT_VERSION --platform %s --copy-metadata-from %q`.", owner.Platform, owner.AppID, owner.Platform, owner.VersionString)
+		line += fmt.Sprintf(" No %s version is editable: create the next one with `asc versions create --app %s --version NEXT_VERSION --platform %s`.", owner.Platform, owner.AppID, owner.Platform)
 	}
 	return shared.WithRecoveryHints(err, line, hint)
 }
