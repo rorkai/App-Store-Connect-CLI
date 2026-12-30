@@ -20,11 +20,14 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
-// SimulatorInstallOptions targets one already booted iOS simulator.
+// SimulatorInstallOptions targets one iOS simulator, which must already be
+// booted unless Boot is set.
 type SimulatorInstallOptions struct {
 	AppPath string
 	UDID    string
 	Timeout time.Duration
+	Boot    bool
+	Launch  bool
 }
 
 var (
@@ -51,7 +54,7 @@ func ValidateSimulatorInstallOptions(options SimulatorInstallOptions) error {
 }
 
 // InstallSimulator installs an app and independently reads its installed bundle metadata.
-// It never creates, boots or launches a simulator.
+// It never creates a simulator, and boots it or launches the app only on request.
 func InstallSimulator(ctx context.Context, options SimulatorInstallOptions) (*asc.XcodeSimulatorInstallResult, error) {
 	if err := ValidateSimulatorInstallOptions(options); err != nil {
 		return nil, &InstallInputError{message: err.Error()}
@@ -79,31 +82,46 @@ func InstallSimulator(ctx context.Context, options SimulatorInstallOptions) (*as
 	if err != nil {
 		return nil, fmt.Errorf("simulator discovery failed")
 	}
-	var list struct {
-		Devices map[string][]struct {
-			UDID      string `json:"udid"`
-			State     string `json:"state"`
-			Available bool   `json:"isAvailable"`
-		} `json:"devices"`
-	}
+	var list simulatorInventory
 	if err := json.Unmarshal(inventory, &list); err != nil {
 		return nil, fmt.Errorf("simulator discovery returned invalid JSON")
 	}
 	matches, usable := 0, false
+	var target simulatorTarget
 	for runtime, devices := range list.Devices {
 		for _, device := range devices {
 			if strings.EqualFold(device.UDID, options.UDID) {
 				matches++
-				usable = strings.HasPrefix(runtime, "com.apple.CoreSimulator.SimRuntime.iOS-") && device.State == "Booted" && device.Available
+				usable = strings.HasPrefix(runtime, "com.apple.CoreSimulator.SimRuntime.iOS-") && device.Available
+				target = simulatorTarget{state: device.State, runtime: runtime, deviceType: device.DeviceType}
 			}
 		}
 	}
 	if matches != 1 || !usable {
-		return nil, fmt.Errorf("--udid must identify one available, booted iOS simulator")
+		return nil, fmt.Errorf("--udid must identify one available iOS simulator")
+	}
+	booted := target.state == "Booted"
+	if !booted && !options.Boot {
+		return nil, fmt.Errorf("--udid must identify a booted iOS simulator; boot it first or pass --boot")
 	}
 	result := &asc.XcodeSimulatorInstallResult{BundleID: source.BundleID, Version: source.Version, BuildNumber: source.BuildNumber, SimulatorIdentifierSHA256: hashInstallIdentifier(strings.ToUpper(options.UDID))}
 	if err := ctx.Err(); err != nil {
 		return result, err
+	}
+	if reasons := source.incompatibilities(list, target); len(reasons) > 0 {
+		return result, &SimulatorIncompatibleError{Reasons: reasons}
+	}
+	if options.Boot {
+		result.Boot = &asc.XcodeSimulatorInstallBoot{AlreadyBooted: booted}
+		// bootstatus -b boots the simulator when needed and returns once it is
+		// ready. It does not open the Simulator app.
+		if _, err := simulatorInstallRun(ctx, "simctl", "bootstatus", options.UDID, "-b"); err != nil {
+			if contextErr := ctx.Err(); contextErr != nil {
+				return result, contextErr
+			}
+			return result, fmt.Errorf("simulator could not be booted")
+		}
+		result.Boot.Booted = true
 	}
 	if err := source.check(ctx); err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
@@ -153,6 +171,16 @@ func InstallSimulator(ctx context.Context, options SimulatorInstallOptions) (*as
 	}
 	result.BundleID, result.Version, result.BuildNumber = installed.BundleID, installed.Version, installed.BuildNumber
 	result.Verified = true
+	if options.Launch {
+		result.Launch = &asc.XcodeInstallLaunch{}
+		if _, err := simulatorInstallRun(ctx, "simctl", "launch", options.UDID, installed.BundleID); err != nil {
+			if contextErr := ctx.Err(); contextErr != nil {
+				return result, contextErr
+			}
+			return result, fmt.Errorf("the app was installed and verified, but the simulator could not launch it")
+		}
+		result.Launch.Started = true
+	}
 	return result, nil
 }
 
@@ -160,6 +188,8 @@ func InstallSimulator(ctx context.Context, options SimulatorInstallOptions) (*as
 // the inspected metadata/executable identity while device discovery runs.
 type simulatorAppSnapshot struct {
 	asc.XcodeSimulatorInstallResult
+	minimumOS        string
+	deviceFamilies   []string
 	root             rootfs.Root
 	plistIdentity    *rootfs.FileIdentity
 	executable       *os.File
@@ -279,6 +309,12 @@ func readSimulatorApp(ctx context.Context, path string) (*simulatorAppSnapshot, 
 	app.BundleID = coercePlistValueToString(metadata["CFBundleIdentifier"])
 	app.Version = coercePlistValueToString(metadata["CFBundleShortVersionString"])
 	app.BuildNumber = coercePlistValueToString(metadata["CFBundleVersion"])
+	app.minimumOS = strings.TrimSpace(coercePlistValueToString(metadata["MinimumOSVersion"]))
+	if families, ok := metadata["UIDeviceFamily"].([]any); ok {
+		for _, family := range families {
+			app.deviceFamilies = append(app.deviceFamilies, strings.TrimSpace(coercePlistValueToString(family)))
+		}
+	}
 	if !simulator || strings.TrimSpace(app.Version) == "" || strings.TrimSpace(app.BuildNumber) == "" || app.BundleID == "" || strings.HasPrefix(app.BundleID, "-") || strings.ContainsAny(app.BundleID, " \t\r\n/") || app.executableName == "" || app.executableName == "." || strings.ContainsAny(app.executableName, "/\\") {
 		return nil, errors.New("invalid simulator bundle metadata")
 	}

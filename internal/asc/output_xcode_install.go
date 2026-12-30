@@ -19,7 +19,7 @@ type XcodeInstallResult struct {
 	DurationMS    int64                `json:"durationMs"`
 }
 
-// XcodeInstallLaunch records CoreDevice launch acknowledgement only.
+// XcodeInstallLaunch records CoreDevice or simctl launch acknowledgement only.
 // It does not claim that the application is healthy or remains running.
 type XcodeInstallLaunch struct {
 	Started bool `json:"started"`
