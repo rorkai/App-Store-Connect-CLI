@@ -38,7 +38,7 @@ func validateURLTargets(versionLocs []validation.VersionLocalization, appInfoLoc
 
 func appendValidateURLTarget(targets []validateURLTarget, rawURL, locale, field, resourceType, resourceID string) []validateURLTarget {
 	rawURL = strings.TrimSpace(rawURL)
-	if rawURL == "" || !validation.IsValidHTTPURL(rawURL) {
+	if rawURL == "" || !validation.IsValidMetadataURL(field, rawURL) {
 		return targets
 	}
 	return append(targets, validateURLTarget{

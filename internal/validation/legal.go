@@ -120,7 +120,7 @@ func legalChecks(copyright string, hasActiveMonetization bool, hasReviewRelevant
 			})
 		}
 
-		if privacyURL != "" && !IsValidHTTPURL(privacyURL) {
+		if privacyURL != "" && !IsValidMetadataURL("privacyPolicyUrl", privacyURL) {
 			checks = append(checks, CheckResult{
 				ID:           "legal.format.privacy_policy_url",
 				Severity:     SeverityWarning,
@@ -134,7 +134,7 @@ func legalChecks(copyright string, hasActiveMonetization bool, hasReviewRelevant
 		}
 
 		if u := strings.TrimSpace(loc.PrivacyChoicesURL); u != "" {
-			if !IsValidHTTPURL(u) {
+			if !IsValidMetadataURL("privacyChoicesUrl", u) {
 				checks = append(checks, CheckResult{
 					ID:           "legal.format.privacy_choices_url",
 					Severity:     SeverityWarning,
@@ -253,4 +253,17 @@ func IsValidHTTPURL(s string) bool {
 		return false
 	}
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+}
+
+// IsValidMetadataURL is IsValidHTTPURL for the URL of a localization field. App
+// Store Connect accepts a % that escapes nothing, as in https://example.com/100%,
+// in the privacy URLs, but not in the URLs of a version.
+func IsValidMetadataURL(field, s string) bool {
+	if field == "privacyPolicyUrl" || field == "privacyChoicesUrl" {
+		scheme, rest, _ := strings.Cut(s, "://")
+		if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+			s = scheme + "://" + rest[:end] + strings.ReplaceAll(rest[end:], "%", "%25")
+		}
+	}
+	return IsValidHTTPURL(s)
 }
