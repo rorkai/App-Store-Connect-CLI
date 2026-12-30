@@ -377,7 +377,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"crashes"},
 			group: "asc",
-			want:  []string{"asc testflight crashes list --app APP_ID", "asc performance diagnostics list --build-id BUILD_ID"},
+			want:  []string{"asc testflight crashes list --app APP_ID", "asc testflight crashes log --submission-id SUBMISSION_ID"},
 		},
 		{
 			args:  []string{"assets"},
@@ -882,7 +882,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"versions", "release-notes"},
 			group: "asc versions",
-			want:  []string{"asc localizations update --version VERSION_ID --locale LOCALE --whats-new TEXT"},
+			want:  []string{"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --whats-new TEXT"},
 		},
 		{
 			args:  []string{"apps", "testers"},
@@ -1510,6 +1510,9 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// localizations.go: update requires a selector and one field; no example sets
 	// --whats-new alone.
 	"asc localizations update --version VERSION_ID --locale LOCALE --whats-new TEXT": "update requires only a selector and one field",
+	// beta_groups.go: edit requires --id and one field; no example enables the
+	// public link alone.
+	"asc testflight groups edit --id GROUP_ID --public-link-enabled": "edit requires only --id and one field",
 	// web_sign_in_keys.go: list takes no required flags.
 	"asc web sign-in-keys list --output json": "list takes no required flags",
 	// iap/version_images.go: list requires only --version-id and has no
