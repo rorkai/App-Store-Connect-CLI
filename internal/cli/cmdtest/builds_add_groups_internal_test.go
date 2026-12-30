@@ -161,6 +161,7 @@ func TestBuildsRemoveGroupsResolvesNames(t *testing.T) {
 
 	for _, test := range []struct{ group, wantData, wantIDs string }{
 		{"external testers,group-2", `{"type":"betaGroups","id":"group-1"},{"type":"betaGroups","id":"group-2"}`, `["group-1","group-2"]`},
+		{"group-1,,group-2,", `{"type":"betaGroups","id":"group-1"},{"type":"betaGroups","id":"group-2"}`, `["group-1","group-2"]`},
 		{"QA,", `{"type":"betaGroups","id":"group-3"}`, `["group-3"]`},
 	} {
 		reg := asctest.NewRegistry(t)
