@@ -53,13 +53,13 @@ func TestAmbiguousAppNameListsCandidatesAndAppFlag(t *testing.T) {
 func TestAmbiguousBetaGroupNameListsCandidatesAndGroupFlag(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[
 			{"type":"betaGroups","id":"group-internal","attributes":{"name":"Beta","isInternalGroup":true}},
 			{"type":"betaGroups","id":"group-external","attributes":{"name":"Beta","isInternalGroup":false}}
 		],"links":{}}`))
 
-	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "Beta")
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "testers", "add", "--app", "1001", "--email", "tester@example.com", "--group", "Beta")
 	if code == cmd.ExitSuccess {
 		t.Fatal("expected ambiguity failure")
 	}

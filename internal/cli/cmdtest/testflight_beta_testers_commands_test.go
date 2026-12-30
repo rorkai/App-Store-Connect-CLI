@@ -56,13 +56,13 @@ func TestTestFlightBetaTestersAddOutput(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}]}`))
 	reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"tester@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"group-1"}]}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com"}}}`))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "Beta")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "add", "--app", "1001", "--email", "tester@example.com", "--group", "Beta")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -91,20 +91,20 @@ func TestTestFlightBetaTestersAddCreateRelationships(t *testing.T) {
 	}{
 		{
 			name:         "omitted --build-id sends only groups",
-			args:         []string{"--app", "app-1", "--group", "Beta"},
-			wantRequests: []string{"GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "POST /v1/betaTesters"},
+			args:         []string{"--app", "1001", "--group", "Beta"},
+			wantRequests: []string{"GET /v1/apps/1001/betaGroups", "GET /v1/betaTesters", "POST /v1/betaTesters"},
 			want:         `{` + groups + `}`,
 		},
 		{
 			name:         "group name and ID resolve to one relationship",
-			args:         []string{"--app", "app-1", "--group", "Beta,group-1"},
-			wantRequests: []string{"GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "POST /v1/betaTesters"},
+			args:         []string{"--app", "1001", "--group", "Beta,group-1"},
+			wantRequests: []string{"GET /v1/apps/1001/betaGroups", "GET /v1/betaTesters", "POST /v1/betaTesters"},
 			want:         `{` + groups + `}`,
 		},
 		{
 			name:         "groups and builds create with groups, then attach builds",
-			args:         []string{"--app", "app-1", "--group", "Beta", "--build-id", "build-1, build-2,build-1"},
-			wantRequests: []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/builds/build-2/relationships/app", "GET /v1/apps/app-1/betaGroups", "GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "POST /v1/betaTesters", "POST /v1/betaTesters/tester-1/relationships/builds"},
+			args:         []string{"--app", "1001", "--group", "Beta", "--build-id", "build-1, build-2,build-1"},
+			wantRequests: []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/builds/build-2/relationships/app", "GET /v1/apps/1001/betaGroups", "GET /v1/apps/1001/betaGroups", "GET /v1/betaTesters", "POST /v1/betaTesters", "POST /v1/betaTesters/tester-1/relationships/builds"},
 			want:         `{` + groups + `}`,
 		},
 		{
@@ -120,19 +120,19 @@ func TestTestFlightBetaTestersAddCreateRelationships(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			if slices.Contains(test.args, "--build-id") {
 				for _, id := range []string{"build-1", "build-2"} {
-					reg.Register(asctest.GET("/v1/builds/"+id+"/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
+					reg.Register(asctest.GET("/v1/builds/"+id+"/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"1001"}}`))
 				}
 			}
 			fields := "email,state"
 			if slices.Contains(test.args, "--group") {
 				fields = "email,firstName,lastName,inviteType,state"
 			}
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]="+fields, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=1001", "fields[betaTesters]="+fields, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 			if slices.Contains(test.args, "--group") {
-				page := asctest.GET("/v1/apps/app-1/betaGroups", "limit=200")
+				page := asctest.GET("/v1/apps/1001/betaGroups", "limit=200")
 				if slices.Contains(test.args, "--build-id") {
-					reg.Register(page, asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":"/v1/apps/app-1/betaGroups?cursor=two"}}`))
-					page = asctest.GET("/v1/apps/app-1/betaGroups", "cursor=two")
+					reg.Register(page, asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":"/v1/apps/1001/betaGroups?cursor=two"}}`))
+					page = asctest.GET("/v1/apps/1001/betaGroups", "cursor=two")
 				}
 				reg.Register(page, asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}]}`))
 			}
@@ -191,8 +191,8 @@ func TestTestFlightBetaTestersAddGroupAndBuildRerunAfterFailedBuildAttach(t *tes
 		status, response := http.StatusOK, ""
 		switch req.Method + " " + req.URL.Path {
 		case "GET /v1/builds/build-1/relationships/app":
-			response = `{"data":{"type":"apps","id":"app-1"}}`
-		case "GET /v1/apps/app-1/betaGroups":
+			response = `{"data":{"type":"apps","id":"1001"}}`
+		case "GET /v1/apps/1001/betaGroups":
 			response = `{"data":[]}`
 			if groupCreated {
 				response = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Friends & testers","isInternalGroup":false}}]}`
@@ -245,10 +245,10 @@ func TestTestFlightBetaTestersAddGroupAndBuildRerunAfterFailedBuildAttach(t *tes
 	}))
 	t.Cleanup(server.Close)
 
-	args := []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--first-name", "Tester", "--create-missing-groups", "--group", "Friends & testers", "--build-id", "build-1", "--output", "json"}
+	args := []string{"testflight", "testers", "add", "--app", "1001", "--email", "tester@example.com", "--first-name", "Tester", "--create-missing-groups", "--group", "Friends & testers", "--build-id", "build-1", "--output", "json"}
 
 	stdout, stderr, code := runWithDeps(t, stubServerClient(t, server), args...)
-	wantRequests := []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "POST /v1/betaGroups", "POST /v1/betaTesters", "POST /v1/betaTesters/tester-1/relationships/builds"}
+	wantRequests := []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/apps/1001/betaGroups", "GET /v1/betaTesters", "POST /v1/betaGroups", "POST /v1/betaTesters", "POST /v1/betaTesters/tester-1/relationships/builds"}
 	if code == 0 || stdout != "" || !slices.Equal(requests, wantRequests) {
 		t.Fatalf("first run: code=%d stdout=%q stderr=%q requests=%v", code, stdout, stderr, requests)
 	}
@@ -260,7 +260,7 @@ func TestTestFlightBetaTestersAddGroupAndBuildRerunAfterFailedBuildAttach(t *tes
 
 	requests = nil
 	stdout, stderr, code = runWithDeps(t, stubServerClient(t, server), args...)
-	wantRequests = []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "GET /v1/betaTesters/tester-1/relationships/betaGroups", "GET /v1/builds/build-1/relationships/individualTesters", "POST /v1/betaTesters/tester-1/relationships/builds"}
+	wantRequests = []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/apps/1001/betaGroups", "GET /v1/betaTesters", "GET /v1/betaTesters/tester-1/relationships/betaGroups", "GET /v1/builds/build-1/relationships/individualTesters", "POST /v1/betaTesters/tester-1/relationships/builds"}
 	if code != 0 || !strings.Contains(stdout, `"id":"tester-1"`) || !slices.Equal(requests, wantRequests) {
 		t.Fatalf("rerun: code=%d stdout=%q stderr=%q requests=%v", code, stdout, stderr, requests)
 	}
@@ -293,17 +293,17 @@ func TestBetaCreateRejectsEmptyRelationshipFlagsBeforeRequest(t *testing.T) {
 	}{
 		{
 			name:    "group create --build-id",
-			args:    []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Beta", "--build-id", " , "},
+			args:    []string{"testflight", "groups", "create", "--app", "1001", "--name", "Beta", "--build-id", " , "},
 			wantErr: "--build-id must include at least one ID",
 		},
 		{
 			name:    "group create --tester",
-			args:    []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Beta", "--tester", ""},
+			args:    []string{"testflight", "groups", "create", "--app", "1001", "--name", "Beta", "--tester", ""},
 			wantErr: "--tester must include at least one ID",
 		},
 		{
 			name:    "tester add --build-id",
-			args:    []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "Beta", "--build-id", ","},
+			args:    []string{"testflight", "testers", "add", "--app", "1001", "--email", "tester@example.com", "--group", "Beta", "--build-id", ","},
 			wantErr: "--build-id must include at least one ID",
 		},
 		{
@@ -330,12 +330,12 @@ func TestTestFlightBetaTestersRemoveOutput(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]=tester@example.com"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[email]=tester@example.com"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-2","attributes":{"email":"tester@example.com"}}]}`))
 	reg.Register(asctest.DELETE("/v1/betaTesters/tester-2"),
 		asctest.JSON(http.StatusNoContent, ""))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "remove", "--app", "app-1", "--email", "tester@example.com", "--confirm")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "remove", "--app", "1001", "--email", "tester@example.com", "--confirm")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -353,12 +353,12 @@ func TestTestFlightBetaTestersListWithGroupUsesOnlyGroupFilter(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}]}`))
 	reg.Register(asctest.GET("/v1/betaTesters", "filter[betaGroups]=group-1"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com"}}]}`))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "list", "--app", "app-1", "--group", "Beta")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "list", "--app", "1001", "--group", "Beta")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -381,25 +381,25 @@ func TestTestFlightBetaTestersSelectorUsageErrors(t *testing.T) {
 		},
 		{
 			name:    "RemoveRejectsEmailList",
-			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--email", "a@example.com,b@example.com", "--confirm"},
+			args:    []string{"testflight", "testers", "remove", "--app", "1001", "--email", "a@example.com,b@example.com", "--confirm"},
 			deps:    true,
 			wantErr: "Error: --email takes one address, not a comma-separated list",
 		},
 		{
 			name:    "InviteRejectsEmailList",
-			args:    []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "a@example.com,b@example.com"},
+			args:    []string{"testflight", "testers", "invite", "--app", "1001", "--email", "a@example.com,b@example.com"},
 			deps:    true,
 			wantErr: "Error: --email takes one address, not a comma-separated list",
 		},
 		{
 			name:    "ListRejectsGroupAndBuildID",
-			args:    []string{"testflight", "testers", "list", "--app", "app-1", "--group", "group-1", "--build-id", "build-1"},
+			args:    []string{"testflight", "testers", "list", "--app", "1001", "--group", "group-1", "--build-id", "build-1"},
 			deps:    true,
 			wantErr: "Error: --group cannot be combined with --build-id",
 		},
 		{
 			name:    "ExportRejectsGroupAndBuildID",
-			args:    []string{"testflight", "testers", "export", "--app", "app-1", "--group", "group-1", "--build-id", "build-1", "--output", "/tmp/testers.csv"},
+			args:    []string{"testflight", "testers", "export", "--app", "1001", "--group", "group-1", "--build-id", "build-1", "--output", "/tmp/testers.csv"},
 			deps:    true,
 			wantErr: "Error: --group cannot be combined with --build-id",
 		},
@@ -411,16 +411,16 @@ func TestTestFlightBetaTestersInviteOutput(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]=tester@example.com"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[email]=tester@example.com"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-9","attributes":{"name":"Beta"}}]}`))
 	reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"tester@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"group-9"}]}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-9","attributes":{"email":"tester@example.com"}}}`))
-	reg.Register(asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-9"}}}}}`),
+	reg.Register(asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"1001"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-9"}}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesterInvitations","id":"invite-1"}}`))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com", "--group", "Beta")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "invite", "--app", "1001", "--email", "tester@example.com", "--group", "Beta")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -439,7 +439,7 @@ func TestTestFlightBetaTestersInviteOutput(t *testing.T) {
 // A removed tester stays listed as REVOKED, and Apple refuses to invite it
 // with 409 STATE_ERROR.TESTER_INVITE.REVOKED until it is back in a group.
 func TestTestFlightTestersInviteRemovedTester(t *testing.T) {
-	const invite = `{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"%s"}}}}}`
+	const invite = `{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"1001"}},"betaTester":{"data":{"type":"betaTesters","id":"%s"}}}}}`
 	for _, tt := range []struct {
 		name       string
 		group      string
@@ -456,12 +456,12 @@ func TestTestFlightTestersInviteRemovedTester(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]=tester@example.com"),
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[email]=tester@example.com"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com","state":"REVOKED"}}]}`))
-			args := []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com"}
+			args := []string{"testflight", "testers", "invite", "--app", "1001", "--email", "tester@example.com"}
 			if tt.group != "" {
 				args = append(args, "--group", tt.group)
-				reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+				reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-9","attributes":{"name":"Beta"}}]}`))
 				add := asctest.JSON(tt.addStatus, "")
 				if tt.addStatus == http.StatusNotFound {
@@ -560,7 +560,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 			groupRead:  `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal Testing","isInternalGroup":true}}}`,
 			invites:    `{"data":[{"type":"userInvitations","id":"invite-1","attributes":{"email":"other@example.com","roles":["DEVELOPER"]}}],"links":{}}`,
 			wantCode:   cmd.ExitConflict,
-			wantStderr: "Tester(s) cannot be assigned\nHint: tester@example.com is not a tester of app app-1, and \"Internal Testing\" (group-1) is an internal group: internal groups take only users of your App Store Connect team who can see this app. To let the person test without joining the team, add them to an external group. Inviting them to the team (asc users invite) is a different, bigger action that gives them a team role; the Account Holder or an Admin decides it.\n",
+			wantStderr: "Tester(s) cannot be assigned\nHint: tester@example.com is not a tester of app 1001, and \"Internal Testing\" (group-1) is an internal group: internal groups take only users of your App Store Connect team who can see this app. To let the person test without joining the team, add them to an external group. Inviting them to the team (asc users invite) is a different, bigger action that gives them a team role; the Account Holder or an Admin decides it.\n",
 			// The hint must not hand over a runnable team invite: an agent
 			// asked to add a tester would grant a team role by following it.
 			notStderr: []string{"asc users invite --", "--roles", "DEVELOPER"},
@@ -630,10 +630,10 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 				runs++
 			}
 			for range runs {
-				reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, groups))
-				reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, noTesters))
+				reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, groups))
+				reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, noTesters))
 				reg.Register(asctest.POST("/v1/betaTesters"), asctest.JSON(http.StatusConflict, testersAddCannotAssignBody))
-				reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, test.testers))
+				reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, test.testers))
 				if test.memberOf != "" {
 					reg.Register(asctest.GET("/v1/betaTesters/tester-1/relationships/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, test.memberOf))
 				}
@@ -644,7 +644,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.refuseAdd), asctest.JSON(http.StatusConflict, testersAddCannotAssignBody))
 				}
 				if test.buildsOf != "" {
-					reg.Register(asctest.GET("/v1/builds/"+test.buildID+"/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
+					reg.Register(asctest.GET("/v1/builds/"+test.buildID+"/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"1001"}}`))
 					reg.Register(asctest.GET("/v1/builds/"+test.buildID+"/relationships/individualTesters", "limit=200"), asctest.JSON(http.StatusOK, test.buildsOf))
 					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/builds"), asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_ERROR","title":"Build cannot be assigned","detail":"Build cannot be assigned"}]}`))
 				}
@@ -664,7 +664,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 				}
 			}
 
-			args := []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", test.group, "--output", "json"}
+			args := []string{"testflight", "testers", "add", "--app", "1001", "--email", "tester@example.com", "--group", test.group, "--output", "json"}
 			if test.buildID != "" {
 				args = append(args, "--build-id", test.buildID)
 			}
@@ -698,14 +698,14 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 				}
 				checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
 					[]string{test.wantJSON, "external group", "app access"},
-					[]string{"tester@example.com", "group-1", "app-1", "asc users invite", "Tester(s) cannot be assigned"})
+					[]string{"tester@example.com", "group-1", "1001", "asc users invite", "Tester(s) cannot be assigned"})
 			}
 		})
 	}
 }
 
 func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
-	addArgs := []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "New Group", "--create-missing-groups", "--build-id", "other-build"}
+	addArgs := []string{"testflight", "testers", "add", "--app", "1001", "--email", "tester@example.com", "--group", "New Group", "--create-missing-groups", "--build-id", "other-build"}
 	listArgs := []string{"testflight", "testers", "list", "--build-id", "other-build"}
 	for _, test := range []struct {
 		name, owner, message, envAppID string
@@ -714,14 +714,14 @@ func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 	}{
 		{"other app", `{"data":{"type":"apps","id":"other-app"}}`, "does not belong", "", 2, addArgs},
 		{"missing app", `{"data":null}`, "no verified owning app", "", 1, addArgs},
-		{"wrong resource", `{"data":{"type":"builds","id":"app-1"}}`, "no verified owning app", "", 1, addArgs},
-		{"list other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
-		{"add other app from ASC_APP_ID", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to app "app-1" from ASC_APP_ID or config`, "app-1", 2, []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "other-build"}},
-		{"list ignores app from ASC_APP_ID", "", "", "app-1", 0, listArgs},
+		{"wrong resource", `{"data":{"type":"builds","id":"1001"}}`, "no verified owning app", "", 1, addArgs},
+		{"list other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "1001"`, "", 2, []string{"testflight", "testers", "list", "--app", "1001", "--build-id", "other-build"}},
+		{"add other app from ASC_APP_ID", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to app "1001" from ASC_APP_ID or config`, "1001", 2, []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "other-build"}},
+		{"list ignores app from ASC_APP_ID", "", "", "1001", 0, listArgs},
 		{"list without any app", "", "", "", 0, listArgs},
-		{"export other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "export", "--app", "app-1", "--build-id", "other-build", "--output", "testers.csv"}},
-		{"export ignores app from ASC_APP_ID", "", "", "app-1", 0, []string{"testflight", "testers", "export", "--build-id", "other-build", "--output", filepath.Join(t.TempDir(), "testers.csv")}},
-		{"list missing app", `{"data":null}`, "no verified owning app", "", 1, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
+		{"export other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "1001"`, "", 2, []string{"testflight", "testers", "export", "--app", "1001", "--build-id", "other-build", "--output", "testers.csv"}},
+		{"export ignores app from ASC_APP_ID", "", "", "1001", 0, []string{"testflight", "testers", "export", "--build-id", "other-build", "--output", filepath.Join(t.TempDir(), "testers.csv")}},
+		{"list missing app", `{"data":null}`, "no verified owning app", "", 1, []string{"testflight", "testers", "list", "--app", "1001", "--build-id", "other-build"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", test.envAppID)
@@ -762,12 +762,12 @@ func TestTestFlightTestersAddBuildOnlyReconcilesExistingAndConcurrentTester(t *t
 				var data any
 				switch req.Method + " " + req.URL.Path {
 				case "GET /v1/builds/build-1/relationships/app":
-					data = map[string]string{"type": "apps", "id": "app-1"}
+					data = map[string]string{"type": "apps", "id": "1001"}
 				case "GET /v1/builds/build-2/relationships/app":
 					data = map[string]string{"type": "apps", "id": "app-2"}
 				case "GET /v1/betaTesters":
 					query := req.URL.Query()
-					if query.Get("filter[email]") != "tester@example.com" || !slices.Contains([]string{"app-1", "app-2"}, query.Get("filter[apps]")) || query.Get("fields[betaTesters]") != "email,state" {
+					if query.Get("filter[email]") != "tester@example.com" || !slices.Contains([]string{"1001", "app-2"}, query.Get("filter[apps]")) || query.Get("fields[betaTesters]") != "email,state" {
 						t.Errorf("unexpected tester scope: %s", req.URL.RawQuery)
 					}
 					data = []any{}

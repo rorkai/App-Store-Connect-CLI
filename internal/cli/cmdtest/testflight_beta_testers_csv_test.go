@@ -38,7 +38,7 @@ func readCSVRecords(t *testing.T, path string) [][]string {
 
 func TestTestFlightBetaTestersExport_WritesDeterministicCSV(t *testing.T) {
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-2","attributes":{"email":"b@example.com","firstName":"B","lastName":"Bee","appDevices":[{"model":"iPhone17,1","platform":"IOS","osVersion":"18.0","appBuildVersion":"41"}]}},{"type":"betaTesters","id":"tester-1","attributes":{"email":"a@example.com","firstName":"A","lastName":"Aye"}}]}`))
 
 	outPath := filepath.Join(t.TempDir(), "testers.csv")
@@ -49,7 +49,7 @@ func TestTestFlightBetaTestersExport_WritesDeterministicCSV(t *testing.T) {
 		Total      int    `json:"total"`
 	}
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "export", "--app", "app-1", "--output", outPath)
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "export", "--app", "1001", "--output", outPath)
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -62,8 +62,8 @@ func TestTestFlightBetaTestersExport_WritesDeterministicCSV(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
 		t.Fatalf("failed to parse JSON summary: %v (stdout=%q)", err, stdout)
 	}
-	if summary.AppID != "app-1" {
-		t.Fatalf("expected appId app-1, got %q", summary.AppID)
+	if summary.AppID != "1001" {
+		t.Fatalf("expected appId 1001, got %q", summary.AppID)
 	}
 	if summary.OutputFile == "" || !strings.HasSuffix(summary.OutputFile, "testers.csv") {
 		t.Fatalf("expected outputFile to end with testers.csv, got %q", summary.OutputFile)
@@ -85,9 +85,9 @@ func TestTestFlightBetaTestersExport_WritesDeterministicCSV(t *testing.T) {
 
 func TestTestFlightBetaTestersExport_IncludeGroupsAddsColumn(t *testing.T) {
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Alpha"}},{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta"}}]}`))
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-2","attributes":{"email":"b@example.com","firstName":"B","lastName":"Bee"}},{"type":"betaTesters","id":"tester-1","attributes":{"email":"a@example.com","firstName":"A","lastName":"Aye"}}]}`))
 	reg.Register(asctest.GET("/v1/betaGroups/group-1/betaTesters", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1"}]}`))
@@ -96,7 +96,7 @@ func TestTestFlightBetaTestersExport_IncludeGroupsAddsColumn(t *testing.T) {
 
 	outPath := filepath.Join(t.TempDir(), "testers.csv")
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "export", "--app", "app-1", "--output", outPath, "--include-groups")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "export", "--app", "1001", "--output", outPath, "--include-groups")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestTestFlightBetaTestersExport_IncludeGroupsRenewsRequestTimeout(t *testin
 		}
 		var body string
 		switch {
-		case req.URL.Path == "/v1/apps/app-1/betaGroups":
+		case req.URL.Path == "/v1/apps/1001/betaGroups":
 			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Alpha"}}]}`), nil
 		case req.URL.Path == "/v1/betaTesters":
 			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"a@example.com","firstName":"A","lastName":"Aye"}}]}`), nil
@@ -158,7 +158,7 @@ func TestTestFlightBetaTestersExport_IncludeGroupsRenewsRequestTimeout(t *testin
 
 	outPath := filepath.Join(t.TempDir(), "testers.csv")
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, transport), "testflight", "testers", "export", "--app", "app-1", "--output", outPath, "--include-groups")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, transport), "testflight", "testers", "export", "--app", "1001", "--output", outPath, "--include-groups")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestTestFlightBetaTestersImport_InvalidSchemaReturnsUsageError(t *testing.T
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "app-1", "--input", csvPath, "--dry-run")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "1001", "--input", csvPath, "--dry-run")
 	if !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("expected ErrHelp, got %v", err)
 	}
@@ -206,9 +206,9 @@ func TestTestFlightBetaTestersImport_InvalidSchemaReturnsUsageError(t *testing.T
 
 func TestTestFlightBetaTestersImport_DryRun_NoMutations(t *testing.T) {
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}]}`))
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=existing@example.com,new@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=existing@example.com,new@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"existing@example.com"}}]}`))
 
 	reg.Register(asctest.GET("/v1/betaTesters/tester-1/relationships/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
@@ -230,7 +230,7 @@ func TestTestFlightBetaTestersImport_DryRun_NoMutations(t *testing.T) {
 		Failed  int  `json:"failed"`
 	}
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "app-1", "--input", csvPath, "--dry-run")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "1001", "--input", csvPath, "--dry-run")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -261,9 +261,9 @@ func TestTestFlightBetaTestersImport_RevokedTesterGoneByIDIsCreated(t *testing.T
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+			reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}]}`))
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=gone@example.com,stopped@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=gone@example.com,stopped@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-gone","attributes":{"email":"gone@example.com","state":"REVOKED"}},{"type":"betaTesters","id":"tester-stopped","attributes":{"email":"stopped@example.com","state":"REVOKED"}}]}`))
 			reg.Register(asctest.GET("/v1/betaTesters/tester-gone"),
 				asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaTesters' with id 'tester-gone'"}]}`))
@@ -281,7 +281,7 @@ func TestTestFlightBetaTestersImport_RevokedTesterGoneByIDIsCreated(t *testing.T
 				t.Fatalf("WriteFile() error: %v", err)
 			}
 
-			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "testers", "import", "--app", "app-1", "--input", csvPath}, tc.args...)...)
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "testers", "import", "--app", "1001", "--input", csvPath}, tc.args...)...)
 			if err != nil {
 				t.Fatalf("run error: %v (stderr=%q)", err, stderr)
 			}
@@ -301,13 +301,13 @@ func TestTestFlightBetaTestersImport_RevokedTesterGoneByIDIsCreated(t *testing.T
 
 func TestTestFlightBetaTestersImport_CreateAssignAndInvite(t *testing.T) {
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+	reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}]}`))
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=new@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=new@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"firstName":"New","lastName":"Tester","email":"new@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"group-1"}]}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-new","attributes":{"email":"new@example.com"}}}`))
-	reg.Register(asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-new"}}}}}`),
+	reg.Register(asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"1001"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-new"}}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesterInvitations","id":"invite-1"}}`))
 
 	csvPath := filepath.Join(t.TempDir(), "input.csv")
@@ -318,7 +318,7 @@ func TestTestFlightBetaTestersImport_CreateAssignAndInvite(t *testing.T) {
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "app-1", "--input", csvPath, "--invite", "--confirm")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "1001", "--input", csvPath, "--invite", "--confirm")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -377,7 +377,7 @@ func TestTestFlightBetaTestersImport_RenewsRequestTimeoutForEachMutation(t *test
 		Failed  int `json:"failed"`
 	}
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, transport), "testflight", "testers", "import", "--app", "app-1", "--input", csvPath, "--confirm")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, transport), "testflight", "testers", "import", "--app", "1001", "--input", csvPath, "--confirm")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -438,7 +438,7 @@ func TestTestFlightBetaTestersImport_FailedMutationsCountOnlyAsFailed(t *testing
 			name: "update failure does not increment updated",
 			csv:  "email,groups\nexisting@example.com,Beta\n",
 			steps: []step{
-				{http.MethodGet, "/v1/apps/app-1/betaGroups", http.StatusOK, betaGroup},
+				{http.MethodGet, "/v1/apps/1001/betaGroups", http.StatusOK, betaGroup},
 				{http.MethodGet, "/v1/betaTesters", http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"existing@example.com"}}]}`},
 				{http.MethodGet, "/v1/betaTesters/tester-1/relationships/betaGroups", http.StatusOK, `{"data":[]}`},
 				{http.MethodPost, "/v1/betaTesters/tester-1/relationships/betaGroups", http.StatusInternalServerError, boom},
@@ -458,7 +458,7 @@ func TestTestFlightBetaTestersImport_FailedMutationsCountOnlyAsFailed(t *testing
 					if strings.Contains(test.csv, "existing@example.com") {
 						email = "existing@example.com"
 					}
-					matcher = asctest.GET(step.path, "filter[email]="+email, "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200")
+					matcher = asctest.GET(step.path, "filter[email]="+email, "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200")
 				case step.method == http.MethodGet:
 					matcher = asctest.GET(step.path, "limit=200")
 				}
@@ -470,7 +470,7 @@ func TestTestFlightBetaTestersImport_FailedMutationsCountOnlyAsFailed(t *testing
 				t.Fatalf("WriteFile() error: %v", err)
 			}
 
-			args := append([]string{"testflight", "testers", "import", "--app", "app-1", "--input", csvPath}, test.extraArgs...)
+			args := append([]string{"testflight", "testers", "import", "--app", "1001", "--input", csvPath}, test.extraArgs...)
 			args = append(args, "--confirm")
 			stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), args...)
 
@@ -522,9 +522,9 @@ func TestTestFlightBetaTestersImport_FastlaneHeaderAndSemicolonGroups(t *testing
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+			reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}},{"type":"betaGroups","id":"group-2","attributes":{"name":"Core, Team"}}]}`))
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=grace@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=grace@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[]}`))
 			reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"firstName":"Grace","lastName":"Hopper","email":"grace@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"group-1"},{"type":"betaGroups","id":"group-2"}]}}}}`),
 				asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-new","attributes":{"email":"grace@example.com"}}}`))
@@ -534,7 +534,7 @@ func TestTestFlightBetaTestersImport_FastlaneHeaderAndSemicolonGroups(t *testing
 				t.Fatalf("WriteFile() error: %v", err)
 			}
 
-			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "app-1", "--input", csvPath, "--confirm")
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "1001", "--input", csvPath, "--confirm")
 			if err != nil {
 				t.Fatalf("run error: %v", err)
 			}
@@ -551,7 +551,7 @@ func TestTestFlightBetaTestersImport_FastlaneHeaderAndSemicolonGroups(t *testing
 
 func TestTestFlightBetaTestersImport_HeaderlessFastlaneFormat(t *testing.T) {
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=linus@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=linus@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"firstName":"Linus","lastName":"Torvalds","email":"linus@example.com"}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-linus","attributes":{"email":"linus@example.com"}}}`))
@@ -562,7 +562,7 @@ func TestTestFlightBetaTestersImport_HeaderlessFastlaneFormat(t *testing.T) {
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "app-1", "--input", csvPath, "--confirm")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "1001", "--input", csvPath, "--confirm")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -586,7 +586,7 @@ func TestTestFlightBetaTestersImport_InvalidEmailReportsRowFailure(t *testing.T)
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "app-1", "--input", csvPath, "--confirm")
+	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "1001", "--input", csvPath, "--confirm")
 
 	var summary asc.BetaTestersImportSummary
 	if _, ok := errors.AsType[ReportedError](runErr); !ok || json.Unmarshal([]byte(stdout), &summary) != nil || len(summary.Failures) != 1 || summary.Failed != 1 || summary.Failures[0].Row != 1 || summary.Failures[0].Error != "invalid email format" {

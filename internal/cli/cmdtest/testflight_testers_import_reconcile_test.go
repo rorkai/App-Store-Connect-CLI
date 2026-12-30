@@ -37,13 +37,13 @@ func TestTestersImportRetainsValidRowsAndOriginalFailureNumbers(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch r.Method + " " + r.URL.Path {
-				case "GET /v1/apps/a1/betaGroups":
+				case "GET /v1/apps/1001/betaGroups":
 					if tc.name != "unresolved CSV group" {
 						t.Errorf("read groups for a rejected/skipped row")
 					}
 					_, _ = w.Write([]byte(`{"data":[]}`))
 				case "GET /v1/betaTesters":
-					if r.URL.Query().Get("filter[apps]") != "a1" || r.URL.Query().Get("filter[email]") != strings.Join(tc.wantEmails, ",") {
+					if r.URL.Query().Get("filter[apps]") != "1001" || r.URL.Query().Get("filter[email]") != strings.Join(tc.wantEmails, ",") {
 						t.Error(r.URL)
 					}
 					_, _ = w.Write([]byte(`{"data":[]}`))
@@ -61,7 +61,7 @@ func TestTestersImportRetainsValidRowsAndOriginalFailureNumbers(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			args := []string{"testflight", "testers", "import", "--app", "a1", "--input", path, "--confirm"}
+			args := []string{"testflight", "testers", "import", "--app", "1001", "--input", path, "--confirm"}
 			if tc.name != "unresolved CSV group" {
 				args = append(args, "--create-missing-groups")
 			}
@@ -99,10 +99,10 @@ func TestTestersImportCreatesMissingGroupAndReconcilesMembership(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		var data any
 		switch {
-		case r.Method == "GET" && r.URL.Path == "/v1/apps/a1/betaGroups":
+		case r.Method == "GET" && r.URL.Path == "/v1/apps/1001/betaGroups":
 			data = groups
 		case r.Method == "GET" && r.URL.Path == "/v1/betaTesters":
-			if r.URL.Query().Get("filter[apps]") != "a1" || r.URL.Query().Get("filter[email]") != lookupEmails || r.URL.Query().Get("fields[betaTesters]") != "email,firstName,lastName,inviteType,state" {
+			if r.URL.Query().Get("filter[apps]") != "1001" || r.URL.Query().Get("filter[email]") != lookupEmails || r.URL.Query().Get("fields[betaTesters]") != "email,firstName,lastName,inviteType,state" {
 				t.Errorf("lookup must use input emails within the selected app: %s", r.URL.RawQuery)
 			}
 			data = testers
@@ -164,7 +164,7 @@ func TestTestersImportCreatesMissingGroupAndReconcilesMembership(t *testing.T) {
 		mode                     string
 		writes, created, updated int
 	}{{"--dry-run", 0, 1, 1}, {"--confirm", 3, 1, 1}, {"--confirm", 3, 0, 0}} {
-		stdout, stderr, err := runRootWithDeps(t, client, "testflight", "testers", "import", "--app", "a1", "--input", path, "--create-missing-groups", tc.mode)
+		stdout, stderr, err := runRootWithDeps(t, client, "testflight", "testers", "import", "--app", "1001", "--input", path, "--create-missing-groups", tc.mode)
 		if err != nil {
 			t.Fatalf("err=%v stderr=%s", err, stderr)
 		}
@@ -184,7 +184,7 @@ func TestTestersImportCreatesMissingGroupAndReconcilesMembership(t *testing.T) {
 		lookupEmails = email
 		for attempt := 0; attempt < 2; attempt++ {
 			before := writes
-			stdout, stderr, err := runRootWithDeps(t, client, "testflight", "testers", "add", "--app", "a1", "--email", email, "--group", "Beta", "--create-missing-groups")
+			stdout, stderr, err := runRootWithDeps(t, client, "testflight", "testers", "add", "--app", "1001", "--email", email, "--group", "Beta", "--create-missing-groups")
 			if err != nil || !strings.Contains(stdout, email) {
 				t.Fatalf("direct add: stdout=%q stderr=%q err=%v", stdout, stderr, err)
 			}
@@ -218,14 +218,14 @@ func TestTestersCreateMissingGroupsPreservesNameMatching(t *testing.T) {
 				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
 				t.Setenv("ASC_APP_ID", "")
 				reg := asctest.NewRegistry(t)
-				reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, tc.groups))
+				reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, tc.groups))
 				if !tc.ambiguous {
-					reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=existing@example.com", "filter[apps]=a1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
+					reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=existing@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
 						asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"existing@example.com"}}]}`))
 					reg.Register(asctest.GET("/v1/betaTesters/t1/relationships/betaGroups", "limit=200"),
 						asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"g1"}]}`))
 				}
-				args := []string{"testflight", "testers", command, "--app", "a1"}
+				args := []string{"testflight", "testers", command, "--app", "1001"}
 				if !tc.withoutCreation {
 					args = append(args, "--create-missing-groups")
 				}
@@ -291,14 +291,14 @@ func TestTestersReconciliationPreservesSelectedAppScope(t *testing.T) {
 					args := []string{"testflight", "testers", command}
 					switch selector {
 					case "explicit":
-						args = append(args, "--app", "app-1")
+						args = append(args, "--app", "1001")
 					case "environment":
-						t.Setenv("ASC_APP_ID", "app-1")
+						t.Setenv("ASC_APP_ID", "1001")
 					case "configured":
 						if err := os.Unsetenv("ASC_APP_ID"); err != nil {
 							t.Fatal(err)
 						}
-						if err := os.WriteFile(configPath, []byte(`{"app_id":"app-1"}`), 0o600); err != nil {
+						if err := os.WriteFile(configPath, []byte(`{"app_id":"1001"}`), 0o600); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -323,12 +323,12 @@ Tester@Example.com,Beta
 						w.Header().Set("Content-Type", "application/json")
 						var data any
 						switch r.Method + " " + r.URL.Path {
-						case "GET /v1/apps/app-1/betaGroups":
+						case "GET /v1/apps/1001/betaGroups":
 							data = []any{map[string]any{"type": "betaGroups", "id": "g1", "attributes": map[string]any{"name": "Beta", "isInternalGroup": false}}}
 						case "GET /v1/betaGroups/g1":
 							data = map[string]any{"type": "betaGroups", "id": "g1", "attributes": map[string]any{"name": "Beta", "isInternalGroup": false}}
 						case "GET /v1/betaTesters":
-							if r.URL.Query().Get("filter[apps]") != "app-1" || r.URL.Query().Get("filter[email]") != "Tester@Example.com" {
+							if r.URL.Query().Get("filter[apps]") != "1001" || r.URL.Query().Get("filter[email]") != "Tester@Example.com" {
 								t.Errorf("lookup escaped selected app: %s", r.URL.RawQuery)
 							}
 							data = []any{}
@@ -425,14 +425,14 @@ func TestTestersImportContinuesAfterGroupCreationFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Existing"}}]}`))
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]=one@example.com,three@example.com,two@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Existing"}}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[email]=one@example.com,three@example.com,two@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[]}`))
 			reg.Register(asctest.POST("/v1/betaGroups"), asctest.JSON(403, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Cannot create group"}]}`))
 			if tc.created > 0 {
 				reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"two@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"g1"}]}}}}`),
 					asctest.JSON(201, `{"data":{"type":"betaTesters","id":"t2"}}`))
 			}
-			args := append([]string{"testflight", "testers", "import", "--app", "a1", "--input", path, "--create-missing-groups", "--confirm"}, tc.args...)
+			args := append([]string{"testflight", "testers", "import", "--app", "1001", "--input", path, "--create-missing-groups", "--confirm"}, tc.args...)
 			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
 			var summary asc.BetaTestersImportSummary
 			if parseErr := json.Unmarshal([]byte(stdout), &summary); parseErr != nil || err == nil {
@@ -468,10 +468,10 @@ func TestTestersImportResolvesCommaGroupBeforePlanningCreates(t *testing.T) {
 				t.Fatal(err)
 			}
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[`+tc.groupResources+`]}`))
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=person@example.com", "filter[apps]=a1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"person@example.com"}}]}`))
+			reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[`+tc.groupResources+`]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=person@example.com", "filter[apps]=1001", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"person@example.com"}}]}`))
 			reg.Register(asctest.GET("/v1/betaTesters/t1/relationships/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[`+tc.memberResources+`]}`))
-			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "a1", "--input", path, "--create-missing-groups", "--dry-run")
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "1001", "--input", path, "--create-missing-groups", "--dry-run")
 			var out asc.BetaTestersImportSummary
 			if err != nil || json.Unmarshal([]byte(stdout), &out) != nil || len(out.Groups) != 0 || out.Existed != 1 || out.Updated != 0 || out.Failed != 0 {
 				t.Fatalf("import of existing membership: %s, stderr=%s err=%v", stdout, stderr, err)
@@ -494,13 +494,13 @@ func TestTestersImportDryRunRowFailureKeepsTypedError(t *testing.T) {
 				t.Fatal(err)
 			}
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Internal Testing","isInternalGroup":true}}]}`))
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]="+tc.emails, "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, tc.testers))
+			reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Internal Testing","isInternalGroup":true}}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[email]="+tc.emails, "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, tc.testers))
 			if tc.wantExit == cmd.ExitNotFound {
 				reg.Register(asctest.GET("/v1/betaTesters/t1/relationships/betaGroups", "limit=200"), asctest.JSON(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaTesters' with id 't1'"}]}`))
 			}
 
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "a1", "--input", path, "--invite", "--dry-run")
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "1001", "--input", path, "--invite", "--dry-run")
 			var summary asc.BetaTestersImportSummary
 			if err := json.Unmarshal([]byte(stdout), &summary); err != nil || summary.Failed != 1 || summary.Created != 1 || summary.Failures[0].Email != "someone@example.com" {
 				t.Fatalf("stdout=%s err=%v", stdout, err)
@@ -527,7 +527,7 @@ func TestTestersImportAbortErrorsAreTyped(t *testing.T) {
 		name, input, testers, wantType, wantHint, wantTextHint string
 		wantExit                                               int
 	}{
-		{name: "email matches two testers", input: csvPath, testers: `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"someone@example.com"}},{"type":"betaTesters","id":"t2","attributes":{"email":"Someone@example.com"}}]}`, wantType: "resource_conflict", wantHint: "asc testflight testers list --app APP_ID --email EMAIL", wantTextHint: "asc testflight testers list --app a1 --email " + shared.ShellQuoteFlagValueOr("someone@example.com", "EMAIL") + ",", wantExit: cmd.ExitError},
+		{name: "email matches two testers", input: csvPath, testers: `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"someone@example.com"}},{"type":"betaTesters","id":"t2","attributes":{"email":"Someone@example.com"}}]}`, wantType: "resource_conflict", wantHint: "asc testflight testers list --app APP_ID --email EMAIL", wantTextHint: "asc testflight testers list --app 1001 --email " + shared.ShellQuoteFlagValueOr("someone@example.com", "EMAIL") + ",", wantExit: cmd.ExitError},
 		{name: "tester without ID", input: csvPath, testers: `{"data":[{"type":"betaTesters","id":"","attributes":{"email":"someone@example.com"}}]}`, wantType: "dependency_failed", wantExit: cmd.ExitError},
 		{name: "missing input file", input: filepath.Join(dir, "missing.csv"), wantType: "file_not_found", wantExit: cmd.ExitError},
 		{name: "input is a directory", input: dir, wantType: "invalid_input", wantExit: cmd.ExitUsage},
@@ -535,13 +535,13 @@ func TestTestersImportAbortErrorsAreTyped(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			registerTesters := func() {
-				reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]=someone@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, tc.testers))
+				reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[email]=someone@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, tc.testers))
 			}
 			if tc.testers != "" {
 				registerTesters()
 			}
 
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "a1", "--input", tc.input, "--dry-run")
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "1001", "--input", tc.input, "--dry-run")
 			var envelope struct {
 				Error struct {
 					Type string `json:"type"`
@@ -555,7 +555,7 @@ func TestTestersImportAbortErrorsAreTyped(t *testing.T) {
 				return
 			}
 			registerTesters()
-			if _, stderr, _ := runWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "a1", "--input", tc.input, "--dry-run"); !strings.Contains(stderr, tc.wantTextHint) {
+			if _, stderr, _ := runWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "1001", "--input", tc.input, "--dry-run"); !strings.Contains(stderr, tc.wantTextHint) {
 				t.Fatalf("stderr=%q, want hint %q", stderr, tc.wantTextHint)
 			}
 		})
@@ -570,8 +570,8 @@ func TestTestersImportRefusesNewNonTeamTesterInInternalGroup(t *testing.T) {
 				t.Fatal(err)
 			}
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Internal Testing","isInternalGroup":true}}]}`))
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]=member@example.com,outsider@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Internal Testing","isInternalGroup":true}}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001", "filter[email]=member@example.com,outsider@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[]}`))
 			reg.Register(asctest.GET("/v1/users", "filter[username]=member@example.com"), asctest.JSON(200, `{"data":[{"type":"users","id":"u1","attributes":{"username":"member@example.com"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/users"}}`))
 			reg.Register(asctest.GET("/v1/users", "filter[username]=outsider@example.com"), asctest.JSON(200, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/users"}}`))
 			if mode == "--confirm" {
@@ -579,7 +579,7 @@ func TestTestersImportRefusesNewNonTeamTesterInInternalGroup(t *testing.T) {
 					asctest.JSON(201, `{"data":{"type":"betaTesters","id":"t1","attributes":{"email":"member@example.com"}}}`))
 			}
 
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "a1", "--input", path, mode)
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "1001", "--input", path, mode)
 			var summary asc.BetaTestersImportSummary
 			if err := json.Unmarshal([]byte(stdout), &summary); err != nil || summary.Created != 1 || summary.Failed != 1 || summary.Failures[0].Row != 2 ||
 				!strings.Contains(summary.Failures[0].Error, `"Internal Testing" (g1) is an internal group`) || !strings.Contains(summary.Failures[0].Error, "external group") {
