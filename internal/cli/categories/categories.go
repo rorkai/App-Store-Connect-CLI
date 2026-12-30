@@ -69,12 +69,12 @@ Examples:
 			if err := d.ValidatePaginationFlags(ctx, fs, "categories list", 200, "limit", "platform"); err != nil {
 				return err
 			}
+			if err := d.RejectBlankFlags(fs, "platform"); err != nil {
+				return err
+			}
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(platform.String())
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("categories list: %w", err))
-			}
-			if platform.Provided() && len(platforms) == 0 {
-				return shared.WithDiagnostic(d.InvalidUsageError("categories list: --platform must not be empty"), shared.DiagnosticInvalidInput, "--platform")
 			}
 
 			client, err := d.Client()

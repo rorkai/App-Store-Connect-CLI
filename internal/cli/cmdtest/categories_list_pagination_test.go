@@ -195,9 +195,9 @@ func TestCategoriesListPlatform(t *testing.T) {
 	}
 	for want, args := range map[string][]string{
 		"categories list: --platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS": {"--platform", "PHONE"},
-		"categories list: --platform must not be empty":                             {"--platform", ""},
-		"--platform specified multiple times":                                       {"--platform", "IOS", "--platform", "TV_OS"},
-		"categories list: --next cannot be combined with --platform":                {"--platform", "IOS", "--next", next},
+		"--platform must not be empty":                               {"--platform", ""},
+		"--platform specified multiple times":                        {"--platform", "IOS", "--platform", "TV_OS"},
+		"categories list: --next cannot be combined with --platform": {"--platform", "IOS", "--next", next},
 	} {
 		assertUsageExit(t, append([]string{"categories", "list"}, args...), want)
 	}
