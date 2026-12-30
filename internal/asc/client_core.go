@@ -9,13 +9,11 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
-	"net/http/httptrace"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
@@ -761,7 +759,7 @@ func newDefaultHTTPClient(timeout time.Duration) *http.Client {
 		clonedTransport.WriteBufferSize = defaultHTTPWriteBufferSize
 	}
 	CheckConnectionHealth(clonedTransport)
-	limitConnectTime(clonedTransport)
+	connectAgainWhenUnanswered(clonedTransport)
 	ReportProxyRefusals(clonedTransport)
 
 	return &http.Client{
@@ -807,54 +805,57 @@ func CheckConnectionHealth(transport *http.Transport) {
 	transport.HTTP2.PingTimeout = 5 * time.Second
 }
 
-// connectTimeout is half the default request timeout, so a read whose
-// connection attempt gets no answer has time left for a new one.
-const connectTimeout = 15 * time.Second
+// secondConnectDelay is how long a connection attempt may go unanswered before
+// another one starts beside it.
+const secondConnectDelay = 10 * time.Second
 
-// limitConnectTime ends an attempt to open a connection after connectTimeout
-// with an error that reads retry.
-func limitConnectTime(transport *http.Transport) {
+// connectAgainWhenUnanswered starts a second connection attempt when the first
+// has had no answer for secondConnectDelay, and uses whichever connects first.
+// The first attempt keeps its full time, and its error is the one reported, so
+// a slow connection still succeeds and a failed one looks the same.
+func connectAgainWhenUnanswered(transport *http.Transport) {
 	dial := transport.DialContext
 	if dial == nil {
 		return
 	}
+	type result struct {
+		conn   net.Conn
+		err    error
+		second bool
+	}
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		dialCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		conn, err := dial(dialCtx, network, address)
-		if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
-			return nil, &connectTimeoutError{message: err.Error()}
+		results := make(chan result, 2)
+		connect := func(second bool) {
+			conn, err := dial(ctx, network, address)
+			results <- result{conn, err, second}
 		}
-		return conn, err
+		go connect(false)
+		timer := time.NewTimer(secondConnectDelay)
+		defer timer.Stop()
+		pending := 1
+		for {
+			select {
+			case <-timer.C:
+				pending++
+				go connect(true)
+			case r := <-results:
+				pending--
+				if r.err != nil && r.second {
+					continue
+				}
+				if pending > 0 {
+					go func() {
+						if late := <-results; late.conn != nil {
+							_ = late.conn.Close()
+						}
+					}()
+				}
+				return r.conn, r.err
+			}
+		}
 	}
-}
-
-// connectTimeoutError is a connection attempt that got no answer in time. It
-// does not match context.DeadlineExceeded, which would read as a slow answer.
-type connectTimeoutError struct{ message string }
-
-func (e *connectTimeoutError) Error() string   { return e.message }
-func (e *connectTimeoutError) Timeout() bool   { return true }
-func (e *connectTimeoutError) Temporary() bool { return true }
-
-// connectionTrace records whether a request that timed out had a connection.
-type connectionTrace struct{ requested, obtained atomic.Bool }
-
-func (t *connectionTrace) clientTrace() *httptrace.ClientTrace {
-	return &httptrace.ClientTrace{
-		GetConn: func(string) { t.requested.Store(true) },
-		GotConn: func(httptrace.GotConnInfo) { t.obtained.Store(true) },
-	}
-}
-
-// classify turns a deadline that ended while connecting into a connection
-// failure. Any other error is returned unchanged.
-func (t *connectionTrace) classify(err error) error {
-	urlErr, ok := errors.AsType[*url.Error](err)
-	if !ok || !t.requested.Load() || t.obtained.Load() || !errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	return &url.Error{Op: urlErr.Op, URL: urlErr.URL, Err: &connectTimeoutError{message: "timed out while connecting"}}
 }
 
 func newClientWithHTTPClient(keyID, issuerID, privateKeyPath string, httpClient *http.Client) (*Client, error) {
