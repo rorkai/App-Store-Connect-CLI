@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -217,6 +219,67 @@ func TestBetaGroupsAddTestersPartialMembershipStillFails(t *testing.T) {
 	// filtered server-side rather than read one membership at a time.
 	if got := requests.Requests(); len(got) != 3 {
 		t.Fatalf("expected one POST, one batched read-back and one group read, got %v", got)
+	}
+}
+
+// Apple refuses a whole list for one tester without naming that tester.
+func TestBetaGroupsAddTestersBatchRefusalSaysHowToAddTheOthers(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		body       string
+		membership map[string][]string
+		args       []string
+		want       []string
+	}{
+		{
+			name:       "one is already a member",
+			membership: map[string][]string{"tester-1": {"group-1"}},
+			args:       []string{"--tester", "tester-1,tester-2,tester-3"},
+			want: []string{
+				"already in group group-1: tester-1; not in group group-1: tester-2, tester-3",
+				"None of the testers who are not in the group was added.",
+				`asc testflight groups add-testers --group "group-1" --tester "tester-2,tester-3"`,
+			},
+		},
+		{
+			name:       "one is a member and Apple names another",
+			body:       `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Tester tester-2 cannot be assigned"}]}`,
+			membership: map[string][]string{"tester-1": {"group-1"}},
+			args:       []string{"--tester", "tester-1,tester-2,tester-3"},
+			want:       []string{`asc testflight groups add-testers --group "group-1" --tester "tester-3"`},
+		},
+		{
+			name: "none is a member",
+			args: []string{"--email", "a@example.com,b@example.com,c@example.com"},
+			want: []string{
+				"not in group group-1: tester-1 <a@example.com>, tester-2 <b@example.com>, tester-3 <c@example.com>",
+				"App Store Connect did not say which tester it refused, and none was added.",
+				`asc testflight groups add-testers --group "group-1" --tester "tester-1"`,
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+			reg := stubAddTestersTransport(t, []string{"tester-1", "tester-2", "tester-3"}, http.StatusConflict, cmp.Or(test.body, betaGroupAddTestersStateConflictBody), test.membership, http.StatusOK)
+			reg.Register(asctest.GET("/v1/betaGroups/group-1"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta","isInternalGroup":false}}}`))
+			if test.args[0] == "--email" {
+				reg.Register(asctest.GET("/v1/betaGroups/group-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
+				reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]="+test.args[1], "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-3","attributes":{"email":"c@example.com"}},{"type":"betaTesters","id":"tester-1","attributes":{"email":"a@example.com"}},{"type":"betaTesters","id":"tester-2","attributes":{"email":"b@example.com"}}]}`))
+			}
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"testflight", "groups", "add-testers", "--group", "group-1"}, test.args...)...)
+			if code != rootcmd.ExitConflict || stdout != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr = %q, want %q", stderr, want)
+				}
+			}
+		})
 	}
 }
 

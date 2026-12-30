@@ -84,7 +84,7 @@ func TestRunRuntimeJSONRecovery(t *testing.T) {
 			method: http.MethodPatch, path: "/v1/appPreviews/private-preview", status: http.StatusConflict,
 			providerCode: "CONFLICT", detail: private,
 			code: ExitConflict, kind: "resource_conflict",
-			want: []string{"asc video-previews list --version-localization VERSION_LOCALIZATION_ID", "videoDeliveryState"},
+			want: []string{"asc api GET /v1/appPreviews/PREVIEW_ID", "videoDeliveryState"},
 		},
 	}
 	for _, test := range tests {

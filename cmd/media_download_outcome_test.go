@@ -33,12 +33,16 @@ func TestRunMediaDownloadFailuresKeepTheirCause(t *testing.T) {
 		{"preview not processed yet", "video-previews", "", http.StatusOK, false, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "", "asc video-previews list"},
 		{"media server refuses the link", "screenshots", screenshotAsset, http.StatusForbidden, false, telemetry.OutcomeAPIClientError, "", "", "refused the download link"},
 		{"media server blocked by the operating system", "screenshots", screenshotAsset, 0, false, telemetry.OutcomeTransportError, "", "", "the connection was blocked"},
+		{"media server drops the connection", "screenshots", screenshotAsset, http.StatusOK, false, telemetry.OutcomeTransportError, "", "", "Check your network connection"},
 		{"output folder cannot be written", "screenshots", screenshotAsset, http.StatusOK, false, telemetry.OutcomeExpectedNegative, shared.DiagnosticFilePermissionDenied, "--output", "path you can write to"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var serverURL string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				if strings.HasPrefix(req.URL.Path, "/media/") {
+					if test.name == "media server drops the connection" {
+						w.Header().Set("Content-Length", "100")
+					}
 					w.WriteHeader(test.mediaStatus)
 					return
 				}

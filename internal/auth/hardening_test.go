@@ -53,9 +53,9 @@ func TestKeyFileFallbackRejectsInsecurePermissions(t *testing.T) {
 		t.Fatal("keyFileHolds() = true for 0644 key file, want false")
 	}
 
-	cfgPath := filepath.Join(t.TempDir(), "config.json")
-	t.Setenv("ASC_CONFIG_PATH", cfgPath)
-	if err := config.SaveAt(cfgPath, &config.Config{
+	kr, _ := withSeparateKeyrings(t)
+	storeCredentialInKeyring(t, kr, "demo", "KEY123", "ISS456", keyPath)
+	if err := config.SaveAt(os.Getenv("ASC_CONFIG_PATH"), &config.Config{
 		KeychainMetadata: []config.KeychainMetadata{{
 			Name:            "demo",
 			KeyID:           "KEY123",

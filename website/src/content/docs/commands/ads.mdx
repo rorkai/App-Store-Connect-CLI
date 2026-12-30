@@ -365,6 +365,14 @@ combined with `groupBy`, and brand reports support only `GRAND_TOTAL`.
 
 Insights also require body files with a UTC `timeRange`. Impression share
 accepts an optional `promotedObjectId` filter, only with operator `IN`.
+`insights low-volume-search-terms find` needs a `promotedObjectId` filter. It
+returns weekly rows for the whole app, including search terms with too few
+impressions for the search-terms report:
+
+```bash
+asc ads insights low-volume-search-terms find --ad-account "987654" --file query.json
+```
+
 Change history needs an `eventTime` filter from the last 183 days and an
 `entityType` filter. The command help prints a starter file with recent dates
 and lists the limits Apple publishes for each endpoint.
@@ -375,6 +383,9 @@ uses `promotedObjectId` and `promotedObjectType`; `queryType` `SEARCH` uses a
 recommendation queries need `promotedObjectId` and `promotedObjectType`. Write
 every filter value as an array, even a single one, and do not sort suggestions
 by `popularity`, which Apple rejects.
+
+Keyword suggestions also take `terms` and `countriesOrRegions` filters with
+operator `IN`. Phrase and category suggestions have no country filter.
 
 ## Complete Platform API v1 command inventory
 

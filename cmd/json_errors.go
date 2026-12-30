@@ -185,7 +185,7 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	}
 	if unknown && exitCode != ExitReadOnly {
 		kind = "command_failed"
-		if status != 0 || isMalformedUpstreamResponse(err) || requestGotNoAnswer(err) {
+		if status != 0 || errfmt.IsMalformedResponse(err) || requestGotNoAnswer(err) {
 			kind = "request_failed"
 		}
 		hint = "Verify the current state before retrying the write."
@@ -240,7 +240,7 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			kind, message, hint = "request_failed", "The provider rejected the request.", "Check the HTTP status and verify the outcome before repeating any write."
 		} else {
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
-			if isMalformedUpstreamResponse(err) {
+			if errfmt.IsMalformedResponse(err) {
 				kind, message, hint = "request_failed", "The provider's response could not be read.", "Try again later. Verify the outcome of any write before repeating it."
 			} else if requestGotNoAnswer(err) {
 				kind, message = "request_failed", "The request got no answer."

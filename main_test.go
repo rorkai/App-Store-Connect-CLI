@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -29,6 +30,20 @@ func TestRunVersionFlagReturnsSuccess(t *testing.T) {
 	code := run([]string{"--version"})
 	if code != cmd.ExitSuccess {
 		t.Fatalf("expected exit success (%d), got %d", cmd.ExitSuccess, code)
+	}
+}
+
+// Web sessions, StoreKit and media downloads use the default transport. Without
+// the check, a request on a connection that stopped answering waits for minutes.
+func TestRunChecksDefaultTransportConnections(t *testing.T) {
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	transport := original.(*http.Transport).Clone()
+	http.DefaultTransport = transport
+
+	run([]string{"--version"})
+	if transport.HTTP2 == nil || transport.HTTP2.SendPingTimeout <= 0 {
+		t.Fatalf("default transport HTTP2 settings = %+v, want idle connections checked", transport.HTTP2)
 	}
 }
 

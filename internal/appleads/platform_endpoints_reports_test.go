@@ -28,6 +28,7 @@ func TestPlatformReportsOptimizationEndpointSpecs(t *testing.T) {
 		"reports brands search-terms":           {"POST", "v1/reports/business-brands/searchterms/query", BodyObject, "BrandsReportingRequest", "BrandsSearchTermReportResponse", false},
 		"insights impression-share find":        {"POST", "v1/insights/apps/impression-share/query", BodyObject, "ImpressionShareQueryRequest", "ImpressionShareQueryResponse", false},
 		"insights search-term-popularity find":  {"POST", "v1/insights/apps/search-term-popularity/query", BodyObject, "SearchTermPopularityQueryRequest", "SearchTermPopularityQueryResponse", false},
+		"insights low-volume-search-terms find": {"POST", "v1/insights/apps/searchterm-low-volume/query", BodyObject, "LowVolumeSearchTermQueryRequest", "LowVolumeSearchTermQueryResponse", false},
 		"recommendations daily-budgets apply":   {"POST", "v1/recommendations/daily-budgets/apply", BodyArray, "[ApplyDailyCapRecommendation]", "RecommendationApplyDailyBudgetResponse", false},
 		"recommendations daily-budgets dismiss": {"POST", "v1/recommendations/daily-budgets/dismiss", BodyArray, "[ApplyDailyCapRecommendation]", "RecommendationDismissDailyBudgetResponse", false},
 		"recommendations daily-budgets find":    {"POST", "v1/recommendations/daily-budgets/query", BodyObject, "RecommendationQueryRequest", "RecommendationQueryDailyBudgetResponse", false},
@@ -43,7 +44,7 @@ func TestPlatformReportsOptimizationEndpointSpecs(t *testing.T) {
 	}
 
 	specs := platformReportsOptimizationEndpointSpecs()
-	if got, want := len(specs), 24; got != want {
+	if got, want := len(specs), 25; got != want {
 		t.Fatalf("reports/optimization spec count = %d, want %d", got, want)
 	}
 	for _, spec := range specs {
@@ -240,6 +241,7 @@ func TestStarterPayloadsUseDatesAppleStillKeeps(t *testing.T) {
 		for _, path := range [][]string{
 			{"insights", "impression-share", "find"},
 			{"insights", "search-term-popularity", "find"},
+			{"insights", "low-volume-search-terms", "find"},
 			{"change-history", "find"},
 		} {
 			spec, _ := PlatformEndpointByCommandPath(path...)

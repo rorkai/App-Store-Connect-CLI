@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1292,6 +1293,25 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		}
 		certificates.Data = []asc.Resource[asc.CertificateAttributes]{created}
 	}
+	if replacement != nil && options.CertificateFilter != nil && !isSingleCertificateProfile(options.ProfileType) {
+		associated, _, err := listProfileCertificates(ctx, client, replacement.Profile.ID)
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("list certificates of expired profile %s: %w", replacement.Profile.ID, err)
+		}
+		replacement.Certificates = slices.Clone(certificates.Data)
+		for _, certificate := range associated {
+			if slices.Contains(extractIDs(replacement.Certificates), certificate.ID) {
+				continue
+			}
+			if len(certificatesForProfileCreation([]asc.Resource[asc.CertificateAttributes]{certificate}, options.ProfileType, certificateCutoff())) == 0 {
+				if options.Stderr != nil {
+					fmt.Fprintf(options.Stderr, "Warning: leaving certificate %s (%s) out of the renewed profile; it is deactivated, expired or about to expire, or has no known expiry\n", certificate.ID, certificate.Attributes.Name)
+				}
+				continue
+			}
+			replacement.Certificates = append(replacement.Certificates, certificate)
+		}
+	}
 	profile, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, deviceIDs, replacement)
 	// A replacement keeps the name of the profile it deleted, so only a default
 	// name moves on. Each attempt reruns the caller's preflight for its name.
@@ -1650,7 +1670,7 @@ func findActiveProfiles(ctx context.Context, client *asc.Client, bundleIDResourc
 	}
 }
 
-func findProfileCertificates(ctx context.Context, client *asc.Client, profileID, certificateType string, clock func() time.Time, requireExpiry bool) (*asc.CertificatesResponse, error) {
+func listProfileCertificates(ctx context.Context, client *asc.Client, profileID string) ([]asc.Resource[asc.CertificateAttributes], asc.Links, error) {
 	var (
 		all   []asc.Resource[asc.CertificateAttributes]
 		links asc.Links
@@ -1666,18 +1686,25 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 			asc.NextURL[asc.ProfileCertificatesOption](next),
 		)
 		if err != nil {
-			return nil, err
+			return nil, links, err
 		}
 		all = append(all, response.Data...)
 		links = response.Links
 		if strings.TrimSpace(response.Links.Next) == "" {
-			break
+			return all, links, nil
 		}
 		if err := nextGuard.Check(page+1, response.Links.Next); err != nil {
-			return nil, err
+			return nil, links, err
 		}
 		page++
 		next = response.Links.Next
+	}
+}
+
+func findProfileCertificates(ctx context.Context, client *asc.Client, profileID, certificateType string, clock func() time.Time, requireExpiry bool) (*asc.CertificatesResponse, error) {
+	all, links, err := listProfileCertificates(ctx, client, profileID)
+	if err != nil {
+		return nil, err
 	}
 
 	requestedTypes := shared.SplitCSVUpper(certificateType)

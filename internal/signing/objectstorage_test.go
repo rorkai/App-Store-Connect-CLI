@@ -170,12 +170,15 @@ func TestObjectStorageListsContentsInterleavedWithOtherElements(t *testing.T) {
   <Contents><Key>asc/certs/two.cer.enc</Key><ETag>"2"</ETag><Size>1</Size></Contents>
   <KeyCount>3</KeyCount>
   <Contents><Key>asc/certs/three.cer.enc</Key><ETag>"3"</ETag><Size>1</Size></Contents>
+  <Contents><Key>asc/certs/one.cer.enc.asc-rotation-0123456789ab</Key><ETag>"4"</ETag><Size>1</Size></Contents>
+  <Contents><Key>other/certs/one.cer.enc.asc-rotation-0123456789ab</Key><ETag>"5"</ETag><Size>1</Size></Contents>
   <MaxKeys>1000</MaxKeys>
   <IsTruncated>false</IsTruncated>
 </ListBucketResult>`)
 	})
 
-	artifacts, err := newObjectTestStore(t, fake, objectTestPrefix).listArtifacts(context.Background())
+	store := newObjectTestStore(t, fake, objectTestPrefix)
+	artifacts, err := store.listArtifacts(context.Background())
 	if err != nil {
 		t.Fatalf("listArtifacts() error: %v", err)
 	}
@@ -186,6 +189,9 @@ func TestObjectStorageListsContentsInterleavedWithOtherElements(t *testing.T) {
 	}
 	if !maps.Equal(artifacts, want) {
 		t.Fatalf("listArtifacts() = %v, want %v", artifacts, want)
+	}
+	if staged := store.StagedRotationKeys()["0123456789ab"]; !slices.Equal(staged, []string{"asc/certs/one.cer.enc.asc-rotation-0123456789ab"}) {
+		t.Fatalf("staged keys = %v, want only the one under the prefix", staged)
 	}
 }
 

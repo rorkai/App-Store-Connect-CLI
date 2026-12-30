@@ -72,7 +72,7 @@ func TestPurchaseWriteForbiddenNamesTheRole(t *testing.T) {
 		name, wantHint string
 		args           []string
 	}{
-		{"availability", "Admin or App Manager role", []string{"iap", "pricing", "availability", "set", "--iap-id", "9000000001", "--territories", "US"}},
+		{"availability", "Admin or App Manager role", []string{"iap", "pricing", "availability", "set", "--iap-id", "9000000001", "--territories", "US", "--available-in-new-territories=false"}},
 		{"delete", "Admin or App Manager role", []string{"iap", "delete", "--id", "9000000001", "--confirm"}},
 		{"create", "Admin, App Manager, Developer, or Marketing", []string{"iap", "create", "--app", "123456789", "--type", "CONSUMABLE", "--ref-name", "Pro", "--product-id", "com.example.pro"}},
 	} {

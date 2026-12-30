@@ -1598,13 +1598,8 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		},
 		{
 			name:    "other command",
-			args:    []string{"versions", "list", "--app", "123456789", "--fields", "DO_NOT_PRINT"},
+			args:    []string{"versions", "update", "--version-id", "fixture-id", "--fields", "DO_NOT_PRINT"},
 			without: sparseQuery,
-		},
-		{
-			name: "versions list fields",
-			args: []string{"versions", "list", "--app", "123456789", "--fields", "DO_NOT_PRINT"},
-			want: []string{"Omit --fields", "asc api GET /v1/apps/APP_ID/appStoreVersions"},
 		},
 		{
 			name: "metadata validate include",
@@ -1684,7 +1679,7 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		{
 			name: "version content rights",
 			args: []string{"versions", "update", "--content-rights", "DO_NOT_PRINT"},
-			want: []string{"asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
+			want: []string{"asc apps update --id APP_ID --content-rights DECLARATION"},
 		},
 		{
 			name: "app setup support url",
@@ -1881,15 +1876,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc testflight testers list", "--include apps,betaGroups,builds"},
 		},
 		{
-			name: "testflight groups view include",
-			args: []string{"testflight", "groups", "view", "--id", "GROUP_1", "--include", "DO_NOT_PRINT"},
-			want: []string{
-				"asc testflight groups builds list --group-id GROUP_ID",
-				"asc testflight groups testers list --group-id GROUP_ID",
-				"asc testflight groups list --app APP_ID --include app,builds,betaTesters,betaRecruitmentCriteria",
-			},
-		},
-		{
 			name: "testflight testers builds list app",
 			args: []string{"testflight", "testers", "builds", "list", "--app", "DO_NOT_PRINT"},
 			want: []string{
@@ -1931,11 +1917,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "categories list app",
 			args: []string{"categories", "list", "--app", "DO_NOT_PRINT"},
 			want: []string{"asc apps info relationships view --app APP_ID", "omit --app"},
-		},
-		{
-			name: "categories list platform",
-			args: []string{"categories", "list", "--platform", "DO_NOT_PRINT"},
-			want: []string{"asc api GET /v1/appCategories --query 'filter[platforms]=IOS'"},
 		},
 		{
 			name: "categories view app",
@@ -2052,11 +2033,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"has no --include", "asc pricing availability territory-availabilities --app APP_ID"},
 		},
 		{
-			name: "pricing schedule view include",
-			args: []string{"pricing", "schedule", "view", "--app", "123456789", "--include", "DO_NOT_PRINT"},
-			want: []string{"has no --include", "asc pricing schedule manual-prices --schedule SCHEDULE_ID", "/v1/apps/APP_ID/appPriceSchedule --query 'include=baseTerritory,manualPrices,automaticPrices'"},
-		},
-		{
 			name: "iap pricing schedules manual-prices include",
 			args: []string{"iap", "pricing", "schedules", "manual-prices", "--schedule-id", "SCHED_1", "--include", "DO_NOT_PRINT"},
 			want: []string{"has no --include", "Pass --resolved", "inAppPurchasePriceSchedules/SCHEDULE_ID/manualPrices"},
@@ -2130,14 +2106,20 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}`},
 		},
 		{
+			name:    "apps info list app info",
+			args:    []string{"apps", "info", "list", "--app-info", "DO_NOT_PRINT"},
+			want:    []string{"asc apps info view --info-id APP_INFO_ID"},
+			without: "Try:",
+		},
+		{
+			name: "ads negative-keywords find campaign",
+			args: []string{"ads", "negative-keywords", "find", "--campaign", "DO_NOT_PRINT"},
+			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}`, "IS_NOT_NULL"},
+		},
+		{
 			name: "ads auth status ads profile",
 			args: []string{"ads", "auth", "status", "--ads-profile", "DO_NOT_PRINT"},
 			want: []string{"Omit --ads-profile", "every stored Apple Ads profile", "asc ads auth discover --ads-profile NAME"},
-		},
-		{
-			name: "versions list version fields",
-			args: []string{"versions", "list", "--app", "123456789", "--version-fields", "DO_NOT_PRINT"},
-			want: []string{"Omit --version-fields", `asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState"`},
 		},
 		{
 			name: "subscriptions plan availability show plan type",

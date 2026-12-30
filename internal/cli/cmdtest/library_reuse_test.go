@@ -233,7 +233,7 @@ func TestLibraryReuseListHelpExamplesRun(t *testing.T) {
 	}{
 		{"/v1/appStoreVersionLocalizations/LOCALIZATION_ID/placements", []string{"filter[placementType]=PRODUCT_PAGE_HEADER_ASSET"}},
 		{"/v1/appStoreVersionLocalizations/LOCALIZATION_ID/placements", []string{"include=image,video", "limit=200"}},
-		{"/v1/appCustomProductPageLocalizations/LOCALIZATION_ID/placements", []string{"filter[state]=FAILED", "sort=-lastModifiedDate"}},
+		{"/v1/appCustomProductPageLocalizations/LOCALIZATION_ID/placements", []string{"filter[state]=INVALID", "sort=-lastModifiedDate"}},
 		{"/v1/appEventLocalizations/LOCALIZATION_ID/placements", []string{"filter[placementType]=EVENT_CARD_ASSET"}},
 		{"/v1/retentionMessageVersions/VERSION_ID/placement", []string{"include=image"}},
 		{"/v1/appAssetLibraryImages/IMAGE_ID/placements", []string{"limit=200"}},

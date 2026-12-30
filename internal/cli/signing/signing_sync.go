@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +46,9 @@ type decryptedSigningFile struct {
 	Metadata     signingpkg.EncryptedFileMetadata
 	Sensitive    bool
 	Identity     bool
+	// Expired says which profile expired. It is set on an expired profile with
+	// a stored signing identity and on the identity context that links them.
+	Expired string
 }
 
 func newSigningSyncCommand(d *shared.Deps) *ffcli.Command {
@@ -776,6 +780,10 @@ func syncPullCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `A full pull restores currently valid standalone installer identities as well as profile-bound app signing assets.
 Bundle-specific pulls return only that bundle's profile-bound assets.
 
+An expired profile with a stored signing identity is skipped with a warning and
+listed under skipped in JSON output. The pull fails only if that profile was
+requested or no other valid profile or signing identity is left to return.
+
 Installer output defaults to --p12-encoding legacy (3DES and a SHA-1 MAC) for native macOS SecItemImport compatibility. Use --p12-encoding modern for AES-256-CBC and HMAC-SHA-256 when your importer supports it, such as SecPKCS12Import. Explicit --p12-encoding requires a full pull containing an active installer identity; it cannot be used with --bundle-id or --targets-file.
 
 Conversion happens in memory; no unencrypted private key is written. Stored identities and app identity output keep their existing encryption.`,
@@ -917,6 +925,22 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 // writeSigningPullFiles applies the bundle selection, checks every
 // destination, and then writes the decrypted files under outDir.
 func writeSigningPullFiles(d *shared.Deps, result SyncResult, decrypted []decryptedSigningFile, password, outDir string, bundleIDs []string, profileType string, batch bool, installerEncoding shared.PKCS12Encoding) (SyncResult, error) {
+	if expired := expiredSigningProfiles(decrypted); len(expired) > 0 {
+		result.Skipped = append(result.Skipped, expired...)
+		for _, profile := range expired {
+			fmt.Fprintf(d.IO.ErrOut, "Warning: skipping %s; %s\n", profile.Path, profile.Reason)
+		}
+		decrypted = slices.DeleteFunc(decrypted, func(file decryptedSigningFile) bool { return file.Expired != "" })
+		if len(bundleIDs) == 0 && !slices.ContainsFunc(decrypted, func(file decryptedSigningFile) bool {
+			if file.Identity || !shared.IsProvisioningProfilePath(file.RelativePath) {
+				return file.Identity
+			}
+			profile, err := parseIdentityMobileProvision(file.Plaintext)
+			return err == nil && profile.ExpirationDate.After(d.Now())
+		}) {
+			return SyncResult{}, fmt.Errorf("signing sync pull: no usable profile or signing identity is left in the repository; %s: %s", expired[0].Path, expired[0].Reason)
+		}
+	}
 	var targets []SyncTargetResult
 	if len(bundleIDs) > 0 {
 		var err error
@@ -977,6 +1001,17 @@ func writeSigningPullFiles(d *shared.Deps, result SyncResult, decrypted []decryp
 		applySigningPullSelectionResult(&result, profileType, bundleIDs, targets, batch)
 	}
 	return result, nil
+}
+
+// expiredSigningProfiles lists the profiles that validation marked as expired.
+func expiredSigningProfiles(files []decryptedSigningFile) []asc.SigningSyncSkippedEntry {
+	var expired []asc.SigningSyncSkippedEntry
+	for _, file := range files {
+		if file.Expired != "" && file.Metadata.Kind != "identity-context" {
+			expired = append(expired, asc.SigningSyncSkippedEntry{Path: file.RelativePath, Reason: file.Expired})
+		}
+	}
+	return expired
 }
 
 func applySigningPullSelectionResult(result *SyncResult, profileType string, bundleIDs []string, targets []SyncTargetResult, batch bool) {
@@ -1098,6 +1133,9 @@ func validateDecryptedSigningFiles(d *shared.Deps, decrypted []decryptedSigningF
 	return activeIdentityPaths, nil
 }
 
+// validateIdentityArtifactGraph checks every link between an identity, its
+// context, and its profile, and returns the identities that an unexpired
+// profile uses. An expired profile passes the same checks and is marked.
 func validateIdentityArtifactGraph(d *shared.Deps, files []decryptedSigningFile) (map[string]struct{}, error) {
 	paths := make([]string, 0, len(files))
 	for _, file := range files {
@@ -1116,11 +1154,13 @@ func validateIdentityArtifactGraph(d *shared.Deps, files []decryptedSigningFile)
 	activeCores := make(map[string]struct{})
 	contexts := make(map[string]string)
 	profiles := make(map[string][]byte)
+	profileIndexes := make(map[string]int)
 	profileMetadata := make(map[string]signingpkg.EncryptedFileMetadata)
 	contextProfileTypes := make(map[string]string)
-	for _, file := range files {
+	for index, file := range files {
 		canonicalPath := strings.ReplaceAll(filepath.ToSlash(file.RelativePath), `\`, "/")
 		profiles[canonicalPath] = file.Plaintext
+		profileIndexes[canonicalPath] = index
 		if file.Metadata.Kind == signingProfileArtifactKind {
 			profileMetadata[canonicalPath] = file.Metadata
 		}
@@ -1154,7 +1194,7 @@ func validateIdentityArtifactGraph(d *shared.Deps, files []decryptedSigningFile)
 		}
 		contexts[scope] = binding.CertificateSHA256
 	}
-	for _, file := range files {
+	for index, file := range files {
 		if file.Metadata.Kind != "identity-context" {
 			continue
 		}
@@ -1196,8 +1236,11 @@ func validateIdentityArtifactGraph(d *shared.Deps, files []decryptedSigningFile)
 		if err != nil || profileUUID != bindingUUID {
 			return nil, fmt.Errorf("identity context profile UUID does not match profile artifact")
 		}
-		if !profile.ExpirationDate.After(d.Now()) || !shared.ContainsFoldTrimmed(profile.TeamIdentifier, binding.TeamID) {
-			return nil, fmt.Errorf("identity context profile is expired or belongs to another team")
+		if !shared.ContainsFoldTrimmed(profile.TeamIdentifier, binding.TeamID) {
+			return nil, fmt.Errorf("identity context profile belongs to another team")
+		}
+		if profile.ExpirationDate.IsZero() {
+			return nil, fmt.Errorf("identity context profile %s has no expiration date", profilePath)
 		}
 		if !identityProfileTypeMatches(profile, binding.ProfileType) || !signingPullProfilePlatformMatches(profile, binding.ProfileType) {
 			return nil, fmt.Errorf("identity context profile distribution type does not match authenticated scope")
@@ -1226,6 +1269,12 @@ func validateIdentityArtifactGraph(d *shared.Deps, files []decryptedSigningFile)
 		}
 		if !certificateMatches {
 			return nil, fmt.Errorf("identity context profile does not embed its core certificate")
+		}
+		if !profile.ExpirationDate.After(d.Now()) {
+			reason := fmt.Sprintf("the %s profile of %s expired at %s", binding.ProfileType, binding.BundleID, profile.ExpirationDate.UTC().Format(time.RFC3339))
+			files[index].Expired = reason
+			files[profileIndexes[profilePath]].Expired = reason
+			continue
 		}
 		core.contextCount++
 		cores[corePath] = core

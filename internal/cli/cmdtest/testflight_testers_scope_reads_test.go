@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestTesterReconciliationReadsStayInScope(t *testing.T) {
@@ -117,5 +119,62 @@ func TestTesterReconciliationReadsStayInScope(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Sent as it is, a bundle ID reaches App Store Connect as an app ID. It must
+// match a bundle ID exactly, never an app name.
+func TestTestersCommandsLookUpApp(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.app", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"1001","attributes":{"bundleId":"com.example.app"}}]}`))
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=1001"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1"}]}`))
+	if stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "list", "--app", "com.example.app", "--output", "json"); err != nil || !strings.Contains(stdout, "tester-1") {
+		t.Fatalf("stdout = %q, err = %v", stdout, err)
+	}
+
+	csvPath := filepath.Join(t.TempDir(), "testers.csv")
+	if err := os.WriteFile(csvPath, []byte("email\na@example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"add", "--email", "a@example.com", "--group", "Beta"},
+		{"remove", "--email", "a@example.com", "--confirm"},
+		{"invite", "--email", "a@example.com"},
+		{"export", "--output", filepath.Join(t.TempDir(), "out.csv")},
+		{"import", "--input", csvPath, "--dry-run"},
+		{"metrics", "--tester-id", "tester-1"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.missing", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			_, _, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "testers", args[0], "--app", "com.missing"}, args[1:]...)...)
+			if err == nil || !strings.Contains(err.Error(), `no app found for bundle ID "com.missing"`) {
+				t.Fatalf("error = %v, want the app lookup to fail", err)
+			}
+		})
+	}
+}
+
+func TestTestersReadsWithoutAppLookup(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "com.missing")
+	for _, test := range []struct {
+		name  string
+		query []string
+		args  []string
+	}{
+		{"list build alone", []string{"filter[builds]=build-1"}, []string{"list", "--build-id", "build-1"}},
+		{"export build alone", []string{"filter[builds]=build-1", "limit=200"}, []string{"export", "--build-id", "build-1", "--output", filepath.Join(t.TempDir(), "out.csv")}},
+		{"list several apps", []string{"filter[apps]=1001,1002"}, []string{"list", "--app", "1001,1002"}},
+		{"export several apps", []string{"filter[apps]=1001,1002", "limit=200"}, []string{"export", "--app", "1001,1002", "--output", filepath.Join(t.TempDir(), "out.csv")}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/betaTesters", test.query...), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			if _, _, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "testers"}, test.args...)...); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

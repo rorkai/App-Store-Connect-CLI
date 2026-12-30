@@ -62,8 +62,12 @@ func redactedDSAError(ctx context.Context, message string, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return context.DeadlineExceeded
 	}
+	redacted := &urlsanitize.TransportError{Message: message}
 	if netErr, ok := errors.AsType[net.Error](err); ok && netErr.Timeout() {
-		return &urlsanitize.TransportError{Message: message + " (timeout)", Err: os.ErrDeadlineExceeded}
+		redacted = &urlsanitize.TransportError{Message: message + " (timeout)", Err: os.ErrDeadlineExceeded}
 	}
-	return &urlsanitize.TransportError{Message: message}
+	if asc.IsTransientTransportError(err) {
+		return &asc.RetryableError{Err: redacted}
+	}
+	return redacted
 }

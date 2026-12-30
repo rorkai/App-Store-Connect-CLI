@@ -65,6 +65,45 @@ func applyPublishVersionMetadata(ctx context.Context, d *shared.Deps, client *as
 	return results, nil
 }
 
+// requireAcceptedMetadataURLs refuses a URL that App Store Connect is certain to
+// refuse, before the build is uploaded. Applying the metadata skips a locale
+// that the version already has unchanged, and a new version starts with the text
+// of an earlier one, so a match there passes. When a read fails or there are
+// more than five earlier versions, only applying the metadata checks the URLs.
+func requireAcceptedMetadataURLs(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform string, valuesByLocale map[string]map[string]string) error {
+	urlErr := shared.ValidateVersionLocalizationURLs(valuesByLocale)
+	if urlErr == nil {
+		return nil
+	}
+	existing, found, err := findPublishAppStoreVersion(ctx, d, client, appID, version, platform)
+	if shared.IsAmbiguousSelection(err) {
+		return err
+	}
+	if err != nil {
+		return nil
+	}
+	var versions []asc.Resource[asc.AppStoreVersionAttributes]
+	if found {
+		versions = append(versions, existing.Data)
+	} else {
+		requestCtx, cancel := d.Timeout(ctx)
+		all, err := client.GetAppStoreVersions(requestCtx, appID, asc.WithAppStoreVersionsPlatforms([]string{platform}), asc.Limit[asc.AppStoreVersionsOption](5))
+		cancel()
+		if err != nil || strings.TrimSpace(all.Links.Next) != "" {
+			return nil
+		}
+		versions = all.Data
+	}
+	for _, candidate := range versions {
+		_, _, err := d.UploadVersionLocalizationsWithWarnings(ctx, client, candidate.ID, valuesByLocale, true, shared.SubmitReadinessOptions{})
+		if !shared.IsLocalizationInputError(err) {
+			return nil
+		}
+		urlErr = err
+	}
+	return urlErr
+}
+
 // warnPublishNullMetadata names each field that a metadata file sets to null.
 // publish appstore never clears store text, so it says how to do that instead.
 func warnPublishNullMetadata(d *shared.Deps, nulls []publishNullMetadataField, version, platform string) {

@@ -117,6 +117,12 @@ var generatedQueries = map[string]generatedQuery{
 			"fields[territories]":    WithAppPriceSchedulePricesTerritoryFields,
 		},
 	},
+	"appPriceSchedules_getInstance": {
+		build: buildAppPriceScheduleQuery,
+		options: map[string]any{
+			"include": WithAppPriceScheduleInclude,
+		},
+	},
 	"appPriceSchedules_manualPrices_getToManyRelated": {
 		build: buildAppPriceSchedulePricesQuery,
 		options: map[string]any{
@@ -205,6 +211,12 @@ var generatedQueries = map[string]generatedQuery{
 			"fields[appEventLocalizations]": WithAppEventsLocalizationFields,
 			"include":                       WithAppEventsInclude,
 			"limit[localizations]":          WithAppEventsLocalizationsLimit,
+		},
+	},
+	"apps_appPriceSchedule_getToOneRelated": {
+		build: buildAppPriceScheduleQuery,
+		options: map[string]any{
+			"include": WithAppPriceScheduleInclude,
 		},
 	},
 	"apps_appStoreVersionExperimentsV2_getToManyRelated": {
@@ -337,6 +349,12 @@ var generatedQueries = map[string]generatedQuery{
 	"betaGroups_builds_getToManyRelated": {
 		build:   buildBetaGroupBuildsQuery,
 		options: map[string]any{},
+	},
+	"betaGroups_getInstance": {
+		build: buildBetaGroupQuery,
+		options: map[string]any{
+			"include": WithBetaGroupInclude,
+		},
 	},
 	"betaLicenseAgreements_getCollection": {
 		build: buildBetaLicenseAgreementsQuery,

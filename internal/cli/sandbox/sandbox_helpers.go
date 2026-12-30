@@ -45,7 +45,7 @@ func NormalizeSandboxTerritoryCode(value string) (string, error) {
 	}
 	normalized, err := ascterritory.Normalize(trimmed)
 	if err != nil {
-		return "", fmt.Errorf("--territory must be a valid App Store territory code")
+		return "", shared.TerritoryFlagError("--territory", err)
 	}
 	return normalized, nil
 }

@@ -99,13 +99,14 @@ func entitlementCapabilityCatalog() []entitlementCapability {
 	}
 }
 
-// noCapabilityEntitlements are signing, keychain, App Clip link, App Sandbox and
+// noCapabilityEntitlements are signing, keychain, App Clip, App Sandbox and
 // Hardened Runtime keys that no bundle ID capability controls.
 var noCapabilityEntitlements = map[string]struct{}{
 	"application-identifier":                                 {},
 	"beta-reports-active":                                    {},
 	"com.apple.application-identifier":                       {},
 	"com.apple.developer.associated-appclip-app-identifiers": {},
+	"com.apple.developer.on-demand-install-capable":          {},
 	"com.apple.developer.parent-application-identifiers":     {},
 	"com.apple.developer.team-identifier":                    {},
 	"com.apple.security.app-sandbox":                         {},

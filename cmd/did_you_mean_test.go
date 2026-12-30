@@ -342,6 +342,29 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		want  []string
 	}{
 		{
+			args:  []string{"review", "items", "get"},
+			group: "asc review items",
+			want:  []string{"asc review items list --submission SUBMISSION_ID"},
+		},
+		{
+			args:  []string{"subscriptions", "pricing", "availability", "territories"},
+			group: "asc subscriptions pricing availability",
+			want:  []string{"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID"},
+		},
+		{
+			args:  []string{"screenshots", "sync"},
+			group: "asc screenshots",
+			want: []string{
+				"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --dry-run",
+				"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --confirm",
+			},
+		},
+		{
+			args:  []string{"metadata", "import"},
+			group: "asc metadata",
+			want:  []string{"asc metadata plan --app APP_ID --version VERSION --dir ./metadata", "asc metadata push --app APP_ID --version VERSION --dir ./metadata --confirm"},
+		},
+		{
 			args:  []string{"bundle-ids", "capabilities", "view"},
 			group: "asc bundle-ids capabilities",
 			want:  []string{"asc bundle-ids capabilities list --bundle BUNDLE_RESOURCE_ID"},
@@ -377,7 +400,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"crashes"},
 			group: "asc",
-			want:  []string{"asc testflight crashes list --app APP_ID", "asc performance diagnostics list --build-id BUILD_ID"},
+			want:  []string{"asc testflight crashes list --app APP_ID --output json", "asc testflight crashes log --submission-id SUBMISSION_ID"},
 		},
 		{
 			args:  []string{"assets"},
@@ -414,7 +437,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"app-store-review-details", "update"},
 			group: "asc",
-			want:  []string{"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+			want:  []string{"asc review details-get --app APP_ID"},
 		},
 		{
 			args:  []string{"offers"},
@@ -509,8 +532,17 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			args:  []string{"pricing", "set"},
 			group: "asc pricing",
 			want: []string{
-				"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY",
+				"asc pricing current --app APP_ID",
+				"asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm",
 				"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
+			},
+		},
+		{
+			args:  []string{"pricing", "create"},
+			group: "asc pricing",
+			want: []string{
+				"asc pricing current --app APP_ID",
+				"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY",
 			},
 		},
 		{
@@ -658,7 +690,6 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc",
 			want: []string{
 				"asc review details-get --app APP_ID",
-				"asc review details-update --version-id VERSION_ID --notes NOTES",
 			},
 		},
 		{
@@ -879,6 +910,31 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc web business agreements",
 			want:  []string{"asc web business agreements list --output json", "asc web agreements status"},
 		},
+		{
+			args:  []string{"versions", "release-notes"},
+			group: "asc versions",
+			want:  []string{"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --whats-new TEXT"},
+		},
+		{
+			args:  []string{"apps", "testers"},
+			group: "asc apps",
+			want:  []string{"asc testflight testers list --app APP_ID"},
+		},
+		{
+			args:  []string{"testflight", "testers", "remove-from-group"},
+			group: "asc testflight testers",
+			want:  []string{"asc testflight testers remove-groups --id TESTER_ID --group GROUP_ID --confirm"},
+		},
+		{
+			args:  []string{"versions", "cancel"},
+			group: "asc versions",
+			want:  []string{"asc review status --app APP_ID --version-id VERSION_ID", "asc submit cancel --app APP_ID --version-id VERSION_ID --confirm"},
+		},
+		{
+			args:  []string{"config"},
+			group: "asc",
+			want:  []string{"asc auth status", "asc auth login --name NAME --key-id KEY_ID --issuer-id ISSUER_ID --private-key KEY_PATH", "asc auth init"},
+		},
 	}
 
 	for _, test := range tests {
@@ -913,6 +969,9 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc ads auth",
 		"asc age-rating",
 		"asc agreements",
+		"asc analytics",
+		"asc analytics instances",
+		"asc analytics reports",
 		"asc analytics requests",
 		"asc app-events localizations screenshots",
 		"asc app-events localizations video-clips",
@@ -941,8 +1000,10 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc finance",
 		"asc game-center achievements v2",
 		"asc iap",
+		"asc iap offer-codes",
 		"asc iap pricing",
 		"asc iap pricing availability",
+		"asc iap pricing schedules",
 		"asc iap versions",
 		"asc localizations",
 		"asc metadata",
@@ -950,11 +1011,13 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc pricing availability",
 		"asc pricing price-points",
 		"asc pricing schedule",
+		"asc pricing territories",
 		"asc product-pages",
 		"asc profiles local",
 		"asc release",
 		"asc review",
 		"asc review details",
+		"asc review items",
 		"asc review submissions",
 		"asc sandbox",
 		"asc screenshots",
@@ -966,17 +1029,20 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc subscriptions pricing",
 		"asc subscriptions pricing availability",
 		"asc subscriptions pricing plan-availability",
+		"asc subscriptions pricing prices",
 		"asc subscriptions review",
 		"asc subscriptions review screenshots",
 		"asc subscriptions versions images",
 		"asc testflight",
 		"asc testflight app-localizations",
+		"asc testflight crashes",
 		"asc testflight feedback",
 		"asc testflight groups",
 		"asc testflight review",
 		"asc testflight testers",
 		"asc users invites",
 		"asc versions",
+		"asc versions phased-release",
 		"asc web",
 		"asc web agreements",
 		"asc web apps",
@@ -1186,6 +1252,15 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 			wantStderr: "Error: unknown command `asc devices add`\n" +
 				"Try:\n" +
 				"  asc devices register --help\n" +
+				"For help:\n" +
+				"  asc devices --help\n",
+		},
+		{
+			name: "disable a device",
+			args: []string{"devices", "disable"},
+			wantStderr: "Error: unknown command `asc devices disable`\n" +
+				"Try:\n" +
+				"  asc devices update --id DEVICE_ID --status DISABLED\n" +
 				"For help:\n" +
 				"  asc devices --help\n",
 		},
@@ -1485,6 +1560,12 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// pricing.go: schedule create sets StartDateDefaultToday, so --start-date is
 	// optional; the only --free example still passes it.
 	"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY": "start date defaults to today",
+	// localizations.go: update requires a selector and one field; no example sets
+	// --whats-new alone.
+	"asc localizations update --version VERSION_ID --locale LOCALE --whats-new TEXT": "update requires only a selector and one field",
+	// beta_groups.go: edit requires --id and one field; no example enables the
+	// public link alone.
+	"asc testflight groups edit --id GROUP_ID --public-link-enabled": "edit requires only --id and one field",
 	// web_sign_in_keys.go: list takes no required flags.
 	"asc web sign-in-keys list --output json": "list takes no required flags",
 	// iap/version_images.go: list requires only --version-id and has no

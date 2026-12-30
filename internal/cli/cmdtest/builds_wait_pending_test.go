@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -409,9 +410,13 @@ func TestBuildsWaitReportPendingDuringDiscoveryWithoutVisibleUpload(t *testing.T
 				if result.Upload != nil {
 					t.Fatalf("expected no upload, got %+v", *result.Upload)
 				}
-				want := "No build or build upload matching the selector is visible yet."
-				if result.Summary != want {
-					t.Fatalf("summary = %q, want %q", result.Summary, want)
+				ruledOut := ""
+				if slices.Contains(test.extraArgs, "--since") {
+					ruledOut = ", or be ruled out by --since"
+				}
+				want := `No build or build upload matching the selector is visible yet; the build may still be uploading or processing` + ruledOut + `: see the received uploads with asc builds uploads list --app "123456789".`
+				if result.Summary != want || !strings.Contains(stderr, want) {
+					t.Fatalf("summary = %q, stderr = %q, want %q", result.Summary, stderr, want)
 				}
 				return
 			}
@@ -555,6 +560,17 @@ func TestBuildsWaitTimeoutWithoutReportPendingKeepsFailureAndAddsState(t *testin
 			wantPrefix: "Error: builds wait: timed out resolving build selector after 0s; ",
 			wantState:  `build upload "upload-78" (version 1.0.12, build 78, IOS) is COMPLETE and not yet visible as a build`,
 			wantResume: "resume with: asc builds wait --app 123456789 --build-number 78 --platform IOS --poll-interval 20ms --timeout 200ms; add --report-pending to print this state on stdout and exit 7",
+		},
+		{
+			name: "discovery without an upload",
+			args: []string{"--strict-auth", "builds", "wait", "--app", "123456789", "--build-number", "78", "--platform", "IOS", "--timeout", "200ms", "--poll-interval", "20ms"},
+			responses: map[string]string{
+				"/v1/builds":                      buildsWaitPendingEmptyCollection,
+				"/v1/apps/123456789/buildUploads": buildsWaitPendingEmptyCollection,
+			},
+			wantPrefix: "Error: builds wait: timed out resolving build selector after 0s; no build or build upload matching the selector is visible yet; ",
+			wantState:  `the build may still be uploading or processing, or be ruled out by --platform: see the received uploads with asc --strict-auth builds uploads list --app "123456789", and the builds with this number with asc --strict-auth builds list --app "123456789" --build-number 78 --include preReleaseVersion --output json`,
+			wantResume: "resume with: asc --strict-auth builds wait --app 123456789 --build-number 78 --platform IOS --poll-interval 20ms --timeout 200ms; add --report-pending to print this state on stdout and exit 7",
 		},
 		{
 			name: "processing",

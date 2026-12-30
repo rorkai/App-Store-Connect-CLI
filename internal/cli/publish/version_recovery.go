@@ -10,6 +10,46 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
+// findPublishAppStoreVersion returns the only version with this number on
+// platformValue. It is an error when App Store Connect lists more than one.
+func findPublishAppStoreVersion(parent context.Context, d *shared.Deps, client *asc.Client, appID, version, platformValue string) (*asc.AppStoreVersionResponse, bool, error) {
+	versions, err := shared.RetryReadWithFreshTimeoutWith(parent, d, func(requestCtx context.Context) (*asc.AppStoreVersionsResponse, error) {
+		return client.GetAppStoreVersions(
+			requestCtx,
+			appID,
+			asc.WithAppStoreVersionsVersionStrings([]string{version}),
+			asc.WithAppStoreVersionsPlatforms([]string{platformValue}),
+			asc.Limit[asc.AppStoreVersionsOption](10),
+		)
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	if versions == nil {
+		return nil, false, fmt.Errorf("empty app store versions response")
+	}
+	pageHasNext := strings.TrimSpace(versions.Links.Next) != ""
+
+	switch len(versions.Data) {
+	case 0:
+		if pageHasNext {
+			return nil, false, shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppStoreVersionError(version, platformValue, versions.Data, "", ""))
+		}
+		return nil, false, nil
+	case 1:
+		if pageHasNext {
+			return nil, false, shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppStoreVersionError(version, platformValue, versions.Data, "", ""))
+		}
+		return &asc.AppStoreVersionResponse{Data: versions.Data[0]}, true, nil
+	default:
+		ambiguous := shared.AmbiguousAppStoreVersionError(version, platformValue, versions.Data, "", "")
+		if pageHasNext {
+			ambiguous = shared.MarkAmbiguousSelectionSample(ambiguous)
+		}
+		return nil, false, ambiguous
+	}
+}
+
 func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version string, platform asc.Platform) (*asc.AppStoreVersionResponse, error) {
 	appID = strings.TrimSpace(appID)
 	version = strings.TrimSpace(version)
@@ -19,41 +59,7 @@ func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, cli
 	}
 
 	readVersion := func(parent context.Context) (*asc.AppStoreVersionResponse, bool, error) {
-		versions, err := shared.RetryReadWithFreshTimeoutWith(parent, d, func(requestCtx context.Context) (*asc.AppStoreVersionsResponse, error) {
-			return client.GetAppStoreVersions(
-				requestCtx,
-				appID,
-				asc.WithAppStoreVersionsVersionStrings([]string{version}),
-				asc.WithAppStoreVersionsPlatforms([]string{platformValue}),
-				asc.Limit[asc.AppStoreVersionsOption](10),
-			)
-		})
-		if err != nil {
-			return nil, false, err
-		}
-		if versions == nil {
-			return nil, false, fmt.Errorf("empty app store versions response")
-		}
-		pageHasNext := strings.TrimSpace(versions.Links.Next) != ""
-
-		switch len(versions.Data) {
-		case 0:
-			if pageHasNext {
-				return nil, false, shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppStoreVersionError(version, platformValue, versions.Data, "", ""))
-			}
-			return nil, false, nil
-		case 1:
-			if pageHasNext {
-				return nil, false, shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppStoreVersionError(version, platformValue, versions.Data, "", ""))
-			}
-			return &asc.AppStoreVersionResponse{Data: versions.Data[0]}, true, nil
-		default:
-			ambiguous := shared.AmbiguousAppStoreVersionError(version, platformValue, versions.Data, "", "")
-			if pageHasNext {
-				ambiguous = shared.MarkAmbiguousSelectionSample(ambiguous)
-			}
-			return nil, false, ambiguous
-		}
+		return findPublishAppStoreVersion(parent, d, client, appID, version, platformValue)
 	}
 
 	if existing, found, err := readVersion(ctx); err != nil || found {

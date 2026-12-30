@@ -1175,6 +1175,7 @@ func optionalBetaGroupCreateBool(value shared.OptionalBool) *bool {
 
 // newBetaGroupsGetCommand returns the beta groups get subcommand built on d.
 func newBetaGroupsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	command := shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Deps:       d,
 		Name:       "view",
@@ -1182,13 +1183,31 @@ func newBetaGroupsGetCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "View a TestFlight beta group by ID.",
 		LongHelp: `View a TestFlight beta group by ID.
 
+--include adds the related resources to the response's "included" array. Apple
+may include only some of the testers and builds. For all of them, run
+asc testflight groups testers list or asc testflight groups builds list with
+--group-id and --paginate.
+
 Examples:
-  asc testflight beta-groups view --id "GROUP_ID"`,
+  asc testflight beta-groups view --id "GROUP_ID"
+  asc testflight beta-groups view --id "GROUP_ID" --include app,betaRecruitmentCriteria --output json`,
 		IDUsage:     "Beta group ID",
 		IDType:      "betaGroups",
 		ErrorPrefix: "beta-groups view",
+		Flags: func(fs *flag.FlagSet) func() error {
+			value := shared.BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(betaGroupIncludeValues, ", "))
+			return func() (err error) {
+				if err := d.RejectBlankFlags(fs, "include"); err != nil {
+					return err
+				}
+				if include, err = shared.NormalizeSelection(value.String(), betaGroupIncludeValues, "--include"); err != nil {
+					return d.UsageErr(err)
+				}
+				return nil
+			}
+		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetBetaGroup(ctx, id)
+			return client.GetBetaGroup(ctx, id, asc.WithBetaGroupInclude(include))
 		},
 	})
 	shared.BindFlagAlias(command.FlagSet, "group-id", "id")
@@ -1404,6 +1423,7 @@ Examples:
 				return fmt.Errorf("beta-groups add-testers: %w", err)
 			}
 
+			emailsByID := map[string]string{}
 			if len(testerEmails) > 0 {
 				groupAppCtx, groupAppCancel := d.Timeout(ctx)
 				groupApp, err := client.GetBetaGroupApp(groupAppCtx, groupID)
@@ -1421,6 +1441,11 @@ Examples:
 					return err
 				}
 				testerIDs = append(testerIDs, resolvedIDs...)
+				for index, testerEmail := range deduplicateEmailsCaseInsensitive(testerEmails) {
+					if index < len(resolvedIDs) {
+						emailsByID[resolvedIDs[index]] = testerEmail
+					}
+				}
 			}
 
 			if len(testerIDs) == 0 {
@@ -1462,8 +1487,12 @@ Examples:
 					if len(testerEmails) == 1 && len(testerIDs) == 1 {
 						onlyEmail = testerEmails[0]
 					}
-					refusal := fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic())
-					return explainInternalGroupRefusal(ctx, d, client, refusal, onlyEmail, []string{groupID})
+					refusal := fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic(emailsByID))
+					explained := explainInternalGroupRefusal(ctx, d, client, refusal, onlyEmail, []string{groupID})
+					if _, hinted := errors.AsType[*shared.HintedError](explained); !hinted {
+						return explainBatchRefusal(refusal, addErr, membership)
+					}
+					return explained
 				}
 
 				result := &asc.BetaGroupTestersUpdateResult{

@@ -2946,7 +2946,7 @@ func TestSubmitValidationErrors(t *testing.T) {
 		{
 			name:    "create removed",
 			args:    []string{"submit", "create", "--confirm"},
-			wantErr: "Error: `asc submit create` was removed. Use `asc review submit` for already-uploaded builds, or `asc publish appstore --submit` for the full shipping path.",
+			wantErr: "Error: `asc submit create` was removed. Use `asc review submit` for already-uploaded builds, or `asc publish appstore --submit` for the full shipping path. Example: asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --confirm",
 		},
 		{
 			name:    "preflight removed",
@@ -3094,7 +3094,7 @@ func TestAppsValidationErrors(t *testing.T) {
 		{
 			name:    "apps create removed",
 			args:    []string{"apps", "create"},
-			wantErr: "Error: `asc apps create` was removed. Use `asc web apps create` instead.",
+			wantErr: "Error: `asc apps create` was removed. Use `asc web apps create` instead. Example: asc web apps create --name NAME --bundle-id BUNDLE_ID --sku SKU --apple-id EMAIL",
 		},
 		{
 			name:    "apps update missing id",

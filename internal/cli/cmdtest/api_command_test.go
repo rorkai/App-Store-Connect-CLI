@@ -218,6 +218,46 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 			wantErr: `api: include value "pricePoint" is not documented for GET /v1/subscriptions/{id}/prices (documented: territory, subscriptionPricePoint, additionalPriceTiers)`,
 		},
 		{
+			name:    "undocumented GET include value with its own path",
+			args:    []string{"api", "GET", "/v1/ciBuildRuns/123?include=actions"},
+			wantErr: `sourceBranchOrTag, destinationBranch, pullRequest); read it with asc api GET /v1/ciBuildRuns/123/actions. If Apple accepts it`,
+		},
+		{
+			name:    "undocumented GET include value of a collection",
+			args:    []string{"api", "GET", "/v1/ciProducts?include=build"},
+			wantErr: `api: include value "build" is not documented for GET /v1/ciProducts (documented: app, bundleId, primaryRepositories). If Apple accepts it`,
+		},
+		{
+			name:    "undocumented GET include value on a path asc api refuses",
+			args:    []string{"api", "GET", "/v1/apps/123?include=perfPowerMetrics"},
+			wantErr: `). If Apple accepts it`,
+		},
+		{
+			name:    "undocumented GET include value on a path with a required filter",
+			args:    []string{"api", "GET", "/v1/apps/123?include=customerReviewSummarizations"},
+			wantErr: `). If Apple accepts it`,
+		},
+		{
+			name:    "undocumented GET include value of an ID the shell would split",
+			args:    []string{"api", "GET", "/v1/ciBuildRuns/a;b?include=actions"},
+			wantErr: `read it with asc api GET ` + shared.ShellQuoteFlagValueOr("/v1/ciBuildRuns/a;b/actions", "PATH") + `. If Apple accepts it`,
+		},
+		{
+			name:    "undocumented GET include parameter with several values",
+			args:    []string{"api", "GET", "/v1/appAssetLibraries/123", "--query", "include=images", "--query", "include=videos"},
+			wantErr: `). If Apple accepts it`,
+		},
+		{
+			name:    "undocumented GET include parameter",
+			args:    []string{"api", "GET", "/v1/analyticsReports/123?include=instances"},
+			wantErr: `read it with asc api GET /v1/analyticsReports/123/instances. If Apple accepts it`,
+		},
+		{
+			name:    "undocumented GET limit of a related collection",
+			args:    []string{"api", "GET", "/v1/ciBuildRuns/123", "--query", "limit[actions]=5"},
+			wantErr: `limit[builds]); read it with asc api GET /v1/ciBuildRuns/123/actions. If Apple accepts it`,
+		},
+		{
 			name:    "undocumented GET filter value in a list",
 			args:    []string{"api", "GET", "/v1/apps/123/appStoreVersions", "--query", "filter[appVersionState]=READY_FOR_DISTRIBUTION,READY_FOR_SALE"},
 			wantErr: `api: filter[appVersionState] value "READY_FOR_SALE" is not documented for GET /v1/apps/{id}/appStoreVersions (documented: `,
@@ -793,9 +833,9 @@ func TestAPIPaginateMergesCollectionPages(t *testing.T) {
 
 func TestAPIPaginateRejectsNonCollectionResponse(t *testing.T) {
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/1"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"1"}}`))
+	reg.Register(asctest.GET("/v1/apps/1", "include=builds"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"1"}}`))
 
-	args := []string{"api", "GET", "/v1/apps/1", "--paginate"}
+	args := []string{"api", "GET", "/v1/apps/1", "--query", "include=builds", "--paginate"}
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
 	if code != rootcmd.ExitError {
 		t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitError)
@@ -803,8 +843,38 @@ func TestAPIPaginateRejectsNonCollectionResponse(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
+	if !strings.Contains(stderr, "Omit --paginate. To read every page of builds, run asc api GET /v1/apps/1/builds --paginate.") {
+		t.Fatalf("stderr = %q, want the request that has pages", stderr)
+	}
 	if !strings.Contains(stderr, "--paginate requires a collection response with a data array") {
 		t.Fatalf("stderr = %q, want collection error", stderr)
+	}
+}
+
+func TestAPIPaginateKeepsAdviceToTheFirstPage(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps"), asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"1"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps?cursor=NEXT"}}`))
+	reg.Register(asctest.GET("/v1/apps", "cursor=NEXT"), asctest.JSON(http.StatusOK, `{"data":null}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "api", "GET", "/v1/apps", "--paginate")
+	if code != rootcmd.ExitError || !strings.Contains(stderr, "page 2: --paginate requires a collection response") {
+		t.Fatalf("exit code = %d, stderr = %q, want the page 2 error", code, stderr)
+	}
+	if strings.Contains(stderr, "Omit --paginate") {
+		t.Fatalf("stderr = %q, want no advice to drop --paginate from a collection", stderr)
+	}
+}
+
+func TestAPIPaginateKeepsAdviceOffKnownCollections(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps"), asctest.JSON(http.StatusOK, `{"data":null}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "api", "GET", "/v1/apps", "--paginate")
+	if code != rootcmd.ExitError || !strings.Contains(stderr, "--paginate requires a collection response") {
+		t.Fatalf("exit code = %d, stderr = %q, want the collection error", code, stderr)
+	}
+	if strings.Contains(stderr, "Omit --paginate") {
+		t.Fatalf("stderr = %q, want no advice to drop --paginate from a collection", stderr)
 	}
 }
 

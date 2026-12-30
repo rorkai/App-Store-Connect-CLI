@@ -193,7 +193,7 @@ Supply exactly one parent flag. --image-id or --video-id next to a localization 
 Examples:
   asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-type PRODUCT_PAGE_HEADER_ASSET
   asc asset-library placements list --version-localization-id LOCALIZATION_ID --include image,video --paginate
-  asc asset-library placements list --custom-page-localization-id LOCALIZATION_ID --state FAILED --sort -lastModifiedDate
+  asc asset-library placements list --custom-page-localization-id LOCALIZATION_ID --state INVALID --sort -lastModifiedDate
   asc asset-library placements list --event-localization-id LOCALIZATION_ID --placement-type EVENT_CARD_ASSET
   asc asset-library placements list --retention-message-version-id VERSION_ID --include image
   asc asset-library placements list --image-id IMAGE_ID --paginate

@@ -28,7 +28,7 @@ func newBetaTestersMetricsCommand(d *shared.Deps) *ffcli.Command {
 
 	testerID := shared.BindResourceIDFlag(fs, "tester-id", "betaTesters", "Beta tester ID")
 	aliasID := shared.BindResourceIDFlag(fs, "id", "betaTesters", "Beta tester ID (alias of --tester-id)")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	period := fs.String("period", "", "Reporting period: "+strings.Join(betaTesterUsagePeriodList(), ", "))
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
@@ -80,6 +80,12 @@ Examples:
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("testflight beta-testers metrics: %w", err)
+			}
+			if strings.TrimSpace(*next) == "" {
+				resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("testflight beta-testers metrics: %w", err)
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

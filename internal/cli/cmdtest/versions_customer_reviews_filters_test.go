@@ -227,7 +227,7 @@ func TestVersionsCustomerReviewsFilterValidationMatchesAppLevelReviews(t *testin
 		{
 			name:        "unsupported territory",
 			args:        []string{"--territory", "not-a-territory"},
-			wantMessage: "--territory must be a valid App Store territory code",
+			wantMessage: `--territory: territory "not-a-territory" could not be mapped`,
 		},
 		{
 			name:        "response fields with a repeated comma",
@@ -262,7 +262,7 @@ func TestVersionsCustomerReviewsFilterValidationMatchesAppLevelReviews(t *testin
 		{
 			name:        "unsupported review territory",
 			args:        []string{"--review-territory", "USA,not-a-territory"},
-			wantMessage: "--review-territory must be a valid App Store territory code",
+			wantMessage: `--review-territory: territory "not-a-territory" could not be mapped`,
 		},
 		{
 			name:        "review territory with a trailing comma",

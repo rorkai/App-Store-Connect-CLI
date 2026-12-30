@@ -2109,7 +2109,7 @@ Examples:
 				return err
 			}
 
-			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", subscriptionValue, option)
+			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", d.TypedFlagValue(fs.Lookup("app")), subscriptionValue, option)
 			if err != nil {
 				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
@@ -2122,26 +2122,26 @@ Examples:
 // readSubscriptionAvailability reads a subscription's availability and turns
 // Apple's missing-availability 404 into the not-configured error with the
 // command that creates it.
-func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
+func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, typedApp, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
 	if err != nil {
 		if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
-			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, subscriptionID)
+			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, typedApp, subscriptionID)
 		}
 		return nil, fmt.Errorf("%s: failed to fetch subscription availability: %w", commandName, err)
 	}
 	return resp, nil
 }
 
-func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
+func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, typedApp, subscriptionID string) error {
 	safeID := asc.SanitizeTerminalText(subscriptionID)
-	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no availability configured yet; create it with: asc subscriptions pricing availability edit --subscription-id %s --territories \"USA\"\n", safeID, safeID)
+	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no availability configured yet; create it with: asc subscriptions pricing availability edit %s--subscription-id %s --territories \"USA\"\n", safeID, subscriptionAppArg(typedApp), safeID)
 	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf("%s: subscription %q has no availability configured", commandName, subscriptionID),
-		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --subscription-id SUBSCRIPTION_ID --territories USA.",
+		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --subscription-id SUBSCRIPTION_ID --territories USA, and with the same --app if you passed one.",
 	)
 }
 
@@ -2218,7 +2218,7 @@ Examples:
 					return err
 				}
 
-				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", subscriptionValue)
+				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", d.TypedFlagValue(fs.Lookup("app")), subscriptionValue)
 				if fetchErr != nil {
 					return fetchErr
 				}
@@ -2305,7 +2305,7 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 	territories := fs.String("territories", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
 	lastBool := &lastVisitedBoolFlag{}
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
-	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically")
+	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically; without this flag, the subscription's current setting is kept")
 	availableInNew := &availableInNewFlag.value
 	billingMode := fs.String("billing-mode", string(subscriptionBillingModeUpfront), "Billing mode: upfront or monthly-commitment")
 	confirmFlag := bindVisitedBoolFlag(fs, lastBool, "confirm", "Confirm monthly-commitment availability changes")
@@ -2322,6 +2322,10 @@ Pass --subscription-id (App Store Connect sets availability by subscription rath
 
 --all-territories selects every territory in Apple's current territory catalog
 instead of a --territories list.
+
+Without --available-in-new-territories, the command keeps the setting the
+subscription has now, or leaves it off when the subscription has no availability
+yet. Pass --available-in-new-territories=false to turn it off.
 
 Examples:
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
@@ -2412,6 +2416,28 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 					return fmt.Errorf("subscriptions pricing availability edit: failed to set monthly-commitment plan availability: %w", err)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
+			}
+
+			if !availableInNewFlag.provided {
+				readCtx, readCancel := d.Timeout(ctx)
+				current, err := client.GetSubscriptionAvailabilityForSubscription(readCtx, id)
+				readCancel()
+				switch {
+				case err == nil && !current.Data.Attributes.FutureTerritoriesKnown():
+					return d.MissingUsageError("App Store Connect did not report whether the subscription is available in new territories; pass --available-in-new-territories or --available-in-new-territories=false")
+				case err == nil:
+					*availableInNew = current.Data.Attributes.AvailableInNewTerritories
+				case errors.Is(err, asc.ErrNotFound):
+					exists, verifyErr := subscriptionExists(ctx, d, client, id)
+					if verifyErr != nil {
+						return fmt.Errorf("subscriptions pricing availability edit: %w", verifyErr)
+					}
+					if !exists {
+						return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability edit: subscription %q was not found: %w", id, err), "--subscription-id", subscriptionIDNotFoundHint)
+					}
+				default:
+					return fmt.Errorf("subscriptions pricing availability edit: failed to fetch current availability: %w", err)
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

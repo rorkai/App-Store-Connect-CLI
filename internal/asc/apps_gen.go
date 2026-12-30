@@ -161,10 +161,12 @@ func (c *Client) GetAppPricePoints(ctx context.Context, appID string, opts ...Pr
 }
 
 // GetAppPriceSchedule sends GET /v1/apps/{id}/appPriceSchedule (apps_appPriceSchedule_getToOneRelated).
-func (c *Client) GetAppPriceSchedule(ctx context.Context, appID string) (*AppPriceScheduleResponse, error) {
+func (c *Client) GetAppPriceSchedule(ctx context.Context, appID string, opts ...AppPriceScheduleOption) (*AppPriceScheduleResponse, error) {
 	appID = strings.TrimSpace(appID)
+	query := applyOptions(opts)
 	return getJSON[AppPriceScheduleResponse](ctx, c, readRequest{
 		Path:     fmt.Sprintf("/v1/apps/%s/appPriceSchedule", appID),
+		Query:    buildAppPriceScheduleQuery(query),
 		ParseErr: "failed to parse app price schedule response",
 	})
 }

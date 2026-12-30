@@ -65,6 +65,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc testflight review edit --id "app-1" --contact-first-name "FIRST_NAME" --contact-last-name "LAST_NAME" --contact-phone "PHONE" --contact-email "EMAIL"`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL. Missing: ",
 		},
 		{
 			name:          "no beta app localization and a required demo account",
@@ -93,6 +94,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "external testing. The app has no beta app localization in its primary locale. Create it with asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL. Then run asc testflight review submit --build-id BUILD_ID --confirm.",
 		},
 		{
 			name:          "beta app localization in the primary locale on a later page",
@@ -104,6 +106,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			primaryLocale: "en-US",
 			wantAdded:     []string{"  - beta app review contact email"},
 			notAdded:      []string{"primary locale"},
+			wantJSONHint:  "external testing. Missing: beta app review contact email. Find the detail ID with asc testflight review view --app APP_ID --output json, then set what is missing with asc testflight review edit --id DETAIL_ID --contact-email EMAIL. Then run asc testflight review submit",
 		},
 		{
 			name:          "build missing export compliance",
@@ -116,6 +119,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc builds update --build-id "build-1" --uses-non-exempt-encryption=false`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "external testing. TestFlight shows no export-compliance answer for the build. An answer that is already saved can take a few minutes to show",
 		},
 		{
 			name:          "nothing missing and Apple names no reason",
@@ -161,6 +165,16 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				"\nApp Store Connect no longer accepts beta app review submissions for this build's version number, so retrying or editing TestFlight information does not help.",
 				`Raise the version number (CFBundleShortVersionString), upload a new build, and submit that build: asc testflight review submit --build-id "NEW_BUILD_ID" --confirm`,
 			},
+		},
+		{
+			name:       "daily submission limit reached",
+			submitBody: `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.SUBMISSION_LIMIT_REACHED","title":"The request entity is not processable.","detail":"The beta submission limit is reached."}]}`,
+			wantAdded: []string{
+				"\nApple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached.",
+				`then run: asc testflight review submit --build-id "build-1" --confirm`,
+				`asc testflight review submissions list --app "APP_ID" --paginate`,
+			},
+			wantJSONHint: "Apple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached. Uploading again or editing TestFlight information does not help. Wait until the oldest of those submissions is more than 24 hours old, then run asc testflight review submit --build-id BUILD_ID --confirm. See the submissions with asc testflight review submissions list --app APP_ID --paginate.",
 		},
 		{
 			name:       "build already submitted",
@@ -218,8 +232,8 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 					t.Errorf("error must not contain %q:\n%s", unwanted, message)
 				}
 			}
-			if got := shared.JSONRecoveryHint(runErr); got != test.wantJSONHint {
-				t.Errorf("JSON recovery hint = %q, want %q", got, test.wantJSONHint)
+			if got := shared.JSONRecoveryHint(runErr); !strings.Contains(got, test.wantJSONHint) || (got != "") != (len(test.wantAdded) > 0) {
+				t.Errorf("JSON recovery hint = %q, want it to contain %q", got, test.wantJSONHint)
 			}
 			if len(test.wantAdded) == 0 && strings.Contains(message, "\n") {
 				t.Errorf("expected Apple's error alone, got:\n%s", message)

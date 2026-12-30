@@ -373,6 +373,12 @@ func TestMetadataValidateWarningsKeepReportValid(t *testing.T) {
 			wantWarnings: map[string]string{"supportUrl": "write 'ü' as %C3%BC"},
 		},
 		{
+			name:         "percent sign that escapes nothing, which Apple refuses only in version URLs",
+			appInfo:      `{"name":"App Name","privacyPolicyUrl":"https://example.com/100%","privacyChoicesUrl":"https://example.com/100%"}`,
+			version:      `{"description":"English description","supportUrl":"https://example.com/100%"}`,
+			wantWarnings: map[string]string{"supportUrl": "not a valid HTTP/HTTPS URL"},
+		},
+		{
 			name:         "implausibly short metadata",
 			appInfo:      `{"name":"X"}`,
 			version:      `{"description":"TBD"}`,

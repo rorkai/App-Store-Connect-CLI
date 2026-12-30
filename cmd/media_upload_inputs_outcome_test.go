@@ -243,6 +243,14 @@ func TestScreenshotUploadInputJSONHint(t *testing.T) {
 		if stdout != "" || envelope.Error.Type != tc.kind || !strings.Contains(hint, tc.advice) || !strings.Contains(hint, "--path") || !strings.Contains(hint, "asc screenshots validate") || strings.Contains(stderr, "private.") || strings.Contains(stderr, tc.file) {
 			t.Fatalf("want %q, stdout = %q, stderr = %q", tc.advice, stdout, stderr)
 		}
+		if tc.kind == "file_not_found" {
+			_, text := captureCommandOutput(t, func() {
+				Run([]string{"screenshots", "upload", "--version-localization", "LOC", "--path", tc.file, "--device-type", tc.device}, "test")
+			})
+			if !strings.Contains(text, "\nHint: "+hint) {
+				t.Fatalf("text stderr = %q, want the hint %q", text, hint)
+			}
+		}
 	}
 }
 

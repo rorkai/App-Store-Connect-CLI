@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
@@ -101,7 +102,7 @@ Examples:
 				subcommand := strings.TrimSpace(args[0])
 				if subcommand == "create" {
 					return shared.WithJSONRecoveryHint(
-						d.UsageError("`asc apps create` was removed. Use `asc web apps create` instead."),
+						d.UsageError("`asc apps create` was removed. Use `asc web apps create` instead. Example: asc web apps create --name NAME --bundle-id BUNDLE_ID --sku SKU --apple-id EMAIL"),
 						"Use `asc web apps create` instead.",
 					)
 				}
@@ -180,6 +181,10 @@ Examples:
 			include := fs.String("include", "", "Include related resources: "+strings.Join(appViewIncludeValues, ", "))
 			return func() (err error) {
 				if requestedIncludes, err = shared.NormalizeSelection(*include, appViewIncludeValues, "--include"); err != nil {
+					if invalid, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok && slices.Contains(shared.SplitCSV(*include), "appEncryptionDeclarations") {
+						invalid.Message = invalid.Error() + "; list encryption declarations with asc encryption declarations list --app APP_ID"
+						invalid.Hint = "List encryption declarations with asc encryption declarations list --app APP_ID."
+					}
 					return d.UsageErr(err)
 				}
 				if fieldValues, err = normalizeSparseField(fs, *fields, appAttributeFields, "--fields"); err != nil {
