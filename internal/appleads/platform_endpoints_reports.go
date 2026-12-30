@@ -43,6 +43,14 @@ const (
   "sorting": [{"field": "rankInGenre", "sortOrder": "ASC"}],
   "pagination": {"offset": 0, "pageSize": 20}
 }`
+	lowVolumeSearchTermsStarterPayload = `{
+  "fields": ["taps", "ttr", "tapInstalls", "tapInstallRate", "cpt", "tapInstallCPI"],
+  "filters": [
+    {"field": "promotedObjectId", "operator": "IN", "value": ["123456789"]}
+  ],
+  "timeRange": {"start": "%s", "end": "%s", "timeZone": "UTC", "granularity": "WEEKLY_SUN_SAT"},
+  "pagination": {"offset": 0, "pageSize": 20}
+}`
 	changeHistoryStarterPayload = `{
   "filters": [
     {"field": "eventTime", "operator": "BETWEEN", "value": ["%s", "%s"]},
@@ -154,6 +162,7 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 
 		platform("platform-query-app-impression-share-data", "v1/insights/apps/impression-share/query", []string{"insights", "impression-share", "find"}, BodyObject, "ImpressionShareQueryRequest", "ImpressionShareQueryResponse"),
 		platform("platform-query-app-search-term-popularity-data", "v1/insights/apps/search-term-popularity/query", []string{"insights", "search-term-popularity", "find"}, BodyObject, "SearchTermPopularityQueryRequest", "SearchTermPopularityQueryResponse"),
+		platform("platform-query-app-low-volume-search-term-data", "v1/insights/apps/searchterm-low-volume/query", []string{"insights", "low-volume-search-terms", "find"}, BodyObject, "LowVolumeSearchTermQueryRequest", "LowVolumeSearchTermQueryResponse"),
 
 		riskConfirm(platform("platform-apply-daily-budget-recommendations", "v1/recommendations/daily-budgets/apply", []string{"recommendations", "daily-budgets", "apply"}, BodyArray, "[ApplyDailyCapRecommendation]", "RecommendationApplyDailyBudgetResponse")),
 		riskConfirm(platform("platform-dismiss-daily-budget-recommendations", "v1/recommendations/daily-budgets/dismiss", []string{"recommendations", "daily-budgets", "dismiss"}, BodyArray, "[ApplyDailyCapRecommendation]", "RecommendationDismissDailyBudgetResponse")),
@@ -193,6 +202,10 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 			spec.BodyFileExample = "query.json"
 			spec.BodyHint = "Required: timeRange. Use UTC and WEEKLY_SUN_SAT (the last 65 weeks) or MONTHLY (the last 15 months); pageSize max 5000; at most 2 sort fields. This endpoint uses sorting[].sortOrder with ASC or DESC."
 			spec.BodyExample = fmt.Sprintf(searchTermPopularityStarterPayload, weekStart, weekEnd)
+		case spec.Name == "platform-query-app-low-volume-search-term-data":
+			spec.BodyFileExample = "query.json"
+			spec.BodyHint = "Required: a promotedObjectId filter (EQUALS or IN) and a timeRange with start, end, and granularity WEEKLY_SUN_SAT in UTC. The range covers at most 28 days and starts at most 65 weeks ago; it returns the weeks whose Sunday falls inside it. Rows sort by impressions, highest first, unless sorting is set; pageSize max 5000; at most 2 sort fields."
+			spec.BodyExample = fmt.Sprintf(lowVolumeSearchTermsStarterPayload, weekStart, weekEnd)
 		case spec.Name == "platform-query-change-history":
 			spec.BodyFileExample = "query.json"
 			spec.BodyHint = "filters must include eventTime and entityType. eventTime takes BETWEEN with two dates, or GREATER_THAN or LESS_THAN with one, and reaches back at most 183 days. entityType takes EQUALS or IN with Campaign, AdGroup, Keyword, NegativeKeyword, Ad, Creative, LocationGroup, AdAccount, or Org. All other filters take only EQUALS or IN."
