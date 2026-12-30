@@ -91,6 +91,10 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			wantExit, wantType := ExitError, "request_failed"
+			if test.status == http.StatusUnauthorized {
+				wantExit, wantType = ExitAuth, "authentication_required"
+			}
 			wantHost := "api.storekit.apple.com"
 			if test.environment == "sandbox" {
 				wantHost = "api.storekit-sandbox.apple.com"
@@ -123,7 +127,7 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 					idFlag = "--original-transaction-id"
 				}
 				args = append(args, idFlag, transaction, "--environment", test.environment)
-				if code := RunWithDeps(args, "test-version", d); code != ExitError || requests.Load() != 1 {
+				if code := RunWithDeps(args, "test-version", d); code != wantExit || requests.Load() != 1 {
 					t.Fatalf("exit = %d, requests = %d, stderr = %q", code, requests.Load(), stderr.String())
 				}
 				return stdout.String(), stderr.String()
@@ -154,7 +158,7 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 			if len(test.wantHint) == 0 {
 				private = append(private, "--environment")
 			}
-			checkCatalogRunnerHint(t, stdout, jsonErr, ExitError, test.status, "request_failed", test.wantHint, private)
+			checkCatalogRunnerHint(t, stdout, jsonErr, wantExit, test.status, wantType, test.wantHint, private)
 		})
 	}
 }
