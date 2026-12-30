@@ -171,7 +171,11 @@ Examples:
 			}
 			command, hasCommand := matchCommand(firstClassCommands, request.method, request.path)
 			if err != nil {
-				return requestError(fmt.Errorf("api: %w", err), request.method, request.path, command)
+				err = requestError(fmt.Errorf("api: %w", err), request.method, request.path, command)
+				if errors.Is(err, asc.ErrRawPaginationNotCollection) {
+					return shared.WithRecoveryHints(err, singleResourcePaginateHint(request.path, request.target), "The path does not return a collection. Omit --paginate, or request the path of a related collection.")
+				}
+				return err
 			}
 			if err := printResponse(d.IO.Out, response, *output.Pretty); err != nil {
 				return err
@@ -323,7 +327,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		return rawRequest{}, unknownOperationError(d, method, path, path, false)
 	}
 	if indexed && !allowUnknownPath {
-		if err := validateQuery(d, endpoint, values); err != nil {
+		if err := validateQuery(d, endpoint, path, values); err != nil {
 			// The failure is the query, not the --allow-unknown-path the
 			// message offers, so telemetry's failure parameter stays empty.
 			return rawRequest{}, shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, ""), undocumentedInputJSONHint)
@@ -409,7 +413,7 @@ const schemaLagHint = ". If Apple accepts it after this snapshot, pass --allow-u
 // PARAMETER_ERROR fails first as a usage error that lists what the operation
 // accepts. A repeated list parameter becomes the comma-separated list Apple
 // takes.
-func validateQuery(d *shared.Deps, endpoint schema.Endpoint, values url.Values) error {
+func validateQuery(d *shared.Deps, endpoint schema.Endpoint, path string, values url.Values) error {
 	operation := endpoint.Method + " " + endpoint.Path
 	documented := map[string]schema.Parameter{}
 	var names []string
@@ -426,7 +430,7 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, values url.Values) 
 			continue
 		}
 		if !ok {
-			return undocumentedQueryNameError(d, operation, key, names, documented)
+			return undocumentedQueryNameError(d, operation, path, key, names, documented)
 		}
 		if len(values[key]) > 1 && param.Type != "array" {
 			return d.InvalidUsageErrorf("api: query parameter %s takes one value for %s, got %d", key, operation, len(values[key]))
@@ -449,7 +453,7 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, values url.Values) 
 			for item := range strings.SplitSeq(value, ",") {
 				item = strings.TrimSpace(item)
 				if item != "" && !slices.Contains(param.Enum, item) {
-					return d.InvalidUsageErrorf("api: %s value %q is not documented for %s (documented: %s)"+schemaLagHint, key, item, operation, strings.Join(param.Enum, ", "))
+					return d.InvalidUsageErrorf("api: %s value %q is not documented for %s (documented: %s)%s"+schemaLagHint, key, item, operation, strings.Join(param.Enum, ", "), relatedPathHint(endpoint.Method, path, key, item))
 				}
 			}
 		}
@@ -457,7 +461,7 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, values url.Values) 
 	return nil
 }
 
-func undocumentedQueryNameError(d *shared.Deps, operation, key string, names []string, documented map[string]schema.Parameter) error {
+func undocumentedQueryNameError(d *shared.Deps, operation, path, key string, names []string, documented map[string]schema.Parameter) error {
 	// Shell escaping (filter\[app\]) and percent-encoding in --query
 	// (filter%5Bapp%5D) both reach Apple literally.
 	if strings.Contains(key, `\`) {
@@ -483,7 +487,49 @@ func undocumentedQueryNameError(d *shared.Deps, operation, key string, names []s
 	if closest != "" {
 		return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s; did you mean %s? (documented: %s)"+schemaLagHint, key, operation, closest, strings.Join(names, ", "))
 	}
-	return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s (documented: %s)"+schemaLagHint, key, operation, strings.Join(names, ", "))
+	method, _, _ := strings.Cut(operation, " ")
+	relationship := strings.TrimSuffix(strings.TrimPrefix(key, "limit["), "]")
+	return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s (documented: %s)%s"+schemaLagHint, key, operation, strings.Join(names, ", "), relatedPathHint(method, path, "include", relationship))
+}
+
+// relatedPathHint names the request that reads a relationship on its own path
+// when the resource does not document including it.
+func relatedPathHint(method, path, key, relationship string) string {
+	if method != http.MethodGet || key != "include" {
+		return ""
+	}
+	related, _, ok := relatedOperation(path, relationship)
+	if !ok {
+		return ""
+	}
+	return "; read it with asc api GET " + related
+}
+
+// relatedOperation returns the indexed GET operation under path that is named
+// after relationship. A name that only fills an {id} segment does not count.
+func relatedOperation(path, relationship string) (string, schema.Endpoint, bool) {
+	related := path + "/" + relationship
+	endpoint, indexed, err := schema.MatchOperation(http.MethodGet, related)
+	return related, endpoint, err == nil && indexed && strings.HasSuffix(endpoint.Path, "/"+relationship)
+}
+
+// singleResourcePaginateHint says what to send instead of --paginate on a path
+// that returns one resource. An included collection has pages on its own path.
+func singleResourcePaginateHint(path, target string) string {
+	_, rawQuery, _ := strings.Cut(target, "?")
+	hint := "GET " + path + " does not return a collection. Omit --paginate."
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return hint
+	}
+	for relationship := range strings.SplitSeq(query.Get("include"), ",") {
+		relationship = strings.TrimSpace(relationship)
+		related, endpoint, ok := relatedOperation(path, relationship)
+		if ok && slices.ContainsFunc(endpoint.Parameters, func(param schema.Parameter) bool { return param.Name == "limit" }) {
+			hint += " To read every page of " + relationship + ", run asc api GET " + related + " --paginate."
+		}
+	}
+	return hint
 }
 
 // isMethodName reports whether raw names a method, supported or not, so a
