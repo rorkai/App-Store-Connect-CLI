@@ -16,7 +16,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -358,7 +357,7 @@ func classify(path string, err error) ClassifiedError {
 		}
 	}
 
-	if isStoreKitUnauthorized(err) {
+	if isStoreKitKeyRefused(err) {
 		return ClassifiedError{Message: err.Error(), Hint: storeKitUnauthorizedHint}
 	}
 
@@ -368,9 +367,11 @@ func classify(path string, err error) ClassifiedError {
 	}
 }
 
-func isStoreKitUnauthorized(err error) bool {
-	apiErr, ok := errors.AsType[*storekit.APIError](err)
-	return ok && apiErr.HTTPStatusCode() == http.StatusUnauthorized
+// isStoreKitKeyRefused matches storekit.APIError without importing its package,
+// which would make this shared package depend on it.
+func isStoreKitKeyRefused(err error) bool {
+	var refused interface{ StoreKitKeyRefused() bool }
+	return errors.As(err, &refused) && refused.StoreKitKeyRefused()
 }
 
 // IsNetworkFailure reports whether err is a failure to reach a server (dial,
@@ -822,7 +823,7 @@ func JSONRecoveryHint(path string, err error) string {
 		return missingAuthHint
 	case errors.Is(err, asc.ErrUploadDeadline):
 		return uploadTimeoutHint + " Continue only after verifying the outcome of any write."
-	case isStoreKitUnauthorized(err):
+	case isStoreKitKeyRefused(err):
 		return storeKitUnauthorizedHint
 	}
 
