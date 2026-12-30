@@ -290,7 +290,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"download": {"asc certificates view --id CERT_ID", "asc signing fetch --bundle-id BUNDLE_ID --profile-type IOS_APP_STORE --output ./signing"},
 	},
 	"asc devices": {
-		"enable": {"asc devices update --id DEVICE_ID --status ENABLED"},
+		"disable": {"asc devices update --id DEVICE_ID --status DISABLED"},
+		"enable":  {"asc devices update --id DEVICE_ID --status ENABLED"},
 	},
 	"asc docs": {
 		"search": {"asc search --output json QUERY", "asc docs list"},

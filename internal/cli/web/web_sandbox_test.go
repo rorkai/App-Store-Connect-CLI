@@ -52,7 +52,7 @@ func TestWebSandboxCreateValidationErrors(t *testing.T) {
 		{
 			name:    "invalid territory",
 			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Passwordtest1", "--territory", "ZZZ"},
-			wantErr: "--territory must be a valid App Store territory code",
+			wantErr: `--territory: territory "ZZZ" could not be mapped`,
 		},
 	}
 
