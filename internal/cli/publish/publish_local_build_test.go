@@ -1218,16 +1218,23 @@ func TestPublishAppStoreMetadataInputFailureUsesUsageExit(t *testing.T) {
 }
 
 func TestPublishAppStoreChecksMetadataURLsBeforeUpload(t *testing.T) {
-	const existingVersion = `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}]}`
+	const unchanged, changed = "https://example.com/ü", "https://example.com/"
 	const wantErr = `locale "en-US": supportUrl must be a valid URI`
 	for _, test := range []struct {
-		name, versions, remoteURL, wantErr string
-		dryRun                             bool
+		name          string
+		remoteURL     map[string]string // by the version App Store Connect has
+		exported      string
+		next, wantErr string
+		dryRun        bool
 	}{
-		{name: "new version", versions: `{"data":[]}`, wantErr: wantErr},
-		{name: "changed in an existing version", versions: existingVersion, remoteURL: "https://example.com/", wantErr: wantErr},
-		{name: "unchanged in an existing version", versions: existingVersion, remoteURL: "https://example.com/ü"},
-		{name: "offline dry run warns", dryRun: true, wantErr: "Warning: "},
+		{name: "first version", wantErr: wantErr},
+		{name: "new version", remoteURL: map[string]string{"1.0.0": changed}, wantErr: wantErr},
+		{name: "new version that starts with the same text", remoteURL: map[string]string{"1.0.0": unchanged}},
+		{name: "changed in the version", remoteURL: map[string]string{"1.2.3": changed}, wantErr: wantErr},
+		{name: "unchanged in the version", remoteURL: map[string]string{"1.2.3": unchanged}},
+		{name: "incomplete version list", remoteURL: map[string]string{"1.2.3": unchanged}, next: "https://api.appstoreconnect.apple.com/v1/apps/123456789/appStoreVersions?cursor=next"},
+		{name: "local build of another version", remoteURL: map[string]string{"1.2.3": unchanged, "2.0.0": changed}, exported: "2.0.0", wantErr: wantErr},
+		{name: "offline dry run warns", dryRun: true, wantErr: wantErr},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			stubPublishCommandSeams(t)
@@ -1247,32 +1254,53 @@ func TestPublishAppStoreChecksMetadataURLsBeforeUpload(t *testing.T) {
 				return nil, uploadReached
 			}
 			swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				switch req.Method + " " + req.URL.Path {
-				case "GET /v1/apps/123456789/appStoreVersions":
-					return publishCommandJSONResponse(http.StatusOK, test.versions)
-				case "GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations":
-					return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","supportUrl":"`+test.remoteURL+`"}}]}`)
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/appStoreVersions" {
+					var versions []string
+					for version := range test.remoteURL {
+						if filter := req.URL.Query().Get("filter[versionString]"); filter == "" || filter == version {
+							versions = append(versions, fmt.Sprintf(`{"type":"appStoreVersions","id":%q,"attributes":{"versionString":%q,"platform":"IOS"}}`, version, version))
+						}
+					}
+					return publishCommandJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{"next":%q}}`, strings.Join(versions, ","), test.next))
+				}
+				for version, remoteURL := range test.remoteURL {
+					if req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/"+version+"/appStoreVersionLocalizations" {
+						return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","supportUrl":"`+remoteURL+`"}}]}`)
+					}
 				}
 				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
 				return nil, nil
 			}))
 
-			args := []string{"--app", "123456789", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--metadata-dir", metadataDir}
+			args := []string{"--app", "123456789", "--version", "1.2.3", "--build-number", "42", "--metadata-dir", metadataDir}
+			if test.exported == "" {
+				args = append(args, "--ipa", writePublishIPA(t, "iPhoneOS"))
+			} else {
+				stubPublishArchiveAndExport()
+				export := runPublishExportFn
+				runPublishExportFn = func(ctx context.Context, opts localxcode.ExportOptions) (*localxcode.ExportResult, error) {
+					result, err := export(ctx, opts)
+					result.Version = test.exported
+					return result, err
+				}
+				args = append(args, "--workspace", "Demo.xcworkspace", "--scheme", "Demo", "--export-options", "ExportOptions.plist")
+			}
 			if test.dryRun {
 				args = append(args, "--dry-run")
 			}
 			_, stderr, runErr := runPublishCommand(t, newPublishAppStoreCommand, args)
-			if !strings.Contains(stderr, test.wantErr) {
-				t.Fatalf("stderr = %q, want %q", stderr, test.wantErr)
-			}
 			switch {
 			case test.dryRun:
-				if runErr != nil {
-					t.Fatalf("dry run error: %v", runErr)
+				if runErr != nil || !strings.HasPrefix(stderr, "Warning: ") || !strings.Contains(stderr, test.wantErr) {
+					t.Fatalf("dry run error = %v, stderr = %q, want a warning with %q", runErr, stderr, test.wantErr)
+				}
+			case test.next != "":
+				if !shared.IsAmbiguousSelection(runErr) {
+					t.Fatalf("error = %v, want the version refused as ambiguous before the upload", runErr)
 				}
 			case test.wantErr != "":
-				if !errors.Is(runErr, flag.ErrHelp) {
-					t.Fatalf("error = %v, want a usage error before the upload", runErr)
+				if !errors.Is(runErr, flag.ErrHelp) || !strings.Contains(stderr, test.wantErr) {
+					t.Fatalf("error = %v, stderr = %q, want %q before the upload", runErr, stderr, test.wantErr)
 				}
 			case !errors.Is(runErr, uploadReached):
 				t.Fatalf("error = %v, want the upload to start", runErr)

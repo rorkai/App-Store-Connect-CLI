@@ -65,31 +65,42 @@ func applyPublishVersionMetadata(ctx context.Context, d *shared.Deps, client *as
 	return results, nil
 }
 
-// requireAcceptedMetadataURLs refuses a URL that App Store Connect refuses,
-// before the build is uploaded. A locale that the version already has unchanged
-// passes, because applying the metadata skips it.
+// requireAcceptedMetadataURLs refuses a URL that App Store Connect is certain to
+// refuse, before the build is uploaded. Applying the metadata skips a locale
+// that the version already has unchanged, and a new version starts with the text
+// of an earlier one, so a match there passes. When a read fails, applying the
+// metadata still checks the URLs.
 func requireAcceptedMetadataURLs(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform string, valuesByLocale map[string]map[string]string) error {
 	urlErr := shared.ValidateVersionLocalizationURLs(valuesByLocale)
 	if urlErr == nil {
 		return nil
 	}
-	requestCtx, cancel := d.Timeout(ctx)
-	versions, err := client.GetAppStoreVersions(
-		requestCtx,
-		appID,
-		asc.WithAppStoreVersionsVersionStrings([]string{version}),
-		asc.WithAppStoreVersionsPlatforms([]string{platform}),
-		asc.Limit[asc.AppStoreVersionsOption](10),
-	)
-	cancel()
-	if err != nil {
+	existing, found, err := findPublishAppStoreVersion(ctx, d, client, appID, version, platform)
+	if shared.IsAmbiguousSelection(err) {
 		return err
 	}
-	if len(versions.Data) != 1 {
-		return urlErr
+	if err != nil {
+		return nil
 	}
-	_, _, err = d.UploadVersionLocalizationsWithWarnings(ctx, client, versions.Data[0].ID, valuesByLocale, true, shared.SubmitReadinessOptions{})
-	return err
+	var versions []asc.Resource[asc.AppStoreVersionAttributes]
+	if found {
+		versions = append(versions, existing.Data)
+	} else {
+		requestCtx, cancel := d.Timeout(ctx)
+		all, err := client.GetAppStoreVersions(requestCtx, appID, asc.Limit[asc.AppStoreVersionsOption](200))
+		cancel()
+		if err != nil || strings.TrimSpace(all.Links.Next) != "" {
+			return nil
+		}
+		versions = all.Data
+	}
+	for _, candidate := range versions {
+		_, _, err := d.UploadVersionLocalizationsWithWarnings(ctx, client, candidate.ID, valuesByLocale, true, shared.SubmitReadinessOptions{})
+		if !shared.IsLocalizationInputError(err) {
+			return nil
+		}
+	}
+	return urlErr
 }
 
 // warnPublishNullMetadata names each field that a metadata file sets to null.

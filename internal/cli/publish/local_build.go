@@ -78,6 +78,8 @@ type publishLocalBuildConfig struct {
 	SourceProvenance      bool
 	ArchiveXcodebuildArgs []string
 	ExportXcodebuildArgs  []string
+	// beforeUpload can stop the upload of the exported version.
+	beforeUpload func(ctx context.Context, version string) error
 }
 
 type publishLocalBuildExecutionResult struct {
@@ -491,6 +493,11 @@ func runPublishLocalBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 	fileInfo, err := validateArtifactPath(exportedArtifactPath)
 	if err != nil {
 		return nil, fmt.Errorf("validate exported %s: %w", artifactName, err)
+	}
+	if config.beforeUpload != nil {
+		if err := config.beforeUpload(ctx, result.Version); err != nil {
+			return nil, err
+		}
 	}
 	uploadRequestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
 	defer cancel()
