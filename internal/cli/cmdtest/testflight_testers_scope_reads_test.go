@@ -159,16 +159,15 @@ func TestTestersCommandsLookUpApp(t *testing.T) {
 
 func TestTestersReadsWithoutAppLookup(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "com.missing")
-	outputPath := filepath.Join(t.TempDir(), "out.csv")
 	for _, test := range []struct {
 		name  string
 		query []string
 		args  []string
 	}{
 		{"list build alone", []string{"filter[builds]=build-1"}, []string{"list", "--build-id", "build-1"}},
-		{"export build alone", []string{"filter[builds]=build-1", "limit=200"}, []string{"export", "--build-id", "build-1", "--output", outputPath}},
+		{"export build alone", []string{"filter[builds]=build-1", "limit=200"}, []string{"export", "--build-id", "build-1", "--output", filepath.Join(t.TempDir(), "out.csv")}},
 		{"list several apps", []string{"filter[apps]=1001,1002"}, []string{"list", "--app", "1001,1002"}},
-		{"export several apps", []string{"filter[apps]=1001,1002", "limit=200"}, []string{"export", "--app", "1001,1002", "--output", outputPath}},
+		{"export several apps", []string{"filter[apps]=1001,1002", "limit=200"}, []string{"export", "--app", "1001,1002", "--output", filepath.Join(t.TempDir(), "out.csv")}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
