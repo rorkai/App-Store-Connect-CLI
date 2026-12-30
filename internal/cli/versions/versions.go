@@ -159,12 +159,12 @@ Examples:
 			if len(includeValues) > 0 && strings.TrimSpace(*next) != "" {
 				return shared.WithDiagnostic(d.InvalidUsageError("versions list: --next cannot be combined with --include"), shared.DiagnosticConflictingInput, "--include")
 			}
+			if err := d.RejectBlankFlags(fs, "fields"); err != nil {
+				return err
+			}
 			fieldValues, err := shared.NormalizeSelection(fields.String(), shared.IncludedResourceFields("appStoreVersions"), "--fields")
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("versions list: %w", err))
-			}
-			if fields.Provided() && len(fieldValues) == 0 {
-				return shared.WithDiagnostic(d.InvalidUsageError("versions list: --fields must not be empty"), shared.DiagnosticInvalidInput, "--fields")
 			}
 			if *latest && fields.Provided() && (!slices.Contains(fieldValues, "platform") || !slices.Contains(fieldValues, "createdDate")) {
 				return shared.WithDiagnostic(d.InvalidUsageError("versions list: --latest compares platform and createdDate; add both to --fields"), shared.DiagnosticConflictingInput, "--fields")
