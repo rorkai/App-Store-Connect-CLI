@@ -306,11 +306,11 @@ func TestDeveloperPushKeyCreateLimitsKeyToBundleIDs(t *testing.T) {
 					return developerPortalTestResponse(200, `{"resultCode":0,"keys":[{"keyId":"KEY123","services":[`+tc.service+`]}]}`, nil), nil
 				}
 			})
-			_, err := client.CreateDeveloperPushKey(context.Background(), "Push", []string{"BUNDLE1", "BUNDLE2"}, "production")
+			_, err := client.CreateDeveloperPushKey(context.Background(), "Push", []string{"BUNDLE2", "BUNDLE1", "BUNDLE2"}, "production")
 			if tc.ok && err != nil {
 				t.Fatal(err)
 			}
-			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "key KEY123 created, but its limit")) {
+			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "asc web push-keys revoke --key-id KEY123 ")) {
 				t.Fatalf("err = %v, want the unverified limit", err)
 			}
 		})

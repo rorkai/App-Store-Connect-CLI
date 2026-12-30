@@ -249,9 +249,9 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 	} else if create {
 		fs.StringVar(&name, "name", "", "Key display name")
 		bundleIDs = shared.BindRepeatableResourceIDFlag(fs, "bundle-id", "bundleIds", "Bundle ID resource ID the key is limited to, not reverse-DNS identifier (repeatable; requires --environment)")
-		fs.StringVar(&environment, "environment", "", "APNs environment the key is limited to: production or sandbox (default: both)")
-		shortUsage = "asc web " + kind.group + " create --name NAME [--environment production|sandbox] [--bundle-id BUNDLE_RESOURCE_ID] --output-dir DIR --confirm [flags]"
-		longHelp += " Without --bundle-id the key can push to every app of the team."
+		fs.StringVar(&environment, "environment", "", "APNs environment the key is limited to: production or sandbox (requires --bundle-id)")
+		shortUsage = "asc web " + kind.group + " create --name NAME [--bundle-id BUNDLE_RESOURCE_ID --environment production|sandbox] --output-dir DIR --confirm [flags]"
+		longHelp += " Without --bundle-id the key can push to every app of the team, in sandbox and production."
 	} else {
 		fs.StringVar(&keyID, "key-id", "", "Developer Portal authentication key ID")
 	}
@@ -290,6 +290,9 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		}
 		if len(*bundleIDs) > 0 && environment == "" {
 			return d.InvalidUsageError("--environment is required with --bundle-id")
+		}
+		if environment != "" && len(*bundleIDs) == 0 {
+			return d.InvalidUsageError("--bundle-id is required with --environment")
 		}
 		if !create && !webSignInKeyIDPattern.MatchString(keyID) {
 			return shared.WithDiagnostic(d.InvalidUsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")

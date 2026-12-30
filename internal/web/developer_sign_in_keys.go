@@ -148,17 +148,18 @@ var pushKeyEnvironments = map[string]string{"": "all", "production": "prod", "sa
 
 // CreateDeveloperPushKey creates an APNs key. With bundleIDs it is topic-specific:
 // it can push to those Bundle IDs only, in one environment. Without them it is
-// team-scoped, and an empty environment means sandbox and production.
+// team-scoped, for sandbox and production, and environment must be empty.
 func (c *Client) CreateDeveloperPushKey(ctx context.Context, name string, bundleIDs []string, environment string) (*DeveloperSignInKey, error) {
 	portalEnvironment, ok := pushKeyEnvironments[environment]
 	if !ok {
 		return nil, fmt.Errorf("environment must be production or sandbox")
 	}
+	if (len(bundleIDs) > 0) != (environment != "") {
+		return nil, fmt.Errorf("a topic-specific key requires Bundle IDs and an environment")
+	}
 	scope, identifiers := "team", map[string]any{}
 	if len(bundleIDs) > 0 {
-		if environment == "" {
-			return nil, fmt.Errorf("a topic-specific key requires an environment")
-		}
+		bundleIDs = slices.Compact(slices.Sorted(slices.Values(bundleIDs)))
 		for _, bundleID := range bundleIDs {
 			if !developerKeyIDPattern.MatchString(bundleID) {
 				return nil, fmt.Errorf("invalid opaque bundle resource ID")
@@ -175,7 +176,7 @@ func (c *Client) CreateDeveloperPushKey(ctx context.Context, name string, bundle
 		return nil, fmt.Errorf("key %s created, but the APNs service was not verified; inspect before retrying", detail.KeyID)
 	}
 	if len(bundleIDs) > 0 && !detail.isTopicKey(bundleIDs, portalEnvironment) {
-		return nil, fmt.Errorf("key %s created, but its limit to the requested Bundle IDs and environment was not verified; inspect before retrying", detail.KeyID)
+		return nil, fmt.Errorf("key %s created, but its limit to the requested Bundle IDs and environment was not verified, so its private key was not downloaded; revoke it with asc web push-keys revoke --key-id %s --developer-team %s --confirm", detail.KeyID, detail.KeyID, c.developerPortalTeamID())
 	}
 	return detail, nil
 }

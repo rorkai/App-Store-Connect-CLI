@@ -1157,6 +1157,12 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "web push-keys create with environment but no bundle-id",
+			args:    []string{"web", "push-keys", "create", "--name", "Push", "--environment", "sandbox", "--output-dir", "keys", "--confirm"},
+			wantErr: "--bundle-id is required with --environment",
+			deps:    true,
+		},
+		{
 			name:    "web push-keys create with reverse-DNS bundle-id",
 			args:    []string{"web", "push-keys", "create", "--name", "Push", "--bundle-id", "com.example.app", "--environment", "production", "--output-dir", "keys", "--confirm"},
 			wantErr: "--bundle-id must be an opaque Bundle ID resource ID",
