@@ -26,6 +26,8 @@ import (
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
 
+const uploadRefusedHint = "Apple's upload storage did not accept the file, so nothing was notarized. Run asc notarization submit again with the same --file; it starts a new submission."
+
 var (
 	runStaplerStaple              = localxcode.StapleWithVerifier
 	runStaplerValidate            = localxcode.ValidateWithVerifier
@@ -1611,7 +1613,11 @@ Examples:
 
 			contentType := notaryContentType(pathValue)
 			if err := asc.UploadToS3(uploadCtx, creds, snapshot, sha256Hash, snapshotSize, contentType); err != nil {
-				return fmt.Errorf("notarization submit: upload failed: %w", err)
+				err = fmt.Errorf("notarization submit: upload failed: %w", err)
+				if _, refused := errors.AsType[*asc.NotaryUploadRefusedError](err); refused {
+					return shared.WithRecoveryHints(err, uploadRefusedHint, uploadRefusedHint)
+				}
+				return err
 			}
 			releaseSnapshot()
 

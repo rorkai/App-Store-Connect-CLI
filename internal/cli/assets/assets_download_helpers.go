@@ -254,24 +254,40 @@ func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, r
 		return 0, contentType, false, downloadErr
 	}
 
+	body := downloadBody{resp.Body, rawURL}
 	if root != nil {
 		relPath := strings.TrimSpace(resolveOutputPath(contentType))
 		if preserveEquivalentPNG && overwrite && isRegularFileInRoot(*root, relPath) {
-			written, unchanged, err := writeScreenshotDownloadInRoot(*root, relPath, resp.Body)
+			written, unchanged, err := writeScreenshotDownloadInRoot(*root, relPath, body)
 			return written, contentType, unchanged, err
 		}
-		n, err := writeDownloadedFileInRoot(*root, relPath, resp.Body, overwrite)
+		n, err := writeDownloadedFileInRoot(*root, relPath, body, overwrite)
 		return n, contentType, false, err
 	}
 
 	outputPath := d.OSPath(strings.TrimSpace(resolveOutputPath(contentType)))
 	if preserveEquivalentPNG && overwrite && isRegularFile(outputPath) {
-		written, unchanged, err := writeScreenshotDownload(outputPath, resp.Body)
+		written, unchanged, err := writeScreenshotDownload(outputPath, body)
 		return written, contentType, unchanged, err
 	}
 
-	n, err := writeDownloadedFile(outputPath, resp.Body, overwrite)
+	n, err := writeDownloadedFile(outputPath, body, overwrite)
 	return n, contentType, false, err
+}
+
+// downloadBody reports a response body that stops early as a failed download
+// rather than a bare read error such as "unexpected EOF".
+type downloadBody struct {
+	io.Reader
+	rawURL string
+}
+
+func (b downloadBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if err != nil && err != io.EOF {
+		err = urlsanitize.NewTransportError("download", urlsanitize.RedactURLForError(b.rawURL), err)
+	}
+	return n, err
 }
 
 func assetDownloadCheckRedirect(req *http.Request, via []*http.Request) error {

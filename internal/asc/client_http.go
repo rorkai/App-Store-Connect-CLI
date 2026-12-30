@@ -1256,6 +1256,9 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 	sanitized := sanitizeErrorBody(body)
 	if strings.TrimSpace(sanitized) == "" {
 		sanitized = "unknown error"
+		if statusCode > 0 {
+			sanitized = fmt.Sprintf("unknown error (status %d)", statusCode)
+		}
 	}
 
 	return &APIError{
