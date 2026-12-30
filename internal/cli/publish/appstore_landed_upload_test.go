@@ -46,6 +46,7 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 		{name: "refused duplicate with metadata and submit", uploadErr: refused, args: []string{"--metadata-dir", metadataDir, "--submit", "--confirm"}, want: landedUploadLead + steps("42", "review submit") + " --confirm`." + metadataStep},
 		{name: "local build committed with another build number", local: true, uploadErr: committed, want: committedUploadLead + steps("43", "versions attach-build") + "`."},
 		{name: "local build fails after the upload", local: true, want: committedUploadLead + steps("42", "versions attach-build") + "`."},
+		{name: "local build with release settings", local: true, args: []string{"--release-type", "MANUAL", "--phased-release"}, want: committedUploadLead + strings.Replace(steps("42", "versions attach-build"), "--if-exists skip", "--if-exists update --release-type MANUAL", 1) + "`." + appStorePhasedReleaseSuffix},
 		{name: "local build rejected in processing", local: true, args: []string{"--wait"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

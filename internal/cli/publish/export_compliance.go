@@ -19,6 +19,19 @@ const (
 	appStoreContinueHint   shared.JSONHint = "run the same command again. After a local build, use asc versions attach-build or asc review submit with --build-id BUILD_ID instead."
 )
 
+// appStoreContinueHintFor adds the release settings that attach-build and
+// review submit do not set.
+func appStoreContinueHintFor(release shared.VersionReleaseSettings) shared.JSONHint {
+	hint := appStoreContinueHint
+	if release.ReleaseType != "" {
+		hint += " Before you submit that way, set the release type with asc versions update --version-id VERSION_ID --release-type RELEASE_TYPE; SCHEDULED also needs --earliest-release-date DATE."
+	}
+	if release.PhasedRelease {
+		hint += " Before you submit that way, create the phased release with asc versions phased-release create --version-id VERSION_ID, unless asc versions phased-release view --version-id VERSION_ID shows one."
+	}
+	return hint
+}
+
 func bindPublishEncryptionFlag(fs *flag.FlagSet) *string {
 	return fs.String(publishEncryptionFlag, "", "Answer export compliance for a build that has no answer yet: true or false (waits for processing)")
 }

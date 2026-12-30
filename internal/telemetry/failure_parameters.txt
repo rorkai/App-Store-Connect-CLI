@@ -713,6 +713,7 @@
 --period
 --period-count
 --periods
+--phased-release
 --phased-release-fields
 --pkg
 --pkg-path

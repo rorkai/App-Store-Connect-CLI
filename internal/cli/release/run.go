@@ -24,6 +24,7 @@ import (
 const (
 	stepValidateBuild        = "validate_build"
 	stepEnsureVersion        = "ensure_version"
+	stepApplyReleaseSettings = "apply_release_settings"
 	stepApplyMetadata        = "apply_metadata"
 	stepApplyRoutingCoverage = "apply_routing_coverage"
 	stepAttachBuild          = "attach_build"
@@ -44,6 +45,7 @@ type runOptions struct {
 	AppID                       string
 	Version                     string
 	BuildID                     string
+	ReleaseSettings             shared.VersionReleaseSettings
 	MetadataDir                 string
 	CopyMetadataFrom            string
 	SelectedCopyFields          []string
@@ -262,6 +264,9 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 
 	versionID := strings.TrimSpace(checkpoint.VersionID)
 	versionPlannedCreate := false
+	// ensuredVersion is the version as ensure_version saw it; it stays nil when
+	// a resumed run skips that step.
+	var ensuredVersion *asc.AppStoreVersionResponse
 
 	runStep := func(name, remediation string, fn func() (stepOutcome, error)) error {
 		start := d.Now()
@@ -435,12 +440,15 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				}, nil
 			}
 			created, createErr := client.CreateAppStoreVersion(requestCtx, opts.AppID, asc.AppStoreVersionCreateAttributes{
-				Platform:      asc.Platform(opts.Platform),
-				VersionString: opts.Version,
+				Platform:            asc.Platform(opts.Platform),
+				VersionString:       opts.Version,
+				ReleaseType:         opts.ReleaseSettings.ReleaseType,
+				EarliestReleaseDate: opts.ReleaseSettings.EarliestReleaseDate,
 			})
 			if createErr != nil {
 				return stepOutcome{}, fmt.Errorf("ensure version: create app store version: %w", shared.WithAppStoreVersionCreateConflictRerunDiagnostics(requestCtx, client, opts.AppID, opts.Version, opts.Platform, createErr))
 			}
+			ensuredVersion = created
 			return stepOutcome{
 				Status:     "ok",
 				Message:    "created app store version",
@@ -452,6 +460,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			if pageHasNext {
 				return stepOutcome{}, fmt.Errorf("ensure version: %w", shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppStoreVersionError(opts.Version, opts.Platform, versionResp.Data, "", "")))
 			}
+			ensuredVersion = &asc.AppStoreVersionResponse{Data: versionResp.Data[0]}
 			foundID := strings.TrimSpace(versionResp.Data[0].ID)
 			status := "ok"
 			message := "reused existing app store version"
@@ -475,6 +484,34 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 		}
 	}); err != nil {
 		return result, err
+	}
+
+	if opts.ReleaseSettings.Requested() {
+		// The step is never recorded in the checkpoint, so a resumed run
+		// checks the settings in App Store Connect again.
+		if err := runStep(stepApplyReleaseSettings, "Check the version in App Store Connect and rerun. A phased release is not available for the first version of an app.", func() (stepOutcome, error) {
+			if opts.DryRun && versionPlannedCreate {
+				return stepOutcome{
+					Status:  "dry-run",
+					Message: "would create the version with " + opts.ReleaseSettings.String(),
+					Details: map[string]any{"deferred": true, "reason": "version would be created during real run"},
+				}, nil
+			}
+			settings, settingsErr := shared.EnsureVersionReleaseSettings(requestCtx, d, client, versionID, ensuredVersion, opts.ReleaseSettings, opts.DryRun)
+			if settingsErr != nil {
+				return stepOutcome{Details: settings}, fmt.Errorf("apply release settings: %w", settingsErr)
+			}
+			outcome := stepOutcome{Status: "ok", Message: "version has " + opts.ReleaseSettings.String(), Details: settings}
+			if opts.DryRun {
+				outcome.Status = "dry-run"
+				if len(settings.Changes) > 0 {
+					outcome.Message = "would give the version " + opts.ReleaseSettings.String()
+				}
+			}
+			return outcome, nil
+		}); err != nil {
+			return result, err
+		}
 	}
 
 	if err := runStep(stepApplyMetadata, "Fix metadata files (try `asc metadata validate --dir <path>`) and rerun.", func() (stepOutcome, error) {

@@ -24,6 +24,7 @@ func newReleaseStageCommand(d *shared.Deps) *ffcli.Command {
 	version := fs.String("version", "", "App Store version string (required)")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to attach (required)")
 	shared.BindFlagAlias(fs, "build", "build-id")
+	releaseFlags := shared.BindVersionReleaseFlags(fs)
 	metadataDir := fs.String("metadata-dir", "", "Metadata directory to apply")
 	allowDeletes := fs.Bool("allow-deletes", false, "Allow destructive delete operations when applying --metadata-dir (disables default locale fallback for missing locales)")
 	routingCoverageFile := fs.String("routing-coverage-file", "", "Routing app coverage GeoJSON file to reconcile before readiness (deprecated by Apple)")
@@ -45,10 +46,11 @@ func newReleaseStageCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Run a deterministic pre-submit App Store staging pipeline:
 1. Verify --build-id exists, belongs to --app, and matches --platform
 2. Ensure/create version
-3. Apply metadata/localizations or copy metadata from another version
-4. Reconcile routing app coverage when --routing-coverage-file is set
-5. Attach selected build
-6. Run readiness checks
+3. Set the release type and phased release when --release-type or --phased-release is set
+4. Apply metadata/localizations or copy metadata from another version
+5. Reconcile routing app coverage when --routing-coverage-file is set
+6. Attach selected build
+7. Run readiness checks
 
 Stops before creating a review submission.
 Supports dry-run planning, step-level structured output, and checkpointed resume.
@@ -58,6 +60,11 @@ and, when one is not live yet, fails with exit code 5 as the real create would.
 After staging succeeds, submit the existing version and build with:
   asc review submit --app "APP_ID" --version-id "VERSION_ID" --build-id "BUILD_ID" --platform "IOS" --confirm
 Use the version ID, build ID, and platform from the staging receipt.
+
+--release-type SCHEDULED needs --earliest-release-date. --phased-release creates
+a phased release when the version has none; it is not available for the first
+version of an app. On an existing version only the settings you pass are
+changed, and only when they differ. A resumed run checks them again.
 
 --copy-metadata-from copies version localization text only (description,
 keywords, promotional text, what's new, marketing and support URLs) into
@@ -73,7 +80,8 @@ Examples:
   asc release stage --app "APP_ID" --version "2.4.0" --build-id "BUILD_ID" --copy-metadata-from "2.3.2" --dry-run
   asc release stage --app "APP_ID" --version "2.4.0" --build-id "BUILD_ID" --copy-metadata-from "2.3.2" --confirm
   asc release stage --app "APP_ID" --version "2.4.0" --build-id "BUILD_ID" --metadata-dir "./metadata" --confirm
-  asc release stage --app "APP_ID" --version "2.4.0" --build-id "BUILD_ID" --copy-metadata-from "2.3.2" --routing-coverage-file "./coverage.geojson" --confirm`,
+  asc release stage --app "APP_ID" --version "2.4.0" --build-id "BUILD_ID" --copy-metadata-from "2.3.2" --routing-coverage-file "./coverage.geojson" --confirm
+  asc release stage --app "APP_ID" --version "2.4.0" --build-id "BUILD_ID" --copy-metadata-from "2.3.2" --release-type MANUAL --phased-release --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -97,6 +105,10 @@ Examples:
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
 				return d.UsageErr(err)
+			}
+			releaseSettings, err := releaseFlags.Settings(d, "release stage")
+			if err != nil {
+				return err
 			}
 			if *timeout <= 0 {
 				return d.InvalidUsageError("--timeout must be greater than 0")
@@ -168,6 +180,7 @@ Examples:
 				AppID:                       resolvedAppID,
 				Version:                     trimmedVersion,
 				BuildID:                     trimmedBuildID,
+				ReleaseSettings:             releaseSettings,
 				MetadataDir:                 trimmedMetadataDir,
 				CopyMetadataFrom:            trimmedCopyMetadataFrom,
 				SelectedCopyFields:          selectedCopyFields,
