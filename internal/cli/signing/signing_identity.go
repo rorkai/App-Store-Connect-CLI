@@ -496,6 +496,11 @@ func certificateTeamID(certificate *x509.Certificate) string {
 	return strings.TrimSpace(certificate.Subject.OrganizationalUnit[0])
 }
 
+func signingIdentityContextPath(teamID, bundleID, profileType string) string {
+	digest := sha256.Sum256([]byte(strings.Join([]string{teamID, bundleID, profileType}, "\x00")))
+	return filepath.Join("identity-contexts", strings.ToUpper(hex.EncodeToString(digest[:]))+".json")
+}
+
 func prepareSigningIdentityArtifacts(identity *signingIdentity, password, bundleID, profileType string) (*signingIdentityArtifacts, error) {
 	normalized, err := normalizeSigningIdentity(identity, password)
 	if err != nil {
@@ -510,13 +515,11 @@ func prepareSigningIdentityArtifacts(identity *signingIdentity, password, bundle
 		CertificateSHA256: identity.CertificateSHA256,
 		TeamID:            teamID,
 	}
-	bindingDigest := sha256.Sum256([]byte(strings.Join([]string{teamID, bundleID, profileType}, "\x00")))
-	bindingPath := filepath.Join("identity-contexts", strings.ToUpper(hex.EncodeToString(bindingDigest[:]))+".json")
 	return &signingIdentityArtifacts{
 		IdentityPath:     identityPath,
 		IdentityData:     normalized,
 		IdentityMetadata: identityMetadata,
-		BindingPath:      bindingPath,
+		BindingPath:      signingIdentityContextPath(teamID, bundleID, profileType),
 		BindingMetadata: signingpkg.EncryptedFileMetadata{
 			Kind:              "identity-context",
 			CertificateSHA256: identity.CertificateSHA256,

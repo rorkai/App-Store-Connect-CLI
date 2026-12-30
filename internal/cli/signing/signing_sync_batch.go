@@ -137,6 +137,14 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	// beforeProfileCreate runs every local and repository check for one
 	// target's profile creation before App Store Connect is changed.
 	var fileCount signingPushFileCount
+	// Without a preflight pass over every target, the files that later targets
+	// are certain to add are counted before the first creation.
+	allTargetPaths := func(contextPath func(string) string) []string {
+		if options.RenewExpired || options.ForceForNewDevices {
+			return nil
+		}
+		return stored.unstoredTargetPaths(bundleIDs, options.ProfileType, contextPath)
+	}
 	beforeProfileCreate := func(bundleID string) func(profileCreatePlan) error {
 		return func(plan profileCreatePlan) error {
 			if identity != nil {
@@ -160,7 +168,11 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				plannedPaths = append(plannedPaths, relPath)
 			}
 			ownContextPath := ""
+			var contextPath func(string) string
 			if identity != nil {
+				contextPath = func(target string) string {
+					return signingIdentityContextPath(certificateTeamID(identity.Certificate), target, options.ProfileType)
+				}
 				artifacts, err := prepareSigningIdentityArtifacts(identity, options.Password, bundleID, options.ProfileType)
 				if err != nil {
 					return err
@@ -176,6 +188,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				ownContextPath = artifacts.BindingPath
 				plannedPaths = append(plannedPaths, artifacts.IdentityPath, artifacts.BindingPath)
 			}
+			plannedPaths = append(plannedPaths, allTargetPaths(contextPath)...)
 			superseded, err := supersededProfileArtifacts(store, stored, bundleID, options.ProfileType, plan.Replaced, "")
 			if err != nil {
 				return err
@@ -336,7 +349,10 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 						return err
 					}
 					newProfilePath := signingSyncBatchProfilePath(bundleID, options.ProfileType, "new")
-					if err := new(signingPushFileCount).check(store, stored.newCertificateRepositoryPaths(newProfilePath, bundleID, options.ProfileType), superseded); err != nil {
+					plannedPaths := append(stored.newCertificateRepositoryPaths(newProfilePath, bundleID, options.ProfileType), allTargetPaths(func(target string) string {
+						return stored.newCertificateContextPath(target, options.ProfileType)
+					})...)
+					if err := new(signingPushFileCount).check(store, plannedPaths, superseded); err != nil {
 						return err
 					}
 					return preflightSigningAssetDestinationsForProfile(store, plan, options.ProfileType, profilePath)

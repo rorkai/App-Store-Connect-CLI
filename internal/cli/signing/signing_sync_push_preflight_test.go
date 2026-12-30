@@ -249,3 +249,37 @@ func TestSigningSyncPushRefusesMoreFilesThanPullAccepts(t *testing.T) {
 		})
 	}
 }
+
+func TestRunSigningSyncBatchCountsEveryTargetBeforeCreating(t *testing.T) {
+	for _, test := range []struct {
+		name              string
+		stored            int
+		createCertificate bool
+	}{
+		// One certificate and two profiles.
+		{name: "existing certificate", stored: maxEncryptedSigningFiles - 2},
+		// Certificate, private key, two profiles, and two identity contexts.
+		{name: "new certificate", stored: maxEncryptedSigningFiles - 5, createCertificate: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			remoteURL, _ := newSigningSyncBareRemote(t)
+			fillSigningRepository(t, remoteURL, test.stored)
+			options := signingSyncBatchOptions{
+				RepoURL: remoteURL, Password: "repository-password", ProfileType: "IOS_APP_STORE", CreateMissing: true,
+				BundleIDs: []string{"com.example.app", "com.example.other"}, CreateMissingCertificate: test.createCertificate,
+			}
+			if test.createCertificate {
+				options.IdentityPassword = []byte("identity-password")
+			}
+			var events []string
+			state := &lifecycleProfileState{profile: "IOS_APP_STORE", otherBundle: "com.example.other", noCertificates: test.createCertificate}
+			_, err := runSigningSyncBatch(context.Background(), testSigningDeps(), lifecycleStateAPI(t, state, nil, &events), options)
+			if err == nil || !strings.Contains(err.Error(), "257 files") {
+				t.Errorf("error = %v, want the file limit for both targets", err)
+			}
+			if got := mutationEvents(events); len(got) != 0 {
+				t.Errorf("mutations = %v, want none", got)
+			}
+		})
+	}
+}
