@@ -201,8 +201,13 @@ func TestClientRetriesTransientStatusOnlyForReads(t *testing.T) {
 		call         func(context.Context, *Client) error
 		wantAttempts int32
 		wantErr      bool
+		cutOff       bool
 	}{
 		{name: "read succeeds after 503", method: http.MethodGet, wantAttempts: 2, call: func(ctx context.Context, c *Client) error {
+			_, err := c.ListMessages(ctx)
+			return err
+		}},
+		{name: "read succeeds after an answer cut off", method: http.MethodGet, cutOff: true, wantAttempts: 2, call: func(ctx context.Context, c *Client) error {
 			_, err := c.ListMessages(ctx)
 			return err
 		}},
@@ -220,6 +225,11 @@ func TestClientRetriesTransientStatusOnlyForReads(t *testing.T) {
 					t.Errorf("method = %s, want %s", r.Method, tt.method)
 				}
 				if attempts.Add(1) == 1 {
+					if tt.cutOff {
+						w.Header().Set("Content-Length", "100")
+						_, _ = io.WriteString(w, `{"messageIdentifiers"`)
+						return
+					}
 					w.WriteHeader(http.StatusServiceUnavailable)
 					return
 				}
@@ -372,6 +382,7 @@ func TestClientRetriesOnlyReadsOnDeadConnection(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "1")
 	t.Setenv("ASC_BASE_DELAY", "1ms")
 	t.Setenv("ASC_MAX_DELAY", "1ms")
+	t.Setenv("ASC_TIMEOUT", "30s")
 	credentials := testCredentials(t)
 	for _, tc := range []struct {
 		name         string

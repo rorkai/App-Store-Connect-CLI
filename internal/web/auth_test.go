@@ -1444,6 +1444,10 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 		{name: "read succeeds after 503", method: http.MethodGet, wantAttempts: 2},
 		{name: "read succeeds after a 503 cut off", method: http.MethodGet, cutOff: true, wantAttempts: 2},
 		{name: "read succeeds after a lost connection", method: http.MethodGet, lost: true, wantAttempts: 2},
+		{name: "redacted DSA read succeeds after a lost connection", method: http.MethodGet, lost: true, wantAttempts: 2, call: func(c *Client) error {
+			_, err := c.doRequest(context.Background(), http.MethodGet, "/v1/accounts/1/sellerInfo", nil)
+			return err
+		}},
 		{name: "write is sent once on a lost connection", method: http.MethodPost, lost: true, wantAttempts: 1, wantErr: true},
 		{name: "P8 download is sent once on a lost connection", method: http.MethodGet, lost: true, wantAttempts: 1, wantErr: true, call: func(c *Client) error {
 			_, err := c.DownloadAPIKey(context.Background(), "ABC123XYZ")

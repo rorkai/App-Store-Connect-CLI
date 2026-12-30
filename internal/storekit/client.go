@@ -235,7 +235,11 @@ func (c *Client) send(req *http.Request) ([]byte, error) {
 	defer resp.Body.Close()
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read StoreKit response: %w", err)
+		readErr := fmt.Errorf("read StoreKit response: %w", err)
+		if asc.IsTransientTransportError(err) {
+			return nil, &asc.RetryableError{Err: readErr}
+		}
+		return nil, readErr
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		apiErr := parseAPIError(responseBody, resp.StatusCode, resp.Header.Get("Retry-After"))
