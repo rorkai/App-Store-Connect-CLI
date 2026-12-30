@@ -21,6 +21,9 @@ type SigningFetchResult struct {
 	ProfileCreationState     string                     `json:"profileCreationState,omitempty"`
 	Partial                  bool                       `json:"partial,omitempty"`
 	StaleProfiles            *SigningFetchStaleProfiles `json:"staleProfiles,omitempty"`
+	// ProfileLifecycle and DryRun report --force-for-new-devices.
+	ProfileLifecycle *SigningSyncProfileLifecycle `json:"profileLifecycle,omitempty"`
+	DryRun           bool                         `json:"dryRun,omitempty"`
 }
 
 // SigningFetchStaleProfiles reports the --delete-stale-profiles plan and its

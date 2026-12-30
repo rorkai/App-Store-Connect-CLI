@@ -19,6 +19,7 @@ Apple code signing has four separate pieces:
 | Create a profile when one is missing, then download it | `asc signing fetch --create-missing` |
 | Create the key, certificate, profile, and `.p12` when the team has no active certificate | `asc signing fetch --create-missing --create-missing-certificate` |
 | Fetch profiles for an app and its registered extension bundle IDs | `asc signing fetch --match-extensions` |
+| Replace a development or ad hoc profile after the device list changes | `asc signing fetch --force-for-new-devices --confirm` |
 | Delete expired or invalid profiles before fetching | `asc signing fetch --delete-stale-profiles --confirm` |
 | Encrypt one app's signing assets and local private identity in Git | `asc signing sync push --bundle-id ...` |
 | Sync one shared identity across an app and its embedded targets | `asc signing sync push --targets-file ...` |
@@ -26,7 +27,7 @@ Apple code signing has four separate pieces:
 | Keep the encrypted signing assets in an S3 or S3-compatible bucket | `asc signing sync push --storage object --object-bucket ...` |
 | Re-encrypt the store with a replacement password | `asc signing sync rotate-password --confirm` |
 | Replace an expired synced profile with a same-name profile | `asc signing sync push --renew-expired ...` |
-| Recreate a development or ad hoc profile after the device list changes | `asc signing sync push --force-for-new-devices ...` |
+| Recreate a synced development or ad hoc profile after the device list changes | `asc signing sync push --force-for-new-devices ...` |
 | Delete every profile of one type, revoke its certificates, and remove their encrypted files | `asc signing sync nuke --confirm` |
 | Plan profiles for every target in an iOS archive and an exact device set | `asc signing reconcile plan` |
 | Apply an approved reconciliation plan | `asc signing reconcile apply --confirm` |
@@ -244,6 +245,26 @@ asc signing fetch \
 
 When more than one bundle ID matches, the JSON receipt lists `matchedBundleIds`, one entry in `results` per fetched target, and `failures` for targets that could not be fetched. A certificate shared by several targets is written once and listed for each target. A failed target removes only the files it wrote; if it had already created a profile, its `failures` entry reports `profileId` and `profileCreationState` (`created`, or `unknown` when the create request may have reached App Store Connect). The command exits 1 after finishing the remaining targets. `--match-extensions` cannot be combined with `--create-missing-certificate`; create the certificate with a single-bundle fetch first. `signing sync push --bundle-id ID --match-extensions` expands to the same targets (at most 32) and cannot be combined with `--targets-file`.
 
+### Refresh the devices of an existing profile
+
+`--create-missing --all-devices` applies only to a profile it creates; an existing profile keeps its devices. After you register or disable devices, preview the difference, then replace the profile:
+
+```bash
+asc signing fetch \
+  --bundle-id com.example.app \
+  --profile-type IOS_APP_ADHOC \
+  --force-for-new-devices \
+  --dry-run
+
+asc signing fetch \
+  --bundle-id com.example.app \
+  --profile-type IOS_APP_ADHOC \
+  --force-for-new-devices \
+  --confirm
+```
+
+The command compares the profile with `--device`, or with every enabled device the profile type accepts. If they match, it fetches the profile unchanged. Otherwise it replaces the profile with one that has the same name and certificates, and deletes the old one. `profileLifecycle` in the JSON receipt lists `devicesAdded` and `devicesRemoved` by device resource ID. Macs are left out of iOS profiles unless you add `--include-mac-in-profiles`, so check `devicesRemoved` first. The option works for development and ad hoc profiles and cannot be combined with `--match-extensions`, `--delete-stale-profiles`, or `--create-missing-certificate`. Use `signing sync push --force-for-new-devices` when the profile lives in an encrypted Git store.
+
 ### Stale profiles
 
 `asc signing fetch` never selects an active profile whose expiration date has passed. When several active profiles match, it selects the one with the latest expiration date, so a renewed profile wins over the one it overlaps. To remove expired or `INVALID` profiles for the bundle ID and profile type before matching, preview the plan first, then confirm:
@@ -263,7 +284,7 @@ asc signing fetch \
   --create-missing
 ```
 
-`--dry-run` prints the plan and exits without deleting, creating, or writing anything. `--confirm` and `--dry-run` require `--delete-stale-profiles`, and `--delete-stale-profiles` requires one of them; each rule is a usage error (exit 2) checked before any request. Every page of profiles is read before the first deletion. The JSON receipt's `staleProfiles` lists `planned`, `deleted` (only profiles Apple confirmed deleted), and `failed` with each error. If any deletion fails, the command stops before fetching or creating anything. The receipt is printed even when a later step of the fetch fails, because deletions cannot be undone. With `--match-extensions`, every matched bundle ID is planned before any deletion, each entry in `results` (or `failures`) carries its own `staleProfiles`, and a failed deletion for any target stops the whole run before anything is fetched or created.
+`--dry-run` prints the plan and exits without deleting, creating, or writing anything. `--confirm` and `--dry-run` require `--delete-stale-profiles` or `--force-for-new-devices`, and `--delete-stale-profiles` requires one of them; each rule is a usage error (exit 2) checked before any request. Every page of profiles is read before the first deletion. The JSON receipt's `staleProfiles` lists `planned`, `deleted` (only profiles Apple confirmed deleted), and `failed` with each error. If any deletion fails, the command stops before fetching or creating anything. The receipt is printed even when a later step of the fetch fails, because deletions cannot be undone. With `--match-extensions`, every matched bundle ID is planned before any deletion, each entry in `results` (or `failures`) carries its own `staleProfiles`, and a failed deletion for any target stops the whole run before anything is fetched or created.
 
 ### Common profile types
 

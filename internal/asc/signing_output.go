@@ -173,6 +173,17 @@ func signingFetchResultRows(result *SigningFetchResult) ([]string, [][]string) {
 			joinSigningList(failed),
 		)
 	}
+	if lifecycle := result.ProfileLifecycle; lifecycle != nil {
+		headers = append(headers, "Dry Run", "Device Refresh", "Replaced Profile", "Devices Added", "Devices Removed")
+		rows[0] = append(
+			rows[0],
+			fmt.Sprintf("%t", result.DryRun),
+			lifecycle.Action,
+			lifecycle.ReplacedProfileID,
+			joinSigningList(lifecycle.DevicesAdded),
+			joinSigningList(lifecycle.DevicesRemoved),
+		)
+	}
 	return headers, rows
 }
 

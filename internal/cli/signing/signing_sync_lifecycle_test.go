@@ -51,6 +51,8 @@ func (api *lifecycleAPI) client() *asc.Client {
 		switch {
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/bundleIds/") && strings.HasSuffix(req.URL.Path, "/profiles"):
 			return signingFetchJSONResponse(http.StatusOK, api.bundleProfiles)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app","platform":"IOS"}}]}`)
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/profiles/") && strings.HasSuffix(req.URL.Path, "/certificates"):
 			return signingFetchJSONResponse(http.StatusOK, api.profileCerts)
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/profiles/") && strings.HasSuffix(req.URL.Path, "/devices"):
