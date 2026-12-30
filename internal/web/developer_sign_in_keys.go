@@ -261,12 +261,20 @@ func (k *DeveloperSignInKey) bundleIDs(serviceID string) []string {
 
 // isTopicKey reports whether the APNs key is limited to exactly these Bundle IDs in this environment.
 func (k *DeveloperSignInKey) isTopicKey(bundleIDs []string, environment string) bool {
+	configurations := 0
 	for _, service := range k.Services {
-		if service.ID == pushKeyService && (service.Scope != "topic" || service.Environment != environment) {
+		if service.ID != pushKeyService {
+			continue
+		}
+		if service.Scope != "topic" || service.Environment != environment {
 			return false
 		}
+		configurations += len(service.Configurations)
 	}
 	got, want := k.bundleIDs(pushKeyService), slices.Clone(bundleIDs)
+	if len(got) != configurations {
+		return false
+	}
 	slices.Sort(got)
 	slices.Sort(want)
 	return slices.Equal(slices.Compact(got), slices.Compact(want))

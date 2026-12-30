@@ -281,6 +281,7 @@ func TestDeveloperPushKeyCreateLimitsKeyToBundleIDs(t *testing.T) {
 		{name: "team scope beside bundles", service: strings.Replace(topicKey, `"topic"`, `"team"`, 1)},
 		{name: "other environment", service: strings.Replace(topicKey, `"prod"`, `"sandbox"`, 1)},
 		{name: "other bundle", service: strings.Replace(topicKey, "BUNDLE2", "BUNDLE3", 1)},
+		{name: "unknown configuration", service: strings.Replace(topicKey, `"configurations":[`, `"configurations":[{"id":"GROUP1","type":"group"},`, 1)},
 		{name: "extra bundle", service: strings.Replace(topicKey, `"configurations":[`, `"configurations":[{"id":"BUNDLE3","type":"bundle"},`, 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

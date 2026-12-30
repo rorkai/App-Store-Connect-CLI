@@ -284,6 +284,9 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 				return shared.WithDiagnostic(d.InvalidUsageError("--bundle-id must be an opaque Bundle ID resource ID"), shared.DiagnosticInvalidInput, "--bundle-id")
 			}
 		}
+		if err := d.RejectBlankFlags(fs, "environment"); err != nil {
+			return err
+		}
 		environment = strings.ToLower(strings.TrimSpace(environment))
 		if environment != "" && environment != "production" && environment != "sandbox" {
 			return shared.WithDiagnostic(d.InvalidUsageError("--environment must be one of: production, sandbox"), shared.DiagnosticInvalidInput, "--environment")
