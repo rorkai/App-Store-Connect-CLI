@@ -628,6 +628,7 @@ func TestResolveSigningAssetsReplacementCreateFailureNamesRecovery(t *testing.T)
 	api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
 	api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
 	api.createStatus = http.StatusConflict
+	api.profileCerts = `{"data":[{"type":"certificates","id":"cert-1","attributes":{"certificateType":"IOS_DEVELOPMENT","expirationDate":"2100-01-01T00:00:00Z"}},{"type":"certificates","id":"cert-2","attributes":{"certificateType":"IOS_DEVELOPMENT","expirationDate":"2100-01-01T00:00:00Z"}}]}`
 	progress := &signingAssetsProgress{}
 	_, _, _, err := resolveSigningAssets(context.Background(), api.client(), signingAssetsOptions{
 		Now:                time.Now,
@@ -636,10 +637,12 @@ func TestResolveSigningAssetsReplacementCreateFailureNamesRecovery(t *testing.T)
 		ProfileType:        "IOS_APP_DEVELOPMENT",
 		ForceForNewDevices: true,
 		Progress:           progress,
+		CertificateFilter:  func(certificate asc.Resource[asc.CertificateAttributes]) bool { return certificate.ID == "cert-1" },
 	})
 	if err == nil || !strings.Contains(err.Error(), `profile profile-old ("Team Dev") was deleted but its replacement was not created`) ||
-		!strings.Contains(err.Error(), "rerun with --create-missing") {
-		t.Fatalf("error = %v, want the deleted profile and --create-missing recovery", err)
+		!strings.Contains(err.Error(), "rerun with --create-missing --bundle-id com.example.app --device device-2 and without --targets-file, --match-extensions, --force-for-new-devices to create") ||
+		!strings.Contains(err.Error(), "will not include certificates cert-2; to include them, first rerun without --identity") {
+		t.Fatalf("error = %v, want the deleted profile and a rerun that keeps its devices and certificates", err)
 	}
 	if progress.Lifecycle.ReplacedProfileState != asc.SigningSyncReplacedProfileDeleted || progress.Lifecycle.ProfileID != "" || !progress.ProfileCreateAttempted {
 		t.Fatalf("lifecycle = %+v attempted=%t", progress.Lifecycle, progress.ProfileCreateAttempted)

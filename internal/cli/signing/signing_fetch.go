@@ -1448,7 +1448,7 @@ func createSigningProfile(
 	)
 	if err != nil {
 		if replacement != nil {
-			return nil, fmt.Errorf("profile %s (%q) was deleted but its replacement was not created; rerun with --create-missing to create a new profile: %w", replacement.Profile.ID, replacement.Profile.Attributes.Name, err)
+			return nil, fmt.Errorf("profile %s (%q) was deleted but its replacement was not created; %s: %w", replacement.Profile.ID, replacement.Profile.Attributes.Name, replacementRecoveryAdvice(options, certificates, profileCertificates, deviceIDs), err)
 		}
 		return nil, err
 	}
@@ -1456,6 +1456,36 @@ func createSigningProfile(
 		replacement.Lifecycle.ProfileID = profile.Data.ID
 	}
 	return profile, nil
+}
+
+// replacementRecoveryAdvice says how to create the profile that a failed
+// replacement left missing, from what the replacement already read.
+func replacementRecoveryAdvice(options signingAssetsOptions, certificates, profileCertificates []asc.Resource[asc.CertificateAttributes], deviceIDs []string) string {
+	rerun := "--create-missing --bundle-id " + options.BundleIdentifier
+	if isDeviceProfileType(options.ProfileType) && len(deviceIDs) > 0 {
+		rerun += " --device " + strings.Join(deviceIDs, ",")
+	}
+	var drop []string
+	if options.RenewExpired {
+		drop = append(drop, "--renew-expired")
+	}
+	if options.ForceForNewDevices {
+		drop = append(drop, "--force-for-new-devices")
+	}
+	if options.IncludeMacDevices {
+		drop = append(drop, "--include-mac-in-profiles")
+	}
+	advice := fmt.Sprintf("rerun with %s and without --targets-file, --match-extensions, %s to create a new profile, unless another active one already fits", rerun, strings.Join(drop, ", "))
+	kept := extractIDs(certificates)
+	missing := slices.DeleteFunc(extractIDs(profileCertificates), func(id string) bool { return slices.Contains(kept, id) })
+	if options.CertificateFilter == nil || len(missing) == 0 {
+		return advice
+	}
+	advice += "; with the same signing identity it will not include certificates " + strings.Join(missing, ", ")
+	if !isSingleCertificateProfile(options.ProfileType) {
+		advice += "; to include them, first rerun without --identity or --private-key and their options, which uses every eligible certificate, then push again with the identity"
+	}
+	return advice
 }
 
 func filterSigningCertificates(certificates []asc.Resource[asc.CertificateAttributes], filter func(asc.Resource[asc.CertificateAttributes]) bool) []asc.Resource[asc.CertificateAttributes] {
