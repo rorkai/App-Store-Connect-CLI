@@ -100,14 +100,14 @@ func TestSubscriptionsAllTerritories(t *testing.T) {
 		},
 		{
 			name: "setup stops at an availability missing a territory",
-			args: setupCommand + " --all-territories --no-verify",
+			args: setupCommand + " --app 123456789 --all-territories --no-verify",
 			stub: func(reg *asctest.Registry) {
 				catalog(reg)
 				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "filter[productId]=com.example.pro", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro","productId":"com.example.pro","subscriptionPeriod":"ONE_MONTH","familySharable":false}}],"links":{}}`))
 				reg.Register(asctest.GET("/v1/subscriptions/sub-1/subscriptionAvailability"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":false}}}`))
 				reg.Register(asctest.GET("/v1/subscriptionAvailabilities/avail-1/availableTerritories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+monthlyTerritory+`],"links":{}}`))
 			},
-			wantErr: "asc subscriptions pricing availability edit --subscription-id sub-1 --all-territories --available-in-new-territories=false`",
+			wantErr: "asc subscriptions pricing availability edit --app 123456789 --subscription-id sub-1 --all-territories --available-in-new-territories=false`",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

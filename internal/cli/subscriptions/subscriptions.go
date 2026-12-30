@@ -2109,7 +2109,7 @@ Examples:
 				return err
 			}
 
-			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", subscriptionValue, option)
+			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", d.TypedFlagValue(fs.Lookup("app")), subscriptionValue, option)
 			if err != nil {
 				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
@@ -2122,26 +2122,26 @@ Examples:
 // readSubscriptionAvailability reads a subscription's availability and turns
 // Apple's missing-availability 404 into the not-configured error with the
 // command that creates it.
-func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
+func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, typedApp, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
 	if err != nil {
 		if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
-			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, subscriptionID)
+			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, typedApp, subscriptionID)
 		}
 		return nil, fmt.Errorf("%s: failed to fetch subscription availability: %w", commandName, err)
 	}
 	return resp, nil
 }
 
-func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
+func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, typedApp, subscriptionID string) error {
 	safeID := asc.SanitizeTerminalText(subscriptionID)
-	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no availability configured yet; create it with: asc subscriptions pricing availability edit --subscription-id %s --territories \"USA\"\n", safeID, safeID)
+	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no availability configured yet; create it with: asc subscriptions pricing availability edit %s--subscription-id %s --territories \"USA\"\n", safeID, subscriptionAppArg(typedApp), safeID)
 	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf("%s: subscription %q has no availability configured", commandName, subscriptionID),
-		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --subscription-id SUBSCRIPTION_ID --territories USA.",
+		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --subscription-id SUBSCRIPTION_ID --territories USA, and with the same --app if you passed one.",
 	)
 }
 
@@ -2218,7 +2218,7 @@ Examples:
 					return err
 				}
 
-				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", subscriptionValue)
+				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", d.TypedFlagValue(fs.Lookup("app")), subscriptionValue)
 				if fetchErr != nil {
 					return fetchErr
 				}
