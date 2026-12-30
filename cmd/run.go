@@ -1474,6 +1474,7 @@ const (
 	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
 	adsNegativeCampaignHint    = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}]}. For negative keywords in the campaign's ad groups, use operator IS_NOT_NULL.`
 	buildsListGroupHint        = "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
+	appInfoListIDHint          = "asc apps info list lists the app infos of an app: pass --app APP_ID. To view one app info by its ID, run asc apps info view --info-id APP_INFO_ID."
 	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
 
 	profilesBundleHint            = "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
@@ -1569,12 +1570,15 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{iapPricingScheduleAutomaticPrices, "include"}:                                  priceScheduleIncludeHint(iapPricingScheduleAutomaticPrices),
 	{pricingScheduleManualPrices, "include"}:                                        priceScheduleIncludeHint(pricingScheduleManualPrices),
 	{pricingScheduleAutomaticPrices, "include"}:                                     priceScheduleIncludeHint(pricingScheduleAutomaticPrices),
-	{"asc", "app"}:                       rootAppFlagFallbackHint,
-	{"asc", "app-id"}:                    rootAppFlagFallbackHint,
-	{"asc", "team-id"}:                   "--team-id is not a global flag. Pass --team-id after a supporting subcommand (such as asc publish appstore, asc xcode export, asc cloudkit containers list --team-id TEAM_ID, or asc ads auth login), or select an API key profile with --profile=NAME.",
-	{"asc apps list", "fields"}:          `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`,
-	{"asc apps info list", "paginate"}:   "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate.",
-	{"asc localizations create", "type"}: "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE.",
+	{"asc", "app"}:                        rootAppFlagFallbackHint,
+	{"asc", "app-id"}:                     rootAppFlagFallbackHint,
+	{"asc", "team-id"}:                    "--team-id is not a global flag. Pass --team-id after a supporting subcommand (such as asc publish appstore, asc xcode export, asc cloudkit containers list --team-id TEAM_ID, or asc ads auth login), or select an API key profile with --profile=NAME.",
+	{"asc apps list", "fields"}:           `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`,
+	{"asc apps info list", "info-id"}:     appInfoListIDHint,
+	{"asc apps info list", "app-info"}:    appInfoListIDHint,
+	{"asc apps info list", "app-info-id"}: appInfoListIDHint,
+	{"asc apps info list", "paginate"}:    "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate.",
+	{"asc localizations create", "type"}:  "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE.",
 
 	{"asc subscriptions grace-periods view", "app"}:                        "Use asc apps subscription-grace-period view --app APP_ID. asc subscriptions grace-periods view reads one grace period by its own ID.",
 	{"asc iap versions list", "app"}:                                       "Pass --iap-id IAP_ID. Find in-app purchase IDs with asc iap list --app APP_ID.",

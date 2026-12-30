@@ -509,6 +509,10 @@ func parseIncludes(value string) ([]string, error) {
 				invalid.Message += "; transfer screenshots with asc screenshots upload or asc screenshots download"
 				invalid.Hint = "Transfer screenshots with asc screenshots upload or asc screenshots download."
 			}
+			if normalized == appInfoDirName || normalized == versionDirName {
+				invalid.Message += "; localizations covers the app-info and version files"
+				invalid.Hint = "The localizations scope covers the app-info and version files."
+			}
 			return nil, invalid
 		}
 		unique[normalized] = struct{}{}

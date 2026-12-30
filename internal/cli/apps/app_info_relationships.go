@@ -80,6 +80,8 @@ func appsInfoCategoryRelationshipCommand(d *shared.Deps, name, shortHelp string,
 	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID (or ASC_APP_ID env)")
 	infoID := shared.BindResourceIDFlag(fs, "info-id", "appInfos", "App Info ID (optional override)")
 	shared.BindFlagAlias(fs, "id", "info-id")
+	shared.BindFlagAlias(fs, "app-info", "info-id")
+	shared.BindFlagAlias(fs, "app-info-id", "info-id")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -154,6 +156,8 @@ func appsInfoRelationshipsViewCommand(d *shared.Deps) *ffcli.Command {
 	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID (or ASC_APP_ID env)")
 	infoID := shared.BindResourceIDFlag(fs, "info-id", "appInfos", "App Info ID (optional override)")
 	shared.BindFlagAlias(fs, "id", "info-id")
+	shared.BindFlagAlias(fs, "app-info", "info-id")
+	shared.BindFlagAlias(fs, "app-info-id", "info-id")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

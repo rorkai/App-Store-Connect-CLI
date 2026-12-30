@@ -785,9 +785,9 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "  --territory\n",
 		},
 		{
-			name: "apps info territory-age-ratings list app-info-id maps to info-id",
-			args: []string{"apps", "info", "territory-age-ratings", "list", "--app-info-id", "INFO_1"},
-			want: "  --info-id\n",
+			name: "categories set app-info-id maps to app-info",
+			args: []string{"categories", "set", "--app-info-id", "INFO_1"},
+			want: "  --app-info\n",
 		},
 		{
 			name: "analytics sales output-dir maps to path-valued output",

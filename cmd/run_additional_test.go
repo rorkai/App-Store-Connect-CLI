@@ -2120,6 +2120,12 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}`},
 		},
 		{
+			name:    "apps info list app info",
+			args:    []string{"apps", "info", "list", "--app-info", "DO_NOT_PRINT"},
+			want:    []string{"asc apps info view --info-id APP_INFO_ID"},
+			without: "Try:",
+		},
+		{
 			name: "ads negative-keywords find campaign",
 			args: []string{"ads", "negative-keywords", "find", "--campaign", "DO_NOT_PRINT"},
 			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}`, "IS_NOT_NULL"},
