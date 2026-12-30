@@ -89,7 +89,7 @@ Examples:
 			for i, code := range territoryValues {
 				id, err := ascterritory.Normalize(code)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError("reviews summarizations: pass a valid App Store territory with --territory (e.g., USA)"), shared.DiagnosticInvalidInput, "--territory")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("reviews summarizations: %w", shared.TerritoryFlagError("--territory", err))), shared.DiagnosticInvalidInput, "--territory")
 				}
 				territoryValues[i] = id
 			}

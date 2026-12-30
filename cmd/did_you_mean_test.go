@@ -1190,6 +1190,15 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 				"  asc devices --help\n",
 		},
 		{
+			name: "disable a device",
+			args: []string{"devices", "disable"},
+			wantStderr: "Error: unknown command `asc devices disable`\n" +
+				"Try:\n" +
+				"  asc devices update --id DEVICE_ID --status DISABLED\n" +
+				"For help:\n" +
+				"  asc devices --help\n",
+		},
+		{
 			name: "rm reaches revoke for certificates",
 			args: []string{"certificates", "rm"},
 			wantStderr: "Error: unknown command `asc certificates rm`\n" +

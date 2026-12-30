@@ -256,9 +256,12 @@ func normalizeReviewTerritories(value, flagName string) (string, error) {
 	elements := strings.Split(value, ",")
 	territories := make([]string, 0, len(elements))
 	for _, element := range elements {
+		if strings.TrimSpace(element) == "" {
+			return "", fmt.Errorf("%s must be a valid App Store territory code or comma-separated list of codes", flagName)
+		}
 		normalized, err := ascterritory.Normalize(element)
 		if err != nil {
-			return "", fmt.Errorf("%s must be a valid App Store territory code or comma-separated list of codes", flagName)
+			return "", shared.TerritoryFlagError(flagName, err)
 		}
 		territories = append(territories, normalized)
 	}
