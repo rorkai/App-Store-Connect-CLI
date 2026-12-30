@@ -206,9 +206,11 @@ func (c *Client) ListBetaGroups(ctx context.Context, opts ...BetaGroupsOption) (
 }
 
 // GetBetaGroup sends GET /v1/betaGroups/{id} (betaGroups_getInstance).
-func (c *Client) GetBetaGroup(ctx context.Context, groupID string) (*BetaGroupResponse, error) {
+func (c *Client) GetBetaGroup(ctx context.Context, groupID string, opts ...BetaGroupOption) (*BetaGroupResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[BetaGroupResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/betaGroups/%s", groupID),
+		Path:  fmt.Sprintf("/v1/betaGroups/%s", groupID),
+		Query: buildBetaGroupQuery(query),
 	})
 }
 
@@ -246,5 +248,25 @@ type betaGroupBuildsQuery struct {
 func buildBetaGroupBuildsQuery(query *betaGroupBuildsQuery) string {
 	values := url.Values{}
 	addLimit(values, query.limit)
+	return values.Encode()
+}
+
+// BetaGroupOption sets the query of GET /v1/betaGroups/{id} (betaGroups_getInstance).
+type BetaGroupOption func(*betaGroupQuery)
+
+type betaGroupQuery struct {
+	include []string
+}
+
+// WithBetaGroupInclude sets include.
+func WithBetaGroupInclude(include []string) BetaGroupOption {
+	return func(q *betaGroupQuery) {
+		q.include = normalizeList(include)
+	}
+}
+
+func buildBetaGroupQuery(query *betaGroupQuery) string {
+	values := url.Values{}
+	addCSV(values, "include", query.include)
 	return values.Encode()
 }
