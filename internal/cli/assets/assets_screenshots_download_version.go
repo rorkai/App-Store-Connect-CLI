@@ -223,7 +223,7 @@ func placementsOutsideScreenshotSets(ctx context.Context, d *shared.Deps, client
 			} `json:"image"`
 		}
 		if json.Unmarshal(placement.Relationships, &relationships) != nil || relationships.Image.Data.ID == "" {
-			return nil, errors.New("App Store Connect did not say which image a placement uses")
+			return nil, errors.New("a placement has no image ID")
 		}
 		if inSets[relationships.Image.Data.ID] {
 			continue
