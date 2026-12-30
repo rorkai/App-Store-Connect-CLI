@@ -5,8 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -357,7 +359,25 @@ type signingSyncRemoteTransport struct {
 
 func (t signingSyncRemoteTransport) Fetch(ctx context.Context, store *signingpkg.GitStore, _ bool) error {
 	fmt.Fprintf(t.stderr, "Fetching encrypted signing artifacts from %s...\n", t.label)
-	return t.backend.Fetch(ctx, store)
+	if err := t.backend.Fetch(ctx, store); err != nil {
+		return err
+	}
+	if backend, ok := t.backend.(*signingpkg.ObjectStorageStore); ok {
+		warnStagedRotationObjects(t.stderr, backend)
+	}
+	return nil
+}
+
+// warnStagedRotationObjects names staged copies of earlier or concurrent password
+// rotations. It gives no cleanup advice: their contents were not checked, and a
+// write of such a rotation may still arrive.
+func warnStagedRotationObjects(stderr io.Writer, backend *signingpkg.ObjectStorageStore) {
+	rotations := backend.StagedRotationKeys()
+	for _, id := range slices.Sorted(maps.Keys(rotations)) {
+		fmt.Fprintf(stderr, "Warning: found %d staged object(s) of password rotation %s: %s. "+
+			"They are re-encrypted copies from a rotate-password run that was interrupted, is still running, or could not delete them; this command does not use, check, or change them.\n",
+			len(rotations[id]), id, strings.Join(rotations[id], ", "))
+	}
 }
 
 func (t signingSyncRemoteTransport) Publish(ctx context.Context, store *signingpkg.GitStore, _ string) error {
