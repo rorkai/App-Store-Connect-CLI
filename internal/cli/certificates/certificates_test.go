@@ -26,6 +26,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func certificatesTestDeps(client func() (*asc.Client, error)) *shared.Deps {
@@ -534,6 +535,22 @@ func TestCertificatesCreateCommand_GenerateCSRWithoutCredentialsKeepsExistingKey
 	}
 	if _, err := os.Stat(csrOut); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("CSR stat error = %v, want no file", err)
+	}
+}
+
+func TestCertificatesCreateCommand_GenerateCSRReadOnlyWritesNoFiles(t *testing.T) {
+	t.Setenv(readonly.EnvVar, "1")
+	dir := t.TempDir()
+	d := certificatesTestDeps(func() (*asc.Client, error) { return &asc.Client{}, nil })
+	cmd := newCertificatesCreateCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--certificate-type", "IOS_DISTRIBUTION", "--generate-csr", "--key-out", filepath.Join(dir, "dist.key"), "--csr-out", filepath.Join(dir, "dist.csr")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Exec(context.Background(), nil); !errors.Is(err, readonly.ErrRefused) {
+		t.Fatalf("error = %v, want the read-only refusal", err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("files after the refusal = %v (error %v), want none", entries, err)
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -521,6 +522,39 @@ func TestWebAPIKeysCreateIndividualStagesPrivateKeyBeforeRemoteCreate(t *testing
 	}
 	if !strings.Contains(err.Error(), ".asc-api-key-") {
 		t.Fatalf("expected retained staging diagnostic, got %v", err)
+	}
+}
+
+func TestWebAPIKeysCreateIndividualReadOnlyWritesNoPrivateKey(t *testing.T) {
+	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
+	t.Setenv(readonly.EnvVar, "1")
+	outputDir := t.TempDir()
+	restoreSession := SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{UserEmail: "owner@example.com"}, "cache", nil
+	})
+	t.Cleanup(restoreSession)
+	restoreClient := setNewWebAPIKeyClientForTest(func(session *webcore.AuthSession) *webcore.Client {
+		return newCLIAPIKeyHTTPTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if r.URL.Path == "/iris/v1/users/USER-UUID" {
+				_, _ = w.Write([]byte(`{"data":{"type":"users","id":"USER-UUID","attributes":{"username":"owner@example.com"}}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":[]}`))
+		}))
+	})
+	t.Cleanup(restoreClient)
+
+	d, _, _ := newWebTestDeps()
+	command := newWebAPIKeysCreateIndividualCommand(d)
+	if err := command.FlagSet.Parse([]string{"--user-id", "USER-UUID", "--output-dir", outputDir, "--confirm"}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	if err := command.Exec(context.Background(), nil); !errors.Is(err, readonly.ErrRefused) {
+		t.Fatalf("error = %v, want the read-only refusal", err)
+	}
+	if entries, err := os.ReadDir(outputDir); err != nil || len(entries) != 0 {
+		t.Fatalf("files after the refusal = %v (error %v), want none", entries, err)
 	}
 }
 
