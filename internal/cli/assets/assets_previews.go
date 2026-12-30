@@ -23,6 +23,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assetlibrary"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/localizations"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
@@ -808,12 +809,82 @@ Examples:
 
 			result, err := client.SetAppPreviewFrameTimeCode(requestCtx, previewID, tc)
 			if err != nil {
-				return fmt.Errorf("video-previews set-poster-frame: %w", err)
+				return withPosterFrameStateFacts(ctx, d, client, previewID, fmt.Errorf("video-previews set-poster-frame: %w", err))
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+const (
+	posterFrameProcessingHint shared.JSONHint = "Apple is still processing this preview's video and accepts a poster frame only afterwards. Check its videoDeliveryState with asc api GET /v1/appPreviews/PREVIEW_ID and retry once it is COMPLETE."
+	posterFrameFailedHint     shared.JSONHint = "This preview's video failed processing, so waiting does not help. Delete it with asc video-previews delete --id PREVIEW_ID --confirm and upload the video again."
+	posterFrameReadyHint      shared.JSONHint = "This preview's video finished processing, so waiting does not help. App Store Connect changes a preview only while the version, custom product page version or experiment it belongs to is editable."
+	posterFrameEditableHint   shared.JSONHint = "The App Store version this preview belongs to is not editable, but another version is. Find it with asc versions list --app APP_ID and set the poster frame on its preview, which has its own ID."
+	posterFrameInFlightHint   shared.JSONHint = "The App Store version this preview belongs to is not editable, and App Store Connect creates no new version on its platform until the version in progress is released or leaves review. Find that version with asc versions list --app APP_ID --platform PLATFORM."
+	posterFrameCreateNextHint shared.JSONHint = "The App Store version this preview belongs to is not editable, and no version on its platform is. Create the next one with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM."
+)
+
+// withPosterFrameStateFacts says which state made App Store Connect refuse a
+// poster frame: the preview's video, or the App Store version that owns the
+// preview. The reads are best effort; when one fails, err is returned
+// unchanged or explained by what was read.
+func withPosterFrameStateFacts(ctx context.Context, d *shared.Deps, client *asc.Client, previewID string, err error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if errfmt.PosterFrameRefused(err) || !ok || apiErr.StatusCode != http.StatusConflict ||
+		!slices.ContainsFunc(apiErr.AllCodes, func(code string) bool { return strings.HasPrefix(code, "STATE_ERROR") }) {
+		return err
+	}
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	preview, readErr := client.GetAppPreview(requestCtx, previewID)
+	if readErr != nil {
+		return err
+	}
+	video := previewVideoState(preview.Data.Attributes)
+	if video == nil {
+		return err
+	}
+	switch video.State {
+	case "UPLOAD_COMPLETE", "PROCESSING":
+		return shared.WithRecoveryHints(err, fmt.Sprintf("Apple is still processing the video of preview %s (videoDeliveryState %s) and accepts a poster frame only afterwards. Check it with `asc api GET /v1/appPreviews/%s` and retry once it is COMPLETE.",
+			previewID, video.State, previewID), posterFrameProcessingHint)
+	case "FAILED":
+		return shared.WithRecoveryHints(err, fmt.Sprintf("The video of preview %s failed processing, so waiting does not help. Delete it with `asc video-previews delete --id %s --confirm` and upload the video again.",
+			previewID, previewID), posterFrameFailedHint)
+	case "COMPLETE":
+	default:
+		return err
+	}
+	localizationID := ""
+	if setID := screenshotRelatedID(requestCtx, client, "/v1/appPreviews/", previewID, "appPreviewSet"); setID != "" {
+		localizationID = screenshotRelatedID(requestCtx, client, "/v1/appPreviewSets/", setID, "appStoreVersionLocalization")
+	}
+	var owner localizations.VersionLocalizationOwner
+	locked := false
+	if localizationID != "" {
+		owner, locked = localizations.NotEditableVersionLocalizationOwner(requestCtx, client, localizationID)
+	}
+	if !locked {
+		return shared.WithRecoveryHints(err, fmt.Sprintf("The video of preview %s is COMPLETE, so waiting does not help. App Store Connect changes a preview only while the version, custom product page version or experiment it belongs to is editable.", previewID), posterFrameReadyHint)
+	}
+	line := fmt.Sprintf("Preview %s belongs to version %s (%s, id %s), which is %s, and App Store Connect changes previews only on an editable version.",
+		previewID, owner.VersionString, owner.Platform, owner.VersionID, owner.State)
+	hint := posterFrameEditableHint
+	switch {
+	case owner.EditableLocalizationID != "":
+		line += fmt.Sprintf(" Version %s (%s) is editable: find its preview with `asc video-previews list --version-localization %s` and set the poster frame there.", owner.EditableVersionString, owner.EditableState, owner.EditableLocalizationID)
+	case owner.EditableVersionID != "":
+		line += fmt.Sprintf(" Version %s (%s) is editable: find its localizations with `asc localizations list --version %s`.", owner.EditableVersionString, owner.EditableState, owner.EditableVersionID)
+	case owner.InFlight != "":
+		line += " " + owner.InFlight
+		hint = posterFrameInFlightHint
+	default:
+		hint = posterFrameCreateNextHint
+		line += fmt.Sprintf(" No %s version is editable: create the next one with `asc versions create --app %s --version NEXT_VERSION --platform %s`.", owner.Platform, owner.AppID, owner.Platform)
+	}
+	return shared.WithRecoveryHints(err, line, hint)
 }
 
 func normalizePreviewType(input string) (string, error) {
