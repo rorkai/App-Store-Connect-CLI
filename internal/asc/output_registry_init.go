@@ -329,6 +329,7 @@ func registerAllOutputRenderers() {
 	registerRows(statusUntilResultRows)
 	registerRows(statusAllAppsReportRows)
 	registerRows(xcodeJUnitResultRows)
+	registerRows(screenshotsExtractResultRows)
 	registerRows(xcodeTestDestinationsRows)
 	registerRowsWithSingleResourceAdapter(buildUploadFilesRows)
 	registerSingleToListRowsAdapter[*BuildUploadFileResponse](buildUploadFilesRows)

@@ -24,6 +24,7 @@ Local workflow:
   asc screenshots run --plan .asc/screenshots.json
   asc screenshots matrix --plan .asc/screenshots-matrix.json
   asc screenshots capture --bundle-id "com.example.app" --name home
+  asc screenshots extract --xcresult ./Test.xcresult --output-dir ./screenshots/raw
   asc screenshots frame --input ./screenshots/raw/home.png --device iphone-air
   asc screenshots review-generate --framed-dir ./screenshots/framed
   asc screenshots review-open --output-dir ./screenshots/review
@@ -55,6 +56,7 @@ default; use --all only when you need the full matrix.`,
 		shots.NewShotsValidatePlanCommand(d),
 		shots.NewShotsMatrixCommand(d),
 		shots.NewShotsCaptureCommand(d),
+		shots.NewShotsExtractCommand(d),
 		shots.NewShotsFrameCommand(d),
 		shots.NewShotsFramesListDevicesCommand(d),
 		shots.NewShotsReviewGenerateCommand(d),
