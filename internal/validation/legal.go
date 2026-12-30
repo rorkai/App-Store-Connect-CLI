@@ -120,7 +120,7 @@ func legalChecks(copyright string, hasActiveMonetization bool, hasReviewRelevant
 			})
 		}
 
-		if privacyURL != "" && !IsValidHTTPURL(privacyURL) {
+		if privacyURL != "" && !IsValidMetadataURL("privacyPolicyUrl", privacyURL) {
 			checks = append(checks, CheckResult{
 				ID:           "legal.format.privacy_policy_url",
 				Severity:     SeverityWarning,
@@ -134,7 +134,7 @@ func legalChecks(copyright string, hasActiveMonetization bool, hasReviewRelevant
 		}
 
 		if u := strings.TrimSpace(loc.PrivacyChoicesURL); u != "" {
-			if !IsValidHTTPURL(u) {
+			if !IsValidMetadataURL("privacyChoicesUrl", u) {
 				checks = append(checks, CheckResult{
 					ID:           "legal.format.privacy_choices_url",
 					Severity:     SeverityWarning,
@@ -253,4 +253,36 @@ func IsValidHTTPURL(s string) bool {
 		return false
 	}
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+}
+
+// IsValidMetadataURL is IsValidHTTPURL for the URL of a localization field. App
+// Store Connect accepts a % that escapes nothing, as in https://example.com/100%,
+// in the privacy URLs, but not in the URLs of a version.
+func IsValidMetadataURL(field, s string) bool {
+	return IsValidHTTPURL(MetadataRequestURL(field, s))
+}
+
+// MetadataRequestURL returns the address to request for the URL of a
+// localization field. In a privacy URL, it escapes each % after the host that
+// escapes nothing, because Go cannot request the URL otherwise.
+func MetadataRequestURL(field, s string) string {
+	if field != "privacyPolicyUrl" && field != "privacyChoicesUrl" {
+		return s
+	}
+	scheme, rest, _ := strings.Cut(s, "://")
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		return s
+	}
+	escaped := scheme + "://" + rest[:end]
+	for i, part := range strings.Split(rest[end:], "%") {
+		if i > 0 {
+			escaped += "%"
+			if _, err := url.PathUnescape("%" + part[:min(2, len(part))]); err != nil {
+				escaped += "25"
+			}
+		}
+		escaped += part
+	}
+	return escaped
 }

@@ -703,7 +703,7 @@ func metadataURLIssues(scope, filePath, locale, version string, fields []metadat
 			continue
 		}
 		message := field.label + " is not a valid HTTP/HTTPS URL"
-		if validation.IsValidHTTPURL(value) {
+		if validation.IsValidMetadataURL(field.field, value) {
 			err := shared.ValidateLocalizationURI(field.field, value)
 			if err == nil {
 				continue
