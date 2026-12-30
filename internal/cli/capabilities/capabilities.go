@@ -637,8 +637,8 @@ func capabilityRows() []Capability {
 			Capability: "APNs private keys",
 			Status:     statusWebSession,
 			Commands:   []string{"asc web push-keys create", "asc web push-keys download", "asc web push-keys revoke"},
-			Notes:      []string{"Uses the same private Developer Portal authentication-key endpoints as Sign in with Apple keys. Creates team-scoped keys for sandbox and production; topic-scoped and single-environment keys are not exposed. Revoke refuses keys of another service and verifies the key is no longer listed."},
-			NextAction: "Use asc web sign-in-keys list to inspect existing keys, then create with --name, --output-dir, and --confirm, or recover a download with --key-id, --output-dir, and --confirm.",
+			Notes:      []string{"Uses the same private Developer Portal authentication-key endpoints as Sign in with Apple keys. Creates team-scoped keys for sandbox and production, or keys limited to Bundle IDs in one environment. Revoke refuses keys of another service and verifies the key is no longer listed."},
+			NextAction: "Use asc web sign-in-keys list to inspect existing keys, then create with --name, --output-dir, and --confirm, adding --bundle-id and --environment to limit the key, or recover a download with --key-id, --output-dir, and --confirm.",
 		},
 		{
 			Area:         "signing",

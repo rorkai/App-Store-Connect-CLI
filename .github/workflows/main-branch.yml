@@ -311,7 +311,11 @@ jobs:
   telemetry-windows-tests:
     needs: changes
     if: contains(fromJSON('["telemetry", "full"]'), needs.changes.outputs.scope)
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -377,6 +381,9 @@ jobs:
               CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_linux_arm64 .
           - name: Windows
             runner: windows-latest
+            command: bash scripts/ci_native_checks.sh windows
+          - name: Windows ARM64
+            runner: windows-11-arm
             command: bash scripts/ci_native_checks.sh windows
           - name: security-key macOS
             runner: macos-latest

@@ -254,6 +254,7 @@ var flagAliases = []flagAliasCase{
 	{"validate testflight", "build", "build-id"},
 	{"versions attach-build", "build", "build-id|build-number"},
 	{"versions list", "app-id", "app"},
+	{"versions list", "version-fields", "fields"},
 	{"versions update", "id", "version-id"},
 	{"versions view", "id", "version-id"},
 	{"video-previews list", "localization-id", "version-localization"},

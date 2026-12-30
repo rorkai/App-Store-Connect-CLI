@@ -27,6 +27,7 @@ type appStoreVersionsQuery struct {
 	versionStrings   []string
 	states           []string
 	appVersionStates []string
+	fields           []string
 	include          []string
 }
 
@@ -186,6 +187,11 @@ func buildAppStoreVersionsQuery(query *appStoreVersionsQuery) string {
 	addCSV(values, "filter[versionString]", query.versionStrings)
 	addCSV(values, "filter[appStoreState]", query.states)
 	addCSV(values, "filter[appVersionState]", query.appVersionStates)
+	if len(query.fields) > 0 {
+		// App Store Connect can omit the linkage of an included relationship
+		// that the sparse fieldset does not name.
+		addCSV(values, "fields[appStoreVersions]", normalizeUniqueList(slices.Concat(query.fields, query.include)))
+	}
 	addCSV(values, "include", query.include)
 	addLimit(values, query.limit)
 	query.includedFields.AddTo(values)
@@ -550,6 +556,13 @@ func AppStoreVersionMatchesStateFilter(attrs AppStoreVersionAttributes, states [
 func WithAppStoreVersionsVersionStates(states []string) AppStoreVersionsOption {
 	return func(q *appStoreVersionsQuery) {
 		q.appVersionStates = normalizeUpperList(states)
+	}
+}
+
+// WithAppStoreVersionsFields selects a sparse version fieldset.
+func WithAppStoreVersionsFields(fields []string) AppStoreVersionsOption {
+	return func(q *appStoreVersionsQuery) {
+		q.fields = normalizeUniqueList(fields)
 	}
 }
 

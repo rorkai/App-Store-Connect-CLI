@@ -635,6 +635,9 @@ func TestAuthLoginCommand(t *testing.T) {
 					t.Fatalf("expected flag.ErrHelp, got %v", err)
 				}
 				assertAuthDiagnostic(t, err, shared.DiagnosticRequiredInputMissing, test.parameter)
+				if hint := shared.JSONRecoveryHint(err); hint != "" && !strings.Contains(hint, test.parameter) {
+					t.Errorf("JSON hint = %q, want it to name %s", hint, test.parameter)
+				}
 			})
 			if !strings.Contains(stderr, test.parameter+" is required") {
 				t.Fatalf("expected %s error in stderr, got %q", test.parameter, stderr)

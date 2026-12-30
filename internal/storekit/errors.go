@@ -49,6 +49,11 @@ func (e *APIError) HTTPStatusCode() int {
 	return e.StatusCode
 }
 
+// StoreKitKeyRefused reports whether Apple rejected the In-App Purchase key.
+func (e *APIError) StoreKitKeyRefused() bool {
+	return e.HTTPStatusCode() == http.StatusUnauthorized
+}
+
 // RetryAfterDelay reports how long Apple asked the caller to wait, or zero.
 func (e *APIError) RetryAfterDelay() time.Duration {
 	if e == nil || e.RetryAfter.IsZero() {

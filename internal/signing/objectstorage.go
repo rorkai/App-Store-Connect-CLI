@@ -40,6 +40,8 @@ const (
 	objectStorageRecoveryTimeout = 2 * time.Minute
 )
 
+var objectStorageStagedKeyPattern = &lazyregexp.Regexp{Expr: `^(.+)\.enc\.asc-rotation-([0-9a-f]{12})$`}
+
 var objectStorageBucketPattern = &lazyregexp.Regexp{Expr: `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`}
 
 // ErrObjectStorageConflict reports that an object changed after this store
@@ -81,6 +83,8 @@ type ObjectStorageStore struct {
 	maxArtifacts   int
 	requestContext RequestContextFunc
 	observed       map[string]observedObject
+	// stagedRotations holds the staged keys of the last listing by rotation.
+	stagedRotations map[string][]string
 }
 
 type normalizedObjectStorageOptions struct {
@@ -294,6 +298,13 @@ func (s *ObjectStorageStore) Fetch(ctx context.Context, store ArtifactStore) err
 	}
 	s.observed = observed
 	return nil
+}
+
+// StagedRotationKeys returns the staged copies that the last listing found, by
+// rotation identifier. After Fetch they belong to a rotation that was
+// interrupted, is still running, or could not delete them.
+func (s *ObjectStorageStore) StagedRotationKeys() map[string][]string {
+	return s.stagedRotations
 }
 
 type pendingObject struct {
@@ -741,10 +752,11 @@ func (s *ObjectStorageStore) getObject(ctx context.Context, key string) ([]byte,
 }
 
 // listArtifacts maps each in-scope relative path to its object key. Objects
-// that do not end in .enc, including staged rotation copies, are ignored. A
-// failure returns the artifacts seen until then.
+// that do not end in .enc are ignored, and staged rotation copies are only
+// recorded. A failure returns the artifacts seen until then.
 func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]string, error) {
 	artifacts := make(map[string]string)
+	s.stagedRotations = make(map[string][]string)
 	prefix := s.listPrefix()
 	var token *string
 	for page := 0; page < objectStorageMaxListPages; page++ {
@@ -761,7 +773,13 @@ func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]stri
 		}
 		for _, object := range output.Contents {
 			key := aws.ToString(object.Key)
-			if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, EncryptedArtifactSuffix) {
+			if !strings.HasPrefix(key, prefix) {
+				continue
+			}
+			if staged := objectStorageStagedKeyPattern.FindStringSubmatch(strings.TrimPrefix(key, prefix)); staged != nil && validateRemoteArtifactRelativePath(staged[1]) == nil {
+				s.stagedRotations[staged[2]] = append(s.stagedRotations[staged[2]], key)
+			}
+			if !strings.HasSuffix(key, EncryptedArtifactSuffix) {
 				continue
 			}
 			relPath := strings.TrimSuffix(strings.TrimPrefix(key, prefix), EncryptedArtifactSuffix)

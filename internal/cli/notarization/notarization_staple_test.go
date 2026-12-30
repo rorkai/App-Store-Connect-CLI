@@ -2591,6 +2591,32 @@ func TestNotarizationStapleFailurePreservesChildExitStatusAndDoesNotPrintJSON(t 
 	}
 }
 
+// Catches a refused staple that shows only stapler's exit status.
+func TestNotarizationStapleFailureNamesNextStep(t *testing.T) {
+	for code, want := range map[int]string{
+		65: "asc notarization status --id SUBMISSION_ID",
+		66: "the file is not signed",
+		68: "asc notarization status --id SUBMISSION_ID",
+		73: "the file and its folder are writable",
+		77: "Apple revoked the ticket",
+		70: "",
+	} {
+		var stderr bytes.Buffer
+		err := reportStaplerFailure(&stderr, "staple", &localxcode.StaplerPartialMutationError{
+			Operation: localxcode.StaplerOperationStaple,
+			Err:       &localxcode.StaplerCommandError{Operation: string(localxcode.StaplerOperationStaple), ExitCode: code},
+		})
+		if got, ok := sharedProcessExitCodeForTest(err); !ok || got != code {
+			t.Errorf("stapler exit %d: process code = %d/%v", code, got, ok)
+		}
+		_, hint, _ := strings.Cut(stderr.String(), "\nHint: ")
+		jsonHint := shared.JSONRecoveryHint(err)
+		if strings.TrimSpace(hint) != jsonHint || (want == "") != (jsonHint == "") || !strings.Contains(jsonHint, want) {
+			t.Errorf("stapler exit %d: stderr = %q, JSON hint = %q, want hint %q", code, stderr.String(), jsonHint, want)
+		}
+	}
+}
+
 func TestNotarizationStapleCancellationAfterMutationReportsUnverified(t *testing.T) {
 	for _, test := range []struct {
 		name                 string
@@ -3174,6 +3200,9 @@ func TestNotarizationStapleJoinedChildAndPostStapleVerifierFailureReportsUnverif
 	}
 	if !strings.Contains(stderr, "failed during staple") || !strings.Contains(stderr, "not verified") {
 		t.Fatalf("stderr = %q, want failed-staple partial warning", stderr)
+	}
+	if strings.Contains(stderr, "Hint:") {
+		t.Fatalf("stderr = %q, must not explain the child status when the target check failed too", stderr)
 	}
 	if strings.Contains(stderr, "staple completed") {
 		t.Fatalf("stderr = %q, must not claim completion after child failure", stderr)

@@ -26,6 +26,10 @@ import (
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
 
+// uploadUnconfirmedHint covers every status, because the storage can answer
+// with a gateway error after it saved the file.
+const uploadUnconfirmedHint = "Apple's upload storage did not confirm the file. Check asc notarization status --id %s before submitting it again."
+
 var (
 	runStaplerStaple              = localxcode.StapleWithVerifier
 	runStaplerValidate            = localxcode.ValidateWithVerifier
@@ -1273,7 +1277,12 @@ func reportStaplerFailure(stderr io.Writer, command string, err error) error {
 				return shared.NewStderrReportedError(err)
 			}
 			if commandErr.ExitCode > 0 {
-				return shared.NewStderrReportedError(shared.NewProcessExitErrorWithCause(commandErr.ExitCode, err))
+				failure := shared.NewProcessExitErrorWithCause(commandErr.ExitCode, err)
+				if hint := staplerStapleHint(commandErr); hint != "" && !isStaplerTargetStageError(err) {
+					fmt.Fprintf(stderr, "Hint: %s\n", hint)
+					failure = shared.WithJSONRecoveryHint(failure, hint)
+				}
+				return shared.NewStderrReportedError(failure)
 			}
 			if errors.Is(err, localxcode.ErrStaplerDiagnosticOutput) && !isStaplerTargetStageError(err) {
 				// The child already reported a successful process status, so the
@@ -1326,6 +1335,25 @@ func reportStaplerFailure(stderr io.Writer, command string, err error) error {
 	}
 	fmt.Fprintf(stderr, "Error: notarization %s: %v\n", command, err)
 	return shared.NewStderrReportedError(err)
+}
+
+// staplerStapleHint names the next step for a failed staple from the exit codes
+// that stapler(1) documents, which are those of sysexits(3).
+func staplerStapleHint(failure *localxcode.StaplerCommandError) shared.JSONHint {
+	if failure.Operation != string(localxcode.StaplerOperationStaple) {
+		return ""
+	}
+	switch failure.ExitCode {
+	case 65, 68: // EX_DATAERR, EX_NOHOST
+		return "Apple's ticket service returned no usable ticket for this file. Check its submission with asc notarization status --id SUBMISSION_ID; a file that was changed or signed again after it was submitted needs a new submission."
+	case 66: // EX_NOINPUT
+		return "stapler could not find the file, or the file is not signed, or stapler does not support its format."
+	case 73: // EX_CANTCREAT
+		return "Apple has a ticket for this file, but stapler could not write it. Check that the file and its folder are writable."
+	case 77: // EX_NOPERM
+		return "Apple revoked the ticket for this file, so this build cannot be stapled."
+	}
+	return ""
 }
 
 func reportStaplerPartialMutation(stderr io.Writer, err *localxcode.StaplerPartialMutationError) {
@@ -1611,7 +1639,11 @@ Examples:
 
 			contentType := notaryContentType(pathValue)
 			if err := asc.UploadToS3(uploadCtx, creds, snapshot, sha256Hash, snapshotSize, contentType); err != nil {
-				return fmt.Errorf("notarization submit: upload failed: %w", err)
+				err = fmt.Errorf("notarization submit: upload failed: %w", err)
+				if _, answered := errors.AsType[*asc.NotaryUploadStatusError](err); answered && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+					return shared.WithRecoveryHints(err, fmt.Sprintf(uploadUnconfirmedHint, submissionID), "Apple's upload storage did not confirm the file. Check its submission with asc notarization list before submitting it again.")
+				}
+				return err
 			}
 			releaseSnapshot()
 

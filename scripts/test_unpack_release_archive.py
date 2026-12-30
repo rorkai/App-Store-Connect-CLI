@@ -27,7 +27,7 @@ class ReleaseArchiveTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.assets = {f'asc_{VERSION}_{platform}': platform.encode() for platform in
-                       ('linux_amd64', 'linux_arm64', 'macOS_amd64', 'macOS_arm64', 'windows_amd64.exe')}
+                       ('linux_amd64', 'linux_arm64', 'macOS_amd64', 'macOS_arm64', 'windows_amd64.exe', 'windows_arm64.exe')}
         self.assets[f'asc_{VERSION}_checksums.txt'] = ''.join(
             f'{hashlib.sha256(data).hexdigest()}  {name}\n' for name, data in sorted(self.assets.items())).encode()
 

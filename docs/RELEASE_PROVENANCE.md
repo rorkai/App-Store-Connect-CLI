@@ -1,11 +1,11 @@
 # Verify release provenance
 
-New releases attest the five final binaries and their checksum manifest before
+New releases attest the final binaries and their checksum manifest before
 making the draft public. macOS subjects contain the signed and notarized bytes.
 The publication job downloads the actual draft assets and verifies every subject,
 the expected release source commit, and the signing workflow commit before
 publishing. A failed verification leaves the release as a draft. An internal
-release identity record is a seventh subject in the same signed statement. It binds the six public
+release identity record is one more subject in the same signed statement. It binds the public
 files to the expected repository, version, release source and workflow commits.
 
 Use a trusted checkout containing `scripts/release_provenance.py` and a current
@@ -32,7 +32,7 @@ python3 "$verifier_dir/scripts/release_provenance.py" verify \
 The verifier checks the exact asset set and checksums, then uses GitHub CLI to
 verify each asset's digest, signature, repository, release workflow, and workflow
 commit. It recomputes the release identity record and requires its digest plus
-all six public-file digests in a matching verified SLSA statement for each file.
+all public-file digests in a matching verified SLSA statement for each file.
 `--bundle PATH` optionally uses a previously downloaded Sigstore bundle instead
 of looking up attestations by artifact digest. The release workflow retains its bundle in a separate workflow artifact; the public
 attestation service retains the attestations by subject digest.
@@ -56,7 +56,7 @@ identity record.
 ## Release identity record
 
 The pinned attestation action generates standard GitHub Actions SLSA provenance
-using `https://actions.github.io/buildtypes/workflow/v1`. It signs the six public
+using `https://actions.github.io/buildtypes/workflow/v1`. It signs the public
 release files and `release-identity.json` together in one statement.
 
 `release_provenance.py identity` writes this record with keys sorted, compact JSON
@@ -78,7 +78,7 @@ The standard provenance identifies the executing workflow. `sourceCommit`
 identifies the reviewed candidate bytes. Recovered signed candidates retain
 that original source identity while `workflowCommit` identifies the recovery
 workflow that qualifies and attests them. Verification checks the signer workflow
-and its exact commit, then checks all seven subject names and digests within each
+and its exact commit, then checks all subject names and digests within each
 verified statement. Separate statements for the identity and binaries are rejected.
 
 The predicate is a signed claim made by the release workflow. GitHub's

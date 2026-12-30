@@ -91,10 +91,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"beta-review":          {"asc testflight review view --app APP_ID", "asc testflight review submit --build-id BUILD_ID --confirm"},
 
 		"beta-app-review-submissions": {"asc testflight review view --app APP_ID", "asc testflight review submit --build-id BUILD_ID --confirm"},
-		"review-details":              {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"app-review-details":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"app-store-review-details":    {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"review-information":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+		"review-details":              {"asc review details-get --app APP_ID"},
+		"app-review-details":          {"asc review details-get --app APP_ID"},
+		"app-store-review-details":    {"asc review details-get --app APP_ID"},
+		"review-information":          {"asc review details-get --app APP_ID"},
 		"content-rights":              {"asc apps content-rights view --app APP_ID", "asc apps update --id APP_ID --content-rights DECLARATION"},
 		"iaps":                        {"asc iap list --app APP_ID"},
 		"products":                    {"asc iap list --app APP_ID", "asc subscriptions list --app APP_ID --paginate"},
@@ -326,7 +326,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"download": {"asc certificates view --id CERT_ID", "asc signing fetch --bundle-id BUNDLE_ID --profile-type IOS_APP_STORE --output ./signing"},
 	},
 	"asc devices": {
-		"enable": {"asc devices update --id DEVICE_ID --status ENABLED"},
+		"disable": {"asc devices update --id DEVICE_ID --status DISABLED"},
+		"enable":  {"asc devices update --id DEVICE_ID --status ENABLED"},
 	},
 	"asc docs": {
 		"search": {"asc search --output json QUERY", "asc docs list"},
@@ -382,11 +383,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc iap pricing price-points list --iap-id IAP_ID",
 		},
 		"set": {
-			"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE",
+			"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices",
 			"asc iap pricing price-points list --iap-id IAP_ID",
+			"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE",
 		},
 		"update": {
-			"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE",
+			"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices",
 			"asc iap pricing price-points list --iap-id IAP_ID",
 		},
 		"schedule": {
@@ -436,7 +438,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"list": {"asc pricing current --app APP_ID", "asc pricing schedule view --app APP_ID"},
 		"edit": {"asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
 		"set": {
-			"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY",
+			"asc pricing current --app APP_ID",
+			"asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm",
 			"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
 		},
 	},

@@ -417,6 +417,21 @@ func TestBuildsAddGroupsReportsOtherBuildOfVersionInBetaReview(t *testing.T) {
 	}
 }
 
+func TestBuildsAddGroupsSubmitKeepsReviewRefusalHint(t *testing.T) {
+	fixture := (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t)}).
+		groups(addGroupsExternalGroupsBody).
+		build(http.StatusOK, addGroupsReadyBuildBody).
+		detail(http.StatusOK, addGroupsReadyDetailBody).
+		post(http.StatusNoContent, "")
+	fixture.reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no such resource."}]}`))
+	fixture.reg.Register(asctest.POST("/v1/betaAppReviewSubmissions"), asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.SUBMISSION_LIMIT_REACHED","title":"The request entity is not processable.","detail":"The beta submission limit is reached."}]}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), "--error-format", "json",
+		"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--submit", "--confirm")
+	checkStateRecoveryHint(t, stderr, code, http.StatusUnprocessableEntity,
+		[]string{"Beta groups were assigned. Apple accepts at most six builds"}, []string{"build-1", "group-1"})
+}
+
 func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 	newFixture := func(t *testing.T) *addGroupsDiagnosticsFixture {
 		t.Helper()

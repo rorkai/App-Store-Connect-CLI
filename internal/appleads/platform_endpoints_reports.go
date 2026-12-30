@@ -43,6 +43,14 @@ const (
   "sorting": [{"field": "rankInGenre", "sortOrder": "ASC"}],
   "pagination": {"offset": 0, "pageSize": 20}
 }`
+	lowVolumeSearchTermsStarterPayload = `{
+  "fields": ["taps", "ttr", "tapInstalls", "tapInstallRate", "cpt", "tapInstallCPI"],
+  "filters": [
+    {"field": "promotedObjectId", "operator": "IN", "value": ["123456789"]}
+  ],
+  "timeRange": {"start": "%s", "end": "%s", "timeZone": "UTC", "granularity": "WEEKLY_SUN_SAT"},
+  "pagination": {"offset": 0, "pageSize": 20}
+}`
 	changeHistoryStarterPayload = `{
   "filters": [
     {"field": "eventTime", "operator": "BETWEEN", "value": ["%s", "%s"]},
@@ -101,6 +109,32 @@ const (
 ]`
 )
 
+// AppReportGroupBy returns the groupBy dimensions Apple documents for an app
+// report, or nil for any other endpoint.
+func AppReportGroupBy(specName string) []string {
+	switch specName {
+	case "platform-get-app-campaign-reports", "platform-get-app-ad-group-reports":
+		return []string{"deviceClass", "ageRange", "gender", "countryCode", "adminArea", "locality", "countryOrRegion"}
+	case "platform-get-app-ad-reports":
+		return []string{"countryOrRegion"}
+	case "platform-get-app-keyword-reports", "platform-get-app-search-term-reports":
+		return []string{"deviceClass", "countryOrRegion"}
+	}
+	return nil
+}
+
+func appReportTimeRangeHint(specName string) string {
+	hint := "timeZone is ORTZ or UTC. granularity is HOURLY (at most 7 days), DAILY (at most 90 days), WEEKLY (at least 14 days), or MONTHLY (at least 90 days or three calendar months); omit it for a single day."
+	switch specName {
+	case "platform-get-app-ad-reports":
+		return strings.Replace(hint, "HOURLY (at most 7 days), ", "", 1)
+	case "platform-get-app-search-term-reports":
+		hint = strings.Replace(hint, "HOURLY (at most 7 days), ", "", 1)
+		return strings.Replace(hint, "ORTZ or UTC", "ORTZ", 1) + " Sorting by id or creationTime is not supported."
+	}
+	return hint
+}
+
 // Apple keeps insights and change history for a limited time, so their starter
 // payloads use recent dates.
 var starterNow = time.Now
@@ -154,6 +188,7 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 
 		platform("platform-query-app-impression-share-data", "v1/insights/apps/impression-share/query", []string{"insights", "impression-share", "find"}, BodyObject, "ImpressionShareQueryRequest", "ImpressionShareQueryResponse"),
 		platform("platform-query-app-search-term-popularity-data", "v1/insights/apps/search-term-popularity/query", []string{"insights", "search-term-popularity", "find"}, BodyObject, "SearchTermPopularityQueryRequest", "SearchTermPopularityQueryResponse"),
+		platform("platform-query-app-low-volume-search-term-data", "v1/insights/apps/searchterm-low-volume/query", []string{"insights", "low-volume-search-terms", "find"}, BodyObject, "LowVolumeSearchTermQueryRequest", "LowVolumeSearchTermQueryResponse"),
 
 		riskConfirm(platform("platform-apply-daily-budget-recommendations", "v1/recommendations/daily-budgets/apply", []string{"recommendations", "daily-budgets", "apply"}, BodyArray, "[ApplyDailyCapRecommendation]", "RecommendationApplyDailyBudgetResponse")),
 		riskConfirm(platform("platform-dismiss-daily-budget-recommendations", "v1/recommendations/daily-budgets/dismiss", []string{"recommendations", "daily-budgets", "dismiss"}, BodyArray, "[ApplyDailyCapRecommendation]", "RecommendationDismissDailyBudgetResponse")),
@@ -176,7 +211,13 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 		switch {
 		case strings.HasPrefix(spec.Path, "v1/reports/"):
 			spec.BodyFileExample = "report.json"
-			spec.BodyHint = "Use nested timeRange {start,end,timeZone,granularity}; pagination is {offset,pageSize}. Put campaign and ad-group selectors in filters. EMPTY_METRICS cannot be combined with groupBy; brand reports support only GRAND_TOTAL."
+			spec.BodyHint = "Use nested timeRange {start,end,timeZone,granularity}; pagination is {offset,pageSize}, with pageSize max 5000. Put campaign and ad-group selectors in filters. EMPTY_METRICS cannot be combined with groupBy; brand reports support only GRAND_TOTAL."
+			if spec.Name == "platform-get-app-search-term-reports" {
+				spec.BodyHint = strings.Replace(spec.BodyHint, "EMPTY_METRICS cannot be combined with groupBy; brand reports support only GRAND_TOTAL.", "options.includeRows takes only GRAND_TOTAL.", 1)
+			}
+			if groups := AppReportGroupBy(spec.Name); groups != nil {
+				spec.BodyHint += " groupBy takes " + strings.Join(groups, ", ") + ". " + appReportTimeRangeHint(spec.Name)
+			}
 			if strings.HasPrefix(spec.Path, "v1/reports/business-brands/") {
 				spec.BodyExample = brandsReportStarterPayload
 			} else if spec.Name == "platform-get-app-campaign-reports" {
@@ -193,6 +234,10 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 			spec.BodyFileExample = "query.json"
 			spec.BodyHint = "Required: timeRange. Use UTC and WEEKLY_SUN_SAT (the last 65 weeks) or MONTHLY (the last 15 months); pageSize max 5000; at most 2 sort fields. This endpoint uses sorting[].sortOrder with ASC or DESC."
 			spec.BodyExample = fmt.Sprintf(searchTermPopularityStarterPayload, weekStart, weekEnd)
+		case spec.Name == "platform-query-app-low-volume-search-term-data":
+			spec.BodyFileExample = "query.json"
+			spec.BodyHint = "Required: a promotedObjectId filter (EQUALS or IN) and a timeRange with start, end, and granularity WEEKLY_SUN_SAT in UTC. The range covers at most 28 days and starts at most 65 weeks ago; it returns the weeks whose Sunday falls inside it. Rows sort by impressions, highest first, unless sorting is set; pageSize max 5000; at most 2 sort fields."
+			spec.BodyExample = fmt.Sprintf(lowVolumeSearchTermsStarterPayload, weekStart, weekEnd)
 		case spec.Name == "platform-query-change-history":
 			spec.BodyFileExample = "query.json"
 			spec.BodyHint = "filters must include eventTime and entityType. eventTime takes BETWEEN with two dates, or GREATER_THAN or LESS_THAN with one, and reaches back at most 183 days. entityType takes EQUALS or IN with Campaign, AdGroup, Keyword, NegativeKeyword, Ad, Creative, LocationGroup, AdAccount, or Org. All other filters take only EQUALS or IN."
@@ -203,17 +248,20 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 			if spec.Name == "platform-query-phrase-suggestions" {
 				field = "phrase"
 			}
-			spec.BodyHint = fmt.Sprintf("Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a %s filter using IN or LIKE. Every filter value is an array. Sorting by popularity is not supported.", field)
+			spec.BodyHint = fmt.Sprintf("Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a %s filter using IN or LIKE. Apple documents no other filters for this query, so it takes no country. Every filter value is an array. Sorting by popularity is not supported.", field)
 			spec.BodyExample = fmt.Sprintf(suggestionSearchPayload, field)
 		case spec.Name == "platform-query-target-cpa-suggestion":
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType APPSTORE_APP. Every filter value is an array. The request takes only filters, without sorting or pagination."
+			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType APPSTORE_APP, with operator EQUALS. An optional countriesOrRegions filter uses operator IN. Every filter value is an array. The request takes only filters, without sorting or pagination."
 			spec.BodyExample = targetCpaSuggestionStarterPayload
 		case strings.HasPrefix(spec.Path, "v1/suggestions/") || (strings.HasPrefix(spec.Path, "v1/recommendations/") && strings.HasSuffix(spec.Path, "/query")):
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType. Every filter value is an array. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000."
+			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType, with operator EQUALS. Every filter value is an array. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000."
+			if spec.Name == "platform-query-daily-budget-recommendations" {
+				spec.BodyHint = strings.Replace(spec.BodyHint, "with operator EQUALS", "with operator EQUALS (promotedObjectId also takes IN)", 1)
+			}
 			if spec.Name == "platform-query-keyword-suggestions" {
-				spec.BodyHint += " Sorting by popularity is not supported."
+				spec.BodyHint += " Optional filters are terms and countriesOrRegions, both with operator IN. Sorting by popularity is not supported."
 			}
 			spec.BodyExample = recommendationQueryStarterPayload
 		case spec.RequiresConfirm || spec.RiskConfirm:

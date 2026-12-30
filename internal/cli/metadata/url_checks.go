@@ -34,11 +34,11 @@ func metadataURLTargets(scope, file, locale, version string, fields []metadataUR
 	targets := make([]metadataURLTarget, 0, len(fields))
 	for _, field := range fields {
 		rawURL := strings.TrimSpace(field.value)
-		if rawURL == "" || !validation.IsValidHTTPURL(rawURL) {
+		if rawURL == "" || !validation.IsValidMetadataURL(field.field, rawURL) {
 			continue
 		}
 		targets = append(targets, metadataURLTarget{
-			rawURL:  rawURL,
+			rawURL:  validation.MetadataRequestURL(field.field, rawURL),
 			scope:   scope,
 			file:    file,
 			locale:  locale,

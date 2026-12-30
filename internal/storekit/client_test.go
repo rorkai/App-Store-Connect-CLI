@@ -15,9 +15,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestClientSignsStoreKitJWT(t *testing.T) {
@@ -197,8 +201,13 @@ func TestClientRetriesTransientStatusOnlyForReads(t *testing.T) {
 		call         func(context.Context, *Client) error
 		wantAttempts int32
 		wantErr      bool
+		cutOff       bool
 	}{
 		{name: "read succeeds after 503", method: http.MethodGet, wantAttempts: 2, call: func(ctx context.Context, c *Client) error {
+			_, err := c.ListMessages(ctx)
+			return err
+		}},
+		{name: "read succeeds after an answer cut off", method: http.MethodGet, cutOff: true, wantAttempts: 2, call: func(ctx context.Context, c *Client) error {
 			_, err := c.ListMessages(ctx)
 			return err
 		}},
@@ -216,6 +225,11 @@ func TestClientRetriesTransientStatusOnlyForReads(t *testing.T) {
 					t.Errorf("method = %s, want %s", r.Method, tt.method)
 				}
 				if attempts.Add(1) == 1 {
+					if tt.cutOff {
+						w.Header().Set("Content-Length", "100")
+						_, _ = io.WriteString(w, `{"messageIdentifiers"`)
+						return
+					}
 					w.WriteHeader(http.StatusServiceUnavailable)
 					return
 				}
@@ -359,5 +373,43 @@ func TestParseAPIErrorSanitizesTerminalSequences(t *testing.T) {
 		if strings.Contains(msg, forbidden) {
 			t.Fatalf("APIError.Error() left unsafe sequence %q in %q", forbidden, msg)
 		}
+	}
+}
+
+// A read sent on an HTTP/2 connection that stopped answering is retried on a
+// new connection instead of waiting out its deadline. A write is not repeated.
+func TestClientRetriesOnlyReadsOnDeadConnection(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+	t.Setenv("ASC_TIMEOUT", "30s")
+	credentials := testCredentials(t)
+	for _, tc := range []struct {
+		name         string
+		call         func(context.Context, *Client) error
+		wantRequests int32
+	}{
+		{"read", func(ctx context.Context, c *Client) error { _, err := c.LookUpOrderID(ctx, "ORDER"); return err }, 2},
+		{"write", func(ctx context.Context, c *Client) error { return c.FinishTransaction(ctx, "1") }, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server := asctest.StartDeadPeerServer(`{}`)
+				transport := &http.Transport{Protocols: asctest.UnencryptedHTTP2Only(), DialContext: server.Dial}
+				asc.CheckConnectionHealth(transport)
+				client, err := NewClient(credentials, Production, WithTransport(transport), WithBaseURL("http://storekit.test"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				err = tc.call(ctx, client)
+				cancel()
+				transport.CloseIdleConnections()
+				server.Close()
+				if (err == nil) != (tc.wantRequests == 2) || server.Requests() != tc.wantRequests {
+					t.Fatalf("err = %v after %d requests, want %d", err, server.Requests(), tc.wantRequests)
+				}
+			})
+		})
 	}
 }

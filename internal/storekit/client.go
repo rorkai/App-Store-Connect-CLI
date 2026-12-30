@@ -207,7 +207,7 @@ func (c *Client) request(ctx context.Context, method, path, contentType string, 
 		req.Header.Set("Content-Type", contentType)
 	}
 
-	// Reads are retried on transient statuses; writes are sent once.
+	// Reads are retried on transient failures; writes are sent once.
 	responseBody, err := asc.RetryIdempotent(ctx, method, func() ([]byte, error) {
 		return c.send(req)
 	})
@@ -226,12 +226,20 @@ func (c *Client) request(ctx context.Context, method, path, contentType string, 
 func (c *Client) send(req *http.Request) ([]byte, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("StoreKit request failed: %w", err)
+		requestErr := fmt.Errorf("StoreKit request failed: %w", err)
+		if asc.IsTransientTransportError(err) {
+			return nil, &asc.RetryableError{Err: requestErr}
+		}
+		return nil, requestErr
 	}
 	defer resp.Body.Close()
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read StoreKit response: %w", err)
+		readErr := fmt.Errorf("read StoreKit response: %w", err)
+		if asc.IsTransientTransportError(err) {
+			return nil, &asc.RetryableError{Err: readErr}
+		}
+		return nil, readErr
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		apiErr := parseAPIError(responseBody, resp.StatusCode, resp.Header.Get("Retry-After"))

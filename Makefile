@@ -98,7 +98,7 @@ build:
 build-all: clean
 	@echo "$(BLUE)Building for multiple platforms...$(NC)"
 	@mkdir -p "$(RELEASE_DIR)"
-	@for target in "darwin amd64 macOS" "darwin arm64 macOS" "linux amd64 linux" "linux arm64 linux" "windows amd64 windows"; do \
+	@for target in "darwin amd64 macOS" "darwin arm64 macOS" "linux amd64 linux" "linux arm64 linux" "windows amd64 windows" "windows arm64 windows"; do \
 		set -- $$target; \
 		os="$$1"; arch="$$2"; label="$$3"; suffix=""; \
 		if [ "$$os" = "windows" ]; then suffix=".exe"; fi; \

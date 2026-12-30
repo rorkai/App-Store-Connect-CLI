@@ -414,7 +414,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"app-store-review-details", "update"},
 			group: "asc",
-			want:  []string{"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+			want:  []string{"asc review details-get --app APP_ID"},
 		},
 		{
 			args:  []string{"offers"},
@@ -509,7 +509,8 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			args:  []string{"pricing", "set"},
 			group: "asc pricing",
 			want: []string{
-				"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY",
+				"asc pricing current --app APP_ID",
+				"asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm",
 				"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
 			},
 		},
@@ -658,7 +659,6 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc",
 			want: []string{
 				"asc review details-get --app APP_ID",
-				"asc review details-update --version-id VERSION_ID --notes NOTES",
 			},
 		},
 		{
@@ -1213,6 +1213,15 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 			wantStderr: "Error: unknown command `asc devices add`\n" +
 				"Try:\n" +
 				"  asc devices register --help\n" +
+				"For help:\n" +
+				"  asc devices --help\n",
+		},
+		{
+			name: "disable a device",
+			args: []string{"devices", "disable"},
+			wantStderr: "Error: unknown command `asc devices disable`\n" +
+				"Try:\n" +
+				"  asc devices update --id DEVICE_ID --status DISABLED\n" +
 				"For help:\n" +
 				"  asc devices --help\n",
 		},

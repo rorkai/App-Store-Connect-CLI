@@ -252,6 +252,7 @@ func (t *signingSyncObjectRotationTarget) Fetch(ctx context.Context, store *sign
 	if err := t.backend.Fetch(ctx, store); err != nil {
 		return err
 	}
+	warnStagedRotationObjects(t.stderr, t.backend)
 	files, err := store.ListEncryptedFiles()
 	if err != nil {
 		return err

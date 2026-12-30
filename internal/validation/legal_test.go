@@ -185,6 +185,18 @@ func TestLegalChecks_InvalidMarketingURL(t *testing.T) {
 	}
 }
 
+func TestLegalChecks_PercentSignInPrivacyURLs(t *testing.T) {
+	const percentURL = "https://example.com/100%"
+	checks := legalChecks(
+		"2026 My Company", false, false,
+		[]VersionLocalization{{Locale: "en-US", SupportURL: percentURL}},
+		[]AppInfoLocalization{{Locale: "en-US", PrivacyPolicyURL: percentURL, PrivacyChoicesURL: percentURL}},
+	)
+	if !hasCheckID(checks, "legal.format.support_url") || hasCheckID(checks, "legal.format.privacy_policy_url") || hasCheckID(checks, "legal.format.privacy_choices_url") {
+		t.Fatalf("checks = %+v, want only the support URL reported", checks)
+	}
+}
+
 func TestLegalChecks_InvalidPrivacyPolicyURL(t *testing.T) {
 	checks := legalChecks(
 		"2026 My Company", false, false,

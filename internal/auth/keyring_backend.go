@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -265,7 +266,7 @@ func credentialsFromRecordedKeyFile(name string) (*config.Config, bool) {
 	if entry.IssuerID == "" && !config.IsIndividualCredentialKeyType(entry.KeyType) {
 		return nil, false
 	}
-	if keychainHoldsAnotherKey(entry) {
+	if keychainHoldsAnotherKey(entry) || keychainLacksCredential(name) {
 		return nil, false
 	}
 	privateKeyPEMBytes, err := ReadValidatedKeyFile(entry.PrivateKeyPath)
@@ -302,6 +303,27 @@ func keychainHoldsAnotherKey(entry config.KeychainMetadata) bool {
 	current := parseCredentialMetadataDescription(metadata.Description)
 	return hasCredentialMetadata(current) &&
 		!credentialMetadataMatchesPayload(current, credentialPayload{KeyID: entry.KeyID, IssuerID: entry.IssuerID, KeyType: entry.KeyType})
+}
+
+// keychainLacksCredential reports whether every keychain could be listed and
+// none holds the named credential, so the profile was removed since its key
+// file was recorded. A failed listing says nothing about the profile. It lists
+// because keyring reports any failed metadata query as a missing item.
+func keychainLacksCredential(name string) bool {
+	for _, opener := range []func() (keyring.Keyring, error){keyringOpener, legacyKeyringOpener} {
+		kr, err := opener()
+		if isKeyringUnavailable(err) {
+			continue
+		}
+		if err != nil {
+			return false
+		}
+		names, err := keychainCredentialNames(kr)
+		if err != nil || slices.Contains(names, name) {
+			return false
+		}
+	}
+	return true
 }
 
 func metadataRequiresSecretRead(err error) bool {

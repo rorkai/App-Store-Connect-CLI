@@ -522,31 +522,63 @@ func printPrivateKeyPermissionRemediation(d *shared.Deps, cause error, keyPath s
 	}
 }
 
-// printPrivateKeyNotFoundHint names the absolute path a relative key path was
-// looked up at, and offers the same file name in ~/Downloads, where a browser
-// saves the key downloaded from App Store Connect, when it exists there.
-func printPrivateKeyNotFoundHint(d *shared.Deps, cause error, keyPath string) {
-	if kind, _ := authsvc.PrivateKeyErrorKindOf(cause); kind != authsvc.PrivateKeyNotFound {
+func loginIssuerIDHint(keyType string) shared.JSONHint {
+	if config.IsEnterpriseCredentialKeyType(keyType) {
+		return "Pass --issuer-id with the issuer ID shown at https://developer.apple.com under Users and Access > Integrations."
+	}
+	return "Pass --issuer-id with the issuer ID shown near the top of the API keys page, " + authsvc.APIKeysURL + ". An individual key has none; pass --key-type individual instead."
+}
+
+func loginKeyFileHint(keyType string) shared.JSONHint {
+	return "Set --private-key to the path of the unchanged .p8 key file downloaded from Apple. " + shared.LostPrivateKeyHint(keyType)
+}
+
+// needsOtherKeyFile reports a key file that no change to its mode makes usable:
+// it is missing, a directory, or not an App Store Connect private key.
+func needsOtherKeyFile(cause error) bool {
+	switch kind, _ := authsvc.PrivateKeyErrorKindOf(cause); kind {
+	case authsvc.PrivateKeyNotFound, authsvc.PrivateKeyInvalidFormat, authsvc.PrivateKeyUnsupportedAlgorithm:
+		return true
+	}
+	return false
+}
+
+// printPrivateKeyFileHint says which file --private-key needs. For a missing
+// file it first names the absolute path a relative key path was looked up at,
+// and offers the same file name in ~/Downloads, where a browser saves the key
+// downloaded from App Store Connect, when it exists there.
+func printPrivateKeyFileHint(d *shared.Deps, cause error, keyPath, keyType string) {
+	if !needsOtherKeyFile(cause) {
 		return
 	}
-	if !filepath.IsAbs(keyPath) && !strings.HasPrefix(keyPath, "~") {
-		if abs, err := d.Abs(keyPath); err == nil {
-			fmt.Fprintf(d.IO.ErrOut, "Looked for %s\n", shared.SanitizeTerminal(abs))
+	hint := string(loginKeyFileHint(keyType))
+	if kind, _ := authsvc.PrivateKeyErrorKindOf(cause); kind == authsvc.PrivateKeyNotFound {
+		if !filepath.IsAbs(keyPath) && !strings.HasPrefix(keyPath, "~") {
+			if abs, err := d.Abs(keyPath); err == nil {
+				fmt.Fprintf(d.IO.ErrOut, "Looked for %s\n", shared.SanitizeTerminal(abs))
+			}
+		}
+		if downloaded := downloadedKeyFileHint(keyPath); downloaded != "" {
+			hint = downloaded
 		}
 	}
+	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
+}
+
+func downloadedKeyFileHint(keyPath string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return
+		return ""
 	}
 	downloaded := filepath.Join(home, "Downloads", filepath.Base(keyPath))
-	if info, err := os.Stat(downloaded); err == nil && info.Mode().IsRegular() {
-		arg, ok := shared.ShellQuote(downloaded)
-		if !ok {
-			fmt.Fprintln(d.IO.ErrOut, "Hint: the key is in Downloads; re-run with --private-key set to its full path.")
-			return
-		}
-		fmt.Fprintf(d.IO.ErrOut, "Hint: the key is in Downloads; re-run with --private-key %s\n", arg)
+	if info, err := os.Stat(downloaded); err != nil || !info.Mode().IsRegular() {
+		return ""
 	}
+	arg, ok := shared.ShellQuote(downloaded)
+	if !ok {
+		return "the key is in Downloads; re-run with --private-key set to its full path."
+	}
+	return "the key is in Downloads; re-run with --private-key " + arg
 }
 
 // privateKeyPermissionJSONHint offers --fix-permissions in the JSON error for
@@ -612,19 +644,49 @@ func savedDefaultProfile(bypassKeychain, local bool) string {
 	return strings.TrimSpace(cfg.DefaultKeyName)
 }
 
-// warnFolderHasOwnCredentials tells the user when asc reads credentials from
-// this folder's own config file instead of the one login wrote.
-func warnFolderHasOwnCredentials(d *shared.Deps, writtenPath string) {
-	path, _, err := authsvc.CredentialConfig()
-	if err != nil || config.SamePath(path, writtenPath) {
+// warnFolderUsesOtherCredentials tells the user when this folder's own config
+// file keeps asc from using the profile name that login just stored in
+// writtenPath: the folder has credentials of its own, or names another default.
+func warnFolderUsesOtherCredentials(d *shared.Deps, writtenPath, name string) {
+	path, cfg, err := authsvc.CredentialConfig()
+	if err != nil {
 		return
 	}
-	fmt.Fprintf(
-		d.IO.ErrOut,
-		"Warning: in this folder, asc reads %s instead of %s; to store the credentials for this folder, log in again with --local and the same --name.\n",
-		shared.SanitizeTerminal(path),
-		shared.SanitizeTerminal(writtenPath),
-	)
+	if !config.SamePath(path, writtenPath) {
+		if written, err := config.LoadAt(writtenPath); err == nil && authsvc.SameDefaultCredential(cfg, written) {
+			return
+		}
+		fmt.Fprintf(
+			d.IO.ErrOut,
+			"Warning: in this folder, asc reads %s instead of %s; to store the credentials for this folder, log in again with --local and the same --name, which replaces any profile of that name there.\n",
+			shared.SanitizeTerminal(path),
+			shared.SanitizeTerminal(writtenPath),
+		)
+		return
+	}
+
+	folderPath, err := config.Path()
+	if err != nil || config.SamePath(folderPath, writtenPath) {
+		return
+	}
+	folderConfig, err := config.LoadAt(folderPath)
+	if err != nil {
+		return
+	}
+	if folderDefault := strings.TrimSpace(folderConfig.DefaultKeyName); folderDefault != "" && folderDefault != name {
+		advice := "pass its name to the --name flag of asc auth switch in this folder"
+		if quoted, ok := shared.ShellQuoteFlagValue(name); ok {
+			advice = "run asc auth switch --name " + quoted + " in this folder"
+		}
+		fmt.Fprintf(
+			d.IO.ErrOut,
+			"Warning: in this folder, asc reads the default profile from %s, which names '%s'; to make '%s' the default here, %s. ASC_PROFILE, when set, still overrides the default.\n",
+			shared.SanitizeTerminal(folderPath),
+			shared.SanitizeTerminal(folderDefault),
+			shared.SanitizeTerminal(name),
+			advice,
+		)
+	}
 }
 
 // warnRetainedGlobalCredentials tells the user when logout left credentials in
@@ -833,14 +895,18 @@ so commands continue to work even if the original .p8 file is removed.`,
 			}
 			trimmedIssuerID := strings.TrimSpace(*issuerID)
 			if normalizedKeyType != config.CredentialKeyTypeIndividual && trimmedIssuerID == "" {
-				return d.RequiredFlag("--issuer-id")
+				err := d.RequiredFlag("--issuer-id")
+				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", loginIssuerIDHint(normalizedKeyType))
+				return shared.WithJSONRecoveryHint(err, loginIssuerIDHint(normalizedKeyType))
 			}
 			if normalizedKeyType == config.CredentialKeyTypeIndividual && trimmedIssuerID != "" {
 				return shared.WithDiagnostic(d.InvalidUsageError("--issuer-id must be omitted when --key-type individual"), shared.DiagnosticConflictingInput, "--issuer-id")
 			}
 			*issuerID = trimmedIssuerID
 			if privateKeyPEM == "" && strings.TrimSpace(*keyPath) == "" {
-				return d.RequiredFlag("--private-key")
+				err := d.RequiredFlag("--private-key")
+				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", loginKeyFileHint(normalizedKeyType))
+				return shared.WithJSONRecoveryHint(err, loginKeyFileHint(normalizedKeyType))
 			}
 			if err := reportLoginCredentialShapes(d, *keyID, *issuerID, normalizedKeyType == config.CredentialKeyTypeIndividual); err != nil {
 				return err
@@ -867,8 +933,12 @@ so commands continue to work even if the original .p8 file is removed.`,
 					}
 					rendered := shared.WithPrivateKeyDiagnostic(d.InvalidInputErrorf("auth login: invalid private key: %s", message), err)
 					printPrivateKeyPermissionRemediation(d, err, *keyPath)
-					printPrivateKeyNotFoundHint(d, err, *keyPath)
-					return shared.WithJSONRecoveryHint(rendered, privateKeyPermissionJSONHint(err, *keyPath, "--private-key"))
+					printPrivateKeyFileHint(d, err, *keyPath, normalizedKeyType)
+					hint := privateKeyPermissionJSONHint(err, *keyPath, "--private-key")
+					if needsOtherKeyFile(err) {
+						hint = loginKeyFileHint(normalizedKeyType)
+					}
+					return shared.WithJSONRecoveryHint(rendered, hint)
 				}
 			}
 
@@ -903,7 +973,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 				if *local {
 					d.WarnLocalConfigShadowed(path)
 				} else {
-					warnFolderHasOwnCredentials(d, path)
+					warnFolderUsesOtherCredentials(d, path, strings.TrimSpace(*name))
 				}
 			} else {
 				var err error
@@ -921,7 +991,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 			}
 
 			registered := strings.TrimSpace(*name)
-			fmt.Fprintf(d.IO.Out, "Successfully registered API key '%s'\n", registered)
+			fmt.Fprintf(d.IO.Out, "Successfully registered API key '%s'\n", shared.SanitizeTerminal(registered))
 			// Commands that name no profile now use this key, possibly of another team.
 			shared.PrintDefaultProfileChange(d.IO.Out, previousDefault, registered)
 			return nil
@@ -1265,7 +1335,7 @@ Examples:
 				return wrapAuthConfigError("auth switch", err)
 			}
 
-			fmt.Fprintf(d.IO.Out, "Default profile set to '%s'\n", trimmedName)
+			fmt.Fprintf(d.IO.Out, "Default profile set to '%s'\n", shared.SanitizeTerminal(trimmedName))
 			return nil
 		},
 	}
@@ -1350,7 +1420,7 @@ Examples:
 					}
 					return wrapped
 				}
-				fmt.Fprintf(d.IO.Out, "Successfully removed stored credential '%s'\n", trimmedName)
+				fmt.Fprintf(d.IO.Out, "Successfully removed stored credential '%s'\n", shared.SanitizeTerminal(trimmedName))
 				return nil
 			}
 
@@ -2112,13 +2182,13 @@ func loadCredentialKey(cred shared.ResolvedAuthCredentials) (*ecdsa.PrivateKey, 
 	if pemValue := cred.KeyPEM; pemValue != "" {
 		privateKey, err := authsvc.LoadPrivateKeyFromPEM([]byte(pemValue))
 		if err != nil {
-			return nil, shared.WithPrivateKeyDiagnostic(err, err)
+			return nil, shared.WithPrivateKeyRecovery(err, err, cred.KeyType)
 		}
 		return privateKey, nil
 	}
 	privateKey, err := authsvc.LoadValidatedPrivateKey(cred.KeyPath)
 	if err != nil {
-		return nil, shared.WithPrivateKeyDiagnostic(fmt.Errorf("invalid private key: %w", err), err)
+		return nil, shared.WithPrivateKeyRecovery(fmt.Errorf("invalid private key: %w", err), err, cred.KeyType)
 	}
 	return privateKey, nil
 }

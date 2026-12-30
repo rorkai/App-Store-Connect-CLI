@@ -314,7 +314,11 @@ jobs:
   telemetry-windows-tests:
     needs: changes
     if: needs.changes.outputs.scope == 'telemetry' || contains(needs.changes.outputs.native_checks, '"telemetry-windows"')
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -434,8 +438,16 @@ jobs:
   build-windows:
     needs: changes
     if: contains(needs.changes.outputs.native_checks, '"windows"')
-    name: build (Windows)
-    runs-on: windows-latest
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-latest
+          - name: Windows ARM64
+            runner: windows-11-arm
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -443,7 +455,7 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go-cache
         with:
-          workload: build-Windows
+          workload: build-${{ matrix.name }}
 
       - name: Build and test on Windows
         run: bash scripts/ci_native_checks.sh windows

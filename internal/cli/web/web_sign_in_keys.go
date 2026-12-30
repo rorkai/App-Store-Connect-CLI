@@ -105,8 +105,8 @@ var downloadDeveloperSignInKeyFn = func(ctx context.Context, client *webcore.Cli
 	return client.DownloadDeveloperSignInKey(ctx, keyID)
 }
 
-var createDeveloperPushKeyFn = func(ctx context.Context, client *webcore.Client, name string) (*webcore.DeveloperSignInKey, error) {
-	return client.CreateDeveloperPushKey(ctx, name)
+var createDeveloperPushKeyFn = func(ctx context.Context, client *webcore.Client, name string, bundleIDs []string, environment string) (*webcore.DeveloperSignInKey, error) {
+	return client.CreateDeveloperPushKey(ctx, name, bundleIDs, environment)
 }
 
 var downloadDeveloperPushKeyFn = func(ctx context.Context, client *webcore.Client, keyID string) ([]byte, error) {
@@ -121,13 +121,20 @@ var revokeDeveloperPushKeyFn = func(ctx context.Context, client *webcore.Client,
 	return client.RevokeDeveloperPushKey(ctx, keyID)
 }
 
+type developerKeyRequest struct {
+	name        string
+	bundleID    string   // Sign in with Apple
+	bundleIDs   []string // APNs
+	environment string   // APNs
+}
+
 type developerKeyKind struct {
 	group        string
 	label        string
 	article      string
 	bundleScoped bool
 	refusedHint  shared.JSONHint
-	create       func(ctx context.Context, client *webcore.Client, name, bundleID string) (*webcore.DeveloperSignInKey, error)
+	create       func(ctx context.Context, client *webcore.Client, request developerKeyRequest) (*webcore.DeveloperSignInKey, error)
 	download     func(ctx context.Context, client *webcore.Client, keyID string) ([]byte, error)
 	revoke       func(ctx context.Context, client *webcore.Client, keyID string) error
 }
@@ -135,8 +142,8 @@ type developerKeyKind struct {
 var signInKeyKind = developerKeyKind{
 	group: "sign-in-keys", label: "Sign in with Apple", article: "a", bundleScoped: true,
 	refusedHint: "Apple refused the key and did not create it. If the team has reached its limit for Sign in with Apple keys, list its keys with asc web sign-in-keys list and revoke one that is no longer used with asc web sign-in-keys revoke --key-id KEY_ID --confirm. Pass the same --developer-team.",
-	create: func(ctx context.Context, client *webcore.Client, name, bundleID string) (*webcore.DeveloperSignInKey, error) {
-		return createDeveloperSignInKeyFn(ctx, client, name, bundleID)
+	create: func(ctx context.Context, client *webcore.Client, request developerKeyRequest) (*webcore.DeveloperSignInKey, error) {
+		return createDeveloperSignInKeyFn(ctx, client, request.name, request.bundleID)
 	},
 	download: func(ctx context.Context, client *webcore.Client, keyID string) ([]byte, error) {
 		return downloadDeveloperSignInKeyFn(ctx, client, keyID)
@@ -149,8 +156,8 @@ var signInKeyKind = developerKeyKind{
 var pushKeyKind = developerKeyKind{
 	group: "push-keys", label: "APNs", article: "an",
 	refusedHint: "Apple refused the key and did not create it. If the team has reached its limit for APNs keys, list its keys with asc web sign-in-keys list and revoke one that is no longer used with asc web push-keys revoke --key-id KEY_ID --confirm. Pass the same --developer-team.",
-	create: func(ctx context.Context, client *webcore.Client, name, _ string) (*webcore.DeveloperSignInKey, error) {
-		return createDeveloperPushKeyFn(ctx, client, name)
+	create: func(ctx context.Context, client *webcore.Client, request developerKeyRequest) (*webcore.DeveloperSignInKey, error) {
+		return createDeveloperPushKeyFn(ctx, client, request.name, request.bundleIDs, request.environment)
 	},
 	download: func(ctx context.Context, client *webcore.Client, keyID string) ([]byte, error) {
 		return downloadDeveloperPushKeyFn(ctx, client, keyID)
@@ -179,7 +186,7 @@ func newWebPushKeysCommand(d *shared.Deps) *ffcli.Command {
 		Name:        "push-keys",
 		ShortUsage:  "asc web push-keys <subcommand> [flags]",
 		ShortHelp:   "Create and download APNs keys through Developer Portal.",
-		LongHelp:    "Creates team-scoped APNs keys for sandbox and production. Inspect existing keys, including APNs keys, with asc web sign-in-keys list.",
+		LongHelp:    "Creates team-scoped APNs keys for sandbox and production, or topic-specific keys with --bundle-id and --environment. Inspect existing keys, including APNs keys, with asc web sign-in-keys list.",
 	}, webDeveloperKeySaveCommand(d, pushKeyKind, true), webDeveloperKeySaveCommand(d, pushKeyKind, false), webDeveloperKeyRevokeCommand(d, pushKeyKind))
 }
 
@@ -232,7 +239,8 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 	portalFlags := bindDeveloperPortalFlags(fs)
 	output := d.BindOutputFlags(fs)
 	outputDir := fs.String("output-dir", "", "Directory for the private P8 file (mode 0600; never overwrite)")
-	var name, bundleID, keyID string
+	var name, bundleID, keyID, environment string
+	bundleIDs := new([]string)
 	var confirm bool
 	if create && kind.bundleScoped {
 		fs.StringVar(&name, "name", "", "Key display name")
@@ -240,7 +248,10 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		shortUsage = "asc web " + kind.group + " create --name NAME --bundle-id BUNDLE_RESOURCE_ID --output-dir DIR --confirm [flags]"
 	} else if create {
 		fs.StringVar(&name, "name", "", "Key display name")
-		shortUsage = "asc web " + kind.group + " create --name NAME --output-dir DIR --confirm [flags]"
+		bundleIDs = shared.BindRepeatableResourceIDFlag(fs, "bundle-id", "bundleIds", "Bundle ID resource ID the key is limited to, not reverse-DNS identifier (repeatable; requires --environment)")
+		fs.StringVar(&environment, "environment", "", "APNs environment the key is limited to: production or sandbox (requires --bundle-id)")
+		shortUsage = "asc web " + kind.group + " create --name NAME [--bundle-id BUNDLE_RESOURCE_ID --environment production|sandbox] --output-dir DIR --confirm [flags]"
+		longHelp += " Without --bundle-id the key can push to every app of the team, in sandbox and production."
 	} else {
 		fs.StringVar(&keyID, "key-id", "", "Developer Portal authentication key ID")
 	}
@@ -267,6 +278,24 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		}
 		if create && kind.bundleScoped && !webSignInKeyIDPattern.MatchString(bundleID) {
 			return shared.WithDiagnostic(d.InvalidUsageError("--bundle-id must be an opaque Bundle ID resource ID"), shared.DiagnosticInvalidInput, "--bundle-id")
+		}
+		for _, id := range *bundleIDs {
+			if !webSignInKeyIDPattern.MatchString(id) {
+				return shared.WithDiagnostic(d.InvalidUsageError("--bundle-id must be an opaque Bundle ID resource ID"), shared.DiagnosticInvalidInput, "--bundle-id")
+			}
+		}
+		if err := d.RejectBlankFlags(fs, "environment"); err != nil {
+			return err
+		}
+		environment = strings.ToLower(strings.TrimSpace(environment))
+		if environment != "" && environment != "production" && environment != "sandbox" {
+			return shared.WithDiagnostic(d.InvalidUsageError("--environment must be one of: production, sandbox"), shared.DiagnosticInvalidInput, "--environment")
+		}
+		if len(*bundleIDs) > 0 && environment == "" {
+			return d.InvalidUsageError("--environment is required with --bundle-id")
+		}
+		if environment != "" && len(*bundleIDs) == 0 {
+			return d.InvalidUsageError("--bundle-id is required with --environment")
 		}
 		if !create && !webSignInKeyIDPattern.MatchString(keyID) {
 			return shared.WithDiagnostic(d.InvalidUsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
@@ -347,7 +376,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		}
 		client := newDeveloperPortalClient(session, portalFlags)
 		if create {
-			key, createErr := kind.create(requestCtx, client, name, bundleID)
+			key, createErr := kind.create(requestCtx, client, developerKeyRequest{name: name, bundleID: bundleID, bundleIDs: *bundleIDs, environment: environment})
 			if createErr != nil {
 				_, notCreated := errors.AsType[*webcore.DeveloperKeyNotCreatedError](createErr)
 				if _, refused := errors.AsType[*webcore.DeveloperPortalResultError](createErr); notCreated && refused {

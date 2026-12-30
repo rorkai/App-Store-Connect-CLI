@@ -2,6 +2,7 @@ package asc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -290,8 +291,8 @@ func (c *Client) SubmitNotarization(ctx context.Context, sha256Hash, submissionN
 	}
 
 	var response NotarySubmissionResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse submission response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse submission response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -323,8 +324,8 @@ func (c *Client) getNotarizationStatus(ctx context.Context, submissionID string,
 	}
 
 	var response NotarySubmissionStatusResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse status response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse status response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -345,8 +346,8 @@ func (c *Client) GetNotarizationLogs(ctx context.Context, submissionID string) (
 	}
 
 	var response NotarySubmissionLogsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse logs response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse logs response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -429,8 +430,8 @@ func (c *Client) ListNotarizations(ctx context.Context) (*NotarySubmissionsListR
 	}
 
 	var response NotarySubmissionsListResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse list response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse list response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -467,6 +468,17 @@ func uploadToS3(ctx context.Context, creds S3Credentials, data io.Reader, payloa
 	}
 
 	return uploadSinglePartToS3(ctx, creds, data, payloadHash, contentLength, contentType)
+}
+
+// NotaryUploadStatusError is an HTTP failure from the storage that receives
+// files to notarize. The commands keep exit code 1 for it.
+type NotaryUploadStatusError struct{ message string }
+
+func (e *NotaryUploadStatusError) Error() string { return e.message }
+
+func newNotaryUploadStatusError(step string, status int, body []byte) error {
+	detail := cmp.Or(strings.TrimSpace(sanitizeErrorBody(body)), http.StatusText(status))
+	return &NotaryUploadStatusError{message: fmt.Sprintf("%s failed with status %d: %s", step, status, detail)}
 }
 
 func validateNotarySHA256(value string) (string, error) {
@@ -599,7 +611,7 @@ func uploadSinglePartToS3(ctx context.Context, creds S3Credentials, data io.Read
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := readErrorBody(resp.Body)
-		return fmt.Errorf("S3 upload failed with status %d: %s", resp.StatusCode, sanitizeErrorBody(respBody))
+		return newNotaryUploadStatusError("S3 upload", resp.StatusCode, respBody)
 	}
 
 	return nil
@@ -717,7 +729,7 @@ func createMultipartUpload(ctx context.Context, client *http.Client, host, encod
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := readErrorBody(resp.Body)
-		return "", fmt.Errorf("create multipart upload failed with status %d: %s", resp.StatusCode, sanitizeErrorBody(respBody))
+		return "", newNotaryUploadStatusError("create multipart upload", resp.StatusCode, respBody)
 	}
 
 	type createMultipartUploadResult struct {
@@ -776,7 +788,7 @@ func uploadMultipartPart(ctx context.Context, client *http.Client, host, encoded
 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			respBody, _ := readErrorBody(resp.Body)
-			statusErr := fmt.Errorf("upload part %d failed with status %d: %s", partNumber, resp.StatusCode, sanitizeErrorBody(respBody))
+			statusErr := newNotaryUploadStatusError(fmt.Sprintf("upload part %d", partNumber), resp.StatusCode, respBody)
 			if isRetryableHTTPStatus(resp.StatusCode) {
 				return "", &RetryableError{
 					Err:        statusErr,
@@ -847,7 +859,7 @@ func completeMultipartUploadWithClient(ctx context.Context, httpClient *http.Cli
 		return fmt.Errorf("read complete multipart upload response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("complete multipart upload failed with status %d: %s", resp.StatusCode, sanitizeErrorBody(respBody))
+		return newNotaryUploadStatusError("complete multipart upload", resp.StatusCode, respBody)
 	}
 
 	decoder := xml.NewDecoder(bytes.NewReader(respBody))
