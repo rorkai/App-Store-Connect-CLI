@@ -240,7 +240,12 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 		{
 			name:    "undocumented GET include value of an ID the shell would split",
 			args:    []string{"api", "GET", "/v1/ciBuildRuns/a;b?include=actions"},
-			wantErr: `read it with asc api GET '/v1/ciBuildRuns/a;b/actions'. If Apple accepts it`,
+			wantErr: `read it with asc api GET ` + shared.ShellQuoteFlagValueOr("/v1/ciBuildRuns/a;b/actions", "PATH") + `. If Apple accepts it`,
+		},
+		{
+			name:    "undocumented GET include parameter with several values",
+			args:    []string{"api", "GET", "/v1/appAssetLibraries/123", "--query", "include=images", "--query", "include=videos"},
+			wantErr: `). If Apple accepts it`,
 		},
 		{
 			name:    "undocumented GET include parameter",
@@ -854,6 +859,19 @@ func TestAPIPaginateKeepsAdviceToTheFirstPage(t *testing.T) {
 	_, stderr, code := runWithDeps(t, stubClient(t, reg), "api", "GET", "/v1/apps", "--paginate")
 	if code != rootcmd.ExitError || !strings.Contains(stderr, "page 2: --paginate requires a collection response") {
 		t.Fatalf("exit code = %d, stderr = %q, want the page 2 error", code, stderr)
+	}
+	if strings.Contains(stderr, "Omit --paginate") {
+		t.Fatalf("stderr = %q, want no advice to drop --paginate from a collection", stderr)
+	}
+}
+
+func TestAPIPaginateKeepsAdviceOffKnownCollections(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps"), asctest.JSON(http.StatusOK, `{"data":null}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "api", "GET", "/v1/apps", "--paginate")
+	if code != rootcmd.ExitError || !strings.Contains(stderr, "--paginate requires a collection response") {
+		t.Fatalf("exit code = %d, stderr = %q, want the collection error", code, stderr)
 	}
 	if strings.Contains(stderr, "Omit --paginate") {
 		t.Fatalf("stderr = %q, want no advice to drop --paginate from a collection", stderr)

@@ -172,8 +172,8 @@ Examples:
 			command, hasCommand := matchCommand(firstClassCommands, request.method, request.path)
 			if err != nil {
 				err = requestError(fmt.Errorf("api: %w", err), request.method, request.path, command)
-				if errors.Is(err, asc.ErrRawPathNotCollection) {
-					return shared.WithRecoveryHints(err, singleResourcePaginateHint(request.path, request.target), "The path does not return a collection. Omit --paginate, or request the path of a related collection.")
+				if hint := singleResourcePaginateHint(request.path, request.target); hint != "" && errors.Is(err, asc.ErrRawPathNotCollection) {
+					return shared.WithRecoveryHints(err, hint, "The path does not return a collection. Omit --paginate, or request the path of a related collection.")
 				}
 				return err
 			}
@@ -430,7 +430,7 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, path string, values
 			continue
 		}
 		if !ok {
-			return undocumentedQueryNameError(d, operation, path, key, values.Get(key), names, documented)
+			return undocumentedQueryNameError(d, operation, path, key, strings.Join(values[key], ","), names, documented)
 		}
 		if len(values[key]) > 1 && param.Type != "array" {
 			return d.InvalidUsageErrorf("api: query parameter %s takes one value for %s, got %d", key, operation, len(values[key]))
@@ -536,7 +536,12 @@ func relatedCommand(path, relationship string) (command string, pages bool) {
 
 // singleResourcePaginateHint says what to send instead of --paginate on a path
 // that returns one resource. An included collection has pages on its own path.
+// It returns nothing for a path that the index knows as a collection.
 func singleResourcePaginateHint(path, target string) string {
+	endpoint, indexed, err := schema.MatchOperation(http.MethodGet, path)
+	if err != nil || indexed && (!strings.Contains(endpoint.Path, "{") || slices.ContainsFunc(endpoint.Parameters, func(param schema.Parameter) bool { return param.Name == "limit" })) {
+		return ""
+	}
 	_, rawQuery, _ := strings.Cut(target, "?")
 	hint := "This path does not return a collection. Omit --paginate."
 	query, err := url.ParseQuery(rawQuery)
