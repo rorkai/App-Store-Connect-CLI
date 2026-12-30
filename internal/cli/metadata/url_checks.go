@@ -38,7 +38,7 @@ func metadataURLTargets(scope, file, locale, version string, fields []metadataUR
 			continue
 		}
 		targets = append(targets, metadataURLTarget{
-			rawURL:  rawURL,
+			rawURL:  validation.MetadataRequestURL(field.field, rawURL),
 			scope:   scope,
 			file:    file,
 			locale:  locale,

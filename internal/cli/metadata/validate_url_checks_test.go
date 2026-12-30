@@ -50,11 +50,11 @@ func (f *fakeMetadataURLChecker) totalCalls() int {
 
 func TestValidateDirCheckURLsWarnsForRedirectedHostAndSiteRoot(t *testing.T) {
 	dir := writeMetadataURLFixtures(t, map[string]string{
-		filepath.Join(appInfoDirName, "en-US.json"):          `{"name":"Example App","privacyPolicyUrl":"https://app.example.com/privacy"}`,
+		filepath.Join(appInfoDirName, "en-US.json"):          `{"name":"Example App","privacyPolicyUrl":"https://app.example.com/%C3%BC/100%"}`,
 		filepath.Join(versionDirName, "1.2.3", "en-US.json"): `{"description":"English app description","supportUrl":"https://support.example.com/help"}`,
 	})
 	checker := &fakeMetadataURLChecker{results: map[string]metadataurl.Result{
-		"https://app.example.com/privacy": {
+		"https://app.example.com/%C3%BC/100%25": {
 			FinalURL:   mustParseMetadataURL(t, "https://app.example.com/"),
 			StatusCode: 200,
 		},

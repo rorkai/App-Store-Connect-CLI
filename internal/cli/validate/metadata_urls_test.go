@@ -196,7 +196,7 @@ func TestValidateURLTargetsIncludesAllSupportedFields(t *testing.T) {
 			ID:                "app-info-loc-1",
 			Locale:            "en-US",
 			PrivacyPolicyURL:  "https://example.com/privacy",
-			PrivacyChoicesURL: "https://example.com/choices",
+			PrivacyChoicesURL: "https://example.com/100%",
 		}},
 	)
 	if len(targets) != 4 {
@@ -205,6 +205,9 @@ func TestValidateURLTargetsIncludesAllSupportedFields(t *testing.T) {
 	for _, target := range targets {
 		if target.RawURL == "" || target.ResourceID == "" || target.Locale == "" {
 			t.Fatalf("target = %+v, want complete target context", target)
+		}
+		if target.Field == "privacyChoicesUrl" && target.RawURL != "https://example.com/100%25" {
+			t.Fatalf("target = %+v, want the lone percent sign escaped for the request", target)
 		}
 	}
 

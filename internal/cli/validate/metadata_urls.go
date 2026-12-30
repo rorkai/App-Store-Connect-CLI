@@ -42,7 +42,7 @@ func appendValidateURLTarget(targets []validateURLTarget, rawURL, locale, field,
 		return targets
 	}
 	return append(targets, validateURLTarget{
-		RawURL:       rawURL,
+		RawURL:       validation.MetadataRequestURL(field, rawURL),
 		Locale:       locale,
 		Field:        field,
 		ResourceType: resourceType,
