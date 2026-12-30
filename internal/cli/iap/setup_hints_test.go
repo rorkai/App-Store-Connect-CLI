@@ -18,7 +18,7 @@ func TestWithIAPSetupPricePointHint(t *testing.T) {
 	)
 
 	t.Run("zero price explains Apple may not offer 0 and names list command", func(t *testing.T) {
-		err := withIAPSetupPricePointHint(baseErr, "iap-123", "USA", "0")
+		err := withIAPSetupPricePointHint(baseErr, "app-1", "iap-123", "USA", "0")
 		hinted, ok := errors.AsType[*shared.HintedError](err)
 		if !ok {
 			t.Fatalf("expected HintedError, got %T", err)
@@ -26,7 +26,7 @@ func TestWithIAPSetupPricePointHint(t *testing.T) {
 		for _, want := range []string{
 			"Apple may not offer a 0 price point",
 			"USA",
-			"asc iap pricing price-points list --iap-id iap-123 --territory USA",
+			"asc iap pricing price-points list --app app-1 --iap-id iap-123 --territory USA",
 		} {
 			if !strings.Contains(hinted.Hint, want) {
 				t.Fatalf("hint = %q, want %q", hinted.Hint, want)
@@ -45,16 +45,16 @@ func TestWithIAPSetupPricePointHint(t *testing.T) {
 	})
 
 	t.Run("non-zero unmatched price names list command", func(t *testing.T) {
-		err := withIAPSetupPricePointHint(baseErr, "iap-123", "USA", "12.34")
+		err := withIAPSetupPricePointHint(baseErr, "app-1", "iap-123", "USA", "12.34")
 		hinted, ok := errors.AsType[*shared.HintedError](err)
 		if !ok {
 			t.Fatalf("expected HintedError, got %T", err)
 		}
-		want := "List available price points with asc iap pricing price-points list --iap-id iap-123 --territory USA."
+		want := "List available price points with asc iap pricing price-points list --app app-1 --iap-id iap-123 --territory USA."
 		if hinted.Hint != want {
 			t.Fatalf("hint = %q, want %q", hinted.Hint, want)
 		}
-		wantJSON := "List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY."
+		wantJSON := "List available price points with asc iap pricing price-points list --app APP_ID --iap-id IAP_ID --territory TERRITORY."
 		if got := shared.JSONRecoveryHint(err); got != wantJSON {
 			t.Fatalf("JSONRecoveryHint = %q, want %q", got, wantJSON)
 		}
