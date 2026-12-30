@@ -16,6 +16,10 @@ import (
 // page did not carry a JSON array under data.
 var ErrRawPaginationNotCollection = errors.New("--paginate requires a collection response with a data array")
 
+// ErrRawPathNotCollection is ErrRawPaginationNotCollection for the first page,
+// where it means that the requested path itself is not a collection.
+var ErrRawPathNotCollection = fmt.Errorf("%w", ErrRawPaginationNotCollection)
+
 // RawRequest sends one authenticated App Store Connect request and returns the
 // response body unmodified. It shares the typed client's retry, rate-limit,
 // timeout, and error-parsing behavior; the caller owns method, path, and
@@ -109,6 +113,9 @@ func (c *Client) RawPaginatedGET(ctx context.Context, path string, requestContex
 		}
 
 		envelope, err := parseRawEnvelope(body)
+		if page == 1 && errors.Is(err, ErrRawPaginationNotCollection) {
+			err = ErrRawPathNotCollection
+		}
 		if err != nil {
 			return nil, fmt.Errorf("page %d: %w", page, err)
 		}

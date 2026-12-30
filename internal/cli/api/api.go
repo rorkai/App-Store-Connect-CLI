@@ -172,7 +172,7 @@ Examples:
 			command, hasCommand := matchCommand(firstClassCommands, request.method, request.path)
 			if err != nil {
 				err = requestError(fmt.Errorf("api: %w", err), request.method, request.path, command)
-				if errors.Is(err, asc.ErrRawPaginationNotCollection) {
+				if errors.Is(err, asc.ErrRawPathNotCollection) {
 					return shared.WithRecoveryHints(err, singleResourcePaginateHint(request.path, request.target), "The path does not return a collection. Omit --paginate, or request the path of a related collection.")
 				}
 				return err
@@ -430,7 +430,7 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, path string, values
 			continue
 		}
 		if !ok {
-			return undocumentedQueryNameError(d, operation, path, key, names, documented)
+			return undocumentedQueryNameError(d, operation, path, key, values.Get(key), names, documented)
 		}
 		if len(values[key]) > 1 && param.Type != "array" {
 			return d.InvalidUsageErrorf("api: query parameter %s takes one value for %s, got %d", key, operation, len(values[key]))
@@ -461,7 +461,7 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, path string, values
 	return nil
 }
 
-func undocumentedQueryNameError(d *shared.Deps, operation, path, key string, names []string, documented map[string]schema.Parameter) error {
+func undocumentedQueryNameError(d *shared.Deps, operation, path, key, value string, names []string, documented map[string]schema.Parameter) error {
 	// Shell escaping (filter\[app\]) and percent-encoding in --query
 	// (filter%5Bapp%5D) both reach Apple literally.
 	if strings.Contains(key, `\`) {
@@ -489,6 +489,9 @@ func undocumentedQueryNameError(d *shared.Deps, operation, path, key string, nam
 	}
 	method, _, _ := strings.Cut(operation, " ")
 	relationship := strings.TrimSuffix(strings.TrimPrefix(key, "limit["), "]")
+	if key == "include" {
+		relationship = value
+	}
 	return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s (documented: %s)%s"+schemaLagHint, key, operation, strings.Join(names, ", "), relatedPathHint(method, path, "include", relationship))
 }
 
@@ -498,35 +501,52 @@ func relatedPathHint(method, path, key, relationship string) string {
 	if method != http.MethodGet || key != "include" {
 		return ""
 	}
-	related, _, ok := relatedOperation(path, relationship)
-	if !ok {
+	command, _ := relatedCommand(path, relationship)
+	if command == "" {
 		return ""
 	}
-	return "; read it with asc api GET " + related
+	return "; read it with " + command
 }
 
-// relatedOperation returns the indexed GET operation under path that is named
-// after relationship. A name that only fills an {id} segment does not count.
-func relatedOperation(path, relationship string) (string, schema.Endpoint, bool) {
-	related := path + "/" + relationship
-	endpoint, indexed, err := schema.MatchOperation(http.MethodGet, related)
-	return related, endpoint, err == nil && indexed && strings.HasSuffix(endpoint.Path, "/"+relationship)
+// relatedCommand returns the asc api command that reads relationship on its
+// own path, and whether that path is a collection with pages. It returns no
+// command when the index has no such path, when asc api cannot read it, when
+// Apple requires a query parameter, or when the shell cannot take the path. A
+// name that only fills an {id} segment does not count.
+func relatedCommand(path, relationship string) (command string, pages bool) {
+	endpoint, indexed, err := schema.MatchOperation(http.MethodGet, path+"/"+relationship)
+	if err != nil || !indexed || !strings.HasSuffix(endpoint.Path, "/"+relationship) {
+		return "", false
+	}
+	if _, refused := nonJSONOperations[endpoint.Path]; refused {
+		return "", false
+	}
+	for _, param := range endpoint.Parameters {
+		if param.In == "query" && param.Required {
+			return "", false
+		}
+		pages = pages || param.Name == "limit"
+	}
+	quoted, ok := shared.ShellQuote(path + "/" + relationship)
+	if !ok {
+		return "", false
+	}
+	return "asc api GET " + quoted, pages
 }
 
 // singleResourcePaginateHint says what to send instead of --paginate on a path
 // that returns one resource. An included collection has pages on its own path.
 func singleResourcePaginateHint(path, target string) string {
 	_, rawQuery, _ := strings.Cut(target, "?")
-	hint := "GET " + path + " does not return a collection. Omit --paginate."
+	hint := "This path does not return a collection. Omit --paginate."
 	query, err := url.ParseQuery(rawQuery)
 	if err != nil {
 		return hint
 	}
 	for relationship := range strings.SplitSeq(query.Get("include"), ",") {
 		relationship = strings.TrimSpace(relationship)
-		related, endpoint, ok := relatedOperation(path, relationship)
-		if ok && slices.ContainsFunc(endpoint.Parameters, func(param schema.Parameter) bool { return param.Name == "limit" }) {
-			hint += " To read every page of " + relationship + ", run asc api GET " + related + " --paginate."
+		if command, pages := relatedCommand(path, relationship); command != "" && pages {
+			hint += " To read every page of " + relationship + ", run " + command + " --paginate."
 		}
 	}
 	return hint
