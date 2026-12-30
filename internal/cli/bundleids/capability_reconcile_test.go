@@ -171,9 +171,12 @@ func TestReadDesiredEntitlementsMapsCapabilities(t *testing.T) {
 			wantErr:      []string{`unknown value "font-enumeration"`, "asc web bundle-ids capabilities list --bundle-id BUNDLE_RESOURCE_ID", "--ignore-unknown"},
 		},
 		{
-			name:         "App Clip link needs no capability",
-			entitlements: map[string]any{"com.apple.developer.parent-application-identifiers": []string{"$(AppIdentifierPrefix)com.example.app"}},
-			want:         []string{""},
+			name: "App Clip keys need no capability",
+			entitlements: map[string]any{
+				"com.apple.developer.on-demand-install-capable":      true,
+				"com.apple.developer.parent-application-identifiers": []string{"$(AppIdentifierPrefix)com.example.app"},
+			},
+			want: []string{"", ""},
 		},
 		{
 			name:         "portal-only memory limit",
