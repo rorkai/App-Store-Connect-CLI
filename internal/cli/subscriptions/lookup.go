@@ -3,6 +3,7 @@ package subscriptions
 import (
 	"context"
 	"flag"
+	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -29,6 +30,20 @@ func resolveSubscriptionLookupIDWithTimeout(ctx context.Context, d *shared.Deps,
 	defer cancel()
 
 	return resolveSubscriptionLookupID(lookupCtx, d, client, appValue, selector)
+}
+
+// subscriptionAppArg is the --app part of a suggested command, from the value as
+// typed. Without it, the command would look the subscription up in the
+// configured app.
+func subscriptionAppArg(typedApp string) string {
+	if strings.TrimSpace(typedApp) == "" {
+		return ""
+	}
+	quoted, ok := shared.ShellQuote(typedApp)
+	if !ok {
+		quoted = "APP_ID"
+	}
+	return "--app " + quoted + " "
 }
 
 // withMissingAvailabilityHint explains Apple's 404 for a read that includes

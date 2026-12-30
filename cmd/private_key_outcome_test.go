@@ -29,7 +29,16 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			name:          "missing private key file",
 			env:           map[string]string{"ASC_KEY_ID": "KEY123", "ASC_ISSUER_ID": "ISSUER123", "ASC_PRIVATE_KEY_PATH": keyPath},
 			wantStderr:    "invalid private key: private key file not found",
+			wantHint:      "Hint: Put the private key file back at that path, or set its path in ASC_PRIVATE_KEY_PATH, or for a stored profile run `asc auth login` again with the same --name, adding --bypass-keychain --local if",
 			wantDiagnosis: shared.DiagnosticFileNotFound,
+			wantParameter: "--private-key",
+		},
+		{
+			name:          "Enterprise key path is a folder",
+			env:           map[string]string{"ASC_KEY_ID": "KEY123", "ASC_ISSUER_ID": "ISSUER123", "ASC_KEY_TYPE": "enterprise", "ASC_PRIVATE_KEY_PATH": filepath.Dir(keyPath)},
+			wantStderr:    "invalid private key: private key path is a directory",
+			wantHint:      "create a new key at https://developer.apple.com under Users and Access > Integrations.",
+			wantDiagnosis: shared.DiagnosticFileInvalidFormat,
 			wantParameter: "--private-key",
 		},
 		{

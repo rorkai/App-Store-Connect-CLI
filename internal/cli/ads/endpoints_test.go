@@ -287,7 +287,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 			schemaCounts[spec.BodyType]++
 		}
 	}
-	if got, want := len(querySpecs), 38; got != want {
+	if got, want := len(querySpecs), 39; got != want {
 		t.Fatalf("Platform query endpoint count = %d, want %d", got, want)
 	}
 	wantSchemaCounts := map[string]int{
@@ -301,6 +301,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 		"ImpressionShareQueryRequest":         1,
 		"PolicyAssignmentQueryRequest":        1,
 		"SearchTermPopularityQueryRequest":    1,
+		"LowVolumeSearchTermQueryRequest":     1,
 	}
 	if !reflect.DeepEqual(schemaCounts, wantSchemaCounts) {
 		t.Fatalf("Platform query schemas = %#v, want %#v", schemaCounts, wantSchemaCounts)
@@ -308,7 +309,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 	for schema := range wantSchemaCounts {
 		wantFields := schema != "AuditQuery"
 		wantReport := schema == "AppsReportingRequest" || schema == "BrandsReportingRequest"
-		wantTimeRange := wantReport || schema == "ImpressionShareQueryRequest" || schema == "SearchTermPopularityQueryRequest"
+		wantTimeRange := wantReport || schema == "ImpressionShareQueryRequest" || schema == "SearchTermPopularityQueryRequest" || schema == "LowVolumeSearchTermQueryRequest"
 		if got := platformQuerySupportsFields(schema); got != wantFields {
 			t.Errorf("platformQuerySupportsFields(%q) = %v, want %v", schema, got, wantFields)
 		}
@@ -334,6 +335,8 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 			switch {
 			case spec.BodyType == "SearchTermPopularityQueryRequest":
 				validBody = validSearchTermPopularity
+			case spec.BodyType == "LowVolumeSearchTermQueryRequest":
+				validBody = json.RawMessage(spec.BodyExample)
 			case spec.BodyType == "AppsReportingRequest":
 				validBody = validAppsReport
 			case spec.BodyType == "AuditQuery":
@@ -430,6 +433,14 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 		if reportErr == nil || !strings.Contains(reportErr.Error(), want) {
 			t.Fatalf("legacy report selector error = %v, want complete migration hint containing %q", reportErr, want)
 		}
+	}
+
+	searchTermReport, ok := appleads.PlatformEndpointByCommandPath("reports", "apps", "search-terms")
+	if !ok {
+		t.Fatal("missing app search term report")
+	}
+	if err := validateEndpointBody(searchTermReport, json.RawMessage(`{"returnRecordsWithNoMetrics":true}`), false); err == nil || !strings.Contains(err.Error(), `remove "returnRecordsWithNoMetrics"; search term reports don't support EMPTY_METRICS`) {
+		t.Fatalf("search term empty-metrics migration error = %v, want unsupported hint", err)
 	}
 
 	brandReport, ok := appleads.PlatformEndpointByCommandPath("reports", "brands", "campaigns")
@@ -1567,6 +1578,23 @@ func TestPlatformChangeHistoryQueryRequiresTimeAndEntityFilters(t *testing.T) {
 	}
 }
 
+func TestPlatformLowVolumeSearchTermsQueryRequiresAppFilter(t *testing.T) {
+	spec, ok := appleads.PlatformEndpointByCommandPath("insights", "low-volume-search-terms", "find")
+	if !ok {
+		t.Fatal("missing insights low-volume-search-terms find")
+	}
+	body := json.RawMessage(`{"filters":[{"field":"countryOrRegion","operator":"EQUALS","value":"US"}]}`)
+	if err := validateEndpointBody(spec, body, false); err == nil || !strings.Contains(err.Error(), "requires a promotedObjectId filter") {
+		t.Fatalf("validateEndpointBody() error = %v, want the missing promotedObjectId filter", err)
+	}
+	for _, key := range []string{"order", "sortOrder"} {
+		body := json.RawMessage(`{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["1"]}],"sorting":[{"field":"taps","` + key + `":"DESC"}]}`)
+		if err := validateEndpointBody(spec, body, false); err != nil {
+			t.Errorf("sorting with %q: %v", key, err)
+		}
+	}
+}
+
 func TestPlatformSuggestionQueryValidation(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1798,6 +1826,13 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			body:     `{"options":{"includeRows":["ROW_TOTALS"]}}`,
 			wantErr:  `options.includeRows value "ROW_TOTALS" is not supported`,
 			wantHint: "options.includeRows accepts only GRAND_TOTAL and EMPTY_METRICS",
+		},
+		{
+			name:     "unsupported includeRows value in a search term report",
+			path:     []string{"reports", "apps", "search-terms"},
+			body:     `{"options":{"includeRows":["ROW_TOTALS"]}}`,
+			wantErr:  `options.includeRows value "ROW_TOTALS" is not supported`,
+			wantHint: "options.includeRows accepts only GRAND_TOTAL. ",
 		},
 		{
 			name:    "hourly granularity starting more than 365 days ago",
@@ -2236,6 +2271,7 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 		noFile     bool
 		statusCode int
 		want       string
+		wantRule   string
 	}{
 		{
 			name:       "http 400 with body hint",
@@ -2248,7 +2284,14 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			path:       []string{"suggestions", "categories", "find"},
 			body:       `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SUGGESTION"},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":"APPSTORE_APP"}]}`,
 			statusCode: http.StatusBadRequest,
-			want:       "Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a category filter using IN or LIKE. Every filter value is an array. Sorting by popularity is not supported.",
+			want:       "Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a category filter using IN or LIKE. Apple documents no other filters for this query, so it takes no country. Every filter value is an array. Sorting by popularity is not supported.",
+		},
+		{
+			name:       "http 400 for a keyword query across campaigns",
+			path:       []string{"targeting-keywords", "find"},
+			body:       `{"filters":[{"field":"campaignId","operator":"IN","value":[1,2]}]}`,
+			statusCode: http.StatusBadRequest,
+			wantRule:   "campaignId takes only EQUALS",
 		},
 		{
 			name:       "http 500 with body hint",
@@ -2326,6 +2369,12 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			err := executeEndpoint(context.Background(), d, spec, flags)
 			if err == nil {
 				t.Fatalf("expected HTTP %d error", tc.statusCode)
+			}
+			if tc.wantRule != "" {
+				if got := shared.JSONRecoveryHint(err); !strings.Contains(got, tc.wantRule) {
+					t.Fatalf("JSONRecoveryHint = %q, want it to contain %q", got, tc.wantRule)
+				}
+				return
 			}
 			if got := shared.JSONRecoveryHint(err); got != tc.want {
 				t.Fatalf("JSONRecoveryHint = %q, want %q", got, tc.want)

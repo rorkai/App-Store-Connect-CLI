@@ -25,7 +25,8 @@ func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []
 	files, skipped, hasSubdirs, err := collectScreenshotPaths(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			err = shared.WithJSONRecoveryHint(err, "Check that --path exists and points to the intended file or directory."+screenshotValidateHint)
+			const hint = "Check that --path exists and points to the intended file or directory." + screenshotValidateHint
+			err = shared.WithRecoveryHints(err, hint, hint)
 		}
 		return nil, nil, err
 	}
@@ -37,7 +38,8 @@ func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []
 			hint = "Use screenshots with a .png, .jpg or .jpeg extension in the --path directory."
 		}
 		err := markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound)
-		return nil, nil, shared.WithJSONRecoveryHint(err, hint+screenshotValidateHint)
+		hint += screenshotValidateHint
+		return nil, nil, shared.WithRecoveryHints(err, string(hint), hint)
 	}
 
 	files, err = limitScreenshotUploadFiles(files, maxScreenshots, path)

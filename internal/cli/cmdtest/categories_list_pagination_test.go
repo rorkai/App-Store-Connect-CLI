@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,5 +179,29 @@ func TestCategoriesListPaginateFromNextCursor(t *testing.T) {
 		if !strings.Contains(stdout, `"id":"`+id+`"`) {
 			t.Fatalf("stdout = %q, want to contain %q", stdout, id)
 		}
+	}
+}
+
+func TestCategoriesListPlatform(t *testing.T) {
+	const next = "https://api.appstoreconnect.apple.com/v1/appCategories?cursor=AQ"
+	var requests []string
+	installScreenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+		requests = append(requests, req.URL.RequestURI())
+		writeScreenshotsListJSON(t, w, `{"data":[{"type":"appCategories","id":"GAMES","attributes":{"platforms":["MAC_OS"]}}],"links":{}}`)
+	})
+
+	if _, stderr, err := runRootCommand(t, []string{"categories", "list", "--platform", "macos,IOS"}); err != nil {
+		t.Fatalf("list error: %v (stderr %q)", err, stderr)
+	}
+	for want, args := range map[string][]string{
+		"categories list: --platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS": {"--platform", "PHONE"},
+		"--platform must not be empty":                               {"--platform", ""},
+		"--platform specified multiple times":                        {"--platform", "IOS", "--platform", "TV_OS"},
+		"categories list: --next cannot be combined with --platform": {"--platform", "IOS", "--next", next},
+	} {
+		assertUsageExit(t, append([]string{"categories", "list"}, args...), want)
+	}
+	if want := []string{"/v1/appCategories?filter%5Bplatforms%5D=MAC_OS%2CIOS&limit=200"}; !slices.Equal(requests, want) {
+		t.Fatalf("requests = %v, want %v", requests, want)
 	}
 }

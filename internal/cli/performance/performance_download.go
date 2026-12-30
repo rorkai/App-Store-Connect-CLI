@@ -90,6 +90,17 @@ Examples:
 				return d.UsageErr(err)
 			}
 
+			defaultOutput := fmt.Sprintf("perf_power_metrics_%s.json", shared.FirstNonEmpty(trimmedBuildID, appFlag))
+			if trimmedDiagnosticID != "" {
+				defaultOutput = fmt.Sprintf("diagnostic_logs_%s.json", trimmedDiagnosticID)
+			}
+			// Every download writes this path. A second one depends on whether the
+			// response is compressed, so it is checked when it is written.
+			outputPath, _ := shared.ResolveReportOutputPaths(*output, defaultOutput, ".json", false)
+			if err := d.CheckReportOutputsAvailable(outputPath); err != nil {
+				return fmt.Errorf("performance download: %w", err)
+			}
+
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("performance download: %w", err)
@@ -103,8 +114,6 @@ Examples:
 
 			switch {
 			case trimmedDiagnosticID != "":
-				defaultOutput := fmt.Sprintf("diagnostic_logs_%s.json", trimmedDiagnosticID)
-
 				download, err := client.DownloadDiagnosticSignatureLogs(requestCtx, trimmedDiagnosticID, asc.Limit[asc.DiagnosticLogsOption](*limit))
 				if err != nil {
 					return fmt.Errorf("performance download: %w", err)
@@ -143,8 +152,6 @@ Examples:
 
 				return d.PrintOutput(result, *outputFlags.OutputFormat, *outputFlags.Pretty)
 			case trimmedBuildID != "":
-				defaultOutput := fmt.Sprintf("perf_power_metrics_%s.json", trimmedBuildID)
-
 				download, err := client.DownloadPerfPowerMetricsForBuild(
 					requestCtx, trimmedBuildID,
 					asc.WithPerfPowerMetricsPlatforms(platforms),
@@ -188,8 +195,6 @@ Examples:
 
 				return d.PrintOutput(result, *outputFlags.OutputFormat, *outputFlags.Pretty)
 			default:
-				defaultOutput := fmt.Sprintf("perf_power_metrics_%s.json", appFlag)
-
 				download, err := client.DownloadPerfPowerMetricsForApp(
 					requestCtx, appFlag,
 					asc.WithPerfPowerMetricsPlatforms(platforms),

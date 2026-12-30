@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -193,4 +194,33 @@ func TestVersionsListRejectsUnsupportedInclude(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestVersionsListFields(t *testing.T) {
+	const sparse = `{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0"}}`
+	var requests []string
+	installScreenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+		requests = append(requests, req.URL.RequestURI())
+		writeScreenshotsListJSON(t, w, `{"data":[`+sparse+`],"links":{}}`)
+	})
+
+	base := []string{"versions", "list", "--app", "123456789", "--output", "json"}
+	for _, args := range [][]string{{"--fields", "versionString", "--include", "build"}, {"--version-fields", "versionString"}} {
+		stdout, stderr, err := runRootCommand(t, append(slices.Clone(base), args...))
+		if err != nil || !strings.Contains(stdout, sparse) {
+			t.Fatalf("%q: err = %v, stdout = %q, stderr = %q", args, err, stdout, stderr)
+		}
+	}
+	want := []string{
+		"/v1/apps/123456789/appStoreVersions?fields%5BappStoreVersions%5D=versionString%2Cbuild&include=build",
+		"/v1/apps/123456789/appStoreVersions?fields%5BappStoreVersions%5D=versionString",
+	}
+	if !slices.Equal(requests, want) {
+		t.Fatalf("requests = %q, want %q", requests, want)
+	}
+
+	assertUsageExit(t, append(slices.Clone(base), "--fields", ""), "--fields must not be empty")
+	assertUsageExit(t, []string{"versions", "list", "--fields", "platform", "--next", "https://api.appstoreconnect.apple.com/v1/apps/123456789/appStoreVersions?cursor=AQ"}, "--next cannot be combined with --fields")
+	assertUsageExit(t, append(slices.Clone(base), "--fields", "version"), "--fields must be one of: platform, versionString")
+	assertUsageExit(t, append(slices.Clone(base), "--latest", "--fields", "platform,versionString"), "--latest compares platform and createdDate; add both to --fields")
 }

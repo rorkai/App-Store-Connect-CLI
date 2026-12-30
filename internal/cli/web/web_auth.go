@@ -1850,7 +1850,7 @@ func classifyWebAuthLoginError(err error) error {
 		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""), signinUnavailableHint)
 	case isServerStatusError(err):
 		return shared.WithRecoveryHints(shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""), signinUnavailableHint, signinUnavailableHint)
-	case errfmt.IsNetworkFailure(err) || errors.Is(err, context.DeadlineExceeded):
+	case errfmt.IsNetworkFailure(err) || errfmt.IsMalformedResponse(err) || errors.Is(err, context.DeadlineExceeded):
 		return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
 	default:
 		return shared.WithJSONRecoveryHint(

@@ -2,6 +2,7 @@ package shared
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -40,6 +41,10 @@ func (g ResolvedBetaGroup) NameForDisplay() string {
 type ResolveBetaGroupsOptions struct {
 	SkipInternal            bool
 	IncludeSkipInternalHint bool
+	// ExistingOnly is for removals. A value with a comma is tried as one name
+	// before it is split, an empty part is refused unless the rest are group
+	// IDs, and a not-found error does not suggest a new group.
+	ExistingOnly bool
 }
 
 // AddBuildBetaGroupsOptions controls how resolved groups are assigned to a build.
@@ -73,10 +78,13 @@ func ResolveBetaGroups(ctx context.Context, client betaGroupsClient, appID, rawG
 	if err != nil {
 		return nil, fmt.Errorf("failed to list beta groups: %w", err)
 	}
-	if len(groups) > 1 {
+	if len(groups) > 1 || (opts.ExistingOnly && strings.Contains(rawGroups, ",")) {
 		resolved, err := resolveBetaGroupsFromList([]string{strings.TrimSpace(rawGroups)}, page, opts, appID)
 		if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticResourceNotFound {
 			return resolved, err
+		}
+		if opts.ExistingOnly && len(groups) != strings.Count(rawGroups, ",")+1 && !betaGroupPageContainsAllIDs(page, groups) {
+			return nil, WithDiagnostic(NewValidationError(fmt.Errorf("no beta group is named %q, and as a list it has an empty part; pass group names or IDs separated by single commas", strings.TrimSpace(rawGroups))), DiagnosticInvalidInput, "--group")
 		}
 	}
 	return resolveBetaGroupsFromList(groups, page, opts, appID)
@@ -89,12 +97,15 @@ const maxListedBetaGroups = 10
 // betaGroupNotFoundError says which app was searched and which groups it has,
 // so a name typo, a group of another app, or a group that does not exist yet
 // can be told apart from the message alone.
-func betaGroupNotFoundError(group, appID string, groups []asc.Resource[asc.BetaGroupAttributes]) error {
+func betaGroupNotFoundError(group, appID string, groups []asc.Resource[asc.BetaGroupAttributes], existingOnly bool) error {
 	appID = strings.TrimSpace(appID)
 	if appID == "" {
 		return fmt.Errorf("beta group %q not found", group)
 	}
 	if len(groups) == 0 {
+		if existingOnly {
+			return fmt.Errorf("beta group %q not found: app %s has no beta groups", group, appID)
+		}
 		return fmt.Errorf("beta group %q not found: app %s has no beta groups. Create one with: asc testflight groups create --app %q --name \"NAME\"", group, appID, appID)
 	}
 	listed := make([]string, 0, min(len(groups), maxListedBetaGroups))
@@ -109,7 +120,11 @@ func betaGroupNotFoundError(group, appID string, groups []asc.Resource[asc.BetaG
 	if len(groups) > maxListedBetaGroups {
 		more = fmt.Sprintf(", and %d more (asc testflight groups list --app %q)", len(groups)-maxListedBetaGroups, appID)
 	}
-	return fmt.Errorf("beta group %q not found in app %s. Its groups: %s%s. Pass one of those names or IDs, or create the group with: asc testflight groups create --app %q --name \"NAME\"", group, appID, strings.Join(listed, ", "), more, appID)
+	message := fmt.Sprintf("beta group %q not found in app %s. Its groups: %s%s. Pass one of those names or IDs", group, appID, strings.Join(listed, ", "), more)
+	if !existingOnly {
+		message += fmt.Sprintf(", or create the group with: asc testflight groups create --app %q --name \"NAME\"", appID)
+	}
+	return errors.New(message)
 }
 
 // A name must still be checked against the full list for ambiguity.
@@ -198,7 +213,7 @@ func resolveBetaGroupsFromList(inputGroups []string, groups *asc.BetaGroupsRespo
 			}
 			switch len(matches) {
 			case 0:
-				return nil, WithDiagnostic(NewValidationError(NewErrorWithCause(betaGroupNotFoundError(group, appID, groups.Data), asc.ErrNotFound)), DiagnosticResourceNotFound, "--group")
+				return nil, WithDiagnostic(NewValidationError(NewErrorWithCause(betaGroupNotFoundError(group, appID, groups.Data, opts.ExistingOnly), asc.ErrNotFound)), DiagnosticResourceNotFound, "--group")
 			case 1:
 				resolvedID = matches[0]
 			default:

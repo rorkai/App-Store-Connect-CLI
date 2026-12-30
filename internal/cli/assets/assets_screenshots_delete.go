@@ -193,16 +193,18 @@ func screenshotRelatedID(ctx context.Context, client *asc.Client, pathPrefix, id
 	var response struct {
 		Data struct {
 			Relationships map[string]struct {
-				Data *struct {
-					ID string `json:"id"`
-				} `json:"data"`
+				Data json.RawMessage `json:"data"`
 			} `json:"relationships"`
 		} `json:"data"`
 	}
-	if json.Unmarshal(body, &response) != nil || response.Data.Relationships[relationship].Data == nil {
+	// Other relationships of the resource can hold arrays.
+	var related struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(body, &response) != nil || json.Unmarshal(response.Data.Relationships[relationship].Data, &related) != nil {
 		return ""
 	}
-	return strings.TrimSpace(response.Data.Relationships[relationship].Data.ID)
+	return strings.TrimSpace(related.ID)
 }
 
 // Screenshot library image outcomes of --prune-library.

@@ -753,7 +753,7 @@ func resolveWebMinRequestInterval() time.Duration {
 func parseSigninInitResponse(data []byte) (*signinInitResponse, error) {
 	var result signinInitResponse
 	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("failed to decode signin init response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to decode signin init response: %w", err)}
 	}
 	if len(result.Challenge) == 0 || bytes.Equal(result.Challenge, []byte("null")) {
 		return nil, fmt.Errorf("signin init response missing challenge")
@@ -967,7 +967,7 @@ func getAuthServiceKey(ctx context.Context, client *http.Client) (string, error)
 		ServiceKey     string `json:"serviceKey"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return "", fmt.Errorf("failed to decode auth service key response: %w", err)
+		return "", &UnreadableResponseError{Err: fmt.Errorf("failed to decode auth service key response: %w", err)}
 	}
 	serviceKey := strings.TrimSpace(payload.AuthServiceKey)
 	if serviceKey == "" {
@@ -1819,7 +1819,7 @@ func getAuthOptions(ctx context.Context, session *AuthSession) (*authOptionsResp
 
 	var result authOptionsResponse
 	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse auth options: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse auth options: %w", err)}
 	}
 	return &result, nil
 }
@@ -2234,8 +2234,14 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	// Reads are retried on transient statuses; writes are sent once.
-	return asc.RetryIdempotent(ctx, method, send)
+	// Reads are retried on transient failures; writes are sent once.
+	return asc.RetryIdempotent(ctx, method, func() ([]byte, error) {
+		body, err := send()
+		if asc.IsTransientTransportError(err) {
+			return nil, &asc.RetryableError{Err: err}
+		}
+		return body, err
+	})
 }
 
 // requestContext bounds one web request, retries included, by the request

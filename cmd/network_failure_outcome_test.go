@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +74,66 @@ func TestRunNetworkFailureIsTransportErrorWithHint(t *testing.T) {
 				!strings.Contains(failure.Hint, "Verify the outcome of any write before retrying") ||
 				strings.Contains(jsonStderr, "connection refused") {
 				t.Fatalf("JSON stderr = %q, want safe network recovery guidance", jsonStderr)
+			}
+		})
+	}
+}
+
+// Catches a failure that names no cause or next step: an answer that is not
+// JSON, and a file that Apple's upload storage does not confirm.
+func TestRunRefusedOrUnreadableAnswerSaysWhatToDo(t *testing.T) {
+	artifact := filepath.Join(t.TempDir(), "App.zip")
+	if err := os.WriteFile(artifact, []byte("PK\x03\x04"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const submission = `{"data":{"type":"newSubmissions","id":"2efe2717-52ef-43a5-96dc-0797e4ca1041","attributes":{"awsAccessKeyId":"A","awsSecretAccessKey":"B","awsSessionToken":"C","bucket":"bucket","object":"object"}}}`
+	submit := []string{"notarization", "submit", "--file", artifact}
+	for _, test := range []struct {
+		name, answer, wantStderr, wantType, wantJSONHint string
+		args                                             []string
+	}{
+		{
+			name: "read answered by a web page", answer: "<html>", args: []string{"apps", "list"},
+			wantStderr: "invalid character '<' looking for beginning of value\nHint: The answer was cut short or was not in the expected format.",
+			wantType:   "request_failed", wantJSONHint: "Try again later.",
+		},
+		{
+			name: "notarization answered by a web page", answer: "<html>", args: submit,
+			wantStderr: "invalid character '<' looking for beginning of value\nHint: App Store Connect accepted this change but its reply could not be read",
+			wantType:   "request_failed", wantJSONHint: "Verify the current state",
+		},
+		{
+			name: "notarization file not confirmed", answer: submission, args: submit,
+			wantStderr: "S3 upload failed with status 503: Service Unavailable\nHint: Apple's upload storage did not confirm the file. Check asc notarization status --id 2efe2717-52ef-43a5-96dc-0797e4ca1041 before",
+			wantType:   "command_failed", wantJSONHint: "asc notarization list before submitting",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupBuildFailureOutcomeTest(t, func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodPut {
+					return buildFailureJSONResponse(http.StatusServiceUnavailable, "")
+				}
+				return buildFailureJSONResponse(http.StatusOK, test.answer)
+			})
+			_, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "4.0.0"); code != ExitError {
+					t.Errorf("exit code = %d, want %d", code, ExitError)
+				}
+			})
+			if !strings.Contains(stderr, test.wantStderr) {
+				t.Errorf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+			_, stderr = captureCommandOutput(t, func() {
+				Run(append([]string{"--error-format", "json"}, test.args...), "4.0.0")
+			})
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("decode JSON stderr %q: %v", stderr, err)
+			}
+			if envelope.Error.Type != test.wantType || !strings.Contains(envelope.Error.Hint, test.wantJSONHint) {
+				t.Errorf("JSON error = %+v, want type %q and hint %q", envelope.Error, test.wantType, test.wantJSONHint)
 			}
 		})
 	}

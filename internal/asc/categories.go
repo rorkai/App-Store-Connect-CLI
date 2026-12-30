@@ -43,6 +43,7 @@ type AppCategoryResponse struct {
 // appCategoriesQuery holds query parameters for app categories.
 type appCategoriesQuery struct {
 	listQuery
+	platforms []string
 }
 
 // AppCategoriesOption configures app categories queries.
@@ -55,8 +56,16 @@ func WithAppCategoriesLimit(limit int) AppCategoriesOption {
 	}
 }
 
+// WithAppCategoriesPlatforms keeps the categories available on any of platforms.
+func WithAppCategoriesPlatforms(platforms []string) AppCategoriesOption {
+	return func(q *appCategoriesQuery) {
+		q.platforms = normalizeUpperList(platforms)
+	}
+}
+
 func buildAppCategoriesQuery(query *appCategoriesQuery) string {
 	values := url.Values{}
+	addCSV(values, "filter[platforms]", query.platforms)
 	addLimit(values, query.limit)
 	return values.Encode()
 }

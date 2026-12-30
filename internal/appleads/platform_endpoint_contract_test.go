@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const platformV1FixtureEndpointCount = 99
+const platformV1FixtureEndpointCount = 100
 
 type platformV1FixtureContract struct {
 	method          string
@@ -24,7 +24,7 @@ type platformV1FixtureContract struct {
 // TestPlatformV1EndpointContract is the aggregate guard for the independent
 // Platform API v1 inventory. The lane tests cover their own implementation
 // helpers; this test deliberately reads the fixture and the public aggregate
-// so a lane cannot silently drift from the complete 99-operation contract.
+// so a lane cannot silently drift from the complete 100-operation contract.
 func TestPlatformV1EndpointContract(t *testing.T) {
 	fixture := readPlatformV1FixtureContracts(t)
 	if got := len(fixture); got != platformV1FixtureEndpointCount {

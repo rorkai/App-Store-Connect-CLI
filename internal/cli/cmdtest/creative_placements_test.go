@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -187,6 +188,40 @@ func TestPlacementListsSendEachFilterAndSortTheirOperationAllows(t *testing.T) {
 			_, stderr, err := runCreativePlacementsFor(t, reg, append([]string{"asset-library", "placements", "list"}, tc.flags...)...)
 			if calls := len(reg.Requests()); err != nil || stderr != "" || calls != 1 {
 				t.Fatalf("error=%v stderr=%q calls=%d", err, stderr, calls)
+			}
+		})
+	}
+}
+
+func TestPlacementListsNameAcceptedValuesWhenAppleRefusesAFilter(t *testing.T) {
+	const stateHint = "Hint: App Store Connect filters placements only by these states: ASSET_PROCESSING, FAILED,"
+	const typeHint = "Hint: App Store Connect does not filter placements by RETENTION_MESSAGE_ASSET. Leave out --placement-type and read"
+	for _, tc := range []struct {
+		name, state, placementType, refused, want string
+	}{
+		{"state", "FAILED,ACTIVE", "", "ACTIVE", stateHint},
+		{"state that starts an accepted one", "PARENT_READY", "", "PARENT_READY", stateHint},
+		{"placement type", "", "RETENTION_MESSAGE_ASSET,APP_SCREENSHOT", "RETENTION_MESSAGE_ASSET", typeHint},
+		{"placement type that starts with the state", "RETENTION", "RETENTION_MESSAGE_ASSET", "RETENTION_MESSAGE_ASSET", typeHint},
+		{"another value", "ACTIVE", "", "other", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			args := []string{"asset-library", "placements", "list", "--image-id", "asset"}
+			var query []string
+			if tc.state != "" {
+				args, query = append(args, "--state", tc.state), append(query, "filter[state]="+tc.state)
+			}
+			if tc.placementType != "" {
+				args, query = append(args, "--placement-type", tc.placementType), append(query, "filter[placementType]="+tc.placementType)
+			}
+			detail := "'" + tc.refused + "' is not a valid filter value"
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appAssetLibraryImages/asset/placements", query...),
+				asctest.JSON(400, `{"errors":[{"status":"400","code":"PARAMETER_ERROR.INVALID","title":"A parameter has an invalid value","detail":"`+detail+`"}]}`))
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+			if code == 0 || !strings.Contains(stderr, detail) || !strings.Contains(stderr, tc.want) || (tc.want == "" && strings.Contains(stderr, "Hint:")) {
+				t.Fatalf("exit %d, stderr = %q, want hint %q", code, stderr, tc.want)
 			}
 		})
 	}

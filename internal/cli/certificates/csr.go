@@ -49,6 +49,8 @@ type csrGenerateOptions struct {
 	KeyType            string
 	KeySize            int
 	Force              bool
+	// BeforeKey runs after every check and before the private key exists.
+	BeforeKey func() error
 }
 
 // CertificatesCSRCommand returns the certificates csr command group.
@@ -198,6 +200,12 @@ func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResu
 	}
 	if alias {
 		return nil, nil, d.InvalidUsageError("--key-out and --csr-out must be different paths")
+	}
+
+	if opts.BeforeKey != nil {
+		if err := opts.BeforeKey(); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	privateKey, err := rsa.GenerateKey(rand.Reader, opts.KeySize)

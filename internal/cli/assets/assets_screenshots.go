@@ -637,11 +637,35 @@ func screenshotUploadAppHint(replace bool) shared.JSONHint {
 	return "Pass --app with the numeric App Store Connect app ID or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
 }
 
+// screenshotUploadTargetExample is a complete command for the missing target. It
+// keeps the flags that decide what the upload changes.
+func screenshotUploadTargetExample(opts screenshotUploadCommandOptions) shared.JSONHint {
+	var command shared.JSONHint = "asc screenshots upload --app APP_ID --version VERSION --locale LOCALE --path PATH --device-type DEVICE_TYPE"
+	if opts.SkipExisting {
+		command += " --skip-existing"
+	}
+	if opts.Replace {
+		command += " --replace"
+	}
+	if opts.MaxScreenshots != 0 {
+		command += " --max-screenshots N"
+	}
+	// --replace deletes screenshots, so the example previews it.
+	if opts.DryRun || opts.Replace {
+		command += " --dry-run"
+	}
+	return command
+}
+
 func screenshotUploadMissingTargetHint(opts screenshotUploadCommandOptions) shared.JSONHint {
 	if opts.Replace {
-		return "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID."
+		const hint = "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID."
+		if opts.SkipExisting {
+			return hint // --skip-existing conflicts with --replace, so no command can keep both.
+		}
+		return hint + " For one locale, preview it with " + screenshotUploadTargetExample(opts) + "."
 	}
-	var hint shared.JSONHint = "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID."
+	hint := "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. For one locale, run " + screenshotUploadTargetExample(opts) + "."
 	if !opts.DryRun && !opts.SkipExisting && !opts.Confirm && opts.MaxScreenshots == 0 {
 		hint += " To resume a failure artifact instead (without --path), pass --resume ARTIFACT_PATH with --app APP_ID (or ASC_APP_ID), --version-localization VERSION_LOCALIZATION_ID, and --device-type DEVICE_TYPE."
 	}

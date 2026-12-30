@@ -1598,13 +1598,8 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		},
 		{
 			name:    "other command",
-			args:    []string{"versions", "list", "--app", "123456789", "--fields", "DO_NOT_PRINT"},
+			args:    []string{"versions", "update", "--version-id", "fixture-id", "--fields", "DO_NOT_PRINT"},
 			without: sparseQuery,
-		},
-		{
-			name: "versions list fields",
-			args: []string{"versions", "list", "--app", "123456789", "--fields", "DO_NOT_PRINT"},
-			want: []string{"Omit --fields", "asc api GET /v1/apps/APP_ID/appStoreVersions"},
 		},
 		{
 			name: "metadata validate include",
@@ -1933,11 +1928,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc apps info relationships view --app APP_ID", "omit --app"},
 		},
 		{
-			name: "categories list platform",
-			args: []string{"categories", "list", "--platform", "DO_NOT_PRINT"},
-			want: []string{"asc api GET /v1/appCategories --query 'filter[platforms]=IOS'"},
-		},
-		{
 			name: "categories view app",
 			args: []string{"categories", "view", "--app", "DO_NOT_PRINT"},
 			want: []string{"--category-id CATEGORY_ID", "asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID"},
@@ -2136,14 +2126,14 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			without: "Try:",
 		},
 		{
+			name: "ads negative-keywords find campaign",
+			args: []string{"ads", "negative-keywords", "find", "--campaign", "DO_NOT_PRINT"},
+			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}`, "IS_NOT_NULL"},
+		},
+		{
 			name: "ads auth status ads profile",
 			args: []string{"ads", "auth", "status", "--ads-profile", "DO_NOT_PRINT"},
 			want: []string{"Omit --ads-profile", "every stored Apple Ads profile", "asc ads auth discover --ads-profile NAME"},
-		},
-		{
-			name: "versions list version fields",
-			args: []string{"versions", "list", "--app", "123456789", "--version-fields", "DO_NOT_PRINT"},
-			want: []string{"Omit --version-fields", `asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState"`},
 		},
 		{
 			name: "subscriptions plan availability show plan type",

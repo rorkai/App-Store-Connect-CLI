@@ -367,9 +367,6 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc testflight pre-release builds list" && flagName == "app":
 				diagnosticHint = "For builds in an app, run asc builds list --app APP_ID. To list by pre-release version ID, find it with asc testflight pre-release list --app APP_ID, then pass it to this command as --id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
-			case commandName == "asc versions list" && flagName == "fields":
-				diagnosticHint = `Omit --fields to list full versions. To request sparse fields, use asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState".`
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc metadata validate" && flagName == "include":
 				diagnosticHint = "asc metadata validate checks localization files and has no --include. To check categories, age-rating, or review-information files, run asc metadata plan --app APP_ID --version VERSION --dir DIR --include SCOPES."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
@@ -680,7 +677,7 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 				return event
 			}
 		}
-		if isMalformedUpstreamResponse(err) {
+		if errfmt.IsMalformedResponse(err) {
 			event.FailureStage = telemetry.FailureStageRequest
 			event.OutcomeKind = telemetry.OutcomeTransportError
 			if event.DiagnosticCode == "" {
@@ -722,13 +719,6 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		return event
 	}
 	return event
-}
-
-// isMalformedUpstreamResponse reports whether a server answered with a body
-// that could not be read or decoded.
-func isMalformedUpstreamResponse(err error) bool {
-	var malformed interface{ MalformedUpstreamResponse() bool }
-	return errors.As(err, &malformed) && malformed.MalformedUpstreamResponse()
 }
 
 // tagMissingApp classifies App Store Connect's 404 for the app itself, which
@@ -1482,6 +1472,7 @@ const (
 	xcodeCloudBuildRunsProduct = "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
 	xcodeCloudBuildRunsApp     = "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
 	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
+	adsNegativeCampaignHint    = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}]}. For negative keywords in the campaign's ad groups, use operator IS_NOT_NULL.`
 	buildsListGroupHint        = "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
 	appInfoListIDHint          = "asc apps info list lists the app infos of an app: pass --app APP_ID. To view one app info by its ID, run asc apps info view --info-id APP_INFO_ID."
 	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
@@ -1526,7 +1517,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc testflight review edit", "feedback-email"}:                                "Beta app feedback email lives on TestFlight app localizations: run asc testflight app-localizations list --app APP_ID, then asc testflight app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL (or asc testflight app-localizations create --app APP_ID --locale en-US --feedback-email EMAIL). Use --contact-email here for the beta review contact.",
 	{"asc testflight app-localizations update", "app"}:                              "Find the localization ID with asc testflight app-localizations list --app APP_ID --output json, then pass --id LOCALIZATION_ID (or create one with asc testflight app-localizations create --app APP_ID --locale LOCALE).",
 	{"asc categories list", "app"}:                                                  "To list the whole catalog, omit --app. For an app's categories, use asc apps info relationships view --app APP_ID. If multiple records match, select one with --info-id APP_INFO_ID.",
-	{"asc categories list", "platform"}:                                             "For a platform-specific catalog, use asc api GET /v1/appCategories --query 'filter[platforms]=IOS' with the desired platform. For the whole catalog, omit --platform.",
 	{"asc categories view", "app"}:                                                  "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID.",
 	{"asc builds groups list", "app"}:                                               "List the app's groups with asc testflight groups list --app APP_ID. For one build, use asc builds groups list --build-id BUILD_ID. Find build IDs with asc builds list --app APP_ID.",
 	{"asc builds info", "version-id"}:                                               "Run asc builds info --build-id BUILD_ID (from asc versions view --version-id VERSION_ID --include-build --output json, or asc builds list --app APP_ID --version VERSION --platform PLATFORM).",
@@ -1566,8 +1556,9 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc ads ad-groups find", "campaign-id"}:                                       adsFindCampaignHint,
 	{"asc ads targeting-keywords find", "campaign"}:                                 adsFindCampaignHint,
 	{"asc ads targeting-keywords find", "campaign-id"}:                              adsFindCampaignHint,
+	{"asc ads negative-keywords find", "campaign"}:                                  adsNegativeCampaignHint,
+	{"asc ads negative-keywords find", "campaign-id"}:                               adsNegativeCampaignHint,
 	{"asc ads auth status", "ads-profile"}:                                          "Omit --ads-profile: asc ads auth status lists every stored Apple Ads profile (add --validate to check each one). To check one profile's access, run asc ads auth discover --ads-profile NAME.",
-	{"asc versions list", "version-fields"}:                                         `Omit --version-fields to list full versions. To request sparse version fields, use asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState".`,
 	{"asc subscriptions pricing plan-availability show", "plan-type"}:               "Omit --plan-type: show prints every billing plan availability of the subscription. --plan-type selects the plan for asc subscriptions pricing plan-availability set.",
 	{"asc screenshots download", "app"}:                                             "App IDs are not version localization IDs. Find data[].id with asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json, then run asc screenshots download --version-localization VERSION_LOCALIZATION_ID --output-dir DIR.",
 	{"asc builds list", "group"}:                                                    buildsListGroupHint,

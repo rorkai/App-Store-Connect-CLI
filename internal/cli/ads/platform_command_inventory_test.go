@@ -11,7 +11,7 @@ import (
 
 func TestPlatformCommandInventoryMatchesIndependentFixture(t *testing.T) {
 	want := platformFixtureCommandPaths(t)
-	if got, expected := len(want), 99; got != expected {
+	if got, expected := len(want), 100; got != expected {
 		t.Fatalf("platform fixture command count = %d, want %d", got, expected)
 	}
 
