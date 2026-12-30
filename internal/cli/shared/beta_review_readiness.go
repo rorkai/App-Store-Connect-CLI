@@ -109,9 +109,11 @@ const (
 
 	unexplainedBetaReviewJSONHint JSONHint = "App Store Connect gave no reason, and nothing asc can set is missing. The Account Holder needs to accept any pending agreement at https://appstoreconnect.apple.com/agreements. Otherwise submit the build in App Store Connect under TestFlight, and contact Apple Developer Support if it fails there too."
 
-	betaLocalizationJSONHint JSONHint = " Beta app description and feedback email: find the localization with asc testflight app-localizations list --app APP_ID, then run asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION --feedback-email EMAIL. If there is none in the app's primary locale, run asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL."
+	betaLocalizationCreateJSONHint JSONHint = " The app has no beta app localization in its primary locale. Create it with asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL."
 
-	betaReviewDetailJSONHint JSONHint = " Beta app review contact or demo account: see which fields are empty with asc testflight review view --app APP_ID, then set them with asc testflight review edit --id DETAIL_ID and --contact-first-name, --contact-last-name, --contact-phone, --contact-email, --demo-account-name or --demo-account-password."
+	betaLocalizationUpdateJSONHint JSONHint = " Find the beta app localization with asc testflight app-localizations list --app APP_ID --paginate --output json, then set only what is missing with asc testflight app-localizations update --id LOCALIZATION_ID"
+
+	betaReviewDetailJSONHint JSONHint = " Find the detail ID with asc testflight review view --app APP_ID --output json, then set only these fields with asc testflight review edit --id DETAIL_ID and their flags (such as --contact-phone or --demo-account-name)."
 
 	rejectedBetaBuildJSONHint JSONHint = "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. " + RejectedBetaBuildNextStep + " with asc testflight review submit --build-id NEW_BUILD_ID --confirm."
 )
@@ -242,20 +244,30 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 	var missing, fixes []string
 	var hint JSONHint = "App Store Connect needs more TestFlight information before external testing."
 	missing, fixes = appendMissingBetaLocalizationInfo(missing, fixes, appID, primaryLocale, localizations.Data)
+	if len(localizations.Data) == 0 {
+		hint += betaLocalizationCreateJSONHint
+	} else if len(missing) > 0 {
+		hint += betaLocalizationUpdateJSONHint
+		if slices.Contains(missing, "beta app description") {
+			hint += " --description DESCRIPTION"
+		}
+		if slices.Contains(missing, "feedback email") {
+			hint += " --feedback-email EMAIL"
+		}
+		hint += "."
+	}
 	if primaryLocale != "" && len(localizations.Data) > 0 && !slices.ContainsFunc(localizations.Data, func(localization asc.Resource[asc.BetaAppLocalizationAttributes]) bool {
 		return strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), primaryLocale)
 	}) {
 		missing = append(missing, fmt.Sprintf("beta app localization in the app's primary locale %s", SanitizeTerminal(primaryLocale)))
 		fixes = append(fixes, betaAppLocalizationCreateCommand(appID, primaryLocale))
-	}
-	if len(missing) > 0 {
-		hint += betaLocalizationJSONHint
+		hint += betaLocalizationCreateJSONHint
 	}
 	if len(details.Data) > 0 {
 		before := len(missing)
 		missing, fixes = appendMissingBetaReviewDetailInfo(missing, fixes, details.Data[0])
 		if len(missing) > before {
-			hint += betaReviewDetailJSONHint
+			hint += JSONHint(" Missing: "+strings.Join(missing[before:], "; ")+".") + betaReviewDetailJSONHint
 		}
 	}
 	if externalState == externalBetaStateMissingExportCompliance {

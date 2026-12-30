@@ -65,6 +65,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc testflight review edit --id "app-1" --contact-first-name "FIRST_NAME" --contact-last-name "LAST_NAME" --contact-phone "PHONE" --contact-email "EMAIL"`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL. Missing: ",
 		},
 		{
 			name:          "no beta app localization and a required demo account",
@@ -93,7 +94,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
-			wantJSONHint: "asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL. Then run asc testflight review submit --build-id BUILD_ID --confirm.",
+			wantJSONHint: "external testing. The app has no beta app localization in its primary locale. Create it with asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL. Then run asc testflight review submit --build-id BUILD_ID --confirm.",
 		},
 		{
 			name:          "beta app localization in the primary locale on a later page",
@@ -105,7 +106,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			primaryLocale: "en-US",
 			wantAdded:     []string{"  - beta app review contact email"},
 			notAdded:      []string{"primary locale"},
-			wantJSONHint:  "external testing. Beta app review contact or demo account: see which fields are empty with asc testflight review view --app APP_ID",
+			wantJSONHint:  "external testing. Missing: beta app review contact email. Find the detail ID with asc testflight review view --app APP_ID --output json",
 		},
 		{
 			name:          "build missing export compliance",
