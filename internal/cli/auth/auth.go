@@ -642,13 +642,17 @@ func warnFolderUsesOtherCredentials(d *shared.Deps, writtenPath, name string) {
 		return
 	}
 	if folderDefault := strings.TrimSpace(folderConfig.DefaultKeyName); folderDefault != "" && folderDefault != name {
+		advice := "pass its name to the --name flag of asc auth switch in this folder"
+		if quoted, ok := shared.ShellQuoteFlagValue(name); ok {
+			advice = "run asc auth switch --name " + quoted + " in this folder"
+		}
 		fmt.Fprintf(
 			d.IO.ErrOut,
-			"Warning: in this folder, asc reads the default profile from %s, which names '%s'; to use '%s' here, run asc auth switch --name %s in this folder.\n",
+			"Warning: in this folder, asc reads the default profile from %s, which names '%s'; to make '%s' the default here, %s. ASC_PROFILE, when set, still overrides the default.\n",
 			shared.SanitizeTerminal(folderPath),
 			shared.SanitizeTerminal(folderDefault),
 			shared.SanitizeTerminal(name),
-			shared.ShellQuoteFlagValueOr(name, "NAME"),
+			advice,
 		)
 	}
 }

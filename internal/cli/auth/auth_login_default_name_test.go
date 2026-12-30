@@ -331,15 +331,17 @@ func TestAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T) {
 func TestAuthLoginWarnsWhenTheFolderUsesOtherCredentials(t *testing.T) {
 	keyPath := writeTempECDSAKeyFile(t)
 	for name, test := range map[string]struct {
+		login        string
 		folderConfig config.Config
 		wantWarning  string
 	}{
-		"own credentials":        {config.Config{KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, "asc reads FOLDER instead of"},
-		"same profile, old key":  {config.Config{DefaultKeyName: "client", KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, "asc reads FOLDER instead of"},
-		"same profile, same key": {config.Config{DefaultKeyName: "client", KeyID: defaultNameTestKeyID, IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, ""},
-		"only the same default":  {config.Config{DefaultKeyName: "client"}, ""},
-		"only another default":   {config.Config{DefaultKeyName: "work"}, "from FOLDER, which names 'work'; to use 'client' here, run asc auth switch --name client"},
-		"other settings":         {config.Config{AppID: "123"}, ""},
+		"own credentials":         {"client", config.Config{KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, "asc reads FOLDER instead of"},
+		"same profile, old key":   {"client", config.Config{DefaultKeyName: "client", KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, "asc reads FOLDER instead of"},
+		"same profile, same key":  {"client", config.Config{DefaultKeyName: "client", KeyID: defaultNameTestKeyID, IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, ""},
+		"only the same default":   {"client", config.Config{DefaultKeyName: "client"}, ""},
+		"only another default":    {"client", config.Config{DefaultKeyName: "work"}, "from FOLDER, which names 'work'; to make 'client' the default here, run asc auth switch --name client in this folder. ASC_PROFILE, when set, still"},
+		"name no shell can quote": {"client\u202e", config.Config{DefaultKeyName: "work"}, "to make 'client' the default here, pass its name to the --name flag of asc auth switch in this folder."},
+		"other settings":          {"client", config.Config{AppID: "123"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			withTempRepo(t, func(string) {
@@ -358,7 +360,7 @@ func TestAuthLoginWarnsWhenTheFolderUsesOtherCredentials(t *testing.T) {
 
 				d := newAuthTestDeps()
 				cmd := newAuthLoginCommand(d)
-				if err := cmd.FlagSet.Parse([]string{"--name", "client", "--key-id", defaultNameTestKeyID, "--issuer-id", defaultNameTestIssuerID, "--private-key", keyPath, "--bypass-keychain", "--skip-validation"}); err != nil {
+				if err := cmd.FlagSet.Parse([]string{"--name", test.login, "--key-id", defaultNameTestKeyID, "--issuer-id", defaultNameTestIssuerID, "--private-key", keyPath, "--bypass-keychain", "--skip-validation"}); err != nil {
 					t.Fatal(err)
 				}
 				_, stderr := captureAuthOutput(t, d, func() { err = cmd.Exec(context.Background(), nil) })
