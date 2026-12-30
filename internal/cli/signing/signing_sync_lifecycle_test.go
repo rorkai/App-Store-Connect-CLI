@@ -28,8 +28,10 @@ type lifecycleAPI struct {
 	devices         string
 	createdProfile  string
 	createBodies    []asc.ProfileCreateRequest
+	standbyBodies   []asc.ProfileCreateRequest
 	deleteStatus    int
 	createStatus    int
+	standbyStatus   int
 	unexpectedCalls int
 }
 
@@ -42,6 +44,7 @@ func newLifecycleAPI(t *testing.T) *lifecycleAPI {
 		createdProfile: `{"data":{"type":"profiles","id":"profile-new","attributes":{"name":"Created","profileType":"IOS_APP_DEVELOPMENT","profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z"}}}`,
 		deleteStatus:   http.StatusNoContent,
 		createStatus:   http.StatusCreated,
+		standbyStatus:  http.StatusCreated,
 	}
 }
 
@@ -76,6 +79,13 @@ func (api *lifecycleAPI) client() *asc.Client {
 			var payload asc.ProfileCreateRequest
 			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 				api.t.Fatalf("decode profile create: %v", err)
+			}
+			if strings.HasPrefix(payload.Data.Attributes.Name, "asc-standby-") {
+				api.standbyBodies = append(api.standbyBodies, payload)
+				if api.standbyStatus >= 300 {
+					return signingFetchJSONResponse(api.standbyStatus, `{"errors":[{"status":"409","code":"CONFLICT","title":"create failed"}]}`)
+				}
+				return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"profiles","id":"profile-standby","attributes":{"name":"Standby"}}}`)
 			}
 			api.createBodies = append(api.createBodies, payload)
 			if api.createStatus >= 300 {
@@ -209,7 +219,7 @@ func TestResolveSigningAssetsForceForNewDevicesRecreatesProfileWithSameName(t *t
 	if want := []string{"preflight Team Dev cert-1"}; !reflect.DeepEqual(events, want) {
 		t.Fatalf("preflight events = %v, want %v", events, want)
 	}
-	if want := []string{"DELETE /v1/profiles/profile-old", "POST /v1/profiles"}; !reflect.DeepEqual(api.mutations(), want) {
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"}; !reflect.DeepEqual(api.mutations(), want) {
 		t.Fatalf("mutations = %v, want %v", api.mutations(), want)
 	}
 	if len(api.createBodies) != 1 {
@@ -332,11 +342,11 @@ func TestResolveSigningAssetsForceForNewDevicesDeleteFailureStopsBeforeCreate(t 
 	if err == nil || !strings.Contains(err.Error(), "delete replaced profile profile-old") {
 		t.Fatalf("error = %v, want replaced-profile deletion failure", err)
 	}
-	if want := []string{"DELETE /v1/profiles/profile-old"}; !reflect.DeepEqual(api.mutations(), want) {
-		t.Fatalf("mutations = %v, want only the failed delete", api.mutations())
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old"}; !reflect.DeepEqual(api.mutations(), want) {
+		t.Fatalf("mutations = %v, want the standby and the failed delete", api.mutations())
 	}
-	if progress.ProfileCreateAttempted {
-		t.Fatal("profile create must not be attempted after a failed replacement delete")
+	if len(api.createBodies) != 0 {
+		t.Fatal("the same-name profile must not be created after a failed replacement delete")
 	}
 	if progress.Lifecycle == nil || progress.Lifecycle.ReplacedProfileState != asc.SigningSyncReplacedProfileUnknown || !progress.ReplacementAttempted {
 		t.Fatalf("lifecycle = %+v attempted=%t, want unknown replaced state", progress.Lifecycle, progress.ReplacementAttempted)
@@ -372,7 +382,7 @@ func TestResolveSigningAssetsRenewExpiredRecreatesLatestExpiredProfile(t *testin
 	if got := extractIDs(certificates.Data); !reflect.DeepEqual(got, []string{"cert-dist"}) {
 		t.Fatalf("certificates = %v, want the existing valid certificate", got)
 	}
-	if want := []string{"DELETE /v1/profiles/profile-expired", "POST /v1/profiles"}; !reflect.DeepEqual(api.mutations(), want) {
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-expired", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"}; !reflect.DeepEqual(api.mutations(), want) {
 		t.Fatalf("mutations = %v, want %v", api.mutations(), want)
 	}
 	body := api.createBodies[0]
@@ -638,11 +648,44 @@ func TestResolveSigningAssetsReplacementCreateFailureNamesRecovery(t *testing.T)
 		Progress:           progress,
 	})
 	if err == nil || !strings.Contains(err.Error(), `profile profile-old ("Team Dev") was deleted but its replacement was not created`) ||
-		!strings.Contains(err.Error(), "rerun with --create-missing") {
-		t.Fatalf("error = %v, want the deleted profile and --create-missing recovery", err)
+		!strings.Contains(err.Error(), "temporary profile profile-standby") {
+		t.Fatalf("error = %v, want the deleted profile and the standby that still signs", err)
+	}
+	if got, want := createDeviceIDs(t, api.standbyBodies[0]), []string{"device-2"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("standby devices = %v, want the refreshed devices %v", got, want)
+	}
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles"}; !reflect.DeepEqual(api.mutations(), want) {
+		t.Fatalf("mutations = %v, want the standby kept: %v", api.mutations(), want)
 	}
 	if progress.Lifecycle.ReplacedProfileState != asc.SigningSyncReplacedProfileDeleted || progress.Lifecycle.ProfileID != "" || !progress.ProfileCreateAttempted {
 		t.Fatalf("lifecycle = %+v attempted=%t", progress.Lifecycle, progress.ProfileCreateAttempted)
+	}
+}
+
+func TestResolveSigningAssetsRefusedReplacementKeepsTheOldProfile(t *testing.T) {
+	api := newLifecycleAPI(t)
+	api.bundleProfiles = activeDevelopmentProfile
+	api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
+	api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
+	api.standbyStatus = http.StatusConflict
+	api.createStatus = http.StatusConflict
+	progress := &signingAssetsProgress{}
+	_, _, _, err := resolveSigningAssets(context.Background(), api.client(), signingAssetsOptions{
+		Now:                time.Now,
+		BundleIDResourceID: "bundle-1",
+		BundleIdentifier:   "com.example.app",
+		ProfileType:        "IOS_APP_DEVELOPMENT",
+		ForceForNewDevices: true,
+		Progress:           progress,
+	})
+	if err == nil || !strings.Contains(err.Error(), `profile profile-old ("Team Dev") was not replaced`) {
+		t.Fatalf("error = %v, want the old profile reported as kept", err)
+	}
+	if want := []string{"POST /v1/profiles"}; !reflect.DeepEqual(api.mutations(), want) {
+		t.Fatalf("mutations = %v, want no deletion after a refused creation", api.mutations())
+	}
+	if progress.Lifecycle.ReplacedProfileState != "" {
+		t.Fatalf("lifecycle = %+v, want no replaced profile state", progress.Lifecycle)
 	}
 }
 
@@ -667,10 +710,10 @@ func TestResolveSigningAssetsReplacementUsesSeparateRequestContexts(t *testing.T
 	if err != nil || !created {
 		t.Fatalf("resolveSigningAssets() created=%t error=%v", created, err)
 	}
-	if want := []string{"DELETE /v1/profiles/profile-old", "POST /v1/profiles"}; !reflect.DeepEqual(api.mutations(), want) {
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"}; !reflect.DeepEqual(api.mutations(), want) {
 		t.Fatalf("mutations = %v, want %v", api.mutations(), want)
 	}
-	if contexts != 2 {
-		t.Fatalf("request contexts = %d, want one for the deletion and one for the creation", contexts)
+	if contexts != 4 {
+		t.Fatalf("request contexts = %d, want one for each creation and deletion", contexts)
 	}
 }

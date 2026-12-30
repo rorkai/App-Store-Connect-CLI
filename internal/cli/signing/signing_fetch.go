@@ -1046,7 +1046,7 @@ type profileCreatePlan struct {
 	// ProfileCertificates are the certificates the new profile embeds:
 	// Certificates and any others the replaced profile had.
 	ProfileCertificates []asc.Resource[asc.CertificateAttributes]
-	// Replaced is the profile that is deleted before the creation, if any.
+	// Replaced is the profile that the new one replaces, if any.
 	Replaced *asc.Resource[asc.ProfileAttributes]
 }
 
@@ -1372,10 +1372,12 @@ func refreshSigningProfileDevices(
 	return created, certificates, true, nil
 }
 
-// createSigningProfile runs the caller's preflight, deletes the profile being
-// replaced when there is one, and then creates the new profile. Every read and
-// local check happens before the deletion so a failed preflight never leaves
-// the bundle without its previous profile.
+// createSigningProfile runs the caller's preflight, then creates the profile.
+// A replacement keeps the name of the profile it replaces, and names are unique
+// in an account, so it can only be created after the deletion. A standby copy
+// with a temporary name is created first: App Store Connect refuses a bad
+// request while the old profile still exists, and a failure after the deletion
+// leaves the bundle with the standby.
 func createSigningProfile(
 	ctx context.Context,
 	client *asc.Client,
@@ -1417,43 +1419,47 @@ func createSigningProfile(
 		}
 		return requestCtx, cancel, nil
 	}
-	if replacement != nil {
-		deleteCtx, cancelDelete, err := requestContext()
+	create := func(name string) (*asc.ProfileResponse, error) {
+		createCtx, cancelCreate, err := requestContext()
 		if err != nil {
 			return nil, err
 		}
+		defer cancelCreate()
+		if options.Progress != nil {
+			options.Progress.Certificates = append([]asc.Resource[asc.CertificateAttributes](nil), certificates...)
+			options.Progress.ProfileCreateAttempted = true
+		}
+		return createProfile(createCtx, client, options.BundleIDResourceID, name, options.ProfileType, extractIDs(profileCertificates), deviceIDs)
+	}
+	if replacement == nil {
+		return create(profileName)
+	}
+
+	standbyName := standbyProfileName(options.BundleIdentifier, options.Now())
+	standby, err := create(standbyName)
+	if err != nil {
+		return nil, fmt.Errorf("profile %s (%q) was not replaced because creating the temporary profile %q failed: %w", replacement.Profile.ID, replacement.Profile.Attributes.Name, standbyName, err)
+	}
+	deleteCtx, cancelDelete, err := requestContext()
+	if err == nil {
 		err = deleteReplacedProfile(deleteCtx, client, replacement, options.Progress)
 		cancelDelete()
-		if err != nil {
-			return nil, err
-		}
 	}
-	createCtx, cancelCreate, err := requestContext()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("temporary profile %s (%q) was created and can sign; run the command again to finish: %w", standby.Data.ID, standbyName, err)
 	}
-	defer cancelCreate()
-	if options.Progress != nil {
-		options.Progress.Certificates = append([]asc.Resource[asc.CertificateAttributes](nil), certificates...)
-		options.Progress.ProfileCreateAttempted = true
-	}
-	profile, err := createProfile(
-		createCtx,
-		client,
-		options.BundleIDResourceID,
-		profileName,
-		options.ProfileType,
-		extractIDs(profileCertificates),
-		deviceIDs,
-	)
+	profile, err := create(profileName)
 	if err != nil {
-		if replacement != nil {
-			return nil, fmt.Errorf("profile %s (%q) was deleted but its replacement was not created; rerun with --create-missing to create a new profile: %w", replacement.Profile.ID, replacement.Profile.Attributes.Name, err)
-		}
-		return nil, err
+		return nil, fmt.Errorf("profile %s (%q) was deleted but its replacement was not created; temporary profile %s (%q) can sign in its place, and running the command again syncs it: %w", replacement.Profile.ID, replacement.Profile.Attributes.Name, standby.Data.ID, standbyName, err)
 	}
-	if replacement != nil {
-		replacement.Lifecycle.ProfileID = profile.Data.ID
+	replacement.Lifecycle.ProfileID = profile.Data.ID
+	cleanupCtx, cancelCleanup, err := requestContext()
+	if err == nil {
+		err = client.DeleteProfile(cleanupCtx, standby.Data.ID)
+		cancelCleanup()
+	}
+	if err != nil && options.Stderr != nil {
+		fmt.Fprintf(options.Stderr, "Warning: temporary profile %s (%q) may still exist; check it with asc profiles view --id %q: %v\n", standby.Data.ID, standbyName, standby.Data.ID, err)
 	}
 	return profile, nil
 }
@@ -1818,6 +1824,12 @@ func rotatedProfileCreateName(profileType, bundleIdentifier string, now time.Tim
 // making names unambiguous across bundle IDs to App Store Connect.
 func profileCreateNameForTarget(profileType, bundleIdentifier string, now time.Time) string {
 	return profileNameWithPrefix(profileCreateName(profileType, now), bundleIdentifier)
+}
+
+// standbyProfileName names the temporary copy that stands in for a profile while
+// it is replaced. The time keeps it apart from one an earlier run left behind.
+func standbyProfileName(bundleIdentifier string, now time.Time) string {
+	return profileNameWithPrefix("asc-standby-"+now.UTC().Format("20060102150405"), bundleIdentifier)
 }
 
 // profileNameWithPrefix appends the bundle ID to prefix within the name limit.

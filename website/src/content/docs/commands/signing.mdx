@@ -717,22 +717,29 @@ every target before it replaces any profile, and it cannot create a
 certificate in the same run.
 
 `push --renew-expired` applies only when no active profile of `--profile-type`
-exists. It deletes the most recently expired profile, creates a same-name
-successor with the active, unexpired certificates, and removes the superseded
-encrypted profile. An active profile is reused unchanged. With neither an
+exists. It replaces the most recently expired profile with a same-name
+successor that uses the active, unexpired certificates, and removes the
+superseded encrypted profile. An active profile is reused unchanged. With neither an
 active nor an expired profile, push reports the usual missing-profile error
 unless `--create-missing` is also set.
 
 `push --force-for-new-devices` compares the devices of a development or ad hoc
 profile with `--device`, or with every enabled device of that profile type. An
-unchanged set leaves the profile alone. A different set deletes the profile
-and recreates it with the same name and certificates, including those of other
+unchanged set leaves the profile alone. A different set replaces the profile
+with one that has the same name and certificates, including those of other
 developers when `--identity` selects yours. A stored identity stays bound to the
 new profile. Other profile types exit 2. `--include-mac-in-profiles` adds enabled Apple silicon Macs to
 `IOS_APP_DEVELOPMENT` and `IOS_APP_ADHOC` device sets; App Store Connect has no
 separate Mac-inclusion attribute on profiles, so the option works through the
 device list, requires `--force-for-new-devices`, and cannot be combined with
 `--device`.
+
+App Store Connect accepts a profile name only once, so the old profile has to
+be deleted before its same-name replacement exists. Push first creates a
+temporary copy of the replacement, named `asc-standby-...`, and deletes it at
+the end. If App Store Connect refuses the copy, the old profile stays. If a
+later step fails, the copy can still sign, the error names it, and running the
+same push again syncs it.
 
 ```bash
 asc signing sync push \

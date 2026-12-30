@@ -223,8 +223,8 @@ func normalizedProfileExpiry(value string) string {
 	return parsed.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
-// profileReplacement describes an existing profile that push deletes right
-// before creating its same-name replacement.
+// profileReplacement describes an existing profile that push replaces with a
+// same-name profile.
 type profileReplacement struct {
 	Profile   asc.Resource[asc.ProfileAttributes]
 	Lifecycle *asc.SigningSyncProfileLifecycle

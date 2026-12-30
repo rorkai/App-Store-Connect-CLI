@@ -98,10 +98,15 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 		case req.Method == http.MethodDelete && req.URL.Path == "/v1/profiles/"+state.id:
 			state.id = ""
 			return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}
+		case req.Method == http.MethodDelete && req.URL.Path == "/v1/profiles/profile-standby":
+			return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/profiles":
 			var payload asc.ProfileCreateRequest
 			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 				t.Fatalf("decode create: %v", err)
+			}
+			if strings.HasPrefix(payload.Data.Attributes.Name, "asc-standby-") {
+				return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"profiles","id":"profile-standby","attributes":{"name":"Standby"}}}`)
 			}
 			if state.id != "" {
 				t.Fatalf("profile created before the replaced profile %s was deleted", state.id)
@@ -166,7 +171,7 @@ func TestSigningSyncPushRenewExpiredReplacesProfileAndRepositoryArtifact(t *test
 	if err != nil {
 		t.Fatalf("renew push: %v", err)
 	}
-	if want := []string{"DELETE /v1/profiles/profile-old", "POST /v1/profiles"}; !reflect.DeepEqual(mutationEvents(events), want) {
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"}; !reflect.DeepEqual(mutationEvents(events), want) {
 		t.Fatalf("mutations = %v, want %v", mutationEvents(events), want)
 	}
 	var result map[string]any
@@ -224,7 +229,7 @@ func TestRunSigningSyncBatchForceForNewDevicesReplacesTargetArtifact(t *testing.
 	if err != nil {
 		t.Fatalf("refresh batch: %v", err)
 	}
-	if want := []string{"DELETE /v1/profiles/profile-old", "POST /v1/profiles"}; !reflect.DeepEqual(mutationEvents(events), want) {
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"}; !reflect.DeepEqual(mutationEvents(events), want) {
 		t.Fatalf("mutations = %v, want %v", mutationEvents(events), want)
 	}
 	if !reflect.DeepEqual(state.devices, []string{"device-1", "device-2"}) || state.name != "Ad Hoc" {
