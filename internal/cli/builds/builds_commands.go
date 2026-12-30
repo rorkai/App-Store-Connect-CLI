@@ -468,16 +468,20 @@ Examples:
 
 					if *wait {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; waiting for processing...\n", buildResp.Data.ID)
-						if _, err := d.WaitForBuildProcessingWithDetails(waitCtx, client, resolvedAppID, buildResp.Data.ID, *pollInterval); err != nil {
+						processed, err := d.WaitForBuildProcessingWithDetails(waitCtx, client, resolvedAppID, buildResp.Data.ID, *pollInterval)
+						if err != nil {
 							return waitError(err)
 						}
+						result.UploadWarnings = shared.UploadWarnings(processed)
 					}
 				} else if *verifyTimeout > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Verifying initial App Store Connect processing for up to %s...\n", verifyTimeout.String())
-					buildID, err := shared.VerifyBuildUploadAfterCommit(ctx, client, resolvedAppID, uploadResp.Data.ID, *pollInterval, *verifyTimeout)
+					buildID, warnings, err := shared.VerifyBuildUploadAfterCommit(ctx, client, resolvedAppID, uploadResp.Data.ID, *pollInterval, *verifyTimeout)
+					shared.PrintUploadWarnings(d.IO.ErrOut, warnings)
 					if err != nil {
 						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 					}
+					result.UploadWarnings = warnings
 					if buildID != "" {
 						result.BuildID = buildID
 					} else {

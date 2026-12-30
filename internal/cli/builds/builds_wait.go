@@ -188,6 +188,9 @@ Examples:
 				return fmt.Errorf("builds wait: %w", err)
 			}
 
+			warnings := shared.UploadWarnings(buildResp)
+			shared.PrintUploadWarnings(d.IO.ErrOut, warnings)
+
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
 				return err
@@ -204,6 +207,7 @@ Examples:
 				BuildNumber:     strings.TrimSpace(buildResp.Data.Attributes.Version),
 				ProcessingState: processingState,
 				Elapsed:         d.Now().Sub(started).Round(time.Second).String(),
+				UploadWarnings:  warnings,
 			}
 			if versionValue != "" {
 				result.Version = versionValue
@@ -377,7 +381,7 @@ func waitForBuildProcessingState(
 	started := d.Now()
 
 	buildResp, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
-		buildResp, err := client.GetBuild(ctx, buildID)
+		buildResp, err := client.GetBuildWithUpload(ctx, buildID)
 		if err != nil {
 			return nil, false, err
 		}
@@ -416,6 +420,7 @@ func waitForBuildProcessingState(
 	// inside the callback could turn a FAILED build into a timeout.
 	var terminal *terminalBuildProcessingState
 	if errors.As(err, &terminal) {
+		shared.PrintUploadWarnings(d.IO.ErrOut, shared.UploadWarnings(terminal.build))
 		return nil, buildProcessingFailureError(ctx, client, buildID, terminal.build, terminal.state, failure)
 	}
 	return buildResp, err

@@ -21,9 +21,9 @@ func TestBuildsWaitByBuildIDPollsUntilValid(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/builds/build-1"),
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"PROCESSING","version":"42"}}}`))
-	reg.Register(asctest.GET("/v1/builds/build-1"),
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","version":"42"}}}`))
 
 	stdout, stderr, err := runCommandOnFakeClock(t, []string{"builds", "wait", "--build-id", "build-1", "--poll-interval", "1ms", "--timeout", "200ms"})
@@ -64,7 +64,7 @@ func TestBuildsWaitByAppAndBuildNumberResolvesThenWaits(t *testing.T) {
 	reg.Install()
 	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"processingState":"PROCESSING","version":"42"}}]}`))
-	reg.Register(asctest.GET("/v1/builds/build-42"),
+	reg.Register(asctest.GET("/v1/builds/build-42", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"processingState":"VALID","version":"42"}}}`))
 
 	stdout, stderr, err := runCommandOnFakeClock(t, []string{
@@ -110,7 +110,7 @@ func TestBuildsWaitByAppLatestDiscoversThenWaits(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-99","attributes":{"uploadedDate":"2026-03-02T18:01:00Z","processingState":"PROCESSING","version":"99"}}]}`))
-	reg.Register(asctest.GET("/v1/builds/build-99"),
+	reg.Register(asctest.GET("/v1/builds/build-99", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-99","attributes":{"processingState":"VALID","version":"99"}}}`))
 
 	stdout, stderr, err := runCommandOnFakeClock(t, []string{
@@ -159,7 +159,7 @@ func TestBuildsWaitByAppWithSinceSkipsOlderMatch(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-24","attributes":{"version":"2.4.0","platform":"IOS"}}]}`))
 	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion]=prv-24", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=2", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-new","attributes":{"uploadedDate":"2026-03-02T18:01:00Z","processingState":"PROCESSING","version":"2"}}]}`))
-	reg.Register(asctest.GET("/v1/builds/build-new"),
+	reg.Register(asctest.GET("/v1/builds/build-new", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-new","attributes":{"processingState":"VALID","version":"2"}}}`))
 
 	stdout, _, err := runCommandOnFakeClock(t, []string{
@@ -199,7 +199,7 @@ func TestBuildsWaitByBuildNumberSinceFiltersBeforeUniqueness(t *testing.T) {
 					{"type":"builds","id":"build-old","attributes":{"uploadedDate":"2026-03-02T17:59:00Z","processingState":"PROCESSING","version":"42"}}
 				]
 			}`))
-	reg.Register(asctest.GET("/v1/builds/build-new"),
+	reg.Register(asctest.GET("/v1/builds/build-new", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-new","attributes":{"processingState":"VALID","version":"42"}}}`))
 
 	stdout, stderr, err := runCommandOnFakeClock(t, []string{
@@ -504,7 +504,7 @@ func TestBuildsWaitTerminalFailureStatesReturnError(t *testing.T) {
 
 			reg := asctest.NewRegistry(t)
 			reg.Install()
-			reg.Register(asctest.GET("/v1/builds/build-1"),
+			reg.Register(asctest.GET("/v1/builds/build-1", "include=buildUpload"),
 				asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"`+test.state+`","version":"42"}}}`))
 			reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`))
 			reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`))
@@ -575,4 +575,54 @@ func buildsWaitNoBuildUploads(req *http.Request) (*http.Response, bool) {
 		Body:       io.NopCloser(strings.NewReader(`{"data":[]}`)),
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
 	}, true
+}
+
+func TestBuildsWaitReportsUploadWarningsWithoutFailing(t *testing.T) {
+	const build = `"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","version":"42"}}`
+	upload := func(warnings string) string {
+		return `{` + build + `,"included":[{"type":"buildUploads","id":"upload-1","attributes":{"state":{"state":"COMPLETE","warnings":` + warnings + `}}}]}`
+	}
+	tests := []struct {
+		name       string
+		status     int
+		body       string
+		plainRead  bool
+		wantStderr string
+		wantJSON   string
+	}{
+		{
+			name: "warning", status: http.StatusOK,
+			body:       upload(`[{"code":"90000","description":"Example warning"}]`),
+			wantStderr: "Warning: App Store Connect reported 90000 (Example warning)\n",
+			wantJSON:   `"uploadWarnings":[{"code":"90000","description":"Example warning"}]`,
+		},
+		{name: "unexpected warning shape", status: http.StatusOK, body: upload(`"text"`)},
+		{name: "include refused", status: http.StatusForbidden, body: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`, plainRead: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v1/builds/build-1", "include=buildUpload"), asctest.JSON(tt.status, tt.body))
+			if tt.plainRead {
+				reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(http.StatusOK, `{`+build+`}`))
+			}
+
+			stdout, stderr, err := runCommandOnFakeClock(t, []string{"builds", "wait", "--build-id", "build-1"})
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if tt.wantJSON == "" {
+				if strings.Contains(stdout, "uploadWarnings") || strings.Contains(stderr, "Warning:") {
+					t.Fatalf("expected no warning, stdout=%q stderr=%q", stdout, stderr)
+				}
+				return
+			}
+			if !strings.Contains(stdout, tt.wantJSON) || !strings.Contains(stderr, tt.wantStderr) {
+				t.Fatalf("missing warning, stdout=%q stderr=%q", stdout, stderr)
+			}
+		})
+	}
 }

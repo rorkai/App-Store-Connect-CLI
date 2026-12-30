@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -25,6 +26,18 @@ func IsBuildProcessingFailure(err error) bool {
 	return errors.As(err, &processingFailure)
 }
 
+// GetBuildWithUpload reads a build and includes the upload it came from. The
+// upload only adds detail, so when App Store Connect refuses the include, the
+// build is read without it.
+func (c *Client) GetBuildWithUpload(ctx context.Context, buildID string) (*BuildResponse, error) {
+	build, err := c.GetBuild(ctx, buildID, WithBuildInclude([]string{"buildUpload"}))
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusForbidden) {
+		return c.GetBuild(ctx, buildID)
+	}
+	return build, err
+}
+
 // WaitForBuildProcessingTo polls a build until processing completes, writing
 // transient-error notices to stderr; nil means the process stderr.
 func (c *Client) WaitForBuildProcessingTo(ctx context.Context, stderr io.Writer, buildID string, pollInterval time.Duration) (*BuildResponse, error) {
@@ -37,7 +50,7 @@ func (c *Client) WaitForBuildProcessingTo(ctx context.Context, stderr io.Writer,
 	}
 
 	build, err := PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*BuildResponse, bool, error) {
-		build, err := c.GetBuild(ctx, buildID)
+		build, err := c.GetBuildWithUpload(ctx, buildID)
 		if err != nil {
 			return nil, false, err
 		}

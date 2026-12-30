@@ -30,7 +30,9 @@ func TestPublishTestFlightUploadOnlyIPAWaitsThenStopsBeforeDistribution(t *testi
 		if buildID != "build-123" {
 			t.Fatalf("expected build-123, got %q", buildID)
 		}
-		return publishUploadOnlyResult("1.2.3", "42", asc.BuildProcessingStateValid).Build, nil
+		build := publishUploadOnlyResult("1.2.3", "42", asc.BuildProcessingStateValid).Build
+		build.Included = json.RawMessage(`[{"type":"buildUploads","id":"upload-1","attributes":{"state":{"warnings":[{"code":"90000","description":"Example warning"}]}}}]`)
+		return build, nil
 	}
 
 	d := newPublishTestDeps()
@@ -79,6 +81,9 @@ func TestPublishTestFlightUploadOnlyIPAWaitsThenStopsBeforeDistribution(t *testi
 	}
 	if payload["uploadOnly"] != true {
 		t.Fatalf("expected upload-only marker, got %#v", payload)
+	}
+	if !strings.Contains(stdout, `"uploadWarnings":[{"code":"90000","description":"Example warning"}]`) {
+		t.Fatalf("expected upload warnings in the receipt, got %s", stdout)
 	}
 	if _, ok := payload["groupIds"]; ok {
 		t.Fatalf("did not expect groupIds in upload-only output: %#v", payload)

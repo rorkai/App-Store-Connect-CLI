@@ -74,7 +74,7 @@ func TestVerifyBuildUploadAfterCommitReturnsLinkedBuildID(t *testing.T) {
 		return buildUploadLinkedOnlyWithIncludeResponse(req, "build-123")
 	})
 
-	buildID, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, time.Second)
+	buildID, _, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, time.Second)
 	if err != nil {
 		t.Fatalf("VerifyBuildUploadAfterCommit() error: %v", err)
 	}
@@ -91,15 +91,18 @@ func TestVerifyBuildUploadAfterCommitReturnsEmptyBuildIDWhenWindowEndsUnlinked(t
 		if req.URL.Path != "/v1/buildUploads/upload-current" {
 			return nil, fmt.Errorf("unexpected path: %s", req.URL.Path)
 		}
-		return buildWaitJSONResponse(`{"data":{"type":"buildUploads","id":"upload-current","attributes":{"state":{"state":"PROCESSING"}}}}`)
+		return buildWaitJSONResponse(`{"data":{"type":"buildUploads","id":"upload-current","attributes":{"state":{"state":"PROCESSING","warnings":[{"code":"90000","description":"Example warning"}]}}}}`)
 	})
 
-	buildID, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 20*time.Millisecond)
+	buildID, warnings, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 20*time.Millisecond)
 	if err != nil {
 		t.Fatalf("VerifyBuildUploadAfterCommit() error: %v", err)
 	}
 	if buildID != "" {
 		t.Fatalf("expected no build ID when the window ends before linkage, got %q", buildID)
+	}
+	if len(warnings) != 1 || warnings[0].Code != "90000" {
+		t.Fatalf("expected the upload's warning when the window ends, got %+v", warnings)
 	}
 }
 
@@ -122,7 +125,7 @@ func TestVerifyBuildUploadAfterCommitFindsBuildBeforeUploadLinksIt(t *testing.T)
 		}
 	})
 
-	buildID, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, time.Second)
+	buildID, _, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, time.Second)
 	if err != nil {
 		t.Fatalf("VerifyBuildUploadAfterCommit() error: %v", err)
 	}
@@ -144,7 +147,7 @@ func TestVerifyBuildUploadAfterCommitIgnoresBuildLookupFailures(t *testing.T) {
 		}
 	})
 
-	buildID, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 20*time.Millisecond)
+	buildID, _, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 20*time.Millisecond)
 	if err != nil {
 		t.Fatalf("expected best-effort build lookup failures to be ignored, got %v", err)
 	}

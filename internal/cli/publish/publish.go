@@ -516,6 +516,7 @@ Examples:
 				if processedBuildResp != nil && strings.TrimSpace(processedBuildResp.Data.ID) == strings.TrimSpace(buildResp.Data.ID) {
 					buildResp = processedBuildResp
 					result.ProcessingState = buildResp.Data.Attributes.ProcessingState
+					result.UploadWarnings = shared.UploadWarnings(buildResp)
 				}
 				if waitErr != nil {
 					return reportPartialFailure(publishFailureStageBuildProcessing, fmt.Errorf("publish testflight: %w", waitErr))
@@ -1028,6 +1029,7 @@ Examples:
 			}
 
 			uploaded, attached := false, false
+			var uploadWarnings []asc.StateDetail
 			defer func() {
 				retErr = appStoreContinuation{
 					appID:       resolvedPublishAppID,
@@ -1070,15 +1072,16 @@ Examples:
 					}
 					run.fail(run.current, rerun)
 					receipt := &asc.AppStorePublishResult{
-						Mode:         mode,
-						BuildVersion: versionValue,
-						BuildNumber:  buildNumberValue,
-						BuildID:      run.journal.BuildID,
-						VersionID:    run.journal.VersionID,
-						Uploaded:     uploaded,
-						Attached:     attached,
-						Journal:      run.recordedPath(),
-						Steps:        run.steps,
+						Mode:           mode,
+						BuildVersion:   versionValue,
+						BuildNumber:    buildNumberValue,
+						BuildID:        run.journal.BuildID,
+						VersionID:      run.journal.VersionID,
+						Uploaded:       uploaded,
+						Attached:       attached,
+						Journal:        run.recordedPath(),
+						Steps:          run.steps,
+						UploadWarnings: uploadWarnings,
 					}
 					_ = d.PrintOutput(receipt, *output.Output, *output.Pretty)
 				}()
@@ -1163,6 +1166,7 @@ Examples:
 					requestCtx, cancel = newPublishRequestCtx()
 					defer cancel()
 					buildResp, err = waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+					uploadWarnings = shared.UploadWarnings(buildResp)
 					if err != nil {
 						return fmt.Errorf("publish appstore: %w", err)
 					}
@@ -1219,14 +1223,15 @@ Examples:
 			resolvedBuildNumberValue := shared.FirstNonEmpty(strings.TrimSpace(buildResp.Data.Attributes.Version), buildNumberValue)
 
 			result := &asc.AppStorePublishResult{
-				Mode:         mode,
-				BuildVersion: versionValue,
-				BuildNumber:  resolvedBuildNumberValue,
-				BuildID:      buildResp.Data.ID,
-				VersionID:    versionResp.Data.ID,
-				Uploaded:     uploaded,
-				Attached:     false,
-				Submitted:    false,
+				Mode:           mode,
+				BuildVersion:   versionValue,
+				BuildNumber:    resolvedBuildNumberValue,
+				BuildID:        buildResp.Data.ID,
+				VersionID:      versionResp.Data.ID,
+				Uploaded:       uploaded,
+				Attached:       false,
+				Submitted:      false,
+				UploadWarnings: uploadWarnings,
 			}
 
 			attachLocalPublishResult := func() {
