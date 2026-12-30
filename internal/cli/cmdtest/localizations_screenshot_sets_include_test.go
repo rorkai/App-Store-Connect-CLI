@@ -2,14 +2,14 @@ package cmdtest
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 )
 
-func TestLocalizationsScreenshotSetsListInclude(t *testing.T) {
+func TestLocalizationsMediaSetsListInclude(t *testing.T) {
 	tests := []struct {
 		name      string
+		group     string // default screenshot-sets
 		args      []string
 		wantQuery string
 		wantErr   string
@@ -18,19 +18,27 @@ func TestLocalizationsScreenshotSetsListInclude(t *testing.T) {
 		{name: "include screenshots paginated", args: []string{"--include", "appScreenshots", "--paginate"}, wantQuery: "include=appScreenshots&limit=200&limit%5BappScreenshots%5D=50"},
 		{name: "include with next", args: []string{"--include", "appScreenshots", "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/loc-1/appScreenshotSets?cursor=AQ"}, wantErr: "Error: localizations screenshot-sets list: --next cannot be combined with --include"},
 		{name: "unsupported include", args: []string{"--include", "appStoreVersionLocalization"}, wantErr: "Error: localizations screenshot-sets list: --include must be appScreenshots"},
+		{name: "include previews", group: "preview-sets", args: []string{"--include", "appPreviews"}, wantQuery: "include=appPreviews&limit%5BappPreviews%5D=50"},
+		{name: "previews with next", group: "preview-sets", args: []string{"--include", "appPreviews", "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/loc-1/appPreviewSets?cursor=AQ"}, wantErr: "Error: localizations preview-sets list: --next cannot be combined with --include"},
+		{name: "screenshots on preview sets", group: "preview-sets", args: []string{"--include", "appScreenshots"}, wantErr: "Error: localizations preview-sets list: --include must be one of: appPreviews"},
+		{name: "empty preview include", group: "preview-sets", args: []string{"--include", ""}, wantErr: "Error: localizations preview-sets list: --include must not be empty"},
 	}
 	for _, tt := range tests {
+		group, sets, media := "screenshot-sets", "appScreenshotSets", "appScreenshots"
+		if tt.group == "preview-sets" {
+			group, sets, media = tt.group, "appPreviewSets", "appPreviews"
+		}
 		t.Run(tt.name, func(t *testing.T) {
 			var gotQuery string
 			installScreenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
-				if tt.wantErr != "" || req.URL.Path != "/v1/appStoreVersionLocalizations/loc-1/appScreenshotSets" {
+				if tt.wantErr != "" || req.URL.Path != "/v1/appStoreVersionLocalizations/loc-1/"+sets {
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 				}
 				gotQuery = req.URL.RawQuery
-				writeScreenshotsListJSON(t, w, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"},"relationships":{"appScreenshots":{"data":[{"type":"appScreenshots","id":"shot-1"}]}}}],"included":[{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"home.png"}}],"links":{}}`)
+				writeScreenshotsListJSON(t, w, `{"data":[{"type":"`+sets+`","id":"set-1","attributes":{},"relationships":{"`+media+`":{"data":[{"type":"`+media+`","id":"media-1"}]}}}],"included":[{"type":"`+media+`","id":"media-1","attributes":{"fileName":"home"}}],"links":{}}`)
 			})
 
-			stdout, stderr, err := runRootCommand(t, append([]string{"localizations", "screenshot-sets", "list", "--localization-id", "loc-1", "--output", "json"}, tt.args...))
+			stdout, stderr, err := runRootCommand(t, append([]string{"localizations", group, "list", "--localization-id", "loc-1", "--output", "json"}, tt.args...))
 			if tt.wantErr != "" {
 				if !isUsageClassError(err) || stdout != "" || !strings.HasPrefix(stderr, tt.wantErr) {
 					t.Fatalf("expected usage error, got err=%v stdout=%q stderr=%q", err, stdout, stderr)
@@ -43,37 +51,10 @@ func TestLocalizationsScreenshotSetsListInclude(t *testing.T) {
 			if gotQuery != tt.wantQuery {
 				t.Fatalf("query = %q, want %q", gotQuery, tt.wantQuery)
 			}
-			if !strings.Contains(stdout, `"included":[{"type":"appScreenshots","id":"shot-1"`) {
-				t.Fatalf("stdout lost included screenshots: %s", stdout)
+			if !strings.Contains(stdout, `"included":[{"type":"`+media+`","id":"media-1"`) {
+				t.Fatalf("stdout lost included media: %s", stdout)
 			}
 		})
-	}
-}
-
-func TestLocalizationsPreviewSetsListInclude(t *testing.T) {
-	const previews = `"included":[{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"home.mov"}}]`
-	const next = "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/loc-1/appPreviewSets?cursor=AQ"
-	args := []string{"localizations", "preview-sets", "list", "--localization-id", "loc-1", "--output", "json", "--include"}
-	requests := 0
-	installScreenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
-		requests++
-		if got, want := req.URL.RequestURI(), "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets?include=appPreviews&limit%5BappPreviews%5D=50"; got != want {
-			t.Errorf("request = %s, want %s", got, want)
-		}
-		writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"},"relationships":{"appPreviews":{"data":[{"type":"appPreviews","id":"preview-1"}]}}}],`+previews+`,"links":{}}`)
-	})
-
-	stdout, stderr, err := runRootCommand(t, append(args, "appPreviews"))
-	if err != nil || !strings.Contains(stdout, previews) {
-		t.Fatalf("list error: %v (stdout %q, stderr %q)", err, stdout, stderr)
-	}
-	for value, extra := range map[string][]string{"appScreenshots": nil, "appPreviews": {"--next", next}} {
-		if _, stderr, err := runRootCommand(t, append(append(slices.Clone(args), value), extra...)); !isUsageClassError(err) {
-			t.Errorf("--include %s %v: err = %v, stderr = %q, want a usage error", value, extra, err, stderr)
-		}
-	}
-	if requests != 1 {
-		t.Fatalf("requests = %d, want 1", requests)
 	}
 }
 

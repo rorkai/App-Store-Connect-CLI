@@ -12,10 +12,14 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-// mediaSetIncludeFlags binds --include for a view of one media set and stores
-// the validated relationships in include.
-func mediaSetIncludeFlags(d *shared.Deps, command, media string, include *[]string) func(*flag.FlagSet) func() error {
-	allowed := []string{"appStoreVersionLocalization", "appCustomProductPageLocalization", "appStoreVersionExperimentTreatmentLocalization", media}
+// mediaSetViewIncludes are the relationships of one media set.
+func mediaSetViewIncludes(media string) []string {
+	return []string{"appStoreVersionLocalization", "appCustomProductPageLocalization", "appStoreVersionExperimentTreatmentLocalization", media}
+}
+
+// mediaSetIncludeFlags binds --include for a read of media sets and stores the
+// validated relationships in include.
+func mediaSetIncludeFlags(d *shared.Deps, command string, allowed []string, include *[]string) func(*flag.FlagSet) func() error {
 	return func(fs *flag.FlagSet) func() error {
 		value := shared.BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(allowed, ", "))
 		return func() (err error) {
@@ -28,22 +32,6 @@ func mediaSetIncludeFlags(d *shared.Deps, command, media string, include *[]stri
 			return nil
 		}
 	}
-}
-
-// validateMediaSetListInclude trims the --include value of a media set list,
-// which accepts only the media relationship and not together with --next.
-func validateMediaSetListInclude(d *shared.Deps, fs *flag.FlagSet, include *string, media string) error {
-	*include = strings.TrimSpace(*include)
-	if *include == "" {
-		return nil
-	}
-	if strings.TrimSpace(fs.Lookup("next").Value.String()) != "" {
-		return d.InvalidUsageErrorf("%s: --next cannot be combined with --include", fs.Name())
-	}
-	if *include != media {
-		return d.InvalidUsageErrorf("%s: --include must be %s", fs.Name(), media)
-	}
-	return nil
 }
 
 // LocalizationsPreviewSetsCommand returns the preview sets command group.
@@ -67,7 +55,7 @@ Examples:
 
 // LocalizationsPreviewSetsListCommand returns the preview sets list subcommand.
 func newLocalizationsPreviewSetsListCommand(d *shared.Deps) *ffcli.Command {
-	include := new(string)
+	var include []string
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Deps:        d,
 		FlagSetName: "localizations preview-sets list",
@@ -87,16 +75,14 @@ Examples:
 		ParentType:       "appStoreVersionLocalizations",
 		LimitMax:         200,
 		FetchErrorPrefix: "localizations preview-sets list",
-		Flags: func(fs *flag.FlagSet) func() error {
-			fs.StringVar(include, "include", "", "Include related resources: appPreviews")
-			return func() error { return validateMediaSetListInclude(d, fs, include, "appPreviews") }
-		},
+		NextConflicts:    []string{"include"},
+		Flags:            mediaSetIncludeFlags(d, "localizations preview-sets list", []string{"appPreviews"}, &include),
 		FetchPage: func(ctx context.Context, client *asc.Client, localizationID string, limit int, next string) (asc.PaginatedResponse, error) {
 			opts := []asc.AppStoreVersionLocalizationPreviewSetsOption{
 				asc.Limit[asc.AppStoreVersionLocalizationPreviewSetsOption](limit),
 				asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](next),
 			}
-			if *include != "" {
+			if len(include) > 0 {
 				opts = append(opts, asc.WithAppStoreVersionLocalizationPreviewSetsIncludePreviews())
 			}
 			resp, err := client.GetAppStoreVersionLocalizationPreviewSets(ctx, localizationID, opts...)
@@ -129,7 +115,7 @@ Examples:
 		IDUsage:          "App preview set ID",
 		IDType:           "appPreviewSets",
 		FetchErrorPrefix: "localizations preview-sets view",
-		Flags:            mediaSetIncludeFlags(d, "localizations preview-sets view", "appPreviews", &include),
+		Flags:            mediaSetIncludeFlags(d, "localizations preview-sets view", mediaSetViewIncludes("appPreviews"), &include),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppPreviewSet(ctx, id, asc.WithAppMediaSetInclude(include))
 		},
@@ -209,7 +195,7 @@ Examples:
 		IDUsage:          "App screenshot set ID",
 		IDType:           "appScreenshotSets",
 		FetchErrorPrefix: "localizations screenshot-sets view",
-		Flags:            mediaSetIncludeFlags(d, "localizations screenshot-sets view", "appScreenshots", &include),
+		Flags:            mediaSetIncludeFlags(d, "localizations screenshot-sets view", mediaSetViewIncludes("appScreenshots"), &include),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppScreenshotSet(ctx, id, asc.WithAppMediaSetInclude(include))
 		},
@@ -268,11 +254,16 @@ Examples:
 			fs.StringVar(include, "include", "", "Include related resources: appScreenshots")
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"appScreenshots": "appScreenshots"})
 			return func() error {
-				if err := validateMediaSetListInclude(d, fs, include, "appScreenshots"); err != nil {
-					return err
+				next := fs.Lookup("next").Value.String()
+				*include = strings.TrimSpace(*include)
+				if *include != "" && strings.TrimSpace(next) != "" {
+					return d.InvalidUsageError("localizations screenshot-sets list: --next cannot be combined with --include")
+				}
+				if *include != "" && *include != "appScreenshots" {
+					return d.InvalidUsageError("localizations screenshot-sets list: --include must be appScreenshots")
 				}
 				var err error
-				included, err = includedFields.ResolveWith(d, fs.Name(), fs.Lookup("next").Value.String(), shared.SplitCSV(*include))
+				included, err = includedFields.ResolveWith(d, "localizations screenshot-sets list", next, shared.SplitCSV(*include))
 				return err
 			}
 		},
