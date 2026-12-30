@@ -522,10 +522,16 @@ func printPrivateKeyPermissionRemediation(d *shared.Deps, cause error, keyPath s
 	}
 }
 
-const (
-	loginIssuerIDHint shared.JSONHint = "The issuer ID is near the top of the API keys page, " + authsvc.APIKeysURL + ". An individual key has none; pass --key-type individual instead."
-	loginKeyFileHint  shared.JSONHint = "Set --private-key to the path of the unchanged AuthKey_KEY_ID.p8 file downloaded from App Store Connect. Apple offers the download only once; if the file is lost, create a new key at " + authsvc.APIKeysURL + "."
-)
+func loginIssuerIDHint(keyType string) shared.JSONHint {
+	if config.IsEnterpriseCredentialKeyType(keyType) {
+		return "Pass --issuer-id with the issuer ID shown at https://developer.apple.com under Users and Access > Integrations."
+	}
+	return "Pass --issuer-id with the issuer ID shown near the top of the API keys page, " + authsvc.APIKeysURL + ". An individual key has none; pass --key-type individual instead."
+}
+
+func loginKeyFileHint(keyType string) shared.JSONHint {
+	return "Set --private-key to the path of the unchanged .p8 key file downloaded from Apple. " + shared.LostPrivateKeyHint(keyType)
+}
 
 // needsOtherKeyFile reports a key file that no change to its mode makes usable:
 // it is missing, a directory, or not an App Store Connect private key.
@@ -541,11 +547,11 @@ func needsOtherKeyFile(cause error) bool {
 // file it first names the absolute path a relative key path was looked up at,
 // and offers the same file name in ~/Downloads, where a browser saves the key
 // downloaded from App Store Connect, when it exists there.
-func printPrivateKeyFileHint(d *shared.Deps, cause error, keyPath string) {
+func printPrivateKeyFileHint(d *shared.Deps, cause error, keyPath, keyType string) {
 	if !needsOtherKeyFile(cause) {
 		return
 	}
-	hint := string(loginKeyFileHint)
+	hint := string(loginKeyFileHint(keyType))
 	if kind, _ := authsvc.PrivateKeyErrorKindOf(cause); kind == authsvc.PrivateKeyNotFound {
 		if !filepath.IsAbs(keyPath) && !strings.HasPrefix(keyPath, "~") {
 			if abs, err := d.Abs(keyPath); err == nil {
@@ -860,8 +866,8 @@ so commands continue to work even if the original .p8 file is removed.`,
 			trimmedIssuerID := strings.TrimSpace(*issuerID)
 			if normalizedKeyType != config.CredentialKeyTypeIndividual && trimmedIssuerID == "" {
 				err := d.RequiredFlag("--issuer-id")
-				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", loginIssuerIDHint)
-				return shared.WithJSONRecoveryHint(err, loginIssuerIDHint)
+				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", loginIssuerIDHint(normalizedKeyType))
+				return shared.WithJSONRecoveryHint(err, loginIssuerIDHint(normalizedKeyType))
 			}
 			if normalizedKeyType == config.CredentialKeyTypeIndividual && trimmedIssuerID != "" {
 				return shared.WithDiagnostic(d.InvalidUsageError("--issuer-id must be omitted when --key-type individual"), shared.DiagnosticConflictingInput, "--issuer-id")
@@ -869,8 +875,8 @@ so commands continue to work even if the original .p8 file is removed.`,
 			*issuerID = trimmedIssuerID
 			if privateKeyPEM == "" && strings.TrimSpace(*keyPath) == "" {
 				err := d.RequiredFlag("--private-key")
-				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", loginKeyFileHint)
-				return shared.WithJSONRecoveryHint(err, loginKeyFileHint)
+				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", loginKeyFileHint(normalizedKeyType))
+				return shared.WithJSONRecoveryHint(err, loginKeyFileHint(normalizedKeyType))
 			}
 			if err := reportLoginCredentialShapes(d, *keyID, *issuerID, normalizedKeyType == config.CredentialKeyTypeIndividual); err != nil {
 				return err
@@ -897,10 +903,10 @@ so commands continue to work even if the original .p8 file is removed.`,
 					}
 					rendered := shared.WithPrivateKeyDiagnostic(d.InvalidInputErrorf("auth login: invalid private key: %s", message), err)
 					printPrivateKeyPermissionRemediation(d, err, *keyPath)
-					printPrivateKeyFileHint(d, err, *keyPath)
+					printPrivateKeyFileHint(d, err, *keyPath, normalizedKeyType)
 					hint := privateKeyPermissionJSONHint(err, *keyPath, "--private-key")
 					if needsOtherKeyFile(err) {
-						hint = loginKeyFileHint
+						hint = loginKeyFileHint(normalizedKeyType)
 					}
 					return shared.WithJSONRecoveryHint(rendered, hint)
 				}
@@ -2146,13 +2152,13 @@ func loadCredentialKey(cred shared.ResolvedAuthCredentials) (*ecdsa.PrivateKey, 
 	if pemValue := cred.KeyPEM; pemValue != "" {
 		privateKey, err := authsvc.LoadPrivateKeyFromPEM([]byte(pemValue))
 		if err != nil {
-			return nil, shared.WithPrivateKeyRecovery(err, err)
+			return nil, shared.WithPrivateKeyRecovery(err, err, cred.KeyType)
 		}
 		return privateKey, nil
 	}
 	privateKey, err := authsvc.LoadValidatedPrivateKey(cred.KeyPath)
 	if err != nil {
-		return nil, shared.WithPrivateKeyRecovery(fmt.Errorf("invalid private key: %w", err), err)
+		return nil, shared.WithPrivateKeyRecovery(fmt.Errorf("invalid private key: %w", err), err, cred.KeyType)
 	}
 	return privateKey, nil
 }

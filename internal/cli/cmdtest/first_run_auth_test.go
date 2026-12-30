@@ -210,7 +210,7 @@ func TestAuthLoginUnusablePrivateKeyNamesNextStep(t *testing.T) {
 			if code != rootcmd.ExitUsage {
 				t.Fatalf("exit code = %d, want %d; stderr = %q", code, rootcmd.ExitUsage, stderr)
 			}
-			if !strings.Contains(stderr, "Error: auth login: invalid private key: "+test.want+"\nHint: Set --private-key to the path of the unchanged AuthKey_KEY_ID.p8 file") {
+			if !strings.Contains(stderr, "Error: auth login: invalid private key: "+test.want+"\nHint: Set --private-key to the path of the unchanged .p8 key file") {
 				t.Fatalf("stderr = %q, want %q", stderr, test.want)
 			}
 		})
