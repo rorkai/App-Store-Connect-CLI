@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -176,8 +177,10 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 }
 
 const (
-	placementStateFilterHint JSONHint = "App Store Connect filters placements only by these states: ASSET_PROCESSING, FAILED, PARENT_PREPARE_FOR_SUBMISSION, PARENT_READY_FOR_REVIEW, PARENT_WAITING_FOR_REVIEW, PARENT_IN_REVIEW, PARENT_APPROVED. For any other state, leave out --state and read state in the list."
-	placementTypeFilterHint  JSONHint = "App Store Connect does not filter placements by RETENTION_MESSAGE_ASSET. Leave that type out of --placement-type and read placementType in the list, or read one message's placement with asc asset-library placements list --retention-message-version-id VERSION_ID."
+	// placementFilterStates is the OpenAPI enum of filter[state].
+	placementFilterStates             = "ASSET_PROCESSING, FAILED, PARENT_PREPARE_FOR_SUBMISSION, PARENT_READY_FOR_REVIEW, PARENT_WAITING_FOR_REVIEW, PARENT_IN_REVIEW, PARENT_APPROVED"
+	placementStateFilterHint JSONHint = "App Store Connect filters placements only by these states: " + placementFilterStates + ". For any other state, leave out --state and read state in the list."
+	placementTypeFilterHint  JSONHint = "App Store Connect does not filter placements by RETENTION_MESSAGE_ASSET. Leave out --placement-type and read placementType in the list, or read one message's placement with asc asset-library placements list --retention-message-version-id VERSION_ID."
 )
 
 // withPlacementFilterValueHint says which values a placement list accepts when
@@ -189,15 +192,18 @@ func withPlacementFilterValueHint(err error, query url.Values) error {
 	}
 	refused := func(value string) bool {
 		return value != "" && slices.ContainsFunc(apiErr.AllDetails, func(detail string) bool {
-			return strings.Contains(detail, value) && strings.Contains(detail, "is not a valid filter value")
+			subject, _, found := strings.Cut(detail, "is not a valid filter value")
+			return found && slices.Contains(strings.FieldsFunc(subject, func(r rune) bool {
+				return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+			}), value)
 		})
 	}
 	if slices.ContainsFunc(strings.Split(query.Get("filter[state]"), ","), func(state string) bool {
-		return refused(state) && !strings.Contains(string(placementStateFilterHint), " "+state)
+		return refused(state) && !slices.Contains(strings.Split(placementFilterStates, ", "), state)
 	}) {
 		return WithRecoveryHints(err, string(placementStateFilterHint), placementStateFilterHint)
 	}
-	if strings.Contains(query.Get("filter[placementType]"), "RETENTION_MESSAGE_ASSET") && refused("RETENTION_MESSAGE_ASSET") {
+	if slices.Contains(strings.Split(query.Get("filter[placementType]"), ","), "RETENTION_MESSAGE_ASSET") && refused("RETENTION_MESSAGE_ASSET") {
 		return WithRecoveryHints(err, string(placementTypeFilterHint), placementTypeFilterHint)
 	}
 	return err
