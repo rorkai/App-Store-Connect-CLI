@@ -1882,8 +1882,9 @@ func mismatchedExistingSubscriptionSetupAvailabilityError(subscriptionID string,
 	if opts.AllTerritories {
 		selection = "--all-territories"
 	}
-	if opts.AvailableInNewTerritories {
-		selection += " --available-in-new-territories"
+	selection += " --available-in-new-territories"
+	if !opts.AvailableInNewTerritories {
+		selection += "=false"
 	}
 	return newSubscriptionsSetupConflictError("existing subscription %q already has availability but it does not match the requested territories and available-in-new-territories setting; update it with `asc subscriptions pricing availability edit --subscription-id %s %s` or choose a different product ID", subscriptionID, subscriptionID, selection)
 }
