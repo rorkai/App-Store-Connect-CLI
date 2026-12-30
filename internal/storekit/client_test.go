@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -250,6 +251,51 @@ func TestClientRetriesTransientStatusOnlyForReads(t *testing.T) {
 				}
 			} else if err != nil {
 				t.Fatalf("call error = %v", err)
+			}
+			if got := attempts.Load(); got != tt.wantAttempts {
+				t.Fatalf("attempts = %d, want %d", got, tt.wantAttempts)
+			}
+		})
+	}
+}
+
+func TestClientKeepsTheStatusOfAnErrorAnswerCutOff(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "2")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+	for _, tt := range []struct {
+		status       int
+		retryAfter   string
+		wantAttempts int32
+	}{
+		{status: http.StatusUnauthorized, wantAttempts: 1},
+		{status: http.StatusForbidden, wantAttempts: 1},
+		// An hour is longer than asc waits, so a second attempt means the
+		// Retry-After was lost.
+		{status: http.StatusTooManyRequests, retryAfter: strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10), wantAttempts: 1},
+	} {
+		t.Run(strconv.Itoa(tt.status), func(t *testing.T) {
+			var attempts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				attempts.Add(1)
+				if tt.retryAfter != "" {
+					w.Header().Set("Retry-After", tt.retryAfter)
+				}
+				w.Header().Set("Content-Length", "100")
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, `{"errorCode"`)
+			}))
+			defer server.Close()
+			client, err := NewClient(testCredentials(t), Sandbox, WithHTTPClient(server.Client()), WithBaseURL(server.URL))
+			if err != nil {
+				t.Fatalf("NewClient() error = %v", err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			_, err = client.ListMessages(ctx)
+			apiErr, ok := errors.AsType[*APIError](err)
+			if !ok || apiErr.StatusCode != tt.status || (tt.retryAfter != "" && apiErr.RetryAfterDelay() <= 0) {
+				t.Fatalf("error = %#v, want the HTTP %d APIError with its Retry-After", err, tt.status)
 			}
 			if got := attempts.Load(); got != tt.wantAttempts {
 				t.Fatalf("attempts = %d, want %d", got, tt.wantAttempts)

@@ -234,6 +234,10 @@ func (c *Client) send(req *http.Request) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	responseBody, err := io.ReadAll(resp.Body)
+	if err != nil && resp.StatusCode >= 400 {
+		// The status is Apple's verdict, so drop the partial body and keep it.
+		responseBody, err = nil, nil
+	}
 	if err != nil {
 		readErr := fmt.Errorf("read StoreKit response: %w", err)
 		if asc.IsTransientTransportError(err) {
