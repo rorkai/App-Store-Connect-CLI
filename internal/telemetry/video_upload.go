@@ -1,12 +1,16 @@
 package telemetry
 
-import "context"
+import (
+	"context"
+	"sync"
+)
 
 type videoUploadKey struct{}
 
 type MediaUploadRecord struct {
 	commandPath string
 	FailedPhase string
+	mu          sync.Mutex // uploads of several languages run at once
 	count       int
 	lastBucket  *string
 }
@@ -28,6 +32,8 @@ func WithMediaUploadRecord(ctx context.Context, commandPath string) (context.Con
 
 func RecordVideoUpload(ctx context.Context, size int64) {
 	if record, ok := ctx.Value(videoUploadKey{}).(*MediaUploadRecord); ok {
+		record.mu.Lock()
+		defer record.mu.Unlock()
 		record.count++
 		record.lastBucket = videoSizeBucket(size)
 	}

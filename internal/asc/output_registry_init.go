@@ -529,6 +529,7 @@ func registerAllOutputRenderers() {
 		}
 		return nil
 	})
+	registerDirect(appPreviewFanoutUploadResultTables)
 	registerDirect(func(v *CustomProductPageScreenshotUploadResult, render func([]string, [][]string)) error {
 		h, r := customProductPageScreenshotUploadResultMainRows(v)
 		render(h, r)
