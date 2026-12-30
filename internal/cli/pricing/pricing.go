@@ -394,7 +394,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if include.Provided() && len(includeValues) == 0 {
-				return d.InvalidUsageError("--include must not be empty")
+				return shared.WithDiagnostic(d.InvalidUsageError("--include must not be empty"), shared.DiagnosticInvalidInput, "--include")
 			}
 
 			client, err := d.Client()

@@ -1201,7 +1201,7 @@ Examples:
 					return d.UsageErr(err)
 				}
 				if value.Provided() && len(include) == 0 {
-					return d.InvalidUsageError("--include must not be empty")
+					return shared.WithDiagnostic(d.InvalidUsageError("--include must not be empty"), shared.DiagnosticInvalidInput, "--include")
 				}
 				return nil
 			}

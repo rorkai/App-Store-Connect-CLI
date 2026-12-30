@@ -49,9 +49,12 @@ func TestViewIncludesRelatedResources(t *testing.T) {
 				t.Fatalf("requests = %v, want %s; err = %v, stdout = %q, stderr = %q", requests, tt.request, err, stdout, stderr)
 			}
 
-			tt.args[len(tt.args)-1] = "nope"
-			if _, stderr, err := runRootCommand(t, tt.args); !isUsageClassError(err) || !strings.Contains(stderr, "--include must be one of") || len(requests) != 1 {
-				t.Fatalf("unsupported include: requests = %v, err = %v, stderr = %q", requests, err, stderr)
+			for value, want := range map[string]string{"nope": "--include must be one of: app, ", "": "--include must not be empty"} {
+				tt.args[len(tt.args)-1] = value
+				assertUsageExit(t, tt.args, want)
+			}
+			if len(requests) != 1 {
+				t.Fatalf("refused includes were sent: %v", requests)
 			}
 		})
 	}
