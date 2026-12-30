@@ -94,6 +94,15 @@ func ResolveAppIDByExactBundleID(ctx context.Context, client appLookupClient, bu
 	return id, nil
 }
 
+// ResolveAppBundleIDSelector resolves an app selector that has the form of a
+// bundle ID by exact bundle ID. Any other value is returned unchanged.
+func ResolveAppBundleIDSelector(ctx context.Context, client appLookupClient, app string) (string, error) {
+	if !isAppBundleIdentifier(app) {
+		return app, nil
+	}
+	return ResolveAppIDByExactBundleID(ctx, client, app)
+}
+
 func appNotFoundError(err error) error {
 	return WithDiagnostic(NewValidationError(NewErrorWithCause(err, asc.ErrNotFound)), DiagnosticResourceNotFound, "--app")
 }
