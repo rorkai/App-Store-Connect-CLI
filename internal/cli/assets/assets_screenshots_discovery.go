@@ -24,22 +24,10 @@ import (
 func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []string, error) {
 	files, skipped, hasSubdirs, err := collectScreenshotPaths(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			const hint = "Check that --path exists and points to the intended file or directory." + screenshotValidateHint
-			err = shared.WithRecoveryHints(err, hint, hint)
-		}
-		return nil, nil, err
+		return nil, nil, withMissingScreenshotPathHint(err)
 	}
 	if len(files) == 0 {
-		var hint shared.JSONHint = "The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot."
-		if hasSubdirs {
-			hint = "Single-locale uploads do not scan subdirectories. Point --path directly at the folder containing the PNG or JPEG screenshots."
-		} else if len(skipped) > 0 {
-			hint = "Use screenshots with a .png, .jpg or .jpeg extension in the --path directory."
-		}
-		err := markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound)
-		hint += screenshotValidateHint
-		return nil, nil, shared.WithRecoveryHints(err, string(hint), hint)
+		return nil, nil, emptyScreenshotPathError(path, skipped, hasSubdirs)
 	}
 
 	files, err = limitScreenshotUploadFiles(files, maxScreenshots, path)
@@ -52,6 +40,38 @@ func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []
 		}
 	}
 	return files, skipped, nil
+}
+
+// collectScreenshotSetFiles returns the files at path for a product page or
+// experiment screenshot set. Every file must be a screenshot.
+func collectScreenshotSetFiles(path string) ([]string, error) {
+	files, hasSubdirs, err := collectAssetPaths(path)
+	if err != nil {
+		return nil, withMissingScreenshotPathHint(err)
+	}
+	if len(files) == 0 {
+		return nil, emptyScreenshotPathError(path, nil, hasSubdirs)
+	}
+	return validateAssetFiles(files)
+}
+
+func withMissingScreenshotPathHint(err error) error {
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	const hint = "Check that --path exists and points to the intended file or directory." + screenshotValidateHint
+	return shared.WithRecoveryHints(err, hint, hint)
+}
+
+func emptyScreenshotPathError(path string, skipped []string, hasSubdirs bool) error {
+	var hint shared.JSONHint = "The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot."
+	if hasSubdirs {
+		hint = "Single-locale uploads do not scan subdirectories. Point --path directly at the folder containing the PNG or JPEG screenshots."
+	} else if len(skipped) > 0 {
+		hint = "Use screenshots with a .png, .jpg or .jpeg extension in the --path directory."
+	}
+	hint += screenshotValidateHint
+	return shared.WithRecoveryHints(markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound), string(hint), hint)
 }
 
 // collectScreenshotPaths lists the screenshot files at path. A file path is
