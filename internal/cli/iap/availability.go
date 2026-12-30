@@ -177,6 +177,13 @@ Examples:
 					*availableInNew = current.Data.Attributes.AvailableInNewTerritories
 				case !errors.Is(err, asc.ErrNotFound):
 					return fmt.Errorf("iap availability set: failed to fetch current availability: %w", err)
+				case !asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities"):
+					verifyCtx, verifyCancel := d.Timeout(ctx)
+					_, err := client.GetInAppPurchaseV2(verifyCtx, iapValue)
+					verifyCancel()
+					if err != nil {
+						return shared.WithNotFoundRecovery(fmt.Errorf("iap availability set: failed to verify in-app purchase: %w", err), "--iap-id", iapIDNotFoundHint)
+					}
 				}
 			}
 
