@@ -612,19 +612,45 @@ func savedDefaultProfile(bypassKeychain, local bool) string {
 	return strings.TrimSpace(cfg.DefaultKeyName)
 }
 
-// warnFolderHasOwnCredentials tells the user when asc reads credentials from
-// this folder's own config file instead of the one login wrote.
-func warnFolderHasOwnCredentials(d *shared.Deps, writtenPath string) {
-	path, _, err := authsvc.CredentialConfig()
-	if err != nil || config.SamePath(path, writtenPath) {
+// warnFolderUsesOtherCredentials tells the user when this folder's own config
+// file keeps asc from using the profile name that login just stored in
+// writtenPath: the folder has credentials of its own, or names another default.
+func warnFolderUsesOtherCredentials(d *shared.Deps, writtenPath, name string) {
+	path, cfg, err := authsvc.CredentialConfig()
+	if err != nil {
 		return
 	}
-	fmt.Fprintf(
-		d.IO.ErrOut,
-		"Warning: in this folder, asc reads %s instead of %s; to store the credentials for this folder, log in again with --local and the same --name.\n",
-		shared.SanitizeTerminal(path),
-		shared.SanitizeTerminal(writtenPath),
-	)
+	if !config.SamePath(path, writtenPath) {
+		if written, err := config.LoadAt(writtenPath); err == nil && authsvc.SameDefaultCredential(cfg, written) {
+			return
+		}
+		fmt.Fprintf(
+			d.IO.ErrOut,
+			"Warning: in this folder, asc reads %s instead of %s; to store the credentials for this folder, log in again with --local and the same --name, which replaces any profile of that name there.\n",
+			shared.SanitizeTerminal(path),
+			shared.SanitizeTerminal(writtenPath),
+		)
+		return
+	}
+
+	folderPath, err := config.Path()
+	if err != nil || config.SamePath(folderPath, writtenPath) {
+		return
+	}
+	folderConfig, err := config.LoadAt(folderPath)
+	if err != nil {
+		return
+	}
+	if folderDefault := strings.TrimSpace(folderConfig.DefaultKeyName); folderDefault != "" && folderDefault != name {
+		fmt.Fprintf(
+			d.IO.ErrOut,
+			"Warning: in this folder, asc reads the default profile from %s, which names '%s'; to use '%s' here, run asc auth switch --name %s in this folder.\n",
+			shared.SanitizeTerminal(folderPath),
+			shared.SanitizeTerminal(folderDefault),
+			shared.SanitizeTerminal(name),
+			shared.ShellQuoteFlagValueOr(name, "NAME"),
+		)
+	}
 }
 
 // warnRetainedGlobalCredentials tells the user when logout left credentials in
@@ -903,7 +929,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 				if *local {
 					d.WarnLocalConfigShadowed(path)
 				} else {
-					warnFolderHasOwnCredentials(d, path)
+					warnFolderUsesOtherCredentials(d, path, strings.TrimSpace(*name))
 				}
 			} else {
 				var err error
@@ -921,7 +947,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 			}
 
 			registered := strings.TrimSpace(*name)
-			fmt.Fprintf(d.IO.Out, "Successfully registered API key '%s'\n", registered)
+			fmt.Fprintf(d.IO.Out, "Successfully registered API key '%s'\n", shared.SanitizeTerminal(registered))
 			// Commands that name no profile now use this key, possibly of another team.
 			shared.PrintDefaultProfileChange(d.IO.Out, previousDefault, registered)
 			return nil
@@ -1265,7 +1291,7 @@ Examples:
 				return wrapAuthConfigError("auth switch", err)
 			}
 
-			fmt.Fprintf(d.IO.Out, "Default profile set to '%s'\n", trimmedName)
+			fmt.Fprintf(d.IO.Out, "Default profile set to '%s'\n", shared.SanitizeTerminal(trimmedName))
 			return nil
 		},
 	}
@@ -1350,7 +1376,7 @@ Examples:
 					}
 					return wrapped
 				}
-				fmt.Fprintf(d.IO.Out, "Successfully removed stored credential '%s'\n", trimmedName)
+				fmt.Fprintf(d.IO.Out, "Successfully removed stored credential '%s'\n", shared.SanitizeTerminal(trimmedName))
 				return nil
 			}
 

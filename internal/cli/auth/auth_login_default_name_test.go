@@ -328,15 +328,18 @@ func TestAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T) {
 	}
 }
 
-func TestAuthLoginWarnsWhenTheFolderHasItsOwnCredentials(t *testing.T) {
+func TestAuthLoginWarnsWhenTheFolderUsesOtherCredentials(t *testing.T) {
 	keyPath := writeTempECDSAKeyFile(t)
 	for name, test := range map[string]struct {
 		folderConfig config.Config
-		wantWarning  bool
+		wantWarning  string
 	}{
-		"own credentials":     {config.Config{KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, true},
-		"only a default name": {config.Config{DefaultKeyName: "client"}, false},
-		"other settings":      {config.Config{AppID: "123"}, false},
+		"own credentials":        {config.Config{KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, "asc reads FOLDER instead of"},
+		"same profile, old key":  {config.Config{DefaultKeyName: "client", KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, "asc reads FOLDER instead of"},
+		"same profile, same key": {config.Config{DefaultKeyName: "client", KeyID: defaultNameTestKeyID, IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, ""},
+		"only the same default":  {config.Config{DefaultKeyName: "client"}, ""},
+		"only another default":   {config.Config{DefaultKeyName: "work"}, "from FOLDER, which names 'work'; to use 'client' here, run asc auth switch --name client"},
+		"other settings":         {config.Config{AppID: "123"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			withTempRepo(t, func(string) {
@@ -362,8 +365,9 @@ func TestAuthLoginWarnsWhenTheFolderHasItsOwnCredentials(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := strings.Contains(stderr, "asc reads "+folderPath+" instead of"); got != test.wantWarning {
-					t.Errorf("warning about the folder's own credentials = %t, want %t: %q", got, test.wantWarning, stderr)
+				want := strings.ReplaceAll(test.wantWarning, "FOLDER", folderPath)
+				if !strings.Contains(stderr, want) || (want == "" && strings.Contains(stderr, "Warning: in this folder")) {
+					t.Errorf("stderr = %q, want folder warning %q", stderr, want)
 				}
 			})
 		})

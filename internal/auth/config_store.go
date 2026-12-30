@@ -376,6 +376,22 @@ func selectConfigCredential(cfg *config.Config, profile string) (*config.Config,
 	return nil, config.ErrNotFound
 }
 
+// SameDefaultCredential reports whether lookups without a profile select the
+// same credential, under the same name, from both config files.
+func SameDefaultCredential(first, second *config.Config) bool {
+	a, err := selectConfigCredential(first, "")
+	if err != nil {
+		return false
+	}
+	b, err := selectConfigCredential(second, "")
+	return err == nil &&
+		a.DefaultKeyName == b.DefaultKeyName &&
+		a.KeyID == b.KeyID &&
+		a.IssuerID == b.IssuerID &&
+		a.PrivateKeyPath == b.PrivateKeyPath &&
+		a.KeyType == b.KeyType
+}
+
 func loadGlobalConfigForCredentials() (*config.Config, string, error) {
 	if strings.TrimSpace(os.Getenv("ASC_CONFIG_PATH")) != "" {
 		return nil, "", config.ErrNotFound
