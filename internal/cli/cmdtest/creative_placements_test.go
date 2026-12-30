@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -187,6 +188,27 @@ func TestPlacementListsSendEachFilterAndSortTheirOperationAllows(t *testing.T) {
 			_, stderr, err := runCreativePlacementsFor(t, reg, append([]string{"asset-library", "placements", "list"}, tc.flags...)...)
 			if calls := len(reg.Requests()); err != nil || stderr != "" || calls != 1 {
 				t.Fatalf("error=%v stderr=%q calls=%d", err, stderr, calls)
+			}
+		})
+	}
+}
+
+func TestPlacementListsNameAcceptedValuesWhenAppleRefusesAFilter(t *testing.T) {
+	const stateHint = "Hint: App Store Connect filters placements only by these states: ASSET_PROCESSING, FAILED,"
+	const typeHint = "Hint: App Store Connect does not filter placements by RETENTION_MESSAGE_ASSET."
+	for _, tc := range []struct{ name, flag, value, param, detail, want string }{
+		{"state", "--state", "FAILED,ACTIVE", "filter[state]", "'ACTIVE' is not a valid filter value", stateHint},
+		{"placement type", "--placement-type", "RETENTION_MESSAGE_ASSET", "filter[placementType]", "'RETENTION_MESSAGE_ASSET' is not a valid filter value", typeHint},
+		{"another parameter", "--state", "ACTIVE", "filter[state]", "'other' is not a valid filter value", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appAssetLibraryImages/asset/placements", tc.param+"="+tc.value),
+				asctest.JSON(400, `{"errors":[{"status":"400","code":"PARAMETER_ERROR.INVALID","title":"A parameter has an invalid value","detail":"`+tc.detail+`"}]}`))
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "asset-library", "placements", "list", "--image-id", "asset", tc.flag, tc.value)
+			if code == 0 || !strings.Contains(stderr, tc.detail) || !strings.Contains(stderr, tc.want) || (tc.want == "" && strings.Contains(stderr, "Hint:")) {
+				t.Fatalf("exit %d, stderr = %q, want hint %q", code, stderr, tc.want)
 			}
 		})
 	}

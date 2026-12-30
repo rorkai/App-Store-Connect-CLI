@@ -3,8 +3,10 @@ package shared
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -158,7 +160,7 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 				response, err = client.RawRequest(requestCtx, "GET", target, nil)
 			}
 			if err != nil {
-				return fmt.Errorf(prefix+" placements list: %w", err)
+				return withPlacementFilterValueHint(fmt.Errorf(prefix+" placements list: %w", err), q)
 			}
 			rows := asc.CreativePlacementRows
 			if parent.resource == "retentionMessageVersions" {
@@ -171,6 +173,34 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			return d.PrintOutputRows(json.RawMessage(response), *output.Output, *output.Pretty, headers, tableRows)
 		},
 	}
+}
+
+const (
+	placementStateFilterHint JSONHint = "App Store Connect filters placements only by these states: ASSET_PROCESSING, FAILED, PARENT_PREPARE_FOR_SUBMISSION, PARENT_READY_FOR_REVIEW, PARENT_WAITING_FOR_REVIEW, PARENT_IN_REVIEW, PARENT_APPROVED. For any other state, leave out --state and read state in the list."
+	placementTypeFilterHint  JSONHint = "App Store Connect does not filter placements by RETENTION_MESSAGE_ASSET. Leave that type out of --placement-type and read placementType in the list, or read one message's placement with asc asset-library placements list --retention-message-version-id VERSION_ID."
+)
+
+// withPlacementFilterValueHint says which values a placement list accepts when
+// Apple's 400 names a --state or --placement-type value the query holds.
+func withPlacementFilterValueHint(err error, query url.Values) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusBadRequest {
+		return err
+	}
+	refused := func(value string) bool {
+		return value != "" && slices.ContainsFunc(apiErr.AllDetails, func(detail string) bool {
+			return strings.Contains(detail, value) && strings.Contains(detail, "is not a valid filter value")
+		})
+	}
+	if slices.ContainsFunc(strings.Split(query.Get("filter[state]"), ","), func(state string) bool {
+		return refused(state) && !strings.Contains(string(placementStateFilterHint), " "+state)
+	}) {
+		return WithRecoveryHints(err, string(placementStateFilterHint), placementStateFilterHint)
+	}
+	if strings.Contains(query.Get("filter[placementType]"), "RETENTION_MESSAGE_ASSET") && refused("RETENTION_MESSAGE_ASSET") {
+		return WithRecoveryHints(err, string(placementTypeFilterHint), placementTypeFilterHint)
+	}
+	return err
 }
 
 // creativePlacementFilterTypes returns Apple's filter[placementType] enum, with
