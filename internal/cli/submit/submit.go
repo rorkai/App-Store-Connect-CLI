@@ -39,7 +39,7 @@ Submit an existing version and build:
 				switch strings.TrimSpace(args[0]) {
 				case "create":
 					return shared.WithJSONRecoveryHint(
-						d.UsageError("`asc submit create` was removed. Use `asc review submit` for already-uploaded builds, or `asc publish appstore --submit` for the full shipping path."),
+						d.UsageError("`asc submit create` was removed. Use `asc review submit` for already-uploaded builds, or `asc publish appstore --submit` for the full shipping path. Example: asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --confirm"),
 						"Use `asc review submit` for already-uploaded builds, or `asc publish appstore --submit` for the full shipping path.",
 					)
 				case "preflight":

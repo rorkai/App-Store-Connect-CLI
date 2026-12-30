@@ -400,7 +400,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"crashes"},
 			group: "asc",
-			want:  []string{"asc testflight crashes list --app APP_ID", "asc performance diagnostics list --build-id BUILD_ID"},
+			want:  []string{"asc testflight crashes list --app APP_ID --output json", "asc testflight crashes log --submission-id SUBMISSION_ID"},
 		},
 		{
 			args:  []string{"assets"},
@@ -902,6 +902,31 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc web business agreements",
 			want:  []string{"asc web business agreements list --output json", "asc web agreements status"},
 		},
+		{
+			args:  []string{"versions", "release-notes"},
+			group: "asc versions",
+			want:  []string{"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --whats-new TEXT"},
+		},
+		{
+			args:  []string{"apps", "testers"},
+			group: "asc apps",
+			want:  []string{"asc testflight testers list --app APP_ID"},
+		},
+		{
+			args:  []string{"testflight", "testers", "remove-from-group"},
+			group: "asc testflight testers",
+			want:  []string{"asc testflight testers remove-groups --id TESTER_ID --group GROUP_ID --confirm"},
+		},
+		{
+			args:  []string{"versions", "cancel"},
+			group: "asc versions",
+			want:  []string{"asc review status --app APP_ID --version-id VERSION_ID", "asc submit cancel --app APP_ID --version-id VERSION_ID --confirm"},
+		},
+		{
+			args:  []string{"config"},
+			group: "asc",
+			want:  []string{"asc auth status", "asc auth login --name NAME --key-id KEY_ID --issuer-id ISSUER_ID --private-key KEY_PATH", "asc auth init"},
+		},
 	}
 
 	for _, test := range tests {
@@ -1002,12 +1027,14 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc subscriptions versions images",
 		"asc testflight",
 		"asc testflight app-localizations",
+		"asc testflight crashes",
 		"asc testflight feedback",
 		"asc testflight groups",
 		"asc testflight review",
 		"asc testflight testers",
 		"asc users invites",
 		"asc versions",
+		"asc versions phased-release",
 		"asc web",
 		"asc web agreements",
 		"asc web apps",
@@ -1525,6 +1552,12 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// pricing.go: schedule create sets StartDateDefaultToday, so --start-date is
 	// optional; the only --free example still passes it.
 	"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY": "start date defaults to today",
+	// localizations.go: update requires a selector and one field; no example sets
+	// --whats-new alone.
+	"asc localizations update --version VERSION_ID --locale LOCALE --whats-new TEXT": "update requires only a selector and one field",
+	// beta_groups.go: edit requires --id and one field; no example enables the
+	// public link alone.
+	"asc testflight groups edit --id GROUP_ID --public-link-enabled": "edit requires only --id and one field",
 	// web_sign_in_keys.go: list takes no required flags.
 	"asc web sign-in-keys list --output json": "list takes no required flags",
 	// iap/version_images.go: list requires only --version-id and has no

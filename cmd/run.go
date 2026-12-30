@@ -389,7 +389,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				diagnosticHint = "Copyright belongs to the App Store version: asc versions update --version-id VERSION_ID --copyright TEXT."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc versions update" && flagName == "content-rights":
-				diagnosticHint = "Content rights belong to the app: asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT."
+				diagnosticHint = "Content rights belong to the app: asc apps update --id APP_ID --content-rights DECLARATION."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc app-setup info set" && flagName == "support-url":
 				diagnosticHint = "The support URL belongs to the version localization: asc apps info edit --app APP_ID --version VERSION --platform IOS --locale LOCALE --support-url URL."
