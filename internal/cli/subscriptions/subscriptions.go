@@ -2305,7 +2305,7 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 	territories := fs.String("territories", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
 	lastBool := &lastVisitedBoolFlag{}
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
-	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically")
+	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically; without this flag, the subscription's current setting is kept")
 	availableInNew := &availableInNewFlag.value
 	billingMode := fs.String("billing-mode", string(subscriptionBillingModeUpfront), "Billing mode: upfront or monthly-commitment")
 	confirmFlag := bindVisitedBoolFlag(fs, lastBool, "confirm", "Confirm monthly-commitment availability changes")
@@ -2322,6 +2322,10 @@ Pass --subscription-id (App Store Connect sets availability by subscription rath
 
 --all-territories selects every territory in Apple's current territory catalog
 instead of a --territories list.
+
+Without --available-in-new-territories, the command keeps the setting the
+subscription has now, or leaves it off when the subscription has no availability
+yet. Pass --available-in-new-territories=false to turn it off.
 
 Examples:
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
@@ -2412,6 +2416,17 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 					return fmt.Errorf("subscriptions pricing availability edit: failed to set monthly-commitment plan availability: %w", err)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
+			}
+
+			if !availableInNewFlag.provided {
+				readCtx, readCancel := d.Timeout(ctx)
+				current, err := client.GetSubscriptionAvailabilityForSubscription(readCtx, id)
+				readCancel()
+				if err == nil {
+					*availableInNew = current.Data.Attributes.AvailableInNewTerritories
+				} else if !asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability edit: failed to fetch current availability: %w", err), "--subscription-id", subscriptionIDNotFoundHint)
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

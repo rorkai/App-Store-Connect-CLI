@@ -1,33 +1,43 @@
 package cmdtest
 
 import (
-	"context"
-	"io"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
-func TestSubscriptionsAvailabilityEditNormalizesTerritories(t *testing.T) {
-	setupAuth(t)
-
-	reg := asctest.NewRegistry(t)
-	reg.Install()
-	reg.Register(asctest.POST("/v1/subscriptionAvailabilities").JSONBody(`{"data":{"type":"subscriptionAvailabilities","attributes":{"availableInNewTerritories":false},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"availableTerritories":{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"FRA"}]}}}}`),
-		asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":false}}}`))
-
-	root := RootCommand("1.2.3")
-	root.FlagSet.SetOutput(io.Discard)
-
-	if err := root.Parse([]string{
-		"subscriptions", "pricing", "availability", "edit",
-		"--subscription-id", "8000000001",
-		"--territories", "US,France",
-	}); err != nil {
-		t.Fatalf("parse error: %v", err)
+func TestSubscriptionsAvailabilityEditKeepsNewTerritoriesSetting(t *testing.T) {
+	const missing = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionAvailabilities' with id '8000000001'"}]}`
+	current := func(value bool) string {
+		return fmt.Sprintf(`{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":%t}}}`, value)
 	}
-	if err := root.Run(context.Background()); err != nil {
-		t.Fatalf("run error: %v", err)
+	for _, test := range []struct {
+		name   string
+		flags  []string
+		status int
+		body   string
+		want   bool
+	}{
+		{name: "current setting is on", status: http.StatusOK, body: current(true), want: true},
+		{name: "no availability yet", status: http.StatusNotFound, body: missing},
+		{name: "explicitly off", flags: []string{"--available-in-new-territories=false"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			if test.status != 0 {
+				reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"), asctest.JSON(test.status, test.body))
+			}
+			reg.Register(asctest.POST("/v1/subscriptionAvailabilities").JSONBody(fmt.Sprintf(`{"data":{"type":"subscriptionAvailabilities","attributes":{"availableInNewTerritories":%t},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"availableTerritories":{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"FRA"}]}}}}`, test.want)),
+				asctest.JSON(http.StatusCreated, current(test.want)))
+
+			args := append([]string{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "8000000001", "--territories", "US,France"}, test.flags...)
+			if _, _, err := runCommand(t, args); err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+		})
 	}
 }
