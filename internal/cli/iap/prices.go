@@ -1,6 +1,7 @@
 package iap
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -314,21 +315,21 @@ func resolveIAPPriceSummary(
 	estimatedProceeds := (*iapMoney)(nil)
 	if hasCurrent && targetTerritory != "" {
 		// The full schedule reads usually carry the price point already.
-		pointValues, currency := points.values, points.currency
-		if _, ok := pointValues[currentEntry.PricePointID]; !ok {
-			pointValues, currency, err = fetchIAPPricePointValues(ctx, client, iap.ID, targetTerritory)
+		value, currency := points.values[currentEntry.PricePointID], points.currency
+		if value.CustomerPrice == "" || value.Proceeds == "" {
+			catalogValues, catalogCurrency, err := fetchIAPPricePointValues(ctx, client, iap.ID, targetTerritory)
 			if err != nil {
 				return iapPriceSummary{}, err
 			}
+			catalogValue := catalogValues[currentEntry.PricePointID]
+			value.CustomerPrice = cmp.Or(value.CustomerPrice, catalogValue.CustomerPrice)
+			value.Proceeds = cmp.Or(value.Proceeds, catalogValue.Proceeds)
+			currency = cmp.Or(currency, catalogCurrency)
 		}
-		if _, ok := pointValues[currentEntry.PricePointID]; !ok {
+		if value.CustomerPrice == "" && value.Proceeds == "" {
 			fallbackValues, fallbackCurrency, fallbackErr := fetchManualSchedulePricePointValues(ctx, client, scheduleResp.Data.ID, targetTerritory)
-			if fallbackErr == nil {
-				maps.Copy(pointValues, fallbackValues)
-				if currency == "" {
-					currency = fallbackCurrency
-				}
-			}
+			value = fallbackValues[currentEntry.PricePointID]
+			currency = cmp.Or(currency, fallbackCurrency)
 			priceErr = fallbackErr
 		}
 		if currency == "" {
@@ -337,7 +338,7 @@ func resolveIAPPriceSummary(
 		if currency == "" {
 			currency = targetTerritory
 		}
-		if value, ok := pointValues[currentEntry.PricePointID]; ok {
+		if value.CustomerPrice != "" || value.Proceeds != "" {
 			currentPrice = &iapMoney{
 				Amount:   value.CustomerPrice,
 				Currency: currency,
@@ -447,6 +448,7 @@ func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher, 
 	if points != nil {
 		opts = append(opts,
 			asc.WithIAPPriceSchedulePricesInclude([]string{"inAppPurchasePricePoint", "territory"}),
+			asc.WithIAPPriceSchedulePricesFields([]string{"manual", "startDate", "endDate", "inAppPurchasePricePoint", "territory"}),
 			asc.WithIAPPriceSchedulePricesPricePointFields([]string{"customerPrice", "proceeds", "territory"}),
 			asc.WithIAPPriceSchedulePricesTerritoryFields([]string{"currency"}),
 		)
@@ -458,6 +460,14 @@ func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher, 
 
 	var prices []asc.Resource[asc.InAppPurchasePriceAttributes]
 	err = asc.PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		if points != nil {
+			// A next link can hold only the cursor.
+			merged, err := shared.MergeNextURLQuery(nextURL, resolvedIAPSchedulePricesQuery(200))
+			if err != nil {
+				return nil, err
+			}
+			nextURL = merged
+		}
 		return fetch(ctx, asc.NextURL[asc.IAPPriceSchedulePricesOption](nextURL))
 	}, func(page asc.PaginatedResponse) error {
 		resp, ok := page.(*asc.InAppPurchasePricesResponse)
