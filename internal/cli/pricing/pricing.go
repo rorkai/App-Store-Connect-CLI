@@ -371,7 +371,7 @@ with --schedule SCHEDULE_ID and --paginate.
 
 Examples:
   asc pricing schedule view --app "123456789"
-  asc pricing schedule view --app "123456789" --include baseTerritory,manualPrices
+  asc pricing schedule view --app "123456789" --include baseTerritory,manualPrices --output json
   asc pricing schedule view --id "SCHEDULE_ID"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,

@@ -1190,7 +1190,7 @@ asc testflight groups testers list or asc testflight groups builds list with
 
 Examples:
   asc testflight beta-groups view --id "GROUP_ID"
-  asc testflight beta-groups view --id "GROUP_ID" --include app,betaRecruitmentCriteria`,
+  asc testflight beta-groups view --id "GROUP_ID" --include app,betaRecruitmentCriteria --output json`,
 		IDUsage:     "Beta group ID",
 		IDType:      "betaGroups",
 		ErrorPrefix: "beta-groups view",
