@@ -2049,6 +2049,7 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 		record     func(*testing.T, keyring.Keyring, string)
 		change     func(*testing.T, string)
 		individual bool
+		removed    bool
 		wantErr    bool
 	}{
 		{name: "recorded at login", record: login},
@@ -2069,6 +2070,7 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 		{name: "file now holds another key", record: login, wantErr: true, change: func(t *testing.T, keyPath string) {
 			writeECDSAPEM(t, keyPath, 0o600, true)
 		}},
+		{name: "profile removed, old keychain still has another", record: login, removed: true, wantErr: true},
 		{name: "file removed", record: login, wantErr: true, change: func(t *testing.T, keyPath string) {
 			if err := os.Remove(keyPath); err != nil {
 				t.Fatal(err)
@@ -2099,8 +2101,18 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 			if test.change != nil {
 				test.change(t, keyPath)
 			}
-			keyringOpener = func() (keyring.Keyring, error) {
-				return listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("agent")}}, nil
+			needsApproval := func(name string) func() (keyring.Keyring, error) {
+				return func() (keyring.Keyring, error) {
+					return listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey(name)}}, nil
+				}
+			}
+			if test.removed {
+				if err := kr.Remove(keyringKey("agent")); err != nil {
+					t.Fatal(err)
+				}
+				legacyKeyringOpener = needsApproval("old")
+			} else {
+				keyringOpener = needsApproval("agent")
 			}
 
 			got, _, err := GetCredentialsWithSource(test.profile)

@@ -1277,7 +1277,12 @@ func reportStaplerFailure(stderr io.Writer, command string, err error) error {
 				return shared.NewStderrReportedError(err)
 			}
 			if commandErr.ExitCode > 0 {
-				return shared.NewStderrReportedError(shared.NewProcessExitErrorWithCause(commandErr.ExitCode, err))
+				failure := shared.NewProcessExitErrorWithCause(commandErr.ExitCode, err)
+				if hint := staplerStapleHint(commandErr); hint != "" && !isStaplerTargetStageError(err) {
+					fmt.Fprintf(stderr, "Hint: %s\n", hint)
+					failure = shared.WithJSONRecoveryHint(failure, hint)
+				}
+				return shared.NewStderrReportedError(failure)
 			}
 			if errors.Is(err, localxcode.ErrStaplerDiagnosticOutput) && !isStaplerTargetStageError(err) {
 				// The child already reported a successful process status, so the
@@ -1330,6 +1335,25 @@ func reportStaplerFailure(stderr io.Writer, command string, err error) error {
 	}
 	fmt.Fprintf(stderr, "Error: notarization %s: %v\n", command, err)
 	return shared.NewStderrReportedError(err)
+}
+
+// staplerStapleHint names the next step for a failed staple from the exit codes
+// that stapler(1) documents, which are those of sysexits(3).
+func staplerStapleHint(failure *localxcode.StaplerCommandError) shared.JSONHint {
+	if failure.Operation != string(localxcode.StaplerOperationStaple) {
+		return ""
+	}
+	switch failure.ExitCode {
+	case 65, 68: // EX_DATAERR, EX_NOHOST
+		return "Apple's ticket service returned no usable ticket for this file. Check its submission with asc notarization status --id SUBMISSION_ID; a file that was changed or signed again after it was submitted needs a new submission."
+	case 66: // EX_NOINPUT
+		return "stapler could not find the file, or the file is not signed, or stapler does not support its format."
+	case 73: // EX_CANTCREAT
+		return "Apple has a ticket for this file, but stapler could not write it. Check that the file and its folder are writable."
+	case 77: // EX_NOPERM
+		return "Apple revoked the ticket for this file, so this build cannot be stapled."
+	}
+	return ""
 }
 
 func reportStaplerPartialMutation(stderr io.Writer, err *localxcode.StaplerPartialMutationError) {

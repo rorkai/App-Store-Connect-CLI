@@ -330,6 +330,33 @@ func TestSigningSyncRotatePasswordReencryptsObjectStorage(t *testing.T) {
 	}
 }
 
+func TestSigningSyncNamesStagedObjectsOfAnUnfinishedRotation(t *testing.T) {
+	const password = "old-repository-password"
+	fake := newSigningObjectTestServer(t)
+	certificatePath, _ := seedSigningObjectRotationStore(t, fake, password)
+	stagedKey := "asc/" + certificatePath + ".enc.asc-rotation-0123456789ab"
+	fake.Put(stagedKey, []byte("staged"))
+	t.Setenv(signingSyncPasswordEnvVar, password)
+
+	pullArgs := append(signingObjectStorageArgs(fake), "--output-dir", filepath.Join(t.TempDir(), "signing"), "--output", "json")
+	_, pullStderr, err := runSigningSyncCommandForStorage(t, syncPullCommand, nil, pullArgs)
+	if err != nil {
+		t.Fatalf("pull: %v", err)
+	}
+	_, rotateStderr, err := runSigningSyncCommandForStorage(t, syncRotatePasswordCommand, nil, signingObjectRotationArgs(t, fake, password, "new-repository-password"))
+	if err != nil {
+		t.Fatalf("rotate-password: %v", err)
+	}
+	for command, stderr := range map[string]string{"pull": pullStderr, "rotate-password": rotateStderr} {
+		if !strings.Contains(stderr, "found 1 staged object(s) of password rotation 0123456789ab: "+stagedKey+".") {
+			t.Errorf("%s stderr = %q, want the staged object named", command, stderr)
+		}
+	}
+	if _, kept := fake.Object(stagedKey); !kept {
+		t.Fatal("a staged object of another rotation was deleted")
+	}
+}
+
 func TestSigningSyncRotatePasswordObjectStorageConflictExitsOperationally(t *testing.T) {
 	const oldPassword = "old-repository-password"
 	const newPassword = "new-repository-password"

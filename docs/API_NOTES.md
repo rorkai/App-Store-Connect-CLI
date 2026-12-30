@@ -279,6 +279,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `--org`, `ASC_ADS_ORG_ID`, and profile `org_id` only feed the selected organization that `asc ads auth status` and `asc ads auth discover` report; no request sends an `orgId` context.
 - 2026-12-28: `asc` refuses recommendation queries and keyword and target CPA suggestion queries without both `promotedObjectId` and `promotedObjectType` filters, and phrase and category suggestion queries of `queryType` `SUGGESTION` without them. Apple's reference documents HTTP 400 for a missing required filter; not checked against a live answer.
 - 2026-12-28: `asc ads change-history find` refuses a query without both `eventTime` and `entityType` filters. Apple's reference documents HTTP 400 for it; not checked against a live answer.
+- 2026-12-30: `asc ads insights low-volume-search-terms find` refuses a query without a `promotedObjectId` filter, which Apple's reference marks as mandatory. Its reference says `sorting[].order`, but so does the one of Search Term Popularity, which accepts only `sortOrder`. No live answer is recorded yet, so asc sends either key as written.
 
 ## Authentication & Rate Limiting
 
@@ -412,7 +413,8 @@ Live-verified on 2026-12-28 on a test app:
 ## Developer Portal APNs keys (web session)
 
 - `asc web push-keys create` uses the Sign in with Apple key endpoints (`/services-account/QH65B2/account/auth/key/{list,get,v2/create,download}`) with service ID `U27F4V844T`. The create request entry is `{isNew: true, serviceId: "U27F4V844T", identifiers: {}, environment: "all", scope: "team"}`, the same entry two maintained open-source portal clients send to v2 create (checked 2026-11-22). Apple's v2 create requires `scope` for APNs.
-- The live key list (2026-11-22) reports APNs keys as `services: [{name: "APNs", id: "U27F4V844T", configurations: []}]`; a team-scoped key has no bundle configuration, so creation verifies only the service. Other `environment` and `scope` values (single-environment and topic-scoped keys) are not captured and not exposed.
+- The live key list (2026-11-22) reports APNs keys as `services: [{name: "APNs", id: "U27F4V844T", configurations: []}]`; a team-scoped key has no bundle configuration, so creation verifies only the service.
+- `--bundle-id` (repeatable) with `--environment production|sandbox` creates a topic-specific key: `{isNew: true, serviceId: "U27F4V844T", identifiers: {bundle: ["BUNDLE_RESOURCE_ID"]}, environment: "prod"|"sandbox", scope: "topic"}`. `identifiers.bundle` holds the `id` from `GET /v1/bundleIds`, not the reverse-DNS identifier; an empty `identifiers` answers result code 29126. A key read reports `environment`, `scope`, and one `{id, type: "bundle"}` configuration per Bundle ID, and creation verifies all three before the one-time download. The refusal, the sandbox request, and several Bundle IDs in one key are not live-verified. Live-verified on 2026-12-28 for one Bundle ID with `--environment production`: the key read reported `prod`, `topic`, and `{type: "bundle", id: "BUNDLE_RESOURCE_ID", identifier: "TEAMID.<bundle ID>"}`. With that key, APNs' `GET /1/apps/<bundle ID>/all-channels` got past authentication for that app and answered `403 TopicMismatch` for another app and for an extension's Bundle ID.
 
 ## Developer Portal key revoke (web session)
 

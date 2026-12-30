@@ -84,7 +84,8 @@ ManifestVersion: 1.6.0
 
 The release workflow generates these files with
 `scripts/generate_winget_manifests.py` using the SHA256 from
-`asc_<version>_checksums.txt`.
+`asc_<version>_checksums.txt`. Generated manifests also include an `arm64`
+installer entry for `asc_<version>_windows_arm64.exe`.
 
 ## Release Automation
 
@@ -109,7 +110,8 @@ creation are idempotent under retry, so a lost response cannot open a duplicate
 `microsoft/winget-pkgs` PR.
 
 If the `winget` job still fails after the retries, re-run that job (or dispatch
-the release workflow for the same version). If the preflight showed a primary
+the release workflow for the same version, from its tag when the version has no
+Windows ARM64 binary). If the preflight showed a primary
 quota (`core`, `graphql`, or `search`) at zero, wait for that bucket's logged
 reset time first; for secondary throttles, 5xx responses, or transport
 failures the reset times are unrelated, so re-run after a few minutes. The job

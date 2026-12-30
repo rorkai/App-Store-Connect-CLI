@@ -12,10 +12,14 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-// mediaSetIncludeFlags binds --include for a view of one media set and stores
-// the validated relationships in include.
-func mediaSetIncludeFlags(d *shared.Deps, command, media string, include *[]string) func(*flag.FlagSet) func() error {
-	allowed := []string{"appStoreVersionLocalization", "appCustomProductPageLocalization", "appStoreVersionExperimentTreatmentLocalization", media}
+// mediaSetViewIncludes are the relationships of one media set.
+func mediaSetViewIncludes(media string) []string {
+	return []string{"appStoreVersionLocalization", "appCustomProductPageLocalization", "appStoreVersionExperimentTreatmentLocalization", media}
+}
+
+// mediaSetIncludeFlags binds --include for a read of media sets and stores the
+// validated relationships in include.
+func mediaSetIncludeFlags(d *shared.Deps, command string, allowed []string, include *[]string) func(*flag.FlagSet) func() error {
 	return func(fs *flag.FlagSet) func() error {
 		value := shared.BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(allowed, ", "))
 		return func() (err error) {
@@ -51,25 +55,35 @@ Examples:
 
 // LocalizationsPreviewSetsListCommand returns the preview sets list subcommand.
 func newLocalizationsPreviewSetsListCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Deps:        d,
 		FlagSetName: "localizations preview-sets list",
 		Name:        "list",
-		ShortUsage:  "asc localizations preview-sets list --localization-id \"LOCALIZATION_ID\"",
+		ShortUsage:  "asc localizations preview-sets list --localization-id \"LOCALIZATION_ID\" [--include appPreviews]",
 		ShortHelp:   "List preview sets for an App Store localization.",
 		LongHelp: `List preview sets for an App Store localization.
 
+--include appPreviews adds each set's previews to the response's "included"
+array.
+
 Examples:
-  asc localizations preview-sets list --localization-id "LOCALIZATION_ID"`,
+  asc localizations preview-sets list --localization-id "LOCALIZATION_ID"
+  asc localizations preview-sets list --localization-id "LOCALIZATION_ID" --include appPreviews`,
 		ParentFlag:       "localization-id",
 		ParentUsage:      "App Store version localization ID",
 		ParentType:       "appStoreVersionLocalizations",
 		LimitMax:         200,
 		FetchErrorPrefix: "localizations preview-sets list",
+		NextConflicts:    []string{"include"},
+		Flags:            mediaSetIncludeFlags(d, "localizations preview-sets list", []string{"appPreviews"}, &include),
 		FetchPage: func(ctx context.Context, client *asc.Client, localizationID string, limit int, next string) (asc.PaginatedResponse, error) {
 			opts := []asc.AppStoreVersionLocalizationPreviewSetsOption{
 				asc.Limit[asc.AppStoreVersionLocalizationPreviewSetsOption](limit),
 				asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](next),
+			}
+			if len(include) > 0 {
+				opts = append(opts, asc.WithAppStoreVersionLocalizationPreviewSetsIncludePreviews())
 			}
 			resp, err := client.GetAppStoreVersionLocalizationPreviewSets(ctx, localizationID, opts...)
 			if err != nil {
@@ -101,7 +115,7 @@ Examples:
 		IDUsage:          "App preview set ID",
 		IDType:           "appPreviewSets",
 		FetchErrorPrefix: "localizations preview-sets view",
-		Flags:            mediaSetIncludeFlags(d, "localizations preview-sets view", "appPreviews", &include),
+		Flags:            mediaSetIncludeFlags(d, "localizations preview-sets view", mediaSetViewIncludes("appPreviews"), &include),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppPreviewSet(ctx, id, asc.WithAppMediaSetInclude(include))
 		},
@@ -181,7 +195,7 @@ Examples:
 		IDUsage:          "App screenshot set ID",
 		IDType:           "appScreenshotSets",
 		FetchErrorPrefix: "localizations screenshot-sets view",
-		Flags:            mediaSetIncludeFlags(d, "localizations screenshot-sets view", "appScreenshots", &include),
+		Flags:            mediaSetIncludeFlags(d, "localizations screenshot-sets view", mediaSetViewIncludes("appScreenshots"), &include),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppScreenshotSet(ctx, id, asc.WithAppMediaSetInclude(include))
 		},

@@ -295,6 +295,18 @@ func TestSubscriptionsPricingEqualize_PreflightFailuresStopBeforeMutation(t *tes
 			wantSteps: "availability,pricing-territories,available-territories",
 		},
 		{
+			name: "the suggested command keeps --app",
+			args: []string{"--app", "9000000001", "--subscription-id", "8000000001", "--confirm"},
+			routes: map[string]route{
+				"/v1/apps/9000000001/subscriptionGroups":                {"groups", http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1"}],"links":{}}`},
+				"/v1/subscriptionGroups/group-1/subscriptions":          {"subscriptions", http.StatusOK, `{"data":[{"type":"subscriptions","id":"8000000001","attributes":{"name":"Pro","productId":"com.example.pro"}}],"links":{}}`},
+				"/v1/subscriptions/8000000001/subscriptionAvailability": {"availability", http.StatusNotFound, notFound},
+				"/v1/subscriptions/8000000001":                          {"subscription", http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{}}}`},
+			},
+			wantErr:   "`asc subscriptions pricing availability edit --app 9000000001 --subscription-id 8000000001 --all-territories`",
+			wantSteps: "groups,subscriptions,groups,subscriptions,availability,subscription",
+		},
+		{
 			name: "apply fails when availability is missing",
 			args: []string{"--subscription-id", "8000000001", "--confirm"},
 			routes: map[string]route{

@@ -96,6 +96,7 @@ func TestSigningSyncDeviceRefreshKeepsTeamCertificatesAndStoredIdentity(t *testi
 
 	for _, test := range []struct {
 		name    string
+		expired bool
 		refresh func(client *asc.Client, remoteURL string) error
 	}{
 		{name: "without an identity", refresh: func(client *asc.Client, remoteURL string) error {
@@ -103,6 +104,13 @@ func TestSigningSyncDeviceRefreshKeepsTeamCertificatesAndStoredIdentity(t *testi
 		}},
 		{name: "with one developer's identity", refresh: func(client *asc.Client, remoteURL string) error {
 			return runLifecyclePush(t, client, remoteURL, "IOS_APP_DEVELOPMENT", append([]string{"--force-for-new-devices"}, identityArgs...)...)
+		}},
+		{name: "renewal with one developer's identity", expired: true, refresh: func(client *asc.Client, remoteURL string) error {
+			_, stderr, err := pushSigningIdentity(t, context.Background(), client, append([]string{"--bundle-id", "com.example.app", "--repo", remoteURL, "--profile-type", "IOS_APP_DEVELOPMENT", "--create-missing=false", "--renew-expired"}, identityArgs...)...)
+			if !strings.Contains(stderr, "leaving certificate cert-unknown (Carol) out") || strings.Contains(stderr, "leaving certificate cert-bob") {
+				t.Errorf("stderr = %q, want only the certificate without an expiry named", stderr)
+			}
+			return err
 		}},
 		{name: "targets file without an identity", refresh: func(client *asc.Client, remoteURL string) error {
 			_, err := runSigningSyncBatch(context.Background(), testSigningDeps(), client, signingSyncBatchOptions{
@@ -118,6 +126,10 @@ func TestSigningSyncDeviceRefreshKeepsTeamCertificatesAndStoredIdentity(t *testi
 			client := lifecycleStateAPI(t, state, []string{"device-1", "device-2"}, &events)
 			if err := runLifecyclePush(t, client, remoteURL, "IOS_APP_DEVELOPMENT", identityArgs...); err != nil {
 				t.Fatalf("seed push: %v", err)
+			}
+			if test.expired {
+				state.expiration = "2000-01-01T00:00:00Z"
+				state.certificates += `,{"type":"certificates","id":"cert-unknown","attributes":{"name":"Carol","certificateType":"IOS_DEVELOPMENT"}}`
 			}
 
 			if err := test.refresh(client, remoteURL); err != nil {

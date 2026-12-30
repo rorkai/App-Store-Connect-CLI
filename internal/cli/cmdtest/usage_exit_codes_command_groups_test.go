@@ -1151,6 +1151,36 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "web push-keys create with bundle-id but no environment",
+			args:    []string{"web", "push-keys", "create", "--name", "Push", "--bundle-id", "BUNDLE1", "--output-dir", "keys", "--confirm"},
+			wantErr: "--environment is required with --bundle-id",
+			deps:    true,
+		},
+		{
+			name:    "web push-keys create with blank environment",
+			args:    []string{"web", "push-keys", "create", "--name", "Push", "--environment", "", "--output-dir", "keys", "--confirm"},
+			wantErr: "--environment must not be empty",
+			deps:    true,
+		},
+		{
+			name:    "web push-keys create with environment but no bundle-id",
+			args:    []string{"web", "push-keys", "create", "--name", "Push", "--environment", "sandbox", "--output-dir", "keys", "--confirm"},
+			wantErr: "--bundle-id is required with --environment",
+			deps:    true,
+		},
+		{
+			name:    "web push-keys create with reverse-DNS bundle-id",
+			args:    []string{"web", "push-keys", "create", "--name", "Push", "--bundle-id", "com.example.app", "--environment", "production", "--output-dir", "keys", "--confirm"},
+			wantErr: "--bundle-id must be an opaque Bundle ID resource ID",
+			deps:    true,
+		},
+		{
+			name:    "web push-keys create with unknown environment",
+			args:    []string{"web", "push-keys", "create", "--name", "Push", "--environment", "development", "--output-dir", "keys", "--confirm"},
+			wantErr: "--environment must be one of: production, sandbox",
+			deps:    true,
+		},
+		{
 			name:    "web push-keys revoke without key-id",
 			args:    []string{"web", "push-keys", "revoke", "--confirm"},
 			wantErr: "--key-id is required",

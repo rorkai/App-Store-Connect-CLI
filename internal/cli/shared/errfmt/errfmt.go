@@ -39,6 +39,8 @@ const (
 	keychainReadFailedHint     = "This process cannot read the system keychain. Set ASC_BYPASS_KEYCHAIN=1 to use credentials from the config file instead. " + keychainEnvCredentialsHint
 	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
+	storeKitUnauthorizedHint = "Apple rejected the StoreKit key in use. These commands need an In-App Purchase key (App Store Connect > Users and Access > Integrations > In-App Purchase), not an App Store Connect API key. " +
+		"Check that the key is active and that its key ID, issuer ID, private key and bundle ID belong together. They come from a StoreKit profile (--storekit-profile) or the ASC_STOREKIT_* variables, and --bundle-id replaces the bundle ID."
 	downloadTimeoutHint  = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
 	malformedHint        = "The answer was cut short or was not in the expected format. A proxy, VPN or network sign-in page can answer in the server's place. Verify the outcome of any write before repeating it."
@@ -360,6 +362,10 @@ func classify(path string, err error) ClassifiedError {
 		return ClassifiedError{Message: err.Error(), Hint: malformedHint}
 	}
 
+	if isStoreKitKeyRefused(err) {
+		return ClassifiedError{Message: err.Error(), Hint: storeKitUnauthorizedHint}
+	}
+
 	return ClassifiedError{
 		Message: err.Error(),
 		Hint:    "",
@@ -371,6 +377,13 @@ func classify(path string, err error) ClassifiedError {
 func IsMalformedResponse(err error) bool {
 	var malformed interface{ MalformedUpstreamResponse() bool }
 	return errors.As(err, &malformed) && malformed.MalformedUpstreamResponse()
+}
+
+// isStoreKitKeyRefused matches storekit.APIError without importing its package,
+// which would make this shared package depend on it.
+func isStoreKitKeyRefused(err error) bool {
+	var refused interface{ StoreKitKeyRefused() bool }
+	return errors.As(err, &refused) && refused.StoreKitKeyRefused()
 }
 
 // IsNetworkFailure reports whether err is a failure to reach a server (dial,
@@ -658,6 +671,68 @@ var conflictPointerNextSteps = map[string]map[string]string{
 	},
 }
 
+var reviewDetailFlags = map[string]string{
+	"contactFirstName":    "--contact-first-name",
+	"contactLastName":     "--contact-last-name",
+	"contactPhone":        "--contact-phone",
+	"contactEmail":        "--contact-email",
+	"demoAccountName":     "--demo-account-name",
+	"demoAccountPassword": "--demo-account-password",
+	"demoAccountRequired": "--demo-account-required",
+	"notes":               "--notes",
+}
+
+// refusedAttributeInputs names, per command path, where the caller sets the
+// attribute that Apple's 409 points at.
+var refusedAttributeInputs = map[string]map[string]string{
+	"asc testflight review edit": reviewDetailFlags,
+	"asc review details-create":  reviewDetailFlags,
+	"asc review details-update":  reviewDetailFlags,
+	"asc review details set": {
+		"contactFirstName":    "contactFirstName in the --file JSON",
+		"contactLastName":     "contactLastName in the --file JSON",
+		"contactPhone":        "contactPhone in the --file JSON",
+		"contactEmail":        "contactEmail in the --file JSON",
+		"demoAccountName":     "demoAccountName in the --file JSON",
+		"demoAccountPassword": "demoAccountPassword in the --file JSON",
+		"demoAccountRequired": "demoAccountRequired in the --file JSON",
+		"notes":               "notes in the --file JSON",
+	},
+	"asc iap create": {"reviewNote": "--review-note"},
+	"asc iap update": {"reviewNote": "--review-note"},
+	"asc iap setup":  {"reviewNote": "--review-note"},
+}
+
+// refusedAttributeNextStep names the inputs App Store Connect asked for or
+// refused. Every other error code, and every attribute the command does not
+// set, gets "".
+func refusedAttributeNextStep(path string, entries []asc.APIErrorEntry) string {
+	var steps []string
+	for _, entry := range entries {
+		attribute, found := strings.CutPrefix(entry.Pointer, "/data/attributes/")
+		input := refusedAttributeInputs[path][attribute]
+		if !found || input == "" {
+			continue
+		}
+		step := ""
+		switch entry.Code {
+		case "ENTITY_ERROR.ATTRIBUTE.REQUIRED":
+			step = "App Store Connect needs a value for " + input + ": add it and run the command again."
+		case "ENTITY_ERROR.ATTRIBUTE.INVALID":
+			step = "App Store Connect did not accept the value of " + input + ": correct it and run the command again."
+			if attribute == "contactPhone" {
+				step += " Write the phone number with a plus sign and country code, for example +1 408 555 0100."
+			}
+		case "ENTITY_ERROR.ATTRIBUTE.NOT_ALLOWED":
+			step = "App Store Connect does not allow " + input + " in this request and saved nothing from it. If the command makes other changes and does not require it, run it again without it."
+		}
+		if step != "" && !slices.Contains(steps, step) {
+			steps = append(steps, step)
+		}
+	}
+	return strings.Join(steps, " ")
+}
+
 // posterFramePointer is where Apple's 409 points when it refuses a
 // well-formed poster frame time code with ENTITY_ERROR.ATTRIBUTE.INVALID.
 const (
@@ -750,6 +825,9 @@ func conflictNextStep(path string, err error) string {
 				return hint
 			}
 		}
+		if hint := refusedAttributeNextStep(path, apiErr.Entries); hint != "" {
+			return hint
+		}
 		details := apiErr.AllDetails
 		if len(details) == 0 {
 			details = []string{apiErr.Detail}
@@ -822,6 +900,8 @@ func JSONRecoveryHint(path string, err error) string {
 		return missingAuthHint
 	case errors.Is(err, asc.ErrUploadDeadline):
 		return uploadTimeoutHint + " Continue only after verifying the outcome of any write."
+	case isStoreKitKeyRefused(err):
+		return storeKitUnauthorizedHint
 	}
 
 	apiErr, ok := errors.AsType[*asc.APIError](err)

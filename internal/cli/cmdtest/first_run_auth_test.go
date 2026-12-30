@@ -57,7 +57,7 @@ func TestLocalCredentialFailuresAreMissingAuth(t *testing.T) {
 				return []string{"--profile", "ghost", "apps", "list"}
 			},
 			want: func(string) string {
-				return `credentials not found for profile "ghost"; available profiles: client, prod, staging`
+				return `credentials not found for profile "ghost"; available profiles: client, prod, staging` + "\nHint: Run `asc auth status` to see the stored profiles, then select one with --profile NAME"
 			},
 		},
 	}
@@ -179,7 +179,7 @@ func TestAuthLoginUnwritableConfigNamesNextStep(t *testing.T) {
 	}
 }
 
-func TestAuthLoginMissingPrivateKeyNamesGivenPath(t *testing.T) {
+func TestAuthLoginUnusablePrivateKeyNamesNextStep(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string
@@ -195,6 +195,11 @@ func TestAuthLoginMissingPrivateKeyNamesGivenPath(t *testing.T) {
 			args: []string{"--fix-permissions", "--private-key", "/nonexistent/AuthKey.p8"},
 			want: `private key file not found: "/nonexistent/AuthKey.p8"`,
 		},
+		{
+			name: "folder instead of a file",
+			args: []string{"--private-key", os.TempDir()},
+			want: "private key path is a directory",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -205,7 +210,7 @@ func TestAuthLoginMissingPrivateKeyNamesGivenPath(t *testing.T) {
 			if code != rootcmd.ExitUsage {
 				t.Fatalf("exit code = %d, want %d; stderr = %q", code, rootcmd.ExitUsage, stderr)
 			}
-			if !strings.Contains(stderr, "Error: auth login: invalid private key: "+test.want+"\n") {
+			if !strings.Contains(stderr, "Error: auth login: invalid private key: "+test.want+"\nHint: Set --private-key to the path of the unchanged .p8 key file") {
 				t.Fatalf("stderr = %q, want %q", stderr, test.want)
 			}
 		})

@@ -445,7 +445,7 @@ jobs:
           fi
 
   native-checks:
-    name: Release native checks (${{ matrix.check }})
+    name: Release native checks (${{ matrix.check }}, ${{ matrix.runner }})
     needs:
       - prepare
       - resolve
@@ -459,8 +459,12 @@ jobs:
         include:
           - check: windows
             runner: windows-latest
+          - check: windows
+            runner: windows-11-arm
           - check: telemetry-windows
             runner: windows-latest
+          - check: telemetry-windows
+            runner: windows-11-arm
           - check: security-key
             runner: macos-latest
     steps:
@@ -724,6 +728,7 @@ jobs:
           COMMIT=$(git rev-parse --short HEAD)
           DATE=$(git show -s --format=%cI HEAD)
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" -o "release/asc_${VERSION}_windows_amd64.exe" .
+          CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" -o "release/asc_${VERSION}_windows_arm64.exe" .
 
       - name: Pack portable intermediate
         run: |

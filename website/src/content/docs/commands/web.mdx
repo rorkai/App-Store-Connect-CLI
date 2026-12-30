@@ -1482,10 +1482,11 @@ Apple's private Developer Portal endpoints may change. An uncertain mutation or 
 
 ## APNs keys
 
-`push-keys` creates team-scoped APNs keys for sandbox and production through the same Developer Portal session. Inspect existing keys, including APNs keys, with `asc web sign-in-keys list` and `view`.
+`push-keys` creates APNs keys through the same Developer Portal session. By default a key is team-scoped, for sandbox and production. With `--bundle-id` and `--environment` it can push only to those apps in that environment; `--bundle-id` takes the resource ID that `asc bundle-ids list` prints, and repeats. Inspect existing keys, including APNs keys, with `asc web sign-in-keys list` and `view`.
 
 ```bash
 asc web push-keys create --name "My Team APNs" --developer-team TEAM_ID --output-dir ./private-keys --confirm
+asc web push-keys create --name "My App APNs" --bundle-id BUNDLE_RESOURCE_ID --environment production --developer-team TEAM_ID --output-dir ./private-keys --confirm
 asc web push-keys download --key-id KEY_ID --developer-team TEAM_ID --output-dir ./private-keys --confirm
 asc web push-keys revoke --key-id KEY_ID --developer-team TEAM_ID --confirm
 ```
