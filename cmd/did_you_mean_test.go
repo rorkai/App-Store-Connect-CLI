@@ -538,6 +538,14 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			},
 		},
 		{
+			args:  []string{"pricing", "create"},
+			group: "asc pricing",
+			want: []string{
+				"asc pricing current --app APP_ID",
+				"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY",
+			},
+		},
+		{
 			args:  []string{"apps", "localizations"},
 			group: "asc apps",
 			want:  []string{"asc localizations list --app APP_ID --type app-info"},
