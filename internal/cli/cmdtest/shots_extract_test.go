@@ -144,7 +144,7 @@ func TestScreenshotsExtractRefusesUnusableInput(t *testing.T) {
 		args     []string
 		wantErr  string
 	}{
-		{"misspelled configuration", extractManifestFixture, []string{"--locale-map", "Turkisch=tr"}, `without attachments: ["Turkisch"]; configurations with attachments: ["English" "Turkish"]`},
+		{"configuration not in the bundle", extractManifestFixture, []string{"--locale-map", "French=fr-FR"}, `without attachments: ["French"]; configurations with attachments: ["English" "Turkish"]`},
 		{"nothing selected", extractManifestFixture, []string{"--name-pattern", "99-*.png"}, "no matching screenshots"},
 		{"exported name leaves the export directory", strings.Replace(extractManifestFixture, `"5F7612EA.png"`, `"../../secret.png"`, 1), nil, "read exported attachment"},
 	}
