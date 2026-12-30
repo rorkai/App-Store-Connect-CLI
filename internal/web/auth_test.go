@@ -1437,11 +1437,18 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 		method       string
 		call         func(*Client) error
 		cutOff       bool
+		lost         bool
 		wantAttempts int32
 		wantErr      bool
 	}{
 		{name: "read succeeds after 503", method: http.MethodGet, wantAttempts: 2},
 		{name: "read succeeds after a 503 cut off", method: http.MethodGet, cutOff: true, wantAttempts: 2},
+		{name: "read succeeds after a lost connection", method: http.MethodGet, lost: true, wantAttempts: 2},
+		{name: "write is sent once on a lost connection", method: http.MethodPost, lost: true, wantAttempts: 1, wantErr: true},
+		{name: "P8 download is sent once on a lost connection", method: http.MethodGet, lost: true, wantAttempts: 1, wantErr: true, call: func(c *Client) error {
+			_, err := c.DownloadAPIKey(context.Background(), "ABC123XYZ")
+			return err
+		}},
 		{name: "write is sent once on 503", method: http.MethodPost, wantAttempts: 1, wantErr: true},
 		{name: "P8 download is sent once on 503 for its caller's retry loop", method: http.MethodGet, wantAttempts: 1, wantErr: true, call: func(c *Client) error {
 			_, err := c.DownloadAPIKey(context.Background(), "ABC123XYZ")
@@ -1464,6 +1471,9 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 					}
 					status, body := http.StatusOK, io.Reader(strings.NewReader(`{"data":[]}`))
 					if attempts.Add(1) == 1 {
+						if tt.lost {
+							return nil, errors.New("http2: client connection lost")
+						}
 						status, body = http.StatusServiceUnavailable, strings.NewReader(`{"errors":[{"status":"503"}]}`)
 						if tt.cutOff {
 							body = iotest.ErrReader(io.ErrUnexpectedEOF)
@@ -1489,7 +1499,11 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 			err := call(client)
 			if tt.wantErr {
 				var apiErr *APIError
-				if !errors.As(err, &apiErr) || apiErr.Status != http.StatusServiceUnavailable {
+				if tt.lost {
+					if err == nil {
+						t.Fatal("error = nil, want the lost connection")
+					}
+				} else if !errors.As(err, &apiErr) || apiErr.Status != http.StatusServiceUnavailable {
 					t.Fatalf("error = %v, want the 503 APIError", err)
 				}
 			} else if err != nil {

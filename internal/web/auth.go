@@ -2234,8 +2234,14 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	// Reads are retried on transient statuses; writes are sent once.
-	return asc.RetryIdempotent(ctx, method, send)
+	// Reads are retried on transient failures; writes are sent once.
+	return asc.RetryIdempotent(ctx, method, func() ([]byte, error) {
+		body, err := send()
+		if asc.IsTransientTransportError(err) {
+			return nil, &asc.RetryableError{Err: err}
+		}
+		return body, err
+	})
 }
 
 // requestContext bounds one web request, retries included, by the request
