@@ -1004,7 +1004,9 @@ func validatePlatformQueryMigration(spec appleads.EndpointSpec, body json.RawMes
 	}
 	if platformQueryIsReport(spec.BodyType) {
 		if legacy.returnRecordsWithNoMetrics {
-			if spec.BodyType == "AppsReportingRequest" {
+			if spec.Name == "platform-get-app-search-term-reports" {
+				migrations = append(migrations, `remove "returnRecordsWithNoMetrics"; search term reports don't support EMPTY_METRICS`)
+			} else if spec.BodyType == "AppsReportingRequest" {
 				migrations = append(migrations, `"returnRecordsWithNoMetrics": true -> add "EMPTY_METRICS" to "options.includeRows"; false -> omit`)
 			} else {
 				migrations = append(migrations, `remove "returnRecordsWithNoMetrics"; BrandsOptions doesn't support EMPTY_METRICS`)

@@ -432,6 +432,14 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 		}
 	}
 
+	searchTermReport, ok := appleads.PlatformEndpointByCommandPath("reports", "apps", "search-terms")
+	if !ok {
+		t.Fatal("missing app search term report")
+	}
+	if err := validateEndpointBody(searchTermReport, json.RawMessage(`{"returnRecordsWithNoMetrics":true}`), false); err == nil || !strings.Contains(err.Error(), `remove "returnRecordsWithNoMetrics"; search term reports don't support EMPTY_METRICS`) {
+		t.Fatalf("search term empty-metrics migration error = %v, want unsupported hint", err)
+	}
+
 	brandReport, ok := appleads.PlatformEndpointByCommandPath("reports", "brands", "campaigns")
 	if !ok {
 		t.Fatal("missing brand campaign report")
