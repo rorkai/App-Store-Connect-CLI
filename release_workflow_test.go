@@ -187,6 +187,7 @@ func TestReleaseWorkflowSetsCGOPerTarget(t *testing.T) {
 		"CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build",
 		"CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build",
 		"CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build",
+		"CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build",
 	} {
 		if !strings.Contains(workflow, want) {
 			t.Errorf("release workflow missing per-target Cgo setting %q", want)
@@ -479,6 +480,7 @@ func TestVerifyReleaseAssetsRequiresExactChecksumCoverage(t *testing.T) {
 		"asc_1.2.3_linux_amd64",
 		"asc_1.2.3_linux_arm64",
 		"asc_1.2.3_windows_amd64.exe",
+		"asc_1.2.3_windows_arm64.exe",
 	}
 
 	tests := []struct {
@@ -905,7 +907,7 @@ func TestReleaseWorkflowMacOSArchivesOmitAppleDouble(t *testing.T) {
 		platforms                     []string
 	}{
 		{"macos", "Pack macos intermediate", "release", "macos.tar", []string{"macOS_amd64", "macOS_arm64"}},
-		{"publish", "Pack immutable published artifact", "published-release", "published-release-1.2.3.tar", []string{"macOS_amd64", "macOS_arm64", "linux_amd64", "linux_arm64", "windows_amd64.exe"}},
+		{"publish", "Pack immutable published artifact", "published-release", "published-release-1.2.3.tar", []string{"macOS_amd64", "macOS_arm64", "linux_amd64", "linux_arm64", "windows_amd64.exe", "windows_arm64.exe"}},
 	} {
 		t.Run(fixture.job, func(t *testing.T) {
 			script := releaseWorkflowStepRun(t, fixture.job, fixture.step)
@@ -1081,7 +1083,7 @@ func TestReleaseWorkflowSameRunCandidateProvenance(t *testing.T) {
 					}
 				}
 				var manifest strings.Builder
-				for index, platform := range []string{"linux_amd64", "linux_arm64", "macOS_amd64", "macOS_arm64", "windows_amd64.exe"} {
+				for index, platform := range []string{"linux_amd64", "linux_arm64", "macOS_amd64", "macOS_arm64", "windows_amd64.exe", "windows_arm64.exe"} {
 					name := "asc_1.2.3_" + platform
 					data := []byte("retained candidate " + platform)
 					writeAsset(name, data, 0o755)

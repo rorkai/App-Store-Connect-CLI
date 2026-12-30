@@ -84,7 +84,8 @@ ManifestVersion: 1.6.0
 
 The release workflow generates these files with
 `scripts/generate_winget_manifests.py` using the SHA256 from
-`asc_<version>_checksums.txt`.
+`asc_<version>_checksums.txt`. Generated manifests also include an `arm64`
+installer entry for `asc_<version>_windows_arm64.exe`.
 
 ## Release Automation
 

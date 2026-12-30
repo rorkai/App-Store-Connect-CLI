@@ -14,6 +14,7 @@ def expected_artifact_names(version: str) -> tuple[str, ...]:
         f"asc_{version}_linux_amd64",
         f"asc_{version}_linux_arm64",
         f"asc_{version}_windows_amd64.exe",
+        f"asc_{version}_windows_arm64.exe",
     )
 
 
@@ -53,7 +54,7 @@ def assemble(macos, portable, output, version, expected_sha):
     if output.exists() or output.is_symlink():
         raise ValueError('output must not already exist')
     mac_names = [f'asc_{version}_macOS_{arch}' for arch in ('amd64', 'arm64')]
-    portable_names = [f'asc_{version}_linux_{arch}' for arch in ('amd64', 'arm64')] + [f'asc_{version}_windows_amd64.exe']
+    portable_names = [f'asc_{version}_linux_{arch}' for arch in ('amd64', 'arm64')] + [f'asc_{version}_windows_{arch}.exe' for arch in ('amd64', 'arm64')]
     assets = read_lane(macos, mac_names, expected_sha)
     assets.update(read_lane(portable, portable_names, expected_sha))
     # Do not create any output until both tar files pass the provenance and shape checks.

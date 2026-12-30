@@ -13,7 +13,7 @@ SPEC.loader.exec_module(assembler)
 SHA = 'a' * 40
 VERSION = '1.2.3'
 MAC = [f'asc_{VERSION}_macOS_{arch}' for arch in ('amd64', 'arm64')]
-PORTABLE = [f'asc_{VERSION}_linux_{arch}' for arch in ('amd64', 'arm64')] + [f'asc_{VERSION}_windows_amd64.exe']
+PORTABLE = [f'asc_{VERSION}_linux_{arch}' for arch in ('amd64', 'arm64')] + [f'asc_{VERSION}_windows_{arch}.exe' for arch in ('amd64', 'arm64')]
 
 class AssembleTests(unittest.TestCase):
     def setUp(self):

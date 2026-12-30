@@ -42,7 +42,8 @@ telemetry_windows() {
 
 windows() {
   export CGO_ENABLED=0
-  GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_windows_amd64.exe .
+  arch="$(go env GOARCH)"
+  GOOS=windows GOARCH="$arch" go build -ldflags="-s -w" -o "build/asc_dev_windows_${arch}.exe" .
   GOMAXPROCS=1 go test -v -p=1 -parallel=1 -count=1 ./internal/workflow -run '^TestWorkflowEnv(Subprocess|CaseAmbiguity|OrderedInputs|LegacyResume)$'
   go test -count=1 ./internal/screenshots
   go test -short -count=1 ./internal/secureopen
@@ -52,7 +53,7 @@ windows() {
   go test -short -count=1 ./internal/config -run '^TestUpdateAt'
   go test -short -count=1 ./internal/xcode -run '^TestSigningApplyUnsupportedOnWindowsLeavesProjectUntouched$'
   go test -short -count=1 ./internal/cli/xcode -run '^TestXcodeSigning(Plan|Apply)'
-  ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe go test -count=1 ./internal/cli/auth -run '^TestWindowsCredentialManagerNativeRoundTrip$'
+  ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY="../../../build/asc_dev_windows_${arch}.exe" go test -count=1 ./internal/cli/auth -run '^TestWindowsCredentialManagerNativeRoundTrip$'
 }
 
 mkdir -p build
