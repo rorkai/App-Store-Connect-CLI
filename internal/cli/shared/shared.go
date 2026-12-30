@@ -57,7 +57,15 @@ const (
 
 var ErrMissingAuth = errors.New("missing authentication")
 
-const insecurePrivateKeyHint = "Other users can read the private key file. Run chmod 600 on the file from ASC_PRIVATE_KEY_PATH or the profile's private_key_path, then retry."
+const (
+	insecurePrivateKeyHint   = "Other users can read the private key file. Run chmod 600 on the file from ASC_PRIVATE_KEY_PATH or the profile's private_key_path, then retry."
+	missingPrivateKeyHint    = "Put the private key file back at that path, or " + newPrivateKeyPathStep
+	unreadablePrivateKeyHint = "Your user cannot read the private key file. Allow it to read the file and open its folder, for example with chmod 600 on a file you own, then retry."
+	unusablePrivateKeyHint   = "asc needs the unchanged AuthKey_KEY_ID.p8 file downloaded from App Store Connect. If you have it, " + newPrivateKeyPathStep
+	newPrivateKeyPathStep    = "set its path in ASC_PRIVATE_KEY_PATH, or for a stored profile run `asc auth login` again with the same --name. Apple offers the download only once; if the file is lost, create a new key at " + auth.APIKeysURL + "."
+
+	unknownProfileHint = "Run `asc auth status` to see the stored profiles, then select one with --profile NAME or ASC_PROFILE. To store a new profile, run `" + auth.LoginCommandExample + "`."
+)
 
 // RootProfileFlagName is the credential-profile selector bound by
 // BindRootFlags. Only the root flag set binds it, but it is accepted before or
@@ -1044,7 +1052,12 @@ func storedCredentialsError(profile string, err error) error {
 	case errors.Is(err, auth.ErrKeychainReadFailed):
 		return unusableCredentialsError(fmt.Errorf("keychain read failed; set ASC_BYPASS_KEYCHAIN=1 to bypass: %w", err), DiagnosticDependencyFailed)
 	case profile != "" && (errors.Is(err, config.ErrNotFound) || errors.Is(err, auth.ErrProfileNotFound)):
-		return WithDiagnostic(missingAuthError{msg: profileNotFoundMessage(profile), cause: err}, DiagnosticInvalidInput, "--"+RootProfileFlagName)
+		names, _ := storedProfileNames()
+		var rendered error = missingAuthError{msg: profileNotFoundMessage(profile, names), cause: err}
+		if len(names) > 0 {
+			rendered = WithRecoveryHints(rendered, unknownProfileHint, unknownProfileHint)
+		}
+		return WithDiagnostic(rendered, DiagnosticInvalidInput, "--"+RootProfileFlagName)
 	case errors.Is(err, auth.ErrProfileNotFound):
 		names, _ := storedProfileNames()
 		return noDefaultProfileError(err.Error(), names, nil)
@@ -1079,9 +1092,9 @@ func storedProfileNames() ([]string, error) {
 	return names, err
 }
 
-func profileNotFoundMessage(profile string) string {
+func profileNotFoundMessage(profile string, names []string) string {
 	message := fmt.Sprintf("credentials not found for profile %q", profile)
-	if names, _ := storedProfileNames(); len(names) > 0 {
+	if len(names) > 0 {
 		return SanitizeTerminal(message + "; available profiles: " + strings.Join(names, ", "))
 	}
 	if path, err := config.Path(); err == nil {
@@ -1203,19 +1216,36 @@ func newASCClientFromResolvedCredentials(resolved resolvedCredentials, timeout t
 	default:
 		client, err = asc.NewClient(resolved.keyID, resolved.issuerID, resolved.keyPath)
 	}
-	if kind, ok := auth.PrivateKeyErrorKindOf(err); ok {
+	if _, ok := auth.PrivateKeyErrorKindOf(err); ok {
 		// An unusable private key leaves the command without working
 		// credentials, so report it like missing authentication.
-		var rendered error = missingAuthError{msg: err.Error(), cause: err}
-		if kind == auth.PrivateKeyPermissionsInsecure {
-			rendered = WithRecoveryHints(rendered, insecurePrivateKeyHint, insecurePrivateKeyHint)
-		}
-		return nil, WithPrivateKeyDiagnostic(rendered, err)
+		return nil, WithPrivateKeyRecovery(missingAuthError{msg: err.Error(), cause: err}, err)
 	}
 	if err == nil && config.IsEnterpriseCredentialKeyType(resolved.keyType) {
 		client.UseEnterpriseProgramAPI()
 	}
 	return client, err
+}
+
+// WithPrivateKeyRecovery is WithPrivateKeyDiagnostic for the key of a stored
+// profile or the environment, and says how to give asc a key file it can use.
+func WithPrivateKeyRecovery(rendered, cause error) error {
+	var hint JSONHint
+	kind, _ := auth.PrivateKeyErrorKindOf(cause)
+	switch kind {
+	case auth.PrivateKeyNotFound:
+		hint = missingPrivateKeyHint
+	case auth.PrivateKeyPermissionDenied:
+		hint = unreadablePrivateKeyHint
+	case auth.PrivateKeyPermissionsInsecure:
+		hint = insecurePrivateKeyHint
+	case auth.PrivateKeyInvalidFormat, auth.PrivateKeyUnsupportedAlgorithm:
+		hint = unusablePrivateKeyHint
+	}
+	if hint != "" {
+		rendered = WithRecoveryHints(rendered, string(hint), hint)
+	}
+	return WithPrivateKeyDiagnostic(rendered, cause)
 }
 
 // WithPrivateKeyDiagnostic attaches the --private-key diagnostic that matches

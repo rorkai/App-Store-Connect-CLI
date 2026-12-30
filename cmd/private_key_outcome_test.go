@@ -29,7 +29,16 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			name:          "missing private key file",
 			env:           map[string]string{"ASC_KEY_ID": "KEY123", "ASC_ISSUER_ID": "ISSUER123", "ASC_PRIVATE_KEY_PATH": keyPath},
 			wantStderr:    "invalid private key: private key file not found",
+			wantHint:      "Hint: Put the private key file back at that path, or set its path in ASC_PRIVATE_KEY_PATH",
 			wantDiagnosis: shared.DiagnosticFileNotFound,
+			wantParameter: "--private-key",
+		},
+		{
+			name:          "private key path is a folder",
+			env:           map[string]string{"ASC_KEY_ID": "KEY123", "ASC_ISSUER_ID": "ISSUER123", "ASC_PRIVATE_KEY_PATH": filepath.Dir(keyPath)},
+			wantStderr:    "invalid private key: private key path is a directory",
+			wantHint:      "Hint: asc needs the unchanged AuthKey_KEY_ID.p8 file",
+			wantDiagnosis: shared.DiagnosticFileInvalidFormat,
 			wantParameter: "--private-key",
 		},
 		{
