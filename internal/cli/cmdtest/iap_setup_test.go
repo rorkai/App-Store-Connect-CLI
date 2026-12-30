@@ -2152,6 +2152,7 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 		{name: "price from a future date", args: []string{"--start-date", "2099-01-01"}, failedStep: "create_price_schedule", wantViewPrices: true, wantError: `asc iap pricing schedules create --iap-id iap-1 --base-territory TERRITORY --prices "CURRENT_PRICE_POINT_ID::2099-01-01,NEW_PRICE_POINT_ID:2099-01-01"`},
 		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1 --territories TERRITORIES --available-in-new-territories`"},
 		{name: "availability in all territories", mutate: func(f *iapSetupCatalogFake) { f.catalog = []string{"USA", "CAN", "JPN"} }, args: []string{"--all-territories"}, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1 --all-territories --available-in-new-territories`"},
+		{name: "availability setting for new territories", args: []string{"--available-in-new-territories=false"}, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1 --territories TERRITORIES --available-in-new-territories=false`"},
 		{name: "review screenshot checksum", mutate: func(f *iapSetupCatalogFake) { f.screenshotChecksum = "other" }, failedStep: "upload_review_screenshot", wantError: "asc iap review-screenshots delete --screenshot-id shot-1 --confirm"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

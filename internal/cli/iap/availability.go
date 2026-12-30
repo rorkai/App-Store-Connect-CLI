@@ -2,6 +2,7 @@ package iap
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -107,7 +108,7 @@ func newIAPAvailabilitySetCommand(d *shared.Deps) *ffcli.Command {
 	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
 	territories := shared.BindOnceCSVFlag(fs, "territories", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
 	allTerritories := fs.Bool("all-territories", false, "Make the in-app purchase available in every territory in Apple's current territory catalog (mutually exclusive with --territories)")
-	availableInNew := fs.Bool("available-in-new-territories", false, "Include new territories automatically")
+	availableInNew := fs.Bool("available-in-new-territories", false, "Include new territories automatically; without this flag, the in-app purchase's current setting is kept")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -118,6 +119,10 @@ func newIAPAvailabilitySetCommand(d *shared.Deps) *ffcli.Command {
 
 --all-territories selects every territory in Apple's current territory catalog
 instead of a --territories list.
+
+Without --available-in-new-territories, the command keeps the setting the
+in-app purchase has now, or leaves it off when the in-app purchase has no
+availability yet. Pass --available-in-new-territories=false to turn it off.
 
 Examples:
   asc iap pricing availability set --iap-id "IAP_ID" --territories "US,Canada"
@@ -159,6 +164,20 @@ Examples:
 			iapValue, err = resolveIAPLookupIDWithTimeout(ctx, d, client, *appID, iapValue)
 			if err != nil {
 				return err
+			}
+
+			if !shared.FlagProvided(fs, "available-in-new-territories") {
+				readCtx, readCancel := d.Timeout(ctx)
+				current, err := client.GetInAppPurchaseAvailability(readCtx, iapValue)
+				readCancel()
+				switch {
+				case err == nil && !current.Data.Attributes.FutureTerritoriesKnown():
+					return d.MissingUsageError("App Store Connect did not report whether the in-app purchase is available in new territories; pass --available-in-new-territories or --available-in-new-territories=false")
+				case err == nil:
+					*availableInNew = current.Data.Attributes.AvailableInNewTerritories
+				case !errors.Is(err, asc.ErrNotFound):
+					return fmt.Errorf("iap availability set: failed to fetch current availability: %w", err)
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

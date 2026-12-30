@@ -1361,6 +1361,8 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			}
 			if opts.AvailableInNewTerritories {
 				selection += " --available-in-new-territories"
+			} else {
+				selection += " --available-in-new-territories=false"
 			}
 			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set --iap-id %s %s` or choose a different product ID", iapID, iapID, selection)
 		}
