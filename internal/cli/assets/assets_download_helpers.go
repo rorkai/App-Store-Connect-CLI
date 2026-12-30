@@ -284,7 +284,7 @@ type downloadBody struct {
 
 func (b downloadBody) Read(p []byte) (int, error) {
 	n, err := b.Reader.Read(p)
-	if err != nil && err != io.EOF {
+	if err != nil && !errors.Is(err, io.EOF) {
 		err = urlsanitize.NewTransportError("download", urlsanitize.RedactURLForError(b.rawURL), err)
 	}
 	return n, err
