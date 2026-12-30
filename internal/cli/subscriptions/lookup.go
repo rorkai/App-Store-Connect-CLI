@@ -32,14 +32,18 @@ func resolveSubscriptionLookupIDWithTimeout(ctx context.Context, d *shared.Deps,
 	return resolveSubscriptionLookupID(lookupCtx, d, client, appValue, selector)
 }
 
-// subscriptionAppArg is the --app part of a suggested command. Without it, the
-// command would look the subscription up in the configured app.
-func subscriptionAppArg(appValue string) string {
-	appValue = strings.TrimSpace(appValue)
-	if appValue == "" {
+// subscriptionAppArg is the --app part of a suggested command, from the value as
+// typed. Without it, the command would look the subscription up in the
+// configured app.
+func subscriptionAppArg(typedApp string) string {
+	if strings.TrimSpace(typedApp) == "" {
 		return ""
 	}
-	return "--app " + shared.ShellQuoteFlagValueOr(appValue, "APP_ID") + " "
+	quoted, ok := shared.ShellQuote(typedApp)
+	if !ok {
+		quoted = "APP_ID"
+	}
+	return "--app " + quoted + " "
 }
 
 // withMissingAvailabilityHint explains Apple's 404 for a read that includes

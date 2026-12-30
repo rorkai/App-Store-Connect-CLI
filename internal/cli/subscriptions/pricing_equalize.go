@@ -122,7 +122,7 @@ Examples:
 			// Step 0: Fail fast if sale availability does not already cover all pricing territories.
 			fmt.Fprintln(d.IO.ErrOut, "Checking subscription availability coverage...")
 			coveredTerritories, err := waitOutRateLimit(ctx, func() (int, error) {
-				return validateEqualizeAvailability(ctx, d, client, *appID, subID)
+				return validateEqualizeAvailability(ctx, d, client, d.TypedFlagValue(fs.Lookup("app")), subID)
 			})
 			if err != nil {
 				return fmt.Errorf("equalize: %w", err)
@@ -918,8 +918,8 @@ func fetchEqualizations(ctx context.Context, d *shared.Deps, client *asc.Client,
 	return result, nil
 }
 
-func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, subID string) (int, error) {
-	appArg := subscriptionAppArg(appValue)
+func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, typedApp, subID string) (int, error) {
+	appArg := subscriptionAppArg(typedApp)
 	getCtx, getCancel := d.Timeout(ctx)
 	availability, err := client.GetSubscriptionAvailabilityForSubscription(getCtx, subID)
 	getCancel()

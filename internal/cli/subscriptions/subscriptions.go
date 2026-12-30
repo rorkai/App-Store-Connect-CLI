@@ -2422,10 +2422,21 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 				readCtx, readCancel := d.Timeout(ctx)
 				current, err := client.GetSubscriptionAvailabilityForSubscription(readCtx, id)
 				readCancel()
-				if err == nil {
+				switch {
+				case err == nil && !current.Data.Attributes.FutureTerritoriesKnown():
+					return d.MissingUsageError("App Store Connect did not report whether the subscription is available in new territories; pass --available-in-new-territories or --available-in-new-territories=false")
+				case err == nil:
 					*availableInNew = current.Data.Attributes.AvailableInNewTerritories
-				} else if !asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
-					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability edit: failed to fetch current availability: %w", err), "--subscription-id", subscriptionIDNotFoundHint)
+				case errors.Is(err, asc.ErrNotFound):
+					exists, verifyErr := subscriptionExists(ctx, d, client, id)
+					if verifyErr != nil {
+						return fmt.Errorf("subscriptions pricing availability edit: %w", verifyErr)
+					}
+					if !exists {
+						return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability edit: subscription %q was not found: %w", id, err), "--subscription-id", subscriptionIDNotFoundHint)
+					}
+				default:
+					return fmt.Errorf("subscriptions pricing availability edit: failed to fetch current availability: %w", err)
 				}
 			}
 
