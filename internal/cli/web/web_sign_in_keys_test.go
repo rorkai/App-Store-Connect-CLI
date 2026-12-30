@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -431,6 +432,8 @@ func TestWebPushKeysCreateUsesAPNsServiceAndSavesKey(t *testing.T) {
 	}
 	newWebClientFn = func(*webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
 	persistWebSessionFn = func(*webcore.AuthSession) error { return nil }
+	var wantBundleIDs []string
+	wantEnvironment := ""
 	createDeveloperSignInKeyFn = func(context.Context, *webcore.Client, string, string) (*webcore.DeveloperSignInKey, error) {
 		t.Fatal("push-keys create used the Sign in with Apple service")
 		return nil, nil
@@ -439,9 +442,9 @@ func TestWebPushKeysCreateUsesAPNsServiceAndSavesKey(t *testing.T) {
 		t.Fatal("push-keys create used the Sign in with Apple download")
 		return nil, nil
 	}
-	createDeveloperPushKeyFn = func(_ context.Context, _ *webcore.Client, name string) (*webcore.DeveloperSignInKey, error) {
-		if name != "Push" {
-			t.Fatalf("name = %q", name)
+	createDeveloperPushKeyFn = func(_ context.Context, _ *webcore.Client, name string, bundleIDs []string, environment string) (*webcore.DeveloperSignInKey, error) {
+		if name != "Push" || !slices.Equal(bundleIDs, wantBundleIDs) || environment != wantEnvironment {
+			t.Fatalf("name = %q, bundleIDs = %v, environment = %q", name, bundleIDs, environment)
 		}
 		return &webcore.DeveloperSignInKey{KeyID: "KEY123"}, nil
 	}
@@ -482,6 +485,18 @@ func TestWebPushKeysCreateUsesAPNsServiceAndSavesKey(t *testing.T) {
 	if err := command.Exec(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "asc web push-keys download --key-id KEY123") {
 		t.Fatalf("occupied destination error = %v, want the runnable recovery command", err)
 	}
+
+	wantBundleIDs, wantEnvironment = []string{"BUNDLE1", "BUNDLE2"}, "production"
+	d, depsStdout, depsStderr = newWebTestDeps()
+	command = newWebPushKeysCommand(d).Subcommands[0]
+	if err := command.FlagSet.Parse([]string{"--name", "Push", "--bundle-id", "BUNDLE1", "--bundle-id", "BUNDLE2", "--environment", "production", "--output-dir", t.TempDir(), "--confirm"}); err != nil {
+		t.Fatal(err)
+	}
+	runWithWebTestDeps(depsStdout, depsStderr, func() {
+		if err := command.Exec(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestWebPushKeysRevokeRequiresConfirmThenRevokesAPNsKey(t *testing.T) {
@@ -551,7 +566,7 @@ func TestWebPushKeysCreateRefusalNamesListAndRevoke(t *testing.T) {
 	newWebClientFn = func(*webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
 	refusal := &webcore.DeveloperPortalResultError{ResultCode: 1100, Message: "Access denied"}
 	createErr := error(&webcore.DeveloperKeyNotCreatedError{Err: refusal})
-	createDeveloperPushKeyFn = func(context.Context, *webcore.Client, string) (*webcore.DeveloperSignInKey, error) {
+	createDeveloperPushKeyFn = func(context.Context, *webcore.Client, string, []string, string) (*webcore.DeveloperSignInKey, error) {
 		return nil, createErr
 	}
 
