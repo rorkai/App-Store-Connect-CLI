@@ -145,10 +145,7 @@ walk:
 	for index < len(resolved) {
 		token := resolved[index]
 		switch token {
-		case "":
-			index++
-			continue
-		case "--":
+		case "", "--":
 			break walk
 		}
 		if sub := findDirectSubcommand(current, token); sub != nil {
