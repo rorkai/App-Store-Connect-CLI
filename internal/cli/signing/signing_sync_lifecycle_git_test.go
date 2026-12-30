@@ -31,6 +31,8 @@ type lifecycleProfileState struct {
 	// devices already match the enabled device list.
 	otherBundle         string
 	otherProfileCurrent bool
+	// otherCertificates, when set, are the JSON items of its profile's certificates.
+	otherCertificates string
 	// certificates, when set, replaces the JSON items of the certificate lists.
 	certificates string
 	// content, when set, replaces the default content of the profile.
@@ -61,6 +63,8 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 			}
 			return signingFetchJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"profiles","id":"profile-other","attributes":{"name":"Other","profileType":%q,"profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z","profileContent":%q}}]}`,
 				state.profile, base64.StdEncoding.EncodeToString([]byte("profile-profile-other"))))
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/profiles/profile-other/certificates" && state.otherCertificates != "":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[`+state.otherCertificates+`]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/profiles/profile-other/devices":
 			items := make([]string, 0, len(enabledDevices))
 			for _, id := range enabledDevices {

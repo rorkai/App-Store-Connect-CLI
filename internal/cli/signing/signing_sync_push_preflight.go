@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
-	"path"
 	"slices"
 	"strings"
 
@@ -100,37 +99,13 @@ func (count *signingPushFileCount) check(store *signingpkg.GitStore, planned, re
 // certificate that does not exist yet, under stand-in names. An identity context
 // that is already stored for the target is replaced.
 func (stored signingPushRepository) newCertificateRepositoryPaths(profilePath, bundleID, profileType string) []string {
-	return []string{profilePath, "certs/new.cer", "identities/new.p12", stored.newCertificateContextPath(bundleID, profileType)}
-}
-
-func (stored signingPushRepository) newCertificateContextPath(bundleID, profileType string) string {
 	contextPath := "identity-contexts/new-" + bundleID + ".json"
 	for file, artifact := range stored {
 		if artifact.Kind == "identity-context" && artifact.BundleID == bundleID && strings.EqualFold(artifact.ProfileType, profileType) {
 			contextPath = file
 		}
 	}
-	return contextPath
-}
-
-// unstoredTargetPaths are the files each target is certain to add, whether App
-// Store Connect has its profile or a push creates it: a profile that no earlier
-// push stored for the target and the identity context at contextPath.
-func (stored signingPushRepository) unstoredTargetPaths(bundleIDs []string, profileType string, contextPath func(bundleID string) string) []string {
-	var paths []string
-	for _, bundleID := range bundleIDs {
-		profilePath := canonicalSigningPullPath(signingSyncBatchProfilePath(bundleID, profileType, "new"))
-		targetPrefix := strings.TrimSuffix(profilePath, "new"+path.Ext(profilePath))
-		if !slices.ContainsFunc(slices.Collect(maps.Keys(stored)), func(file string) bool {
-			return strings.HasPrefix(canonicalSigningPullPath(file), targetPrefix)
-		}) {
-			paths = append(paths, profilePath)
-		}
-		if contextPath != nil {
-			paths = append(paths, contextPath(bundleID))
-		}
-	}
-	return paths
+	return []string{profilePath, "certs/new.cer", "identities/new.p12", contextPath}
 }
 
 // publishSigningPush publishes the store unless pull would refuse its size.

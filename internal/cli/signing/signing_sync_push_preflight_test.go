@@ -254,16 +254,28 @@ func TestRunSigningSyncBatchCountsEveryTargetBeforeCreating(t *testing.T) {
 	for _, test := range []struct {
 		name              string
 		stored            int
+		further           []string
 		createCertificate bool
+		otherCertificates string
 	}{
 		// One certificate and two profiles.
 		{name: "existing certificate", stored: maxEncryptedSigningFiles - 2},
 		// Certificate, private key, two profiles, and two identity contexts.
 		{name: "new certificate", stored: maxEncryptedSigningFiles - 5, createCertificate: true},
+		// The stored profile has the earlier certificate, so it is not reused.
+		{
+			name: "new certificate and a stored profile", stored: maxEncryptedSigningFiles - 6, createCertificate: true,
+			further: []string{signingSyncBatchProfilePath("com.example.other", "IOS_APP_STORE", "profile-earlier")},
+		},
+		// Two profiles that use one certificate each.
+		{
+			name: "existing profile with another certificate", stored: maxEncryptedSigningFiles - 3,
+			otherCertificates: fmt.Sprintf(`{"type":"certificates","id":"cert-2","attributes":{"serialNumber":"serial-2","certificateType":"IOS_DISTRIBUTION","expirationDate":"2100-01-01T00:00:00Z","certificateContent":%q}}`, base64.StdEncoding.EncodeToString([]byte("another-certificate"))),
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			remoteURL, _ := newSigningSyncBareRemote(t)
-			fillSigningRepository(t, remoteURL, test.stored)
+			fillSigningRepository(t, remoteURL, test.stored, test.further...)
 			options := signingSyncBatchOptions{
 				RepoURL: remoteURL, Password: "repository-password", ProfileType: "IOS_APP_STORE", CreateMissing: true,
 				BundleIDs: []string{"com.example.app", "com.example.other"}, CreateMissingCertificate: test.createCertificate,
@@ -272,7 +284,7 @@ func TestRunSigningSyncBatchCountsEveryTargetBeforeCreating(t *testing.T) {
 				options.IdentityPassword = []byte("identity-password")
 			}
 			var events []string
-			state := &lifecycleProfileState{profile: "IOS_APP_STORE", otherBundle: "com.example.other", noCertificates: test.createCertificate}
+			state := &lifecycleProfileState{profile: "IOS_APP_STORE", otherBundle: "com.example.other", noCertificates: test.createCertificate, otherProfileCurrent: test.otherCertificates != "", otherCertificates: test.otherCertificates}
 			_, err := runSigningSyncBatch(context.Background(), testSigningDeps(), lifecycleStateAPI(t, state, nil, &events), options)
 			if err == nil || !strings.Contains(err.Error(), "257 files") {
 				t.Errorf("error = %v, want the file limit for both targets", err)

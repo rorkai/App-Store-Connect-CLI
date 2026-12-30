@@ -1528,7 +1528,6 @@ func TestRunSigningSyncBatchLaterTargetFailureDoesNotPublishPartialRepository(t 
 	certificateContent := base64.StdEncoding.EncodeToString([]byte("first-certificate-content"))
 	profileContent := base64.StdEncoding.EncodeToString([]byte("first-profile-content"))
 	postCalls := 0
-	certificateCalls := 0
 	client := newSigningFetchTestClient(t, func(req *http.Request) *http.Response {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds":
@@ -1541,8 +1540,7 @@ func TestRunSigningSyncBatchLaterTargetFailureDoesNotPublishPartialRepository(t 
 		case req.Method == http.MethodGet && (req.URL.Path == "/v1/bundleIds/bundle-a/profiles" || req.URL.Path == "/v1/bundleIds/bundle-b/profiles"):
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates":
-			certificateCalls++
-			if certificateCalls > 1 {
+			if postCalls > 0 {
 				return signingFetchJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","title":"certificate lookup unavailable"}]}`)
 			}
 			return signingFetchJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"certificates","id":"certificate-a","attributes":{"serialNumber":"serial-a","certificateType":"IOS_DISTRIBUTION","expirationDate":"2100-01-01T00:00:00Z","certificateContent":%q}}]}`, certificateContent))
