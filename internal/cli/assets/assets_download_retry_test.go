@@ -22,6 +22,7 @@ func TestDownloadURLToFileRetries(t *testing.T) {
 		status       int
 		retryAfter   string
 		partial      bool
+		bodyErr      error
 		cancel       bool
 		permanent    bool
 		wantAttempts int
@@ -43,6 +44,7 @@ func TestDownloadURLToFileRetries(t *testing.T) {
 		{name: "retry after date", status: 503, retryAfter: "date", wantAttempts: 2, wantWait: time.Second},
 		{name: "retry after exceeds cap", status: 503, retryAfter: "60", wantAttempts: 1},
 		{name: "truncated body", partial: true, wantAttempts: 2},
+		{name: "stream reset during the body", partial: true, bodyErr: errors.New("stream error: stream ID 7; INTERNAL_ERROR"), wantAttempts: 2},
 		{name: "cancelled transfer", partial: true, cancel: true, wantAttempts: 1},
 		{name: "retry budget", partial: true, permanent: true, wantAttempts: 4},
 		{name: "not found", status: 404, wantAttempts: 1},
@@ -85,6 +87,9 @@ func TestDownloadURLToFileRetries(t *testing.T) {
 						if calls == 1 || tc.permanent {
 							if tc.partial {
 								readErr := error(io.ErrUnexpectedEOF)
+								if tc.bodyErr != nil {
+									readErr = tc.bodyErr
+								}
 								if tc.cancel {
 									cancel()
 									readErr = context.Canceled

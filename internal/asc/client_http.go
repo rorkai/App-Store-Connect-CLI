@@ -653,7 +653,15 @@ func isTransientTransportError(err error) bool {
 	}
 
 	transportErr := err
-	if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Err != nil {
+	// A sanitized error hides the text of the transport error it wraps.
+	for {
+		sanitized, ok := errors.AsType[*urlsanitize.TransportError](transportErr)
+		if !ok || sanitized.Err == nil {
+			break
+		}
+		transportErr = sanitized.Err
+	}
+	if urlErr, ok := errors.AsType[*url.Error](transportErr); ok && urlErr.Err != nil {
 		transportErr = urlErr.Err
 	}
 	return isTransientHTTPTransportMessage(transportErr.Error())

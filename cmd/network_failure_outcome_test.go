@@ -80,13 +80,13 @@ func TestRunNetworkFailureIsTransportErrorWithHint(t *testing.T) {
 }
 
 // Catches a failure that names no cause or next step: an answer that is not
-// JSON, and a file that Apple's upload storage refuses.
+// JSON, and a file that Apple's upload storage does not confirm.
 func TestRunRefusedOrUnreadableAnswerSaysWhatToDo(t *testing.T) {
 	artifact := filepath.Join(t.TempDir(), "App.zip")
 	if err := os.WriteFile(artifact, []byte("PK\x03\x04"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	const submission = `{"data":{"type":"submissions","id":"2efe2717-52ef-43a5-96dc-0797e4ca1041","attributes":{"awsAccessKeyId":"A","awsSecretAccessKey":"B","awsSessionToken":"C","bucket":"bucket","object":"object"}}}`
+	const submission = `{"data":{"type":"newSubmissions","id":"2efe2717-52ef-43a5-96dc-0797e4ca1041","attributes":{"awsAccessKeyId":"A","awsSecretAccessKey":"B","awsSessionToken":"C","bucket":"bucket","object":"object"}}}`
 	submit := []string{"notarization", "submit", "--file", artifact}
 	for _, test := range []struct {
 		name, answer, wantStderr, wantType, wantJSONHint string
@@ -103,9 +103,9 @@ func TestRunRefusedOrUnreadableAnswerSaysWhatToDo(t *testing.T) {
 			wantType:   "request_failed", wantJSONHint: "Verify the current state",
 		},
 		{
-			name: "notarization file refused", answer: submission, args: submit,
-			wantStderr: "S3 upload failed with status 503: Service Unavailable\nHint: Apple's upload storage did not accept the file",
-			wantType:   "command_failed", wantJSONHint: "Run asc notarization submit again",
+			name: "notarization file not confirmed", answer: submission, args: submit,
+			wantStderr: "S3 upload failed with status 503: Service Unavailable\nHint: Apple's upload storage did not confirm the file. Check asc notarization status --id 2efe2717-52ef-43a5-96dc-0797e4ca1041 before",
+			wantType:   "command_failed", wantJSONHint: "asc notarization list before submitting",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

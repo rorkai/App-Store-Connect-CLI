@@ -41,7 +41,7 @@ const (
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
 	downloadTimeoutHint  = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
-	malformedHint        = "The answer was cut short or was not in the expected format. Try again; if it repeats, check whether a proxy, VPN or network sign-in page answers in the server's place."
+	malformedHint        = "The answer was cut short or was not in the expected format. A proxy, VPN or network sign-in page can answer in the server's place. Verify the outcome of any write before repeating it."
 	unansweredWriteHint  = "App Store Connect did not answer this change, so it may already be applied. Check the current state before retrying."
 	unreadableWriteHint  = "App Store Connect accepted this change but its reply could not be read, so the change may already be applied. Check the current state before retrying."
 	symlinkedConfigHint  = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
