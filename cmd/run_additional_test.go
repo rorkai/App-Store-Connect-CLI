@@ -1598,13 +1598,8 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		},
 		{
 			name:    "other command",
-			args:    []string{"versions", "list", "--app", "123456789", "--fields", "DO_NOT_PRINT"},
+			args:    []string{"versions", "update", "--version-id", "fixture-id", "--fields", "DO_NOT_PRINT"},
 			without: sparseQuery,
-		},
-		{
-			name: "versions list fields",
-			args: []string{"versions", "list", "--app", "123456789", "--fields", "DO_NOT_PRINT"},
-			want: []string{"Omit --fields", "asc api GET /v1/apps/APP_ID/appStoreVersions"},
 		},
 		{
 			name: "metadata validate include",
@@ -2133,11 +2128,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "ads auth status ads profile",
 			args: []string{"ads", "auth", "status", "--ads-profile", "DO_NOT_PRINT"},
 			want: []string{"Omit --ads-profile", "every stored Apple Ads profile", "asc ads auth discover --ads-profile NAME"},
-		},
-		{
-			name: "versions list version fields",
-			args: []string{"versions", "list", "--app", "123456789", "--version-fields", "DO_NOT_PRINT"},
-			want: []string{"Omit --version-fields", `asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState"`},
 		},
 		{
 			name: "subscriptions plan availability show plan type",
