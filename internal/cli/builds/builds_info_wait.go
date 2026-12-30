@@ -54,7 +54,7 @@ func waitForBuildInfo(
 	if failure := shared.BuildUploadFailureError(observed.upload); failure != nil {
 		return nil, fmt.Errorf("%s; %w", prefix, failure)
 	}
-	state := buildWaitNothingVisibleState
+	state := buildWaitNothingVisibleState + "; " + buildWaitNothingVisibleAdvice(selector)
 	if observed.upload != nil {
 		state = describeBuildWaitPendingUpload(buildWaitPendingUpload(observed.upload))
 	}
