@@ -488,11 +488,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm",
 			"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
 		},
-		"create": {"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY"},
+		"create": {"asc pricing current --app APP_ID", "asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY"},
 		"update": {"asc pricing current --app APP_ID", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
 		"add":    {"asc pricing current --app APP_ID", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
 		"change": {"asc pricing current --app APP_ID", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
-		"free":   {"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY"},
+		"free":   {"asc pricing current --app APP_ID", "asc pricing schedule create --app APP_ID --free --base-territory TERRITORY"},
 	},
 	"asc pricing availability": {
 		"set": {
