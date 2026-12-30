@@ -367,9 +367,6 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc testflight pre-release builds list" && flagName == "app":
 				diagnosticHint = "For builds in an app, run asc builds list --app APP_ID. To list by pre-release version ID, find it with asc testflight pre-release list --app APP_ID, then pass it to this command as --id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
-			case commandName == "asc versions list" && flagName == "fields":
-				diagnosticHint = `Omit --fields to list full versions. To request sparse fields, use asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState".`
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc metadata validate" && flagName == "include":
 				diagnosticHint = "asc metadata validate checks localization files and has no --include. To check categories, age-rating, or review-information files, run asc metadata plan --app APP_ID --version VERSION --dir DIR --include SCOPES."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
@@ -1566,7 +1563,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc ads targeting-keywords find", "campaign"}:                                 adsFindCampaignHint,
 	{"asc ads targeting-keywords find", "campaign-id"}:                              adsFindCampaignHint,
 	{"asc ads auth status", "ads-profile"}:                                          "Omit --ads-profile: asc ads auth status lists every stored Apple Ads profile (add --validate to check each one). To check one profile's access, run asc ads auth discover --ads-profile NAME.",
-	{"asc versions list", "version-fields"}:                                         `Omit --version-fields to list full versions. To request sparse version fields, use asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState".`,
 	{"asc subscriptions pricing plan-availability show", "plan-type"}:               "Omit --plan-type: show prints every billing plan availability of the subscription. --plan-type selects the plan for asc subscriptions pricing plan-availability set.",
 	{"asc screenshots download", "app"}:                                             "App IDs are not version localization IDs. Find data[].id with asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json, then run asc screenshots download --version-localization VERSION_LOCALIZATION_ID --output-dir DIR.",
 	{"asc builds list", "group"}:                                                    buildsListGroupHint,

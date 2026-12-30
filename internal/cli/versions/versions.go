@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -75,6 +76,8 @@ func newVersionsListCommand(d *shared.Deps) *ffcli.Command {
 	version := fs.String("version", "", "Filter by version string (comma-separated)")
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
 	state := fs.String("state", "", "Filter by state (comma-separated)")
+	fields := shared.BindOnceCSVFlag(fs, "fields", "Version fields to return, comma-separated: "+strings.Join(shared.IncludedResourceFields("appStoreVersions"), ", "))
+	shared.BindFlagAlias(fs, "version-fields", "fields")
 	include := shared.BindOnceCSVFlag(fs, "include", "Include related resources: "+strings.Join(appStoreVersionsIncludeList(), ", "))
 	includedFields := shared.BindIncludedFieldFlags(fs, appStoreVersionIncludedResources)
 	includeSensitive := shared.BindIncludeSensitiveFlag(fs)
@@ -110,8 +113,11 @@ Use --include to return related resources in the same response instead of
 issuing a follow-up request per version. Included review-detail passwords are
 redacted by default; use --include-sensitive to print them explicitly.
 
+Use --fields to select version attributes. Included relationships are retained.
+
 Examples:
   asc versions list --app "123456789"
+  asc versions list --app "123456789" --fields "versionString,appVersionState"
   asc versions list --app "123456789" --version "1.0.0"
   asc versions list --app "123456789" --platform IOS --state READY_FOR_REVIEW
   asc versions list --app "123456789" --state READY_FOR_DISTRIBUTION --latest
@@ -121,7 +127,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "versions list", 200, "version", "platform", "state"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "versions list", 200, "version", "platform", "state", "fields"); err != nil {
 				return err
 			}
 			if *latest && strings.TrimSpace(*next) != "" {
@@ -153,6 +159,16 @@ Examples:
 			if len(includeValues) > 0 && strings.TrimSpace(*next) != "" {
 				return shared.WithDiagnostic(d.InvalidUsageError("versions list: --next cannot be combined with --include"), shared.DiagnosticConflictingInput, "--include")
 			}
+			fieldValues, err := shared.NormalizeSelection(fields.String(), shared.IncludedResourceFields("appStoreVersions"), "--fields")
+			if err != nil {
+				return d.UsageErr(fmt.Errorf("versions list: %w", err))
+			}
+			if fields.Provided() && len(fieldValues) == 0 {
+				return shared.WithDiagnostic(d.InvalidUsageError("versions list: --fields must not be empty"), shared.DiagnosticInvalidInput, "--fields")
+			}
+			if *latest && fields.Provided() && (!slices.Contains(fieldValues, "platform") || !slices.Contains(fieldValues, "createdDate")) {
+				return shared.WithDiagnostic(d.InvalidUsageError("versions list: --latest compares platform and createdDate; add both to --fields"), shared.DiagnosticConflictingInput, "--fields")
+			}
 			included, err := includedFields.Resolve("versions list", *next, includeValues)
 			if err != nil {
 				return err
@@ -178,6 +194,7 @@ Examples:
 				asc.WithAppStoreVersionsPlatforms(platforms),
 				asc.WithAppStoreVersionsVersionStrings(shared.SplitCSV(*version)),
 				asc.WithAppStoreVersionsStates(states),
+				asc.WithAppStoreVersionsFields(fieldValues),
 				asc.WithAppStoreVersionsInclude(includeValues),
 				asc.WithIncludedFields[asc.AppStoreVersionsOption](included),
 				asc.NextURL[asc.AppStoreVersionsOption](*next),
