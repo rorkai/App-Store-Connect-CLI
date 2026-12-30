@@ -20,16 +20,31 @@ const (
 	buildWaitReportPendingHint = "add --report-pending to print this state on stdout and exit 7"
 )
 
-const buildWaitTimeoutJSONHint = "The build was not ready when --timeout expired. Rerun the same asc builds wait command to keep waiting, selecting a build that was already found with --build-id BUILD_ID, or add --report-pending to print the pending state and its resumeCommand on stdout with exit code 7. If no build was found, it may still be uploading or processing, or have another platform or version: check asc builds uploads list --app APP_ID, and asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion --output json."
+const buildWaitTimeoutJSONHint = "The build was not ready when --timeout expired. Rerun the same asc builds wait command to keep waiting, selecting a build that was already found with --build-id BUILD_ID, or add --report-pending to print the pending state and its resumeCommand on stdout with exit code 7. If no build was found, it may still be uploading or processing, or be ruled out by --platform, --version or --since if you passed one: check asc builds uploads list --app APP_ID, and asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion --output json."
 
 const buildWaitNothingVisibleState = "no build or build upload matching the selector is visible yet"
 
 // buildWaitNothingVisibleAdvice names what a wait that saw nothing cannot tell
-// apart, a late upload or a wrong --platform or --version, and how to check.
+// apart, a late upload or a filter that rules the build out, and how to check.
 func buildWaitNothingVisibleAdvice(selector appBuildWaitSelector) string {
-	advice := fmt.Sprintf("the build may still be uploading or processing, or have another platform or version: see the received uploads with asc builds uploads list --app %q", selector.AppID)
+	var filters []string
+	if selector.Platform != "" {
+		filters = append(filters, "--platform")
+	}
+	if selector.Version != "" {
+		filters = append(filters, "--version")
+	}
+	if selector.Since != nil {
+		filters = append(filters, "--since")
+	}
+	prefix := shared.NextCommandPrefix()
+	advice := "the build may still be uploading or processing"
+	if len(filters) > 0 {
+		advice += ", or be ruled out by " + strings.Join(filters, " or ")
+	}
+	advice += fmt.Sprintf(": see the received uploads with %s builds uploads list --app %q", prefix, selector.AppID)
 	if number, ok := shared.ShellQuote(selector.BuildNumber); ok && selector.BuildNumber != "" {
-		advice += fmt.Sprintf(", and the builds with this number with asc builds list --app %q --build-number %s --include preReleaseVersion --output json", selector.AppID, number)
+		advice += fmt.Sprintf(", and the builds with this number with %s builds list --app %q --build-number %s --include preReleaseVersion --output json", prefix, selector.AppID, number)
 	}
 	return advice
 }
