@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -56,7 +57,7 @@ func TestRefusedAttributeHintNamesTheInput(t *testing.T) {
 		{
 			name: "review note not taken", args: setupIAP, lookups: iapReads, request: iap,
 			body:     refusal(attributeError("ENTITY_ERROR.ATTRIBUTE.NOT_ALLOWED", "reviewNote")),
-			wantHint: "App Store Connect does not take --review-note in this request and saved nothing from it: leave it out to save the rest.",
+			wantHint: "App Store Connect does not allow --review-note in this request and saved nothing from it. If the command makes other changes and does not require it, run it again without it.",
 		},
 		{
 			name: "product ID taken", args: setupIAP, lookups: iapReads, request: iap,
@@ -79,12 +80,24 @@ func TestRefusedAttributeHintNamesTheInput(t *testing.T) {
 				if code != cmd.ExitConflict {
 					t.Fatalf("exit code = %d, want %d (stderr %q)", code, cmd.ExitConflict, stderr)
 				}
-				if test.wantHint == "" {
-					if strings.Contains(stderr, "run the command again") || strings.Contains(stderr, "leave it out") {
-						t.Fatalf("stderr = %q, want no advice about an attribute", stderr)
+				hint := stderr
+				if mode == "json" {
+					var envelope struct {
+						Error struct {
+							Hint string `json:"hint"`
+						} `json:"error"`
 					}
-				} else if !strings.Contains(stderr, test.wantHint) {
-					t.Fatalf("stderr = %q, want hint %q", stderr, test.wantHint)
+					if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+						t.Fatalf("decode stderr %q: %v", stderr, err)
+					}
+					hint = envelope.Error.Hint
+				}
+				if test.wantHint == "" {
+					if strings.Contains(hint, "run the command again") || strings.Contains(hint, "run it again without it") {
+						t.Fatalf("hint = %q, want no advice about an attribute", hint)
+					}
+				} else if !strings.Contains(hint, test.wantHint) {
+					t.Fatalf("hint = %q, want %q", hint, test.wantHint)
 				}
 			})
 		}

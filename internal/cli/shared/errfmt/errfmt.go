@@ -699,7 +699,7 @@ func refusedAttributeNextStep(path string, entries []asc.APIErrorEntry) string {
 				step += " Write the phone number with a plus sign and country code, for example +1 408 555 0100."
 			}
 		case "ENTITY_ERROR.ATTRIBUTE.NOT_ALLOWED":
-			step = "App Store Connect does not take " + input + " in this request and saved nothing from it: leave it out to save the rest."
+			step = "App Store Connect does not allow " + input + " in this request and saved nothing from it. If the command makes other changes and does not require it, run it again without it."
 		}
 		if step != "" && !slices.Contains(steps, step) {
 			steps = append(steps, step)
