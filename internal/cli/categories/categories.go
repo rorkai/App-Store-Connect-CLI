@@ -38,6 +38,7 @@ Examples:
 func newCategoriesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("categories list", flag.ExitOnError)
 
+	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
 	limit := fs.Int("limit", 200, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -54,6 +55,7 @@ and secondary categories.
 
 Examples:
   asc categories list
+  asc categories list --platform MAC_OS
   asc categories list --output table
   asc categories list --paginate
   asc categories list --next "<links.next>"
@@ -64,8 +66,15 @@ Examples:
 			if *limit < 1 || *limit > 200 {
 				return d.InvalidUsageErrorf("categories list: --limit must be between 1 and 200")
 			}
-			if err := d.ValidatePaginationFlags(ctx, fs, "categories list", 200, "limit"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "categories list", 200, "limit", "platform"); err != nil {
 				return err
+			}
+			platforms, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
+			if err != nil {
+				return d.UsageErr(fmt.Errorf("categories list: %w", err))
+			}
+			if shared.FlagProvided(fs, "platform") && len(platforms) == 0 {
+				return d.InvalidUsageError("categories list: --platform must not be empty")
 			}
 
 			client, err := d.Client()
@@ -78,6 +87,7 @@ Examples:
 
 			opts := []asc.AppCategoriesOption{
 				asc.WithAppCategoriesLimit(*limit),
+				asc.WithAppCategoriesPlatforms(platforms),
 				asc.NextURL[asc.AppCategoriesOption](*next),
 			}
 
