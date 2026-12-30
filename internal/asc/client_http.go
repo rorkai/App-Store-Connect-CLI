@@ -529,6 +529,8 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 		)
 	}
 
+	var connection connectionTrace
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), connection.clientTrace()))
 	var writeSent atomic.Bool
 	if shouldLimitMutatingMethod(method) {
 		if observe, ok := ctx.Value(mutationDispatchObserverKey{}).(func()); ok && observe != nil {
@@ -542,6 +544,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	elapsed := time.Since(start)
 
 	if err != nil {
+		err = connection.classify(err)
 		if message := redactSubmittedSecret(ctx, err.Error()); message != err.Error() {
 			err = &submittedSecretRedactedError{message: message, cause: err}
 		}

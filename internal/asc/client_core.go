@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
@@ -758,6 +761,7 @@ func newDefaultHTTPClient(timeout time.Duration) *http.Client {
 		clonedTransport.WriteBufferSize = defaultHTTPWriteBufferSize
 	}
 	CheckConnectionHealth(clonedTransport)
+	limitConnectTime(clonedTransport)
 	ReportProxyRefusals(clonedTransport)
 
 	return &http.Client{
@@ -801,6 +805,56 @@ func CheckConnectionHealth(transport *http.Transport) {
 	}
 	transport.HTTP2.SendPingTimeout = 10 * time.Second
 	transport.HTTP2.PingTimeout = 5 * time.Second
+}
+
+// connectTimeout is half the default request timeout, so a read whose
+// connection attempt gets no answer has time left for a new one.
+const connectTimeout = 15 * time.Second
+
+// limitConnectTime ends an attempt to open a connection after connectTimeout
+// with an error that reads retry.
+func limitConnectTime(transport *http.Transport) {
+	dial := transport.DialContext
+	if dial == nil {
+		return
+	}
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		dialCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+		defer cancel()
+		conn, err := dial(dialCtx, network, address)
+		if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+			return nil, &connectTimeoutError{message: err.Error()}
+		}
+		return conn, err
+	}
+}
+
+// connectTimeoutError is a connection attempt that got no answer in time. It
+// does not match context.DeadlineExceeded, which would read as a slow answer.
+type connectTimeoutError struct{ message string }
+
+func (e *connectTimeoutError) Error() string   { return e.message }
+func (e *connectTimeoutError) Timeout() bool   { return true }
+func (e *connectTimeoutError) Temporary() bool { return true }
+
+// connectionTrace records whether a request that timed out had a connection.
+type connectionTrace struct{ requested, obtained atomic.Bool }
+
+func (t *connectionTrace) clientTrace() *httptrace.ClientTrace {
+	return &httptrace.ClientTrace{
+		GetConn: func(string) { t.requested.Store(true) },
+		GotConn: func(httptrace.GotConnInfo) { t.obtained.Store(true) },
+	}
+}
+
+// classify turns a deadline that ended while connecting into a connection
+// failure. Any other error is returned unchanged.
+func (t *connectionTrace) classify(err error) error {
+	urlErr, ok := errors.AsType[*url.Error](err)
+	if !ok || !t.requested.Load() || t.obtained.Load() || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return &url.Error{Op: urlErr.Op, URL: urlErr.URL, Err: &connectTimeoutError{message: "timed out while connecting"}}
 }
 
 func newClientWithHTTPClient(keyID, issuerID, privateKeyPath string, httpClient *http.Client) (*Client, error) {
