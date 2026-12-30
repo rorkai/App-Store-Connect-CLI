@@ -63,11 +63,10 @@ type WebCapabilityRequestIssue struct {
 type WebCapabilityRequestResult struct {
 	Form string `json:"form"`
 	// Outcome is ready (dry run), sent, changed, invalid, rejected or unknown.
-	Outcome  string                      `json:"outcome"`
-	Message  string                      `json:"message"`
-	TeamID   string                      `json:"teamId,omitempty"`
-	Errors   []WebCapabilityRequestIssue `json:"errors,omitempty"`
-	Warnings []WebCapabilityRequestIssue `json:"warnings,omitempty"`
+	Outcome string                      `json:"outcome"`
+	Message string                      `json:"message"`
+	TeamID  string                      `json:"teamId,omitempty"`
+	Errors  []WebCapabilityRequestIssue `json:"errors,omitempty"`
 	// Page is the current form when it changed.
 	Page *WebCapabilityRequestForm `json:"page,omitempty"`
 }
@@ -142,7 +141,7 @@ func webCapabilityRequestResultRows(result *WebCapabilityRequestResult) ([]strin
 		return headers, nil
 	}
 	rows := [][]string{{result.Form, result.Outcome, "", result.Message}}
-	for _, issue := range append(append([]WebCapabilityRequestIssue{}, result.Errors...), result.Warnings...) {
+	for _, issue := range result.Errors {
 		rows = append(rows, []string{result.Form, result.Outcome, issue.Field, issue.Message})
 	}
 	return headers, rows

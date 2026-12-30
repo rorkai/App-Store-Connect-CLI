@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"net/url"
 	"slices"
 	"strconv"
@@ -23,10 +24,15 @@ const (
 	capabilityRequestToken     = "token"
 )
 
+// capabilityRequestAccount names the controls that differ per account or page
+// load. Their values are never shown and are not part of a form's version.
+var capabilityRequestAccount = []string{"contact_name", "contact_email", capabilityRequestTeamField, capabilityRequestToken}
+
 // capabilityRequestScripted lists the forms whose page script adds answers of
 // its own. Without them Apple would receive a different request than the page
 // sends, so asc shows these forms but does not send them.
 var capabilityRequestScripted = map[string]string{
+	"default-browser-entitlement":      "Apple's page looks up the Bundle ID and can add a hidden answer to this request; fill it in on Apple's page.",
 	"web-browser-engine":               "Apple's page looks up the Bundle ID and adds hidden answers to this request; fill it in on Apple's page.",
 	"sirikit-media-intent-for-homepod": "Apple's page adds questions for each further team to this request; fill it in on Apple's page.",
 }
@@ -36,7 +42,9 @@ type capabilityRequestControl struct {
 	node  *html.Node
 	kind  string // hidden, readonly, submit or a field type
 	name  string
-	value string // value attribute, or what an untouched control sends
+	value string // value attribute or text
+	// selected holds the options an untouched select sends.
+	selected []string
 }
 
 // capabilityRequestPage is a parsed request form with what is needed to send it.
@@ -82,16 +90,23 @@ func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityR
 		Fields:      []asc.WebCapabilityRequestField{}, Text: []string{},
 	}
 	page.collectControls(form)
-	if page.form.Unsupported == "" && !slices.ContainsFunc(page.controls, func(control capabilityRequestControl) bool { return control.kind == "submit" }) {
-		page.form.Unsupported = "Apple's page has no button to send this form; see its text for the reason."
-	}
 	if !slices.ContainsFunc(page.controls, func(control capabilityRequestControl) bool { return control.name == capabilityRequestToken }) ||
 		!slices.ContainsFunc(page.controls, func(control capabilityRequestControl) bool { return control.name == capabilityRequestTeamField }) {
 		return nil, fmt.Errorf("apple's request form has no token or team; its layout may have changed")
 	}
-	page.collectFields(form, base)
+	listed := page.collectFields(form, base)
+	if page.form.Unsupported == "" {
+		page.form.Unsupported = page.unsupported(document, form, base, listed)
+	}
 
-	encoded, err := json.Marshal(page.form)
+	// The version also covers what is sent without being a question.
+	var fixed [][]string
+	for _, control := range page.controls {
+		if control.name != "" && isAccountControl(control) && !slices.Contains(capabilityRequestAccount, control.name) {
+			fixed = append(fixed, []string{control.kind, control.name, control.value})
+		}
+	}
+	encoded, err := json.Marshal([]any{page.form, fixed})
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode Apple's request form: %w", err)
 	}
@@ -100,8 +115,59 @@ func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityR
 	return page, nil
 }
 
+// unsupported says why asc would not send what a browser sends for this form,
+// or returns "".
+func (page *capabilityRequestPage) unsupported(document, form *html.Node, base *url.URL, listed map[*html.Node]bool) string {
+	var submits []capabilityRequestControl
+	otherTarget := false
+	for _, control := range page.controls {
+		if control.kind != "submit" {
+			continue
+		}
+		submits = append(submits, control)
+		for _, name := range []string{"formaction", "formmethod", "formenctype"} {
+			_, set := htmlAttrValue(control.node, name)
+			otherTarget = otherTarget || set
+		}
+	}
+	target, err := base.Parse(strings.TrimSpace(htmlAttr(form, "action")))
+	switch {
+	case len(submits) == 0:
+		return "Apple's page has no button to send this form; see its text for the reason."
+	case otherTarget || err != nil || target.String() != base.String() ||
+		!strings.EqualFold(htmlAttr(form, "method"), "post") || !strings.EqualFold(htmlAttr(form, "enctype"), "multipart/form-data"):
+		return "Apple's page sends this form in another way than asc does; fill it in on Apple's page."
+	case len(submits) > 1 && slices.ContainsFunc(submits, func(control capabilityRequestControl) bool { return control.name != "" }):
+		return "Apple's page has several buttons that send this form; fill it in on Apple's page."
+	}
+
+	kinds := map[string]string{}
+	for _, control := range page.controls {
+		if control.name == "" || control.kind == "hidden" || control.kind == "submit" || slices.Contains(capabilityRequestAccount, control.name) {
+			continue
+		}
+		if !listed[control.node] {
+			return fmt.Sprintf("Apple's form also sends %q, which asc cannot show; fill it in on Apple's page.", control.name)
+		}
+		if kind, seen := kinds[control.name]; seen && (kind != control.kind || (kind != "radio" && kind != "checkbox")) {
+			return fmt.Sprintf("Apple's form asks for %q more than once; fill it in on Apple's page.", control.name)
+		}
+		kinds[control.name] = control.kind
+	}
+	// A form attribute ties a control to a form it is not inside of.
+	for node := range htmlLiveNodes(document) {
+		switch node.DataAtom {
+		case atom.Input, atom.Button, atom.Select, atom.Textarea:
+			if owner, set := htmlAttrValue(node, "form"); set && (owner == capabilityRequestFormID) != htmlInside(node, form) {
+				return "Apple's form has inputs outside of it; fill it in on Apple's page."
+			}
+		}
+	}
+	return ""
+}
+
 func findCapabilityRequestForm(document *html.Node) *html.Node {
-	for node := range document.Descendants() {
+	for node := range htmlLiveNodes(document) {
 		if node.DataAtom == atom.Form && htmlAttr(node, "id") == capabilityRequestFormID {
 			return node
 		}
@@ -121,7 +187,7 @@ func capabilityRequestTitle(document *html.Node) string {
 }
 
 func (page *capabilityRequestPage) collectControls(form *html.Node) {
-	for node := range form.Descendants() {
+	for node := range htmlLiveNodes(form) {
 		control := capabilityRequestControl{node: node, name: htmlAttr(node, "name"), value: htmlAttr(node, "value")}
 		_, readonly := htmlAttrValue(node, "readonly")
 		switch node.DataAtom {
@@ -155,7 +221,7 @@ func (page *capabilityRequestPage) collectControls(form *html.Node) {
 			}
 		case atom.Select:
 			control.kind = "select"
-			control.value = selectedHTMLOption(node)
+			control.selected = selectedHTMLOptions(node)
 		default:
 			continue
 		}
@@ -216,8 +282,10 @@ func capabilityRequestGroup(control, form *html.Node) *html.Node {
 }
 
 // collectFields walks the form in reading order. A question's label is inside
-// its group or, on many forms, the paragraph right before it.
-func (page *capabilityRequestPage) collectFields(form *html.Node, base *url.URL) {
+// its group or, on many forms, the paragraph right before it. It returns the
+// controls that a field stands for.
+func (page *capabilityRequestPage) collectFields(form *html.Node, base *url.URL) map[*html.Node]bool {
+	listed := map[*html.Node]bool{}
 	groups := map[*html.Node][]capabilityRequestControl{}
 	for _, control := range page.controls {
 		if control.kind != "submit" {
@@ -253,6 +321,11 @@ func (page *capabilityRequestPage) collectFields(form *html.Node, base *url.URL)
 				before.used = true
 			}
 			continue
+		}
+		for _, control := range controls {
+			if !isAccountControl(control) {
+				listed[control.node] = true
+			}
 		}
 		label, help := capabilityRequestGroupText(block.group, controls, base)
 		names := capabilityRequestFieldNames(controls)
@@ -293,6 +366,7 @@ func (page *capabilityRequestPage) collectFields(form *html.Node, base *url.URL)
 			page.form.Text = append(page.form.Text, text)
 		}
 	}
+	return listed
 }
 
 // isConditionalMessage reports a lone paragraph that starts hidden, such as
@@ -403,6 +477,9 @@ func capabilityRequestField(name string, controls []capabilityRequestControl, ba
 			}
 		}
 		field.Options = append(field.Options, option)
+		if _, checked := htmlAttrValue(control.node, "checked"); checked {
+			field.Default = append(field.Default, control.value)
+		}
 	}
 	switch first.kind {
 	case "select":
@@ -412,12 +489,20 @@ func capabilityRequestField(name string, controls []capabilityRequestControl, ba
 				field.Options = append(field.Options, option)
 			}
 		}
+		for _, value := range first.selected {
+			if value != "" {
+				field.Default = append(field.Default, value)
+			}
+		}
 	case "checkbox":
 		field.Multiple = len(field.Options) > 1 || strings.HasSuffix(name, "[]")
 	case "file":
 		field.Accept, field.MaxBytes = capabilityRequestFileRules(first.node)
 	case "radio":
 	default:
+		if first.value != "" {
+			field.Default = []string{first.value}
+		}
 		if limit, err := strconv.Atoi(htmlAttr(first.node, "maxlength")); err == nil && limit > 0 {
 			field.MaxLength = limit
 		}
@@ -455,6 +540,32 @@ func htmlInHidden(node *html.Node) bool {
 		}
 	}
 	return false
+}
+
+func htmlInside(node, ancestor *html.Node) bool {
+	for ; node != nil; node = node.Parent {
+		if node == ancestor {
+			return true
+		}
+	}
+	return false
+}
+
+// htmlLiveNodes yields the nodes below root in document order without the
+// content of templates, which is not part of the page.
+func htmlLiveNodes(root *html.Node) iter.Seq[*html.Node] {
+	return func(yield func(*html.Node) bool) {
+		var walk func(*html.Node) bool
+		walk = func(node *html.Node) bool {
+			for child := range node.ChildNodes() {
+				if !yield(child) || (child.DataAtom != atom.Template && !walk(child)) {
+					return false
+				}
+			}
+			return true
+		}
+		walk(root)
+	}
 }
 
 func htmlClosestLabel(node *html.Node) *html.Node {
@@ -501,23 +612,27 @@ func htmlOptions(node *html.Node) []asc.WebCapabilityRequestOption {
 	return options
 }
 
-// selectedHTMLOption returns what a browser sends for an untouched select.
-func selectedHTMLOption(node *html.Node) string {
+// selectedHTMLOptions returns what a browser sends for an untouched select.
+func selectedHTMLOptions(node *html.Node) []string {
 	options := htmlOptions(node)
+	var selected []string
 	index := 0
 	for child := range node.Descendants() {
 		if child.DataAtom != atom.Option {
 			continue
 		}
-		if _, selected := htmlAttrValue(child, "selected"); selected {
-			return options[index].Value
+		if _, set := htmlAttrValue(child, "selected"); set {
+			selected = append(selected, options[index].Value)
 		}
 		index++
 	}
 	if _, multiple := htmlAttrValue(node, "multiple"); multiple || len(options) == 0 {
-		return ""
+		return selected
 	}
-	return options[0].Value
+	if len(selected) == 0 {
+		return []string{options[0].Value}
+	}
+	return selected[len(selected)-1:]
 }
 
 // htmlText returns all text of a node on one line, without skipped elements.
@@ -592,13 +707,18 @@ func htmlBlocksWithGroups(root *html.Node, base *url.URL, skip func(*html.Node) 
 				context.paragraph = node
 			}
 		}
-		start := line.Len()
+		before := len(blocks)
 		for child := range node.ChildNodes() {
 			walk(child)
 		}
 		if node.DataAtom == atom.A && base != nil {
-			if address := htmlLink(node, base); address != "" && !strings.Contains(line.String()[start:], address) {
-				line.WriteString(" (" + address + ")")
+			if address := htmlLink(node, base); address != "" && !strings.Contains(htmlRawText(node), address) {
+				// A block inside the link has already ended the line.
+				if last := len(blocks) - 1; last >= before && blocks[last].group == nil && strings.TrimSpace(line.String()) == "" {
+					blocks[last].text += " (" + address + ")"
+				} else {
+					line.WriteString(" (" + address + ")")
+				}
 			}
 		}
 	}

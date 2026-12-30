@@ -10,12 +10,14 @@ import (
 	"maps"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptrace"
 	"net/mail"
 	"net/textproto"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"unicode/utf16"
 
 	"golang.org/x/net/html"
@@ -53,7 +55,9 @@ type CapabilityRequestSubmission struct {
 	Form string
 	// Version is the version of the form the answers were written for.
 	Version string
-	// Answers maps field names to values. An empty list leaves a field empty.
+	// Answers maps field names to values. An empty list leaves a field empty. A
+	// field without an answer keeps the page's default, and so does one with a
+	// nil list, which also says that Apple's page does not show it.
 	Answers map[string][]string
 	// Files answer the form's file fields, at most one for each.
 	Files []CapabilityRequestFile
@@ -62,7 +66,8 @@ type CapabilityRequestSubmission struct {
 }
 
 // ParseCapabilityRequestAnswers reads answers from a JSON object of field names
-// to a string, or to a list of strings for fields that take several.
+// to a string, or to a list of strings for fields that take several. Null, for
+// a field Apple's page does not show, becomes a nil list.
 func ParseCapabilityRequestAnswers(data []byte) (map[string][]string, error) {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -73,7 +78,7 @@ func ParseCapabilityRequestAnswers(data []byte) (map[string][]string, error) {
 		var one *string
 		if err := json.Unmarshal(value, &one); err == nil {
 			answers[name] = nil
-			if one != nil && *one != "" {
+			if one != nil {
 				answers[name] = []string{*one}
 			}
 			continue
@@ -112,7 +117,7 @@ func (c *Client) SubmitCapabilityRequest(ctx context.Context, submission Capabil
 	result := &asc.WebCapabilityRequestResult{Form: page.form.Form}
 	if page.form.Version != submission.Version {
 		result.Outcome, result.Page = CapabilityRequestChanged, &page.form
-		result.Message = "The form is not the version these answers were written for. Nothing was sent."
+		result.Message = "The form is not the version these answers were written for; read it again with view. Nothing was sent."
 		return result, nil
 	}
 	if page.form.Unsupported != "" {
@@ -124,7 +129,7 @@ func (c *Client) SubmitCapabilityRequest(ctx context.Context, submission Capabil
 		return nil, err
 	}
 	result.TeamID = team.TeamID
-	result.Errors, result.Warnings = checkCapabilityRequestAnswers(page.form.Fields, submission.Answers, submission.Files)
+	result.Errors = checkCapabilityRequestAnswers(page.form.Fields, submission.Answers, submission.Files)
 	if len(result.Errors) > 0 {
 		result.Outcome, result.Message = CapabilityRequestInvalid, "The answers do not fit the form. Nothing was sent."
 		return result, nil
@@ -193,9 +198,10 @@ func (c *Client) capabilityRequestTeam(page *capabilityRequestPage) (developerPo
 }
 
 // checkCapabilityRequestAnswers applies the checks of Apple's page. Whether a
-// conditional field is shown is only known to the page's script, so a missing
-// one is a warning.
-func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answers map[string][]string, files []CapabilityRequestFile) (issues, warnings []asc.WebCapabilityRequestIssue) {
+// conditional field is shown is only known to the page's script, so a required
+// one needs an answer or a nil list, which says that the page does not show it.
+func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answers map[string][]string, files []CapabilityRequestFile) []asc.WebCapabilityRequestIssue {
+	var issues []asc.WebCapabilityRequestIssue
 	unknown := map[string]bool{}
 	for name := range answers {
 		unknown[name] = true
@@ -210,7 +216,8 @@ func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answe
 		add := func(format string, args ...any) {
 			issues = append(issues, asc.WebCapabilityRequestIssue{Field: field.Name, Message: fmt.Sprintf(format, args...)})
 		}
-		values, given := answers[field.Name], filesOf[field.Name]
+		values, answered := answers[field.Name]
+		given := filesOf[field.Name]
 		empty := len(values) == 0 || (len(values) == 1 && strings.TrimSpace(values[0]) == "")
 		if field.Type == "file" && len(given) > 0 {
 			if len(given) > 1 {
@@ -228,8 +235,8 @@ func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answe
 			switch {
 			case field.Required && !field.Conditional:
 				add("This question needs an answer.")
-			case field.Required:
-				warnings = append(warnings, asc.WebCapabilityRequestIssue{Field: field.Name, Message: "Left empty, but required if Apple's page shows it for these answers."})
+			case field.Required && (!answered || values != nil):
+				add("Apple requires an answer if its page shows this question for your other answers. Answer it, or set it to null if the page does not show it.")
 			}
 			continue
 		}
@@ -267,7 +274,7 @@ func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answe
 	for _, name := range slices.Sorted(maps.Keys(unknown)) {
 		issues = append(issues, asc.WebCapabilityRequestIssue{Field: name, Message: "The form has no such field."})
 	}
-	return issues, warnings
+	return issues
 }
 
 func normalizeNewlines(value, newline string) string {
@@ -285,7 +292,8 @@ func encodeCapabilityRequest(page *capabilityRequestPage, answers map[string][]s
 			continue
 		}
 		values := []string{control.value}
-		answer, answered := answers[control.name]
+		answer := answers[control.name]
+		answered := answer != nil
 		switch control.kind {
 		case "submit":
 			// A browser names only the button that was pressed.
@@ -324,11 +332,17 @@ func encodeCapabilityRequest(page *capabilityRequestPage, answers map[string][]s
 		default:
 			if control.name == capabilityRequestTeamField {
 				values = []string{teamID}
+			} else if _, multiple := htmlAttrValue(control.node, "multiple"); control.kind == "select" && multiple {
+				if values = control.selected; answered {
+					values = slices.DeleteFunc(slices.Clone(answer), func(value string) bool { return value == "" })
+				}
 			} else if answered {
 				values = answer
 				if len(values) == 0 {
 					values = []string{""}
 				}
+			} else if control.kind == "select" {
+				values = control.selected
 			}
 		}
 		for _, value := range values {
@@ -344,7 +358,7 @@ func encodeCapabilityRequest(page *capabilityRequestPage, answers map[string][]s
 }
 
 // postCapabilityRequest sends the form once and records Apple's verdict. It
-// returns an error only if the request did not leave asc.
+// returns an error only if the request did not reach Apple.
 func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequestPage, body []byte, contentType string, result *asc.WebCapabilityRequestResult) error {
 	ctx, cancel := requestContext(ctx)
 	defer cancel()
@@ -355,10 +369,15 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 	if err := c.waitForRateLimit(ctx); err != nil {
 		return err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, formURL, bytes.NewReader(body))
+	var connecting, connected atomic.Bool
+	request, err := http.NewRequestWithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn: func(string) { connecting.Store(true) },
+		GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+	}), http.MethodPost, formURL, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("failed to create the capability request: %w", err)
 	}
+	request.GetBody = nil // without it, no transport can send the body again
 	request.Header = capabilityRequestHeaders(formURL)
 	request.Header.Set("Content-Type", contentType)
 	request.Header.Set("Origin", c.developerPortalOrigin())
@@ -370,12 +389,18 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 	}
 	// Redirects are followed by hand: a client would repeat the POST for some.
 	// ctx has the time limit, which is longer when files are sent.
-	httpClient := *c.httpClient
+	httpClient := transactionTaxNoRetryHTTPClient(c.httpClient)
 	httpClient.Timeout = 0
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	response, err := httpClient.Do(request)
 	logWebAuthHTTP("capability_request", request, response, nil, err)
 	if err != nil {
+		if _, refused := errors.AsType[*BrokerError](err); refused {
+			return err
+		}
+		if errors.Is(err, ErrWebBrokerRequest) || (connecting.Load() && !connected.Load()) {
+			return fmt.Errorf("%w: %w", ErrRequestNotSent, err)
+		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			return unknown("Apple did not answer in time.")
 		}
@@ -418,11 +443,14 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 
 // Apple's confirmation reads "Thank you for your submission. We'll review your
 // request and contact you soon with a status update." The other wordings are
-// those a grant without review would use.
+// those a grant without review would use. A sentence about a condition, such as
+// "once your request has been received", confirms nothing.
 var (
-	capabilityRequestThanks = &lazyregexp.Regexp{Expr: `(?i)\bthank(s| you) for (your (submission|request|application|inquiry)|submitting|contacting|registering)|\b(request|submission|application|form) (has been|have been|was) (received|submitted|sent)|\bwe(['’]ve| have) received your\b|\bwe(['’]ll| will) (review your|contact you|get back to you)|\b(has|have) been (assigned|added|granted|enabled)\b|\bsuccessfully\b`}
-	capabilityRequestFailed = &lazyregexp.Regexp{Expr: `(?i)\b(error|unable|unavailable|try again|went wrong|denied|unauthori[sz]ed|not (found|authorized|eligible|submitted|sent)|sign in|expired|maintenance|be back)\b`}
-	capabilityErrorClass    = regexp.MustCompile(`(?i)^(text-red|color-red|invalid|(.*[-_])?(error|errors|alert|warning)([-_].*)?)$`)
+	capabilityRequestThanks    = &lazyregexp.Regexp{Expr: `(?i)\bthank(s| you) for (your (submission|request|application)|submitting)\b|\b(request|submission|application|form) (has been|have been|was) (successfully )?(received|submitted|sent)\b|\bwe(['’]ve| have) received your (request|submission|application)\b|\b(entitlement|capability)\b.* (has|have) been (assigned|added|granted|enabled)\b`}
+	capabilityRequestCondition = &lazyregexp.Regexp{Expr: `(?i)\b(if|once|when|until|unless|before|after)\b`}
+	capabilityRequestFailed    = &lazyregexp.Regexp{Expr: `(?i)\b(errors?|problems?|unable|unavailable|try again|went wrong|fail(ed|s|ures?)?|den(y|ied)|declined|reject(ed)?|refused|invalid|incomplete|missing|unsuccessful(ly)?|unauthori[sz]ed|sorry|unfortunately|cannot|not|never|sign in|expired|maintenance|be back)\b|n['’]t\b`}
+	capabilityRequestSentence  = &lazyregexp.Regexp{Expr: `[^.!?]+`}
+	capabilityErrorClass       = regexp.MustCompile(`(?i)^(text-red|color-red|invalid|(.*[-_])?(error|errors|alert|warning)([-_].*)?)$`)
 )
 
 type capabilityRequestVerdict struct {
@@ -433,8 +461,8 @@ type capabilityRequestVerdict struct {
 
 // judgeCapabilityRequestAnswer decides what the page after the POST means.
 // "sent" needs a page of Apple's contact section without a form that confirms
-// it in words; "rejected" needs the form again with errors that were not on it
-// before. Anything else is unknown.
+// it in words and says nothing about a failure; "rejected" needs the form again
+// with errors that were not on it before. Anything else is unknown.
 func judgeCapabilityRequestAnswer(page *capabilityRequestPage, final *url.URL, body []byte) capabilityRequestVerdict {
 	unknown := capabilityRequestVerdict{outcome: CapabilityRequestUnknown, message: "Apple's page did not say what happened."}
 	document, err := html.Parse(bytes.NewReader(body))
@@ -448,6 +476,10 @@ func judgeCapabilityRequestAnswer(page *capabilityRequestPage, final *url.URL, b
 		}
 	}
 	message := strings.Join(texts, " ")
+	confirmed := !capabilityRequestFailed.MatchString(message) &&
+		slices.ContainsFunc(capabilityRequestSentence.FindAllString(message, -1), func(sentence string) bool {
+			return capabilityRequestThanks.MatchString(sentence) && !capabilityRequestCondition.MatchString(sentence)
+		})
 	if runes := []rune(message); len(runes) > 1000 {
 		message = string(runes[:1000]) + "…"
 	}
@@ -465,10 +497,7 @@ func judgeCapabilityRequestAnswer(page *capabilityRequestPage, final *url.URL, b
 		unknown.message = "Apple showed the form again without an error. " + unknown.message
 		return unknown
 	}
-	if !strings.HasPrefix(final.Path, "/contact/") || len(texts) == 0 {
-		return unknown
-	}
-	if !capabilityRequestThanks.MatchString(message) || capabilityRequestFailed.MatchString(strings.Join(texts[:min(2, len(texts))], " ")) {
+	if !strings.HasPrefix(final.Path, "/contact/") || !confirmed {
 		return unknown
 	}
 	return capabilityRequestVerdict{outcome: CapabilityRequestSent, message: message}
