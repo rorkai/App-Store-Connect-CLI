@@ -782,7 +782,7 @@ Bundle-specific pulls return only that bundle's profile-bound assets.
 
 An expired profile with a stored signing identity is skipped with a warning and
 listed under skipped in JSON output. The pull fails only if that profile was
-requested or no other profile or signing identity is left to return.
+requested or no other valid profile or signing identity is left to return.
 
 Installer output defaults to --p12-encoding legacy (3DES and a SHA-1 MAC) for native macOS SecItemImport compatibility. Use --p12-encoding modern for AES-256-CBC and HMAC-SHA-256 when your importer supports it, such as SecPKCS12Import. Explicit --p12-encoding requires a full pull containing an active installer identity; it cannot be used with --bundle-id or --targets-file.
 
@@ -932,7 +932,11 @@ func writeSigningPullFiles(d *shared.Deps, result SyncResult, decrypted []decryp
 		}
 		decrypted = slices.DeleteFunc(decrypted, func(file decryptedSigningFile) bool { return file.Expired != "" })
 		if len(bundleIDs) == 0 && !slices.ContainsFunc(decrypted, func(file decryptedSigningFile) bool {
-			return file.Identity || shared.IsProvisioningProfilePath(file.RelativePath)
+			if file.Identity || !shared.IsProvisioningProfilePath(file.RelativePath) {
+				return file.Identity
+			}
+			profile, err := parseIdentityMobileProvision(file.Plaintext)
+			return err == nil && profile.ExpirationDate.After(d.Now())
 		}) {
 			return SyncResult{}, fmt.Errorf("signing sync pull: no usable profile or signing identity is left in the repository; %s: %s", expired[0].Path, expired[0].Reason)
 		}

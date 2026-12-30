@@ -19,8 +19,9 @@ import (
 )
 
 // seedExpiredSigningProfile stores a profile of com.example.expired that ends
-// in an hour and, unless alone is set, one of com.example.valid that ends later.
-// Each has its own identity. It returns the two identity paths.
+// in an hour and one of com.example.valid that ends later, each with its own
+// identity. With alone, the second profile also ends in an hour and has no
+// identity. It returns the identity paths.
 func seedExpiredSigningProfile(t *testing.T, remoteURL string, alone bool) (string, string) {
 	t.Helper()
 	store := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "seed"), Branch: "main"}
@@ -52,11 +53,18 @@ func seedExpiredSigningProfile(t *testing.T, remoteURL string, alone bool) (stri
 		if err := writeOrReuseSigningIdentityArtifacts(store, artifacts, "repository-password"); err != nil {
 			t.Fatal(err)
 		}
-		return artifacts.IdentityPath
+		return filepath.ToSlash(artifacts.IdentityPath)
 	}
 	expired := seed(701, "com.example.expired", "expired", time.Now().Add(time.Hour))
 	valid := ""
-	if !alone {
+	if alone {
+		key := mustECKey(t)
+		certificate := mustSigningCertificate(t, key, 703)
+		content := mustSignedProfile(t, certificate, key, "TEAM123", "TEAM123.com.example.other", time.Now().Add(time.Hour))
+		if err := store.WriteEncryptedFile("profiles/adhoc/expired-without-identity.mobileprovision", content, "repository-password"); err != nil {
+			t.Fatal(err)
+		}
+	} else {
 		valid = seed(702, "com.example.valid", "valid", time.Now().Add(20*time.Hour))
 	}
 	if err := store.CommitAndPush(context.Background(), "seed signing assets"); err != nil {
@@ -83,7 +91,7 @@ func TestSigningSyncExpiredProfileAffectsOnlyItself(t *testing.T) {
 		{name: "pull", command: syncPullCommand},
 		{name: "pull another bundle", command: syncPullCommand, args: append(slices.Clone(selected), "com.example.valid")},
 		{name: "pull the expired bundle", command: syncPullCommand, args: append(slices.Clone(selected), "com.example.expired"), wantErr: "no active IOS_APP_ADHOC profile found"},
-		{name: "pull with nothing else stored", command: syncPullCommand, alone: true, wantErr: "no usable profile or signing identity is left"},
+		{name: "pull with only expired profiles", command: syncPullCommand, alone: true, wantErr: "no usable profile or signing identity is left"},
 		{name: "rotate-password", command: syncRotatePasswordCommand, args: []string{"--new-password-file", nextPassword, "--confirm"}},
 		{name: "import", command: syncImportCommand, args: []string{"--source", newOpenSSLImportFixture(t, 1).dir, "--source-password", importSourcePassword, "--confirm"}},
 	} {
