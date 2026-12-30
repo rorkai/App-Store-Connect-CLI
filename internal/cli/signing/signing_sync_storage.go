@@ -5,8 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -357,7 +359,24 @@ type signingSyncRemoteTransport struct {
 
 func (t signingSyncRemoteTransport) Fetch(ctx context.Context, store *signingpkg.GitStore, _ bool) error {
 	fmt.Fprintf(t.stderr, "Fetching encrypted signing artifacts from %s...\n", t.label)
-	return t.backend.Fetch(ctx, store)
+	if err := t.backend.Fetch(ctx, store); err != nil {
+		return err
+	}
+	if backend, ok := t.backend.(*signingpkg.ObjectStorageStore); ok {
+		warnStagedRotationObjects(t.stderr, backend)
+	}
+	return nil
+}
+
+// warnStagedRotationObjects names the staged copies of a password rotation that
+// did not end, because only the user can tell whether it is still running.
+func warnStagedRotationObjects(stderr io.Writer, backend *signingpkg.ObjectStorageStore) {
+	rotations := backend.StagedRotationKeys()
+	for _, id := range slices.Sorted(maps.Keys(rotations)) {
+		fmt.Fprintf(stderr, "Warning: password rotation %s was interrupted or is still running and left %d staged object(s): %s. "+
+			"When no rotation is running: if one password opens every artifact, delete the staged objects; if some artifacts already need the new password, copy each staged object over its live key (the name without .asc-rotation-%s) to finish the rotation, then delete it.\n",
+			id, len(rotations[id]), strings.Join(rotations[id], ", "), id)
+	}
 }
 
 func (t signingSyncRemoteTransport) Publish(ctx context.Context, store *signingpkg.GitStore, _ string) error {
