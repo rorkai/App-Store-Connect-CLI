@@ -377,7 +377,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"crashes"},
 			group: "asc",
-			want:  []string{"asc testflight crashes list --app APP_ID", "asc testflight crashes log --submission-id SUBMISSION_ID"},
+			want:  []string{"asc testflight crashes list --app APP_ID --output json", "asc testflight crashes log --submission-id SUBMISSION_ID"},
 		},
 		{
 			args:  []string{"assets"},
@@ -893,6 +893,11 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			args:  []string{"testflight", "testers", "remove-from-group"},
 			group: "asc testflight testers",
 			want:  []string{"asc testflight testers remove-groups --id TESTER_ID --group GROUP_ID --confirm"},
+		},
+		{
+			args:  []string{"versions", "cancel"},
+			group: "asc versions",
+			want:  []string{"asc review status --app APP_ID --version-id VERSION_ID", "asc submit cancel --app APP_ID --version-id VERSION_ID --confirm"},
 		},
 		{
 			args:  []string{"config"},

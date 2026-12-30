@@ -1684,7 +1684,7 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		{
 			name: "version content rights",
 			args: []string{"versions", "update", "--content-rights", "DO_NOT_PRINT"},
-			want: []string{"asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
+			want: []string{"asc apps update --id APP_ID --content-rights DECLARATION"},
 		},
 		{
 			name: "app setup support url",
