@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -28,19 +29,53 @@ func (r betaGroupMembershipReadBack) satisfied() bool {
 }
 
 // diagnostic renders the read-back for an error message so an operator can see
-// which testers still need adding.
-func (r betaGroupMembershipReadBack) diagnostic() string {
+// which testers still need adding. emailsByID holds the addresses the caller
+// passed instead of IDs.
+func (r betaGroupMembershipReadBack) diagnostic(emailsByID map[string]string) string {
+	names := func(testerIDs []string) string {
+		labels := make([]string, 0, len(testerIDs))
+		for _, testerID := range testerIDs {
+			if email := emailsByID[testerID]; email != "" {
+				testerID += " <" + email + ">"
+			}
+			labels = append(labels, testerID)
+		}
+		return strings.Join(labels, ", ")
+	}
 	parts := make([]string, 0, 2)
 	if len(r.present) > 0 {
-		parts = append(parts, fmt.Sprintf("already in group %s: %s", r.groupID, strings.Join(r.present, ", ")))
+		parts = append(parts, fmt.Sprintf("already in group %s: %s", r.groupID, names(r.present)))
 	}
 	if len(r.missing) > 0 {
-		parts = append(parts, fmt.Sprintf("not in group %s: %s", r.groupID, strings.Join(r.missing, ", ")))
+		parts = append(parts, fmt.Sprintf("not in group %s: %s", r.groupID, names(r.missing)))
 	}
 	if len(parts) == 0 {
 		return ""
 	}
 	return " (" + strings.Join(parts, "; ") + ")"
+}
+
+const (
+	batchHasMemberHint    shared.JSONHint = "None of the testers who are not in the group was added. A tester who is already in the group can cause this refusal, so add only the others: asc testflight groups add-testers --group GROUP_ID --tester TESTER_IDS"
+	batchRefusedOneAtHint shared.JSONHint = "App Store Connect did not say which tester it refused, and none was added. Add them one at a time to find out: asc testflight groups add-testers --group GROUP_ID --tester TESTER_ID"
+)
+
+// explainBatchRefusal says what became of the testers of a refused add that
+// named several of them, and how to add those App Store Connect accepts.
+// addErr is Apple's error: when it names a tester itself, refusal is enough.
+func explainBatchRefusal(refusal, addErr error, membership betaGroupMembershipReadBack) error {
+	switch {
+	case len(membership.present) > 0:
+		return shared.WithRecoveryTemplate(refusal, batchHasMemberHint,
+			"GROUP_ID", strconv.Quote(membership.groupID), "TESTER_IDS", strconv.Quote(strings.Join(membership.missing, ",")))
+	case len(membership.missing) > 1 && !slices.ContainsFunc(membership.missing, func(testerID string) bool {
+		return strings.Contains(addErr.Error(), testerID)
+	}):
+		return shared.WithRecoveryTemplate(refusal, batchRefusedOneAtHint,
+			"GROUP_ID", strconv.Quote(membership.groupID), "TESTER_ID", strconv.Quote(membership.missing[0]))
+	default:
+		return refusal
+	}
 }
 
 // isHTTPConflict reports whether err is an App Store Connect HTTP 409.

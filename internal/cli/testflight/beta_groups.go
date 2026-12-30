@@ -1404,6 +1404,7 @@ Examples:
 				return fmt.Errorf("beta-groups add-testers: %w", err)
 			}
 
+			emailsByID := map[string]string{}
 			if len(testerEmails) > 0 {
 				groupAppCtx, groupAppCancel := d.Timeout(ctx)
 				groupApp, err := client.GetBetaGroupApp(groupAppCtx, groupID)
@@ -1421,6 +1422,9 @@ Examples:
 					return err
 				}
 				testerIDs = append(testerIDs, resolvedIDs...)
+				for index, testerEmail := range deduplicateEmailsCaseInsensitive(testerEmails) {
+					emailsByID[resolvedIDs[index]] = testerEmail
+				}
 			}
 
 			if len(testerIDs) == 0 {
@@ -1462,8 +1466,12 @@ Examples:
 					if len(testerEmails) == 1 && len(testerIDs) == 1 {
 						onlyEmail = testerEmails[0]
 					}
-					refusal := fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic())
-					return explainInternalGroupRefusal(ctx, d, client, refusal, onlyEmail, []string{groupID})
+					refusal := fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic(emailsByID))
+					explained := explainInternalGroupRefusal(ctx, d, client, refusal, onlyEmail, []string{groupID})
+					if _, hinted := errors.AsType[*shared.HintedError](explained); !hinted {
+						return explainBatchRefusal(refusal, addErr, membership)
+					}
+					return explained
 				}
 
 				result := &asc.BetaGroupTestersUpdateResult{
