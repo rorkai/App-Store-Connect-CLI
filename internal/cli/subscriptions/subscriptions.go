@@ -2427,6 +2427,8 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 					return d.MissingUsageError("App Store Connect did not report whether the subscription is available in new territories; pass --available-in-new-territories or --available-in-new-territories=false")
 				case err == nil:
 					*availableInNew = current.Data.Attributes.AvailableInNewTerritories
+				case asc.IsMissingResourceOfType(err, "subscriptionAvailabilities"):
+					// The subscription exists and has no availability yet.
 				case errors.Is(err, asc.ErrNotFound):
 					exists, verifyErr := subscriptionExists(ctx, d, client, id)
 					if verifyErr != nil {
