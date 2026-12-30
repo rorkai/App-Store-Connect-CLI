@@ -65,7 +65,9 @@ func newWebCapabilityRequestsViewCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Read a request form: its questions, limits and terms.",
 		LongHelp: `Read one of Apple's capability request forms. JSON output has every question
 with its name, type, options and limits, the page's other text in reading order,
-including any terms, and a version for ` + "`submit`" + `. It leaves out account details.
+including any terms, and a version for ` + "`submit`" + `; so do table and markdown output.
+It leaves out account details. ` + "`default`" + ` is what Apple's page fills in; it is sent
+for a question left out of the answers.
 
 A question with ` + "`conditional`" + ` true starts hidden. Apple's page shows it depending
 on other answers, and only then does its ` + "`required`" + ` hold. ` + "`unsupported`" + ` says why a
@@ -137,7 +139,13 @@ for a field with ` + "`multiple`" + ` true. Options are given by their value.
 --file answers a question of type ` + "`file`" + `; repeat it for each such question. The
 file's name, type, content and size are checked against the form first.
 
-The command exits 0 whenever it reached a verdict. ` + "`outcome`" + ` in the output is:
+A question left out of the answers sends its ` + "`default`" + `, if it has one; ` + "`\"\"`" + ` or ` + "`[]`" + `
+leaves it empty. Answer each question that is both ` + "`required`" + ` and ` + "`conditional`" + `, or
+set it to null if Apple's page does not show it for your other answers; until
+then nothing is sent.
+
+The command prints a verdict and exits 0 only for ` + "`sent`" + ` and ` + "`ready`" + `, and 1 for every
+other ` + "`outcome`" + `:
 
   sent      Apple confirmed the request; ` + "`message`" + ` is its text
   rejected  Apple showed the form again with ` + "`errors`" + `
@@ -147,9 +155,8 @@ The command exits 0 whenever it reached a verdict. ` + "`outcome`" + ` in the ou
   changed   the form is not at --version (` + "`page`" + ` is the current one); nothing was sent
   ready     --dry-run found nothing wrong; nothing was sent
 
-` + "`warnings`" + ` lists questions left empty that Apple requires if its page shows them for
-these answers. The request is sent once and never repeated. An error before that
-exits non-zero, as in every command. Read-only mode (` + "`ASC_READ_ONLY`" + ` or
+The request is sent once and never repeated. An error without a verdict means that
+nothing was sent. Read-only mode (` + "`ASC_READ_ONLY`" + ` or
 ` + "`--read-only`" + `) allows only --dry-run.
 
 Examples:
@@ -233,8 +240,34 @@ Examples:
 				return classifyWebCapabilityRequestError(err, "web capability-requests submit")
 			}
 			persistDeveloperPortalSessionWith(d, session)
-			return d.PrintOutput(result, *output.Output, *output.Pretty)
+			if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
+				return fmt.Errorf("web capability-requests submit: the outcome is %q, but it could not be printed: %w", result.Outcome, err)
+			}
+			return webCapabilityRequestVerdictError(result)
 		},
+	}
+}
+
+// webCapabilityRequestVerdictError returns the error of a printed verdict, or
+// nil if the request was sent or is ready to be.
+func webCapabilityRequestVerdictError(result *asc.WebCapabilityRequestResult) error {
+	err := fmt.Errorf("web capability-requests submit: %s: %s", result.Outcome, result.Message)
+	switch result.Outcome {
+	case webcore.CapabilityRequestSent, webcore.CapabilityRequestReady:
+		return nil
+	case webcore.CapabilityRequestUnknown:
+		return shared.NewReportedError(shared.WithJSONRecoveryHint(
+			&shared.MutationOutcomeUnknownError{Err: err}, "Check your email for Apple's confirmation before sending the request again.",
+		))
+	case webcore.CapabilityRequestInvalid:
+		if len(result.Errors) > 0 {
+			return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, ""))
+		}
+		return shared.NewReportedError(shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, ""))
+	case webcore.CapabilityRequestChanged:
+		return shared.NewReportedError(shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "--version"))
+	default:
+		return shared.NewReportedError(shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""))
 	}
 }
 
@@ -256,6 +289,10 @@ func readWebCapabilityRequestFile(d *shared.Deps, value string) (webcore.Capabil
 }
 
 func classifyWebCapabilityRequestError(err error, operation string) error {
+	if refusal := brokerRefusalError(operation, "capability request forms can't be used through the lent web session",
+		"The web session broker does not lend this request, so do not retry; ask the Account Holder to use the form on Apple's page.", err); refusal != nil {
+		return refusal
+	}
 	wrapped := withWebAuthHint(err, operation)
 	unavailable, ok := errors.AsType[*webcore.CapabilityRequestUnavailableError](err)
 	switch {

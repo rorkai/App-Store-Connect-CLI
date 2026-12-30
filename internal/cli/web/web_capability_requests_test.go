@@ -26,7 +26,12 @@ func TestWebCapabilityRequestsSubmitPrintsTheVerdict(t *testing.T) {
 	}
 	originalPersist := persistWebSessionFn
 	t.Cleanup(func() { persistWebSessionFn = originalPersist })
-	posts, sent := 0, ""
+	posts, sent, answer := 0, "", ""
+	timeout := func(limit time.Duration) func(context.Context) (context.Context, context.CancelFunc) {
+		return func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, limit)
+		}
+	}
 	stubWebSessionTransport(t, func(r *http.Request) (*http.Response, error) {
 		if r.URL.String() != "https://developer.apple.com/contact/request/example/" {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
@@ -36,17 +41,17 @@ func TestWebCapabilityRequestsSubmitPrintsTheVerdict(t *testing.T) {
 			posts++
 			payload, _ := io.ReadAll(r.Body)
 			sent = string(payload)
-			if deadline, ok := r.Context().Deadline(); !ok || time.Until(deadline) < time.Minute {
+			if deadline, ok := r.Context().Deadline(); !ok || time.Until(deadline) < 2*time.Hour {
 				t.Errorf("the POST with a file has until %v, want the upload timeout", deadline)
 			}
-			body = "<main><h1>Thank you for your submission.</h1></main>"
+			body = "<main><h1>" + answer + "</h1></main>"
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
 	persistWebSessionFn = func(*webcore.AuthSession) error { return nil }
 
 	d, stdout, stderr := newWebTestDeps()
-	d.UploadTimeout = shared.ContextWithUploadTimeout
+	d.Timeout, d.UploadTimeout = timeout(time.Hour), timeout(3*time.Hour)
 	view := newWebCapabilityRequestsViewCommand(d)
 	var form asc.WebCapabilityRequestForm
 	if err := view.ParseAndRun(context.Background(), []string{"--form", "example", "--output", "json"}); err != nil {
@@ -63,25 +68,31 @@ func TestWebCapabilityRequestsSubmitPrintsTheVerdict(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	complete := `{"app_type":"audio","bundle_id":"com.example.app","platform[]":["iOS","macOS"],"website":null,"on_store":"yes","agree_1":"I Confirm","agree_2":"I Confirm"}`
+	complete := `{"app_type":"audio","bundle_id":"com.example.app","platform[]":["iOS","macOS"],"website":null,"app_type_other":null,"on_store":"yes","agree_1":"I Confirm","agree_2":"I Confirm"}`
 	for _, test := range []struct {
-		answers, file, mode, outcome string
-		posts                        int
+		answers, file, mode, version, answer, outcome string
+		posts                                         int
 	}{
-		{`{}`, image, "--confirm", "invalid", 0},
-		{complete, text, "--confirm", "invalid", 0},
-		{complete, image, "--dry-run", "ready", 0},
-		{complete, image, "--confirm", "sent", 1},
+		{`{}`, image, "--confirm", form.Version, "", "invalid", 0},
+		{complete, text, "--confirm", form.Version, "", "invalid", 0},
+		{complete, image, "--confirm", "old", "", "changed", 0},
+		{complete, image, "--dry-run", form.Version, "", "ready", 0},
+		{complete, image, "--confirm", form.Version, "Contact Us", "unknown", 1},
+		{complete, image, "--confirm", form.Version, "Thank you for your submission.", "sent", 2},
 	} {
+		answer = test.answer
 		if err := os.WriteFile(answers, []byte(test.answers), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		stdout.Reset()
 		submit := newWebCapabilityRequestsSubmitCommand(d)
-		err := submit.ParseAndRun(context.Background(), []string{"--form", "example", "--version", form.Version, "--answers", answers, "--file", "screenshot=" + test.file, test.mode, "--output", "json"})
+		err := submit.ParseAndRun(context.Background(), []string{"--form", "example", "--version", test.version, "--answers", answers, "--file", "screenshot=" + test.file, test.mode, "--output", "json"})
 		var result asc.WebCapabilityRequestResult
-		if jsonErr := json.Unmarshal(stdout.Bytes(), &result); err != nil || jsonErr != nil || result.Outcome != test.outcome || posts != test.posts {
+		if jsonErr := json.Unmarshal(stdout.Bytes(), &result); (err == nil) != (test.outcome == "sent" || test.outcome == "ready") || jsonErr != nil || result.Outcome != test.outcome || posts != test.posts {
 			t.Errorf("%s: output = %s, error = %v, stderr = %s, %d POSTs", test.outcome, stdout, err, stderr, posts)
+		}
+		if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown != (test.outcome == "unknown") {
+			t.Errorf("%s: error = %v, unknown = %t", test.outcome, err, unknown)
 		}
 	}
 	if !strings.Contains(sent, `name="screenshot"; filename="map.jpg"`) || !strings.Contains(sent, "\xff\xd8\xffimage\r\n") {
