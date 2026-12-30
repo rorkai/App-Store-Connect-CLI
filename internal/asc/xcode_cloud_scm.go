@@ -256,8 +256,11 @@ type ScmPullRequestResponse struct {
 }
 
 // GetScmRepository retrieves an SCM repository by ID.
-func (c *Client) GetScmRepository(ctx context.Context, repositoryID string) (*ScmRepositoryResponse, error) {
-	return getJSON[ScmRepositoryResponse](ctx, c, readRequest{Path: fmt.Sprintf("/v1/scmRepositories/%s", strings.TrimSpace(repositoryID))})
+func (c *Client) GetScmRepository(ctx context.Context, repositoryID string, opts ...ViewOption) (*ScmRepositoryResponse, error) {
+	return getJSON[ScmRepositoryResponse](ctx, c, readRequest{
+		Path:  fmt.Sprintf("/v1/scmRepositories/%s", strings.TrimSpace(repositoryID)),
+		Query: buildViewQuery(applyOptions(opts)),
+	})
 }
 
 // ResolveGitReferenceByName finds a git reference (branch or tag) by name.

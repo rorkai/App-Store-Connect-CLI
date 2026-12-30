@@ -46,8 +46,10 @@ func (c *Client) DeleteCiWorkflow(ctx context.Context, workflowID string) error 
 }
 
 // GetCiWorkflow sends GET /v1/ciWorkflows/{id} (ciWorkflows_getInstance).
-func (c *Client) GetCiWorkflow(ctx context.Context, workflowID string) (*CiWorkflowResponse, error) {
+func (c *Client) GetCiWorkflow(ctx context.Context, workflowID string, opts ...ViewOption) (*CiWorkflowResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[CiWorkflowResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/ciWorkflows/%s", workflowID),
+		Path:  fmt.Sprintf("/v1/ciWorkflows/%s", workflowID),
+		Query: buildViewQuery(query),
 	})
 }

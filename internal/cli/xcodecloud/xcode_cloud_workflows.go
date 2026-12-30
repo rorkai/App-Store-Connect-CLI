@@ -103,14 +103,19 @@ func xcodeCloudWorkflowsListCommand(d *shared.Deps, name, shortUsage, shortHelp,
 }
 
 func newXcodeCloudWorkflowsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud workflows view --id \"WORKFLOW_ID\"",
 		ShortHelp:  "View details for a workflow.",
 		LongHelp: `View details for a workflow.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints.
+
 Examples:
   asc xcode-cloud workflows view --id "WORKFLOW_ID"
+  asc xcode-cloud workflows view --id "WORKFLOW_ID" --include repository --output json
   asc xcode-cloud workflows view --id "WORKFLOW_ID" --output table`,
 		IDFlag:           "id",
 		IDUsage:          "Workflow ID",
@@ -120,8 +125,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, "product", "repository", "xcodeVersion", "macOsVersion"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetCiWorkflow(ctx, id)
+			return client.GetCiWorkflow(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }

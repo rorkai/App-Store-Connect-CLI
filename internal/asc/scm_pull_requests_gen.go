@@ -9,8 +9,10 @@ import (
 )
 
 // GetScmPullRequest sends GET /v1/scmPullRequests/{id} (scmPullRequests_getInstance).
-func (c *Client) GetScmPullRequest(ctx context.Context, pullRequestID string) (*ScmPullRequestResponse, error) {
+func (c *Client) GetScmPullRequest(ctx context.Context, pullRequestID string, opts ...ViewOption) (*ScmPullRequestResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[ScmPullRequestResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/scmPullRequests/%s", strings.TrimSpace(pullRequestID)),
+		Path:  fmt.Sprintf("/v1/scmPullRequests/%s", strings.TrimSpace(pullRequestID)),
+		Query: buildViewQuery(query),
 	})
 }

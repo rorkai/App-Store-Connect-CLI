@@ -24,6 +24,6 @@
     {"operation":"betaTesters_builds_getToManyRelated","name":"GetBetaTesterBuilds","params":["testerID"],"check":"require","options":"BetaTesterBuildsOption","query":"buildListQuery","nextContext":"betaTesterBuilds","response":"BuildsResponse"},
     {"operation":"betaTesters_builds_getToManyRelationship","name":"GetBetaTesterBuildsRelationships","params":["testerID"],"check":"require","options":"LinkagesOption","query":"buildLinkagesQuery","nextContext":"betaTesterRelationships","parseErr":"failed to parse builds relationship response","response":"LinkagesResponse"},
     {"operation":"betaTesters_deleteInstance","name":"DeleteBetaTester","params":["testerID"],"check":"raw"},
-    {"operation":"betaTesters_getInstance","name":"GetBetaTester","params":["testerID"],"check":"raw"}
+    {"operation":"betaTesters_getInstance","name":"GetBetaTester","params":["testerID"],"check":"raw","options":"ViewOption","query":"buildViewQuery","single":true}
   ]
 }

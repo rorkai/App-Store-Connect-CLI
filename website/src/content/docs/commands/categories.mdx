@@ -89,10 +89,15 @@ View a specific category.
   Category ID (e.g., GAMES)
 </ParamField>
 
+<ParamField path="--include" type="string">
+  Include related resources in JSON output, comma-separated: `subcategories`, `parent`
+</ParamField>
+
 **Examples:**
 
 ```bash
 asc categories view --category-id "GAMES"
+asc categories view --category-id "GAMES" --include subcategories --output json
 ```
 
 ***

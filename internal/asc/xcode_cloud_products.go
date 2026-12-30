@@ -160,8 +160,9 @@ func (r *CiProductsResponse) GetMeta() json.RawMessage {
 
 // CiProductResponse is the response from CI product detail endpoints.
 type CiProductResponse struct {
-	Data  CiProductResource `json:"data"`
-	Links Links             `json:"links"`
+	Data     CiProductResource `json:"data"`
+	Links    Links             `json:"links"`
+	Included json.RawMessage   `json:"included,omitempty"`
 }
 
 // CiAction describes a build, analyze, test, or archive action in a CI workflow.

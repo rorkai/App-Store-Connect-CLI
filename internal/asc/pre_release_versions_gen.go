@@ -84,10 +84,12 @@ func (c *Client) GetPreReleaseVersions(ctx context.Context, opts ...PreReleaseVe
 }
 
 // GetPreReleaseVersion sends GET /v1/preReleaseVersions/{id} (preReleaseVersions_getInstance).
-func (c *Client) GetPreReleaseVersion(ctx context.Context, id string) (*PreReleaseVersionResponse, error) {
+func (c *Client) GetPreReleaseVersion(ctx context.Context, id string, opts ...ViewOption) (*PreReleaseVersionResponse, error) {
+	query := applyOptions(opts)
 	id = strings.TrimSpace(id)
 	return getJSON[PreReleaseVersionResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/preReleaseVersions/%s", id),
+		Path:  fmt.Sprintf("/v1/preReleaseVersions/%s", id),
+		Query: buildViewQuery(query),
 	})
 }
 
