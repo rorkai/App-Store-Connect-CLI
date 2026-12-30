@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1291,6 +1292,20 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 			fmt.Fprintf(options.Stderr, "Warning: created certificate %s expires %s, within --minimum-validity-days %d; using it because App Store Connect issues no longer-lived certificate\n", created.ID, created.Attributes.ExpirationDate, days)
 		}
 		certificates.Data = []asc.Resource[asc.CertificateAttributes]{created}
+	}
+	if replacement != nil && options.CertificateFilter != nil && !isSingleCertificateProfile(options.ProfileType) {
+		associated, err := findProfileCertificates(ctx, client, replacement.Profile.ID, certificateType, certificateCutoff, options.MinimumCertificateValidity > 0)
+		if err != nil && !errors.Is(err, errNoMatchingProfileCertificates) {
+			return nil, nil, false, fmt.Errorf("list certificates of expired profile %s: %w", replacement.Profile.ID, err)
+		}
+		replacement.Certificates = slices.Clone(certificates.Data)
+		if associated != nil {
+			for _, certificate := range associated.Data {
+				if !slices.Contains(extractIDs(replacement.Certificates), certificate.ID) {
+					replacement.Certificates = append(replacement.Certificates, certificate)
+				}
+			}
+		}
 	}
 	profile, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, deviceIDs, replacement)
 	// A replacement keeps the name of the profile it deleted, so only a default
