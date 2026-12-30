@@ -31,7 +31,7 @@ type placementFilter struct {
 var placementFilterTable = []placementFilter{
 	{name: "placement-type", param: "filter[placementType]", usage: "Filter by placement types, comma-separated: " + strings.Join(assetPlacementTypes, ", "), assetOnly: true, valid: func(token string) bool { return slices.Contains(assetPlacementTypes, token) }},
 	{name: "placement-group", param: "filter[placementGroup]", usage: "Filter by placement group IDs, comma-separated", assetOnly: true, valid: creativePlacementID.MatchString},
-	{name: "state", param: "filter[state]", usage: "Filter by placement states, comma-separated (Apple validates values)", valid: placementStateToken.MatchString},
+	{name: "state", param: "filter[state]", usage: "Filter by placement states, comma-separated: PENDING, ACTIVE, INACTIVE, INVALID (Apple validates values)", valid: placementStateToken.MatchString},
 	{name: "image-id", param: "filter[image]", usage: "Filter by library image IDs, comma-separated", omittedFor: "appAssetLibraryImages", valid: creativePlacementID.MatchString},
 	{name: "video-id", param: "filter[video]", usage: "Filter by library video IDs, comma-separated", omittedFor: "appAssetLibraryVideos", valid: creativePlacementID.MatchString},
 	{name: "version-localization", param: "filter[appStoreVersionLocalization]", usage: "Filter by version localization IDs, comma-separated", omittedFor: "appStoreVersionLocalizations", valid: creativePlacementID.MatchString},
