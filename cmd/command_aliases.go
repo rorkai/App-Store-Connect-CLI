@@ -68,8 +68,11 @@ var commandPathAliases = map[string]map[string][]string{
 		// replacements are version-scoped and share the localization IDs.
 		"localizations":      {"subscriptions", "versions", "localizations"},
 		"offer-codes":        {"subscriptions", "offers", "offer-codes"},
+		"price-points":       {"subscriptions", "pricing", "price-points"},
 		"prices":             {"subscriptions", "pricing", "prices"},
+		"promotional-offers": {"subscriptions", "offers", "promotional"},
 		"review-screenshots": {"subscriptions", "review", "screenshots"},
+		"win-back-offers":    {"subscriptions", "offers", "win-back"},
 	},
 	"asc subscriptions groups": {
 		// v1 and v2 share the subscriptionGroupLocalizations resource type and IDs.
