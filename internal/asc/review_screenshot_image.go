@@ -179,8 +179,8 @@ func ReviewScreenshotHasTranslucentPixels(source io.ReaderAt, size int64) bool {
 }
 
 // sniffImageFormat names the image container from its leading bytes, using
-// the names the image package registers ("png", "jpeg", "gif"). WebP is named
-// so its error is specific; anything else returns an empty string.
+// the names the image package registers ("png", "jpeg", "gif"). WebP,
+// HEIC, HEIF and AVIF are named so their errors are specific; anything else returns an empty string.
 func sniffImageFormat(signature []byte) string {
 	switch {
 	case bytes.HasPrefix(signature, []byte("\x89PNG\r\n\x1a\n")):
@@ -191,6 +191,16 @@ func sniffImageFormat(signature []byte) string {
 		return "gif"
 	case len(signature) >= 12 && bytes.Equal(signature[0:4], []byte("RIFF")) && bytes.Equal(signature[8:12], []byte("WEBP")):
 		return "webp"
+	case len(signature) >= 12 && bytes.Equal(signature[4:8], []byte("ftyp")):
+		switch string(signature[8:12]) {
+		case "heic", "heix":
+			return "heic"
+		case "mif1", "msf1":
+			return "heif"
+		case "avif":
+			return "avif"
+		}
+		return ""
 	default:
 		return ""
 	}

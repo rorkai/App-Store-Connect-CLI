@@ -142,7 +142,7 @@ func TestCheckReviewScreenshotImageRejectsUnsupportedFormats(t *testing.T) {
 			name: "HEIC data named .png",
 			path: "review.png",
 			data: func(t *testing.T) []byte { return []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00") },
-			want: []string{`review screenshot "review.png" is not a PNG or JPEG image`, ".png, .jpg, or .jpeg"},
+			want: []string{`is HEIC data`, "re-export it as PNG or JPEG"},
 		},
 		{
 			name: "empty file",

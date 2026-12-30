@@ -30,6 +30,12 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 	if err := os.WriteFile(junk, []byte("junk\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile(%q) error: %v", junk, err)
 	}
+	webp, heic := filepath.Join(dir, "webp.png"), filepath.Join(dir, "heic.png")
+	for path, data := range map[string]string{webp: "RIFF\x00\x00\x00\x00WEBPVP8 ", heic: "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatalf("WriteFile(%q) error: %v", path, err)
+		}
+	}
 	emptyDir := filepath.Join(dir, "empty")
 	if err := os.Mkdir(emptyDir, 0o700); err != nil {
 		t.Fatalf("Mkdir(%q) error: %v", emptyDir, err)
@@ -146,6 +152,20 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 			name:             "screenshots undecodable image",
 			args:             screenshots(junk),
 			wantStderrPrefix: "Error: screenshots upload: \"" + junk + "\": decode image format: ",
+			wantDiagnosis:    shared.DiagnosticFileInvalidFormat,
+			wantParameter:    "--path",
+		},
+		{
+			name:             "screenshots WebP data named .png",
+			args:             screenshots(webp),
+			wantStderrPrefix: "Error: screenshots upload: \"" + webp + "\": decode image format: image: unknown format; the file holds WEBP data, so export it again as PNG or JPEG\n",
+			wantDiagnosis:    shared.DiagnosticFileInvalidFormat,
+			wantParameter:    "--path",
+		},
+		{
+			name:             "screenshots HEIC data named .png",
+			args:             screenshots(heic),
+			wantStderrPrefix: "Error: screenshots upload: \"" + heic + "\": decode image format: image: unknown format; the file holds HEIC data, so export it again as PNG or JPEG\n",
 			wantDiagnosis:    shared.DiagnosticFileInvalidFormat,
 			wantParameter:    "--path",
 		},
