@@ -354,7 +354,10 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"screenshots", "sync"},
 			group: "asc screenshots",
-			want:  []string{"asc screenshots plan --app APP_ID --version VERSION --skip-existing", "asc screenshots apply --app APP_ID --version VERSION --skip-existing --confirm"},
+			want: []string{
+				"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --dry-run",
+				"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --confirm",
+			},
 		},
 		{
 			args:  []string{"metadata", "import"},

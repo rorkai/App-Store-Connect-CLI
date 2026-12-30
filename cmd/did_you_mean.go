@@ -140,10 +140,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"subscribers":   {"asc analytics sales --vendor VENDOR_NUMBER --type SUBSCRIBER --subtype DETAILED --frequency DAILY"},
 	},
 	"asc analytics instances": {
-		"download": {"asc analytics download --request-id REQUEST_ID --instance-id INSTANCE_ID"},
+		"download": {"asc analytics download --request-id REQUEST_ID --instance-id INSTANCE_ID --all-segments --output-dir ./analytics-report"},
 	},
 	"asc analytics reports": {
-		"download": {"asc analytics download --request-id REQUEST_ID --instance-id INSTANCE_ID"},
+		"download": {"asc analytics download --app APP_ID --report REPORT_ID --since 30d --output-dir ./analytics-report"},
 	},
 	"asc analytics requests": {
 		"create": {"asc analytics request --app APP_ID --access-type ONGOING"},
@@ -540,10 +540,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 
 		"check":        {"asc screenshots list --app APP_ID --version VERSION", "asc screenshots validate --path PATH --device-type IPHONE_65"},
 		"sets":         {"asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
-		"sync":         {"asc screenshots plan --app APP_ID --version VERSION --skip-existing", "asc screenshots apply --app APP_ID --version VERSION --skip-existing --confirm"},
-		"replace":      {"asc screenshots plan --app APP_ID --version VERSION --replace", "asc screenshots apply --app APP_ID --version VERSION --confirm --replace"},
-		"update":       {"asc screenshots plan --app APP_ID --version VERSION --skip-existing", "asc screenshots apply --app APP_ID --version VERSION --skip-existing --confirm"},
-		"diff":         {"asc screenshots plan --app APP_ID --version VERSION --skip-existing"},
+		"sync":         {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --dry-run", "asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --confirm"},
+		"replace":      {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --dry-run", "asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --confirm"},
+		"update":       {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --dry-run", "asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --confirm"},
+		"diff":         {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --dry-run", "asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type DEVICE_TYPE --replace --confirm"},
 		"pull":         {"asc screenshots download --version-localization VERSION_LOCALIZATION_ID --output-dir ./screenshots"},
 		"export":       {"asc screenshots download --version-localization VERSION_LOCALIZATION_ID --output-dir ./screenshots"},
 		"device-types": {"asc screenshots sizes --all"},
