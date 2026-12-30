@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -225,6 +226,7 @@ func TestBetaGroupsAddTestersPartialMembershipStillFails(t *testing.T) {
 func TestBetaGroupsAddTestersBatchRefusalSaysHowToAddTheOthers(t *testing.T) {
 	for _, test := range []struct {
 		name       string
+		body       string
 		membership map[string][]string
 		args       []string
 		want       []string
@@ -240,6 +242,13 @@ func TestBetaGroupsAddTestersBatchRefusalSaysHowToAddTheOthers(t *testing.T) {
 			},
 		},
 		{
+			name:       "one is a member and Apple names another",
+			body:       `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Tester tester-2 cannot be assigned"}]}`,
+			membership: map[string][]string{"tester-1": {"group-1"}},
+			args:       []string{"--tester", "tester-1,tester-2,tester-3"},
+			want:       []string{`asc testflight groups add-testers --group "group-1" --tester "tester-3"`},
+		},
+		{
 			name: "none is a member",
 			args: []string{"--email", "a@example.com,b@example.com,c@example.com"},
 			want: []string{
@@ -252,7 +261,7 @@ func TestBetaGroupsAddTestersBatchRefusalSaysHowToAddTheOthers(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-			reg := stubAddTestersTransport(t, []string{"tester-1", "tester-2", "tester-3"}, http.StatusConflict, betaGroupAddTestersStateConflictBody, test.membership, http.StatusOK)
+			reg := stubAddTestersTransport(t, []string{"tester-1", "tester-2", "tester-3"}, http.StatusConflict, cmp.Or(test.body, betaGroupAddTestersStateConflictBody), test.membership, http.StatusOK)
 			reg.Register(asctest.GET("/v1/betaGroups/group-1"),
 				asctest.JSON(http.StatusOK, `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta","isInternalGroup":false}}}`))
 			if test.args[0] == "--email" {

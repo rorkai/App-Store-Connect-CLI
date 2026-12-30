@@ -1423,7 +1423,9 @@ Examples:
 				}
 				testerIDs = append(testerIDs, resolvedIDs...)
 				for index, testerEmail := range deduplicateEmailsCaseInsensitive(testerEmails) {
-					emailsByID[resolvedIDs[index]] = testerEmail
+					if index < len(resolvedIDs) {
+						emailsByID[resolvedIDs[index]] = testerEmail
+					}
 				}
 			}
 

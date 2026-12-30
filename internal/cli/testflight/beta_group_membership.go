@@ -56,23 +56,26 @@ func (r betaGroupMembershipReadBack) diagnostic(emailsByID map[string]string) st
 }
 
 const (
-	batchHasMemberHint    shared.JSONHint = "None of the testers who are not in the group was added. A tester who is already in the group can cause this refusal, so add only the others: asc testflight groups add-testers --group GROUP_ID --tester TESTER_IDS"
+	batchOthersHint       shared.JSONHint = "None of the testers who are not in the group was added. Leave out those already in the group and those App Store Connect named in this error, and add only the others: asc testflight groups add-testers --group GROUP_ID --tester TESTER_IDS"
 	batchRefusedOneAtHint shared.JSONHint = "App Store Connect did not say which tester it refused, and none was added. Add them one at a time to find out: asc testflight groups add-testers --group GROUP_ID --tester TESTER_ID"
 )
 
 // explainBatchRefusal says what became of the testers of a refused add that
 // named several of them, and how to add those App Store Connect accepts.
-// addErr is Apple's error: when it names a tester itself, refusal is enough.
+// addErr is Apple's error; a tester it names is not suggested again.
 func explainBatchRefusal(refusal, addErr error, membership betaGroupMembershipReadBack) error {
-	switch {
-	case len(membership.present) > 0:
-		return shared.WithRecoveryTemplate(refusal, batchHasMemberHint,
-			"GROUP_ID", strconv.Quote(membership.groupID), "TESTER_IDS", strconv.Quote(strings.Join(membership.missing, ",")))
-	case len(membership.missing) > 1 && !slices.ContainsFunc(membership.missing, func(testerID string) bool {
+	others := slices.DeleteFunc(slices.Clone(membership.missing), func(testerID string) bool {
 		return strings.Contains(addErr.Error(), testerID)
-	}):
+	})
+	switch {
+	case len(others) == 0:
+		return refusal
+	case len(membership.present) > 0 || len(others) < len(membership.missing):
+		return shared.WithRecoveryTemplate(refusal, batchOthersHint,
+			"GROUP_ID", strconv.Quote(membership.groupID), "TESTER_IDS", strconv.Quote(strings.Join(others, ",")))
+	case len(others) > 1:
 		return shared.WithRecoveryTemplate(refusal, batchRefusedOneAtHint,
-			"GROUP_ID", strconv.Quote(membership.groupID), "TESTER_ID", strconv.Quote(membership.missing[0]))
+			"GROUP_ID", strconv.Quote(membership.groupID), "TESTER_ID", strconv.Quote(others[0]))
 	default:
 		return refusal
 	}
