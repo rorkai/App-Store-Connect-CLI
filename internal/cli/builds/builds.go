@@ -97,7 +97,10 @@ readiness, the command stops without sending that request.`,
 				return fmt.Errorf("builds add-groups: %w", err)
 			}
 
-			resolvedGroups, appID, err := resolveBuildBetaGroups(requestCtx, client, buildID, groups.String(), *skipInternal)
+			resolvedGroups, appID, err := resolveBuildBetaGroups(requestCtx, client, buildID, groups.String(), shared.ResolveBetaGroupsOptions{
+				SkipInternal:            *skipInternal,
+				IncludeSkipInternalHint: true,
+			})
 			if err != nil {
 				return fmt.Errorf("builds add-groups: %w", err)
 			}
@@ -199,7 +202,7 @@ readiness, the command stops without sending that request.`,
 
 type resolvedBuildBetaGroup = shared.ResolvedBetaGroup
 
-func resolveBuildBetaGroups(ctx context.Context, client *asc.Client, buildID, groups string, skipInternal bool) ([]resolvedBuildBetaGroup, string, error) {
+func resolveBuildBetaGroups(ctx context.Context, client *asc.Client, buildID, groups string, opts shared.ResolveBetaGroupsOptions) ([]resolvedBuildBetaGroup, string, error) {
 	buildApp, err := client.GetBuildApp(ctx, buildID)
 	if err != nil {
 		return nil, "", withBuildIDNotFoundRecovery(fmt.Errorf("failed to resolve app for build %q: %w", buildID, err))
@@ -209,10 +212,7 @@ func resolveBuildBetaGroups(ctx context.Context, client *asc.Client, buildID, gr
 		return nil, "", fmt.Errorf("build %q is missing related app ID", buildID)
 	}
 
-	resolved, err := shared.ResolveBetaGroups(ctx, client, appID, groups, shared.ResolveBetaGroupsOptions{
-		SkipInternal:            skipInternal,
-		IncludeSkipInternalHint: true,
-	})
+	resolved, err := shared.ResolveBetaGroups(ctx, client, appID, groups, opts)
 	return resolved, appID, err
 }
 
@@ -288,7 +288,7 @@ func newBuildsRemoveGroupsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("remove-groups", flag.ExitOnError)
 
 	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
-	groups := shared.BindOnceCSVFlag(fs, "group", "Comma-separated beta group IDs")
+	groups := shared.BindOnceCSVFlag(fs, "group", "Comma-separated beta group IDs or names")
 	confirm := fs.Bool("confirm", false, "Confirm removal")
 	output := d.BindOutputFlags(fs)
 
@@ -301,6 +301,7 @@ func newBuildsRemoveGroupsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds remove-groups --build-id "BUILD_ID" --group "GROUP_ID" --confirm
   asc builds remove-groups --app "123456789" --latest --group "GROUP_ID" --confirm
+  asc builds remove-groups --build-id "BUILD_ID" --group "External Testers" --confirm
   asc builds remove-groups --build-id "BUILD_ID" --group "GROUP1,GROUP2" --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -309,8 +310,7 @@ Examples:
 				return err
 			}
 
-			groupIDs := shared.SplitCSV(groups.String())
-			if len(groupIDs) == 0 {
+			if len(shared.SplitCSV(groups.String())) == 0 {
 				return d.RequiredFlag("--group")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
@@ -328,6 +328,15 @@ Examples:
 			buildID, err := selectors.resolveBuildID(requestCtx, client)
 			if err != nil {
 				return fmt.Errorf("builds remove-groups: %w", err)
+			}
+
+			resolvedGroups, _, err := resolveBuildBetaGroups(requestCtx, client, buildID, groups.String(), shared.ResolveBetaGroupsOptions{ExistingOnly: true})
+			if err != nil {
+				return fmt.Errorf("builds remove-groups: %w", err)
+			}
+			groupIDs := make([]string, 0, len(resolvedGroups))
+			for _, group := range resolvedGroups {
+				groupIDs = append(groupIDs, group.ID)
 			}
 
 			if err := client.RemoveBetaGroupsFromBuild(requestCtx, buildID, groupIDs); err != nil {
