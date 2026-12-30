@@ -26,6 +26,10 @@ import (
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
 
+// uploadUnconfirmedHint covers every status, because the storage can answer
+// with a gateway error after it saved the file.
+const uploadUnconfirmedHint = "Apple's upload storage did not confirm the file. Check asc notarization status --id %s before submitting it again."
+
 var (
 	runStaplerStaple              = localxcode.StapleWithVerifier
 	runStaplerValidate            = localxcode.ValidateWithVerifier
@@ -1635,7 +1639,11 @@ Examples:
 
 			contentType := notaryContentType(pathValue)
 			if err := asc.UploadToS3(uploadCtx, creds, snapshot, sha256Hash, snapshotSize, contentType); err != nil {
-				return fmt.Errorf("notarization submit: upload failed: %w", err)
+				err = fmt.Errorf("notarization submit: upload failed: %w", err)
+				if _, answered := errors.AsType[*asc.NotaryUploadStatusError](err); answered && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+					return shared.WithRecoveryHints(err, fmt.Sprintf(uploadUnconfirmedHint, submissionID), "Apple's upload storage did not confirm the file. Check its submission with asc notarization list before submitting it again.")
+				}
+				return err
 			}
 			releaseSnapshot()
 

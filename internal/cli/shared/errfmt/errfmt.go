@@ -43,6 +43,7 @@ const (
 		"Check that the key is active and that its key ID, issuer ID, private key and bundle ID belong together. They come from a StoreKit profile (--storekit-profile) or the ASC_STOREKIT_* variables, and --bundle-id replaces the bundle ID."
 	downloadTimeoutHint  = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
+	malformedHint        = "The answer was cut short or was not in the expected format. A proxy, VPN or network sign-in page can answer in the server's place. Verify the outcome of any write before repeating it."
 	unansweredWriteHint  = "App Store Connect did not answer this change, so it may already be applied. Check the current state before retrying."
 	unreadableWriteHint  = "App Store Connect accepted this change but its reply could not be read, so the change may already be applied. Check the current state before retrying."
 	symlinkedConfigHint  = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
@@ -357,6 +358,10 @@ func classify(path string, err error) ClassifiedError {
 		}
 	}
 
+	if IsMalformedResponse(err) {
+		return ClassifiedError{Message: err.Error(), Hint: malformedHint}
+	}
+
 	if isStoreKitKeyRefused(err) {
 		return ClassifiedError{Message: err.Error(), Hint: storeKitUnauthorizedHint}
 	}
@@ -365,6 +370,13 @@ func classify(path string, err error) ClassifiedError {
 		Message: err.Error(),
 		Hint:    "",
 	}
+}
+
+// IsMalformedResponse reports whether a server answered with a body that could
+// not be read or decoded.
+func IsMalformedResponse(err error) bool {
+	var malformed interface{ MalformedUpstreamResponse() bool }
+	return errors.As(err, &malformed) && malformed.MalformedUpstreamResponse()
 }
 
 // isStoreKitKeyRefused matches storekit.APIError without importing its package,

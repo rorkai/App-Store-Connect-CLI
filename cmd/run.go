@@ -680,7 +680,7 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 				return event
 			}
 		}
-		if isMalformedUpstreamResponse(err) {
+		if errfmt.IsMalformedResponse(err) {
 			event.FailureStage = telemetry.FailureStageRequest
 			event.OutcomeKind = telemetry.OutcomeTransportError
 			if event.DiagnosticCode == "" {
@@ -722,13 +722,6 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		return event
 	}
 	return event
-}
-
-// isMalformedUpstreamResponse reports whether a server answered with a body
-// that could not be read or decoded.
-func isMalformedUpstreamResponse(err error) bool {
-	var malformed interface{ MalformedUpstreamResponse() bool }
-	return errors.As(err, &malformed) && malformed.MalformedUpstreamResponse()
 }
 
 // tagMissingApp classifies App Store Connect's 404 for the app itself, which
