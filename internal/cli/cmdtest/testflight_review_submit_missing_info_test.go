@@ -164,13 +164,13 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 		},
 		{
 			name:       "daily submission limit reached",
-			submitBody: `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.SUBMISSION_LIMIT_REACHED","title":"The request entity is not processable."}]}`,
+			submitBody: `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.SUBMISSION_LIMIT_REACHED","title":"The request entity is not processable.","detail":"The beta submission limit is reached."}]}`,
 			wantAdded: []string{
 				"\nApple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached.",
 				`then run: asc testflight review submit --build-id "build-1" --confirm`,
-				`asc testflight review submissions list --app "APP_ID"`,
+				`asc testflight review submissions list --app "APP_ID" --paginate`,
 			},
-			wantJSONHint: "Apple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached. Uploading again or editing TestFlight information does not help. Wait until the oldest of those submissions is more than 24 hours old, then run asc testflight review submit --build-id BUILD_ID --confirm. See the submissions with asc testflight review submissions list --app APP_ID.",
+			wantJSONHint: "Apple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached. Uploading again or editing TestFlight information does not help. Wait until the oldest of those submissions is more than 24 hours old, then run asc testflight review submit --build-id BUILD_ID --confirm. See the submissions with asc testflight review submissions list --app APP_ID --paginate.",
 		},
 		{
 			name:       "build already submitted",

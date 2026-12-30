@@ -99,7 +99,7 @@ const (
 
 	betaReviewSubmissionLimit = "Apple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached. Uploading again or editing TestFlight information does not help."
 
-	betaReviewSubmissionLimitJSONHint JSONHint = betaReviewSubmissionLimit + " Wait until the oldest of those submissions is more than 24 hours old, then run asc testflight review submit --build-id BUILD_ID --confirm. See the submissions with asc testflight review submissions list --app APP_ID."
+	betaReviewSubmissionLimitJSONHint JSONHint = betaReviewSubmissionLimit + " Wait until the oldest of those submissions is more than 24 hours old, then run asc testflight review submit --build-id BUILD_ID --confirm. See the submissions with asc testflight review submissions list --app APP_ID --paginate."
 
 	// RejectedBetaBuildNextStep says how to replace a build TestFlight App Review rejected.
 	RejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build"
@@ -177,7 +177,7 @@ func describeBetaReviewSubmissionLimit(buildID string, apiErr *asc.APIError) (st
 	return fmt.Sprintf(
 		betaReviewSubmissionLimit+"\n"+
 			"Wait until the oldest of those submissions is more than 24 hours old, then run: asc testflight review submit --build-id %q --confirm\n"+
-			"See the submissions with: asc testflight review submissions list --app \"APP_ID\"",
+			"See the submissions with: asc testflight review submissions list --app \"APP_ID\" --paginate",
 		buildID,
 	), betaReviewSubmissionLimitJSONHint
 }
