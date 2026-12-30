@@ -101,7 +101,7 @@ Examples:
 				subcommand := strings.TrimSpace(args[0])
 				if subcommand == "create" {
 					return shared.WithJSONRecoveryHint(
-						d.UsageError("`asc apps create` was removed. Use `asc web apps create` instead."),
+						d.UsageError("`asc apps create` was removed. Use `asc web apps create` instead. Example: asc web apps create --name NAME --bundle-id BUNDLE_ID --sku SKU --apple-id EMAIL"),
 						"Use `asc web apps create` instead.",
 					)
 				}
