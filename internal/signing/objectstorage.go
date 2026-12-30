@@ -302,7 +302,7 @@ func (s *ObjectStorageStore) Fetch(ctx context.Context, store ArtifactStore) err
 
 // StagedRotationKeys returns the staged copies that the last listing found, by
 // rotation identifier. After Fetch they belong to a rotation that was
-// interrupted or is still running.
+// interrupted, is still running, or could not delete them.
 func (s *ObjectStorageStore) StagedRotationKeys() map[string][]string {
 	return s.stagedRotations
 }
@@ -773,10 +773,13 @@ func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]stri
 		}
 		for _, object := range output.Contents {
 			key := aws.ToString(object.Key)
+			if !strings.HasPrefix(key, prefix) {
+				continue
+			}
 			if staged := objectStorageStagedKeyPattern.FindStringSubmatch(strings.TrimPrefix(key, prefix)); staged != nil && validateRemoteArtifactRelativePath(staged[1]) == nil {
 				s.stagedRotations[staged[2]] = append(s.stagedRotations[staged[2]], key)
 			}
-			if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, EncryptedArtifactSuffix) {
+			if !strings.HasSuffix(key, EncryptedArtifactSuffix) {
 				continue
 			}
 			relPath := strings.TrimSuffix(strings.TrimPrefix(key, prefix), EncryptedArtifactSuffix)

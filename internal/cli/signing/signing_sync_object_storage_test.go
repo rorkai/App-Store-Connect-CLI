@@ -348,7 +348,7 @@ func TestSigningSyncNamesStagedObjectsOfAnUnfinishedRotation(t *testing.T) {
 		t.Fatalf("rotate-password: %v", err)
 	}
 	for command, stderr := range map[string]string{"pull": pullStderr, "rotate-password": rotateStderr} {
-		if !strings.Contains(stderr, "left 1 staged object(s): "+stagedKey+".") {
+		if !strings.Contains(stderr, "found 1 staged object(s) of password rotation 0123456789ab: "+stagedKey+".") {
 			t.Errorf("%s stderr = %q, want the staged object named", command, stderr)
 		}
 	}
