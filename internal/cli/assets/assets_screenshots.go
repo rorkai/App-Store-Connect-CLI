@@ -659,7 +659,11 @@ func screenshotUploadTargetExample(opts screenshotUploadCommandOptions) shared.J
 
 func screenshotUploadMissingTargetHint(opts screenshotUploadCommandOptions) shared.JSONHint {
 	if opts.Replace {
-		return "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID. For one locale, preview it with " + screenshotUploadTargetExample(opts) + "."
+		const hint = "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID."
+		if opts.SkipExisting {
+			return hint // --skip-existing conflicts with --replace, so no command can keep both.
+		}
+		return hint + " For one locale, preview it with " + screenshotUploadTargetExample(opts) + "."
 	}
 	hint := "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. For one locale, run " + screenshotUploadTargetExample(opts) + "."
 	if !opts.DryRun && !opts.SkipExisting && !opts.Confirm && opts.MaxScreenshots == 0 {

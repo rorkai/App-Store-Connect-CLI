@@ -477,6 +477,12 @@ func TestAssetsScreenshotsUploadCommandValidatesFlagsBeforeUpload(t *testing.T) 
 			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{
+			name:     "missing upload mode skip existing with replace",
+			args:     []string{"--skip-existing", "--replace", "--path", "./screenshots", "--device-type", "IPHONE_65"},
+			want:     "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID.",
+			wantCode: shared.DiagnosticRequiredInputMissing,
+		},
+		{
 			name:     "missing upload mode replace dry run",
 			args:     []string{"--replace", "--dry-run", "--path", "./screenshots", "--device-type", "IPHONE_65"},
 			want:     "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID. For one locale, preview it with asc screenshots upload --app APP_ID --version VERSION --locale LOCALE --path PATH --device-type DEVICE_TYPE --replace --dry-run.",
