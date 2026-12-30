@@ -2,6 +2,8 @@ package asc
 
 import (
 	"fmt"
+	"io"
+	"slices"
 	"strings"
 )
 
@@ -12,8 +14,8 @@ type WebCapabilityRequestForm struct {
 	Form  string `json:"form"`
 	URL   string `json:"url"`
 	Title string `json:"title"`
-	// Version changes when the questions, their options or the page's text
-	// change, so that answers are only sent to the form they were written for.
+	// Version changes when the questions, their options or defaults, the page's
+	// text or its hidden inputs change, so that answers are only sent to the form they were written for.
 	Version string `json:"version"`
 	// SubmitLabel is the button that sends the form, such as "Agree".
 	SubmitLabel string `json:"submitLabel,omitempty"`
@@ -34,7 +36,9 @@ type WebCapabilityRequestField struct {
 	Conditional bool                         `json:"conditional"`
 	Multiple    bool                         `json:"multiple"`
 	Options     []WebCapabilityRequestOption `json:"options,omitempty"`
-	MaxLength   int                          `json:"maxLength,omitempty"`
+	// Default is what the page fills in and an unanswered question sends.
+	Default   []string `json:"default,omitempty"`
+	MaxLength int      `json:"maxLength,omitempty"`
 	// Accept and MaxBytes limit a file field: extensions such as ".jpg" or
 	// media types, and the size.
 	Accept   []string `json:"accept,omitempty"`
@@ -68,23 +72,68 @@ type WebCapabilityRequestResult struct {
 	Page *WebCapabilityRequestForm `json:"page,omitempty"`
 }
 
-func webCapabilityRequestFormRows(form *WebCapabilityRequestForm) ([]string, [][]string) {
-	headers := []string{"Name", "Label", "Type", "Required", "Conditional", "Options"}
-	if form == nil {
-		return headers, nil
+// webCapabilityRequestFormTables writes everything --confirm accepts. The long
+// text goes below the tables, which would pad every row to its width.
+func webCapabilityRequestFormTables(w io.Writer, form *WebCapabilityRequestForm, render func([]string, [][]string)) error {
+	details := [][]string{{"Form", form.Form}, {"Title", form.Title}, {"URL", form.URL}, {"Version", form.Version}}
+	if form.SubmitLabel != "" {
+		details = append(details, []string{"Submit button", form.SubmitLabel})
 	}
-	rows := make([][]string, 0, len(form.Fields))
-	for _, field := range form.Fields {
-		values := make([]string, 0, len(field.Options))
-		for _, option := range field.Options {
-			values = append(values, option.Value)
+	if form.Unsupported != "" {
+		details = append(details, []string{"Unsupported", form.Unsupported})
+	}
+	render([]string{"Item", "Value"}, details)
+
+	var help []string
+	if len(form.Fields) > 0 {
+		rows := make([][]string, 0, len(form.Fields))
+		for _, field := range form.Fields {
+			options := make([]string, 0, len(field.Options))
+			for _, option := range field.Options {
+				if option.Label == option.Value || option.Label == field.Label {
+					options = append(options, option.Value)
+				} else {
+					options = append(options, fmt.Sprintf("%s (%s)", option.Value, option.Label))
+				}
+			}
+			limits := slices.Clone(field.Accept)
+			if field.MaxLength > 0 {
+				limits = append(limits, fmt.Sprintf("%d characters", field.MaxLength))
+			}
+			if field.MaxBytes > 0 {
+				limits = append(limits, fmt.Sprintf("%d bytes", field.MaxBytes))
+			}
+			if field.Multiple {
+				limits = append(limits, "several answers")
+			}
+			rows = append(rows, []string{
+				field.Name, field.Label, field.Type,
+				fmt.Sprintf("%t", field.Required), fmt.Sprintf("%t", field.Conditional),
+				strings.Join(options, ", "), strings.Join(field.Default, ", "), strings.Join(limits, ", "),
+			})
+			if field.Help != "" {
+				help = append(help, field.Name+": "+strings.ReplaceAll(field.Help, "\n", " "))
+			}
 		}
-		rows = append(rows, []string{
-			field.Name, field.Label, field.Type,
-			fmt.Sprintf("%t", field.Required), fmt.Sprintf("%t", field.Conditional), strings.Join(values, ", "),
-		})
+		if _, err := fmt.Fprintln(w); err != nil {
+			return err
+		}
+		render([]string{"Name", "Label", "Type", "Required", "Conditional", "Options", "Default", "Limits"}, rows)
 	}
-	return headers, rows
+	for _, part := range []struct {
+		title string
+		texts []string
+	}{{"Help", help}, {"Text and terms", form.Text}} {
+		if len(part.texts) == 0 {
+			continue
+		}
+		for _, text := range append([]string{part.title + ":"}, part.texts...) {
+			if _, err := fmt.Fprintf(w, "\n%s\n", SanitizeTerminalText(text)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func webCapabilityRequestResultRows(result *WebCapabilityRequestResult) ([]string, [][]string) {
