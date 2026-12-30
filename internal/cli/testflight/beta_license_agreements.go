@@ -54,15 +54,22 @@ Examples:
 		NextConflicts:        []string{"app", "fields", "app-fields", "include"},
 		ErrorPrefix:          "beta-license-agreements list",
 		Flags: func(fs *flag.FlagSet) func() error {
-			appIDs = fs.String("app", "", "App Store Connect app ID(s), comma-separated")
+			appIDs = fs.String("app", "", "App Store Connect app ID(s) or bundle ID(s), comma-separated")
 			fields = fs.String("fields", "", "Fields to include (betaLicenseAgreements), comma-separated")
 			appFields = fs.String("app-fields", "", "App fields to include, comma-separated")
 			include = fs.String("include", "", "Include related resources (e.g., app), comma-separated")
 			return nil
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, _ string, limit int, next string) (asc.PaginatedResponse, error) {
+			apps := *appIDs
+			if next == "" {
+				var err error
+				if apps, err = lookupAppIDs(ctx, d, client, apps); err != nil {
+					return nil, err
+				}
+			}
 			return client.GetBetaLicenseAgreements(ctx,
-				asc.WithBetaLicenseAgreementsAppIDs(shared.SplitCSV(*appIDs)),
+				asc.WithBetaLicenseAgreementsAppIDs(shared.SplitCSV(apps)),
 				asc.WithBetaLicenseAgreementsFields(shared.SplitCSV(*fields)),
 				asc.WithBetaLicenseAgreementsAppFields(shared.SplitCSV(*appFields)),
 				asc.WithBetaLicenseAgreementsInclude(shared.SplitCSV(*include)),
@@ -78,7 +85,7 @@ func newBetaLicenseAgreementsGetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("view", flag.ExitOnError)
 
 	id := shared.BindResourceIDFlag(fs, "id", "betaLicenseAgreements", "Beta license agreement ID")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	fields := fs.String("fields", "", "Fields to include (betaLicenseAgreements), comma-separated")
 	appFields := fs.String("app-fields", "", "App fields to include, comma-separated")
 	include := fs.String("include", "", "Include related resources (e.g., app), comma-separated")
@@ -121,6 +128,10 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			appValue, err = shared.ResolveAppBundleIDSelector(requestCtx, client, appValue)
+			if err != nil {
+				return fmt.Errorf("beta-license-agreements view: %w", err)
+			}
 
 			if appValue != "" {
 				resp, err := client.GetBetaLicenseAgreementForApp(requestCtx, appValue, shared.SplitCSV(*fields))

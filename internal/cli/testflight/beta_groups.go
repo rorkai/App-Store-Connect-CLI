@@ -189,7 +189,7 @@ Examples:
 func newBetaGroupsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "List groups that contain this build ID")
 	global := fs.Bool("global", false, "List beta groups across all apps (top-level endpoint)")
 	internal := fs.Bool("internal", false, "Filter to internal groups only")
@@ -547,6 +547,12 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			if strings.TrimSpace(*next) == "" && !*global {
+				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("beta-groups list: %w", err)
+				}
+			}
 
 			var internalFilter *bool
 			if *internal {
@@ -910,7 +916,7 @@ func contextWithBuildGroupMembershipTimeout(ctx context.Context, d *shared.Deps)
 func newBetaGroupsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("create", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	name := fs.String("name", "", "Beta group name")
 	var internal shared.OptionalBool
 	internal.EnableBoolFlag()
@@ -987,6 +993,10 @@ Examples:
 			}
 
 			client, err := d.Client()
+			if err != nil {
+				return fmt.Errorf("beta-groups create: %w", err)
+			}
+			resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
 			if err != nil {
 				return fmt.Errorf("beta-groups create: %w", err)
 			}

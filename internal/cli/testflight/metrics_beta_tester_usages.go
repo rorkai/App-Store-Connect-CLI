@@ -76,7 +76,7 @@ func newTestFlightMetricsGroupTestersCommand(d *shared.Deps) *ffcli.Command {
 func newTestFlightMetricsBetaTesterUsagesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("metrics beta-tester-usages", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	period := fs.String("period", "", "Reporting period: "+strings.Join(betaTesterUsagePeriodList(), ", "))
 	groupBy := fs.String("group-by", "testers", "Group results by dimension (testers)")
 	filterTester := shared.BindResourceIDFlag(fs, "filter-tester", "betaTesters", "Filter by beta tester ID")
@@ -126,6 +126,12 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			if nextValue == "" {
+				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("testflight metrics beta-tester-usages: %w", err)
+				}
+			}
 
 			opts := []asc.BetaTesterUsagesOption{
 				asc.Limit[asc.BetaTesterUsagesOption](*limit),

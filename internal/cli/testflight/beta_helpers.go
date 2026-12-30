@@ -34,6 +34,22 @@ func lookupAppID(ctx context.Context, d *shared.Deps, client *asc.Client, app st
 	return shared.ResolveAppBundleIDSelector(requestCtx, client, app)
 }
 
+// lookupAppIDs is lookupAppID for a value that may be a comma-separated list.
+func lookupAppIDs(ctx context.Context, d *shared.Deps, client *asc.Client, apps string) (string, error) {
+	values := shared.SplitCSV(apps)
+	if len(values) < 2 {
+		return lookupAppID(ctx, d, client, apps)
+	}
+	for i, app := range values {
+		id, err := lookupAppID(ctx, d, client, app)
+		if err != nil {
+			return "", err
+		}
+		values[i] = id
+	}
+	return strings.Join(values, ","), nil
+}
+
 func resolveBetaGroupID(ctx context.Context, client *asc.Client, appID, group string) (string, error) {
 	ids, err := resolveBetaGroupIDs(ctx, client, appID, group)
 	if err != nil {

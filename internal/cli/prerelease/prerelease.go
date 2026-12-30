@@ -37,7 +37,7 @@ Examples:
 func newPreReleaseVersionsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pre-release-versions list", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID)")
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	version := fs.String("version", "", "Filter by version string")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
@@ -82,6 +82,12 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			if nextValue == "" {
+				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("pre-release-versions list: %w", err)
+				}
+			}
 
 			opts := []asc.PreReleaseVersionsOption{
 				asc.WithPreReleaseVersionsAppID(resolvedAppID),

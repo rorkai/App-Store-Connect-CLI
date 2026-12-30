@@ -39,7 +39,7 @@ Examples:
 func newBuildsUploadsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("uploads list", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	shortVersion := fs.String("cf-bundle-short-version", "", "Filter by CFBundleShortVersionString(s), comma-separated")
 	bundleVersion := fs.String("cf-bundle-version", "", "Filter by CFBundleVersion(s), comma-separated")
 	platform := fs.String("platform", "", "Filter by platform(s): IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
@@ -91,6 +91,12 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			if strings.TrimSpace(*next) == "" {
+				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("builds uploads list: %w", err)
+				}
+			}
 
 			opts := []asc.BuildUploadsOption{
 				asc.Limit[asc.BuildUploadsOption](*limit),
