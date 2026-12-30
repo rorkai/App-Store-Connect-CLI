@@ -47,19 +47,19 @@ func newSigningCheckCommand(d *shared.Deps) *ffcli.Command {
 	identityPath := fs.String("identity", "", "Protected PKCS#12 signing identity file")
 	identityPasswordFile := fs.String("identity-password-file", "", "Protected 0600 file containing the PKCS#12 password")
 	identitySHA256 := fs.String("identity-sha256", "", "SHA-256 certificate fingerprint selecting one identity of the PKCS#12 file")
-	profilePath := fs.String("profile", "", "Provisioning profile file")
-	bundleID := fs.String("bundle-id", "", "Also check that --profile covers this bundle identifier")
+	profilePath := fs.String("provisioning-profile", "", "Provisioning profile file")
+	bundleID := fs.String("bundle-id", "", "Also check that --provisioning-profile covers this bundle identifier")
 	minimumValidityDays := fs.Int("minimum-validity-days", 0, "Report files that expire within this many days as expiring")
 	offline := fs.Bool("offline", false, "Send no request; check only the files")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "check",
-		ShortUsage: "asc signing check [--identity PATH] [--profile PATH] [flags]",
+		ShortUsage: "asc signing check [--identity PATH] [--provisioning-profile PATH] [flags]",
 		ShortHelp:  "Check whether a signing identity and a provisioning profile still work.",
 		LongHelp: `Check whether a signing identity and a provisioning profile still work, without
 changing anything. The files are read into memory; nothing is written, and no
-keychain is used. Pass --identity, --profile, or both.
+keychain is used. Pass --identity, --provisioning-profile, or both.
 
 ` + signingCheckStatesHelp + `
   bundle-id-mismatch    the profile does not cover --bundle-id
@@ -69,27 +69,27 @@ keychain is used. Pass --identity, --profile, or both.
 Use asc signing sync check for a whole signing sync store.
 
 Examples:
-  asc signing check --identity ./signing/App.p12 --identity-password-file ./secrets/p12-password --profile ./signing/App.mobileprovision
-  asc signing check --profile ./signing/App.mobileprovision --bundle-id com.example.app
+  asc signing check --identity ./signing/App.p12 --identity-password-file ./secrets/p12-password --provisioning-profile ./signing/App.mobileprovision
+  asc signing check --provisioning-profile ./signing/App.mobileprovision --bundle-id com.example.app
   asc signing check --identity ./signing/App.p12 --identity-password-file ./secrets/p12-password --minimum-validity-days 30
-  asc signing check --profile ./signing/App.mobileprovision --offline`,
+  asc signing check --provisioning-profile ./signing/App.mobileprovision --offline`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)
 			}
-			if err := d.RejectBlankFlags(fs, "identity", "identity-password-file", "identity-sha256", "profile", "bundle-id"); err != nil {
+			if err := d.RejectBlankFlags(fs, "identity", "identity-password-file", "identity-sha256", "provisioning-profile", "bundle-id"); err != nil {
 				return err
 			}
 			if *identityPath == "" && *profilePath == "" {
-				return d.MissingUsageError("--identity or --profile is required")
+				return d.MissingUsageError("--identity or --provisioning-profile is required")
 			}
 			if *identityPath == "" && (*identityPasswordFile != "" || *identitySHA256 != "") {
 				return d.UsageError("--identity-password-file and --identity-sha256 require --identity")
 			}
 			if *profilePath == "" && *bundleID != "" {
-				return d.UsageError("--bundle-id requires --profile")
+				return d.UsageError("--bundle-id requires --provisioning-profile")
 			}
 			if err := validateSigningCheckMinimumValidity(d, *minimumValidityDays); err != nil {
 				return err
@@ -118,11 +118,11 @@ Examples:
 			if *profilePath != "" {
 				data, err := readBoundedSigningRunFile(*profilePath, signingRunInputLimit, false)
 				if err != nil {
-					return classifySigningInputError(signingInputReadError("--profile", fmt.Errorf("signing check: read provisioning profile: %w", err)))
+					return classifySigningInputError(signingInputReadError("--provisioning-profile", fmt.Errorf("signing check: read provisioning profile: %w", err)))
 				}
 				profile, err := parseIdentityMobileProvision(data)
 				if err != nil {
-					return classifySigningInputError(signingInputDecodeError("--profile", fmt.Errorf("signing check: read provisioning profile: %w", err)))
+					return classifySigningInputError(signingInputDecodeError("--provisioning-profile", fmt.Errorf("signing check: read provisioning profile: %w", err)))
 				}
 				check.addProfile(*profilePath, "", profile)
 			}

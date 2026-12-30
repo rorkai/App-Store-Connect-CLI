@@ -115,7 +115,7 @@ func TestSigningCheckFiles(t *testing.T) {
 			name: "deactivated certificate still signs", profiles: active, certificates: strings.Replace(listed, `"attributes":{`, `"attributes":{"activated":false,`, 1),
 			want: []string{"identity ok inactive", "profile ok active"}, requests: both,
 		},
-		{name: "a found profile alone needs one request", profiles: active, args: []string{"--profile", profile}, want: []string{"profile ok active"}, requests: both[:1]},
+		{name: "a found profile alone needs one request", profiles: active, args: []string{"--provisioning-profile", profile}, want: []string{"profile ok active"}, requests: both[:1]},
 		{
 			name: "invalid profile", profiles: signingCheckProfileJSON("profile-1", "uuid-1", "INVALID"), certificates: listed,
 			want: []string{"identity ok active", "profile invalid invalid"}, requests: both, fix: fetch, wantErr: "1 of 2 signing file(s) need attention",
@@ -126,26 +126,26 @@ func TestSigningCheckFiles(t *testing.T) {
 		},
 		{
 			name: "certificate not in the profile", profiles: active, certificates: listed + "," + otherListed,
-			args: []string{"--identity", identity, "--identity-password-file", password, "--profile", mismatch},
+			args: []string{"--identity", identity, "--identity-password-file", password, "--provisioning-profile", mismatch},
 			want: []string{"identity ok active", "profile certificate-mismatch active"}, requests: both,
 			fix: "asc profiles download --id PROFILE_ID --output ./signing-new.mobileprovision", wantErr: "1 of 2",
 		},
 		{
-			name: "another bundle ID", profiles: active, args: []string{"--profile", profile, "--bundle-id", "com.example.widget"},
+			name: "another bundle ID", profiles: active, args: []string{"--provisioning-profile", profile, "--bundle-id", "com.example.widget"},
 			want: []string{"profile bundle-id-mismatch active"}, requests: both[:1], fix: strings.Replace(fetch, "com.example.app", "com.example.widget", 1), wantErr: "1 of 1",
 		},
 		{
-			name: "too little time left", profiles: active, args: []string{"--profile", profile, "--minimum-validity-days", "30"},
+			name: "too little time left", profiles: active, args: []string{"--provisioning-profile", profile, "--minimum-validity-days", "30"},
 			want: []string{"profile expiring active"}, requests: both[:1], fix: "asc profiles download --id PROFILE_ID --output ./signing-new.mobileprovision", wantErr: "1 of 1",
 		},
-		{name: "offline", args: []string{"--profile", profile, "--offline"}, want: []string{"profile ok not-checked"}},
-		{name: "profile managed by Xcode", certificates: listed, args: []string{"--profile", managed}, want: []string{"profile ok not-checked"}, requests: both},
+		{name: "offline", args: []string{"--provisioning-profile", profile, "--offline"}, want: []string{"profile ok not-checked"}},
+		{name: "profile managed by Xcode", certificates: listed, args: []string{"--provisioning-profile", managed}, want: []string{"profile ok not-checked"}, requests: both},
 		{name: "key of another team", certificates: foreign, requests: both, wantErr: "the signing files belong to team TEAM123, but the API key belongs to team OTHER"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			args := test.args
 			if args == nil {
-				args = []string{"--identity", identity, "--identity-password-file", password, "--profile", profile}
+				args = []string{"--identity", identity, "--identity-password-file", password, "--provisioning-profile", profile}
 			}
 			result, requests, err := runSigningCheck(t, newSigningCheckCommand, test.profiles, test.certificates, args...)
 			if test.wantErr == "" && err != nil || test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {

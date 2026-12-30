@@ -28,7 +28,7 @@ Apple code signing has four separate pieces:
 | Replace an expired synced profile with a same-name profile | `asc signing sync push --renew-expired ...` |
 | Recreate a development or ad hoc profile after the device list changes | `asc signing sync push --force-for-new-devices ...` |
 | Delete every profile of one type, revoke its certificates, and remove their encrypted files | `asc signing sync nuke --confirm` |
-| Check whether an identity and a profile still work, without changing anything | `asc signing check --identity ... --profile ...` |
+| Check whether an identity and a profile still work, without changing anything | `asc signing check --identity ... --provisioning-profile ...` |
 | Check every file of an encrypted store | `asc signing sync check` |
 | Plan profiles for every target in an iOS archive and an exact device set | `asc signing reconcile plan` |
 | Apply an approved reconciliation plan | `asc signing reconcile apply --confirm` |
@@ -275,7 +275,7 @@ A stored profile can stop working although the file looks fine: App Store Connec
 asc signing check \
   --identity ./signing/App.p12 \
   --identity-password-file ./secrets/p12-password \
-  --profile ./signing/App.mobileprovision \
+  --provisioning-profile ./signing/App.mobileprovision \
   --bundle-id com.example.app \
   --minimum-validity-days 30
 

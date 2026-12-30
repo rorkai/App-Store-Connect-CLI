@@ -192,7 +192,7 @@ func (check *signingCheck) loadOpenSSLSource(ctx context.Context, d *shared.Deps
 		check.addProfile(profile.sourcePath, profile.profileType, profile.profile)
 	}
 	for _, entry := range skipped {
-		check.gaps = append(check.gaps, asc.SigningCheckGap{Path: entry.Path, Reason: entry.Reason})
+		check.gaps = append(check.gaps, asc.SigningCheckGap(entry))
 	}
 	return label, nil
 }
