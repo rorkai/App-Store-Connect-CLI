@@ -62,10 +62,14 @@ def write(path: Path, content: str) -> None:
 
 
 def generate(version: str, release_dir: Path, output_dir: Path) -> list[Path]:
-    asset_name = f"asc_{version}_windows_amd64.exe"
     checksums_path = release_dir / f"asc_{version}_checksums.txt"
-    sha256 = checksum_for_asset(checksums_path, asset_name)
-    installer_url = f"{REPOSITORY_URL}/releases/download/{version}/{asset_name}"
+    installers = ""
+    for winget_arch, arch in (("x64", "amd64"), ("arm64", "arm64")):
+        asset_name = f"asc_{version}_windows_{arch}.exe"
+        installers += f"""  - Architecture: {winget_arch}
+    InstallerUrl: {REPOSITORY_URL}/releases/download/{version}/{asset_name}
+    InstallerSha256: {checksum_for_asset(checksums_path, asset_name)}
+"""
 
     target = manifest_dir(output_dir, version)
     version_file = target / f"{PACKAGE_IDENTIFIER}.yaml"
@@ -115,10 +119,7 @@ InstallerType: portable
 Commands:
   - {PACKAGE_COMMAND}
 Installers:
-  - Architecture: x64
-    InstallerUrl: {installer_url}
-    InstallerSha256: {sha256}
-ManifestType: installer
+{installers}ManifestType: installer
 ManifestVersion: {MANIFEST_VERSION}
 """,
     )

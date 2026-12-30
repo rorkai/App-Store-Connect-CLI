@@ -329,6 +329,8 @@ def job_block(workflow: str, job: str) -> str:
 FAKE_TOOL = """#!/usr/bin/env python3
 import os, re, shlex, sys
 name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+if args == ["env", "GOARCH"]:
+    sys.exit(print("amd64"))
 shown = [f"{key}={shlex.quote(value)}" for key, value in sorted(os.environ.items())
          if re.match(r"CGO_|GO(?:ARCH|FLAGS|MAXPROCS|OS)$|MACOSX_|ASC_WINDOWS_", key)]
 command = " ".join([*(shown if name == "go" else []), shlex.join([name, *args])])
@@ -399,7 +401,11 @@ def assert_native_selection_covers_tested_packages() -> None:
         entry_points = {"cmd/run.go", "internal/cli/registry/registry.go"} if check == "windows" else set()
         assert all(check in ci_change_scope.native_checks([path]) for path in entry_points), f"{check} must cover the CLI entry points"
         block = job_block(PR_WORKFLOW.read_text(), job)
-        assert f"runs-on: {runner}" in block
+        if runner == "windows-latest":
+            assert "runs-on: ${{ matrix.runner }}" in block
+            assert all(name in block for name in (runner, "windows-11-arm")), f"{job} must run on x64 and ARM64"
+        else:
+            assert f"runs-on: {runner}" in block
         telemetry = "needs.changes.outputs.scope == 'telemetry' || " if check == "telemetry-windows" else ""
         assert f"    if: {telemetry}contains(needs.changes.outputs.native_checks, '\"{check}\"')\n" in block
         main_workflow = MAIN_WORKFLOW.read_text()
@@ -420,7 +426,8 @@ def assert_release_runs_native_checks() -> None:
     native = job_block(release, "native-checks")
     for check, (_, runner, _) in NATIVE_CHECKS.items():
         # quality-tests already runs the whole suite on macOS.
-        assert (f"- check: {check}\n            runner: {runner}\n" in native) == (check != "macos")
+        for name in (runner, "windows-11-arm") if runner == "windows-latest" else (runner,):
+            assert (f"- check: {check}\n            runner: {name}\n" in native) == (check != "macos")
     assert "CHECK: ${{ matrix.check }}\n" in native
     assert "ref: ${{ github.workflow_sha }}\n          path: workflow-source\n" in native
     script = step_script(native, "Run native checks")
@@ -1218,7 +1225,9 @@ def assert_ci_workload_caches() -> None:
             assert "workload: " + workload in block
         if path == MAIN_WORKFLOW:
             names = re.findall(r"- name: (.*)\n            runner:", job_block(workflow, "build-platforms"))
-            restored = re.findall(r"workload: build-(.*)\n", PR_WORKFLOW.read_text())
+            pr = PR_WORKFLOW.read_text()
+            restored = re.findall(r"workload: build-([^$\n]*)\n", pr)
+            restored += re.findall(r"- name: (.*)\n            runner:", job_block(pr, "build-windows"))
             assert sorted(names) == sorted(restored), "PR builds must restore the caches that main's builds save"
             assert "workload: build-${{ matrix.name }}" in job_block(workflow, "build-platforms")
         quality = job_block(workflow, "quality-checks")

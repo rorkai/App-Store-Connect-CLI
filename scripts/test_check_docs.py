@@ -94,6 +94,7 @@ class WinGetManifestGenerationTest(unittest.TestCase):
                     [
                         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  asc_1.5.1_linux_amd64",
                         "130264eabdbba35073460eb33f342f9f4b6d93bfc9b173624a29efa1072bdb00  asc_1.5.1_windows_amd64.exe",
+                        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  asc_1.5.1_windows_arm64.exe",
                     ]
                 ),
                 encoding="utf-8",
@@ -113,14 +114,16 @@ class WinGetManifestGenerationTest(unittest.TestCase):
             ).read_text(encoding="utf-8")
             self.assertIn("InstallerType: portable", installer)
             self.assertIn("Commands:\n  - asc", installer)
-            self.assertIn(
-                "InstallerUrl: https://github.com/rorkai/App-Store-Connect-CLI/releases/download/1.5.1/asc_1.5.1_windows_amd64.exe",
-                installer,
-            )
-            self.assertIn(
-                "InstallerSha256: 130264EABDBBA35073460EB33F342F9F4B6D93BFC9B173624A29EFA1072BDB00",
-                installer,
-            )
+            for winget_arch, arch, sha256 in (
+                ("x64", "amd64", "130264EABDBBA35073460EB33F342F9F4B6D93BFC9B173624A29EFA1072BDB00"),
+                ("arm64", "arm64", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"),
+            ):
+                self.assertIn(
+                    f"  - Architecture: {winget_arch}\n"
+                    f"    InstallerUrl: https://github.com/rorkai/App-Store-Connect-CLI/releases/download/1.5.1/asc_1.5.1_windows_{arch}.exe\n"
+                    f"    InstallerSha256: {sha256}\n",
+                    installer,
+                )
 
     def test_generate_winget_manifests_accepts_binary_checksum_marker(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -129,7 +132,8 @@ class WinGetManifestGenerationTest(unittest.TestCase):
             output = root / "winget"
             release.mkdir()
             (release / "asc_1.5.1_checksums.txt").write_text(
-                "130264eabdbba35073460eb33f342f9f4b6d93bfc9b173624a29efa1072bdb00 *asc_1.5.1_windows_amd64.exe\n",
+                "130264eabdbba35073460eb33f342f9f4b6d93bfc9b173624a29efa1072bdb00 *asc_1.5.1_windows_amd64.exe\n"
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb *asc_1.5.1_windows_arm64.exe\n",
                 encoding="utf-8",
             )
 
