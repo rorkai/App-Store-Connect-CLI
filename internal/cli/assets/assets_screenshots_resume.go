@@ -235,7 +235,7 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 // the set, so that repeating an upload adds no copies.
 func skipFinishedScreenshots(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult], existing []asc.Resource[asc.AppScreenshotAttributes]) ([]string, []asc.AssetUploadResultItem, error) {
 	finished := make(map[string]string)
-	for _, screenshot := range existing {
+	for i, screenshot := range existing {
 		if strings.TrimSpace(screenshot.Attributes.SourceFileChecksum) == "" && !screenshotNotDelivered(screenshot) {
 			// The set can leave out a checksum that the screenshot itself has.
 			requestCtx, cancel := cfg.RequestContext(ctx)
@@ -248,6 +248,7 @@ func skipFinishedScreenshots(ctx context.Context, cfg screenshotUploadConfig[asc
 				return nil, nil, err
 			}
 			screenshot = remote.Data
+			existing[i] = screenshot
 		}
 		if checksum := strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum)); checksum != "" && !screenshotNotDelivered(screenshot) && finished[checksum] == "" {
 			finished[checksum] = screenshot.ID
@@ -478,7 +479,8 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 
 	orderedIDs := make([]string, 0)
 	previewOrder := cfg.DryRun && cfg.SkipExisting && len(skippedResults) > 0 && len(existingScreenshots)+len(files) > 1
-	if previewOrder || (!created && !cfg.DryRun && set.ID != "" && len(files) > 0) {
+	checkSkipped := !cfg.SkipExisting && !cfg.DryRun && len(skippedResults) > 0
+	if previewOrder || checkSkipped || (!created && !cfg.DryRun && set.ID != "" && len(files) > 0) {
 		orderCtx, orderCancel := cfg.UploadContext(ctx)
 		orderedIDs, err = GetOrderedAppScreenshotIDs(orderCtx, cfg.Client, set.ID)
 		orderCancel()
@@ -487,7 +489,7 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 		}
 	}
 
-	if !cfg.SkipExisting && !cfg.DryRun && len(files) > 0 {
+	if checkSkipped {
 		for _, item := range skippedResults {
 			if !slices.Contains(orderedIDs, item.AssetID) {
 				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(screenshotStateConflict(fmt.Errorf("screenshot %q (%s) left the set during the upload; nothing was uploaded, run the command again", item.FileName, item.AssetID)), screenshotSetInspectionRecovery)
