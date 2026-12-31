@@ -358,15 +358,6 @@ func TestTestFlightRawValidationHelpersPreserveContracts(t *testing.T) {
 			wantCode:  shared.DiagnosticInvalidInput,
 			wantParam: "--os-version-filter",
 		},
-		{
-			name: "empty recruitment criteria state",
-			run: func() error {
-				return validateBetaRecruitmentCriteriaID("")
-			},
-			wantError: "testflight recruitment set: criteria id is empty",
-			wantCode:  shared.DiagnosticStateNotReady,
-			wantParam: "--group",
-		},
 	}
 
 	for _, test := range tests {

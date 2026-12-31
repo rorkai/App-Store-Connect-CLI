@@ -211,6 +211,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `POST /v1/builds/{id}/relationships/betaGroups` can briefly return a build-specific 404 right after upload; `asc publish testflight` confirms `GET /v1/builds/{id}` (stopping on `FAILED`/`INVALID`) and retries only that propagation 404 with bounded backoff.
 - `asc builds add-groups` preflights build state (and external build beta detail when assigning external groups), failing closed on blockers. On HTTP 422, it performs best-effort diagnostic reads of the build and beta detail. `--dry-run` performs the read-only resolution/preflight without mutating or submitting (`--submit` conflicts with `--dry-run`).
 - `GET /v1/apps/{id}/betaFeedbackCrashSubmissions` and `/betaFeedbackScreenshotSubmissions` accept one `filter[build]` value, although the schema types it as an array. Two values are refused with `Too many filters for this type. Only 1 supported.`; `filter[deviceModel]` and `filter[osVersion]` accept several (live-verified 2027-01-01).
+- `GET /v1/betaGroups/{id}/betaRecruitmentCriteria` answers a group without criteria with HTTP 200 and `{"data":null,"links":{"self":"..."}}`, not with 404 (live-verified 2027-01-01). `asc testflight recruitment set` then creates the first criteria. `POST /v1/betaRecruitmentCriteria` needs an external group with its public link on; any other group is refused with `betaGroup is required to be external and have public link enabled for this operation` (live-verified 2027-01-01).
 
 ## TestFlight beta review submissions
 
