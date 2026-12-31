@@ -769,6 +769,9 @@ func TestIAPVersionImagesCreateReportsReservedIDOnPostReservationFailures(t *tes
 			if !strings.Contains(runErr.Error(), "image-reserved") {
 				t.Fatalf("error must include reserved image ID: %v", runErr)
 			}
+			if strings.HasSuffix(stage, " delivery") && !strings.Contains(runErr.Error(), "delivery failed") {
+				t.Fatalf("error must name the failed delivery: %v", runErr)
+			}
 		})
 	}
 }
