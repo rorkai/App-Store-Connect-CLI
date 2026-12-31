@@ -517,7 +517,9 @@ Examples:
 			var canceled error
 			for _, item := range toDelete {
 				if canceled = ctx.Err(); canceled != nil {
-					break
+					result.Skipped++
+					result.SkippedItems = append(result.SkippedItems, localCleanItem{UUID: item.UUID, Name: item.Name, Path: item.Path, Reason: "not deleted because the command was canceled"})
+					continue
 				}
 				if err := deleteLocalProfileFile(item.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 					failed++

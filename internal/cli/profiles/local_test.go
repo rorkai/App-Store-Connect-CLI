@@ -570,7 +570,7 @@ func TestProfilesLocalCleanStopsWhenCanceled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Planned != 2 || result.Deleted != 1 || len(left) != 1 {
-		t.Fatalf("planned = %d, deleted = %d, left = %d, want 2, 1, and 1", result.Planned, result.Deleted, len(left))
+	if result.Planned != 2 || result.Deleted != 1 || result.Skipped != 1 || len(result.SkippedItems) != 1 || len(left) != 1 {
+		t.Fatalf("result = %+v, left = %d, want 1 of 2 deleted, 1 skipped, and 1 left", result, len(left))
 	}
 }
