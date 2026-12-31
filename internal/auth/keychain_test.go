@@ -1836,7 +1836,7 @@ func TestRemoveAllCredentials(t *testing.T) {
 	}
 }
 
-func TestRemoveAllCredentialsKeepsKeychainWhenInterrupted(t *testing.T) {
+func TestRemoveCredentialsKeepsKeychainWhenInterrupted(t *testing.T) {
 	withArrayKeyring(t)
 
 	if err := StoreCredentialsWithKeyType("my-key", "KEY123", "ISS456", "/tmp/AuthKey.p8", config.CredentialKeyTypeTeam); err != nil {
@@ -1854,6 +1854,9 @@ func TestRemoveAllCredentialsKeepsKeychainWhenInterrupted(t *testing.T) {
 	cancel()
 	if err := RemoveAllCredentialsWithOptions(RemoveOptions{Context: ctx}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("RemoveAllCredentialsWithOptions() error = %v, want context.Canceled", err)
+	}
+	if err := RemoveCredentialsWithOptions("my-key", RemoveOptions{Context: ctx}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("RemoveCredentialsWithOptions() error = %v, want context.Canceled", err)
 	}
 	creds, err := ListCredentials()
 	if err != nil || len(creds) != 1 {

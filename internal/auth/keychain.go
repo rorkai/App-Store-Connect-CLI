@@ -436,6 +436,10 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 		if currentErr != nil && err == nil {
 			return WrapKeychainAccessError(currentErr, keychainApprovalCommand, "")
 		}
+		// Reading the keychain can wait for the user's approval.
+		if err := opts.context().Err(); err != nil {
+			return err
+		}
 		removed, err = removeKeychainItems(append(current, legacy...))
 		if err != nil {
 			return WrapKeychainAccessError(err, keychainApprovalCommand, "")

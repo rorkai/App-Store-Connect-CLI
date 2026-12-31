@@ -2809,6 +2809,9 @@ func TestLoginStoreErrorKeepsStoredProfileUsable(t *testing.T) {
 func TestInterruptedAuthCommandsKeepConfig(t *testing.T) {
 	for _, args := range [][]string{{"init", "--force"}, {"logout", "--all", "--confirm"}, {"logout", "--name", "demo", "--confirm"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
 			path := filepath.Join(t.TempDir(), "config.json")
 			t.Setenv("ASC_CONFIG_PATH", path)
 			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
