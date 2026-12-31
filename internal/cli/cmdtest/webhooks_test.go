@@ -3,6 +3,9 @@ package cmdtest
 import (
 	"errors"
 	"flag"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -83,6 +86,11 @@ func TestWebhooksValidationErrors(t *testing.T) {
 			name:    "update missing fields",
 			args:    []string{"webhooks", "update", "--webhook-id", "wh-1"},
 			wantErr: "at least one update flag is required (--name, --url, --secret, --events, --enabled)",
+		},
+		{
+			name:    "update blank url",
+			args:    []string{"webhooks", "update", "--webhook-id", "wh-1", "--url", " ", "--enabled", "true"},
+			wantErr: "--url must not be empty",
 		},
 		{
 			name:    "update invalid event",
@@ -173,6 +181,34 @@ func TestWebhooksValidationErrors(t *testing.T) {
 			}
 			if !strings.Contains(stderr, test.wantErr) {
 				t.Fatalf("expected error %q, got %q", test.wantErr, stderr)
+			}
+		})
+	}
+}
+
+// TestWebhooksSendTheSecretUnchanged covers a secret that ends in a line break:
+// serve --secret-env checks signatures with the exact value.
+func TestWebhooksSendTheSecretUnchanged(t *testing.T) {
+	for _, args := range [][]string{
+		{"webhooks", "create", "--app", "APP_ID", "--name", "Builds", "--url", "https://example.com/webhook", "--events", "BUILD_UPLOAD_STATE_UPDATED", "--enabled", "true"},
+		{"webhooks", "update", "--webhook-id", "wh-1"},
+	} {
+		t.Run(args[1], func(t *testing.T) {
+			var body string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data, _ := io.ReadAll(r.Body)
+				body = string(data)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"data":{"type":"webhooks","id":"wh-1","attributes":{}}}`)
+			}))
+			defer server.Close()
+
+			_, stderr, err := runRootWithDeps(t, accessibilityServerClient(t, server), append(args, "--secret", "key\n")...)
+			if err != nil {
+				t.Fatalf("run error: %v (stderr %q)", err, stderr)
+			}
+			if !strings.Contains(body, `"secret":"key\n"`) {
+				t.Errorf("sent another secret: %s", body)
 			}
 		})
 	}

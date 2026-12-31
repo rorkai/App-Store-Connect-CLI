@@ -877,3 +877,31 @@ func TestWebhooksServeClosesServerOnJSONOutputError(t *testing.T) {
 		t.Fatalf("expected webhook worker goroutines to stop after early JSON output error")
 	}
 }
+
+func TestRunWebhookExecCommandStopsChildProcessesOnTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the process tree is stopped with taskkill on Windows")
+	}
+	dir := t.TempDir()
+	started, late := filepath.Join(dir, "started"), filepath.Join(dir, "late")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() {
+		ticker := time.NewTicker(5 * time.Millisecond)
+		defer ticker.Stop()
+		for ctx.Err() == nil {
+			if _, err := os.Stat(started); err == nil {
+				cancel()
+			}
+			<-ticker.C
+		}
+	}()
+
+	command := fmt.Sprintf(`sh -c 'echo > "$1"; sleep 1; echo > "$2"' handler %q %q; true`, started, late)
+	if err := runWebhookExecCommand(ctx, command, []byte(`{"id":"evt-1"}`)); err == nil {
+		t.Fatal("expected the stopped command to fail")
+	}
+	if _, err := os.Stat(late); !os.IsNotExist(err) {
+		t.Fatalf("the handler went on after its delivery was reported as failed: %v", err)
+	}
+}
