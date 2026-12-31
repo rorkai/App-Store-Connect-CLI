@@ -1983,11 +1983,11 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 	}
 }
 
-// noteSkippedPriceMatrix says that --force wrote one territory because no
+// noteSkippedPriceMatrix says that --force covered one territory because no
 // existing price matched the selected one.
 func noteSkippedPriceMatrix(d *shared.Deps, force bool, territoryID string) {
 	if force {
-		fmt.Fprintf(d.IO.ErrOut, "Note: --force did not re-save the prices of every territory, because no existing price in %s has this price point, start date and preserved setting; only the price in %s was set.\n", territoryID, territoryID)
+		fmt.Fprintf(d.IO.ErrOut, "Note: only the price in %s is set. --force re-saves the prices of every territory only when %s already has this price point, start date and preserved setting before the command runs.\n", territoryID, territoryID)
 	}
 }
 

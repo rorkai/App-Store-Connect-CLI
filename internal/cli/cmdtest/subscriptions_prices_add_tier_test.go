@@ -707,15 +707,15 @@ func TestSubscriptionsPricesAdd_ForceResavesCompletePriceMatrix(t *testing.T) {
 func TestSubscriptionsPricesAdd_ForceNamesTheOneTerritoryItWrote(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/subscriptions/8000000003/relationships/prices"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"existing-price-1"}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/subscriptions/8000000003/relationships/prices"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"existing-price-1"}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000003/relationships/prices"}}`))
 	reg.Register(asctest.GET("/v1/subscriptions/8000000003/prices", "filter[territory]=FRA", "include=subscriptionPricePoint,territory,additionalPriceTiers", "limit=200"), asctest.JSON(http.StatusOK, subscriptionPriceListFixture("PP_OLD", "FRA", "")))
-	reg.Register(asctest.POST("/v1/subscriptionPrices"), asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"new-price","attributes":{}}}`))
+	reg.Register(asctest.POST("/v1/subscriptionPrices"), asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"new-price","attributes":{}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptionPrices/new-price"}}`))
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "subscriptions", "pricing", "prices", "set", "--subscription-id", "8000000003", "--price-point", "PP_NEW", "--territory", "France", "--force")
 	if err != nil || !strings.Contains(stdout, `"id":"new-price"`) {
 		t.Fatalf("stdout = %q, stderr = %q, err = %v", stdout, stderr, err)
 	}
-	if !strings.Contains(stderr, "Note: --force did not re-save the prices of every territory") || !strings.Contains(stderr, "only the price in FRA was set") {
+	if !strings.Contains(stderr, "Note: only the price in FRA is set. --force re-saves the prices of every territory only when") {
 		t.Fatalf("stderr = %q, want a note that only FRA was written", stderr)
 	}
 }
