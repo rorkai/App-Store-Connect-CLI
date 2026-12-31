@@ -437,7 +437,7 @@ func (v *validatedOutputValue) Validate() error {
 		pretty = *v.pretty
 	}
 	// The table default only means stdout is a terminal; --pretty asks for JSON.
-	if pretty && !v.explicit && v.defaultKind == "dynamic" && defaultOutputFromEnv(io.Discard) == "" {
+	if pretty && !v.explicit && *v.value == "table" && slices.Contains(v.allowed, "json") && defaultOutputFromEnv(io.Discard) == "" {
 		*v.value = "json"
 	}
 
