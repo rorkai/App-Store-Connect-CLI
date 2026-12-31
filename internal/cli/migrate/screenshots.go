@@ -30,6 +30,8 @@ type ScreenshotUploadResult struct {
 	DisplayType string                      `json:"displayType"`
 	Uploaded    []asc.AssetUploadResultItem `json:"uploaded,omitempty"`
 	Skipped     []SkippedItem               `json:"skipped,omitempty"`
+	// Pending lists screenshots a failed upload may have left in the set.
+	Pending []asc.AssetUploadResultItem `json:"pending,omitempty"`
 	// Reordered reports that screenshots already in the set changed places.
 	Reordered bool `json:"reordered,omitempty"`
 	// createdSet records that this run created the screenshot set, so a later

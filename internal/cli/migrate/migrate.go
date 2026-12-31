@@ -637,7 +637,7 @@ func migrateReviewInfoApplied(result *ReviewInfoResult) bool {
 // uploading into it, and so does a new order of existing screenshots.
 func migrateScreenshotsApplied(results []ScreenshotUploadResult) bool {
 	for _, result := range results {
-		if len(result.Uploaded) > 0 || result.Reordered || result.createdSet {
+		if len(result.Uploaded) > 0 || len(result.Pending) > 0 || result.Reordered || result.createdSet {
 			return true
 		}
 	}

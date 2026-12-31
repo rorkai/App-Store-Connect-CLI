@@ -341,11 +341,12 @@ func runScreenshotUploadPool(ctx context.Context, requestContext func(context.Co
 // uploadContext and reads the handle from open, which it closes; a nil handle
 // uploads from the path. Results keep file order. On failure it returns the
 // results before the first failed file, that file, and the error, and deletes
-// the screenshots uploaded after it. Cleanup requests take their deadline from
-// d.Timeout.
-func UploadScreenshotAssetsConcurrently(ctx context.Context, d *shared.Deps, client *asc.Client, setID string, files []string, uploadContext func(context.Context) (context.Context, context.CancelFunc), open func(filePath string) (*os.File, error)) ([]asc.AssetUploadResultItem, string, error) {
+// the screenshots uploaded after it. The third result lists what may still be
+// in the set: the failed upload once its bytes were sent, and screenshots whose
+// deletion failed. Cleanup requests take their deadline from d.Timeout.
+func UploadScreenshotAssetsConcurrently(ctx context.Context, d *shared.Deps, client *asc.Client, setID string, files []string, uploadContext func(context.Context) (context.Context, context.CancelFunc), open func(filePath string) (*os.File, error)) ([]asc.AssetUploadResultItem, string, []asc.AssetUploadResultItem, error) {
 	stderr := newLockedWriter(d.IO.ErrOut)
-	slots, failed, _, cleanupErr := runScreenshotUploadPool(ctx, d.Timeout, client, files, defaultScreenshotUploadConcurrency, func(ctx context.Context, filePath string) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
+	slots, failed, leftovers, cleanupErr := runScreenshotUploadPool(ctx, d.Timeout, client, files, defaultScreenshotUploadConcurrency, func(ctx context.Context, filePath string) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
 		uploadCtx, cancel := uploadContext(ctx)
 		defer cancel()
 		// uploadContext may rebuild from an earlier parent, so carry the turn over.
@@ -378,7 +379,13 @@ func UploadScreenshotAssetsConcurrently(ctx context.Context, d *shared.Deps, cli
 		results = append(results, slot.item)
 	}
 	if failed >= 0 {
-		return results, files[failed], errors.Join(slots[failed].err, cleanupErr)
+		var pending []asc.AssetUploadResultItem
+		for _, asset := range append([]screenshotPendingAsset{slots[failed].pending}, leftovers...) {
+			if asset.AssetID != "" {
+				pending = append(pending, asc.AssetUploadResultItem{FileName: asset.FileName, FilePath: asset.FilePath, AssetID: asset.AssetID, State: asset.State})
+			}
+		}
+		return results, files[failed], pending, errors.Join(slots[failed].err, cleanupErr)
 	}
-	return results, "", nil
+	return results, "", nil, nil
 }
