@@ -882,3 +882,30 @@ func TestMetadataValidateChecksTheVersionPushReads(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataValidateChecksSettingFiles(t *testing.T) {
+	for _, test := range []struct {
+		name, file, body, wantErr string
+	}{
+		{name: "password reference stays unread", file: "review-information.json", body: `{"notes":"Hi","demoAccountPassword":"@env:ASC_TEST_UNSET_DEMO_PASSWORD"}`},
+		{name: "clear text password", file: "review-information.json", body: `{"demoAccountPassword":"plain-secret"}`, wantErr: "demoAccountPassword must reference the secret with @env:NAME or @file:PATH"},
+		{name: "reference in a text field", file: "review-information.json", body: `{"notes":"@file:notes.txt"}`, wantErr: `notes holds the reference "@file:notes.txt"`},
+		{name: "unknown field", file: "review-information.json", body: `{"note":"Hi"}`, wantErr: `unknown field "note"`},
+		{name: "age rating value", file: "age-rating.json", body: `{"contests":"SOMETIMES"}`, wantErr: "contests must be one of NONE"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeMetadataScopeFile(t, filepath.Join(dir, test.file), test.body)
+			stdout, stderr, runErr := runRootCommand(t, []string{"metadata", "validate", "--dir", dir, "--output", "json"})
+			if test.wantErr == "" {
+				if runErr != nil || !strings.Contains(stdout, `"filesScanned":1`) || !strings.Contains(stdout, `"valid":true`) {
+					t.Fatalf("err=%v stdout=%q stderr=%q", runErr, stdout, stderr)
+				}
+				return
+			}
+			if !errors.Is(runErr, flag.ErrHelp) || stdout != "" || !strings.Contains(stderr, test.wantErr) || strings.Contains(stderr, "plain-secret") {
+				t.Fatalf("err=%v stdout=%q stderr=%q", runErr, stdout, stderr)
+			}
+		})
+	}
+}

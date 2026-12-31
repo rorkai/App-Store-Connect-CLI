@@ -197,6 +197,9 @@ type ValidationIssue struct {
 type WritePlan struct {
 	Path     string
 	Contents []byte
+	// earlierContents, when set, is what an earlier pull wrote for the same App
+	// Store Connect values, so pull may replace it.
+	earlierContents []byte
 }
 
 // NormalizeAppInfoLocalization trims all field values.

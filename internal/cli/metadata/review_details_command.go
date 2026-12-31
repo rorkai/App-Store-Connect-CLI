@@ -89,7 +89,7 @@ Examples:
 			}
 			scope := reviewInformationSettingScope
 			scope.fileName = filepath.Base(path)
-			local, err := readMetadataSettingFile(d, filepath.Dir(path), scope, "--file", "--file does not exist:")
+			local, err := readMetadataSettingFile(d, filepath.Dir(path), scope, "--file", "--file does not exist:", metadataSecretsResolved)
 			if err != nil {
 				return err
 			}
