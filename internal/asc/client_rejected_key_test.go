@@ -44,7 +44,12 @@ func newRejectedKeyClient(t *testing.T, baseDelay string, reject func(n int, tok
 			_, _ = io.WriteString(w, rejectedKeyBody)
 			return
 		}
-		_, _ = io.WriteString(w, `{"data":[]}`)
+		if req.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"data":{"type":"betaGroups","id":"1"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[],"links":{}}`)
 	})
 	return client, seen
 }
@@ -66,17 +71,17 @@ func TestAcceptedKeyRejectedOnceIsRetriedWithNewToken(t *testing.T) {
 			return err
 		},
 		"write": func(c *Client) error {
-			_, err := c.do(context.Background(), http.MethodPost, "/v1/betaGroups", strings.NewReader(`{"data":1}`))
+			_, err := c.do(context.Background(), http.MethodPost, "/v1/betaGroups", strings.NewReader(`{"data":{"type":"betaGroups","attributes":{"name":"Testers"},"relationships":{"app":{"data":{"type":"apps","id":"1"}}}}}`))
 			return err
 		},
 		"guarded write": func(c *Client) error {
 			_, err := RetryGuardedMutation(context.Background(), func(ctx context.Context, _ bool) ([]byte, error) {
-				return c.do(ctx, http.MethodPost, "/v1/betaGroups", strings.NewReader(`{"data":1}`))
+				return c.do(ctx, http.MethodPost, "/v1/betaGroups", strings.NewReader(`{"data":{"type":"betaGroups","attributes":{"name":"Testers"},"relationships":{"app":{"data":{"type":"apps","id":"1"}}}}}`))
 			})
 			return err
 		},
 		"stream": func(c *Client) error {
-			resp, err := c.doStream(context.Background(), "/v1/salesReports", "application/a-gzip")
+			resp, err := c.doStream(context.Background(), "/v1/apps", "application/json")
 			if err == nil {
 				_ = resp.Body.Close()
 			}
@@ -137,14 +142,25 @@ func TestRejectedKeyRetryStopsWithItsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The wait would outlast the deadline, so the 401 is reported right away.
-	deadlineCtx, cancelDeadline := context.WithTimeout(context.Background(), time.Minute)
-	defer cancelDeadline()
-	_, err := client.do(deadlineCtx, http.MethodGet, "/v1/apps", nil)
+	// The wait would outlast the deadline of a read inside a guarded write, so
+	// the 401 is reported right away and the write is not started again.
+	_, err := RetryGuardedMutation(context.Background(), func(ctx context.Context, _ bool) ([]byte, error) {
+		deadlineCtx, cancelDeadline := context.WithTimeout(ctx, time.Minute)
+		defer cancelDeadline()
+		return client.do(deadlineCtx, http.MethodGet, "/v1/apps", nil)
+	})
 	assertFinalUnauthorized(t, err)
 	if IsRetryDelayExceeded(err) || client.keyAccepted.Load() {
 		t.Fatalf("error = %v, key still accepted = %t, want the plain 401 and no more retries", err, client.keyAccepted.Load())
 	}
+
+	// A deadline that passes while the 401 is read must not replace it.
+	expiredCtx, cancelExpired := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancelExpired()
+	refused := &rejectedKeyError{client: client, err: ErrUnauthorized}
+	_, err = WithRetry(expiredCtx, func() (struct{}, error) { return struct{}{}, refused }, ResolveRetryOptions())
+	assertFinalUnauthorized(t, err)
+
 	if _, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil); err != nil {
 		t.Fatal(err)
 	}

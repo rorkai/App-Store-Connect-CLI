@@ -389,6 +389,8 @@ func IsRetryDelayCapped(err error) bool {
 type rejectedKeyError struct {
 	client *Client
 	err    error
+	// final stops an enclosing withRetry with a later deadline as well.
+	final bool
 }
 
 func (e *rejectedKeyError) Error() string { return e.err.Error() }
@@ -399,7 +401,7 @@ func (e *rejectedKeyError) Unwrap() error { return e.err }
 // its retries already ran out.
 func asRejectedKeyError(err error) *rejectedKeyError {
 	rejected, ok := errors.AsType[*rejectedKeyError](err)
-	if !ok || IsRetryBudgetExhausted(err) {
+	if !ok || rejected.final || IsRetryBudgetExhausted(err) {
 		return nil
 	}
 	return rejected
@@ -568,15 +570,16 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			), capped: true}
 		}
 
-		if rejectedKey != nil && ctx.Err() == nil {
+		if rejectedKey != nil && !errors.Is(ctx.Err(), context.Canceled) {
 			deadline, ok := ctx.Deadline()
 			noTime := ok && time.Until(deadline) <= delay
 			if noTime || retryCount >= opts.MaxRetries {
 				rejectedKey.client.keyAccepted.Store(false)
 			}
-			// The plain 401, not a retryDelayExceededError: callers that ignore
-			// a wait that does not fit must still see the refused key.
-			if noTime && retryCount < opts.MaxRetries {
+			// The plain 401, not a retryDelayExceededError or an expired
+			// deadline: callers that ignore those must still see the refused key.
+			if noTime {
+				rejectedKey.final = true
 				return zero, err
 			}
 		}
