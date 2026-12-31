@@ -1341,6 +1341,37 @@ func TestSubscriptionsSetupRejectsInitialPricePatchWhenExistingPricesMismatch(t 
 	}
 }
 
+// The app can come from ASC_APP_ID and not own the group. The result must not
+// name it, and setup must still work with the group alone.
+func TestSubscriptionsSetupNamesOnlyTheAppThatOwnsTheGroup(t *testing.T) {
+	for _, tc := range []struct{ name, ownGroup, wantStdout, wantStderr string }{
+		{name: "owner", ownGroup: "22222222", wantStdout: `"appId":"1111111111"`},
+		{name: "another app", ownGroup: "33333333", wantStdout: `{"status":"ok","groupId":"22222222"`, wantStderr: `subscription group "22222222" does not belong to app "1111111111"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/apps/1111111111/subscriptionGroups":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"`+tc.ownGroup+`"}],"links":{}}`), nil
+				case "GET /v1/subscriptionGroups/22222222/subscriptions":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				case "POST /v1/subscriptions":
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"name":"Pro","productId":"com.example.pro"}}}`), nil
+				}
+				return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+			}))
+			t.Setenv("ASC_APP_ID", "1111111111")
+			stdout, stderr, code := runWithDeps(t, client,
+				"subscriptions", "setup", "--group-id", "22222222", "--reference-name", "Pro", "--product-id", "com.example.pro",
+				"--subscription-period", "ONE_MONTH", "--no-verify", "--output", "json",
+			)
+			if code != rootcmd.ExitSuccess || !strings.Contains(stdout, tc.wantStdout) || !strings.Contains(stderr, tc.wantStderr) || (tc.wantStderr == "") != (stderr == "") {
+				t.Fatalf("exit=%d stdout=%s stderr=%q", code, stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestSubscriptionsSetupStopsBeforeWritingWrongTarget(t *testing.T) {
 	const existing = `{"data":[{"type":"subscriptions","id":"8000000001","attributes":{"name":"Pro","productId":"com.example.pro","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`
 	price := func(id, attrs, point string) string {
