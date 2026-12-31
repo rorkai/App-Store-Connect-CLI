@@ -802,11 +802,6 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "  --dir\n",
 		},
 		{
-			name: "builds upload timeout names the transfer and wait deadlines",
-			args: []string{"builds", "upload", "--app", "1234567890", "--ipa", "app.ipa", "--timeout", "10m"},
-			want: "asc builds upload has no --timeout. ASC_UPLOAD_TIMEOUT bounds the file transfer; --wait and --test-notes wait up to 30m, or ASC_TIMEOUT when it is longer. --verify-timeout only watches briefly for post-commit failures. To wait longer for processing, run asc builds wait --app APP_ID --build-number NUMBER --platform PLATFORM --timeout DURATION.\nFor help:",
-		},
-		{
 			name: "page size maps to limit",
 			args: []string{"builds", "list", "--app", "1234567890", "--max-results", "5"},
 			want: "Try:\n  --limit\n",

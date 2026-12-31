@@ -7,9 +7,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
@@ -36,14 +38,14 @@ func TestRunXcodeCloudWaitCompletionOutcome(t *testing.T) {
 		{name: "status skipped", args: statusArgs, progress: "COMPLETE", completion: "SKIPPED", wantExit: ExitError, wantStderr: "build run run-1 completed with status: SKIPPED", wantResult: true, wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: stateNotReady},
 		{name: "run failed", args: runArgs, progress: "COMPLETE", completion: "FAILED", wantExit: ExitError, wantStderr: "build run run-1 completed with status: FAILED", wantResult: true, wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: stateNotReady},
 		{name: "status succeeded", args: statusArgs, progress: "COMPLETE", completion: "SUCCEEDED", wantExit: ExitSuccess, wantResult: true},
-		{name: "status timeout", args: append(append([]string{}, statusArgs...), "--timeout", "50ms"), progress: "RUNNING", wantExit: ExitError, wantStderr: "timed out waiting for build run run-1", wantOutcome: telemetry.OutcomeTransportError},
+		{name: "status timeout", args: append(append([]string{}, statusArgs...), "--timeout", "50ms"), progress: "RUNNING", wantExit: ExitError, wantStderr: "timed out waiting for build run run-1", wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: stateNotReady},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			resetReportFlags(t)
 			t.Setenv("ASC_APP_ID", "")
 
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case req.Method == http.MethodPost && req.URL.Path == "/v1/ciBuildRuns":
@@ -55,10 +57,14 @@ func TestRunXcodeCloudWaitCompletionOutcome(t *testing.T) {
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
 					w.WriteHeader(http.StatusNotFound)
 				}
+			})
+			asctest.SwapDefaultTransport(t, metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				recorder := httptest.NewRecorder()
+				handler.ServeHTTP(recorder, req)
+				return recorder.Result(), nil
 			}))
-			defer server.Close()
 
-			client := newHTTPStatusTestClient(t, server.URL)
+			client := newHTTPStatusTestClient(t, asc.BaseURL)
 			t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
 
 			originalEmitTelemetry := emitTelemetry
@@ -70,11 +76,13 @@ func TestRunXcodeCloudWaitCompletionOutcome(t *testing.T) {
 				gotContext = eventContext
 			}
 
+			var code int
 			stdout, stderr := captureCommandOutput(t, func() {
-				if code := Run(test.args, "5.15.0"); code != test.wantExit {
-					t.Fatalf("Run() exit code = %d, want %d", code, test.wantExit)
-				}
+				synctest.Test(t, func(*testing.T) { code = Run(test.args, "5.15.0") })
 			})
+			if code != test.wantExit {
+				t.Fatalf("Run() exit code = %d, want %d", code, test.wantExit)
+			}
 
 			if test.wantResult {
 				var result asc.XcodeCloudStatusResult

@@ -1496,7 +1496,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc apps list", "app"}:                                                        appsListLookupHint,
 	{"asc apps list", "id"}:                                                         appsListLookupHint,
 	{"asc apps list", "app-id"}:                                                     appsListLookupHint,
-	{"asc builds upload", "timeout"}:                                                "asc builds upload has no --timeout. ASC_UPLOAD_TIMEOUT bounds the file transfer; --wait and --test-notes wait up to 30m, or ASC_TIMEOUT when it is longer. --verify-timeout only watches briefly for post-commit failures. To wait longer for processing, run asc builds wait --app APP_ID --build-number NUMBER --platform PLATFORM --timeout DURATION.",
 	{"asc builds wait", "include"}:                                                  "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups.",
 	{"asc review details-for-version", "app"}:                                       "Use asc review details-get --app APP_ID. Add --version-id VERSION_ID for a specific version or --platform PLATFORM to select among multiple platforms.",
 	{"asc reviews response view", "review-id"}:                                      "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID.",
