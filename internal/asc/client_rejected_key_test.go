@@ -105,7 +105,7 @@ func TestAcceptedKeyRejectedOnceIsRetriedWithNewToken(t *testing.T) {
 }
 
 func TestFirstRequestRejectedFailsAtOnce(t *testing.T) {
-	client, seen := newRejectedKeyClient(t, "1h", func(int, string) bool { return true })
+	client, seen := newRejectedKeyClient(t, "1ms", func(int, string) bool { return true })
 	_, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil)
 	assertFinalUnauthorized(t, err)
 	if want := "Authentication credentials are missing or invalid.: Provide a properly configured and signed bearer token."; err.Error() != want {
@@ -132,7 +132,7 @@ func TestRevokedKeyIsRetriedOnlyOnce(t *testing.T) {
 }
 
 func TestRejectedKeyRetryStopsWithItsContext(t *testing.T) {
-	client, seen := newRejectedKeyClient(t, "1h", func(n int, _ string) bool { return n > 1 })
+	client, seen := newRejectedKeyClient(t, "1h", func(n int, _ string) bool { return n == 2 || n == 4 })
 	if _, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +142,12 @@ func TestRejectedKeyRetryStopsWithItsContext(t *testing.T) {
 	defer cancelDeadline()
 	_, err := client.do(deadlineCtx, http.MethodGet, "/v1/apps", nil)
 	assertFinalUnauthorized(t, err)
+	if IsRetryDelayExceeded(err) || client.keyAccepted.Load() {
+		t.Fatalf("error = %v, key still accepted = %t, want the plain 401 and no more retries", err, client.keyAccepted.Load())
+	}
+	if _, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil); err != nil {
+		t.Fatal(err)
+	}
 
 	// Canceling ends the wait of a request that has no deadline.
 	cancelCtx, cancel := context.WithCancel(context.Background())
@@ -151,13 +157,13 @@ func TestRejectedKeyRetryStopsWithItsContext(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("error = %v, want the cancellation and the 401", err)
 	}
-	if len(seen.tokens) != 3 {
-		t.Fatalf("sent %d requests, want 3", len(seen.tokens))
+	if len(seen.tokens) != 4 {
+		t.Fatalf("sent %d requests, want 4", len(seen.tokens))
 	}
 }
 
 func TestBearerTokenRejectedMidRunIsNotRetried(t *testing.T) {
-	client, seen := newRejectedKeyClient(t, "1h", func(n int, _ string) bool { return n > 1 })
+	client, seen := newRejectedKeyClient(t, "1ms", func(n int, _ string) bool { return n > 1 })
 	client.bearer = newBearerTokenSource(nil)
 	if err := client.bearer.set(mustGenerateJWT(t)); err != nil {
 		t.Fatal(err)

@@ -568,7 +568,19 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			), capped: true}
 		}
 
-		if rejectedKey != nil || retryPreservesErrorOnDeadline(err) {
+		if rejectedKey != nil && ctx.Err() == nil {
+			deadline, ok := ctx.Deadline()
+			noTime := ok && time.Until(deadline) <= delay
+			if noTime || retryCount >= opts.MaxRetries {
+				rejectedKey.client.keyAccepted.Store(false)
+			}
+			// The plain 401, not a retryDelayExceededError: callers that ignore
+			// a wait that does not fit must still see the refused key.
+			if noTime && retryCount < opts.MaxRetries {
+				return zero, err
+			}
+		}
+		if rejectedKey == nil && retryPreservesErrorOnDeadline(err) {
 			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= delay {
 				if ctx.Err() == nil {
 					remaining := time.Until(deadline)
@@ -587,9 +599,6 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 		if retryCount >= opts.MaxRetries {
 			if contextErr := ctx.Err(); contextErr != nil {
 				return zero, &retryCancelledError{contextErr: contextErr, err: err}
-			}
-			if rejectedKey != nil {
-				rejectedKey.client.keyAccepted.Store(false)
 			}
 			return zero, &retryBudgetExceededError{attempts: retryCount + 1, err: err}
 		}
