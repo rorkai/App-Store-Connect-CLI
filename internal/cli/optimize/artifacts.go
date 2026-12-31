@@ -6,7 +6,6 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,24 +83,31 @@ type searchPlanFile struct {
 // folder that has no space for the whole plan then keeps its previous plan,
 // not a mix of both.
 func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) error {
+	if err := root.MkdirAll(".", 0o755); err != nil {
+		return err
+	}
+	opened, err := root.OpenRoot()
+	if err != nil {
+		return err
+	}
+	defer opened.Close()
 	reserved := make([]string, len(files))
 	defer func() {
 		for _, name := range reserved {
 			if name != "" {
-				_ = os.Remove(filepath.Join(root.Path(), name))
+				_ = opened.Remove(name)
 			}
 		}
 	}()
 	for i, file := range files {
-		name := ".asc-search-plan-" + rand.Text() + ".tmp"
-		if err := root.CreateNewFile(name, file.data, 0o600); err != nil {
+		reserved[i] = ".asc-search-plan-" + rand.Text() + ".tmp"
+		if err := root.CreateNewFile(reserved[i], file.data, 0o600); err != nil {
 			return fmt.Errorf("%s: %w", file.name, err)
 		}
-		reserved[i] = name
 	}
 	for i, file := range files {
 		// Its space goes to the final file, which keeps the mode of the old one.
-		if err := os.Remove(filepath.Join(root.Path(), reserved[i])); err != nil {
+		if err := opened.Remove(reserved[i]); err != nil {
 			return fmt.Errorf("%s: %w", file.name, err)
 		}
 		reserved[i] = ""

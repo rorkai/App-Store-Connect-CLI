@@ -129,6 +129,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		return err
 	}
 	saved := output
+	published := make([]os.FileInfo, len(instances))
 	if output.name != "" {
 		if err := output.dir.Mkdir(output.name, 0o700); err != nil {
 			if errors.Is(err, os.ErrExist) {
@@ -147,7 +148,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 			err := checkAnalyticsStagingDirectory(output.dir, output.name, info)
 			if err != nil {
 				err = fmt.Errorf("remove output directory %q: %w", outputDir, err)
-			} else if err = removeAnalyticsInstances(output.dir, output.name, result.Instances); err == nil {
+			} else if err = removeAnalyticsInstances(output.dir, output.name, result.Instances, published); err == nil {
 				err = removeEmptyAnalyticsDirectory(output.dir, output.name, outputDir)
 			}
 			resultErr = errors.Join(resultErr, err)
@@ -161,7 +162,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 			if resultErr == nil {
 				return
 			}
-			resultErr = errors.Join(resultErr, removeAnalyticsInstances(output.dir, "", result.Instances))
+			resultErr = errors.Join(resultErr, removeAnalyticsInstances(output.dir, "", result.Instances, published))
 		}()
 	}
 	result.Instances = make([]asc.AnalyticsReportInstanceDownload, len(instances))
@@ -177,6 +178,9 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		}
 		result.Instances[i] = asc.AnalyticsReportInstanceDownload{
 			InstanceID: instance.ID, ProcessingDate: instance.Attributes.ProcessingDate, OutputDir: receipt.OutputDir, Segments: receipt.Segments,
+		}
+		if published[i], err = saved.dir.Lstat(name); err != nil {
+			return analyticsOutputDirError(fmt.Errorf("inspect instance directory: %w", err))
 		}
 		return nil
 	}); err != nil {
@@ -263,27 +267,44 @@ func resolveAnalyticsDownloadReport(ctx context.Context, d *shared.Deps, client 
 }
 
 // removeAnalyticsInstances removes the segment files of finished instances and
-// their directories from parent. Files that this run did not write stay.
-func removeAnalyticsInstances(dir *os.Root, parent string, instances []asc.AnalyticsReportInstanceDownload) error {
+// their directories from parent. Files that this run did not write stay, and
+// so does a directory that is no longer the published one.
+func removeAnalyticsInstances(dir *os.Root, parent string, instances []asc.AnalyticsReportInstanceDownload, published []os.FileInfo) error {
 	var errs []error
-	for _, instance := range instances {
-		if instance.OutputDir == "" {
+	for i, instance := range instances {
+		if published[i] == nil {
 			continue
 		}
 		name := filepath.Join(parent, filepath.Base(instance.OutputDir))
-		for _, segment := range instance.Segments {
-			for _, path := range []string{segment.FilePath, segment.DecompressedPath} {
-				if path == "" {
-					continue
-				}
-				if err := dir.Remove(filepath.Join(name, filepath.Base(path))); err != nil && !errors.Is(err, os.ErrNotExist) {
-					errs = append(errs, fmt.Errorf("remove %q: %w", path, err))
-				}
-			}
+		if err := removeAnalyticsSegments(dir, name, instance, published[i]); err != nil {
+			errs = append(errs, fmt.Errorf("remove instance directory %q: %w", instance.OutputDir, err))
+			continue
 		}
 		errs = append(errs, removeEmptyAnalyticsDirectory(dir, name, instance.OutputDir))
 	}
 	return errors.Join(errs...)
+}
+
+func removeAnalyticsSegments(dir *os.Root, name string, instance asc.AnalyticsReportInstanceDownload, published os.FileInfo) error {
+	opened, err := dir.OpenRoot(name)
+	if err != nil {
+		return err
+	}
+	defer opened.Close()
+	if current, err := opened.Stat("."); err != nil || !os.SameFile(published, current) {
+		return errors.Join(errors.New("it was replaced during the download"), err)
+	}
+	for _, segment := range instance.Segments {
+		for _, path := range []string{segment.FilePath, segment.DecompressedPath} {
+			if path == "" {
+				continue
+			}
+			if err := opened.Remove(filepath.Base(path)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func removeEmptyAnalyticsDirectory(dir *os.Root, name, displayPath string) error {
