@@ -7,6 +7,8 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -132,6 +134,22 @@ func TestAlternativeDistributionKeysCreateCommandRefusesPrivateKeys(t *testing.T
 		t.Fatal(err)
 	}
 	encoded := base64.StdEncoding.EncodeToString(private)
+	// The smallest structure of an encrypted key: an algorithm, then the data.
+	encrypted, err := asn1.Marshal(struct {
+		Algorithm pkix.AlgorithmIdentifier
+		Data      []byte
+	}{pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 13}}, []byte(strings.Repeat("k", 40) + "\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encryptedPath := filepath.Join(t.TempDir(), "key.der")
+	if err := os.WriteFile(encryptedPath, encrypted, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pemText, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	errClient := errors.New("client requested")
 	for _, test := range []struct {
 		name, flag, value string
@@ -139,6 +157,9 @@ func TestAlternativeDistributionKeysCreateCommandRefusesPrivateKeys(t *testing.T
 	}{
 		{name: "PEM file", flag: "--public-key-path", value: path},
 		{name: "base64 without PEM lines", flag: "--public-key", value: encoded},
+		{name: "base64 of a PEM file", flag: "--public-key", value: base64.StdEncoding.EncodeToString(pemText)},
+		{name: "base64 without padding", flag: "--public-key", value: strings.TrimRight(encoded, "=")},
+		{name: "encrypted binary file that ends in a line break", flag: "--public-key-path", value: encryptedPath},
 		{name: "public key", flag: "--public-key", value: base64.StdEncoding.EncodeToString(public), wantClient: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
