@@ -36,43 +36,6 @@ func fetchResolvedSubscriptionPrices(
 	planType asc.SubscriptionPlanType,
 	territory string,
 ) (*shared.ResolvedPricesResult, error) {
-	return fetchResolvedSubscriptionPricesAndScheduled(ctx, d, client, subscriptionID, limit, nextURL, date, planType, territory, nil)
-}
-
-// scheduledSubscriptionPrices counts the prices that start after the resolved
-// date.
-type scheduledSubscriptionPrices struct {
-	count int
-	first string
-}
-
-func (s *scheduledSubscriptionPrices) add(page *asc.SubscriptionPricesResponse, date time.Time) {
-	for _, price := range page.Data {
-		startAt := parseSubscriptionPricingDate(price.Attributes.StartDate)
-		if startAt == nil || !startAt.After(date) {
-			continue
-		}
-		s.count++
-		if start := strings.TrimSpace(price.Attributes.StartDate); s.first == "" || start < s.first {
-			s.first = start
-		}
-	}
-}
-
-// fetchResolvedSubscriptionPricesAndScheduled is fetchResolvedSubscriptionPrices
-// that also fills scheduled, when it is not nil.
-func fetchResolvedSubscriptionPricesAndScheduled(
-	ctx context.Context,
-	d *shared.Deps,
-	client *asc.Client,
-	subscriptionID string,
-	limit int,
-	nextURL string,
-	date time.Time,
-	planType asc.SubscriptionPlanType,
-	territory string,
-	scheduled *scheduledSubscriptionPrices,
-) (*shared.ResolvedPricesResult, error) {
 	if limit <= 0 {
 		limit = 200
 	}
@@ -99,6 +62,7 @@ func fetchResolvedSubscriptionPricesAndScheduled(
 		return nil, err
 	}
 
+	result := &shared.ResolvedPricesResult{}
 	candidates := make(map[string]resolvedSubscriptionPriceCandidate)
 	if err := asc.PaginateEach(ctx, firstPage, func(_ context.Context, next string) (asc.PaginatedResponse, error) {
 		query := resolvedSubscriptionPricesQuery(limit, planType, territory)
@@ -130,8 +94,10 @@ func fetchResolvedSubscriptionPricesAndScheduled(
 		if !ok {
 			return fmt.Errorf("unexpected subscription prices response type %T", page)
 		}
-		if scheduled != nil {
-			scheduled.add(resp, date)
+		for _, price := range resp.Data {
+			if startAt := parseSubscriptionPricingDate(price.Attributes.StartDate); startAt != nil && startAt.After(date) {
+				result.AddScheduled(price.Attributes.StartDate)
+			}
 		}
 		return consumeResolvedSubscriptionPricePage(candidates, resp, date, planType)
 	}); err != nil {
@@ -148,7 +114,7 @@ func fetchResolvedSubscriptionPricesAndScheduled(
 		rows = append(rows, candidate.row)
 	}
 	shared.SortResolvedPrices(rows)
-	result := &shared.ResolvedPricesResult{Prices: rows}
+	result.Prices = rows
 	if len(unreadable) > 0 {
 		slices.Sort(unreadable)
 		return result, &shared.UnreadablePricesError{IDs: unreadable}

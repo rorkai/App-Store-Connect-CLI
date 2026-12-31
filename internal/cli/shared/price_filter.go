@@ -106,7 +106,7 @@ func (pf PriceFilter) MatchesPrice(customerPrice string) bool {
 		if err != nil {
 			return false
 		}
-		if price < min-0.005 {
+		if price < min {
 			return false
 		}
 	}
@@ -115,7 +115,7 @@ func (pf PriceFilter) MatchesPrice(customerPrice string) bool {
 		if err != nil {
 			return false
 		}
-		if price > max+0.005 {
+		if price > max {
 			return false
 		}
 	}

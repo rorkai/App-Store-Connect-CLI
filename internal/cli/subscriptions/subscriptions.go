@@ -1237,16 +1237,15 @@ Examples:
 			}
 
 			if *resolved {
-				var scheduled scheduledSubscriptionPrices
-				resp, err := fetchResolvedSubscriptionPricesAndScheduled(ctx, d, client, id, *limit, *next, subscriptionPricingToday(d), planTypeFilter, territoryFilter, &scheduled)
+				resp, err := fetchResolvedSubscriptionPrices(ctx, d, client, id, *limit, *next, subscriptionPricingToday(d), planTypeFilter, territoryFilter)
 				if unreadable, ok := errors.AsType[*shared.UnreadablePricesError](err); ok {
 					resp.Unreadable, err = unreadable.IDs, nil
 				}
 				if err != nil {
 					return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to resolve: %w", err))
 				}
-				if scheduled.count > 0 {
-					fmt.Fprintf(d.IO.ErrOut, "Note: --resolved shows today's prices; %d scheduled price(s), the first from %s, are left out. To see them, pass --include subscriptionPricePoint --paginate instead of --resolved.\n", scheduled.count, scheduled.first)
+				if resp.Scheduled > 0 {
+					fmt.Fprintf(d.IO.ErrOut, "Note: --resolved shows today's prices; %d scheduled price(s), the first from %s, are left out. To see them, pass --include subscriptionPricePoint --paginate instead of --resolved.\n", resp.Scheduled, resp.FirstScheduled)
 				}
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}

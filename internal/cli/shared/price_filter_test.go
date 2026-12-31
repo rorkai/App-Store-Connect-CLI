@@ -49,6 +49,8 @@ func TestPriceFilter_MatchesPrice(t *testing.T) {
 		{"range above max", PriceFilter{MinPrice: "1.00", MaxPrice: "4.00"}, "4.99", false},
 		{"min only match", PriceFilter{MinPrice: "4.99"}, "4.99", true},
 		{"min only below", PriceFilter{MinPrice: "5.00"}, "4.99", false},
+		{"just below min", PriceFilter{MinPrice: "4.994"}, "4.99", false},
+		{"just above max", PriceFilter{MaxPrice: "4.986"}, "4.99", false},
 		{"max only match", PriceFilter{MaxPrice: "4.99"}, "4.99", true},
 		{"max only above", PriceFilter{MaxPrice: "4.00"}, "4.99", false},
 		{"invalid price string", PriceFilter{Price: "4.99"}, "free", false},
