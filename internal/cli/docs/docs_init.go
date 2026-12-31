@@ -87,8 +87,9 @@ Examples:
 
 // initReference generates ASC.md in the target repo and links agent files.
 // Every validation, including the symlink containment checks on the ASC.md
-// destination and the agent files, runs before the first write, so a failed
-// init leaves the repository untouched.
+// destination and the agent files, runs before the first write. ASC.md is
+// written last: when a write still fails, a plain rerun finishes the work
+// instead of refusing an ASC.md that the failed run created.
 func initReference(d *shared.Deps, opts InitOptions) (InitResult, error) {
 	targetPath, linkRoot, err := resolveOutputPath(d, opts.Path)
 	if err != nil {
@@ -100,6 +101,11 @@ func initReference(d *shared.Deps, opts InitOptions) (InitResult, error) {
 		return InitResult{}, err
 	}
 	defer ascPlan.root.Close()
+	if ascPlan.symlink || opts.Link {
+		if err := checkNotAgentFile(ascPlan, linkRoot); err != nil {
+			return InitResult{}, err
+		}
+	}
 
 	linkPlan := agentLinkPlan{}
 	if opts.Link {
@@ -118,12 +124,11 @@ func initReference(d *shared.Deps, opts InitOptions) (InitResult, error) {
 		return InitResult{}, err
 	}
 
-	created, overwritten, err := writeASCReference(ascPlan)
+	linked, err := applyAgentFileLinks(linkPlan)
 	if err != nil {
 		return InitResult{}, err
 	}
-
-	linked, err := applyAgentFileLinks(linkPlan)
+	created, overwritten, err := writeASCReference(ascPlan)
 	if err != nil {
 		return InitResult{}, err
 	}
@@ -245,6 +250,26 @@ type ascReferencePlan struct {
 	name   string
 	exists bool
 	perm   os.FileMode
+	// symlink reports that ASC.md is a symlink and name is its target.
+	symlink bool
+}
+
+// checkNotAgentFile refuses to write ASC.md over the repository's agent
+// instructions, which happens when one of them is a symlink to the other.
+func checkNotAgentFile(plan ascReferencePlan, linkRoot string) error {
+	target, err := os.Stat(filepath.Join(plan.root.Path(), plan.name))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{"AGENTS.md", "Agents.md", "CLAUDE.md"} {
+		if info, err := os.Stat(filepath.Join(linkRoot, name)); err == nil && os.SameFile(info, target) {
+			return fmt.Errorf("%s and %s are the same file, so writing %s would replace your agent instructions; remove the symlink first", ascReferenceFile, name, ascReferenceFile)
+		}
+	}
+	return nil
 }
 
 // planASCReference validates the ASC.md destination without writing anything.
@@ -267,7 +292,7 @@ func planASCReference(rootDir, path string, force bool) (ascReferencePlan, error
 	// Lstat, not Stat, so a dangling symlink still counts as an existing entry.
 	// A final symlink may be followed only after proving that its physical target
 	// is still a regular file beneath the repository root.
-	exists := false
+	exists, symlink := false, false
 	perm := defaultDocsFileMode
 	if info, err := os.Lstat(path); err == nil {
 		exists = true
@@ -275,6 +300,7 @@ func planASCReference(rootDir, path string, force bool) (ascReferencePlan, error
 			// Preserve the operator's chosen mode when replacing the file.
 			perm = info.Mode().Perm()
 		} else if info.Mode()&os.ModeSymlink != 0 {
+			symlink = true
 			name, err = root.ResolveContainedFinalSymlink(name)
 			if err != nil {
 				return ascReferencePlan{}, fmt.Errorf("%w: ASC.md target is not contained: %w", rootfs.ErrSymlink, err)
@@ -307,7 +333,7 @@ func planASCReference(rootDir, path string, force bool) (ascReferencePlan, error
 	}
 
 	keep = true
-	return ascReferencePlan{root: root, name: name, exists: exists, perm: perm}, nil
+	return ascReferencePlan{root: root, name: name, exists: exists, perm: perm, symlink: symlink}, nil
 }
 
 func writeASCReference(plan ascReferencePlan) (bool, bool, error) {
@@ -619,8 +645,12 @@ func planClaudeLinkContent(content string, relRef string) (string, bool, error) 
 }
 
 func isAgentsReferenceLine(line string) bool {
-	return strings.HasPrefix(line, "See `") &&
-		strings.HasSuffix(line, "` for the command catalog and workflows.")
+	ref, found := strings.CutPrefix(line, "See `")
+	if !found {
+		return false
+	}
+	ref, found = strings.CutSuffix(ref, "` for the command catalog and workflows.")
+	return found && strings.EqualFold(filepath.Base(ref), ascReferenceFile)
 }
 
 func isASCReferenceDirective(line string) bool {
