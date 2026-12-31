@@ -172,6 +172,17 @@ func newPreReleaseVersionLookupClient(t *testing.T, storedVersion string, calls 
 	})
 }
 
+func TestIsEquivalentAppStoreVersionIgnoresTheOrder(t *testing.T) {
+	for _, pair := range [][2]string{{"1.2.3", "1.02.3"}, {"1.2", "1.02.0"}} {
+		if !IsEquivalentAppStoreVersion(pair[0], pair[1]) || !IsEquivalentAppStoreVersion(pair[1], pair[0]) {
+			t.Errorf("%s and %s are not equivalent in both orders", pair[0], pair[1])
+		}
+	}
+	if IsEquivalentAppStoreVersion("1.2.3", "1.2.30") || IsEquivalentAppStoreVersion("", "") {
+		t.Error("different or empty versions are equivalent")
+	}
+}
+
 func TestFindPreReleaseVersionIDsMatchesEquivalentVersionFormat(t *testing.T) {
 	ResetEquivalentVersionNotesForTest()
 

@@ -47,6 +47,9 @@ A single `env` or `with` object cannot contain differently cased forms of the sa
 name; validation rejects that ambiguity. Ordered parameters and environment-file
 entries retain their last-value precedence. On Unix, differently cased names stay
 separate. Read-only mode still takes precedence over a step's declared environment.
+`asc --profile NAME workflow run ...` selects the profile for the `asc` commands in
+steps and hooks, also when `ASC_PROFILE` is exported. A workflow or step that sets
+`ASC_PROFILE` itself keeps its own value.
 Saved runs with case-ambiguous parameter names cannot resume on Windows; resolve
 the conflicting names and start a new run.
 
@@ -422,6 +425,8 @@ mutation. A successful command with invalid declared output is not retried,
 because its side effect may already have happened. That failure is terminal:
 the structured result sets `terminal: true`, the run state records the terminal
 reason, and `--resume` rejects the run instead of executing the command again.
+A run whose state file can no longer be written, for example on a full disk, is
+terminal too: do not resume it, because finished steps may be missing from the file.
 A timeout-only failure is terminal for the same replay-safety reason: local
 termination cannot prove that a remote mutation was not accepted. A step that
 configures both `retry` and `timeout` remains resumable because `retry` is the

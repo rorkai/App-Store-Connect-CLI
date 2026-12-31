@@ -55,6 +55,8 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 
 	preReleaseID := ""
 	answered := false
+	var failedUpload *asc.BuildUploadResponse
+	var uploadFailure error
 	build, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
 		var upload *asc.BuildUploadResponse
 		if uploadID != "" {
@@ -68,7 +70,8 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 			} else {
 				answered = true
 				if err := BuildUploadFailureError(upload); err != nil {
-					return nil, false, enrichBuildUploadFailure(ctx, client, appID, upload, err)
+					failedUpload, uploadFailure = upload, err
+					return nil, false, err
 				}
 				buildID, err := buildIDForUpload(upload)
 				if err != nil {
@@ -111,6 +114,11 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 		}
 		return nil, false, nil
 	}, asc.PollOptions{Tolerate: isTransientBuildWaitError, Stderr: stderr})
+	if uploadFailure != nil {
+		// Details are fetched after polling: the poller reports an expired
+		// context in place of the failure when their lookup outlasts the wait.
+		return nil, enrichBuildUploadFailure(ctx, client, appID, failedUpload, uploadFailure)
+	}
 	if answered {
 		err = markDeadline(err, errBuildStateRead)
 	}
@@ -638,6 +646,18 @@ type BuildProcessingFailureContext struct {
 // unchanged when no details can be resolved.
 func (d *Deps) WaitForBuildProcessingWithDetails(ctx context.Context, client *asc.Client, appID, buildID string, pollInterval time.Duration) (*asc.BuildResponse, error) {
 	return waitForBuildProcessingWithDetailsTo(ctx, d.IO.ErrOut, client, appID, buildID, pollInterval)
+}
+
+// BuildProcessingFailureWithDetails returns the error of
+// WaitForBuildProcessingWithDetails for a build that was already read as FAILED
+// or INVALID, and nil for any other state.
+func BuildProcessingFailureWithDetails(ctx context.Context, client *asc.Client, build *asc.BuildResponse) error {
+	err := asc.BuildProcessingFailure(build)
+	if err == nil {
+		return nil
+	}
+	failure := BuildProcessingFailureContext{BuildID: build.Data.ID, BundleVersion: build.Data.Attributes.Version}
+	return buildStateFailure(EnrichBuildProcessingFailure(ctx, client, failure, err))
 }
 
 func waitForBuildProcessingWithDetailsTo(ctx context.Context, stderr io.Writer, client *asc.Client, appID, buildID string, pollInterval time.Duration) (*asc.BuildResponse, error) {
