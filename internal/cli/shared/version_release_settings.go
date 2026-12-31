@@ -109,6 +109,9 @@ func (f VersionReleaseFlags) Settings(d *Deps, command string) (VersionReleaseSe
 	case date != "" && releaseType != "SCHEDULED":
 		return none, WithDiagnostic(d.InvalidUsageErrorf("%s: --earliest-release-date requires --release-type SCHEDULED, got --release-type %s", command, releaseType), DiagnosticConflictingInput, "--earliest-release-date")
 	}
+	if when, ok := ParseRFC3339Date(date); ok && !when.After(d.Now()) {
+		return none, WithDiagnostic(d.InvalidUsageErrorf("%s: --earliest-release-date must be in the future, got %q", command, date), DiagnosticInvalidInput, "--earliest-release-date")
+	}
 	return VersionReleaseSettings{ReleaseType: releaseType, EarliestReleaseDate: date, PhasedRelease: *f.phasedRelease}, nil
 }
 

@@ -127,7 +127,7 @@ func newReleaseSettingsServer(exists bool, attributes map[string]string) *releas
 }
 
 func TestPublishAppStoreAppliesReleaseSettings(t *testing.T) {
-	const date = "2027-02-01T08:00:00Z"
+	const date = "2099-02-01T08:00:00Z"
 	for _, tc := range []struct {
 		name        string
 		server      *releaseSettingsServer
@@ -173,15 +173,15 @@ func TestPublishAppStoreAppliesReleaseSettings(t *testing.T) {
 		{
 			name:        "existing version with another release type",
 			server:      newReleaseSettingsServer(true, map[string]string{"releaseType": "AFTER_APPROVAL"}),
-			args:        []string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-02-01T13:30:00+05:30"},
-			wantWrites:  []string{`PATCH {"earliestReleaseDate":"2027-02-01T13:30:00+05:30","releaseType":"SCHEDULED"}`},
+			args:        []string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-02-01T13:30:00+05:30"},
+			wantWrites:  []string{`PATCH {"earliestReleaseDate":"2099-02-01T13:30:00+05:30","releaseType":"SCHEDULED"}`},
 			wantStatus:  "apply_release_settings=done",
 			wantChanges: `["releaseType","earliestReleaseDate"]`,
 		},
 		{
 			name: "existing version with the same settings",
 			server: func() *releaseSettingsServer {
-				s := newReleaseSettingsServer(true, map[string]string{"releaseType": "SCHEDULED", "earliestReleaseDate": "2027-02-01T00:00:00-08:00"})
+				s := newReleaseSettingsServer(true, map[string]string{"releaseType": "SCHEDULED", "earliestReleaseDate": "2099-02-01T00:00:00-08:00"})
 				s.phased = true
 				return s
 			}(),
@@ -352,11 +352,12 @@ func TestReleaseSettingsUsageErrors(t *testing.T) {
 			{[]string{"--release-type", "AUTOMATIC"}, "use AFTER_APPROVAL"},
 			{[]string{"--release-type", ""}, "--release-type cannot be empty"},
 			{[]string{"--release-type", "SCHEDULED"}, "--earliest-release-date is required with --release-type SCHEDULED"},
-			{[]string{"--earliest-release-date", "2027-02-01T08:00:00Z"}, "--earliest-release-date requires --release-type SCHEDULED"},
-			{[]string{"--release-type", "MANUAL", "--earliest-release-date", "2027-02-01T08:00:00Z"}, "got --release-type MANUAL"},
-			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-02-01"}, "must be an RFC3339 timestamp"},
-			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-03-10T14:37:00+01:00"}, "must be a full hour"},
-			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-03-10T14:00:21Z"}, "must be a full hour"},
+			{[]string{"--earliest-release-date", "2099-02-01T08:00:00Z"}, "--earliest-release-date requires --release-type SCHEDULED"},
+			{[]string{"--release-type", "MANUAL", "--earliest-release-date", "2099-02-01T08:00:00Z"}, "got --release-type MANUAL"},
+			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-02-01"}, "must be an RFC3339 timestamp"},
+			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-03-10T14:37:00+01:00"}, "must be a full hour"},
+			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-03-10T14:00:21Z"}, "must be a full hour"},
+			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2020-02-01T08:00:00Z"}, "must be in the future"},
 			{[]string{"--phased-release=false"}, "--phased-release does not take false"},
 		} {
 			cases = append(cases, usageExitCase{name: name + " " + strings.Join(tc.args, " "), args: append(slices.Clone(command), tc.args...), wantErr: tc.wantErr, deps: true})

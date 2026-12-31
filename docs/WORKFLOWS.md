@@ -18,8 +18,8 @@ asc release stage --app "APP_ID" --version "1.2.3" --build-id "BUILD_ID" --copy-
 ```
 
 If App Store Connect refuses a setting, the command stops before the review
-submission. The earliest release date must be a full hour. Without
-these flags the version keeps the release settings it has.
+submission. The earliest release date must be a full hour in
+the future. Without these flags the version keeps the release settings it has.
 
 To include store assets in a canonical metadata round-trip, select the asset scopes explicitly:
 
