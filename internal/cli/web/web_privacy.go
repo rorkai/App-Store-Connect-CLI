@@ -277,7 +277,7 @@ func declarationToTupleSet(declaration privacyDeclarationFile) (map[string]priva
 				return nil, fmt.Errorf("dataUsages[%d].dataProtections contains unrepresentable remote privacy data %q; resolve those entries before apply", index, protection)
 			}
 			if _, ok := knownDataProtections[protection]; !ok {
-				return nil, fmt.Errorf("dataUsages[%d].dataProtections contains unsupported value %q", index, protection)
+				return nil, fmt.Errorf("dataUsages[%d].dataProtections contains unsupported value %q; use DATA_LINKED_TO_YOU, DATA_NOT_LINKED_TO_YOU, DATA_USED_TO_TRACK_YOU, or DATA_NOT_COLLECTED", index, protection)
 			}
 		}
 
