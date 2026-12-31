@@ -3,6 +3,7 @@
 package certificates
 
 import (
+	"errors"
 	"fmt"
 	"os"
 )
@@ -70,11 +71,20 @@ func permissionErrorForCertificateExport(label string) error {
 
 // removeInheritedKeyACL runs before a private key is written. A file can inherit
 // an ACL from its directory that lets other accounts read it despite mode 0600.
-// A filesystem that cannot tell its ACLs keeps the plain mode.
+// A filesystem without ACLs keeps the plain mode.
 func removeInheritedKeyACL(file *os.File) error {
 	hasACL, err := certificateExportFileHasACL(file)
-	if err != nil || !hasACL {
+	if errors.Is(err, errors.ErrUnsupported) || err == nil && !hasACL {
 		return nil
 	}
-	return clearCertificateExportFileACL(file)
+	if err != nil {
+		return err
+	}
+	if err := clearCertificateExportFileACL(file); err != nil {
+		return err
+	}
+	if hasACL, err = certificateExportFileHasACL(file); err == nil && hasACL {
+		return errors.New("the access list that lets other accounts read the private key could not be removed")
+	}
+	return err
 }

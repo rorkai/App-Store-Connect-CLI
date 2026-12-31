@@ -208,6 +208,11 @@ func generateCSRFiles(ctx context.Context, d *shared.Deps, opts csrGenerateOptio
 		}
 	}
 
+	// Generating a large key takes a while, and it cannot be interrupted, so
+	// this also runs again before the files are written.
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	privateKey, err := rsa.GenerateKey(rand.Reader, opts.KeySize)
 	if err != nil {
 		return nil, nil, fmt.Errorf("generate key: %w", err)
@@ -249,7 +254,6 @@ func generateCSRFiles(ctx context.Context, d *shared.Deps, opts csrGenerateOptio
 		return nil, nil, fmt.Errorf("encode csr PEM failed")
 	}
 
-	// Generating a large key takes a while, and it cannot be interrupted.
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -406,18 +410,14 @@ func writeFileBytesNoSymlink(d *shared.Deps, path string, data []byte, perm os.F
 		return err
 	}
 
-	_, err = shared.SafeWriteFileNoSymlink(
+	_, err = shared.SafeWriteFileNoSymlinkWithPreparation(
 		d.OSPath(trimmed),
 		perm,
 		force,
 		".asc-csr-*",
 		".asc-csr-backup-*",
+		protect,
 		func(f *os.File) (int64, error) {
-			if protect != nil {
-				if err := protect(f); err != nil {
-					return 0, err
-				}
-			}
 			n, err := f.Write(data)
 			return int64(n), err
 		},
