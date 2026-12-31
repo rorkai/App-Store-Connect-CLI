@@ -243,3 +243,27 @@ func captureWaitStderr(t *testing.T, fn func()) string {
 
 	return <-done
 }
+
+func TestWaitForBuildProcessing_WaitsUntilTheBuildIsReadableByID(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey() error: %v", err)
+	}
+	for _, test := range []struct {
+		missing string
+		wantErr bool
+	}{{missing: "builds"}, {missing: "apps", wantErr: true}} {
+		calls := 0
+		client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			if calls++; calls == 1 {
+				return jsonResponse(http.StatusNotFound, fmt.Sprintf(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type '%s' with id 'x'"}]}`, test.missing)), nil
+			}
+			return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID"}}}`), nil
+		})}, keyID: "KEY123", issuerID: "ISS456", privateKey: key}
+		build, err := client.WaitForBuildProcessingTo(context.Background(), io.Discard, "build-1", time.Millisecond)
+		if (err != nil) != test.wantErr || (err == nil && build.Data.ID != "build-1") {
+			t.Fatalf("404 for %s: build = %#v, error = %v", test.missing, build, err)
+		}
+	}
+}

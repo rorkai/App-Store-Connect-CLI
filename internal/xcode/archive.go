@@ -73,6 +73,12 @@ func Archive(ctx context.Context, opts ArchiveOptions) (*ArchiveResult, error) {
 	}
 	var replacement *archiveReplacement
 	if replace {
+		if err := validateResultBundleOutsideArchive("--result-bundle-path", opts.ResultBundlePath, destination); err != nil {
+			return nil, err
+		}
+		if err := validateResultBundleOutsideArchive("--xcodebuild-flag", passthroughResultBundlePath(opts.XcodebuildArgs), destination); err != nil {
+			return nil, err
+		}
 		replacement, err = stageArchiveReplacement(destination)
 		if err != nil {
 			return nil, err
@@ -225,6 +231,44 @@ func buildArchiveCommand(opts ArchiveOptions) []string {
 	}
 	args = append(args, "archive", "-archivePath", strings.TrimSpace(opts.ArchivePath))
 	return args
+}
+
+func passthroughResultBundlePath(args []string) string {
+	for index, arg := range args {
+		if strings.EqualFold(strings.TrimSpace(arg), "-resultBundlePath") && index+1 < len(args) {
+			return normalizeDirectoryPath(args[index+1])
+		}
+	}
+	return ""
+}
+
+// validateResultBundleOutsideArchive refuses a result bundle inside the archive
+// being replaced, because replacing the archive would delete the bundle too.
+func validateResultBundleOutsideArchive(flagName, resultBundlePath, archivePath string) error {
+	if resultBundlePath == "" {
+		return nil
+	}
+	archive, err := os.Lstat(archivePath)
+	if err != nil {
+		return fmt.Errorf("stat archive path: %w", err)
+	}
+	parent, err := filepath.Abs(filepath.Dir(resultBundlePath))
+	if err != nil {
+		return fmt.Errorf("resolve result bundle path: %w", err)
+	}
+	for {
+		if resolved, err := filepath.EvalSymlinks(parent); err == nil {
+			parent = resolved
+		}
+		if info, err := os.Stat(parent); err == nil && os.SameFile(info, archive) {
+			return inputErrorf(flagName, "%s: result bundle %s is inside the archive that --overwrite replaces; choose a path outside %s", flagName, resultBundlePath, archivePath)
+		}
+		next := filepath.Dir(parent)
+		if next == parent {
+			return nil
+		}
+		parent = next
+	}
 }
 
 func prepareArchiveDestination(archivePath string, overwrite bool) (bool, error) {
