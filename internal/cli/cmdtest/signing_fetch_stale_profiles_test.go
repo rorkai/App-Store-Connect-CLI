@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -132,10 +133,14 @@ func staleIDs[T any](items []T, id func(T) string) string {
 
 func runStaleSigningFetch(t *testing.T, extra ...string) (int, string, string) {
 	t.Helper()
+	profileType := "IOS_APP_STORE"
+	if slices.Contains(extra, "--force-for-new-devices") {
+		profileType = "IOS_APP_ADHOC"
+	}
 	args := append([]string{
 		"signing", "fetch",
 		"--bundle-id", "com.example.app",
-		"--profile-type", "IOS_APP_STORE",
+		"--profile-type", profileType,
 		"--format", "json",
 	}, extra...)
 	var code int
@@ -152,6 +157,7 @@ func TestSigningFetchStaleFlagsRequireDeleteStaleProfiles(t *testing.T) {
 	}{
 		{flag: "--confirm", want: "--confirm requires --delete-stale-profiles"},
 		{flag: "--dry-run", want: "--dry-run requires --delete-stale-profiles"},
+		{flag: "--force-for-new-devices", want: "--confirm is required with --force-for-new-devices"},
 	} {
 		t.Run(tc.flag, func(t *testing.T) {
 			stub := startStaleProfilesStub(t, staleProfilesStubConfig{})

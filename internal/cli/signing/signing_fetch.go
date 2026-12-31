@@ -95,7 +95,7 @@ Development and ad hoc profiles need either --device or --all-devices.
 An existing profile keeps its devices. --force-for-new-devices replaces an
 active development or ad hoc profile when its devices differ from --device or,
 without it, from the enabled devices the profile type accepts. The new profile
-keeps the name and certificates; the old one is deleted. It requires --confirm.
+keeps the name and every certificate that is still valid; the old one is deleted. It requires --confirm.
 --dry-run lists the device IDs that would be added and removed under
 profileLifecycle and changes nothing. Without --include-mac-in-profiles, Macs
 are left out of iOS profiles.
@@ -437,7 +437,18 @@ Examples:
 						return ensureOutputPathsAreFree([]string{metadataPath})
 					},
 					BeforeCreate: func(plan profileCreatePlan) error {
+						if *forceForNewDevices {
+							// Files that cannot be written must not cost the old profile.
+							for _, certificate := range plan.Certificates {
+								if _, err := decodeBase64Content("certificate", certificate.Attributes.CertificateContent); err != nil {
+									return fmt.Errorf("certificate %s: %w", certificate.ID, err)
+								}
+							}
+						}
 						if *dryRun {
+							if err := ensureOutputPathsAreFree(signingOutputPaths(outputDir, plan.ProfileName, "", profType, plan.Certificates)); err != nil {
+								fmt.Fprintf(d.IO.ErrOut, "Warning: with --confirm, the command stops before changing anything: %v\n", err)
+							}
 							return errSigningFetchDryRun
 						}
 						return preflightOutput(plan.ProfileName, "", plan.Certificates)
@@ -447,6 +458,12 @@ Examples:
 				},
 			)
 			createdFlag = createdIdentity.CertificateID != "" && createdIdentity.P12Path != ""
+			if *forceForNewDevices && progress.Lifecycle == nil && (err == nil || errors.Is(err, errSigningFetchDryRun)) {
+				progress.Lifecycle = &asc.SigningSyncProfileLifecycle{Action: asc.SigningFetchLifecycleCreated, DevicesAdded: progress.PlannedDevices}
+				if err == nil {
+					progress.Lifecycle.ProfileID = profile.Data.ID
+				}
+			}
 			result.ProfileLifecycle = progress.Lifecycle
 			if *dryRun && (err == nil || errors.Is(err, errSigningFetchDryRun)) {
 				result.DryRun = true
@@ -569,10 +586,10 @@ Examples:
 var errSigningFetchDryRun = errors.New("dry run")
 
 func reportSigningFetchDeviceDryRun(d *shared.Deps, bundleID string, lifecycle *asc.SigningSyncProfileLifecycle) {
-	switch {
-	case lifecycle == nil:
-		fmt.Fprintf(d.IO.ErrOut, "Dry run: would create a profile for %s; nothing was deleted, created, or written\n", bundleID)
-	case lifecycle.Action == asc.SigningSyncLifecycleUnchanged:
+	switch lifecycle.Action {
+	case asc.SigningFetchLifecycleCreated:
+		fmt.Fprintf(d.IO.ErrOut, "Dry run: would create a profile for %s with %d device(s); nothing was deleted, created, or written\n", bundleID, len(lifecycle.DevicesAdded))
+	case asc.SigningSyncLifecycleUnchanged:
 		fmt.Fprintf(d.IO.ErrOut, "Dry run: the devices of profile %s for %s already match; nothing would change\n", lifecycle.ProfileID, bundleID)
 	default:
 		fmt.Fprintf(d.IO.ErrOut, "Dry run: would replace profile %s for %s (%d device(s) added, %d removed); nothing was deleted, created, or written\n", lifecycle.ReplacedProfileID, bundleID, len(lifecycle.DevicesAdded), len(lifecycle.DevicesRemoved))
@@ -1123,6 +1140,8 @@ type signingAssetsProgress struct {
 	// existing profile. It is set before any replacement mutation so partial
 	// receipts can describe it.
 	Lifecycle *asc.SigningSyncProfileLifecycle
+	// PlannedDevices are the devices resolved for a profile that is created.
+	PlannedDevices []string
 	// ReplacementAttempted is true once the deletion of a replaced profile
 	// was requested.
 	ReplacementAttempted bool
@@ -1154,7 +1173,13 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 			return desiredDevices, nil
 		}
 		if len(options.DeviceIDs) > 0 {
-			desiredDevices = uniqueSortedSigningSyncStrings(options.DeviceIDs)
+			ids := uniqueSortedSigningSyncStrings(options.DeviceIDs)
+			if options.ForceForNewDevices {
+				if err := checkProfileDeviceIDs(ctx, client, options.ProfileType, ids); err != nil {
+					return nil, err
+				}
+			}
+			desiredDevices = ids
 		} else {
 			ids, listErr := listEnabledProfileDeviceIDs(ctx, client, options.ProfileType, options.IncludeMacDevices)
 			if listErr != nil {
@@ -1171,14 +1196,13 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		profile := &asc.ProfileResponse{Data: profileResource}
 		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, certificateCutoff, options.MinimumCertificateValidity > 0)
 		if err == nil {
-			associated := certificates.Data
-			certificates.Data = filterSigningCertificates(associated, options.CertificateFilter)
+			certificates.Data = filterSigningCertificates(certificates.Data, options.CertificateFilter)
 			if len(certificates.Data) == 0 {
 				certificateMatchErr = fmt.Errorf("profile %s has no associated certificate matching the local signing identity: %w", profile.Data.ID, errNoMatchingProfileCertificates)
 				continue
 			}
 			if options.ForceForNewDevices {
-				return refreshSigningProfileDevices(ctx, client, options, profile, certificates, associated, resolveDesiredDevices)
+				return refreshSigningProfileDevices(ctx, client, options, profile, certificates, resolveDesiredDevices)
 			}
 			if options.RenewExpired && options.Progress != nil {
 				options.Progress.Lifecycle = &asc.SigningSyncProfileLifecycle{Action: asc.SigningSyncLifecycleUnchanged, ProfileID: profile.Data.ID}
@@ -1247,6 +1271,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				return nil, nil, false, err
 			}
 			deviceIDs = desired
+			if options.Progress != nil {
+				options.Progress.PlannedDevices = desired
+			}
 		}
 		if replacement != nil {
 			current, err := listProfileDevices(ctx, client, replacement.Profile.ID)
@@ -1393,15 +1420,15 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 // refreshSigningProfileDevices keeps a resolved device profile when its
 // devices already match the desired device set, and otherwise replaces it
-// with a same-name profile that reuses its associated certificates.
-// certificates may be the subset that matches a local signing identity.
+// with a same-name profile that keeps every certificate that is still valid.
+// certificates may be the subset that matches the requested types or a local
+// signing identity.
 func refreshSigningProfileDevices(
 	ctx context.Context,
 	client *asc.Client,
 	options signingAssetsOptions,
 	profile *asc.ProfileResponse,
 	certificates *asc.CertificatesResponse,
-	associated []asc.Resource[asc.CertificateAttributes],
 	resolveDesiredDevices func() ([]string, error),
 ) (*asc.ProfileResponse, *asc.CertificatesResponse, bool, error) {
 	desired, err := resolveDesiredDevices()
@@ -1430,7 +1457,11 @@ func refreshSigningProfileDevices(
 	if strings.TrimSpace(profileName) == "" {
 		profileName = profileCreateNameForTarget(options.ProfileType, options.BundleIdentifier, options.Now())
 	}
-	replacement := &profileReplacement{Profile: profile.Data, Lifecycle: lifecycle, Certificates: associated}
+	associated, _, err := listProfileCertificates(ctx, client, profile.Data.ID)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("list certificates of profile %s: %w", profile.Data.ID, err)
+	}
+	replacement := &profileReplacement{Profile: profile.Data, Lifecycle: lifecycle, Certificates: usableProfileCertificates(associated, options.Now(), false)}
 	created, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, desired, replacement)
 	if err != nil {
 		return nil, nil, false, err
