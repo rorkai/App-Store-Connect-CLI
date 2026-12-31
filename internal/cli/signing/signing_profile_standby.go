@@ -218,6 +218,26 @@ func (m profileMutator) delete(profileID string) error {
 	return nil
 }
 
+// standbyNameTaken names the earlier copy that keeps the temporary name, such
+// as one that became invalid and is therefore no longer found as active.
+func (m profileMutator) standbyNameTaken(standbyName string, err error) error {
+	requestCtx, cancel, contextErr := m.requestContext()
+	if contextErr != nil {
+		return err
+	}
+	defer cancel()
+	profiles, listErr := m.client.GetProfiles(requestCtx, asc.WithProfilesFilterName(standbyName))
+	if listErr != nil {
+		return err
+	}
+	for _, profile := range profiles.Data {
+		if profile.Attributes.Name == standbyName {
+			return fmt.Errorf("%w: %w", errStandbyInTheWay(profile), err)
+		}
+	}
+	return err
+}
+
 // replace puts a same-name profile in the place of replacement.Profile.
 func (m profileMutator) replace(profileName string, replacement *profileReplacement) (*asc.ProfileResponse, error) {
 	old, lifecycle := replacement.Profile, replacement.Lifecycle
@@ -230,6 +250,9 @@ func (m profileMutator) replace(profileName string, replacement *profileReplacem
 		created, err := m.createUsable(standbyName)
 		if err != nil {
 			remains := ""
+			if asc.IsProfileNameTakenError(err) {
+				err = m.standbyNameTaken(standbyName, err)
+			}
 			if created != nil {
 				lifecycle.TemporaryProfileID = created.Data.ID
 			} else if asc.UploadCommitRefused(m.ctx, err) || errors.Is(err, errUnusableProfileDeleted) {

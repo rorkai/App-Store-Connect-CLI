@@ -90,7 +90,7 @@ func (api *lifecycleAPI) client() *asc.Client {
 			if strings.HasPrefix(payload.Data.Attributes.Name, "asc-standby-") {
 				api.standbyBodies = append(api.standbyBodies, payload)
 				if api.standbyStatus >= 300 {
-					return signingFetchJSONResponse(api.standbyStatus, `{"errors":[{"status":"409","code":"CONFLICT","title":"create failed"}]}`)
+					return signingFetchJSONResponse(api.standbyStatus, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"create failed","detail":"Multiple profiles found with the name 'asc-standby'."}]}`)
 				}
 				return signingFetchJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"profiles","id":"profile-standby","attributes":{"profileState":%q,"expirationDate":"2100-01-01T00:00:00Z"}}}`, api.standbyState))
 			}
@@ -680,8 +680,11 @@ func TestResolveSigningAssetsKeepsTheLastProfileThatCanSign(t *testing.T) {
 		wantTemporary string
 	}{
 		{
-			name:          "copy refused",
-			configure:     func(api *lifecycleAPI) { api.standbyStatus = http.StatusConflict },
+			name: "copy refused",
+			configure: func(api *lifecycleAPI) {
+				api.standbyStatus = http.StatusConflict
+				api.answers = map[string]string{"/v1/profiles": `{"data":[]}`}
+			},
 			wantErr:       `profile profile-old ("Team Dev") was not replaced`,
 			wantMutations: []string{"POST /v1/profiles"},
 		},
@@ -773,6 +776,19 @@ func TestResolveSigningAssetsDistrustsALeftoverCopy(t *testing.T) {
 			},
 			wantErr:       `asc profiles delete --id "profile-standby" --confirm`,
 			wantMutations: []string{},
+		},
+		{
+			name: "became invalid and keeps the name",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.ForceForNewDevices = true
+				copied := fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.Dev", "INVALID")
+				api.bundleProfiles = `{"data":[` + fmt.Sprintf(profile, "OLD1", "Dev", "ACTIVE") + `,` + copied + `]}`
+				api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
+				api.standbyStatus = http.StatusConflict
+				api.answers["/v1/profiles"] = `{"data":[` + copied + `]}`
+			},
+			wantErr:       `asc profiles delete --id "profile-standby" --confirm`,
+			wantMutations: []string{"POST /v1/profiles"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

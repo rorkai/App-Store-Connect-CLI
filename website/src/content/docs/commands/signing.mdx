@@ -742,7 +742,13 @@ later step fails, the copy can still sign, and the error and the receipt name
 it. Run the same command again to finish: it creates the profile under its
 original name, deletes the copy, and updates the repository. An original name
 too long to be kept in the temporary one is replaced with a default name. Until
-then, a push or fetch without these options uses the copy.
+then, a push or fetch without these options uses the copy. If the devices or
+certificates changed in between, or the copy became invalid, the old profile
+stays and the error says how to delete the copy.
+
+If the final Git push of a `--targets-file` push fails after a profile was
+replaced, the next push adds the new profile but leaves the file of the deleted
+one in the repository.
 
 ```bash
 asc signing sync push \
