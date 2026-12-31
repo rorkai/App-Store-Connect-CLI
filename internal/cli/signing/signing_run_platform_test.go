@@ -260,6 +260,9 @@ func TestRemoveSigningRunTempDirRejectsBroadOrForeignPaths(t *testing.T) {
 	if err := os.Mkdir(shared, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{os.TempDir(), filepath.Join(os.TempDir(), "other"), "/", "asc-signing-run.relative", shared} {
 		if err := removeSigningRunTempDir(path); err == nil {
 			t.Fatalf("removeSigningRunTempDir(%q) unexpectedly succeeded", path)

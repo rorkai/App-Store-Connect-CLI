@@ -115,24 +115,34 @@ func isSigningRunTempDirPath(path string) bool {
 	return filepath.IsAbs(path) && strings.HasPrefix(filepath.Base(path), signingRunTempDirPrefix)
 }
 
-func removeSigningRunTempDir(path string) error {
-	cleanPath := filepath.Clean(path)
-	if !isSigningRunTempDirPath(cleanPath) {
-		return fmt.Errorf("refusing to remove unexpected signing directory %q", path)
+// checkSigningRunTempDir returns the directory at path, or nil when it is gone.
+// It refuses one that signing run did not create.
+func checkSigningRunTempDir(path string) (os.FileInfo, error) {
+	if !isSigningRunTempDirPath(filepath.Clean(path)) {
+		return nil, fmt.Errorf("refusing to remove unexpected signing directory %q", path)
 	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return fmt.Errorf("refusing to remove unsafe signing directory %q", path)
+		return nil, fmt.Errorf("refusing to remove unsafe signing directory %q", path)
 	}
 	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int(stat.Uid) != os.Geteuid() || info.Mode().Perm() != 0o700 {
-		return fmt.Errorf("refusing to remove signing directory %q: it is not private to the current user", path)
+		return nil, fmt.Errorf("refusing to remove signing directory %q: it is not private to the current user", path)
 	}
+	return info, nil
+}
+
+func removeSigningRunTempDir(path string) error {
+	info, err := checkSigningRunTempDir(path)
+	if err != nil || info == nil {
+		return err
+	}
+	cleanPath := filepath.Clean(path)
 	directoryRoot, err := rootfs.New(cleanPath)
 	if err != nil {
 		return err
@@ -341,6 +351,9 @@ func recoverSigningRunJournal(ctx context.Context) error {
 	}
 	if err := validateSigningRunJournal(journal); err != nil {
 		return fmt.Errorf("%w: %w", ErrEphemeralRecoveryJournalInvalid, err)
+	}
+	if _, err := checkSigningRunTempDir(journal.TempDir); err != nil {
+		return err
 	}
 	var recoveryErr error
 	var preservedStagedProfileErr error
