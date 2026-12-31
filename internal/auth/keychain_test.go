@@ -1836,10 +1836,18 @@ func TestRemoveAllCredentials(t *testing.T) {
 	}
 }
 
-func TestRemoveAllCredentialsKeepsEverythingWhenInterrupted(t *testing.T) {
+func TestRemoveAllCredentialsKeepsKeychainWhenInterrupted(t *testing.T) {
 	withArrayKeyring(t)
 
 	if err := StoreCredentialsWithKeyType("my-key", "KEY123", "ISS456", "/tmp/AuthKey.p8", config.CredentialKeyTypeTeam); err != nil {
+		t.Fatal(err)
+	}
+	// Without a config to change, nothing waits for the config lock.
+	path, err := config.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

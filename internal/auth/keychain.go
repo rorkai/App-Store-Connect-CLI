@@ -462,6 +462,9 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 // the keychain untouched.
 func RemoveAllCredentialsWithOptions(opts RemoveOptions) error {
 	ctx := opts.context()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	configErr := clearConfigCredentials(ctx, opts.IncludeGlobalConfig)
 	if shouldBypassKeychain() || (configErr != nil && ctx.Err() != nil) {
 		return configErr

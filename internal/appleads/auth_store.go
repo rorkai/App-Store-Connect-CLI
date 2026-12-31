@@ -313,6 +313,9 @@ func SetDefaultCredentials(name string) error {
 
 // RemoveAllCredentials removes all Apple Ads credentials.
 func RemoveAllCredentials(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	configErr := clearConfigCredentials(ctx)
 	if ShouldBypassKeychain() || (configErr != nil && ctx.Err() != nil) {
 		return configErr

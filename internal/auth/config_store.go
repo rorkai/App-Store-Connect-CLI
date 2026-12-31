@@ -13,27 +13,19 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
-// clearConfigCredentials clears credentials from the config files that
-// configCleanupPaths selects.
+// clearConfigCredentials clears credentials from all config files that
+// configCleanupPaths selects, or from none when ctx ends first.
 func clearConfigCredentials(ctx context.Context, includeGlobal bool) error {
 	paths, err := configCleanupPaths(includeGlobal)
 	if err != nil {
 		return err
 	}
-	for _, path := range paths {
-		if err := clearConfigCredentialsAt(ctx, path); err != nil && !errors.Is(err, config.ErrNotFound) {
-			return err
+	return config.UpdateAllAt(ctx, paths, func(cfgs []*config.Config, exists []bool) error {
+		for i, cfg := range cfgs {
+			if exists[i] {
+				removeCredentialFromConfig(cfg, "")
+			}
 		}
-	}
-	return nil
-}
-
-func clearConfigCredentialsAt(ctx context.Context, path string) error {
-	return config.UpdateAt(ctx, path, func(cfg *config.Config, exists bool) error {
-		if !exists {
-			return config.ErrNotFound
-		}
-		removeCredentialFromConfig(cfg, "")
 		return nil
 	})
 }
