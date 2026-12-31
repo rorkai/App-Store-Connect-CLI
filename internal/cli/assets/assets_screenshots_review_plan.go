@@ -265,6 +265,10 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 	if err != nil {
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), screenshotVersionSelectorError(err, opts.Version))
 	}
+	if resolvedPlatform == "" {
+		err := fmt.Errorf("App Store Connect did not say which platform version %q is for, so the screenshot sets it can use are unknown; nothing was changed. Check it with asc versions view --version-id %q", resolvedVersionID, resolvedVersionID)
+		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), screenshotUnverifiableResponse(err))
+	}
 
 	localizationsResp, err := client.GetAppStoreVersionLocalizations(requestCtx, resolvedVersionID, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
 	if err != nil {
@@ -373,7 +377,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		// One size can fit several platforms, such as Apple TV and Apple Vision Pro.
 		canonicalDisplayTypes = slices.DeleteFunc(canonicalDisplayTypes, func(displayType string) bool {
 			platform := validation.PlatformForDisplayType(displayType)
-			return resolvedPlatform != "" && platform != "" && !strings.EqualFold(platform, resolvedPlatform)
+			return platform != "" && !strings.EqualFold(platform, resolvedPlatform)
 		})
 		if len(canonicalDisplayTypes) == 0 {
 			appendScreenshotReviewIssue(result, "error", entry.Key, locale, "", fmt.Sprintf("approved review entry has no screenshot size for a %s version", resolvedPlatform), "Select the version this screenshot was made for, or approve only screenshots for this platform.")

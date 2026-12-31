@@ -102,6 +102,7 @@ type screenshotUploadConfig[T any] struct {
 	Replace        bool
 	DryRun         bool
 	MaxScreenshots int
+	ReportDeleted  bool // list replaced screenshots in successful results too
 	InspectCommand string
 	ReplaceCommand string
 	RequestContext func(context.Context) (context.Context, context.CancelFunc)

@@ -572,18 +572,21 @@ func TestScreenshotsApplyReplaceDeletesOnlyApprovedSlotsAndReportsThem(t *testin
 		platform    string
 		slots       []reviewSlot
 		approval    string // file that approves only the en-US screenshots
+		uploads     int    // screenshots accepted before one is refused
 		wantDeleted []string
 		wantIssue   string
 	}{
 		{name: "approval file ending in a space", platform: "IOS", slots: []reviewSlot{iphone("de-DE", ""), iphone("en-US", "")}, approval: "approved.json ", wantDeleted: []string{"en-US-APP_IPHONE_65"}, wantIssue: "reservation refused"},
 		{name: "size shared with Apple TV", platform: "VISION_OS", slots: []reviewSlot{{id: "home", locale: "en-US", displayTypes: []string{"APP_APPLE_TV", "APP_APPLE_VISION_PRO"}, width: 3840, height: 2160}}, wantDeleted: []string{"en-US-APP_APPLE_VISION_PRO"}, wantIssue: "reservation refused"},
+		{name: "version without a platform", slots: []reviewSlot{{id: "home", locale: "en-US", displayTypes: []string{"APP_APPLE_TV", "APP_APPLE_VISION_PRO"}, width: 3840, height: 2160}}, wantIssue: "did not say which platform"},
+		{name: "second slot refused after the first was replaced", platform: "IOS", slots: []reviewSlot{iphone("de-DE", ""), iphone("en-US", "")}, uploads: 1, wantDeleted: []string{"de-DE-APP_IPHONE_65", "en-US-APP_IPHONE_65"}, wantIssue: "reservation refused"},
 		{name: "too many for one slot", platform: "IOS", slots: tooMany, wantIssue: "at most 10"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if test.approval != "" && runtime.GOOS == "windows" {
 				t.Skip("Windows trims trailing spaces from path components")
 			}
-			reviewDir, _ := writeApprovedReviewSlots(t, test.slots)
+			reviewDir, imagePaths := writeApprovedReviewSlots(t, test.slots)
 			args := []string{"screenshots", "apply", "--app", "123456789", "--version-id", "version-1", "--review-output-dir", reviewDir, "--replace", "--confirm", "--output", "json"}
 			if test.approval != "" {
 				if err := os.WriteFile(filepath.Join(reviewDir, test.approval), []byte(`{"approved":["en-US|iphone|en-US"]}`), 0o600); err != nil {
@@ -592,9 +595,12 @@ func TestScreenshotsApplyReplaceDeletesOnlyApprovedSlotsAndReportsThem(t *testin
 				args = append(args, "--approval-path", test.approval)
 			}
 			var deleted []string
+			var uploaded int
 			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				path := req.URL.Path
 				switch {
+				case path == "/v1/appStoreVersions/version-1" && test.platform == "":
+					return statusJSONResponse(`{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`), nil
 				case path == "/v1/appStoreVersions/version-1":
 					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":%q},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`, test.platform)), nil
 				case path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
@@ -605,18 +611,38 @@ func TestScreenshotsApplyReplaceDeletesOnlyApprovedSlotsAndReportsThem(t *testin
 						sets = append(sets, fmt.Sprintf(`{"type":"appScreenshotSets","id":"%s-%s","attributes":{"screenshotDisplayType":%q}}`, strings.Split(path, "/")[3], displayType, displayType))
 					}
 					return statusJSONResponse(`{"data":[` + strings.Join(sets, ",") + `]}`), nil
-				case strings.HasPrefix(path, "/v1/appScreenshotSets/"):
+				case req.Method == http.MethodGet && strings.HasPrefix(path, "/v1/appScreenshotSets/"):
 					return statusJSONResponse(fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":%q}]}`, strings.Split(path, "/")[3])), nil
 				case req.Method == http.MethodDelete:
 					deleted = append(deleted, strings.TrimPrefix(path, "/v1/appScreenshots/"))
 					return jsonHTTPResponse(http.StatusNoContent, ""), nil
+				case req.Method == http.MethodPost && path == "/v1/appScreenshots" && uploaded < test.uploads:
+					uploaded++
+					info, err := os.Stat(imagePaths[0])
+					if err != nil {
+						return nil, err
+					}
+					return jsonHTTPResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/new-1","length":%d,"offset":0}]}}}`, info.Size())), nil
 				case req.Method == http.MethodPost && path == "/v1/appScreenshots":
 					return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reservation refused"}]}`), nil
+				case path == "/v1/appScreenshots/new-1":
+					return statusJSONResponse(asctest.CompletedScreenshot(t, "new-1", imagePaths[0])), nil
+				case req.Method == http.MethodPatch && strings.HasSuffix(path, "/relationships/appScreenshots"):
+					return jsonHTTPResponse(http.StatusNoContent, ""), nil
 				}
 				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 				return jsonHTTPResponse(http.StatusNotFound, `{}`), nil
 			}))
+			installDefaultTransport(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return jsonHTTPResponse(http.StatusOK, ""), nil
+			}))
 			stdout, _, err := runRootWithDeps(t, client, args...)
+			if test.platform == "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantIssue) || len(deleted) > 0 || stdout != "" {
+					t.Fatalf("error %v, deleted %v, receipt %s", err, deleted, stdout)
+				}
+				return
+			}
 			if err == nil || !strings.Contains(stdout, test.wantIssue) {
 				t.Fatalf("error %v, receipt %s, want issue %q", err, stdout, test.wantIssue)
 			}

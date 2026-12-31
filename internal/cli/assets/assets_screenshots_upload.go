@@ -91,6 +91,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		SkipExisting:   skipExisting,
 		Replace:        replace,
 		DryRun:         dryRun,
+		ReportDeleted:  true,
 		InspectCommand: screenshotInspectionCommand(localizationID),
 		RequestContext: d.Timeout,
 		UploadContext:  assetUploadContext(d),
@@ -319,6 +320,9 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 		}
 	}
 	results = append(skippedResults, results...)
+	if cfg.ReportDeleted {
+		results = append(deleted, results...)
+	}
 
 	return cfg.BuildResult(cfg.LocalizationID, set, false, results), nil
 }
