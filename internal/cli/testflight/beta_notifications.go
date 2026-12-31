@@ -40,6 +40,12 @@ func newBetaNotificationsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Send a beta notification for a build.",
 		LongHelp: `Send a beta notification for a build.
 
+This also releases a build that beta app review approved to its external testers
+when auto-notify is off: until then externalBuildState stays BETA_APPROVED and
+they cannot install the build. When auto-notify is on, TestFlight does both by
+itself, so the command sends nothing, says so on stderr, and prints
+notificationAction auto_notify_enabled.
+
 Examples:
   asc testflight beta-notifications create --build-id "BUILD_ID"`,
 		FlagSet:   fs,
@@ -62,7 +68,12 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("beta-notifications create: failed to inspect notification state: %w", err)
 			}
+			noteNothingSent := func() {
+				fmt.Fprintf(d.IO.ErrOut, "Note: this command notified nobody. Auto-notify is on for build %s, so TestFlight notifies testers itself when the build becomes available to them.\n", shared.SanitizeTerminal(trimmedBuildID))
+				shared.NoteExternalTestersWait(d.IO.ErrOut, trimmedBuildID, asc.BuildBetaDetailAttributes{AutoNotifyEnabled: true, ExternalBuildState: detail.Data.Attributes.ExternalBuildState})
+			}
 			if detail.Data.Attributes.AutoNotifyEnabled {
+				noteNothingSent()
 				return d.PrintOutput(&asc.BuildBetaNotificationResponse{
 					NotificationAction: asc.BuildBetaGroupsNotificationActionAutoNotifyEnabled,
 				}, *output.Output, *output.Pretty)
@@ -71,6 +82,9 @@ Examples:
 			resp, err := client.CreateBuildBetaNotification(requestCtx, trimmedBuildID)
 			if err != nil {
 				return fmt.Errorf("beta-notifications create: failed to send: %w", err)
+			}
+			if resp.NotificationAction == asc.BuildBetaGroupsNotificationActionAutoNotifyEnabled {
+				noteNothingSent()
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

@@ -31,6 +31,13 @@ func ExplainBuildIDScopeMismatch(err error) error {
 	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(err), buildScopeMismatchJSONHint), shared.DiagnosticInvalidInput, "--build-id")
 }
 
+// otherVersionRecovery says what to do with a build that was uploaded as
+// uploaded when the App Store version is version.
+func otherVersionRecovery(version, uploaded string) string {
+	return fmt.Sprintf("choose a build of version %s, or, if that App Store version is still editable and the build is the one you mean, rename the version: %s versions update --version-id VERSION_ID --version %q",
+		version, shared.NextCommandPrefix(), uploaded)
+}
+
 // CheckVersionBuild reads buildID and proves that it is a VALID App Store
 // build of scope's app, version and platform.
 func CheckVersionBuild(ctx context.Context, client *asc.Client, buildID string, scope VersionBuildScope) error {
@@ -84,19 +91,20 @@ func CheckVersionBuildResponse(resp *asc.BuildResponse, err error, buildID strin
 		if resource.Type != asc.ResourceTypePreReleaseVersions || strings.TrimSpace(resource.ID) != trainID {
 			continue
 		}
-		if !shared.IsEquivalentAppStoreVersion(scope.Version, resource.Attributes.Version) {
-			err := fmt.Errorf("build %q belongs to marketing train %q, not version %q", buildID, trainID, scope.Version)
-			if strings.TrimSpace(resource.Attributes.Version) == "" {
-				return err
-			}
-			return buildScopeMismatchError{err}
-		}
 		platform, err := shared.NormalizeAppStoreVersionPlatform(string(resource.Attributes.Platform))
 		if err != nil {
 			return fmt.Errorf("marketing train %q has invalid platform: %w", trainID, err)
 		}
 		if !strings.EqualFold(platform, strings.TrimSpace(scope.Platform)) {
 			return buildScopeMismatchError{fmt.Errorf("build %q belongs to platform %q, not %q", buildID, platform, scope.Platform)}
+		}
+		if !shared.IsEquivalentAppStoreVersion(scope.Version, resource.Attributes.Version) {
+			uploadedVersion := strings.TrimSpace(resource.Attributes.Version)
+			if uploadedVersion == "" {
+				return fmt.Errorf("build %q belongs to marketing train %q, not version %q", buildID, trainID, scope.Version)
+			}
+			return buildScopeMismatchError{fmt.Errorf("build %s (%s) was uploaded as version %q, not %q; %s",
+				strings.TrimSpace(resp.Data.Attributes.Version), buildID, uploadedVersion, scope.Version, otherVersionRecovery(scope.Version, uploadedVersion))}
 		}
 		if buildNumber := strings.TrimSpace(scope.BuildNumber); buildNumber != "" && strings.TrimSpace(resp.Data.Attributes.Version) != buildNumber {
 			return fmt.Errorf("build %q reports build number %q, not %q", buildID, resp.Data.Attributes.Version, buildNumber)

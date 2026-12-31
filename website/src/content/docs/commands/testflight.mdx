@@ -72,7 +72,9 @@ verified through `GET /v1/betaGroups/{id}/relationships/builds`. If Apple reject
 the collection filter, the command transparently falls back to the same inverse
 relationship for every group. It downloads relationship IDs rather than full
 build resources, but can require one or more requests per checked group and
-build page. A partial lookup prints the matches and per-group failures with
+build page. An Xcode Cloud build does not reach such a group until someone adds
+it, so the command also checks whether the build comes from Xcode Cloud and then
+lists only the groups it was added to. A partial lookup prints the matches and per-group failures with
 `complete: false`, then exits nonzero.
 
 ### List a group's contents

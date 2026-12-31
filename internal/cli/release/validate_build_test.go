@@ -494,10 +494,11 @@ func TestExecuteStageRejectsInternalOnlyBuildBeforeMutating(t *testing.T) {
 }
 
 func TestExecuteStageRejectsUnusableBuildBeforeMutating(t *testing.T) {
-	for _, test := range []struct{ name, old, new, want string }{
-		{"failed", `"version":"42"`, `"version":"42","processingState":"FAILED"`, "processingState FAILED"},
-		{"invalid", `"version":"42"`, `"version":"42","processingState":"INVALID"`, "processingState INVALID"},
-		{"other version", `"version":"2.4.0"`, `"version":"2.3.0"`, `build of version "2.3.0", not "2.4.0"`},
+	for _, test := range []struct{ name, old, new, want, remediation string }{
+		{"failed", `"version":"42"`, `"version":"42","processingState":"FAILED"`, "processingState FAILED", "asc builds list"},
+		{"invalid", `"version":"42"`, `"version":"42","processingState":"INVALID"`, "processingState INVALID", "asc builds list"},
+		{"processing", `"version":"42"`, `"version":"42","processingState":"PROCESSING"`, "still processing build BUILD_123", "asc builds wait --build-id"},
+		{"other version", `"version":"2.4.0"`, `"version":"2.3.0"`, `build of version "2.3.0", not "2.4.0"`, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := releaseTestDeps()
@@ -516,6 +517,9 @@ func TestExecuteStageRejectsUnusableBuildBeforeMutating(t *testing.T) {
 			})
 			if err == nil || !strings.Contains(err.Error(), test.want) || result.FailedStep != stepValidateBuild {
 				t.Fatalf("failed step = %q, error = %v; want %q from %s", result.FailedStep, err, test.want, stepValidateBuild)
+			}
+			if got := result.Steps[len(result.Steps)-1].Remediation; !strings.Contains(got, test.remediation) {
+				t.Fatalf("remediation = %q, want %q", got, test.remediation)
 			}
 		})
 	}
@@ -539,7 +543,7 @@ func TestExecuteStageDryRunChecksReadinessWithThePlannedBuild(t *testing.T) {
 				if opts.Build != nil {
 					planned = opts.Build.ID + " " + opts.Build.Version
 				}
-				return validation.Report{}, nil
+				return validation.Report{Summary: validation.Summary{Blocking: 1}}, nil
 			}
 			client := newCheckpointBindingClient(t, func(req *http.Request) (*http.Response, error) {
 				if resp, ok := releaseBuildAppLinkageResponse(req); ok {
@@ -558,11 +562,15 @@ func TestExecuteStageDryRunChecksReadinessWithThePlannedBuild(t *testing.T) {
 			})
 			d.Client = func() (*asc.Client, error) { return client, nil }
 
-			if _, err := executeStage(context.Background(), d, runOptions{
+			result, err := executeStage(context.Background(), d, runOptions{
 				AppID: "APP_123", Version: "2.4.0", BuildID: "BUILD_123", MetadataDir: "./metadata/version/2.4.0", Platform: "IOS",
 				Timeout: releaseRunTimeout, DryRun: true, CheckpointFile: filepath.Join(t.TempDir(), "stage-checkpoint.json"),
-			}); err != nil {
-				t.Fatalf("executeStage() error: %v", err)
+			})
+			if err == nil || result.FailedStep != stepValidateReadiness {
+				t.Fatalf("failed step = %q, error = %v; want the readiness blocker", result.FailedStep, err)
+			}
+			if got := result.Steps[len(result.Steps)-1].Remediation; (got == plannedBuildRemediation) != (attached == "") {
+				t.Fatalf("remediation = %q with attached build %q", got, attached)
 			}
 			want := "BUILD_123 42"
 			if attached != "" {
