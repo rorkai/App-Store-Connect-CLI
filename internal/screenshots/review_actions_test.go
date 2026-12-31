@@ -1075,6 +1075,7 @@ func TestApproveReview_CopiedTreeUsesItsOwnImages(t *testing.T) {
 		name            string
 		symlinkedSource bool
 		manifestAway    bool
+		artifactPaths   bool
 		change          func(t *testing.T, copiedImage string)
 		wantErr         bool
 	}{
@@ -1082,6 +1083,7 @@ func TestApproveReview_CopiedTreeUsesItsOwnImages(t *testing.T) {
 		{name: "symlinked source", symlinkedSource: true},
 		{name: "manifest kept elsewhere", manifestAway: true},
 		{name: "image changed in the copy", wantErr: true, change: func(t *testing.T, image string) { writeReviewImage(t, image, 11, 10) }},
+		{name: "changed copy selected by its files", artifactPaths: true, wantErr: true, change: func(t *testing.T, image string) { writeReviewImage(t, image, 11, 10) }},
 		{name: "image missing from the copy", wantErr: true, change: func(t *testing.T, image string) {
 			if err := os.Remove(image); err != nil {
 				t.Fatal(err)
@@ -1126,10 +1128,27 @@ func TestApproveReview_CopiedTreeUsesItsOwnImages(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tc.artifactPaths {
+				req.ManifestPath = filepath.Join(req.OutputDir, defaultReviewManifestName)
+				req.ApprovalPath = filepath.Join(req.OutputDir, defaultReviewApprovalsName)
+				req.OutputDir = filepath.Join(original, "review")
+			}
 			if _, err := ApproveReview(t.Context(), req); (err != nil) != tc.wantErr {
 				t.Fatalf("ApproveReview() error = %v, want error %v", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// Catches an approval from before image hashes moving to an unverified copy.
+func TestRelocateFramedPaths_KeepsOriginalWithoutHash(t *testing.T) {
+	original, copied := t.TempDir(), t.TempDir()
+	image := filepath.Join(original, "home.png")
+	writeReviewImage(t, image, 10, 10)
+	manifest := &ReviewManifest{OutputDir: original, FramedDir: original, Entries: []ReviewEntry{{FramedPath: image, FramedRelative: "home.png"}}}
+	manifest.RelocateFramedPaths(filepath.Join(copied, defaultReviewManifestName), copied)
+	if got := manifest.Entries[0].FramedPath; got != image {
+		t.Fatalf("framed path = %s, want %s", got, image)
 	}
 }
 

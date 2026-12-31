@@ -259,13 +259,18 @@ func LoadReviewManifest(path string) (*ReviewManifest, error) {
 	return &manifest, nil
 }
 
-// RelocateFramedPaths points the entries at the framed images beside outputDir
-// when the review was moved or copied together with them. Once that directory
-// exists, an image missing from it is not taken from the original one.
+// RelocateFramedPaths points the entries at the framed images beside outputDir,
+// or beside a manifest selected elsewhere, when the review was moved or copied
+// together with them. Once that directory exists, an image missing from it is
+// not taken from the original one. An entry without a hash cannot prove that
+// both images are the same, so it keeps an original that still exists.
 func (manifest *ReviewManifest) RelocateFramedPaths(manifestPath, outputDir string) {
-	if manifest.OutputDir == "" || manifest.FramedDir == "" ||
-		sameMatrixPath(outputDir, manifest.OutputDir) || sameMatrixPath(filepath.Dir(manifestPath), manifest.OutputDir) {
+	manifestDir := filepath.Dir(manifestPath)
+	if manifest.OutputDir == "" || manifest.FramedDir == "" || sameMatrixPath(manifestDir, manifest.OutputDir) {
 		return
+	}
+	if sameMatrixPath(outputDir, manifest.OutputDir) {
+		outputDir = manifestDir
 	}
 	framedFromOutput, ok := relativePhysicalPath(manifest.OutputDir, manifest.FramedDir)
 	physicalOutput, resolved := resolveMatrixPhysicalPath(outputDir)
@@ -273,15 +278,18 @@ func (manifest *ReviewManifest) RelocateFramedPaths(manifestPath, outputDir stri
 		return
 	}
 	framedDir := filepath.Join(physicalOutput, framedFromOutput)
-	info, err := os.Stat(framedDir)
-	if err != nil || !info.IsDir() {
+	if _, err := os.Stat(framedDir); errors.Is(err, os.ErrNotExist) {
 		return
 	}
 	if spelled := filepath.Join(outputDir, framedFromOutput); sameMatrixPath(spelled, framedDir) {
 		framedDir = spelled
 	}
 	for i := range manifest.Entries {
-		if entry := &manifest.Entries[i]; entry.FramedRelative != "" {
+		entry := &manifest.Entries[i]
+		if entry.FramedRelative == "" {
+			continue
+		}
+		if _, err := os.Lstat(entry.FramedPath); entry.FramedHash != "" || errors.Is(err, os.ErrNotExist) {
 			entry.FramedPath = filepath.Join(framedDir, filepath.FromSlash(entry.FramedRelative))
 		}
 	}
