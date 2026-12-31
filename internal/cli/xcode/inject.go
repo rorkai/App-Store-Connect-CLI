@@ -240,7 +240,7 @@ func runXcodeInject(ctx context.Context, opts xcodeInjectOptions) (xcodeInjectRe
 
 	for i, plan := range plans {
 		if err := ctx.Err(); err != nil {
-			return xcodeInjectResult{}, fmt.Errorf("stopped after writing %d of %d outputs: %w", i, len(plans), err)
+			return xcodeInjectResult{}, fmt.Errorf("stopped before output %d of %d: %w", i+1, len(plans), err)
 		}
 		fileResult, err := writeXcodeInjectBytes(root, plan, opts)
 		if err != nil {
