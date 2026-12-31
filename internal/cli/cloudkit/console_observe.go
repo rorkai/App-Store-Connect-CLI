@@ -330,7 +330,11 @@ Examples:
 				return err
 			}
 			if result.body.Truncated && format != "json" {
-				fmt.Fprintf(d.IO.ErrOut, "Showing the newest %d entries; the window may hold more. Use --paginate, or --end %s for the next page.\n", len(result.body.Logs), result.body.NextEnd)
+				hint := fmt.Sprintf("Use --paginate, or --end %s for the next page.", result.body.NextEnd)
+				if result.body.NextEnd == "" {
+					hint = fmt.Sprintf("They share one timestamp; use a larger --limit (at most %d).", maxLogsPerPage)
+				}
+				fmt.Fprintf(d.IO.ErrOut, "Showing the newest %d entries; the window may hold more. %s\n", len(result.body.Logs), hint)
 			}
 			return printRaw(d, raw, format, *output.Pretty, []string{"Time", "Operation", "Status", "Database", "Platform", "Ms", "Request"}, result.rows)
 		},
@@ -405,7 +409,9 @@ func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from
 			result.body.Logs = append(result.body.Logs, item)
 			result.rows = append(result.rows, []string{entry.Time, entry.OperationType, entry.OverallStatus, entry.Database, entry.Platform, entry.ExecutionTimeMs, entry.RequestID})
 		}
-		full := len(body.Logs) >= limit && oldest.After(from)
+		// A full page may leave out entries even when it reaches the start, since
+		// others can share the start's millisecond.
+		full := len(body.Logs) >= limit
 		// latestTime is exclusive: keep the oldest millisecond in the next
 		// window, since entries sharing it may not all have fit in this page.
 		next := oldest.Add(time.Millisecond)
@@ -416,7 +422,9 @@ func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from
 			}
 			if full {
 				result.body.Truncated = true
-				result.body.NextEnd = next.UTC().Format("2006-01-02T15:04:05.000Z")
+				if next.Before(to) {
+					result.body.NextEnd = next.UTC().Format("2006-01-02T15:04:05.000Z")
+				}
 			}
 			return result, nil
 		}
