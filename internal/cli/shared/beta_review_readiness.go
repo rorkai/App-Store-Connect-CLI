@@ -368,6 +368,19 @@ func appendMissingPrimaryBetaLocalization(missing, fixes []string, appID, primar
 		append(fixes, betaAppLocalizationCreateCommand(appID, primaryLocale))
 }
 
+// MissingBetaAppInformation reads the beta app localizations of appID and names
+// what external testing still needs from them, with the commands that set it.
+func MissingBetaAppInformation(ctx context.Context, client buildBetaReviewSubmissionClient, appID, primaryLocale string) (missing, fixes []string, err error) {
+	localizations, err := listBetaReviewLocalizations(ctx, client, appID)
+	if err != nil {
+		return nil, nil, err
+	}
+	primaryLocale = strings.TrimSpace(primaryLocale)
+	missing, fixes = appendMissingBetaLocalizationInfo(nil, nil, appID, primaryLocale, localizations.Data)
+	missing, fixes = appendMissingPrimaryBetaLocalization(missing, fixes, appID, primaryLocale, localizations.Data)
+	return missing, fixes, nil
+}
+
 func betaAppLocalizationCreateCommand(appID, locale string) string {
 	return fmt.Sprintf("asc testflight app-localizations create --app %q --locale %q --description \"DESCRIPTION\" --feedback-email \"EMAIL\"", appID, locale)
 }

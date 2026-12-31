@@ -11,6 +11,11 @@ type TestFlightInput struct {
 
 	BetaReviewDetails      *BetaReviewDetails
 	BetaBuildLocalizations []BetaBuildLocalization
+
+	// MissingBetaAppInfo names what external testing still needs from the
+	// app's beta app localizations, and BetaAppInfoCommands what sets it.
+	MissingBetaAppInfo  []string
+	BetaAppInfoCommands []string
 }
 
 // TestFlightReport is the top-level validate testflight output.

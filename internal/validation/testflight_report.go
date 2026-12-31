@@ -12,6 +12,7 @@ func ValidateTestFlight(input TestFlightInput, strict bool) TestFlightReport {
 	appMismatch := testflightBuildAppChecks(input.AppID, input.BuildAppID, input.Build)
 	checks = append(checks, appMismatch...)
 	checks = append(checks, betaReviewDetailsChecks(input.BetaReviewDetails)...)
+	checks = append(checks, betaAppInfoChecks(input.MissingBetaAppInfo, input.BetaAppInfoCommands)...)
 	// Without a build of this app there are no notes to check, and a repair
 	// command would edit the other app's build.
 	if input.Build != nil && len(appMismatch) == 0 {
@@ -131,6 +132,24 @@ func betaReviewDetailsChecks(details *BetaReviewDetails) []CheckResult {
 	}
 
 	return checks
+}
+
+func betaAppInfoChecks(missing, commands []string) []CheckResult {
+	if len(missing) == 0 {
+		return nil
+	}
+	return []CheckResult{{
+		ID:           "testflight.beta_app_information.missing",
+		Severity:     SeverityError,
+		ResourceType: "betaAppLocalization",
+		Message:      "external testing needs: " + strings.Join(missing, ", "),
+		Remediation:  "Set it with " + strings.Join(commands, ". Then run ") + " (replace each UPPERCASE placeholder with the developer's answer)",
+		Resolution: &Resolution{
+			Fixability:     FixabilityAPIFixable,
+			Commands:       commands,
+			NeedsUserInput: true,
+		},
+	}}
 }
 
 func missingBetaReviewDetailsField(field string, resourceID string) CheckResult {
