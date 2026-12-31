@@ -12,6 +12,8 @@ const (
 	SigningCheckNotFound            = "not-found"
 	SigningCheckCertificateMismatch = "certificate-mismatch"
 	SigningCheckBundleIDMismatch    = "bundle-id-mismatch"
+	SigningCheckCertificateMissing  = "certificate-missing"
+	SigningCheckOtherTeam           = "other-team"
 )
 
 // What App Store Connect says about a signing check target.
