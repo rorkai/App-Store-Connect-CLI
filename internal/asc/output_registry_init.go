@@ -452,6 +452,7 @@ func registerAllOutputRenderers() {
 	registerRows(reviewDetailsResultRows)
 	registerRows(appStoreReviewAttachmentsRows)
 	registerRows(appStoreReviewAttachmentRows)
+	registerRows(appStoreReviewAttachmentReplaceRows)
 	registerRows(appClipAppStoreReviewDetailRows)
 	registerRows(routingAppCoverageRows)
 	registerRows(appEncryptionDeclarationsRows)

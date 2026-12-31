@@ -1841,11 +1841,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc review submissions-submit --id SUBMISSION_ID --confirm"},
 		},
 		{
-			name: "review attachments upload version id",
-			args: []string{"review", "attachments-upload", "--version-id", "DO_NOT_PRINT"},
-			want: []string{"--review-detail REVIEW_DETAIL_ID", "asc review details-get --version-id VERSION_ID"},
-		},
-		{
 			name: "subscriptions versions list subscription group id",
 			args: []string{"subscriptions", "versions", "list", "--subscription-group-id", "DO_NOT_PRINT"},
 			want: []string{"--subscription-id SUBSCRIPTION_ID", "asc subscriptions groups versions list --group-id GROUP_ID"},

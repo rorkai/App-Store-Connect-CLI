@@ -1473,7 +1473,6 @@ const (
 
 	profilesBundleHint            = "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	testFlightReviewBuildHint     = "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
-	reviewAttachmentsVersionHint  = "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
 	iapPriceScheduleTerritoryHint = "Omit --territory: the price lists have no territory filter. Pass --resolved for the current price per territory."
 )
 
@@ -1572,8 +1571,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc testflight review view", "build-id"}:                             testFlightReviewBuildHint,
 	{"asc testflight feedback list", "build-number"}:                       "Pass --build-id BUILD_ID. Find the build ID with asc builds info --app APP_ID --build-number NUMBER --platform PLATFORM.",
 	{"asc review submissions-get", "app"}:                                  "Pass --id SUBMISSION_ID. Find review submissions with asc review submissions-list --app APP_ID.",
-	{"asc review attachments-list", "version-id"}:                          reviewAttachmentsVersionHint,
-	{"asc review attachments-upload", "version-id"}:                        reviewAttachmentsVersionHint,
 	{"asc review items add", "confirm"}:                                    "Omit --confirm: adding an item does not submit it. To submit, run asc review submissions-submit --id SUBMISSION_ID --confirm.",
 	{"asc profiles list", "bundle"}:                                        profilesBundleHint,
 	{"asc profiles list", "bundle-id"}:                                     profilesBundleHint,

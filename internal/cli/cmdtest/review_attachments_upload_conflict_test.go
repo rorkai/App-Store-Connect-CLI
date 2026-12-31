@@ -35,7 +35,7 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 	}{
 		{
 			name: "create conflict", createStatus: http.StatusConflict, createBody: conflictBody, wantExit: cmd.ExitConflict, wantType: "resource_conflict",
-			wantStderr:   "Hint: App Store Connect refused the attachment for the current state of this review detail. Check the attachments it already has with `asc review attachments-list --review-detail REVIEW_DETAIL_ID` before retrying.\n",
+			wantStderr:   "check for one with `asc review attachments-list --review-detail detail-1`. To put this file in its place, delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm`",
 			wantJSONHint: "asc review attachments-list --review-detail REVIEW_DETAIL_ID",
 		},
 		{
@@ -143,6 +143,91 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 				}
 			}
 		})
+	}
+}
+
+func TestReviewAttachmentsUploadReplacesAndWaits(t *testing.T) {
+	const (
+		oldAttachment = `{"data":[{"type":"appStoreReviewAttachments","id":"att-old","attributes":{"fileName":"old.pdf"}}]}`
+		conflict      = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"conflict","detail":"conflict"}]}`
+	)
+	attachment := func(state string) string {
+		return `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","assetDeliveryState":{"state":"` + state + `"},"uploadOperations":[{"method":"PUT","url":"https://upload.example/att-1","length":5,"offset":0}]}}}`
+	}
+	for _, tc := range []struct {
+		name          string
+		deleteStatus  int
+		createStatus  int
+		createBody    string
+		states        []string
+		wantExit      int
+		want, notWant string
+	}{
+		{"complete", 204, 201, attachment("AWAITING_UPLOAD"), []string{"UPLOAD_COMPLETE", "COMPLETE"}, 0, `"replacedAttachmentIds":["att-old"]`, "Hint:"},
+		{"processing fails", 204, 201, attachment("AWAITING_UPLOAD"), []string{"FAILED"}, cmd.ExitError, "App Store Connect marked attachment att-1 as FAILED", "attachments-list"},
+		{"delete refused", 409, 0, "", nil, cmd.ExitConflict, "nothing was uploaded: failed to delete attachment att-old", "Deleted attachment"},
+		{"upload refused after the delete", 204, 409, conflict, nil, cmd.ExitConflict, "--replace had already deleted att-old (old.pdf). See what the review detail holds with `asc review attachments-list --review-detail detail-1`", "with --replace --confirm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			file := filepath.Join(t.TempDir(), "review.pdf")
+			if err := os.WriteFile(file, []byte("named"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			asctest.SwapDefaultTransport(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return screenshotsUploadJSONResponse(http.StatusOK, `{}`)
+			}))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreReviewDetail"), asctest.JSON(200, `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{}}}`))
+			reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1/appStoreReviewAttachments", "limit=200"), asctest.JSON(200, oldAttachment))
+			deleteBody := ""
+			if tc.deleteStatus != 204 {
+				deleteBody = conflict
+			}
+			reg.Register(asctest.DELETE("/v1/appStoreReviewAttachments/att-old"), asctest.JSON(tc.deleteStatus, deleteBody))
+			if tc.createStatus != 0 {
+				reg.Register(asctest.POST("/v1/appStoreReviewAttachments"), asctest.JSON(tc.createStatus, tc.createBody))
+			}
+			if len(tc.states) > 0 {
+				reg.Register(asctest.PATCH("/v1/appStoreReviewAttachments/att-1"), asctest.JSON(200, attachment("UPLOAD_COMPLETE")))
+			}
+			for _, state := range tc.states {
+				reg.Register(asctest.GET("/v1/appStoreReviewAttachments/att-1"), asctest.JSON(200, attachment(state)))
+			}
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "attachments-upload", "--version-id", "version-1", "--file", file,
+				"--replace", "--confirm", "--wait", "--poll-interval", "1s", "--output", "json")
+			if code != tc.wantExit || !strings.Contains(stdout+stderr, tc.want) || strings.Contains(stderr, tc.notWant) {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestReviewAttachmentsListTakesVersionSelectors(t *testing.T) {
+	const (
+		detail      = `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{}}}`
+		attachments = `{"data":[{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf"}}]}`
+	)
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[versionString]=1.2", "filter[platform]=IOS", "limit=10"),
+		asctest.JSON(200, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2","platform":"IOS"}}]}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreReviewDetail"), asctest.JSON(200, detail))
+	reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1/appStoreReviewAttachments"), asctest.JSON(200, attachments))
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "attachments-list", "--app", "100000001", "--version", "1.2", "--output", "json")
+	if code != 0 || !strings.Contains(stdout, `"id":"att-1"`) {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+
+	reg = asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1", "fields[appStoreReviewDetails]=appStoreVersion", "include=appStoreVersion"),
+		asctest.JSON(200, `{"data":{"type":"appStoreReviewDetails","id":"detail-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`))
+	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "review", "attachments-list", "--review-detail", "detail-1", "--version-id", "version-9")
+	if code == 0 || stdout != "" || !strings.Contains(stderr, `review detail "detail-1" belongs to version "version-1", not "version-9"`) {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
