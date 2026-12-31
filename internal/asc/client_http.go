@@ -377,6 +377,7 @@ func (c *Client) replayableRequestWithHTTPClient(method, path string, body io.Re
 	}
 
 	return func(requestCtx context.Context) ([]byte, error) {
+		requestCtx = withSubmittedSecrets(requestCtx, bodyBytes)
 		var reader io.Reader
 		if bodyBytes != nil {
 			reader = bytes.NewReader(bodyBytes)
@@ -542,6 +543,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	elapsed := time.Since(start)
 
 	if err != nil {
+		err = redactRequestURL(err)
 		if message := redactSubmittedSecret(ctx, err.Error()); message != err.Error() {
 			err = &submittedSecretRedactedError{message: message, cause: err}
 		}
@@ -789,6 +791,16 @@ func sanitizeAuthHeader(value string) string {
 
 func sanitizeURLForLog(rawURL string) string {
 	return urlsanitize.SanitizeURLForLog(rawURL, signedQueryKeys, sensitiveQueryKeys)
+}
+
+// redactRequestURL removes sensitive query values from the URL that net/http
+// adds to a transport error, and keeps the cause.
+func redactRequestURL(err error) error {
+	urlErr, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return err
+	}
+	return &url.Error{Op: urlErr.Op, URL: sanitizeURLForLog(urlErr.URL), Err: urlErr.Err}
 }
 
 func shouldRetryMethod(method string) bool {
@@ -1139,6 +1151,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 
 	resp, err := doStreamingRequest(c.httpClient, req)
 	if err != nil {
+		err = redactRequestURL(err)
 		requestErr := fmt.Errorf("request failed: %w", err)
 		if isTransientTransportError(err) {
 			return nil, &RetryableError{Err: requestErr}

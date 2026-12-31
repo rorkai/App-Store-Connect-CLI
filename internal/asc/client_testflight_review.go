@@ -30,7 +30,7 @@ func (c *Client) UpdateBetaAppReviewDetail(ctx context.Context, detailID string,
 		return nil, err
 	}
 
-	data, err := c.do(withSubmittedSecret(ctx, attrs.DemoAccountPassword), "PATCH", fmt.Sprintf("/v1/betaAppReviewDetails/%s", detailID), body)
+	data, err := c.do(ctx, "PATCH", fmt.Sprintf("/v1/betaAppReviewDetails/%s", detailID), body)
 	if err != nil {
 		return nil, err
 	}
