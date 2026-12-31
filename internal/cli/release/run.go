@@ -339,6 +339,10 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	// that does not exist, belongs to another app, or targets another platform
 	// fails the run (and the dry-run preview) instead of the version being left
 	// half-updated.
+	var validatedBuild *asc.BuildResponse
+	// plannedBuild is the build a dry run would attach, nil when the version
+	// already carries it.
+	var plannedBuild *validation.Build
 	if err := runStep(stepValidateBuild, "Pass a --build-id that exists, belongs to --app, and matches --platform (try `asc builds list --app <id>`).", func() (stepOutcome, error) {
 		build, buildErr := readBuildForValidation(requestCtx, client, opts.BuildID)
 		if buildErr != nil {
@@ -379,6 +383,14 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 		if err := shared.RequireAppStoreBuildAudience(build); err != nil {
 			return stepOutcome{}, fmt.Errorf("validate build: %w", err)
 		}
+
+		if state := strings.ToUpper(strings.TrimSpace(build.Data.Attributes.ProcessingState)); state == asc.BuildProcessingStateFailed || state == asc.BuildProcessingStateInvalid {
+			return stepOutcome{}, shared.WithDiagnostic(shared.WithRecoveryHints(
+				shared.NewValidationError(fmt.Errorf("validate build: App Store Connect could not process build %s (processingState %s), so it cannot be attached", strings.TrimSpace(opts.BuildID), state)),
+				unprocessedBuildHint, unprocessedBuildHint,
+			), shared.DiagnosticStateNotReady, "--build-id")
+		}
+		validatedBuild = build
 
 		status := "ok"
 		message := "build belongs to app and matches platform"
@@ -697,6 +709,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				Persist: !opts.DryRun,
 			}, nil
 		case attachResult.WouldAttach:
+			plannedBuild = validatecli.ReadinessBuild(validatedBuild)
 			return stepOutcome{
 				Status:  "dry-run",
 				Message: "would attach build to version",
@@ -733,6 +746,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			VersionID: versionID,
 			Platform:  opts.Platform,
 			Strict:    opts.StrictValidate,
+			Build:     plannedBuild,
 		})
 		if reportErr != nil {
 			return stepOutcome{}, fmt.Errorf("validate readiness: %w", reportErr)
@@ -917,6 +931,8 @@ func checkpointRefusedError(err error, hint shared.JSONHint) error {
 
 // buildSelectionError classifies a build that cannot be staged with the
 // flag values given.
+const unprocessedBuildHint = "Pass the ID of a build with processing state VALID; list them with asc builds list --app APP_ID --processing-state VALID."
+
 func buildSelectionError(err error, hint shared.JSONHint) error {
 	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), string(hint), hint), shared.DiagnosticInvalidInput, "--build-id")
 }
