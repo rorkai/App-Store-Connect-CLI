@@ -416,16 +416,31 @@ func TestManagedExportOnCaseInsensitiveVolume(t *testing.T) {
 		_, _, err = p.Write(context.Background())
 		return err
 	}
-	for _, path := range []string{upper, lower} {
-		if err := export(path); err != nil {
+	onDisk := func(path string) string { return filepath.Join(root.Path(), path) }
+	var ignoresCase bool
+	for _, between := range []func() error{
+		func() error { return nil },
+		func() error { return os.Remove(onDisk(upper)) },
+		// An interrupted export records the new name before it renames the file.
+		func() error {
+			if !ignoresCase {
+				return nil
+			}
+			return errors.Join(export(lower), os.Rename(onDisk(lower), onDisk(upper)))
+		},
+	} {
+		if err := export(upper); err != nil {
 			t.Fatal(err)
 		}
+		ignoresCase = root.CheckCreateNewFile(lower) != nil
+		if err := errors.Join(between(), export(lower)); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(onDisk(dir))
+		if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(lower) {
+			t.Fatalf("exported files = %v, %v, want only %s", entries, err, lower)
+		}
 	}
-	entries, err := os.ReadDir(filepath.Join(root.Path(), dir))
-	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(lower) {
-		t.Fatalf("exported files = %v, %v, want only %s", entries, err, lower)
-	}
-	ignoresCase := root.CheckCreateNewFile(upper) != nil
 	if err := export(upper, lower); (err != nil) != ignoresCase {
 		t.Fatalf("export of both names = %v, volume ignores case = %v", err, ignoresCase)
 	}

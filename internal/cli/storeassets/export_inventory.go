@@ -62,7 +62,6 @@ type ManagedExport struct {
 	identity      *rootfs.FileIdentity
 	legacyWindows bool
 	deps          *shared.Deps
-	respelled     map[string]bool
 }
 
 // PrepareExport rejects malformed ownership and target conflicts before callers
@@ -141,14 +140,14 @@ func PrepareExport(d *shared.Deps, root rootfs.Root, files []ExportFile, options
 
 // adoptRespelledPaths moves ownership to a requested path that differs from a
 // recorded one only in case and names the same file, so cleanup does not
-// remove the file this export writes.
-func (p *ManagedExport) adoptRespelledPaths() {
+// remove the file this export writes. It reports whether anything changed.
+func (p *ManagedExport) adoptRespelledPaths() bool {
 	desired, folded := map[string]bool{}, map[string]string{}
 	for _, f := range p.files {
 		desired[f.Path] = true
 		folded[strings.ToLower(f.Path)] = f.Path
 	}
-	p.respelled = map[string]bool{}
+	changed := false
 	for i := 0; i < len(p.inventory.Files); {
 		item := p.inventory.Files[i]
 		path := folded[strings.ToLower(item.Path)]
@@ -156,16 +155,19 @@ func (p *ManagedExport) adoptRespelledPaths() {
 			i++
 			continue
 		}
+		changed = true
 		if p.index(path) >= 0 {
 			p.inventory.Files = append(p.inventory.Files[:i], p.inventory.Files[i+1:]...)
 			continue
 		}
 		p.inventory.Files[i].Path = path
-		p.respelled[path] = true
 		i++
 	}
+	return changed
 }
 
+// sameFile reports whether two spellings lead to one directory entry. Hard
+// links are separate entries.
 func (p *ManagedExport) sameFile(left, right string) bool {
 	var infos [2]os.FileInfo
 	for i, path := range []string{left, right} {
@@ -179,7 +181,24 @@ func (p *ManagedExport) sameFile(left, right string) bool {
 			return false
 		}
 	}
-	return os.SameFile(infos[0], infos[1])
+	return os.SameFile(infos[0], infos[1]) && (p.respelled(left) || p.respelled(right))
+}
+
+// respelled reports whether the directory holds path only under a name that
+// differs in case.
+func (p *ManagedExport) respelled(path string) bool {
+	entries, err := readDir(p.root, filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	name, found := filepath.Base(path), false
+	for _, entry := range entries {
+		if entry.Name() == name {
+			return false
+		}
+		found = found || strings.EqualFold(entry.Name(), name)
+	}
+	return found
 }
 
 // DifferingTargetsError lists existing destinations, relative to the export
@@ -429,7 +448,7 @@ func (p *ManagedExport) Write(ctx context.Context) ([]string, []string, error) {
 			if err := p.save(); err != nil {
 				return err
 			}
-			if !owned || actual == nil || *actual != fp || p.respelled[f.Path] {
+			if !owned || actual == nil || *actual != fp || p.respelled(f.Path) {
 				if actual != nil {
 					if err := p.remove(f.Path, *actual); err != nil {
 						return fmt.Errorf("preserve asset and inventory after replacement failure: %w", err)
@@ -464,6 +483,12 @@ func (p *ManagedExport) Write(ctx context.Context) ([]string, []string, error) {
 			return written, warnings, err
 		}
 		written = append(written, f.Path)
+	}
+	// A file that was missing before this export shows its old spelling only now.
+	if p.adoptRespelledPaths() {
+		if err := p.save(); err != nil {
+			return written, warnings, err
+		}
 	}
 	for i := 0; i < len(p.inventory.Files); {
 		item := p.inventory.Files[i]
