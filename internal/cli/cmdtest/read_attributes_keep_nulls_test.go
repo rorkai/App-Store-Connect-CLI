@@ -177,17 +177,18 @@ func TestReadCommandsAddNothingAppleDidNotSend(t *testing.T) {
 	tests := []struct {
 		args     []string
 		path     string
+		query    []string
 		wantData string
 	}{
-		{[]string{"devices", "list", "--fields", "name"}, "/v1/devices", `[{"type":"devices","id":"res-1","attributes":{"name":"Phone"}}]`},
-		{[]string{"merchant-ids", "list", "--fields", "name"}, "/v1/merchantIds", `[{"type":"merchantIds","id":"res-1","attributes":{"name":"Shop"}}]`},
-		{[]string{"pass-type-ids", "list", "--fields", "name"}, "/v1/passTypeIds", `[{"type":"passTypeIds","id":"res-1","attributes":{"name":"Pass"}}]`},
-		{[]string{"categories", "parent", "--category-id", "GAMES"}, "/v1/appCategories/GAMES/parent", `null`},
+		{[]string{"devices", "list", "--fields", "name"}, "/v1/devices", []string{"fields[devices]=name"}, `[{"type":"devices","id":"res-1","attributes":{"name":"Phone"}}]`},
+		{[]string{"merchant-ids", "list", "--fields", "name"}, "/v1/merchantIds", []string{"fields[merchantIds]=name"}, `[{"type":"merchantIds","id":"res-1","attributes":{"name":"Shop"}}]`},
+		{[]string{"pass-type-ids", "list", "--fields", "name"}, "/v1/passTypeIds", []string{"fields[passTypeIds]=name"}, `[{"type":"passTypeIds","id":"res-1","attributes":{"name":"Pass"}}]`},
+		{[]string{"categories", "parent", "--category-id", "GAMES"}, "/v1/appCategories/GAMES/parent", nil, `null`},
 	}
 	for _, test := range tests {
 		t.Run(test.args[0], func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET(test.path), asctest.JSON(http.StatusOK, `{"data":`+test.wantData+`,"links":{}}`))
+			reg.Register(asctest.GET(test.path, test.query...), asctest.JSON(http.StatusOK, `{"data":`+test.wantData+`,"links":{}}`))
 			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), append(test.args, "--output", "json")...)
 			if err != nil {
 				t.Fatalf("run error: %v", err)
