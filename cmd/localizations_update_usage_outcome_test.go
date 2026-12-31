@@ -177,7 +177,7 @@ func TestRunLocalizationsUsageErrorsNameTheFlag(t *testing.T) {
 		{
 			name:          "app-info with version type",
 			args:          []string{"--app-info", "info-1", "--version", "ver-1", "--locale", "en-US", "--description", "Text"},
-			wantStderr:    "Error: --app-info requires --type app-info",
+			wantStderr:    "Error: --app-info requires --type app-info\nHint: --version selects version localizations and --app-info selects app-info localizations. For app-info, drop --version",
 			wantKind:      telemetry.ErrorKindInvalidValue,
 			wantCode:      conflicting,
 			wantParameter: "--app-info",

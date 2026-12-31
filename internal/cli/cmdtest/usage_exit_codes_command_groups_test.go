@@ -703,7 +703,7 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 		{
 			name:    "localizations list version rejects app info",
 			args:    []string{"localizations", "list", "--version", "version-a", "--app-info", "info-b"},
-			wantErr: "For app-info, drop --version",
+			wantErr: "--app-info requires --type app-info",
 			deps:    true,
 		},
 		{
