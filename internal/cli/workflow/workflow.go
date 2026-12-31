@@ -224,12 +224,16 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			terminated := len(args) > 0 && args[0] == shared.FlagTerminatorSentinel
+			if terminated {
+				args = args[1:]
+			}
 			if len(args) == 0 {
 				return d.MissingUsageError("workflow name is required")
 			}
 
 			workflowName := args[0]
-			paramArgs, err := parseRunTailArgs(d, args[1:], fs)
+			paramArgs, err := parseRunTailArgs(d, args[1:], fs, terminated)
 			if err != nil {
 				return err
 			}
@@ -488,7 +492,11 @@ Examples:
 	}
 }
 
-func parseRunTailArgs(d *shared.Deps, args []string, fs *flag.FlagSet) ([]string, error) {
+// parseRunTailArgs reads the parameters and flags after the workflow name.
+// When a -- came before the name, terminated is true and a flag here is
+// refused: applying it would ignore the --, and dropping it could turn a dry
+// run into a real one.
+func parseRunTailArgs(d *shared.Deps, args []string, fs *flag.FlagSet, terminated bool) ([]string, error) {
 	params := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		token := args[i]
@@ -497,6 +505,9 @@ func parseRunTailArgs(d *shared.Deps, args []string, fs *flag.FlagSet) ([]string
 			break
 		}
 
+		if terminated && isRunTailFlagToken(token) {
+			return nil, d.UsageErrorf("%q comes after --, so it is not read as a flag; pass it before --", token)
+		}
 		if strings.HasPrefix(token, "--") {
 			nameValue := strings.TrimPrefix(token, "--")
 			name, value, hasValue := strings.Cut(nameValue, "=")

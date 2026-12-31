@@ -977,6 +977,11 @@ func requestedHelpArgs(root *ffcli.Command, args []string) ([]string, bool) {
 	for i := 0; i < len(args); {
 		token := args[i]
 		if token == "" {
+			// Flag parsing stops at an empty argument, as at any positional.
+			if firstPositional < 0 {
+				firstPositional = i
+			}
+			positionals = append(positionals, token)
 			i++
 			continue
 		}
@@ -1027,7 +1032,7 @@ func requestedHelpArgs(root *ffcli.Command, args []string) ([]string, bool) {
 }
 
 // markLeadingFlagTerminator preserves a terminator that the flag set would
-// otherwise remove before Exec, for the root commands that read flags after
+// otherwise remove before Exec, for the commands that read flags after
 // their positional arguments. A terminator after the first positional is
 // already retained because flag parsing stops at that positional.
 func markLeadingFlagTerminator(root *ffcli.Command, args []string) []string {
@@ -1035,6 +1040,10 @@ func markLeadingFlagTerminator(root *ffcli.Command, args []string) []string {
 		findDirectSubcommand(root, "api"),
 		findDirectSubcommand(root, "schema"),
 		findDirectSubcommand(root, "search"),
+		findDirectSubcommand(root, "snitch"),
+	}
+	if workflow := findDirectSubcommand(root, "workflow"); workflow != nil {
+		interspersed = append(interspersed, findDirectSubcommand(workflow, "run"))
 	}
 	command := root
 	for i := 0; command != nil && i < len(args); {
