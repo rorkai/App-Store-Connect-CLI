@@ -337,3 +337,13 @@ func TestValidateIPAReportsListingLanguagesMissingFromBinary(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateIPAAcceptsEquivalentIdentifiers(t *testing.T) {
+	info := validateIPAInfo([]int{1})
+	info["CFBundleIdentifier"] = "com.Example.Demo"
+	info["CFBundleShortVersionString"] = "1.0.0"
+
+	if _, err := runValidateIPadReport(t, validateIPadFixture(), "--ipa", writeValidateIPA(t, info)); err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+}

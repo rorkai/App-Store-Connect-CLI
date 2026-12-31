@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/artifacts"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
@@ -87,7 +88,7 @@ func loadLocalIPA(path string) (*LocalIPA, error) {
 // checkLocalIPAMatchesVersion rejects an IPA that cannot be the selected
 // version's binary, so its device family is never applied to another app or
 // to a different build of the same app. Its CFBundleShortVersionString must
-// match the version string, and with a build attached, its CFBundleVersion
+// match the version string or an equivalent spelling of it, and with a build attached, its CFBundleVersion
 // must match that build.
 func checkLocalIPAMatchesVersion(ipa *LocalIPA, platform, appBundleID, versionString string, build *validation.Build) error {
 	if ipa == nil {
@@ -102,10 +103,10 @@ func checkLocalIPAMatchesVersion(ipa *LocalIPA, platform, appBundleID, versionSt
 		return fmt.Errorf("--ipa is built for %s, not for iOS; pass the IPA of the IOS version", strings.Join(ipa.Platforms, ", "))
 	}
 	appBundleID = strings.TrimSpace(appBundleID)
-	if appBundleID != "" && ipa.BundleID != appBundleID {
+	if appBundleID != "" && !strings.EqualFold(ipa.BundleID, appBundleID) {
 		return fmt.Errorf("--ipa bundle ID %q does not match the app's bundle ID %q", ipa.BundleID, appBundleID)
 	}
-	if versionString = strings.TrimSpace(versionString); versionString != "" && ipa.Version != versionString {
+	if versionString = strings.TrimSpace(versionString); versionString != "" && !shared.IsEquivalentAppStoreVersion(versionString, ipa.Version) {
 		return fmt.Errorf("--ipa version (CFBundleShortVersionString) %q does not match App Store version %q", ipa.Version, versionString)
 	}
 	if build != nil {
