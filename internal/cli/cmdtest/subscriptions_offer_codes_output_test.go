@@ -382,7 +382,7 @@ func TestSubscriptionsOfferCodePricesTableShowsTerritoryAndPrice(t *testing.T) {
 			{"type":"territories","id":"USA","attributes":{"currency":"USD"}},
 			{"type":"territories","id":"DEU","attributes":{"currency":"EUR"}},
 			{"type":"subscriptionPricePoints","id":"pp-us","attributes":{"customerPrice":"39.99"}}
-		],"links":{}}`))
+		],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptionOfferCodes/code-1/prices"}}`))
 
 	stdout, stderr, err := runCommand(t, []string{
 		"subscriptions", "offers", "offer-codes", "prices",
