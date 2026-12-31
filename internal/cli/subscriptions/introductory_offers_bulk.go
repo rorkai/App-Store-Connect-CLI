@@ -16,6 +16,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+// errIntroductoryOfferEnded marks work to skip because its offer ended while
+// the command waited for a rate limit.
+var errIntroductoryOfferEnded = errors.New("the introductory offer ended")
+
 type introductoryOfferWorkOutcome struct {
 	skipped             bool
 	succeeded           bool
@@ -175,7 +179,12 @@ func runIntroductoryOfferBulkWork(
 				res.succeeded++
 				continue
 			}
-			if err := mutate(i); err != nil {
+			err := mutate(i)
+			if errors.Is(err, errIntroductoryOfferEnded) {
+				res.skipped = append(res.skipped, i)
+				continue
+			}
+			if err != nil {
 				recordFailure(i, err)
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					res.operationErr = ctxErr
@@ -208,7 +217,7 @@ func runIntroductoryOfferBulkWork(
 			outcomes[idx] = introductoryOfferWorkOutcome{canceledBeforeStart: true, err: ctxErr, ctxErr: ctxErr}
 		default:
 			if err := mutate(idx); err != nil {
-				outcomes[idx] = introductoryOfferWorkOutcome{err: err, ctxErr: ctx.Err()}
+				outcomes[idx] = introductoryOfferWorkOutcome{skipped: errors.Is(err, errIntroductoryOfferEnded), err: err, ctxErr: ctx.Err()}
 				return
 			}
 			outcomes[idx] = introductoryOfferWorkOutcome{succeeded: true}
@@ -389,18 +398,21 @@ func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opt
 		return fmt.Errorf("subscriptions introductory-offers update: %w", err)
 	}
 
-	today := shared.PricingDate(d.Now()).Format("2006-01-02")
+	ended := func(idx int) bool {
+		return targets[idx].endDate != "" && targets[idx].endDate < shared.PricingDate(d.Now()).Format("2006-01-02")
+	}
 	res := runIntroductoryOfferBulkWork(
 		operationCtx,
 		len(targets),
 		opts.dryRun,
 		opts.continueOnError,
 		opts.workers,
-		func(idx int) bool {
-			return targets[idx].endDate != "" && targets[idx].endDate < today
-		},
+		ended,
 		func(idx int) error {
 			_, err := shared.WaitOutRateLimit(operationCtx, func() (*asc.SubscriptionIntroductoryOfferResponse, error) {
+				if ended(idx) {
+					return nil, errIntroductoryOfferEnded
+				}
 				reqCtx, reqCancel := d.Timeout(operationCtx)
 				defer reqCancel()
 				return client.UpdateSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID, attrs)

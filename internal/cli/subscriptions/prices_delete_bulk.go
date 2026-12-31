@@ -198,7 +198,7 @@ Examples:
 
 			targets, err := filterSubscriptionPriceBulkDeleteTargets(
 				prices,
-				today,
+				subscriptionPricingToday(d),
 				normalizedStartDate,
 				normalizedPlanType,
 				*allTerritories,
@@ -465,12 +465,14 @@ func executeSubscriptionPriceBulkDeletes(
 					return
 				}
 				_, err := shared.WaitOutRateLimit(bulkCtx, func() (struct{}, error) {
-					if err := checkSubscriptionPriceStillScheduled(d, targets[idx]); err != nil {
-						return struct{}{}, err
-					}
-					deleteCtx, deleteCancel := d.Timeout(bulkCtx)
-					defer deleteCancel()
-					return struct{}{}, client.DeleteSubscriptionPrice(deleteCtx, targets[idx].PriceID)
+					return asc.RetryGuardedMutation(bulkCtx, func(attemptCtx context.Context, _ bool) (struct{}, error) {
+						if err := checkSubscriptionPriceStillScheduled(d, targets[idx]); err != nil {
+							return struct{}{}, err
+						}
+						deleteCtx, deleteCancel := d.Timeout(attemptCtx)
+						defer deleteCancel()
+						return struct{}{}, client.DeleteSubscriptionPrice(deleteCtx, targets[idx].PriceID)
+					})
 				})
 				outcomes[idx] = subscriptionPriceBulkDeleteOutcome{
 					attempted: true,
@@ -502,7 +504,7 @@ enqueueLoop:
 	unknown := false
 	var remaining []string
 	for idx, outcome := range outcomes {
-		gone := outcome.attempted && (outcome.err == nil || asc.IsNotFound(outcome.err) || errors.Is(outcome.err, errSubscriptionPriceInEffect))
+		gone := outcome.attempted && (outcome.err == nil || asc.IsNotFound(outcome.err)) || checkSubscriptionPriceStillScheduled(d, targets[idx]) != nil
 		if !gone && targets[idx].Territory != "" && !slices.Contains(remaining, targets[idx].Territory) {
 			remaining = append(remaining, targets[idx].Territory)
 		}

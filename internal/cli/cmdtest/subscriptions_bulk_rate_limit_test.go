@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -150,31 +151,56 @@ func TestSubscriptionBulkCommandsWaitOutRateLimit(t *testing.T) {
 	}
 }
 
-// The pause ends after midnight in Pacific time, when the scheduled price is in
-// effect and must be kept.
-func TestSubscriptionPricesDeleteKeepsPriceThatTookEffectDuringWait(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_MAX_RETRIES", "3")
-	// The fake clock starts on 2000-01-01 at 00:00 UTC, eight hours before.
-	t.Cleanup(setRootNow(func() time.Time { return time.Now().Add(8*time.Hour - 15*time.Second) }))
-	var limitedUntil time.Time
-	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.Method == http.MethodGet {
-			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-usa","attributes":{"startDate":"2000-01-01"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`), nil
-		}
-		if limitedUntil.IsZero() {
-			limitedUntil = time.Now().Add(20 * time.Second)
-		}
-		if time.Now().Before(limitedUntil) {
-			return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`), nil
-		}
-		t.Error("deleted a price that is in effect")
-		return jsonHTTPResponse(http.StatusNoContent, ""), nil
-	}))
+// The pause ends after midnight in Pacific time. A scheduled price is in effect
+// then and must be kept, and an offer that has ended must be skipped.
+func TestSubscriptionBulkCommandsCheckDatesAgainAfterRateLimit(t *testing.T) {
+	item := `{"type":%q,"id":%q,"attributes":{%q:%q},"relationships":{"territory":{"data":{"type":"territories","id":%q}}}}`
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		data    string
+		want    string
+		wantErr bool
+	}{
+		{
+			name:    "scheduled price",
+			args:    []string{"pricing", "prices", "delete", "--territory", "CAN,USA", "--continue-on-error=false"},
+			data:    fmt.Sprintf(item+","+item, "subscriptionPrices", "price-can", "startDate", "2000-01-01", "CAN", "subscriptionPrices", "price-usa", "startDate", "2000-01-01", "USA"),
+			want:    "it took effect on 2000-01-01",
+			wantErr: true,
+		},
+		{
+			name: "introductory offer",
+			args: []string{"offers", "introductory", "update", "--all-territories", "--end-date", "2030-01-01"},
+			data: fmt.Sprintf(item, "subscriptionIntroductoryOffers", "offer-usa", "endDate", "1999-12-31", "USA"),
+			want: `"skipped":1`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "3")
+			// The fake clock starts on 2000-01-01 at 00:00 UTC, eight hours before.
+			t.Cleanup(setRootNow(func() time.Time { return time.Now().Add(8*time.Hour - 15*time.Second) }))
+			var limitedUntil time.Time
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet {
+					return jsonHTTPResponse(http.StatusOK, `{"data":[`+tc.data+`],"links":{}}`), nil
+				}
+				if limitedUntil.IsZero() {
+					limitedUntil = time.Now().Add(20 * time.Second)
+				}
+				if time.Now().Before(limitedUntil) {
+					return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"The request rate limit has been reached."}]}`), nil
+				}
+				t.Errorf("sent %s %s after midnight", req.Method, req.URL.Path)
+				return jsonHTTPResponse(http.StatusNotFound, `{}`), nil
+			}))
 
-	stdout, stderr, err := runCommandOnFakeClock(t, []string{"subscriptions", "pricing", "prices", "delete", "--subscription-id", "8000000001", "--territory", "USA", "--confirm", "--output", "json"})
-	if err == nil || !strings.Contains(stdout, "it took effect on 2000-01-01") || strings.Contains(stdout+stderr+err.Error(), "remainingTerritories") {
-		t.Fatalf("error %v, stdout %s, stderr %s; want the price reported as in effect", err, stdout, stderr)
+			stdout, stderr, err := runCommandOnFakeClock(t, append(append([]string{"subscriptions"}, tc.args...), "--subscription-id", "8000000001", "--confirm", "--output", "json"))
+			if (err != nil) != tc.wantErr || !strings.Contains(stdout, tc.want) || strings.Contains(stdout, "remainingTerritories") {
+				t.Fatalf("error %v, stdout %s, stderr %s; want %s and nothing left to repeat", err, stdout, stderr, tc.want)
+			}
+		})
 	}
 }
 
@@ -189,11 +215,11 @@ func TestIntroductoryOfferImportReadbackWaitsOutRateLimit(t *testing.T) {
 		case req.Method == http.MethodPost:
 			creates++
 			limitedUntil = time.Now().Add(20 * time.Second)
-			return jsonHTTPResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`), nil
+			return jsonHTTPResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`), nil
 		case creates == 0:
 			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 		case time.Now().Before(limitedUntil):
-			return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`), nil
+			return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"The request rate limit has been reached."}]}`), nil
 		}
 		return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-usa","attributes":{"startDate":"1999-12-31","duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`), nil
 	}))
