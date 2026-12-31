@@ -1079,7 +1079,7 @@ func TestRun_MetadataApplyMixedFailuresUseFirstCauseConsistently(t *testing.T) {
 	if exitCode != ExitHTTPInternalServer {
 		t.Fatalf("Run() exit code = %d, want %d; stdout=%s", exitCode, ExitHTTPInternalServer, stdout)
 	}
-	if want := "Error: metadata apply: 2 localization(s) failed\nHint: Check Apple's service health with `asc system-status --service \"App Store Connect\"`.\n"; stderr != want {
+	if want := "Error: metadata apply: 2 localization(s) failed: version/1.2.3/fr-FR update: App Store Connect internal server error (status 500): first failure (and 1 more)\nHint: Check Apple's service health with `asc system-status --service \"App Store Connect\"`.\n"; stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 	var result struct {

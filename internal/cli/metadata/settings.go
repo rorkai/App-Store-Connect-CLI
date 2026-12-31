@@ -86,7 +86,7 @@ func metadataSettingScopeNames() []string {
 
 func metadataIncludeFlagUsage() string {
 	scopes := append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...)
-	return "Included scopes: " + strings.Join(scopes, ",") + " (comma-separated)"
+	return "Scopes to include: " + strings.Join(scopes, ",") + " (comma-separated; a value replaces the default)"
 }
 
 func metadataSettingsHelp(indent string, withFields bool) string {

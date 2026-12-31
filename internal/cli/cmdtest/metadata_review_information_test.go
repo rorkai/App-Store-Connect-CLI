@@ -328,3 +328,24 @@ func TestMetadataReviewInformationUnsetPulledPasswordEnvHint(t *testing.T) {
 		}
 	}
 }
+
+// --include replaces the default scope, so push says when --dir also holds
+// localization files it left out.
+func TestMetadataPushNotesExcludedLocalizationFiles(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	server := &metadataReviewDetailServer{storeOnWrite: true, detail: map[string]any{"notes": "Old notes", "demoAccountRequired": false}}
+	metadataReviewInformationHTTP(t, server)
+	dir := t.TempDir()
+	writeMetadataScopeFile(t, filepath.Join(dir, "review-information.json"), `{"notes":"New notes"}`)
+	args := []string{"metadata", "push", "--app", "123456789", "--version", "1.2.3", "--dir", dir, "--include", "review-information", "--output", "json"}
+
+	if _, stderr, runErr := runRootCommand(t, append(args, "--dry-run")); runErr != nil || stderr != "" {
+		t.Fatalf("without localization files: err=%v stderr=%q", runErr, stderr)
+	}
+	writeMetadataScopeFile(t, filepath.Join(dir, "version", "1.2.3", "en-US.json"), `{"description":"Text"}`)
+	_, stderr, runErr := runRootCommand(t, args)
+	if runErr != nil || stderr != "Note: the files in version/1.2.3/ are not part of this push; to push them too, use --include localizations,review-information.\n" {
+		t.Fatalf("err=%v stderr=%q", runErr, stderr)
+	}
+}
