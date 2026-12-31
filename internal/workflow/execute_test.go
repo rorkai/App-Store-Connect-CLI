@@ -2085,3 +2085,47 @@ func TestRun_UnsavedFinishedStepOffersNoResume(t *testing.T) {
 		t.Errorf("a resume would repeat step 2, got %+v", result)
 	}
 }
+
+func TestRun_ResumeRestoresOutputsInOrder(t *testing.T) {
+	dir := t.TempDir()
+	ledger, allow := filepath.Join(dir, "ledger"), filepath.Join(dir, "allow")
+	def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{
+		"env": {"LEDGER": %q, "ALLOW": %q},
+		"workflows": {
+			"ship": {"steps": [
+				{"workflow": "find", "with": {"ID": "0"}},
+				{"workflow": "one"}
+			]},
+			"one": {"steps": [
+				{"env": {"GO": "${steps.lookup.ID}"}, "if": "GO", "run": "echo ran >> \"$LEDGER\""},
+				{"workflow": "find", "with": {"ID": "1"}},
+				"test -f \"$ALLOW\""
+			]},
+			"find": {"steps": [
+				{"name": " lookup ", "run": "echo '{\"id\":\"'$ID'\"}'", "outputs": {"ID": "$.id"}}
+			]}
+		}
+	}`, ledger, allow))
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(dir, "runs")
+	first, err := Run(context.Background(), def, opts)
+	if err == nil {
+		t.Fatal("expected the last step to fail")
+	}
+	if err := os.WriteFile(allow, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	opts.ResumeRunID = first.RunID
+	result, err := Run(context.Background(), def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileOrEmpty(t, ledger); got != "" {
+		t.Errorf("resume ran a step the first run skipped: %q", got)
+	}
+	if got := result.Outputs[" lookup "]["ID"]; got != "1" {
+		t.Errorf("outputs = %v, want the declared step name", result.Outputs)
+	}
+}

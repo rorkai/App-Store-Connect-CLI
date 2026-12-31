@@ -111,8 +111,15 @@ type runner struct {
 	statePath      string
 	definitionHash string
 	outputs        map[string]map[string]string
-	outputOwners   map[string]string // step key that produced each outputs entry
+	outputOwners   map[string]outputOwner
 	failedStepKey  string
+}
+
+// outputOwner is the step that produced an outputs entry. The entry has the
+// trimmed name that references use; the result keeps the declared name.
+type outputOwner struct {
+	stepKey string
+	name    string
 }
 
 // errToleratedFailureReplayed unwinds a resumed sub-workflow to the step whose
@@ -254,7 +261,7 @@ func newRunner(def *Definition, opts RunOptions, result *RunResult) (*runner, er
 		result:  result,
 		outputs: map[string]map[string]string{},
 
-		outputOwners: map[string]string{},
+		outputOwners: map[string]outputOwner{},
 	}
 
 	if opts.DryRun {
@@ -294,7 +301,6 @@ func newRunner(def *Definition, opts RunOptions, result *RunResult) (*runner, er
 		r.result.RunID = state.RunID
 		r.result.RunFile = runFile
 		r.result.Resumed = true
-		r.restoreOutputs("")
 		return r, nil
 	}
 
@@ -333,26 +339,32 @@ func (r *runner) validateResumeState(state *persistedRunState) error {
 	}
 }
 
-// recordOutputs makes the outputs of a finished step available to later steps,
-// under the trimmed name that references use.
+// recordOutputs makes the outputs of a finished step available to later steps.
 func (r *runner) recordOutputs(stepKey, name string, values map[string]string) {
-	name = strings.TrimSpace(name)
-	if name == "" || len(values) == 0 {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" || len(values) == 0 {
 		return
 	}
-	r.outputs[name] = cloneStringMap(values)
-	r.outputOwners[name] = stepKey
-	r.result.Outputs = cloneNestedStringMap(r.outputs)
+	r.outputs[trimmed] = cloneStringMap(values)
+	r.outputOwners[trimmed] = outputOwner{stepKey: stepKey, name: name}
+	r.updateResultOutputs()
 }
 
-// restoreOutputs records the saved outputs of the finished steps whose key
-// starts with prefix.
-func (r *runner) restoreOutputs(prefix string) {
+func (r *runner) updateResultOutputs() {
+	r.result.Outputs = make(map[string]map[string]string, len(r.outputs))
+	for trimmed, values := range r.outputs {
+		r.result.Outputs[r.outputOwners[trimmed].name] = cloneStringMap(values)
+	}
+}
+
+// restoreOutputs records the saved outputs of a step that finished before this
+// resume but is skipped now, or of the finished steps in its sub-workflow.
+func (r *runner) restoreOutputs(skippedKey string) {
 	if r.state == nil {
 		return
 	}
 	for _, stepKey := range slices.Sorted(maps.Keys(r.state.Steps)) {
-		if step := r.state.Steps[stepKey]; step.Status == "ok" && strings.HasPrefix(stepKey, prefix) {
+		if step := r.state.Steps[stepKey]; step.Status == "ok" && strings.HasPrefix(stepKey+"/", skippedKey+"/") {
 			r.recordOutputs(stepKey, step.Name, step.Outputs)
 		}
 	}
@@ -360,13 +372,11 @@ func (r *runner) restoreOutputs(prefix string) {
 
 // resetOutputs forgets what earlier calls of a sub-workflow produced, also in
 // the workflows it called, so a step skipped in this call has no output. The
-// caller's own outputs stay, and a resumed call keeps those of its finished
-// steps.
-func (r *runner) resetOutputs(workflowName, callPath string) {
+// caller's own outputs stay.
+func (r *runner) resetOutputs(workflowName string) {
 	maps.DeleteFunc(r.outputs, func(name string, _ map[string]string) bool {
-		return strings.Contains("/"+r.outputOwners[name], "/"+workflowName+"[")
+		return strings.Contains("/"+r.outputOwners[name].stepKey, "/"+workflowName+"[")
 	})
-	r.restoreOutputs(callPath + "/")
 }
 
 func (r *runner) resumedHook(which, command string) *HookResult {
@@ -467,6 +477,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 				fmt.Fprintf(r.opts.Stderr, "Warning: workflow %q step %d: if %q is not a supported condition, so the step is skipped; %v. A future major release will reject it.\n", workflowName, idx, step.If, err)
 			}
 			if !pass {
+				r.restoreOutputs(stepKey)
 				sr.Status = "skipped"
 				sr.DurationMS = time.Since(stepStart).Milliseconds()
 				r.recordStep(stepKey, sr)
@@ -553,7 +564,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 				fmt.Fprintf(r.opts.Stderr, "[dry-run] step %d: workflow %s\n", idx, ref)
 			}
 
-			r.resetOutputs(ref, stepKey)
+			r.resetOutputs(ref)
 			if err := r.executeSteps(ctx, ref, subWf.Steps, subEnv, stepKey, depth+1); err != nil {
 				if errors.Is(err, errToleratedFailureReplayed) && step.ContinueOnError {
 					continue
@@ -687,7 +698,7 @@ func cloneAttemptResults(in []AttemptResult) []AttemptResult {
 }
 
 func (r *runner) finishSuccess() error {
-	r.result.Outputs = cloneNestedStringMap(r.outputs)
+	r.updateResultOutputs()
 	if r.state == nil {
 		return nil
 	}
@@ -699,7 +710,7 @@ func (r *runner) finishSuccess() error {
 func (r *runner) markFailure(err error, failedStep string) {
 	r.result.Status = "error"
 	r.result.Error = err.Error()
-	r.result.Outputs = cloneNestedStringMap(r.outputs)
+	r.updateResultOutputs()
 	if strings.TrimSpace(failedStep) != "" {
 		r.result.FailedStep = failedStep
 	}
