@@ -413,8 +413,8 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 	result.matches = baseMatches
 	for territory, point := range points {
 		price := current[territory]
-		endsLater := p.StartDate != "" && price.date != p.StartDate && price.endDate != ""
-		if price.point != point || endsLater {
+		// The manifest asks for a price without an end.
+		if price.point != point || price.endDate != "" {
 			result.matches = false
 		}
 	}

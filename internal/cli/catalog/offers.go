@@ -153,7 +153,10 @@ func matchingOffer(existing []existingOffer, want introductoryOffer, today strin
 		if a.StartDate > today && start > today && a.StartDate != start {
 			return nil, catalogDomainError(shared.DiagnosticResourceConflict, "another future introductory offer %s already exists in %s", old.id, want.Territory)
 		}
-		startMatches := a.StartDate == want.StartDate || (want.StartDate == "" && a.StartDate <= today && (a.EndDate == "" || a.EndDate >= today))
+		startMatches := want.StartDate != "" && a.StartDate == want.StartDate
+		if want.StartDate == "" {
+			startMatches = a.StartDate <= today && (a.EndDate == "" || a.EndDate >= today)
+		}
 		overlaps := (a.EndDate == "" || a.EndDate >= start) && (want.EndDate == "" || a.StartDate == "" || want.EndDate >= a.StartDate)
 		if !startMatches && !overlaps {
 			continue
