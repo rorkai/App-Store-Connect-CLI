@@ -404,6 +404,31 @@ func reviewSubscriptionAttachUnchangedAfterRefreshReason() string {
 	return "attach request completed but refreshed state still shows not attached"
 }
 
+// reviewSubscriptionNotRemovableReason says why remove-group left out a
+// subscription that is not selected for the next app version.
+func reviewSubscriptionNotRemovableReason(subscription webcore.ReviewSubscription) string {
+	if subscription.IsAppStoreReviewInProgress {
+		return "not in the next-version selection; its review is in progress"
+	}
+	return "not attached"
+}
+
+// noteReviewSubscriptionsInReview names where to look for subscriptions that
+// are not selected for the next app version although a review of them is in
+// progress: the remove commands change only that selection.
+func noteReviewSubscriptionsInReview(d *shared.Deps, subscriptions []webcore.ReviewSubscription) {
+	var ids []string
+	for _, subscription := range subscriptions {
+		if subscription.SubmitWithNextAppStoreVersionKnown && !subscription.SubmitWithNextAppStoreVersion && subscription.IsAppStoreReviewInProgress {
+			ids = append(ids, strings.TrimSpace(subscription.ID))
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Note: this command changes only the next-version selection, and a review of %s is in progress. To find it in a review submission, run `asc review submissions-list --app APP_ID`, then `asc review items list --submission SUBMISSION_ID --include subscriptionVersion`.\n", shared.SanitizeTerminal(strings.Join(ids, ", ")))
+}
+
 func reviewSubscriptionRemoveUnchangedAfterRefreshReason() string {
 	return "remove request completed but refreshed state still shows attached"
 }
@@ -888,6 +913,7 @@ func newWebReviewSubscriptionsRemoveCommand(d *shared.Deps) *ffcli.Command {
 			if !selected.SubmitWithNextAppStoreVersionKnown {
 				return reviewSubscriptionUnknownAttachmentError("remove", trimmedAppID, trimmedSubscriptionID)
 			}
+			noteReviewSubscriptionsInReview(d, []webcore.ReviewSubscription{*selected})
 			if selected.SubmitWithNextAppStoreVersion {
 				err = withWebSpinnerWith(d, "Removing subscription from next app version", func() error {
 					return client.DeleteSubscriptionSubmission(requestCtx, trimmedSubscriptionID)
@@ -969,6 +995,8 @@ func newWebReviewSubscriptionsRemoveGroupCommand(d *shared.Deps) *ffcli.Command 
 				return fmt.Errorf("subscription group %q was not found for app %q", trimmedGroupID, trimmedAppID)
 			}
 
+			noteReviewSubscriptionsInReview(d, groupSubscriptions)
+
 			skipped := make([]reviewSubscriptionMutationSkip, 0)
 			removeIDs := make([]string, 0)
 			for _, subscription := range groupSubscriptions {
@@ -980,7 +1008,7 @@ func newWebReviewSubscriptionsRemoveGroupCommand(d *shared.Deps) *ffcli.Command 
 					removeIDs = append(removeIDs, strings.TrimSpace(subscription.ID))
 					continue
 				}
-				skipped = append(skipped, reviewSubscriptionMutationSkip{Subscription: subscription, Reason: "not attached"})
+				skipped = append(skipped, reviewSubscriptionMutationSkip{Subscription: subscription, Reason: reviewSubscriptionNotRemovableReason(subscription)})
 			}
 
 			removed := 0
