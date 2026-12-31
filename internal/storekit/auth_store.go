@@ -83,15 +83,19 @@ func StoreCredentials(name string, credentials Credentials) error {
 			// Removing the last local profile would make storeKitConfigPath
 			// select the global config, so the path is found first.
 			path, err := storeKitConfigPath()
-			_ = removeFromConfigIfPresent(name, true)
+			removeErr := removeFromConfigIfPresent(name, true)
 			if err == nil {
 				err = saveDefaultNameAt(name, path)
 			}
+			_, kept, _ := findCredentialInActiveConfig(name)
+			if !kept {
+				_, kept, _ = findCredentialInResolvedConfig(name)
+			}
+			if err == nil && kept {
+				// A config entry that stays is used instead of the new key.
+				err = removeErr
+			}
 			if err != nil {
-				_, kept, _ := findCredentialInActiveConfig(name)
-				if !kept {
-					_, kept, _ = findCredentialInResolvedConfig(name)
-				}
 				return &auth.DefaultProfileSaveError{Name: strings.TrimSpace(name), Err: err, ConfigEntryKept: kept}
 			}
 			return nil
@@ -194,29 +198,32 @@ func GetCredentialsWithSource(profile string) (Credentials, string, error) {
 		return selected.Credentials, "config", nil
 	} else if selected, ok, err := findDefaultCredentialInResolvedConfig(); err == nil && ok {
 		return selected.Credentials, "config", nil
+	} else {
+		credentials, err := ListCredentials()
+		if err != nil {
+			return Credentials{}, "", err
+		}
+		if selected, ok := selectCredential("", credentials); ok {
+			return selected.Credentials, selected.Source, nil
+		}
+		if len(credentials) > 0 {
+			return Credentials{}, "", credentialsNotFoundError{}
+		}
 	}
-	if !ShouldBypassKeychain() {
+	if strings.TrimSpace(profile) != "" && !ShouldBypassKeychain() {
 		credentials, err := listFromKeychain()
 		if err == nil {
 			if selected, ok := selectCredential(profile, credentials); ok {
 				return selected.Credentials, "keychain", nil
 			}
-			if strings.TrimSpace(profile) != "" {
-				configCredential, configErr := getCredentialFromConfig(profile)
-				if configErr == nil {
-					return configCredential.Credentials, "config", nil
-				}
-				if !errors.Is(configErr, config.ErrNotFound) {
-					return Credentials{}, "", configErr
-				}
-				return Credentials{}, "", credentialsNotFoundError{profile: profile}
-			}
-			if configCredential, configErr := getCredentialFromConfig(""); configErr == nil {
+			configCredential, configErr := getCredentialFromConfig(profile)
+			if configErr == nil {
 				return configCredential.Credentials, "config", nil
 			}
-			if len(credentials) > 0 {
-				return Credentials{}, "", credentialsNotFoundError{}
+			if !errors.Is(configErr, config.ErrNotFound) {
+				return Credentials{}, "", configErr
 			}
+			return Credentials{}, "", credentialsNotFoundError{profile: profile}
 		} else if !isKeyringUnavailable(err) {
 			return Credentials{}, "", err
 		}
