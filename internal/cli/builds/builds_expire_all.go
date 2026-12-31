@@ -74,6 +74,9 @@ Examples:
 				fmt.Fprintf(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)\n\n")
 				return shared.MissingRequiredUsageError("--app")
 			}
+			if err := shared.RequireSingleFilterValue("--app", resolvedAppID); err != nil {
+				return d.UsageErr(fmt.Errorf("builds expire-all: %w", err))
+			}
 
 			versionValue := strings.TrimSpace(*version)
 			if versionValue == "" && shared.FlagProvided(fs, "version") {

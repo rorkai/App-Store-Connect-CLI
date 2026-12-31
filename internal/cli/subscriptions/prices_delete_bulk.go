@@ -41,7 +41,7 @@ func newSubscriptionsPricesDeleteCommand(d *shared.Deps) *ffcli.Command {
 	priceID := shared.BindResourceIDFlag(fs, "price-id", "subscriptionPrices", "Subscription price ID")
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name (bulk mode)")
 	appID := addSubscriptionLookupAppFlag(fs)
-	territory := fs.String("territory", "", "Comma-separated territory codes or names to delete scheduled prices for (bulk mode)")
+	territory := shared.OnceCSVFlag(fs, "territory", "", "Comma-separated territory codes or names to delete scheduled prices for (bulk mode)")
 	allTerritories := fs.Bool("all-territories", false, "Delete scheduled prices across all territories (bulk mode)")
 	startDate := fs.String("start-date", "", "Only delete scheduled prices with this start date (YYYY-MM-DD, bulk mode)")
 	planType := fs.String("plan-type", "", "Filter scheduled prices by plan type (UPFRONT, MONTHLY, bulk mode)")

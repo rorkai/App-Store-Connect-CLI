@@ -9,9 +9,9 @@ const noTelemetryFlagName = "no-telemetry"
 
 // noTelemetryRequested reports whether args turn telemetry off for this
 // invocation. Any `--no-telemetry` before `--` counts, wherever it sits, so a
-// misplaced flag that fails to parse still sends nothing.
+// misplaced flag that fails to parse still sends nothing. A later
+// `--no-telemetry=false` does not undo it: it can be literal search text.
 func noTelemetryRequested(args []string) bool {
-	requested := false
 	for _, token := range args {
 		if token == "--" {
 			break
@@ -23,12 +23,10 @@ func noTelemetryRequested(args []string) bool {
 		if name != noTelemetryFlagName {
 			continue
 		}
-		if !hasValue {
-			requested = true
-			continue
-		}
 		enabled, err := strconv.ParseBool(strings.TrimSpace(value))
-		requested = err != nil || enabled
+		if !hasValue || err != nil || enabled {
+			return true
+		}
 	}
-	return requested
+	return false
 }

@@ -548,8 +548,12 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 	receipt, applyErr := withWebSpinnerValueWith(d, "Applying app access", func() (*asc.WebAppCreateResult, error) {
 		return applyAndReadAppCreateAccess(accessCtx, d, accessClient, strings.TrimSpace(app.Data.ID), access, userIDs)
 	})
-	if applyErr != nil {
+	if receipt == nil {
 		return applyErr
 	}
-	return d.PrintOutput(receipt, opts.Output, opts.Pretty)
+	// The receipt names the created app also when its users are unconfirmed.
+	if err := d.PrintOutput(receipt, opts.Output, opts.Pretty); err != nil {
+		return errors.Join(applyErr, err)
+	}
+	return applyErr
 }

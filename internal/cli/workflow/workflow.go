@@ -200,6 +200,12 @@ Environment files:
   Env files are not saved in run state; pass them again with --resume, as the
   printed resume command does.
 
+Authentication:
+  asc commands in steps and hooks use the --profile and --strict-auth of this
+  run. ASC_PROFILE or ASC_STRICT_AUTH in workflow env, step env, or a KEY:VALUE
+  param overrides the flag. Repeat the flags with --resume, as the printed
+  resume command does.
+
 Security note:
   Workflows intentionally execute arbitrary shell commands.
   Only run workflow files you trust (especially when using --file).
@@ -280,16 +286,21 @@ Examples:
 			}
 			stateDir := filepath.Join(filepath.Dir(absPath), "runs")
 
+			rootFlags, quotable := shared.RootFlagsForNextCommand()
 			result, err := wf.Run(ctx, def, wf.RunOptions{
 				WorkflowName: workflowName,
 				Params:       params,
 				FileEnv:      fileEnv,
+				FlagEnv:      shared.RootAuthEnvironment(),
+				RootFlags:    rootFlags,
 				EnvFiles:     envFilePaths,
 				DryRun:       *dryRun,
 				WorkflowFile: absPath,
 				StateDir:     stateDir,
 				ResumeRunID:  strings.TrimSpace(*resume),
-				Progress:     observe,
+
+				OmitResumeCommand: !quotable,
+				Progress:          observe,
 				// Keep stdout machine-parseable JSON; stream step output to stderr.
 				Stdout: d.IO.ChildStderr(),
 				Stderr: d.IO.ChildStderr(),

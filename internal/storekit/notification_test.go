@@ -128,11 +128,14 @@ func TestDecodeNotificationVerifiesNestedJWS(t *testing.T) {
 	other := newTestSigningChain(t, true, true)
 	forgedTransaction := other.sign(t, map[string]any{"transactionId": "2000000000000002", "signedDate": signedDate})
 	forged := chain.sign(t, map[string]any{
-		"notificationType": "DID_RENEW", "signedDate": signedDate,
+		"notificationType": "DID_RENEW", "notificationUUID": "uuid-2", "signedDate": signedDate,
 		"data": map[string]any{"signedTransactionInfo": forgedTransaction},
 	})
 	if _, err := DecodeNotification(forged, chain.roots, testChainNow); err == nil || !strings.Contains(err.Error(), "signedTransactionInfo") {
 		t.Fatalf("nested JWS from another root: error = %v", err)
+	}
+	if result, err := DecodeNotification(transaction, chain.roots, testChainNow); err == nil {
+		t.Fatalf("a signed transaction passed as a notification: %+v", result)
 	}
 }
 

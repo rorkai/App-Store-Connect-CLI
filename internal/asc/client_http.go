@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -377,6 +378,7 @@ func (c *Client) replayableRequestWithHTTPClient(method, path string, body io.Re
 	}
 
 	return func(requestCtx context.Context) ([]byte, error) {
+		requestCtx = withSubmittedSecrets(requestCtx, bodyBytes)
 		var reader io.Reader
 		if bodyBytes != nil {
 			reader = bytes.NewReader(bodyBytes)
@@ -542,6 +544,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	elapsed := time.Since(start)
 
 	if err != nil {
+		err = redactRequestURL(err)
 		if message := redactSubmittedSecret(ctx, err.Error()); message != err.Error() {
 			err = &submittedSecretRedactedError{message: message, cause: err}
 		}
@@ -789,6 +792,16 @@ func sanitizeAuthHeader(value string) string {
 
 func sanitizeURLForLog(rawURL string) string {
 	return urlsanitize.SanitizeURLForLog(rawURL, signedQueryKeys, sensitiveQueryKeys)
+}
+
+// redactRequestURL removes sensitive query values from the URL that net/http
+// adds to a transport error, and keeps the cause.
+func redactRequestURL(err error) error {
+	urlErr, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return err
+	}
+	return &url.Error{Op: urlErr.Op, URL: sanitizeURLForLog(urlErr.URL), Err: urlErr.Err}
 }
 
 func shouldRetryMethod(method string) bool {
@@ -1139,6 +1152,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 
 	resp, err := doStreamingRequest(c.httpClient, req)
 	if err != nil {
+		err = redactRequestURL(err)
 		requestErr := fmt.Errorf("request failed: %w", err)
 		if isTransientTransportError(err) {
 			return nil, &RetryableError{Err: requestErr}
@@ -1180,7 +1194,8 @@ func (c *Client) doStreamNoAuth(ctx context.Context, rawURL, accept string) (*ht
 	if err != nil {
 		return nil, newSanitizedNoAuthStreamError("download request", rawURL, err)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	// The request asks for the whole file, so 206 Partial Content is incomplete.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || resp.StatusCode == http.StatusPartialContent {
 		_ = resp.Body.Close()
 		// Presigned-CDN error bodies are untrusted and can echo the requested
 		// capability. The status code is sufficient diagnostic context here.
@@ -1236,11 +1251,12 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 	}
 
 	if err := json.Unmarshal(body, &errResp); err == nil && len(errResp.Errors) > 0 {
-		associatedErrors := parseAssociatedErrors(errResp.Errors[0].Meta)
+		var associatedErrors map[string][]APIAssociatedError
 		allCodes := make([]string, 0, len(errResp.Errors))
 		allDetails := make([]string, 0, len(errResp.Errors))
 		entries := make([]APIErrorEntry, 0, len(errResp.Errors))
 		for _, entry := range errResp.Errors {
+			associatedErrors = mergeAssociatedErrors(associatedErrors, parseAssociatedErrors(entry.Meta))
 			if code := strings.TrimSpace(entry.Code); code != "" {
 				allCodes = append(allCodes, code)
 			}
@@ -1275,6 +1291,22 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 		Detail:     sanitized,
 		StatusCode: statusCode,
 	}
+}
+
+// mergeAssociatedErrors adds the associated errors of a later entry, which can
+// repeat those of an earlier one.
+func mergeAssociatedErrors(all, more map[string][]APIAssociatedError) map[string][]APIAssociatedError {
+	if all == nil {
+		return more
+	}
+	for resource, entries := range more {
+		for _, entry := range entries {
+			if !slices.Contains(all[resource], entry) {
+				all[resource] = append(all[resource], entry)
+			}
+		}
+	}
+	return all
 }
 
 func parseAssociatedErrors(metaRaw json.RawMessage) map[string][]APIAssociatedError {

@@ -22,8 +22,9 @@ asc signing run \
   -- xcodebuild -exportArchive ...
 ```
 
-`--identity` and `--profile` are required. `--purpose` defaults to, and only
-accepts, `release-testing` in this first slice. An identity password is read
+`--identity` and `--profile` are required. `--purpose` defaults to
+`release-testing` (iOS ad hoc profiles) and also accepts `app-store-connect`
+(iOS App Store profiles). `--profile` repeats, once per bundle ID. An identity password is read
 from `--identity-password-file`; an omitted flag means an empty P12 password.
 The password is never accepted inline. Arguments after `--` are executed
 directly without a shell. The child inherits stdin, stdout, and stderr.
@@ -40,14 +41,16 @@ All input validation completes before local signing state changes:
 - the profile must decode as a signed mobile provisioning profile with exactly
   one expected Apple provisioning signer chaining to a pinned Apple root, be
   unexpired, target iOS, contain a structurally valid exact or terminal-wildcard
-  bundle pattern and registered devices, and not be an enterprise or development
-  profile (exact target matching remains the exporter/orchestrator's job);
+  bundle pattern, and not be an enterprise or development profile. It must have
+  registered devices for `release-testing` and none for `app-store-connect` (exact target matching remains the exporter/orchestrator's job);
 - the profile must embed the identity certificate, and its team identifier must
   match the certificate organizational unit; exactly one TeamIdentifier value,
   team entitlement, and application-identifier prefix are required. The primary
   and alternate application-identifier entitlements must agree. Duplicate or
   missing declarations are rejected, while a legacy prefix may differ from the
-  team identifier when the application identifier uses that prefix.
+  team identifier when the application identifier uses that prefix;
+- with several profiles, each passes every check above, all belong to one team,
+  and no two share a bundle ID or a UUID.
 
 The command creates an unpredictable mode-0700 temporary directory and a
 dedicated keychain with an in-memory random password. The identity import is
@@ -91,7 +94,9 @@ A mode-0600 crash journal contains only cleanup coordinates, never credentials.
 It is written before keychain creation and before publishing a staged profile.
 After acquiring the per-user lock, the next run validates journal ownership,
 permissions, hard-link count, containment, schema, digests, and file identities
-before attempting bounded recovery. Recovery removes regular files contained by
+before attempting bounded recovery. Profiles after the first are journaled in
+`additionalProfiles`, which is absent for a run with one profile; an older ASC
+refuses such a journal and leaves it for a newer one. Recovery removes regular files contained by
 the validated mode-0700 temporary directory, including keychain lock sidecars,
 while rejecting nested directories, symlinks, and other non-regular entries.
 Incomplete cleanup retains the journal and private temporary directory for the

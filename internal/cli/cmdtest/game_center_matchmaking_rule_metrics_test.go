@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -122,6 +121,7 @@ func TestGameCenterMatchmakingRuleMetricsBuildDocumentedQueries(t *testing.T) {
 		},
 	}
 
+	const response = `{"data":[{"dataPoints":[{"start":"2026-01-01","values":{"count":7}}],"dimensions":{"gameCenterMatchmakingQueue":{"links":{"groupBy":"group-by","related":"queue-link"},"data":"queue-1"}}}],"links":{"self":"metrics-self"}}`
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -137,7 +137,7 @@ func TestGameCenterMatchmakingRuleMetricsBuildDocumentedQueries(t *testing.T) {
 					t.Errorf("query = %q, want %q", got.Encode(), test.wantQuery.Encode())
 				}
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"data":[{"dataPoints":[{"start":"2026-01-01","values":{"count":7}}]}],"links":{"self":"metrics-self"}}`)
+				_, _ = io.WriteString(w, response)
 			}))
 			t.Cleanup(server.Close)
 
@@ -148,9 +148,7 @@ func TestGameCenterMatchmakingRuleMetricsBuildDocumentedQueries(t *testing.T) {
 			if stderr != "" {
 				t.Fatalf("stderr = %q, want empty", stderr)
 			}
-			if !strings.Contains(stdout, `"count":7`) {
-				t.Fatalf("stdout = %q, want metrics response", stdout)
-			}
+			assertJSONDocumentEqual(t, []byte(stdout), []byte(response))
 		})
 	}
 }

@@ -18,7 +18,7 @@ func NewShotsReviewApproveCommand(d *shared.Deps) *ffcli.Command {
 	manifestPath := fs.String("manifest-path", "", "Optional manifest path (default: <output-dir>/manifest.json)")
 	approvalPath := fs.String("approval-path", "", "Optional approvals path (default: <output-dir>/approved.json)")
 	allReady := fs.Bool("all-ready", false, "Approve all entries with status=ready")
-	key := fs.String("key", "", "Review key(s) to approve, comma-separated (locale|device|screenshot_id)")
+	key := shared.OnceCSVFlag(fs, "key", "", "Review key(s) to approve, comma-separated (locale|device|screenshot_id)")
 	screenshotID := fs.String("id", "", "Screenshot ID to approve")
 	locale := fs.String("locale", "", "Locale selector/filter for matching review entries")
 	device := fs.String("device", "", "Device selector/filter for matching review entries")

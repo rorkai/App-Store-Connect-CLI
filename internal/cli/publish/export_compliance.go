@@ -93,7 +93,7 @@ func answerPublishExportCompliance(ctx context.Context, d *shared.Deps, client *
 	}
 	updateCtx, cancel := d.Timeout(ctx)
 	defer cancel()
-	if err := shared.CheckBuildAppOwnership(updateCtx, client, appID, buildID); err != nil {
+	if _, err := shared.CheckBuildAppOwnership(updateCtx, client, appID, buildID); err != nil {
 		return false, err
 	}
 	if _, err := client.UpdateBuild(updateCtx, buildID, asc.BuildUpdateAttributes{UsesNonExemptEncryption: &answer}); err != nil {

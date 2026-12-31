@@ -117,16 +117,31 @@ func newIAPVersionImagesCreateCommand(d *shared.Deps) *ffcli.Command {
 				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap versions images create: upload failed for reserved image %q: %w", reservedID, err))
 			}
 			uploaded := true
-			if _, err := client.UpdateInAppPurchaseImageV2(requestCtx, reservedID, asc.InAppPurchaseImageV2UpdateAttributes{Uploaded: &asc.NullableBool{Value: &uploaded}}); err != nil {
+			committed, err := client.UpdateInAppPurchaseImageV2(requestCtx, reservedID, asc.InAppPurchaseImageV2UpdateAttributes{Uploaded: &asc.NullableBool{Value: &uploaded}})
+			if err != nil {
 				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap versions images create: failed to commit upload for reserved image %q: %w", reservedID, err))
+			}
+			if err := iapVersionImageDeliveryError(reservedID, committed); err != nil {
+				return err
 			}
 			resp, err := client.GetInAppPurchaseImageV2(requestCtx, reservedID)
 			if err != nil {
 				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap versions images create: failed to fetch reserved image %q: %w", reservedID, err))
 			}
+			if err := iapVersionImageDeliveryError(reservedID, resp); err != nil {
+				return err
+			}
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func iapVersionImageDeliveryError(imageID string, resp *asc.InAppPurchaseImageV2Response) error {
+	err := shared.VersionImageDeliveryError(imageID, resp.Data.Attributes.AssetDeliveryState, "asc iap versions images view --image-id", "asc iap versions images delete --image-id")
+	if err != nil {
+		return fmt.Errorf("iap versions images create: %w", err)
+	}
+	return nil
 }
 
 func newIAPVersionImagesViewCommand(d *shared.Deps) *ffcli.Command {

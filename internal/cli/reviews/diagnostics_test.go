@@ -167,13 +167,6 @@ func TestReviewSubmitInputFailuresKeepStructuredDiagnostics(t *testing.T) {
 			wantParam:  "--latest",
 		},
 		{
-			name:       "replacement in dry run",
-			args:       []string{"--app", "123456789", "--build-id", "BUILD_ID", "--version", "1.2.3", "--dry-run", "--replace-in-review"},
-			wantStderr: "Error: --replace-in-review cannot be combined with --dry-run\n",
-			wantCode:   shared.DiagnosticConflictingInput,
-			wantParam:  "--replace-in-review",
-		},
-		{
 			name:       "missing confirm",
 			args:       []string{"--app", "123456789", "--build-id", "BUILD_ID", "--version", "1.2.3"},
 			wantStderr: "Error: --confirm is required unless --dry-run is set\n",

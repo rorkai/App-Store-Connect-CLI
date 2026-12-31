@@ -44,6 +44,23 @@ func TestAppsListSortsBySKU(t *testing.T) {
 	}
 }
 
+// A --next URL can include review details that the list flags cannot ask for.
+func TestAppsListHidesReviewDetailPassword(t *testing.T) {
+	setupAuth(t)
+	for _, extra := range [][]string{nil, {"--paginate"}} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/apps", "include=betaAppReviewDetail"), asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"1"}],"included":[{"type":"betaAppReviewDetails","id":"1","attributes":{"demoAccountName":"tester","demoAccountPassword":"SENTINEL"}}],"links":{}}`))
+		args := append([]string{"apps", "list", "--next", "https://api.appstoreconnect.apple.com/v1/apps?include=betaAppReviewDetail", "--output", "json"}, extra...)
+		stdout, _, err := runRootWithDeps(t, stubClient(t, reg), args...)
+		if err != nil {
+			t.Fatalf("%v: %v", extra, err)
+		}
+		if strings.Contains(stdout, "SENTINEL") || !strings.Contains(stdout, "tester") {
+			t.Errorf("%v: stdout = %s, want the review detail without its password", extra, stdout)
+		}
+	}
+}
+
 // TestAppsListRejectsUnsupportedSort keeps the allow-list aligned with the
 // documented sort enum for GET /v1/apps.
 func TestAppsListRejectsUnsupportedSort(t *testing.T) {
