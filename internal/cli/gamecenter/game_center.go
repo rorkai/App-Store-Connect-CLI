@@ -151,6 +151,10 @@ func newGameCenterVersionReleasesCreateCommand(d *shared.Deps, resource, noun, v
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", versionType, "Game Center "+noun+" version ID")
 	output := d.BindOutputFlags(fs)
+	shared.SetCommandConstraints(fs, shared.CommandConstraints{
+		Rules:        []shared.ConstraintRule{{Kind: "required", Flags: []string{"--version-id"}}},
+		DynamicRules: []string{"appIdFallback"},
+	})
 
 	name := "game-center " + resource + " releases create"
 	usage := "asc " + name + ` --app "APP_ID" --version-id "VERSION_ID"`
