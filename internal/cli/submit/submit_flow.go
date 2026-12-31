@@ -525,19 +525,19 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		}
 	}
 
-	verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
-	finalItems, err := verifyReviewSubmissionForSubmit(
-		verifyCtx,
-		client,
-		submissionIDToSubmit,
-		appID,
-		platform,
-		versionID,
-	)
-	verifyCancel()
-	if err == nil {
-		err = requireStagedItems(finalItems.stagedItems, subPlan.NamedKeys, submissionIDToSubmit)
+	checkBeforeSubmit := func() (reviewSubmissionItemSummary, error) {
+		verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+		items, err := verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
+		verifyCancel()
+		if err == nil {
+			err = requireStagedItems(items.stagedItems, subPlan.NamedKeys, submissionIDToSubmit)
+		}
+		if err == nil && opts.EnsureBuildAttached {
+			err = requireAttachedBuild(ctx, d, client, versionID, opts.BuildID, opts.RequestTimeout)
+		}
+		return items, err
 	}
+	finalItems, err := checkBeforeSubmit()
 	undoDraft := func(err error) error {
 		added := hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created)
 		state, stateErr := asc.ReviewSubmissionStateReadyForReview, error(nil)
@@ -587,15 +587,7 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		err = waitForVersionReadyForReview(ctx, d, client, submissionIDToSubmit, versionID, opts.RequestTimeout, err, emit)
 		if err == nil {
 			// The draft and the build may have changed during the wait.
-			verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
-			finalItems, err = verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
-			verifyCancel()
-			if err == nil {
-				err = requireStagedItems(finalItems.stagedItems, subPlan.NamedKeys, submissionIDToSubmit)
-			}
-			if err == nil && opts.EnsureBuildAttached {
-				err = requireAttachedBuild(ctx, d, client, versionID, opts.BuildID, opts.RequestTimeout)
-			}
+			finalItems, err = checkBeforeSubmit()
 			if err != nil {
 				return result, fmt.Errorf("submit review: final submission validation: %w", undoDraft(err))
 			}
@@ -685,16 +677,36 @@ func requireStagedItems(staged []asc.ReviewSubmissionReceiptItem, namedKeys map[
 	))
 }
 
-// requireAttachedBuild refuses a version that no longer carries buildID.
+const (
+	attachedBuildReads        = 3
+	attachedBuildReadInterval = 2 * time.Second
+)
+
+// requireAttachedBuild refuses a version that carries another build than
+// buildID. It reads the build again before it refuses, because a read soon
+// after this run attached buildID may still show the build from before. A read
+// that shows no build passes: App Store Connect accepts no version without one.
 func requireAttachedBuild(ctx context.Context, d *shared.Deps, client *asc.Client, versionID, buildID string, requestTimeout time.Duration) error {
-	buildCtx, buildCancel := submitResolvedVersionPhaseContext(ctx, requestTimeout)
-	defer buildCancel()
-	attachment, err := ensureBuildAttached(buildCtx, d, client, versionID, buildID, true)
-	if err != nil {
-		return err
-	}
-	if attachment.AlreadyAttached {
-		return nil
+	var attachment BuildAttachmentResult
+	for read := 1; ; read++ {
+		var err error
+		buildCtx, buildCancel := submitResolvedVersionPhaseContext(ctx, requestTimeout)
+		attachment, err = ensureBuildAttached(buildCtx, d, client, versionID, buildID, true)
+		buildCancel()
+		if err != nil {
+			return err
+		}
+		if attachment.AlreadyAttached || attachment.CurrentBuildID == "" {
+			return nil
+		}
+		if read == attachedBuildReads {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-d.After(attachedBuildReadInterval):
+		}
 	}
 	return changedDuringRunError(fmt.Errorf(
 		"version %s carries build %q now, not %q; nothing was submitted",
@@ -915,7 +927,7 @@ func RequireVersionNotApproved(appID, versionID, versionString, platform, state 
 	var hint string
 	var recovery shared.JSONHint
 	switch state {
-	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION":
+	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE", "DEVELOPER_REMOVED_FROM_SALE":
 		hint = fmt.Sprintf("To ship another build, create the next version with `asc versions create --app %q --version NEXT_VERSION --platform %s` and submit that one.", appID, platform)
 		recovery = "This version was already released. To ship another build, create the next version with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM and submit that one."
 	case "PENDING_DEVELOPER_RELEASE":

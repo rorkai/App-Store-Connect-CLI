@@ -49,6 +49,7 @@ func TestReviewSubmitNamesDraftItemsItDidNotName(t *testing.T) {
 			args: []string{"--dry-run"},
 			register: func(reg *asctest.Registry) {
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+				reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"), reviewSubmitReplacementBuild("app-1"))
 			},
 			wantReuse:  "Would reuse review submission draft-1 because the target version is already attached.\n",
 			wantHeader: "Review submission draft-1 holds 2 items this command did not name; submitting it would send them to App Review with version version-1.\n",
@@ -61,6 +62,7 @@ func TestReviewSubmitNamesDraftItemsItDidNotName(t *testing.T) {
 				reg.Register(asctest.PATCH("/v1/appStoreVersions/version-1/relationships/build").JSONBody(`{"data":{"type":"builds","id":"build-1"}}`), asctest.JSON(http.StatusNoContent, ""))
 				reg.Register(asctest.GET("/v1/reviewSubmissions/draft-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
 				reg.Register(asctest.GET("/v1/reviewSubmissions/draft-1/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, stagedItemsDraftItemsJSON))
+				registerReviewSubmitAttachedBuild(reg)
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-04-08T00:00:00Z"}}}`))
 			},
 			wantReuse:  "Reusing existing review submission draft-1 because the target version is already attached.\n",

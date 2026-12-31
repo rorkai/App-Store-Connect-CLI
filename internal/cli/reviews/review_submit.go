@@ -202,6 +202,17 @@ Examples:
 				}
 				return submitcli.SubmissionAgeRatingPreflightWith(ctx, d, client, resolvedAppID, resolvedVersionID, requestTimeout, "asc review submit")
 			}
+			checkBuildID := func() error {
+				if build.NeedsScope() {
+					return nil
+				}
+				buildCtx, buildCancel := d.Timeout(ctx)
+				defer buildCancel()
+				if err := builds.CheckVersionBuild(buildCtx, client, buildID, buildScope); err != nil {
+					return builds.ExplainBuildIDScopeMismatch(err)
+				}
+				return nil
+			}
 			replacementChecked := false
 			wouldReplaceSubmissionID := ""
 			submitOnce := func(afterReplace bool) (reviewSubmitResult, error) {
@@ -264,6 +275,13 @@ Examples:
 				if err != nil {
 					return reviewSubmitResult{}, err
 				}
+				// App Store Connect checks a build only when it is attached, so a
+				// preview reads the build it says would be attached.
+				if attachment := submitResult.BuildAttachment; *dryRun && !replacementChecked && attachment != nil && attachment.WouldAttach {
+					if err := checkBuildID(); err != nil {
+						return reviewSubmitResult{}, err
+					}
+				}
 
 				return reviewSubmitResult{
 					AppID:            resolvedAppID,
@@ -303,13 +321,8 @@ Examples:
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID, hasSubscriptions, *dryRun)
 				}
 				checkReplacement := func() error {
-					if !build.NeedsScope() {
-						buildCtx, buildCancel := d.Timeout(ctx)
-						err := builds.CheckVersionBuild(buildCtx, client, buildID, buildScope)
-						buildCancel()
-						if err != nil {
-							return builds.ExplainBuildIDScopeMismatch(err)
-						}
+					if err := checkBuildID(); err != nil {
+						return err
 					}
 					if hasSubscriptions {
 						checkCtx, checkCancel := d.Timeout(ctx)
