@@ -666,6 +666,8 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 	}
 	const warnings = `"warnings":[{"code":"90000","description":"Example warning"}]`
 	const warningLine = "Warning: App Store Connect reported 90000 (Example warning)\n"
+	warnedBuild := strings.TrimSuffix(buildsWaitPendingBuildProcessing, "}") + `,"included":[{"type":"buildUploads","id":"upload-1","attributes":{"state":{` + warnings + `}}}]}`
+	const forbidden = `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`
 	warned := func(got buildsWaitPendingJSON) bool {
 		return len(got.UploadWarnings) == 1 && got.UploadWarnings[0].Code == "90000"
 	}
@@ -694,8 +696,15 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 			},
 		},
 		{
-			name: "listed build that failed", selector: byApp, list: listed("FAILED"), builds: []string{missingBuild},
+			name: "listed build that failed", selector: byApp, list: listed("FAILED"), builds: []string{missingBuild}, relisted: forbidden,
 			wantCode: cmd.ExitError, wantStderr: "build processing failed with state FAILED",
+		},
+		{
+			name: "listed build that is final needs no second list", selector: byApp, list: listed("VALID"), builds: []string{missingBuild}, relisted: forbidden,
+			wantCode: cmd.ExitSuccess,
+			check: func(got buildsWaitPendingJSON) bool {
+				return got.Status == "" && got.BuildID == "build-99" && got.ProcessingState == "VALID"
+			},
 		},
 		{
 			// The newer build must not stand in for the one the wait found.
@@ -719,7 +728,17 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 		},
 		{
 			name: "warning of a build that still processes", selector: byID,
-			builds:   []string{strings.TrimSuffix(buildsWaitPendingBuildProcessing, "}") + `,"included":[{"type":"buildUploads","id":"upload-1","attributes":{"state":{` + warnings + `}}}]}`},
+			builds:   []string{warnedBuild},
+			wantCode: cmd.ExitPending, wantStderr: warningLine, check: warned,
+		},
+		{
+			name: "warning before the upload can no longer be read", selector: byID,
+			builds:   []string{warnedBuild, forbidden, buildsWaitPendingBuildProcessing},
+			wantCode: cmd.ExitPending, wantStderr: warningLine, check: warned,
+		},
+		{
+			name: "warning before the build can no longer be read", selector: byApp, list: listed("PROCESSING"),
+			builds:   []string{warnedBuild, missingBuild},
 			wantCode: cmd.ExitPending, wantStderr: warningLine, check: warned,
 		},
 		{
@@ -740,6 +759,8 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 				switch {
 				case strings.Contains(body, `"status":"404"`):
 					status = http.StatusNotFound
+				case strings.Contains(body, `"status":"403"`):
+					status = http.StatusForbidden
 				case strings.Contains(body, `"status":"503"`):
 					status = http.StatusServiceUnavailable
 				}

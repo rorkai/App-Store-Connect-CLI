@@ -179,7 +179,8 @@ Examples:
 					}
 					return fmt.Errorf("builds wait: %w", err)
 				}
-				timedOut.observed.build, timedOut.observed.discovered = buildResp, true
+				timedOut.observed.discovered = true
+				timedOut.observed.sawBuild(buildResp)
 			}
 
 			waitBuildID := buildResp.Data.ID
@@ -193,7 +194,7 @@ Examples:
 				}
 				if err == nil {
 					waitBuildID = uploaded.Data.ID
-					timedOut.observed.build = uploaded
+					timedOut.observed.sawBuild(uploaded)
 					buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
 				}
 			}
@@ -260,14 +261,24 @@ type buildWaitObservation struct {
 	// discovered is set when a list showed the build, so a 404 for its ID
 	// means that App Store Connect does not show it there yet.
 	discovered bool
+	// warnings are the last upload warnings read with the build. A later read
+	// may come without its upload.
+	warnings []asc.StateDetail
+}
+
+func (o *buildWaitObservation) sawBuild(build *asc.BuildResponse) {
+	o.build = build
+	if warnings := shared.UploadWarnings(build); len(warnings) > 0 {
+		o.warnings = warnings
+	}
 }
 
 // uploadWarnings returns the warnings seen on the build's upload. An upload
 // found by selector may belong to another build than the one discovered later,
 // so it counts only while no list has shown a build.
 func (o *buildWaitObservation) uploadWarnings() []asc.StateDetail {
-	if warnings := shared.UploadWarnings(o.build); len(warnings) > 0 {
-		return warnings
+	if len(o.warnings) > 0 {
+		return o.warnings
 	}
 	if o.discovered || o.upload == nil || o.upload.Data.Attributes.State == nil {
 		return nil
@@ -428,19 +439,22 @@ func waitForBuildProcessingState(
 		buildResp, err := read(ctx)
 		if err != nil {
 			if observed != nil && observed.discovered && shared.IsBuildWaitNotVisibleYet(err) {
-				listed, err := listedBuild(ctx, client, failure.AppID, observed.build)
-				if err != nil {
-					return nil, false, err
+				done, stateErr := finalBuildState(observed.build, failOnInvalid)
+				if !done && stateErr == nil {
+					listed, err := listedBuild(ctx, client, failure.AppID, observed.build)
+					if err != nil {
+						return nil, false, err
+					}
+					observed.sawBuild(listed)
+					done, stateErr = finalBuildState(listed, failOnInvalid)
 				}
-				observed.build = listed
 				fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s... (%s in the builds list, not readable by ID yet, %s elapsed)\n", buildID, buildProcessingState(observed.build), d.Now().Sub(started).Round(time.Second))
-				done, err := finalBuildState(observed.build, failOnInvalid)
-				return observed.build, done, err
+				return observed.build, done, stateErr
 			}
 			return nil, false, err
 		}
 		if observed != nil {
-			observed.build = buildResp
+			observed.sawBuild(buildResp)
 		}
 
 		fmt.Fprintf(
