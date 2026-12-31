@@ -3,7 +3,76 @@ package shared
 import (
 	"slices"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
+
+// includeCommands names the command that reads a related resource callers ask
+// --include for on commands whose Apple endpoint does not offer it. Keys are
+// includeKey spellings.
+var includeCommands = map[string]string{
+	"ageratingdeclaration":     "asc age-rating view --app APP_ID",
+	"appencryptiondeclaration": "asc encryption declarations list --app APP_ID",
+	"apppreview":               "asc video-previews list --version-id VERSION_ID",
+	"apppreviewset":            "asc video-previews list --version-id VERSION_ID",
+	"appscreenshot":            "asc screenshots list --version-id VERSION_ID",
+	"appscreenshotset":         "asc screenshots list --version-id VERSION_ID",
+	"betabuildreview":          "asc testflight review submissions list --build-id BUILD_ID",
+	"screenshot":               "asc screenshots list --version-id VERSION_ID",
+	"screenshotset":            "asc screenshots list --version-id VERSION_ID",
+}
+
+var includeWordBoundary = &lazyregexp.Regexp{Expr: `([a-z0-9])([A-Z])`}
+
+// includeKey spells an --include value without its case and plural ending.
+func includeKey(value string) string {
+	key := strings.ToLower(value)
+	if stem, ok := strings.CutSuffix(key, "ies"); ok {
+		return stem + "y"
+	}
+	return strings.TrimSuffix(key, "s")
+}
+
+// allowedInclude returns the allowed spelling of an --include value that
+// differs from it only in case or in being singular or plural.
+func allowedInclude(value string, allowed []string) (string, bool) {
+	if slices.Contains(allowed, value) {
+		return value, true
+	}
+	for _, name := range allowed {
+		if includeKey(name) == includeKey(value) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// explainInclude adds to err the allowed name a refused --include value is
+// close to, or else the command that reads that resource.
+func explainInclude(err *InvalidFlagValueError, value string) *InvalidFlagValueError {
+	words := func(name string) string {
+		return strings.ToLower(includeWordBoundary.ReplaceAllString(name, "$1-$2"))
+	}
+	names := make(map[string]string, len(err.Allowed))
+	candidates := make([]string, 0, len(err.Allowed))
+	for _, name := range err.Allowed {
+		// `app` is a different resource than `appScreenshots`.
+		if strings.HasPrefix(words(value), words(name)) || strings.Contains("-"+words(value)+"-", "-"+words(name)+"-") {
+			continue
+		}
+		names[words(name)] = name
+		candidates = append(candidates, words(name))
+	}
+	if near := suggest.Commands(words(value), candidates); len(near) > 0 {
+		err.Message = err.Error() + "; did you mean " + names[near[0]] + "?"
+		err.Hint = JSONHint("Did you mean " + names[near[0]] + "?")
+	} else if command := includeCommands[includeKey(value)]; command != "" {
+		err.Message = err.Error() + "; read it with " + command
+		err.Hint = JSONHint("Read it with " + command + ".")
+	}
+	return err
+}
 
 // HasInclude returns true when include is present in values.
 func HasInclude(values []string, include string) bool {
@@ -18,14 +87,19 @@ func NormalizeSelection(value string, allowed []string, flagName string) ([]stri
 		return nil, err
 	}
 
-	allowedSet := make(map[string]struct{}, len(allowed))
-	for _, item := range allowed {
-		allowedSet[item] = struct{}{}
-	}
-	for _, item := range values {
-		if _, ok := allowedSet[item]; !ok {
-			return nil, &InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true}
+	for i, item := range values {
+		if slices.Contains(allowed, item) {
+			continue
 		}
+		invalid := &InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true}
+		if flagName != "--include" {
+			return nil, invalid
+		}
+		name, ok := allowedInclude(item, allowed)
+		if !ok {
+			return nil, explainInclude(invalid, item)
+		}
+		values[i] = name
 	}
 
 	return values, nil

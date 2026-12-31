@@ -43,7 +43,7 @@ func TestSubscriptionsIntroductoryOffersImport_InvalidInputReturnsUsage(t *testi
 		{
 			name:    "missing input",
 			args:    []string{"subscriptions", "offers", "introductory", "import", "--subscription-id", "SUB_ID"},
-			wantErr: "Error: --input is required",
+			wantErr: "Error: --input is required; for the same free trial in every territory, use asc subscriptions offers introductory create --all-territories",
 		},
 		{
 			name: "invalid start date",

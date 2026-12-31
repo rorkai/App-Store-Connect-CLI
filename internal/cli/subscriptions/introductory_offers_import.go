@@ -78,7 +78,7 @@ Examples:
 				return d.RequiredFlag("--subscription-id")
 			}
 			if strings.TrimSpace(*inputPath) == "" {
-				return d.RequiredFlag("--input")
+				return d.RequiredFlagError("--input", "--input is required; for the same free trial in every territory, use asc subscriptions offers introductory create --all-territories instead of a file")
 			}
 			normalizedOfferDuration := ""
 			if strings.TrimSpace(*offerDuration) != "" {

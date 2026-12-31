@@ -533,7 +533,7 @@ func validateTestNotesLocalizationTarget(command, localizationID, locale string,
 		return nil
 	}
 	if localeValue == "" || !selectors.hasAnyInputs() {
-		return shared.WithDiagnostic(selectors.d.MissingUsageError("either --localization-id or (--locale and a build selector) is required"), shared.DiagnosticRequiredInputMissing, "--localization-id")
+		return shared.WithDiagnostic(selectors.d.MissingUsageError("either --localization-id or (--locale and a build selector) is required; asc builds test-notes list --build-id BUILD_ID lists the notes of every locale"), shared.DiagnosticRequiredInputMissing, "--localization-id")
 	}
 	if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
 		return shared.WithDiagnostic(selectors.d.UsageErr(fmt.Errorf("%s: %w", command, err)), shared.DiagnosticInvalidInput, "--locale")

@@ -165,8 +165,8 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 func TestBuildsInfoInvalidIncludeExposesDiagnosticAndJSONHint(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	for value, wantErr := range map[string]string{
-		"betaGroup": "--include must be a comma-separated list of:",
-		" , ":       "--include must not be empty",
+		"betaGruops": "did you mean betaGroups?",
+		" , ":        "--include must not be empty",
 	} {
 		t.Run(value, func(t *testing.T) {
 			d, stderrBuf := newBuildsTestDeps(nil)

@@ -60,7 +60,7 @@ Examples:
 			if iapValue == "" {
 				return d.RequiredFlag("--iap-id")
 			}
-			if err := shared.ValidateInclude(*include, "availableTerritories"); err != nil {
+			if err := shared.ValidateInclude(include, "availableTerritories"); err != nil {
 				return d.UsageErr(err)
 			}
 

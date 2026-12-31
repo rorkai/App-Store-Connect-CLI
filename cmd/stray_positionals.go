@@ -184,6 +184,9 @@ func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []
 				fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
 			}
 		}
+	} else if commandName == "asc screenshots validate" {
+		safeHint = "Put the files in one directory and pass it with --path DIR."
+		fmt.Fprintln(stderr, safeHint)
 	}
 	fmt.Fprintln(stderr, "For help:")
 	fmt.Fprintf(stderr, "  %s --help\n", commandName)
@@ -215,7 +218,8 @@ func commandsFamilyHint(commandName string, operands []string, flagSet *flag.Fla
 // belongs to when that flag is not a primary identifier, such as the log path
 // `asc snitch flush` reads.
 var strayOperandValueFlags = map[string]string{
-	"asc snitch flush": "file",
+	"asc screenshots validate": "path",
+	"asc snitch flush":         "file",
 }
 
 // strayOperandFlagName picks the flag to suggest for a single stray operand.

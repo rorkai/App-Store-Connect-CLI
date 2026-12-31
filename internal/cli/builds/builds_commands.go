@@ -731,7 +731,7 @@ var buildsIncludedResources = map[string]string{
 // it with the default relationship the table renderer depends on.
 func resolveBuildsListInclude(d *shared.Deps, value string) ([]string, error) {
 	hint := shared.JSONHint("Pass a comma-separated list of valid --include values: " + strings.Join(buildsListIncludeValues, ", ") + ".")
-	if err := shared.ValidateInclude(value, buildsListIncludeValues...); err != nil {
+	if err := shared.ValidateInclude(&value, buildsListIncludeValues...); err != nil {
 		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(err), hint), shared.DiagnosticInvalidInput, "--include")
 	}
 	items := shared.SplitUniqueCSV(value)

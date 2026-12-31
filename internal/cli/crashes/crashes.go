@@ -102,7 +102,7 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 	if err := shared.ValidateBetaFeedbackPlatformFilters(*flags.appPlatform, *flags.devicePlatform); err != nil {
 		return d.UsageErr(fmt.Errorf("%s: %w", prefix, err))
 	}
-	if err := shared.ValidateInclude(*flags.include, "build", "tester"); err != nil {
+	if err := shared.ValidateInclude(flags.include, "build", "tester"); err != nil {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\n\n", err)
 		return flag.ErrHelp
 	}

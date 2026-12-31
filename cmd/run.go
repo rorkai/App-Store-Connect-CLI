@@ -415,6 +415,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case targetedUnknownFlagHint(commandName, flagName) != "":
 				diagnosticHint = targetedUnknownFlagHint(commandName, flagName)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case flagName == "confirm" && len(analysis.command.Subcommands) == 0:
+				diagnosticHint = "Omit --confirm: " + commandName + " needs no confirmation."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			default:
 				diagnosticHint = printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
 			}

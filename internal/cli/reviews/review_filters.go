@@ -274,6 +274,8 @@ func normalizeReviewResponseState(value string) (string, error) {
 		normalized = reviewResponseStateAny
 	}
 	switch normalized {
+	case "all":
+		return reviewResponseStateAny, nil
 	case reviewResponseStateAny, reviewResponseStateUnresponded, reviewResponseStateResponded:
 		return normalized, nil
 	case "unreplied":

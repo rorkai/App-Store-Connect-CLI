@@ -158,7 +158,7 @@ Examples:
 			if err := shared.ValidateSort(*sortBy, betaTesterSortValues...); err != nil {
 				return d.UsageErr(err)
 			}
-			if err := shared.ValidateInclude(*include, betaTesterIncludeValues...); err != nil {
+			if err := shared.ValidateInclude(include, betaTesterIncludeValues...); err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
 				return shared.InvalidValueUsageError("--include")
 			}

@@ -2367,22 +2367,26 @@ func validateSort(value string, allowed ...string) error {
 }
 
 // ValidateInclude validates a comma-separated --include value against the set
-// of allowed relationship names. An empty value is valid (no includes).
-func ValidateInclude(value string, allowed ...string) error {
-	values, err := SplitSelectionCSV(value, InvalidFlagValueError{Flag: "--include", Allowed: allowed, List: true})
+// of allowed relationship names and rewrites it to their exact spelling. An
+// empty value is valid (no includes).
+func ValidateInclude(value *string, allowed ...string) error {
+	values, err := SplitSelectionCSV(*value, InvalidFlagValueError{Flag: "--include", Allowed: allowed, List: true})
 	if err != nil {
 		return err
 	}
-	for _, item := range values {
-		if !slices.Contains(allowed, item) {
-			return &InvalidFlagValueError{
+	for i, item := range values {
+		name, ok := allowedInclude(item, allowed)
+		if !ok {
+			return explainInclude(&InvalidFlagValueError{
 				Flag:    "--include",
 				Allowed: allowed,
 				List:    true,
 				Message: fmt.Sprintf("--include must be a comma-separated list of: %s (unknown value %q)", strings.Join(allowed, ", "), item),
-			}
+			}, item)
 		}
+		values[i] = name
 	}
+	*value = strings.Join(values, ",")
 	return nil
 }
 

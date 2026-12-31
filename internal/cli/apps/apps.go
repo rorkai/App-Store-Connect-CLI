@@ -184,9 +184,9 @@ Examples:
 			include := fs.String("include", "", "Include related resources: "+strings.Join(appViewIncludeValues, ", "))
 			return func() (err error) {
 				if requestedIncludes, err = shared.NormalizeSelection(*include, appViewIncludeValues, "--include"); err != nil {
-					if invalid, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok && slices.Contains(shared.SplitCSV(*include), "appEncryptionDeclarations") {
-						invalid.Message = invalid.Error() + "; list encryption declarations with asc encryption declarations list --app APP_ID"
-						invalid.Hint = "List encryption declarations with asc encryption declarations list --app APP_ID."
+					if invalid, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok && slices.Contains(shared.SplitCSV(*include), "bundleId") {
+						invalid.Message = invalid.Error() + "; bundleId is already in data.attributes"
+						invalid.Hint = "bundleId is already in data.attributes of asc apps view."
 					}
 					return d.UsageErr(err)
 				}
