@@ -223,9 +223,9 @@ func webAppDeleteReviewStateRefusal(appID, subject, state string) error {
 	var hint shared.JSONHint
 	switch state {
 	case "READY_FOR_REVIEW":
-		hint = `The version is in a review submission that was not sent. Find it with asc review submissions-list --app "APP_ID" --state READY_FOR_REVIEW and its items with asc review items list --submission "SUBMISSION_ID"; asc review items remove --id "ITEM_ID" --confirm takes the version out. Then check again with --dry-run.`
+		hint = `The version is in a review submission that was not sent. Find it with asc review submissions-list --app "APP_ID" --state READY_FOR_REVIEW --paginate and its items with asc review items list --submission "SUBMISSION_ID" --include appStoreVersion --paginate. Take out the item that holds the version, by its item ID, with asc review items remove --id "ITEM_ID" --confirm. Then check again with --dry-run.`
 	case "WAITING_FOR_REVIEW", "IN_REVIEW":
-		hint = `Find the review submission with asc review submissions-list --app "APP_ID"; asc review submissions-cancel --id "SUBMISSION_ID" --confirm --wait withdraws it from review. Then check again with --dry-run.`
+		hint = `Find the review submission of the version with asc review submissions-list --app "APP_ID" --state WAITING_FOR_REVIEW,IN_REVIEW --include appStoreVersionForReview --paginate, and see what else it holds with asc review items list --submission "SUBMISSION_ID" --paginate. asc review submissions-cancel --id "SUBMISSION_ID" --confirm --wait withdraws all of its items from review. Then check again with --dry-run.`
 	default:
 		hint = "Canceling or replacing the review submission does not change this state."
 	}

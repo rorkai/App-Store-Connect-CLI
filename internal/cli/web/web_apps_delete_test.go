@@ -109,7 +109,7 @@ func TestValidateWebAppDeleteRemovalStateBlocksReview(t *testing.T) {
 func TestWebAppsDeleteReviewStateNamesTheNextStep(t *testing.T) {
 	for state, want := range map[string]string{
 		"READY_FOR_REVIEW":   `asc review submissions-list --app "1234567890" --state READY_FOR_REVIEW`,
-		"WAITING_FOR_REVIEW": `asc review submissions-cancel --id "SUBMISSION_ID" --confirm`,
+		"WAITING_FOR_REVIEW": `asc review items list --submission "SUBMISSION_ID" --paginate. asc review submissions-cancel`,
 		"REJECTED":           "Canceling or replacing the review submission does not change this state.",
 	} {
 		err := validateWebAppDeleteRemovalState(&webcore.AppRemovalState{ID: "1234567890", VersionStates: []string{state}})
