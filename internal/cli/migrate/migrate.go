@@ -322,6 +322,20 @@ Examples:
 				skipped = append(skipped, skippedScreenshots...)
 			}
 
+			// A locale folder without any value names nothing to import. Creating
+			// its localization would leave an empty one on the version.
+			usedLocales := collectLocales(nil, appInfoLocs, screenshotPlan)
+			for _, preview := range previews {
+				usedLocales = append(usedLocales, preview.Locale)
+			}
+			localizations = slices.DeleteFunc(localizations, func(loc FastlaneLocalization) bool {
+				if countNonEmptyFields(loc) > 0 || slices.Contains(usedLocales, loc.Locale) {
+					return false
+				}
+				skipped = append(skipped, SkippedItem{Path: filepath.Join(metadataDir, loc.dirName), Reason: "no metadata values to import"})
+				return true
+			})
+
 			locales := collectLocales(localizations, appInfoLocs, screenshotPlan)
 			localeSet := map[string]bool{}
 			for _, locale := range locales {
@@ -862,6 +876,7 @@ type FastlaneLocalization struct {
 	MarketingURL    string `json:"marketingUrl,omitempty"`
 
 	defaultFiles []string
+	dirName      string
 }
 
 // AppInfoFastlaneLocalization holds app-level metadata (name, subtitle) from fastlane.
@@ -1451,7 +1466,7 @@ func readFastlaneMetadataFromLocaleDirs(d *shared.Deps, metadataDir string, loca
 		if ld.Default {
 			continue
 		}
-		loc := FastlaneLocalization{Locale: ld.Locale}
+		loc := FastlaneLocalization{Locale: ld.Locale, dirName: ld.DirName}
 
 		// Read each metadata file (version-level localization fields only)
 		fields := []struct {
