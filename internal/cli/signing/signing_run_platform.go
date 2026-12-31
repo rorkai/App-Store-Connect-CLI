@@ -246,6 +246,10 @@ func writeSigningRunJournal(journal signingRunJournal, overwrite bool) error {
 		return err
 	}
 	data = append(data, '\n')
+	if len(data) > signingRunDiagnosticLimit {
+		// Recovery refuses a larger journal, so never leave one behind.
+		return fmt.Errorf("signing recovery journal exceeds the %d-byte limit", signingRunDiagnosticLimit)
+	}
 	anchor, err := signingRunStateAnchorFn()
 	if err != nil {
 		return err
@@ -325,24 +329,28 @@ func recoverSigningRunJournal(ctx context.Context) error {
 	}
 	var recoveryErr error
 	var preservedStagedProfileErr error
-	if journal.ProfileCreated {
-		stagedDigest := journal.StagedProfileDigest
+	for _, profile := range append([]signingRunJournalProfile{journal.signingRunJournalProfile}, journal.AdditionalProfiles...) {
+		if !profile.ProfileCreated {
+			continue
+		}
+		stagedDigest := profile.StagedProfileDigest
 		if stagedDigest == "" {
 			// Journals created before staged digests were recorded can only prove
 			// ownership of a fully written staged profile.
-			stagedDigest = journal.ProfileDigest
+			stagedDigest = profile.ProfileDigest
 		}
 		stagedProfileErr := removeSigningRunStagedProfile(
-			journal.StagedProfilePath, journal.ProfileDevice, journal.ProfileInode, stagedDigest,
+			profile.StagedProfilePath, profile.ProfileDevice, profile.ProfileInode, stagedDigest,
 		)
 		if errors.Is(stagedProfileErr, errSigningRunStagedProfileChanged) {
-			preservedStagedProfileErr = fmt.Errorf("preserved changed staged provisioning profile: %w", stagedProfileErr)
+			preservedStagedProfileErr = errors.Join(preservedStagedProfileErr,
+				fmt.Errorf("preserved changed staged provisioning profile: %w", stagedProfileErr))
 		} else {
 			recoveryErr = errors.Join(recoveryErr, stagedProfileErr)
 		}
 		recoveryErr = errors.Join(recoveryErr, removeSigningRunProfile(signingRunProfileInstall{
-			Path: journal.ProfilePath, Created: true, Digest: journal.ProfileDigest,
-			Device: journal.ProfileDevice, Inode: journal.ProfileInode,
+			Path: profile.ProfilePath, Created: true, Digest: profile.ProfileDigest,
+			Device: profile.ProfileDevice, Inode: profile.ProfileInode,
 		}))
 	}
 	recoveryErr = errors.Join(recoveryErr, signingRunRecoveryRemoveSearchEntryFn(ctx, journal.KeychainPath))
@@ -371,31 +379,46 @@ func validateSigningRunJournal(journal signingRunJournal) error {
 	if filepath.Clean(journal.KeychainPath) != filepath.Join(tempDir, "signing.keychain-db") {
 		return fmt.Errorf("keychain path does not match the temporary directory")
 	}
-	if !journal.ProfileCreated {
-		if journal.ProfilePath != "" || journal.StagedProfilePath != "" || journal.ProfileDigest != "" || journal.StagedProfileDigest != "" ||
-			journal.ProfileDevice != 0 || journal.ProfileInode != 0 {
+	if err := validateSigningRunJournalProfile(journal.signingRunJournalProfile); err != nil {
+		return err
+	}
+	for _, profile := range journal.AdditionalProfiles {
+		if !profile.ProfileCreated {
+			return fmt.Errorf("additional profile recovery fields are inconsistent")
+		}
+		if err := validateSigningRunJournalProfile(profile); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateSigningRunJournalProfile(profile signingRunJournalProfile) error {
+	if !profile.ProfileCreated {
+		if profile.ProfilePath != "" || profile.StagedProfilePath != "" || profile.ProfileDigest != "" || profile.StagedProfileDigest != "" ||
+			profile.ProfileDevice != 0 || profile.ProfileInode != 0 {
 			return fmt.Errorf("profile recovery fields are inconsistent")
 		}
 		return nil
 	}
-	if len(journal.ProfileDigest) != sha256.Size*2 {
+	if len(profile.ProfileDigest) != sha256.Size*2 {
 		return fmt.Errorf("profile digest is invalid")
 	}
-	if _, err := hex.DecodeString(journal.ProfileDigest); err != nil {
+	if _, err := hex.DecodeString(profile.ProfileDigest); err != nil {
 		return fmt.Errorf("profile digest is invalid")
 	}
-	if journal.StagedProfileDigest != "" {
-		if len(journal.StagedProfileDigest) != sha256.Size*2 {
+	if profile.StagedProfileDigest != "" {
+		if len(profile.StagedProfileDigest) != sha256.Size*2 {
 			return fmt.Errorf("staged profile digest is invalid")
 		}
-		if _, err := hex.DecodeString(journal.StagedProfileDigest); err != nil {
+		if _, err := hex.DecodeString(profile.StagedProfileDigest); err != nil {
 			return fmt.Errorf("staged profile digest is invalid")
 		}
 	}
-	if journal.ProfileDevice == 0 || journal.ProfileInode == 0 {
+	if profile.ProfileDevice == 0 || profile.ProfileInode == 0 {
 		return fmt.Errorf("profile file identity is missing")
 	}
-	base := filepath.Base(journal.ProfilePath)
+	base := filepath.Base(profile.ProfilePath)
 	uuid := strings.TrimSuffix(base, ".mobileprovision")
 	if base == uuid || !signingRunUUIDPattern.MatchString(uuid) {
 		return fmt.Errorf("profile path has an invalid UUID")
@@ -409,9 +432,9 @@ func validateSigningRunJournal(journal signingRunJournal) error {
 		filepath.Join(homeDir, "Library", "MobileDevice", "Provisioning Profiles"),
 	}
 	for _, dir := range allowedDirs {
-		stagedBase := filepath.Base(journal.StagedProfilePath)
-		if filepath.Clean(journal.ProfilePath) == filepath.Join(dir, base) &&
-			filepath.Clean(journal.StagedProfilePath) == filepath.Join(dir, stagedBase) &&
+		stagedBase := filepath.Base(profile.StagedProfilePath)
+		if filepath.Clean(profile.ProfilePath) == filepath.Join(dir, base) &&
+			filepath.Clean(profile.StagedProfilePath) == filepath.Join(dir, stagedBase) &&
 			strings.HasPrefix(stagedBase, ".asc-signing-run-profile-") {
 			return nil
 		}

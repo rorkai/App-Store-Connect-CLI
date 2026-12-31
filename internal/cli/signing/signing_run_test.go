@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -53,7 +54,8 @@ func TestInspectSigningRunInputs(t *testing.T) {
 	got, err := inspectSigningRunInputs(
 		fixture.identity,
 		[]byte(fixture.password),
-		fixture.profile,
+		[][]byte{fixture.profile},
+		signingRunPurposeReleaseTesting,
 		fixture.roots,
 		fixture.now,
 	)
@@ -100,9 +102,78 @@ func TestInspectSigningRunInputsRejectsIneligibleOrMismatchedInputs(t *testing.T
 			if test.mutate != nil {
 				test.mutate(t, fixture)
 			}
-			_, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+			_, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 				t.Fatalf("error = %v, want %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestInspectSigningRunInputsMatchesAppStorePurpose(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		options signingRunFixtureOptions
+		wantErr string
+	}{
+		{name: "app store profile", options: signingRunFixtureOptions{noDevices: true}},
+		{name: "ad hoc profile", wantErr: "ad hoc profile, not app-store-connect"},
+		{name: "development profile", options: signingRunFixtureOptions{getTaskAllow: true}, wantErr: "development profile, not app-store-connect"},
+		{name: "enterprise profile", options: signingRunFixtureOptions{noDevices: true, allDevices: true}, wantErr: "enterprise profile, not app-store-connect"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newSigningRunFixture(t, test.options)
+			_, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeAppStoreConnect, fixture.roots, fixture.now)
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("inspectSigningRunInputs() error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestInspectSigningRunInputsChecksEveryProfile(t *testing.T) {
+	const widgetUUID = "B7EFEF21-3432-404F-A488-083800B570FF"
+	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
+	_, foreignCertificate := makeSigningRunCertificate(t, "Other", fixture.teamID, fixture.now)
+	widgetEntitlements := func(teamID string) map[string]any {
+		return map[string]any{
+			"application-identifier":              fixture.teamID + ".com.example.app.widget",
+			"com.apple.developer.team-identifier": teamID,
+		}
+	}
+	for _, test := range []struct {
+		name    string
+		second  []byte
+		wantErr string
+	}{
+		{name: "valid", second: fixture.signProfileFor("com.example.app.widget", widgetUUID)},
+		{name: "same bundle ID", second: fixture.signProfileFor(fixture.bundleID, widgetUUID), wantErr: `two provisioning profiles are for bundle ID "com.example.app"`},
+		{name: "same UUID", second: fixture.signProfileFor("com.example.app.widget", strings.ToLower(fixture.profileUUID)), wantErr: "have the same UUID"},
+		{name: "expired", second: fixture.signProfile(map[string]any{"ExpirationDate": fixture.now.Add(-time.Hour)}), wantErr: "--profile 2 of 2: provisioning profile is expired"},
+		{name: "other certificate", second: fixture.signProfile(map[string]any{
+			"UUID": widgetUUID, "Entitlements": widgetEntitlements(fixture.teamID), "DeveloperCertificates": [][]byte{foreignCertificate.Raw},
+		}), wantErr: "--profile 2 of 2: identity certificate is not embedded"},
+		{name: "other team", second: fixture.signProfile(map[string]any{
+			"UUID": widgetUUID, "Entitlements": widgetEntitlements("OTHER12345"), "TeamIdentifier": []string{"OTHER12345"},
+		}), wantErr: "--profile 2 of 2: identity certificate organizational unit"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile, test.second}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
+			if test.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+					t.Fatalf("error = %v, want %q", err, test.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("inspectSigningRunInputs() error: %v", err)
+			}
+			if got.BundleID != fixture.bundleID || len(got.Additional) != 1 || got.Additional[0].BundleID != "com.example.app.widget" {
+				t.Fatalf("inspection = %+v", got)
 			}
 		})
 	}
@@ -112,7 +183,7 @@ func TestInspectSigningRunInputsAcceptsTerminalWildcard(t *testing.T) {
 	for _, bundleID := range []string{"*", "com.example.*"} {
 		t.Run(bundleID, func(t *testing.T) {
 			fixture := newSigningRunFixture(t, signingRunFixtureOptions{bundleID: bundleID})
-			got, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+			got, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 			if err != nil {
 				t.Fatalf("inspectSigningRunInputs() error: %v", err)
 			}
@@ -229,6 +300,8 @@ type signingRunFixture struct {
 	bundleID    string
 	profileUUID string
 	trustAnchor []byte
+	// signProfile signs the fixture's profile with some of its keys replaced.
+	signProfile func(changes map[string]any) []byte
 }
 
 func newSigningRunFixture(t *testing.T, options signingRunFixtureOptions) *signingRunFixture {
@@ -279,7 +352,7 @@ func newSigningRunFixture(t *testing.T, options signingRunFixtureOptions) *signi
 	if options.noDevices {
 		devices = nil
 	}
-	profilePlist, err := plist.Marshal(map[string]any{
+	payload := map[string]any{
 		"UUID":                        profileUUID,
 		"Name":                        "Release Testing",
 		"Platform":                    platforms,
@@ -295,22 +368,28 @@ func newSigningRunFixture(t *testing.T, options signingRunFixtureOptions) *signi
 			"com.apple.developer.team-identifier": teamID,
 			"get-task-allow":                      options.getTaskAllow,
 		},
-	}, plist.XMLFormat)
-	if err != nil {
-		t.Fatalf("marshal profile plist: %v", err)
 	}
-
 	cmsKey, cmsCert := makeSigningRunCertificate(t, "Profile Signer", "", now)
-	signed, err := pkcs7.NewSignedData(profilePlist)
-	if err != nil {
-		t.Fatalf("new signed data: %v", err)
-	}
-	if err := signed.AddSigner(cmsCert, cmsKey, pkcs7.SignerInfoConfig{}); err != nil {
-		t.Fatalf("add profile signer: %v", err)
-	}
-	profile, err := signed.Finish()
-	if err != nil {
-		t.Fatalf("finish profile CMS: %v", err)
+	signProfile := func(changes map[string]any) []byte {
+		t.Helper()
+		changed := maps.Clone(payload)
+		maps.Copy(changed, changes)
+		profilePlist, err := plist.Marshal(changed, plist.XMLFormat)
+		if err != nil {
+			t.Fatalf("marshal profile plist: %v", err)
+		}
+		signed, err := pkcs7.NewSignedData(profilePlist)
+		if err != nil {
+			t.Fatalf("new signed data: %v", err)
+		}
+		if err := signed.AddSigner(cmsCert, cmsKey, pkcs7.SignerInfoConfig{}); err != nil {
+			t.Fatalf("add profile signer: %v", err)
+		}
+		profile, err := signed.Finish()
+		if err != nil {
+			t.Fatalf("finish profile CMS: %v", err)
+		}
+		return profile
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(cmsCert)
@@ -318,14 +397,27 @@ func newSigningRunFixture(t *testing.T, options signingRunFixtureOptions) *signi
 	return &signingRunFixture{
 		identity:    identity,
 		password:    "secret",
-		profile:     profile,
+		profile:     signProfile(nil),
 		roots:       roots,
 		now:         now,
 		teamID:      teamID,
 		bundleID:    bundleID,
 		profileUUID: profileUUID,
 		trustAnchor: trustAnchor,
+		signProfile: signProfile,
 	}
+}
+
+// signProfileFor signs the fixture's profile for another bundle ID.
+func (fixture *signingRunFixture) signProfileFor(bundleID, uuid string) []byte {
+	return fixture.signProfile(map[string]any{
+		"UUID": uuid,
+		"Entitlements": map[string]any{
+			"application-identifier":              fixture.teamID + "." + bundleID,
+			"com.apple.developer.team-identifier": fixture.teamID,
+			"get-task-allow":                      false,
+		},
+	})
 }
 
 func makeSigningRunCodeSigningLeafCertificate(t *testing.T, commonName, teamID string, now time.Time, selfSigned bool) (*rsa.PrivateKey, *x509.Certificate, []byte) {
@@ -496,11 +588,11 @@ func TestWithSigningRunInputDataClearsMutableInputs(t *testing.T) {
 				"password": []byte("secret-password\r\n"),
 			}
 			err := withSigningRunInputData(
-				signingRunOptions{IdentityPath: "identity", ProfilePath: "profile", IdentityPasswordPath: "password"},
+				signingRunOptions{IdentityPath: "identity", ProfilePaths: []string{"profile"}, IdentityPasswordPath: "password"},
 				func(path string, _ int64, _ bool) ([]byte, error) { return inputs[path], nil },
-				func(gotIdentity, gotPassword, gotProfile []byte) error {
-					if string(gotIdentity) != "private-pkcs12" || string(gotPassword) != "secret-password" || string(gotProfile) != "profile-with-device-identifiers" {
-						t.Fatalf("operation inputs were changed too early: identity=%q password=%q profile=%q", gotIdentity, gotPassword, gotProfile)
+				func(gotIdentity, gotPassword []byte, gotProfiles [][]byte) error {
+					if string(gotIdentity) != "private-pkcs12" || string(gotPassword) != "secret-password" || len(gotProfiles) != 1 || string(gotProfiles[0]) != "profile-with-device-identifiers" {
+						t.Fatalf("operation inputs were changed too early: identity=%q password=%q profile=%q", gotIdentity, gotPassword, gotProfiles)
 					}
 					return test.operationErr
 				},
@@ -521,14 +613,14 @@ func TestWithSigningRunInputDataClearsEarlierInputsOnReadFailure(t *testing.T) {
 	identity := []byte("private-pkcs12")
 	profileErr := errors.New("profile read failed")
 	err := withSigningRunInputData(
-		signingRunOptions{IdentityPath: "identity", ProfilePath: "profile"},
+		signingRunOptions{IdentityPath: "identity", ProfilePaths: []string{"profile"}},
 		func(path string, _ int64, _ bool) ([]byte, error) {
 			if path == "identity" {
 				return identity, nil
 			}
 			return nil, profileErr
 		},
-		func(_, _, _ []byte) error {
+		func(_, _ []byte, _ [][]byte) error {
 			t.Fatal("operation must not run after a read failure")
 			return nil
 		},
@@ -562,7 +654,7 @@ func TestSanitizedChildEnvironmentFiltersSecretsAndInvalidEntries(t *testing.T) 
 
 func TestRunSigningEnvironmentOrdinarySetupAndCleanupFailuresRemainRootRenderable(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
-	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if err != nil {
 		t.Fatalf("inspect fixture: %v", err)
 	}
@@ -574,7 +666,7 @@ func TestRunSigningEnvironmentOrdinarySetupAndCleanupFailuresRemainRootRenderabl
 	deps.Stderr = &stderr
 	deps.CreateKeychain = func(context.Context, string, []byte) error { return setupErr }
 	deps.RemoveKeychainSearchEntry = func(context.Context, string) error { return cleanupErr }
-	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, fixture.profile, inspection, nil)
+	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, [][]byte{fixture.profile}, inspection, nil)
 	if !errors.Is(runErr, setupErr) || !errors.Is(runErr, cleanupErr) {
 		t.Fatalf("error = %v, want setup and cleanup causes", runErr)
 	}
@@ -597,7 +689,7 @@ func TestRunSigningEnvironmentOrdinarySetupAndCleanupFailuresRemainRootRenderabl
 
 func TestRunSigningEnvironmentPropagatesEarlyTempCleanupFailure(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
-	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if err != nil {
 		t.Fatalf("inspect fixture: %v", err)
 	}
@@ -607,7 +699,7 @@ func TestRunSigningEnvironmentPropagatesEarlyTempCleanupFailure(t *testing.T) {
 	deps := fakeSigningRunDeps(&events)
 	deps.KeychainSearchList = func(context.Context) ([]string, error) { return nil, setupErr }
 	deps.RemoveTempDir = func(string) error { events = append(events, "remove-temp"); return cleanupErr }
-	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, fixture.profile, inspection, nil)
+	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, [][]byte{fixture.profile}, inspection, nil)
 	if !errors.Is(runErr, setupErr) || !errors.Is(runErr, cleanupErr) {
 		t.Fatalf("error = %v, want setup and temp cleanup causes", runErr)
 	}
@@ -618,7 +710,7 @@ func TestRunSigningEnvironmentPropagatesEarlyTempCleanupFailure(t *testing.T) {
 
 func TestRunSigningEnvironmentRejectsMissingLockReleaseFunction(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
-	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if err != nil {
 		t.Fatalf("inspect fixture: %v", err)
 	}
@@ -626,7 +718,7 @@ func TestRunSigningEnvironmentRejectsMissingLockReleaseFunction(t *testing.T) {
 	deps := fakeSigningRunDeps(&events)
 	deps.AcquireLock = func(context.Context) (func() error, error) { return nil, nil }
 
-	_, err = runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, fixture.profile, inspection, nil)
+	_, err = runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, [][]byte{fixture.profile}, inspection, nil)
 	if err == nil || !strings.Contains(err.Error(), "lock returned no release function") {
 		t.Fatalf("missing lock release error = %v", err)
 	}
@@ -637,7 +729,7 @@ func TestRunSigningEnvironmentRejectsMissingLockReleaseFunction(t *testing.T) {
 
 func TestRunSigningEnvironmentChildAndCleanupFailureRendersCompanion(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
-	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if err != nil {
 		t.Fatalf("inspect fixture: %v", err)
 	}
@@ -655,7 +747,7 @@ func TestRunSigningEnvironmentChildAndCleanupFailureRendersCompanion(t *testing.
 		}
 		return nil
 	}
-	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, fixture.profile, inspection, nil)
+	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, [][]byte{fixture.profile}, inspection, nil)
 	if code, ok := shared.ProcessExitCode(runErr); !ok || code != 42 {
 		t.Fatalf("process exit = %d, %t; want 42, true; error=%v", code, ok, runErr)
 	}
@@ -666,7 +758,7 @@ func TestRunSigningEnvironmentChildAndCleanupFailureRendersCompanion(t *testing.
 
 func TestRunSigningEnvironmentChildAndUnlockFailureRendersCompanion(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
-	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if err != nil {
 		t.Fatalf("inspect fixture: %v", err)
 	}
@@ -677,7 +769,7 @@ func TestRunSigningEnvironmentChildAndUnlockFailureRendersCompanion(t *testing.T
 	deps.Stderr = &stderr
 	deps.AcquireLock = func(context.Context) (func() error, error) { return func() error { return unlockErr }, nil }
 	deps.RunChild = func(context.Context, []string) error { return shared.NewProcessExitError(42) }
-	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, fixture.profile, inspection, nil)
+	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, [][]byte{fixture.profile}, inspection, nil)
 	if code, ok := shared.ProcessExitCode(runErr); !ok || code != 42 {
 		t.Fatalf("process exit = %d, %t; want 42, true; error=%v", code, ok, runErr)
 	}
@@ -780,7 +872,7 @@ func TestWithSigningRunReceiptDoesNotReplaceDestinationCreatedDuringRun(t *testi
 
 func TestRunSigningEnvironmentRestoresStateInReverseOrder(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
-	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if err != nil {
 		t.Fatalf("inspect fixture: %v", err)
 	}
@@ -829,7 +921,7 @@ func TestRunSigningEnvironmentRestoresStateInReverseOrder(t *testing.T) {
 		RunChild:      func(context.Context, []string) error { events = append(events, "child"); return nil },
 	}
 
-	result, err := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"xcodebuild"}}, fixture.profile, inspection, nil)
+	result, err := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"xcodebuild"}}, [][]byte{fixture.profile}, inspection, nil)
 	if err != nil {
 		t.Fatalf("runSigningEnvironment() error: %v", err)
 	}
@@ -850,7 +942,7 @@ func TestRunSigningEnvironmentRestoresStateInReverseOrder(t *testing.T) {
 
 func TestRunSigningEnvironmentRestoresAfterEachSetupFailure(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
-	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if err != nil {
 		t.Fatalf("inspect fixture: %v", err)
 	}
@@ -899,7 +991,7 @@ func TestRunSigningEnvironmentRestoresAfterEachSetupFailure(t *testing.T) {
 				return nil
 			}
 
-			_, gotErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, fixture.profile, inspection, nil)
+			_, gotErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, [][]byte{fixture.profile}, inspection, nil)
 			if !errors.Is(gotErr, fail) {
 				t.Fatalf("error = %v, want injected failure", gotErr)
 			}
@@ -915,7 +1007,7 @@ func TestRunSigningEnvironmentRestoresAfterEachSetupFailure(t *testing.T) {
 
 func TestRunSigningEnvironmentCleansUpProfileWhenInstallerReturnsErrorAfterJournaling(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
-	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	inspection, err := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if err != nil {
 		t.Fatalf("inspect fixture: %v", err)
 	}
@@ -943,7 +1035,7 @@ func TestRunSigningEnvironmentCleansUpProfileWhenInstallerReturnsErrorAfterJourn
 	deps.RemoveTempDir = func(string) error { events = append(events, "remove-temp"); return nil }
 	deps.RemoveJournal = func() error { events = append(events, "remove-journal"); return nil }
 
-	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, fixture.profile, inspection, nil)
+	_, runErr := runSigningEnvironment(context.Background(), deps, signingRunOptions{Child: []string{"tool"}}, [][]byte{fixture.profile}, inspection, nil)
 	if !errors.Is(runErr, installErr) || !errors.Is(runErr, profileCleanupErr) {
 		t.Fatalf("error = %v, want install and profile cleanup causes", runErr)
 	}
@@ -1005,7 +1097,8 @@ func TestSigningRunCommandThreadsFlagsAndChildArgv(t *testing.T) {
 		"--identity", "App.p12",
 		"--identity-password-file", "p12-password",
 		"--profile", "App.mobileprovision",
-		"--purpose", "release-testing",
+		"--profile", "Widget.mobileprovision",
+		"--purpose", "app-store-connect",
 		"--receipt", "run.json",
 		"--", "xcodebuild", "-exportArchive", "--looks-like-a-flag",
 	}
@@ -1017,7 +1110,7 @@ func TestSigningRunCommandThreadsFlagsAndChildArgv(t *testing.T) {
 	}
 	want := signingRunOptions{
 		IdentityPath: "App.p12", IdentityPasswordPath: "p12-password",
-		ProfilePath: "App.mobileprovision", Purpose: "release-testing",
+		ProfilePaths: []string{"App.mobileprovision", "Widget.mobileprovision"}, Purpose: "app-store-connect",
 		ReceiptPath: "run.json", Child: []string{"xcodebuild", "-exportArchive", "--looks-like-a-flag"},
 	}
 	if !reflect.DeepEqual(got, want) {

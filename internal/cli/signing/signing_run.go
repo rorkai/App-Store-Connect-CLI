@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,9 +34,10 @@ import (
 )
 
 const (
-	signingRunPurposeReleaseTesting = "release-testing"
-	signingRunInputLimit            = 16 << 20
-	signingRunPasswordLimit         = 64 << 10
+	signingRunPurposeReleaseTesting  = "release-testing"
+	signingRunPurposeAppStoreConnect = "app-store-connect"
+	signingRunInputLimit             = 16 << 20
+	signingRunPasswordLimit          = 64 << 10
 )
 
 // ErrEphemeralRecoveryJournalInvalid means the retained signing recovery
@@ -45,7 +47,7 @@ var ErrEphemeralRecoveryJournalInvalid = errors.New("invalid ephemeral signing r
 type signingRunOptions struct {
 	IdentityPath              string
 	IdentityPasswordPath      string
-	ProfilePath               string
+	ProfilePaths              []string
 	Purpose                   string
 	ReceiptPath               string
 	Child                     []string
@@ -88,6 +90,8 @@ type signingRunIdentity struct {
 	CertificateSHA256 string
 }
 
+// signingRunInspection holds the identity and the profile given first.
+// Additional holds the profiles given after it, one per bundle ID.
 type signingRunInspection struct {
 	ProfileUUID        string
 	TeamID             string
@@ -98,6 +102,7 @@ type signingRunInspection struct {
 	ProfileSHA256      string
 	Certificate        *x509.Certificate
 	PrivateKey         crypto.PrivateKey
+	Additional         []*signingRunInspection
 }
 
 type signingRunProfileInstall struct {
@@ -132,9 +137,14 @@ type signingRunDeps struct {
 }
 
 type signingRunJournal struct {
-	SchemaVersion       int    `json:"schemaVersion"`
-	TempDir             string `json:"tempDir"`
-	KeychainPath        string `json:"keychainPath"`
+	SchemaVersion int    `json:"schemaVersion"`
+	TempDir       string `json:"tempDir"`
+	KeychainPath  string `json:"keychainPath"`
+	signingRunJournalProfile
+	AdditionalProfiles []signingRunJournalProfile `json:"additionalProfiles,omitempty"`
+}
+
+type signingRunJournalProfile struct {
 	ProfilePath         string `json:"profilePath,omitempty"`
 	StagedProfilePath   string `json:"stagedProfilePath,omitempty"`
 	ProfileDigest       string `json:"profileDigest,omitempty"`
@@ -169,6 +179,26 @@ type signingRunReceipt struct {
 	BundleID             string `json:"bundleId"`
 	ProfileCleanupState  string `json:"profileCleanupState"`
 	KeychainCleanupState string `json:"keychainCleanupState"`
+	// Profiles lists every profile when more than one was given. The fields
+	// above then describe the first, except that ProfileCleanupState is failed
+	// when any profile could not be removed.
+	Profiles []signingRunReceiptProfile `json:"profiles,omitempty"`
+}
+
+type signingRunReceiptProfile struct {
+	ProfileSHA256       string `json:"profileSha256"`
+	ProfileUUID         string `json:"profileUuid"`
+	BundleID            string `json:"bundleId"`
+	ProfileCleanupState string `json:"profileCleanupState"`
+}
+
+func (receipt *signingRunReceipt) setProfileCleanupState(index int, state string) {
+	if index == 0 || state == "failed" {
+		receipt.ProfileCleanupState = state
+	}
+	if len(receipt.Profiles) > 0 {
+		receipt.Profiles[index].ProfileCleanupState = state
+	}
 }
 
 var signingRunUUIDPattern = &lazyregexp.Regexp{Expr: `(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`}
@@ -252,7 +282,7 @@ func RunEphemeral(ctx context.Context, d *shared.Deps, options EphemeralRunOptio
 	return executeSigningOperationFn(ctx, d, signingRunOptions{
 		IdentityPath:              options.IdentityPath,
 		IdentityPasswordPath:      options.IdentityPasswordPath,
-		ProfilePath:               options.ProfilePath,
+		ProfilePaths:              []string{options.ProfilePath},
 		Purpose:                   signingRunPurposeReleaseTesting,
 		ReceiptPath:               options.ReceiptPath,
 		ExpectedCertificateSHA256: expectedCertificateSHA256,
@@ -361,23 +391,31 @@ func newSigningRunCommand(d *shared.Deps) *ffcli.Command {
 
 	identityPath := fs.String("identity", "", "Path to a PKCS#12 distribution identity")
 	identityPasswordPath := fs.String("identity-password-file", "", "Path to a file containing the PKCS#12 password")
-	profilePath := fs.String("profile", "", "Path to the provisioning profile to install for the child")
-	purpose := fs.String("purpose", signingRunPurposeReleaseTesting, "Signing purpose (release-testing)")
+	var profilePaths shared.MultiStringFlag
+	fs.Var(&profilePaths, "profile", "Path to a provisioning profile to install for the child (repeatable, one per bundle ID; required)")
+	purpose := fs.String("purpose", signingRunPurposeReleaseTesting, "Signing purpose, which every profile must match: release-testing or app-store-connect")
 	receiptPath := fs.String("receipt", "", "Write a redacted JSON execution receipt to this path")
 
 	return &ffcli.Command{
 		Name:       "run",
-		ShortUsage: "asc signing run --identity PATH --profile PATH [flags] -- <command> [args...]",
+		ShortUsage: "asc signing run --identity PATH --profile PATH [--profile PATH ...] [flags] -- <command> [args...]",
 		ShortHelp:  "Run one command with an ephemeral signing identity.",
-		LongHelp: `Run one command with an ephemeral signing identity and provisioning profile.
+		LongHelp: `Run one command with an ephemeral signing identity and its provisioning profiles.
 
 The identity is imported into a dedicated temporary keychain and is available
 only while the child command runs. The child is executed directly without a
 shell and inherits stdin, stdout, and stderr. Put the child command after --.
 
+--purpose release-testing takes iOS ad hoc profiles. --purpose app-store-connect
+takes iOS App Store profiles. For an app with extensions, repeat --profile once
+per bundle ID. Every profile must contain the identity's certificate and belong
+to the same team. Profiles that asc installs are removed when the child ends; a
+profile that was already installed stays.
+
 Examples:
   asc signing run --identity .asc/signing/App.p12 --profile .asc/signing/App.mobileprovision -- xcodebuild -exportArchive
-  asc signing run --identity .asc/signing/App.p12 --identity-password-file .asc/secrets/p12-password --profile .asc/signing/App.mobileprovision --receipt .asc/distribution/signing-run.json -- xcodebuild -exportArchive`,
+  asc signing run --identity .asc/signing/App.p12 --identity-password-file .asc/secrets/p12-password --profile .asc/signing/App.mobileprovision --receipt .asc/distribution/signing-run.json -- xcodebuild -exportArchive
+  asc signing run --identity .asc/signing/App.p12 --purpose app-store-connect --profile .asc/signing/App.mobileprovision --profile .asc/signing/Widget.mobileprovision -- xcodebuild -exportArchive`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -385,13 +423,12 @@ Examples:
 			if identity == "" {
 				return d.RequiredFlagError("--identity", "--identity is required")
 			}
-			profile := strings.TrimSpace(*profilePath)
-			if profile == "" {
+			if len(profilePaths) == 0 {
 				return d.RequiredFlagError("--profile", "--profile is required")
 			}
 			purposeValue := strings.TrimSpace(*purpose)
-			if purposeValue != signingRunPurposeReleaseTesting {
-				return d.InvalidUsageError(`--purpose must be "release-testing"`)
+			if purposeValue != signingRunPurposeReleaseTesting && purposeValue != signingRunPurposeAppStoreConnect {
+				return d.InvalidUsageError(`--purpose must be "release-testing" or "app-store-connect"`)
 			}
 			if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
 				return d.MissingUsageError("a child command is required after --")
@@ -400,7 +437,7 @@ Examples:
 			return classifySigningInputError(executeSigningRunFn(ctx, d, signingRunOptions{
 				IdentityPath:         identity,
 				IdentityPasswordPath: strings.TrimSpace(*identityPasswordPath),
-				ProfilePath:          profile,
+				ProfilePaths:         append([]string(nil), profilePaths...),
 				Purpose:              purposeValue,
 				ReceiptPath:          strings.TrimSpace(*receiptPath),
 				Child:                append([]string(nil), args...),
@@ -423,12 +460,12 @@ func executeSigningOperation(ctx context.Context, d *shared.Deps, options signin
 	if !signingRunSecurityAvailable() {
 		return shared.NewValidationError(fmt.Errorf("signing run requires a cgo-enabled macOS build"))
 	}
-	return withSigningRunInputData(options, readBoundedSigningRunFile, func(identityData, identityPassword, profileData []byte) error {
+	return withSigningRunInputData(options, readBoundedSigningRunFile, func(identityData, identityPassword []byte, profiles [][]byte) error {
 		roots, err := signingRunSystemRootsFn()
 		if err != nil {
 			return fmt.Errorf("signing run: load system certificate roots: %w", err)
 		}
-		inspection, err := inspectSigningRunInputs(identityData, identityPassword, profileData, roots, d.Now())
+		inspection, err := inspectSigningRunInputs(identityData, identityPassword, profiles, options.Purpose, roots, d.Now())
 		if err != nil {
 			return fmt.Errorf("signing run: preflight: %w", err)
 		}
@@ -439,7 +476,7 @@ func executeSigningOperation(ctx context.Context, d *shared.Deps, options signin
 		runCtx, stopSignals := platformSigningRunContext(ctx)
 		defer stopSignals()
 		return withSigningRunReceipt(deps.Stderr, options.ReceiptPath, func() (signingRunReceipt, error) {
-			return signingRunEnvironmentFn(runCtx, deps, options, profileData, inspection, operation)
+			return signingRunEnvironmentFn(runCtx, deps, options, profiles, inspection, operation)
 		})
 	})
 }
@@ -495,18 +532,22 @@ func validateSigningRunExpectedDigests(options signingRunOptions, inspection *si
 func withSigningRunInputData(
 	options signingRunOptions,
 	readFile func(string, int64, bool) ([]byte, error),
-	operation func(identityData, identityPassword, profileData []byte) error,
+	operation func(identityData, identityPassword []byte, profiles [][]byte) error,
 ) error {
 	identityData, err := readFile(options.IdentityPath, signingRunInputLimit, true)
 	if err != nil {
 		return signingInputReadError("--identity", fmt.Errorf("signing run: read identity: %w", err))
 	}
 	defer clear(identityData)
-	profileData, err := readFile(options.ProfilePath, signingRunInputLimit, false)
-	if err != nil {
-		return signingInputReadError("--profile", fmt.Errorf("signing run: read profile: %w", err))
+	profiles := make([][]byte, 0, len(options.ProfilePaths))
+	for _, path := range options.ProfilePaths {
+		profileData, err := readFile(path, signingRunInputLimit, false)
+		if err != nil {
+			return signingInputReadError("--profile", fmt.Errorf("signing run: read profile: %w", err))
+		}
+		defer clear(profileData)
+		profiles = append(profiles, profileData)
 	}
-	defer clear(profileData)
 	var passwordData []byte
 	if options.IdentityPasswordPath != "" {
 		passwordData, err = readFile(options.IdentityPasswordPath, signingRunPasswordLimit, true)
@@ -517,7 +558,7 @@ func withSigningRunInputData(
 	defer clear(passwordData)
 	identityPassword := bytes.TrimSuffix(passwordData, []byte("\n"))
 	identityPassword = bytes.TrimSuffix(identityPassword, []byte("\r"))
-	return operation(identityData, identityPassword, profileData)
+	return operation(identityData, identityPassword, profiles)
 }
 
 func finishSigningRunReceipt(stderr io.Writer, path string, receipt signingRunReceipt, runErr error) error {
@@ -596,7 +637,7 @@ func runSigningEnvironment(
 	ctx context.Context,
 	deps signingRunDeps,
 	options signingRunOptions,
-	profileData []byte,
+	profiles [][]byte,
 	inspection *signingRunInspection,
 	operation func(context.Context) error,
 ) (receipt signingRunReceipt, resultErr error) {
@@ -622,6 +663,18 @@ func runSigningEnvironment(
 		BundleID:             inspection.BundleID,
 		ProfileCleanupState:  "not-installed",
 		KeychainCleanupState: "not-created",
+	}
+	inspections := append([]*signingRunInspection{inspection}, inspection.Additional...)
+	if len(profiles) != len(inspections) {
+		return receipt, fmt.Errorf("signing inspection does not cover every provisioning profile")
+	}
+	if len(inspections) > 1 {
+		for _, inspected := range inspections {
+			receipt.Profiles = append(receipt.Profiles, signingRunReceiptProfile{
+				ProfileSHA256: inspected.ProfileSHA256, ProfileUUID: inspected.ProfileUUID,
+				BundleID: inspected.BundleID, ProfileCleanupState: "not-installed",
+			})
+		}
 	}
 	unlock, err := deps.AcquireLock(ctx)
 	if err != nil {
@@ -700,17 +753,20 @@ func runSigningEnvironment(
 	}
 
 	keychainAttempted := false
-	profileInstall := signingRunProfileInstall{}
+	profileInstalls := make([]signingRunProfileInstall, len(profiles))
 	cleanup := func() error {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		var cleanupErr error
-		if profileInstall.Created || profileInstall.StagedPath != "" {
-			if err := deps.RemoveProfile(profileInstall); err != nil {
-				receipt.ProfileCleanupState = "failed"
-				cleanupErr = errors.Join(cleanupErr, fmt.Errorf("remove installed provisioning profile: %w", err))
+		for index, install := range profileInstalls {
+			if !install.Created && install.StagedPath == "" {
+				continue
+			}
+			if err := deps.RemoveProfile(install); err != nil {
+				receipt.setProfileCleanupState(index, "failed")
+				cleanupErr = errors.Join(cleanupErr, fmt.Errorf("remove installed provisioning profile: %w", signingRunProfileError(strconv.Quote(inspections[index].BundleID), len(profiles), err)))
 			} else {
-				receipt.ProfileCleanupState = "removed"
+				receipt.setProfileCleanupState(index, "removed")
 			}
 		}
 		if keychainAttempted {
@@ -769,37 +825,48 @@ func runSigningEnvironment(
 	if err := deps.ImportIdentity(ctx, keychainPath, keychainPassword, normalizedIdentity, importPasswordText, inspection.CertificateSHA1); err != nil {
 		return finish(fmt.Errorf("import identity into temporary keychain: %w", err))
 	}
-	installedProfile, err := deps.InstallProfile(ctx, inspection.ProfileUUID, profileData, inspection.ProfileSHA256, func(planned signingRunProfileInstall) error {
-		// Keep the ownership proof in memory even if the installer reports a
-		// later error and returns a zero value. Cleanup must not depend on the
-		// installer preserving its result on failure.
-		profileInstall = planned
-		journal.ProfilePath = planned.Path
-		journal.StagedProfilePath = planned.StagedPath
-		journal.ProfileDigest = planned.Digest
-		journal.StagedProfileDigest = planned.StagedDigest
-		journal.ProfileDevice = planned.Device
-		journal.ProfileInode = planned.Inode
-		journal.ProfileCreated = true
-		if err := deps.WriteJournal(journal, true); err != nil {
-			// The initial journal is already durable, but retry this overwrite
-			// once so a cleanup failure retains the staged profile coordinates.
-			retryErr := deps.WriteJournal(journal, true)
-			return errors.Join(err, retryErr)
+	journaledProfiles := make([]signingRunJournalProfile, len(profiles))
+	for index, inspected := range inspections {
+		installedProfile, err := deps.InstallProfile(ctx, inspected.ProfileUUID, profiles[index], inspected.ProfileSHA256, func(planned signingRunProfileInstall) error {
+			// Keep the ownership proof in memory even if the installer reports a
+			// later error and returns a zero value. Cleanup must not depend on the
+			// installer preserving its result on failure.
+			profileInstalls[index] = planned
+			journaledProfiles[index] = signingRunJournalProfile{
+				ProfilePath:         planned.Path,
+				StagedProfilePath:   planned.StagedPath,
+				ProfileDigest:       planned.Digest,
+				StagedProfileDigest: planned.StagedDigest,
+				ProfileDevice:       planned.Device,
+				ProfileInode:        planned.Inode,
+				ProfileCreated:      true,
+			}
+			// Every write repeats the profiles installed before this one, so
+			// recovery covers all of them after an interruption at any point.
+			journal.signingRunJournalProfile = journaledProfiles[0]
+			journal.AdditionalProfiles = slices.DeleteFunc(slices.Clone(journaledProfiles[1:]), func(profile signingRunJournalProfile) bool {
+				return !profile.ProfileCreated
+			})
+			if err := deps.WriteJournal(journal, true); err != nil {
+				// The initial journal is already durable, but retry this overwrite
+				// once so a cleanup failure retains the staged profile coordinates.
+				retryErr := deps.WriteJournal(journal, true)
+				return errors.Join(err, retryErr)
+			}
+			return nil
+		})
+		if err != nil {
+			if installedProfile.Created || installedProfile.StagedPath != "" {
+				profileInstalls[index] = installedProfile
+			}
+			return finish(fmt.Errorf("install provisioning profile: %w", signingRunProfileError(strconv.Quote(inspected.BundleID), len(profiles), err)))
 		}
-		return nil
-	})
-	if err != nil {
-		if installedProfile.Created || installedProfile.StagedPath != "" {
-			profileInstall = installedProfile
+		profileInstalls[index] = installedProfile
+		if installedProfile.Created {
+			receipt.setProfileCleanupState(index, "pending")
+		} else {
+			receipt.setProfileCleanupState(index, "reused")
 		}
-		return finish(fmt.Errorf("install provisioning profile: %w", err))
-	}
-	profileInstall = installedProfile
-	if profileInstall.Created {
-		receipt.ProfileCleanupState = "pending"
-	} else {
-		receipt.ProfileCleanupState = "reused"
 	}
 
 	currentSearchList, err := deps.KeychainSearchList(ctx)
@@ -827,11 +894,60 @@ func runSigningEnvironment(
 	return finish(nil)
 }
 
-func inspectSigningRunInputs(identityData, identityPassword, profileData []byte, roots *x509.CertPool, now time.Time) (*signingRunInspection, error) {
+// signingRunProfileError names the profile that err is about when a run has
+// more than one.
+func signingRunProfileError(name string, count int, err error) error {
+	if count < 2 {
+		return err
+	}
+	return fmt.Errorf("%s: %w", name, err)
+}
+
+// inspectSigningRunInputs checks every profile against the identity and
+// against the other profiles before any local signing state changes. Each
+// profile must name a team in the identity certificate, and that certificate
+// must be embedded in each profile.
+func inspectSigningRunInputs(identityData, identityPassword []byte, profiles [][]byte, purpose string, roots *x509.CertPool, now time.Time) (*signingRunInspection, error) {
 	identity, err := inspectSigningRunIdentity(identityData, identityPassword, now)
 	if err != nil {
 		return nil, err
 	}
+	var primary *signingRunInspection
+	for index, profileData := range profiles {
+		inspection, err := inspectSigningRunProfile(identity, profileData, purpose, roots, now)
+		if err != nil {
+			return nil, signingRunProfileError(fmt.Sprintf("--profile %d of %d", index+1, len(profiles)), len(profiles), err)
+		}
+		if primary == nil {
+			primary = inspection
+			continue
+		}
+		for _, earlier := range append([]*signingRunInspection{primary}, primary.Additional...) {
+			if err := checkSigningRunProfilePair(earlier, inspection); err != nil {
+				return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: err}
+			}
+		}
+		primary.Additional = append(primary.Additional, inspection)
+	}
+	if primary == nil {
+		return nil, fmt.Errorf("provisioning profile is %w", inputerror.ErrRequired)
+	}
+	return primary, nil
+}
+
+func checkSigningRunProfilePair(earlier, later *signingRunInspection) error {
+	switch {
+	case earlier.TeamID != later.TeamID:
+		return fmt.Errorf("provisioning profiles for %q and %q belong to different teams (%s and %s)", earlier.BundleID, later.BundleID, earlier.TeamID, later.TeamID)
+	case strings.EqualFold(earlier.BundleID, later.BundleID):
+		return fmt.Errorf("two provisioning profiles are for bundle ID %q; pass --profile once per bundle ID", later.BundleID)
+	case strings.EqualFold(earlier.ProfileUUID, later.ProfileUUID):
+		return fmt.Errorf("provisioning profiles for %q and %q have the same UUID", earlier.BundleID, later.BundleID)
+	}
+	return nil
+}
+
+func inspectSigningRunProfile(identity *signingRunIdentity, profileData []byte, purpose string, roots *x509.CertPool, now time.Time) (*signingRunInspection, error) {
 	certificate := identity.Certificate
 
 	p7, err := pkcs7.Parse(profileData)
@@ -866,7 +982,7 @@ func inspectSigningRunInputs(identityData, identityPassword, profileData []byte,
 		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile does not target iOS")}
 	}
 	if profile.ProvisionsAllDevices {
-		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile is an enterprise profile, not release-testing")}
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile is an enterprise profile, not %s", purpose)}
 	}
 	if value, exists := profile.Entitlements["get-task-allow"]; exists {
 		allowed, ok := value.(bool)
@@ -874,7 +990,7 @@ func inspectSigningRunInputs(identityData, identityPassword, profileData []byte,
 			return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile get-task-allow entitlement must be a boolean")}
 		}
 		if allowed {
-			return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile is a development profile, not release-testing")}
+			return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile is a development profile, not %s", purpose)}
 		}
 	}
 	devices := make([]string, 0, len(profile.ProvisionedDevices))
@@ -885,8 +1001,11 @@ func inspectSigningRunInputs(identityData, identityPassword, profileData []byte,
 		}
 		devices = append(devices, device)
 	}
-	if len(devices) == 0 {
-		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile has no registered devices")}
+	if purpose == signingRunPurposeAppStoreConnect && len(devices) > 0 {
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile has registered devices, so it is an ad hoc profile, not %s", purpose)}
+	}
+	if purpose != signingRunPurposeAppStoreConnect && len(devices) == 0 {
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile has no registered devices, which %s needs", purpose)}
 	}
 
 	teamID, err := signingRunTeamID(profile.TeamIdentifier)
