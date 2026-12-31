@@ -393,9 +393,10 @@ func unknownFlagError(analysis invocationAnalysis, commandName string) error {
 var longFlagPattern = &lazyregexp.Regexp{Expr: `^--[a-z][a-z0-9-]*$`}
 
 // laterUnknownFlags names the long flags after args[first], itself an unknown
-// flag, that the leaf command does not define either.
+// flag, that the leaf command does not define either. A command that takes
+// words may mean them as words.
 func laterUnknownFlags(command *ffcli.Command, args []string, first int) []string {
-	if len(command.Subcommands) > 0 {
+	if len(command.Subcommands) > 0 || shared.UsageDeclaresOperands(command.ShortUsage) {
 		return nil
 	}
 	firstName, _, _ := strings.Cut(args[first], "=")
