@@ -357,6 +357,34 @@ func TestResolveIAPID_WithAppContextDoesNotSuppressNumericAmbiguity(t *testing.T
 	}
 }
 
+func TestResolveSelectorRejectsIDOfAnotherPurchase(t *testing.T) {
+	const selector = "9000000001"
+	iaps := &sequenceIAPLookupStub{responses: []*asc.InAppPurchasesV2Response{
+		iapResponse(iapLookupFixture{id: "9000000002", productID: selector, name: "Second"}),
+		iapResponse(
+			iapLookupFixture{id: selector, productID: "com.example.first", name: "First"},
+			iapLookupFixture{id: "9000000002", productID: selector, name: "Second"},
+		),
+	}}
+	if got, err := ResolveIAPID(context.Background(), iaps, "app-1", selector); err == nil || !strings.Contains(err.Error(), `is the ID of "First" and the product ID of "Second"`) {
+		t.Fatalf("ResolveIAPID() = %q, %v; want an error naming both purchases", got, err)
+	}
+
+	subscriptions := &sequenceSubscriptionLookupStub{
+		groupResponses: []*asc.SubscriptionGroupsResponse{subscriptionGroupsResponse("group-1"), subscriptionGroupsResponse("group-1")},
+		subscriptionResponses: map[string][]*asc.SubscriptionsResponse{"group-1": {
+			subscriptionsResponse(subscriptionLookupFixture{id: "9000000002", productID: selector, name: "Second"}),
+			subscriptionsResponse(
+				subscriptionLookupFixture{id: selector, productID: "com.example.first", name: "First"},
+				subscriptionLookupFixture{id: "9000000002", productID: selector, name: "Second"},
+			),
+		}},
+	}
+	if got, err := ResolveSubscriptionID(context.Background(), subscriptions, "app-1", selector); err == nil || !strings.Contains(err.Error(), `is the ID of "First" and the product ID of "Second"`) {
+		t.Fatalf("ResolveSubscriptionID() = %q, %v; want an error naming both subscriptions", got, err)
+	}
+}
+
 func TestResolveIAPID_FallsBackToFullScanForExactName(t *testing.T) {
 	stub := &sequenceIAPLookupStub{
 		responses: []*asc.InAppPurchasesV2Response{
