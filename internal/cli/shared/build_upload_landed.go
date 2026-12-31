@@ -49,7 +49,7 @@ func FindLandedBuildUpload(ctx context.Context, client *asc.Client, appID, versi
 		}
 		landed := &LandedBuildUpload{UploadID: uploadID, State: state}
 		if linked, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID); err == nil {
-			landed.BuildID, _ = buildIDForUpload(linked)
+			landed.BuildID, _ = BuildIDForUpload(linked)
 		}
 		return landed, nil
 	}
