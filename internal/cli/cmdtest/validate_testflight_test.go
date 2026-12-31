@@ -290,6 +290,9 @@ func TestValidateTestFlightMissingProcessingStateBlocksStrictOnly(t *testing.T) 
 		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 			t.Fatalf("failed to parse JSON output: %v", err)
 		}
+		if report.Valid == strict {
+			t.Fatalf("strict %v: valid = %v", strict, report.Valid)
+		}
 		check, ok := findCheck(report.Checks, "testflight.build.processing_state_unverified")
 		if !ok || check.Severity != validation.SeverityWarning {
 			t.Fatalf("strict %v: checks = %+v, want an unverified processing state warning", strict, report.Checks)
