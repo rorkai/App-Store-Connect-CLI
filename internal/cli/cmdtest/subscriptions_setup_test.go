@@ -1286,6 +1286,55 @@ func TestSubscriptionsSetupRejectsInitialPricePatchWhenExistingPricesMismatch(t 
 	}
 }
 
+func TestSubscriptionsSetupStopsBeforeWritingWrongTarget(t *testing.T) {
+	const existing = `{"data":[{"type":"subscriptions","id":"8000000001","attributes":{"name":"Pro","productId":"com.example.pro","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`
+	price := func(id, attrs, point string) string {
+		return fmt.Sprintf(`{"type":"subscriptionPrices","id":%q,"attributes":{%s"planType":"UPFRONT"},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":%q}},"territory":{"data":{"type":"territories","id":"USA"}}}}`, id, attrs, point)
+	}
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		pages map[string]string
+		want  string
+	}{
+		{
+			name: "group of another app",
+			args: []string{"--app", "1111111111"},
+			pages: map[string]string{
+				"/v1/apps/1111111111/subscriptionGroups": `{"data":[{"type":"subscriptionGroups","id":"33333333"}],"links":{}}`,
+			},
+			want: `subscription group "22222222" does not belong to app "1111111111"`,
+		},
+		{
+			name: "requested price is only the preserved one",
+			args: []string{"--price-point-id", "PP_OLD", "--price-territory", "USA"},
+			pages: map[string]string{
+				"/v1/subscriptionGroups/22222222/subscriptions": existing,
+				"/v1/subscriptions/8000000001/prices":           `{"data":[` + price("1", `"preserved":true,`, "PP_OLD") + `,` + price("2", ``, "PP_NEW") + `],"links":{}}`,
+			},
+			want: "the matching price is no longer in effect",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				body, ok := tc.pages[req.URL.Path]
+				if req.Method != http.MethodGet || !ok {
+					return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				}
+				return jsonHTTPResponse(http.StatusOK, body), nil
+			}))
+			args := append([]string{
+				"subscriptions", "setup", "--group-id", "22222222", "--reference-name", "Pro",
+				"--product-id", "com.example.pro", "--subscription-period", "ONE_MONTH", "--no-verify",
+			}, tc.args...)
+			_, stderr, code := runWithDeps(t, client, args...)
+			if code == rootcmd.ExitSuccess || !strings.Contains(stderr, tc.want) {
+				t.Fatalf("exit=%d stderr=%q, want %q", code, stderr, tc.want)
+			}
+		})
+	}
+}
+
 func TestSubscriptionsSetupRejectsStaleExistingAvailabilityBeforeLocalization(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
