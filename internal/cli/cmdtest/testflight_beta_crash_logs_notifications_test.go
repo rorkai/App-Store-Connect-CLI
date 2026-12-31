@@ -39,7 +39,7 @@ func TestTestFlightBetaNotificationsCreateReportsPreflightAutoNotify(t *testing.
 
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"),
-		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":true}}}`))
+		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":true,"externalBuildState":"READY_FOR_BETA_SUBMISSION"}}}`))
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "notifications", "send", "--build-id", "build-1")
 	if err != nil {
@@ -52,8 +52,8 @@ func TestTestFlightBetaNotificationsCreateReportsPreflightAutoNotify(t *testing.
 	if strings.Contains(stdout, `"data":`) || strings.Contains(stdout, `"links":`) {
 		t.Fatalf("expected action-only output, got %q", stdout)
 	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if !strings.Contains(stderr, "this command notified nobody") || !strings.Contains(stderr, "asc testflight review submit --build-id") {
+		t.Fatalf("expected a note that nothing was sent and the missing review, got %q", stderr)
 	}
 	if requestCount := len(reg.Requests()); requestCount != 1 {
 		t.Fatalf("expected one build beta detail request, got %d", requestCount)
@@ -80,8 +80,8 @@ func TestTestFlightBetaNotificationsCreateReportsRaceAutoNotify(t *testing.T) {
 	if strings.Contains(stdout, `"data":`) || strings.Contains(stdout, `"links":`) {
 		t.Fatalf("expected action-only output, got %q", stdout)
 	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if !strings.Contains(stderr, "this command notified nobody") {
+		t.Fatalf("expected a note that nothing was sent, got %q", stderr)
 	}
 	if requestCount := len(reg.Requests()); requestCount != 2 {
 		t.Fatalf("expected detail preflight and notification create requests, got %d", requestCount)

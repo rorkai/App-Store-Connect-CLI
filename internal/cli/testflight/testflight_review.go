@@ -555,6 +555,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("testflight beta-details view: failed to fetch: %w", err)
 			}
+			if strings.TrimSpace(*next) == "" && len(details.Data) == 1 {
+				shared.NoteApprovedBuildNotReleased(d.IO.ErrOut, trimmedBuildID, details.Data[0].Attributes)
+			}
 
 			return d.PrintOutput(details, *output.Output, *output.Pretty)
 		},

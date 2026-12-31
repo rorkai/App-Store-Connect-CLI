@@ -1,22 +1,26 @@
 package cmdtest
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 // Recorded App Store Connect response for a PATCH that asks to cancel a
 // review submission in a state that does not allow it.
 const reviewSubmissionNotCancellableBody = `{"errors":[{"status":"409","code":"CONFLICT","title":"Resource state is invalid.","detail":"Resource is not in cancellable state"}]}`
 
-func reviewSubmissionStateBody(id, state string) string {
-	return `{"data":{"type":"reviewSubmissions","id":"` + id + `","attributes":{"platform":"IOS","state":"` + state + `"}}}`
+func reviewSubmissionStateBody(state string) string {
+	return `{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"platform":"IOS","state":"` + state + `"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/reviewSubmissions/sub-1"}}`
 }
 
 type reviewCancelStateRun struct {
@@ -105,7 +109,7 @@ func TestReviewSubmissionsCancelExplainsNonCancellableState(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			run := runReviewCancelStateCommand(t, test.args, http.StatusConflict, reviewSubmissionNotCancellableBody, http.StatusOK, reviewSubmissionStateBody("sub-1", test.state))
+			run := runReviewCancelStateCommand(t, test.args, http.StatusConflict, reviewSubmissionNotCancellableBody, http.StatusOK, reviewSubmissionStateBody(test.state))
 
 			if run.err == nil {
 				t.Fatal("expected error, got nil")
@@ -131,7 +135,7 @@ func TestReviewSubmissionsCancelExplainsNonCancellableState(t *testing.T) {
 }
 
 func TestReviewSubmissionsCancelTreatsCancelingStateAsSuccess(t *testing.T) {
-	run := runReviewCancelStateCommand(t, []string{"review", "submissions-cancel", "--id", "sub-1", "--confirm"}, http.StatusConflict, reviewSubmissionNotCancellableBody, http.StatusOK, reviewSubmissionStateBody("sub-1", "CANCELING"))
+	run := runReviewCancelStateCommand(t, []string{"review", "submissions-cancel", "--id", "sub-1", "--confirm"}, http.StatusConflict, reviewSubmissionNotCancellableBody, http.StatusOK, reviewSubmissionStateBody("CANCELING"))
 
 	if run.err != nil {
 		t.Fatalf("run error: %v", run.err)
@@ -149,6 +153,49 @@ func TestReviewSubmissionsCancelTreatsCancelingStateAsSuccess(t *testing.T) {
 	wantRequests := []string{"PATCH /v1/reviewSubmissions/sub-1", "GET /v1/reviewSubmissions/sub-1"}
 	if !reflect.DeepEqual(run.requests, wantRequests) {
 		t.Fatalf("requests = %v, want %v", run.requests, wantRequests)
+	}
+}
+
+func TestReviewSubmissionsCancelWaitsForTheFinalState(t *testing.T) {
+	for _, tc := range []struct {
+		name, timeout string
+		reads         []string
+		wantError     string
+	}{
+		{"complete", "10m", []string{"WAITING_FOR_REVIEW", "CANCELING", "COMPLETING", "COMPLETE"}, ""},
+		{"timeout", "15s", []string{"CANCELING", "CANCELING", "CANCELING"}, "App Store Connect accepted the cancel, but review submission sub-1 is still CANCELING after 15s; check it with `asc review submissions-get --id sub-1`"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-1"), asctest.JSON(http.StatusOK, reviewSubmissionStateBody("WAITING_FOR_REVIEW")))
+			for _, state := range tc.reads {
+				reg.Register(asctest.GET("/v1/reviewSubmissions/sub-1"), asctest.JSON(http.StatusOK, reviewSubmissionStateBody(state)))
+			}
+			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			d, stdout, _ := newTestDeps(t, stubClient(t, reg))
+			d.Now = func() time.Time { return now }
+			d.After = func(wait time.Duration) <-chan time.Time {
+				now = now.Add(wait)
+				ready := make(chan time.Time, 1)
+				ready <- now
+				return ready
+			}
+			args := []string{"review", "submissions-cancel", "--id", "sub-1", "--confirm", "--wait", "--timeout", tc.timeout, "--output", "json"}
+			root := rootcmd.RootCommandForArgs("1.2.3", d, args)
+			if err := root.Parse(args); err != nil {
+				t.Fatal(err)
+			}
+			err := root.Run(context.Background())
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) || stdout.String() != "" {
+					t.Fatalf("err=%v stdout=%s", err, stdout)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(stdout.String(), `"state":"COMPLETE"`) {
+				t.Fatalf("err=%v stdout=%s", err, stdout)
+			}
+		})
 	}
 }
 
@@ -207,7 +254,7 @@ func TestReviewSubmissionsCancelSkipsStateReadForOtherErrors(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			run := runReviewCancelStateCommand(t, test.args, test.patchStatus, test.patchBody, http.StatusOK, reviewSubmissionStateBody("sub-1", "READY_FOR_REVIEW"))
+			run := runReviewCancelStateCommand(t, test.args, test.patchStatus, test.patchBody, http.StatusOK, reviewSubmissionStateBody("READY_FOR_REVIEW"))
 
 			if run.err == nil {
 				t.Fatal("expected error, got nil")
