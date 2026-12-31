@@ -41,7 +41,7 @@ func (g ResolvedBetaGroup) NameForDisplay() string {
 type ResolveBetaGroupsOptions struct {
 	SkipInternal            bool
 	IncludeSkipInternalHint bool
-	// ExistingOnly is for removals. An empty part of a list is refused unless
+	// ExistingOnly is for removals and filters. An empty part of a list is refused unless
 	// the rest are group IDs, and a not-found error does not suggest a new
 	// group.
 	ExistingOnly bool

@@ -1473,7 +1473,6 @@ const (
 	xcodeCloudBuildRunsApp     = "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
 	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
 	adsNegativeCampaignHint    = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}]}. For negative keywords in the campaign's ad groups, use operator IS_NOT_NULL.`
-	buildsListGroupHint        = "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
 	appInfoListIDHint          = "asc apps info list lists the app infos of an app: pass --app APP_ID. To view one app info by its ID, run asc apps info view --info-id APP_INFO_ID."
 	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
 
@@ -1556,8 +1555,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc ads negative-keywords find", "campaign-id"}:                               adsNegativeCampaignHint,
 	{"asc ads auth status", "ads-profile"}:                                          "Omit --ads-profile: asc ads auth status lists every stored Apple Ads profile (add --validate to check each one). To check one profile's access, run asc ads auth discover --ads-profile NAME.",
 	{"asc subscriptions pricing plan-availability show", "plan-type"}:               "Omit --plan-type: show prints every billing plan availability of the subscription. --plan-type selects the plan for asc subscriptions pricing plan-availability set.",
-	{"asc builds list", "group"}:                                                    buildsListGroupHint,
-	{"asc builds list", "group-id"}:                                                 buildsListGroupHint,
 	{"asc builds groups list", "paginate"}:                                          "asc builds groups list already fetches all required pages; omit --paginate.",
 	{"asc pricing availability view", "include"}:                                    "asc pricing availability view has no --include. List territory availabilities with asc pricing availability territory-availabilities --app APP_ID (or --availability AVAILABILITY_ID).",
 	{iapPricingScheduleManualPrices, "include"}:                                     priceScheduleIncludeHint(iapPricingScheduleManualPrices),

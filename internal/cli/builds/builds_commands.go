@@ -615,6 +615,29 @@ func normalizeBuildsListBetaReviewStates(d *shared.Deps, value string) ([]string
 	return states, nil
 }
 
+func bindBuildsGroupFilterFlag(fs *flag.FlagSet) *shared.OnceCSVValue {
+	groups := shared.BindOnceCSVFlag(fs, "group", "Filter by beta group ID or name, comma-separated")
+	shared.BindFlagAlias(fs, "group-id", "group")
+	return groups
+}
+
+// resolveBuildsGroupFilter turns a --group filter value into the app's beta
+// group IDs. An empty value is no filter.
+func resolveBuildsGroupFilter(ctx context.Context, client *asc.Client, appID, value string) ([]string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	resolved, err := shared.ResolveBetaGroups(ctx, client, appID, value, shared.ResolveBetaGroupsOptions{ExistingOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(resolved))
+	for _, group := range resolved {
+		ids = append(ids, group.ID)
+	}
+	return ids, nil
+}
+
 // buildsListDefaultInclude is always requested so the table renderer can resolve
 // each build's marketing version.
 const buildsListDefaultInclude = "preReleaseVersion"
@@ -682,6 +705,7 @@ func newBuildsListCommand(d *shared.Deps) *ffcli.Command {
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	processingState := fs.String("processing-state", "", "Filter by processing state: VALID, PROCESSING, FAILED, INVALID, or all")
 	betaReviewState := fs.String("beta-review-state", "", "Filter by beta app review state, comma-separated ("+strings.Join(buildsListBetaReviewStates, ", ")+")")
+	groups := bindBuildsGroupFilterFlag(fs)
 	include := fs.String("include", "", "Include related resources, comma-separated ("+strings.Join(buildsListIncludeValues, ", ")+")")
 	fields := fs.String("fields", "", "Build fields to include, comma-separated: "+strings.Join(shared.IncludedResourceFields("builds"), ", "))
 	includedFields := shared.BindIncludedFieldFlags(fs, buildsIncludedResources)
@@ -710,6 +734,7 @@ Examples:
   asc builds list --app "123456789" --processing-state "PROCESSING"
   asc builds list --app "123456789" --processing-state "all"
   asc builds list --app "123456789" --beta-review-state "WAITING_FOR_REVIEW,IN_REVIEW"
+  asc builds list --app "123456789" --group "External Testers"
   asc builds list --app "123456789" --include "buildBetaDetail,betaGroups"
   asc builds list --app "123456789" --fields "version,processingState,expired"
   asc builds list --app "123456789" --exclude-expired
@@ -727,9 +752,12 @@ Examples:
 				fs,
 				"builds list",
 				200,
-				"beta-review-state", "include", "fields", "sort", "platform", "processing-state",
+				"beta-review-state", "group", "include", "fields", "sort", "platform", "processing-state",
 				"version", "build-number", "limit", "exclude-expired", "not-expired",
 			); err != nil {
+				return err
+			}
+			if err := d.RejectBlankFlags(fs, "group"); err != nil {
 				return err
 			}
 			nextValue := strings.TrimSpace(*next)
@@ -797,6 +825,11 @@ Examples:
 				}
 			}
 
+			groupIDs, err := resolveBuildsGroupFilter(requestCtx, client, resolvedAppID, groups.String())
+			if err != nil {
+				return fmt.Errorf("builds: %w", err)
+			}
+
 			preReleaseVersionIDs := []string{}
 			if versionValue != "" && nextValue == "" {
 				preReleaseVersionIDs, err = d.FindPreReleaseVersionIDs(requestCtx, client, resolvedAppID, versionValue, platformValue)
@@ -829,6 +862,9 @@ Examples:
 			}
 			if len(betaReviewStateValues) > 0 {
 				opts = append(opts, asc.WithBuildsBetaReviewStates(betaReviewStateValues))
+			}
+			if len(groupIDs) > 0 {
+				opts = append(opts, asc.WithBuildsBetaGroups(groupIDs))
 			}
 			if *excludeExpired || *notExpired {
 				opts = append(opts, asc.WithBuildsExpired(false))

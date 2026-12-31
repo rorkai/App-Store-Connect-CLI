@@ -2013,11 +2013,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL", "asc localizations list --app APP_ID --type app-info", "asc metadata push"},
 		},
 		{
-			name: "builds list group",
-			args: []string{"builds", "list", "--app", "123456789", "--group", "DO_NOT_PRINT"},
-			want: []string{"asc testflight groups builds list --group-id GROUP_ID", "asc builds groups list --build-id BUILD_ID"},
-		},
-		{
 			name: "builds groups list paginate",
 			args: []string{"builds", "groups", "list", "--build-id", "BUILD_1", "--paginate"},
 			want: []string{"already fetches all required pages", "omit --paginate"},
