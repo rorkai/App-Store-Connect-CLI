@@ -34,7 +34,7 @@ func TestSubscriptionsPricingSummaryLeavesOutAPriceThatHasNotStarted(t *testing.
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/subscriptions/8000000001"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"name":"Pro","productId":"pro"}}}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/prices", "filter[territory]=USA"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/prices", "filter[territory]=USA", "filter[planType]=UPFRONT", "include=subscriptionPricePoint,territory", "fields[subscriptionPricePoints]=customerPrice,proceeds,proceedsYear2", "fields[territories]=currency", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-1","attributes":{"startDate":"2999-01-02"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-1"}}}}],"included":[{"type":"subscriptionPricePoints","id":"pp-1","attributes":{"customerPrice":"4.99","proceeds":"3.49"}},{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{}}`))
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "subscriptions", "pricing", "summary", "--subscription-id", "8000000001")
