@@ -1493,6 +1493,45 @@ asc web push-keys revoke --key-id KEY_ID --developer-team TEAM_ID --confirm
 
 `create` and `download` save `AuthKey_<KEY_ID>.p8` with mode 0600 and print a receipt with the key ID, name, and saved path; private bytes are never printed. `create` with `--bundle-id` adds the `bundleIds` and `environment` the key is limited to. Both require `--confirm` because they consume Apple's one-time download, and the same platform, recovery-file, and no-retry rules as Sign in with Apple keys apply. `download` refuses a key that is not an APNs key. `revoke` follows the same rules as `sign-in-keys revoke`.
 
+## Capability requests
+
+`capability-requests` reads and sends the forms with which a team asks Apple for a managed capability, such as CarPlay, Critical Alerts, Family Controls (Distribution), or Multicast Networking. The form name is the last part of `https://developer.apple.com/contact/request/FORM/`. Apple shows the forms only to the team's Account Holder, and some only to organizations.
+
+```bash
+asc web capability-requests view --form "carplay" --output json
+asc web capability-requests submit --form "carplay" --version "VERSION" --answers ./answers.json --dry-run
+asc web capability-requests submit --form "carplay" --version "VERSION" --answers ./answers.json --confirm
+```
+
+`view` returns each question with its name, type, options, and limits, the page's other text including any terms, and a `version`. A question with `conditional: true` starts hidden; Apple's page shows it depending on other answers, and only then does `required` hold. A question of type `file` has `accept`, its file extensions or media types, and `maxBytes`, if the page states them. `default` is what the page fills in. `unsupported` says why a form can be read but not sent with `asc`. Table and markdown output show the same.
+
+`submit` takes a JSON object of field names to a string, or to a list of strings for a question with `multiple: true`:
+
+```json
+{"app_type": "AUDIO", "chk_policy_agree": "yes"}
+```
+
+A question left out of the answers sends its `default`, if it has one; `""` or `[]` leaves it empty. Answer each question that is both `required` and `conditional`, or set it to `null` if Apple's page does not show it for your other answers. Until then nothing is sent, and `--dry-run` reports it too.
+
+Answer a question of type `file` with `--file FIELD=PATH`, once for each question. The file's extension, size, and, for images, content must fit the form:
+
+```bash
+asc web capability-requests submit --form "carplay" --version "VERSION" --answers ./answers.json --file "screenshot_upload=./map.jpg" --file "screenshot_upload_1=./route.jpg" --file "screenshot_upload_2=./search.jpg" --dry-run
+```
+
+Sending a form accepts the terms it shows. The command reads the form again first and sends nothing if it is not at `--version` or the answers do not fit. It prints a verdict and exits `0` only for `sent` and `ready`:
+
+| `outcome` | Exit code | Meaning |
+| --- | --- | --- |
+| `sent` | `0` | Apple confirmed the request; `message` is its text. |
+| `rejected` | `1` | Apple showed the form again with `errors`. |
+| `unknown` | `1` | The request left, but Apple's answer is missing or unclear. Check your email before sending it again. |
+| `invalid` | `1` | The answers do not fit the form (`errors`). Nothing was sent. |
+| `changed` | `1` | The form changed; `page` is the current one. Nothing was sent. |
+| `ready` | `0` | `--dry-run` found nothing wrong. Nothing was sent. |
+
+A request is sent once and never repeated. An error without a verdict means that nothing was sent.
+
 ## Session upkeep
 
 Cached web sessions expire. Use `asc web auth status` to inspect the current session and `asc web auth login` to refresh it.

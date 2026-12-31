@@ -641,6 +641,14 @@ func capabilityRows() []Capability {
 			NextAction: "Use asc web sign-in-keys list to inspect existing keys, then create with --name, --output-dir, and --confirm, adding --bundle-id and --environment to limit the key, or recover a download with --key-id, --output-dir, and --confirm.",
 		},
 		{
+			Area:       "signing",
+			Capability: "Managed capability requests",
+			Status:     statusWebSession,
+			Commands:   []string{"asc web capability-requests view", "asc web capability-requests submit"},
+			Notes:      []string{"Reads and sends the forms at developer.apple.com/contact/request, such as CarPlay, Critical Alerts, Family Controls, and Multicast Networking. Only the team's Account Holder can use them. A request is sent once and never repeated."},
+			NextAction: "Use asc web capability-requests view --form FORM to read the questions and terms, then submit with --version, --answers, --file for file questions, and --dry-run or --confirm. Once Apple grants the capability, enable it with asc web bundle-ids capabilities enable.",
+		},
+		{
 			Area:         "signing",
 			Capability:   "Developer Portal Services ID lifecycle",
 			Status:       statusWebSession,

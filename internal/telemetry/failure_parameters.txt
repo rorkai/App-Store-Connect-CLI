@@ -56,6 +56,7 @@
 --allowed-origin
 --alternative-distribution-package-fields
 --android-package-name
+--answers
 --api-debug
 --api-issuer
 --api-key
@@ -411,6 +412,7 @@
 --force
 --force-for-new-devices
 --forget-password
+--form
 --format
 --formatter
 --formatter-override

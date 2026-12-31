@@ -82,6 +82,8 @@ func registerAllOutputRenderers() {
 	registerRows(webICloudContainerCreateRows)
 	registerRows(webSignInKeyReceiptRows)
 	registerRows(webDeveloperKeyRevokeRows)
+	registerDirectTo(webCapabilityRequestFormTables)
+	registerRows(webCapabilityRequestResultRows)
 	registerRows(webDeveloperTeamsRows)
 	registerRows(webAppDistributionSetRows)
 	registerRows(webAppDistributionUserMutationRows)

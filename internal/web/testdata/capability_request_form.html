@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<!-- Synthetic test page with invented text, not captured from Apple. -->
+	<title>Example Capability Entitlement Request - Contact Us - Apple Developer</title>
+	<script src="/contact/scripts/contact.js?111"></script>
+</head>
+<body>
+<form action="/search/" method="get"><input name="q"></form>
+<main id="main" class="main" role="main">
+	<nav class="signout-nav"><ul><li><span>Jane Doe</span></li><li><a href="/logout/">Sign Out</a></li></ul></nav>
+	<form class="legacy-form dev-form" id="contactForm" action="" method="post" name="contact" accept-charset="utf-8" enctype="multipart/form-data">
+		<section id="intro-section">
+			<fieldset>
+				<h3>Request the Example Entitlement</h3>
+				<p class="intro">This entitlement is for example&nbsp;apps. <a href="/documentation/example">Learn more</a></p>
+			</fieldset>
+		</section>
+		<section id="contact-information">
+			<fieldset>
+				<h4>Developer Information</h4>
+				<p><strong>Name</strong></p>
+				<label for="contact_name" class="readonly"><input type="text" id="contact_name" name="contact_name" value="Jane Doe" readonly></label>
+				<label for="contact_email" class="readonly">
+					<span class="label">Email</span>
+					<input type="email" id="contact_email" name="contact_email" value="jane@example.com" readonly>
+				</label>
+				<label for="contact_team_id" class="readonly">
+					<span class="label">Organization</span>
+					<input readonly="readonly" value="Jane Doe - TEAM123456" type="text">
+					<input type="hidden" class="hidden" name="contact_team_id" value="TEAM123456">
+				</label>
+			</fieldset>
+		</section>
+		<section id="app-information">
+			<fieldset>
+				<h4>App Information</h4>
+				<label for="app_type">
+					<span class="label">App Type</span>
+					<div class="select-box">
+						<select name="app_type" id="app_type" required="">
+							<option value="">Select</option>
+							<option value="audio">Audio</option>
+							<option value="other">Other</option>
+						</select>
+					</div>
+				</label>
+				<label for="app_type_other" class="hidden">
+					<span class="label">Please Specify</span>
+					<input type="text" id="app_type_other" name="app_type_other" required>
+				</label>
+				<p class="hidden">Your app is not eligible.</p>
+				<label for="bundle_id">
+					<p><strong>Bundle ID</strong></p>
+					<input type="text" name="bundle_id" id="bundle_id" maxlength="20" value="" required="">
+					<span class="instruction"><a href="/help/bundle-id">How to find this ID</a></span>
+				</label>
+				<p>Provide a page that states:</p>
+				<ul><li>your policy; and</li><li>your contact.</li></ul>
+				<label for="website"><input type="text" name="website" id="website" maxlength="100" data-rule-url="true"></label>
+				<p>Describe your app.</p>
+				<label for="describe"><textarea id="describe" name="describe" maxlength="2000"></textarea></label>
+				<label for="manager_email"><span class="label">Manager Email</span><input type="email" name="manager_email"></label>
+				<label for="platform[]">
+					<span class="label">Platforms</span>
+					<div class="form-box">
+						<label><input type="checkbox" name="platform[]" value="iOS">iOS</label>
+						<label><input type="checkbox" name="platform[]" value="macOS">macOS</label>
+					</div>
+				</label>
+				<label for="on_store">
+					<span class="label">Is your app on the App Store?</span>
+					<div class="form-box">
+						<label><input type="radio" name="on_store" value="yes" required>Yes</label>
+						<label><input type="radio" name="on_store" value="no" required>No</label>
+					</div>
+				</label>
+				<p>Upload screenshots. (optional)</p>
+				<label for="screenshot"><input type="file" name="screenshot" id="screenshot" accept="image/jpeg" data-error-message-file-size="File size exceeds the maximum of 2MB." data-error-message-file-extension="This file must be a .JPG."><span class="instruction">JPG (2MB max)</span></label>
+			</fieldset>
+		</section>
+		<section id="terms">
+			<fieldset>
+				<h4>Terms</h4>
+				<p>You may use the entitlement only for example apps.</p>
+				<label for="agree_1">
+					<p><strong>You agree that:</strong></p>
+					<div class="form-box"><label><input type="checkbox" name="agree_1" value="I Confirm" required> Your app is an example app;</label></div>
+					<div class="form-box"><label><input type="checkbox" name="agree_2" value="I Confirm" required> Your app follows these terms.</label></div>
+				</label>
+				<input type="submit" class="button" id="submit" value="Agree">
+				<a href="/contact/request/" class="button">Cancel</a>
+			</fieldset>
+		</section>
+	<input type="hidden" name="token" value="csrf-secret"></form>
+</main>
+</body>
+</html>

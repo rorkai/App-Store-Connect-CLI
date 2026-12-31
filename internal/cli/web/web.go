@@ -59,6 +59,7 @@ Examples:
 			newWebServiceIDsCommand(d),
 			newWebSignInKeysCommand(d),
 			newWebPushKeysCommand(d),
+			newWebCapabilityRequestsCommand(d),
 			newWebWebsitePushIDsCommand(d),
 			newWebICloudContainersCommand(d),
 			newWebAppGroupsCommand(d),
