@@ -1214,6 +1214,12 @@ func (project *structuredVersionProject) setVersion(ctx context.Context, opts Se
 		if requested.value == "" {
 			continue
 		}
+		// A project-level change below can alter what a target inherits, so read
+		// the values for the receipt first.
+		previousValues := make(map[string]string, len(selected))
+		for _, configuration := range selected {
+			previousValues[configuration.id], _, _ = project.resolveSetting(configuration, requested.name)
+		}
 		handled := make(map[string]bool)
 		handlingErrors := make(map[string]error)
 		for _, configuration := range selected {
@@ -1280,7 +1286,7 @@ func (project *structuredVersionProject) setVersion(ctx context.Context, opts Se
 					}
 					configuration.buildSettings[requested.name] = requested.value
 					pbxprojChanged = true
-					changes = append(changes, versionChangeForConfiguration(configuration, requested.name, oldValue, requested.value, project.projectFilePath, project.projectSource))
+					changes = append(changes, versionChangeForConfiguration(configuration, requested.name, previousValues[configuration.id], requested.value, project.projectFilePath, project.projectSource))
 				} else {
 					handlingErrors[configuration.id] = resolveErr
 				}

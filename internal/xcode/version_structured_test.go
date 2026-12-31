@@ -511,17 +511,22 @@ func TestStructuredVersion_TargetScopeRefusesAmbiguousTargets(t *testing.T) {
 func TestStructuredVersion_ConfigurationScopeOverridesSharedTargetXCConfig(t *testing.T) {
 	project := writeStructuredVersionProject(t, true)
 	path := filepath.Join(project, "project.pbxproj")
-	contents := strings.Replace(mustReadVersionTestFile(t, path),
-		"/* Project Release */ = {isa = XCBuildConfiguration; buildSettings = {};",
-		"/* Project Release */ = {isa = XCBuildConfiguration; buildSettings = { CURRENT_PROJECT_VERSION = 42; };", 1)
+	contents := strings.ReplaceAll(mustReadVersionTestFile(t, path), "buildSettings = {};", "buildSettings = { CURRENT_PROJECT_VERSION = 42; };")
 	writeSigningSettingsTestFile(t, path, contents)
+	writeSigningSettingsTestFile(t, filepath.Join(filepath.Dir(project), "Configs", "Shared.xcconfig"), "MARKETING_VERSION = 1.2.3\nCURRENT_PROJECT_VERSION = $(inherited).1\n")
 
-	if _, err := SetVersion(t.Context(), SetVersionOptions{ProjectDir: project, Configuration: "Release", BuildNumber: "43"}); err != nil {
+	result, err := SetVersion(t.Context(), SetVersionOptions{ProjectDir: project, Configuration: "Release", BuildNumber: "43"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	for configuration, want := range map[string]string{"Release": "43", "Debug": "42"} {
+	for configuration, want := range map[string]string{"Release": "43", "Debug": "42.1"} {
 		if got := mustGetStructuredVersion(t, project, "App", configuration).BuildNumber; got != want {
 			t.Fatalf("App %s build = %q, want %q", configuration, got, want)
+		}
+	}
+	for _, change := range result.Changes {
+		if change.Target == "App" && change.OldValue != "42.1" {
+			t.Fatalf("App old value = %q, want 42.1", change.OldValue)
 		}
 	}
 }
