@@ -52,6 +52,19 @@ type BusinessAgreement struct {
 	} `json:"applicableActions"`
 }
 
+// NeedsBusinessPage reports whether the agreement has not been started yet and
+// AcceptBusinessAgreement would refuse it.
+func (a BusinessAgreement) NeedsBusinessPage() bool {
+	if a.Status != "ITC.ATB.Agmnt.Status.New" || (a.IsInEffect != nil && *a.IsInEffect) {
+		return false
+	}
+	return a.LegalEntity == nil || strings.TrimSpace(a.LegalEntity.LegalEntityID) == "" || a.ContractID == "" || !a.offersAcceptance()
+}
+
+func (a BusinessAgreement) offersAcceptance() bool {
+	return slices.Contains(a.ApplicableActions.View, "ITC.ATB.Agmnt.Action.view.AgreeToTerms") || slices.Contains(a.ApplicableActions.View, "ITC.ATB.Agmnt.Action.view.RenewAgreement")
+}
+
 // BusinessAgreementsResponse retains Apple's complete envelope for JSON output.
 type BusinessAgreementsResponse struct {
 	Raw        json.RawMessage
@@ -127,7 +140,7 @@ func (c *Client) AcceptBusinessAgreement(ctx context.Context, configID string) (
 	if !target.LegalEntity.ReadyForSignAgreement || target.ConfigIsLatestVersion == nil || *target.ConfigIsLatestVersion || target.ConfigID == "" || target.ConfigID == configID {
 		return nil, businessAgreementWrappedError{err: errors.New("agreement is not ready for acceptance"), cause: ErrBusinessAgreementStateNotReady}
 	}
-	if !slices.Contains(target.ApplicableActions.View, "ITC.ATB.Agmnt.Action.view.AgreeToTerms") && !slices.Contains(target.ApplicableActions.View, "ITC.ATB.Agmnt.Action.view.RenewAgreement") {
+	if !target.offersAcceptance() {
 		return nil, businessAgreementWrappedError{err: errors.New("agreement does not offer acceptance"), cause: ErrBusinessAgreementStateNotReady}
 	}
 	locale := "en-US"

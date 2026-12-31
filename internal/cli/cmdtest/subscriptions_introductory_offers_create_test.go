@@ -950,3 +950,75 @@ func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesRejectsConcreteTerri
 		})
 	}
 }
+
+func TestSubscriptionsIntroductoryOffersCreateSeveralTerritories(t *testing.T) {
+	setupAuth(t)
+	args := []string{
+		"subscriptions", "offers", "introductory", "create",
+		"--subscription-id", "8000000001", "--territory", "US,CAN,Germany,CA",
+		"--offer-duration", "ONE_MONTH", "--number-of-periods", "1", "--output", "json",
+	}
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/introductoryOffers", "include=territory", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionIntroductoryOffers","id":"intro-us","attributes":{"duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`))
+	for _, territory := range []string{"CAN", "DEU"} {
+		reg.Register(asctest.POST("/v1/subscriptionIntroductoryOffers").JSONBody(`{"data":{"type":"subscriptionIntroductoryOffers","attributes":{"duration":"ONE_MONTH","offerMode":"FREE_TRIAL","numberOfPeriods":1},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"territory":{"data":{"type":"territories","id":"`+territory+`"}}}}}`),
+			asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionIntroductoryOffers","id":"intro-`+territory+`","attributes":{"duration":"ONE_MONTH","offerMode":"FREE_TRIAL","numberOfPeriods":1}}}`))
+	}
+	stdout, stderr, err := runCommand(t, append(args, "--offer-mode", "FREE_TRIAL"))
+	if err != nil || stderr != "" {
+		t.Fatalf("run error: %v, stderr %q", err, stderr)
+	}
+	want := `{"subscriptionId":"8000000001","territories":["USA","CAN","DEU"],"allTerritories":false,"dryRun":false,"continueOnError":true,"total":3,"created":2,"skipped":1,"failed":0,"skips":[{"territory":"USA","reason":"an existing introductory offer in this territory blocks the new one"}]}`
+	assertJSONDocumentEqual(t, []byte(stdout), []byte(want))
+
+	_, stderr, err = runCommand(t, append(args, "--offer-mode", "PAY_AS_YOU_GO", "--price-point", "pp-1"))
+	if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitUsage || !strings.Contains(stderr, "asc subscriptions offers introductory import") {
+		t.Fatalf("exit code %d, stderr %q; want a usage error that names import", got, stderr)
+	}
+}
+
+func TestSubscriptionsIntroductoryOffersSummary(t *testing.T) {
+	setupAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	offer := func(id, territory, dates string) string {
+		return `{"type":"subscriptionIntroductoryOffers","id":"` + id + `","attributes":{"duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1` + dates + `},"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
+	}
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/introductoryOffers", "include=territory", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[`+strings.Join([]string{
+			offer("1", "USA", ""), offer("2", "CAN", ""), offer("3", "DEU", `,"startDate":"2999-01-01"`), offer("4", "JPN", `,"endDate":"2020-01-01"`),
+		}, ",")+`],"links":{}}`))
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"availability-1"}}`))
+	reg.Register(asctest.GET("/v1/subscriptionAvailabilities/availability-1/availableTerritories", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"},{"type":"territories","id":"JPN"},{"type":"territories","id":"DEU"},{"type":"territories","id":"FRA"}],"links":{}}`))
+
+	stdout, stderr, err := runCommand(t, []string{"subscriptions", "offers", "introductory", "summary", "--subscription-id", "8000000001", "--output", "json"})
+	if err != nil || stderr != "" {
+		t.Fatalf("run error: %v, stderr %q", err, stderr)
+	}
+	want := `{"subscriptionId":"8000000001","total":4,"offers":[` +
+		`{"status":"current","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1,"offerCount":2,"territories":["CAN","USA"]},` +
+		`{"status":"scheduled","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1,"startDate":"2999-01-01","offerCount":1,"territories":["DEU"]},` +
+		`{"status":"ended","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1,"endDate":"2020-01-01","offerCount":1,"territories":["JPN"]}],` +
+		`"saleTerritories":5,"territoriesWithoutOffer":["FRA","JPN"]}`
+	assertJSONDocumentEqual(t, []byte(stdout), []byte(want))
+}
+
+func TestSubscriptionsIntroductoryOffersCreateChecksMonthlyPlanTerritories(t *testing.T) {
+	setupAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/planAvailabilities"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPlanAvailabilities","id":"plan-1","attributes":{"planType":"MONTHLY"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/subscriptionPlanAvailabilities/plan-1/relationships/availableTerritories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"NOR"}],"links":{}}`))
+	_, _, err := runCommand(t, []string{
+		"subscriptions", "offers", "introductory", "create", "--subscription-id", "8000000001", "--territory", "NOR,SGP",
+		"--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1", "--target-subscription-plan-type", "MONTHLY",
+	})
+	if err == nil || !strings.Contains(err.Error(), "the MONTHLY plan is not available in SGP; no offer was created") {
+		t.Fatalf("error = %v, want a refusal that names SGP", err)
+	}
+}

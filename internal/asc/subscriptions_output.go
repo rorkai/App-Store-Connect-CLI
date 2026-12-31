@@ -6,12 +6,13 @@ import (
 	"strings"
 )
 
-// SubscriptionIntroductoryOfferCreateSummary describes a single- or
-// all-territories introductory-offer create operation.
+// SubscriptionIntroductoryOfferCreateSummary describes a single-territory,
+// multi-territory, or all-territories introductory-offer create operation.
 type SubscriptionIntroductoryOfferCreateSummary struct {
 	SubscriptionID  string                                              `json:"subscriptionId"`
 	AvailabilityID  string                                              `json:"availabilityId,omitempty"`
 	Territory       string                                              `json:"territory,omitempty"`
+	Territories     []string                                            `json:"territories,omitempty"`
 	AllTerritories  bool                                                `json:"allTerritories"`
 	DryRun          bool                                                `json:"dryRun"`
 	ContinueOnError bool                                                `json:"continueOnError"`
@@ -24,7 +25,7 @@ type SubscriptionIntroductoryOfferCreateSummary struct {
 }
 
 // SubscriptionIntroductoryOfferCreateSummarySkip records an existing offer
-// that was not recreated in an all-territories operation.
+// that was not recreated in a multi-territory operation.
 type SubscriptionIntroductoryOfferCreateSummarySkip struct {
 	Territory string `json:"territory"`
 	Reason    string `json:"reason"`
@@ -350,6 +351,10 @@ func subscriptionIntroductoryOfferCreateSummaryRows(summary *SubscriptionIntrodu
 	if summary.Territory != "" {
 		headers = append(headers, "Territory")
 		row = append(row, summary.Territory)
+	}
+	if len(summary.Territories) > 0 {
+		headers = append(headers, "Territories")
+		row = append(row, strings.Join(summary.Territories, ","))
 	}
 	headers = append(headers, "Dry Run", "Total", "Created", "Skipped", "Failed")
 	row = append(

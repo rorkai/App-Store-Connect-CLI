@@ -61,7 +61,8 @@ func TestRefusedAttributeHintNamesTheInput(t *testing.T) {
 		},
 		{
 			name: "product ID taken", args: setupIAP, lookups: iapReads, request: iap,
-			body: refusal(attributeError("ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE", "productId")),
+			body:     refusal(attributeError("ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE", "productId")),
+			wantHint: "it may belong to a deleted product",
 		},
 	}
 	for _, test := range tests {

@@ -91,6 +91,10 @@ if the input or remote state has changed. If a write outcome is unknown, use a
 new plan to read current state before trying the remaining work. Apple handles
 each write separately after preflight.
 
+Apply without --plan creates new groups, products, and versions and then writes
+their localizations, prices, and offers in one run. Plan without --out previews
+the same work.
+
 Saved plans require all operation targets to be resolved. For a new product or
 group, first plan and apply a manifest without pricing, offers, or localizations.
 Localizations also require an editable version, even when the product or group

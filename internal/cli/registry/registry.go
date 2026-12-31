@@ -268,7 +268,7 @@ func NewCatalogWithDeps(version string, d *shared.Deps) *Catalog {
 		commandFactory("eula", "Manage End User License Agreements (EULA).", func() *ffcli.Command {
 			return eula.NewEULACommand(d)
 		}),
-		commandFactory("agreements", "Manage agreements in App Store Connect.", func() *ffcli.Command {
+		commandFactory("agreements", "List EULA territories.", func() *ffcli.Command {
 			return agreements.NewAgreementsCommand(d)
 		}),
 		commandFactory("pricing", "Manage app pricing and availability.", func() *ffcli.Command {
