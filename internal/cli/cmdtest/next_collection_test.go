@@ -45,6 +45,7 @@ func TestListsAcceptNextOfTheSameCollectionBelowAnotherPath(t *testing.T) {
 	for _, test := range []struct{ command, path string }{
 		{"builds list", "/v1/builds"},
 		{"builds list", "/v1/apps/123456789/builds"},
+		{"iap list --app " + nextHost + "/v1/apps/123456789", "/v1/apps/123456789/inAppPurchasesV2"},
 		{"testflight groups list", "/v1/betaGroups"},
 		{"testflight groups list", "/v1/apps/123456789/betaGroups"},
 		{"xcode-cloud build-runs list", "/v1/ciProducts/P1/buildRuns"},

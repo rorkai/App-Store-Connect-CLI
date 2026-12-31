@@ -98,7 +98,7 @@ func (d *Deps) rejectNextOfAnotherApp(ctx context.Context, fs *flag.FlagSet, com
 	if err != nil || !FlagProvided(fs, "app") {
 		return nil
 	}
-	app := strings.TrimSpace(fs.Lookup("app").Value.String())
+	app := appSelfLinkID(strings.TrimSpace(fs.Lookup("app").Value.String()))
 	pageID := nextPageParentID(parsed, "apps")
 	if app == "" || strings.Contains(app, ",") || IsNumericAppID(app) || !looksLikeAppleID(pageID) {
 		return nil
