@@ -478,7 +478,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 		summary.FailedTerritories = append(summary.FailedTerritories, target.TerritoryID)
 		if patchErr := patchErrors[target.TerritoryID]; patchErr != nil {
 			detail := fmt.Sprintf("%s: %v", target.TerritoryID, patchErr)
-			if ok && verified.Attributes.AvailabilityReported() && isAmbiguousMutationError(ctx, patchErr) {
+			if ok && verified.Attributes.AvailabilityReported() && (isAmbiguousMutationError(ctx, patchErr) || asc.IsRetryBudgetExhausted(patchErr)) {
 				detail += fmt.Sprintf(" (App Store Connect still shows %s as %s; running the same command again is safe)", target.TerritoryID, availabilityWord(verified.Attributes.Available))
 			}
 			failureDetails = append(failureDetails, detail)

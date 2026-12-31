@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,7 +31,7 @@ type PricingSetCommandConfig struct {
 	TemporaryPrice bool
 	// ReadSchedule, when set, reads the schedule back after a create whose
 	// answer was lost.
-	ReadSchedule func(ctx context.Context, client *asc.Client, appID string) (PPPScheduleSnapshot, error)
+	ReadSchedule func(ctx context.Context, client *asc.Client, appID string) (*asc.AppPriceScheduleResponse, PPPScheduleSnapshot, error)
 	// Deps supplies the streams.
 	Deps *Deps
 }
@@ -206,7 +207,7 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 				}
 			}
 
-			resp, err := createAppPriceSchedule(ctx, requestCtx, config, client, resolvedAppID, attrs)
+			resp, err := createAppPriceSchedule(requestCtx, config, client, resolvedAppID, attrs)
 			if unknown := UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
 				return fmt.Errorf("%s: %w", config.ErrorPrefix, unknown)
 			}
@@ -230,9 +231,9 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 
 // createAppPriceSchedule sends the schedule once. When the answer is lost, the
 // schedule counts as saved only if a read shows exactly the prices sent.
-func createAppPriceSchedule(ctx, requestCtx context.Context, config PricingSetCommandConfig, client *asc.Client, appID string, attrs asc.AppPriceScheduleCreateAttributes) (*asc.AppPriceScheduleResponse, error) {
+func createAppPriceSchedule(ctx context.Context, config PricingSetCommandConfig, client *asc.Client, appID string, attrs asc.AppPriceScheduleCreateAttributes) (*asc.AppPriceScheduleResponse, error) {
 	if config.ReadSchedule == nil {
-		return client.CreateAppPriceSchedule(requestCtx, appID, attrs)
+		return client.CreateAppPriceSchedule(ctx, appID, attrs)
 	}
 	d := config.Deps
 	prices := attrs.Prices
@@ -244,20 +245,23 @@ func createAppPriceSchedule(ctx, requestCtx context.Context, config PricingSetCo
 	for _, price := range prices {
 		wanted.Prices = append(wanted.Prices, ResolvedPriceRow{Territory: attrs.BaseTerritoryID, PricePointID: price.PricePointID, StartDate: price.StartDate, EndDate: price.EndDate, Manual: &manual})
 	}
-	resp, status, err := RunReconciledMutationNoReplayWith(ctx, d,
+	// Prices are compared as of the pricing date of the request, so an interval
+	// that ended meanwhile still counts.
+	sentAt := d.Now()
+	sent := func() time.Time { return sentAt }
+	// The comparison leaves out intervals that had ended by then, so a schedule
+	// with one of those cannot be confirmed.
+	provable := !slices.ContainsFunc(wanted.Prices, func(row ResolvedPriceRow) bool {
+		return row.EndDate != "" && row.EndDate <= PricingDate(sentAt).Format("2006-01-02")
+	})
+	resp, status, err := RunReconciledMultiRequestMutationWith(ctx, d,
 		func(ctx context.Context) (*asc.AppPriceScheduleResponse, error) {
 			return client.CreateAppPriceSchedule(ctx, appID, attrs)
 		},
 		func(ctx context.Context) (*asc.AppPriceScheduleResponse, bool, error) {
-			schedule, err := config.ReadSchedule(ctx, client, appID)
-			if err != nil || !samePPPManualPrices(wanted, schedule, strings.TrimSpace, d.Now) {
-				return nil, false, err
-			}
-			readCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-			saved, err := client.GetAppPriceSchedule(readCtx, appID)
-			return saved, err == nil, err
-		})
+			saved, schedule, err := config.ReadSchedule(ctx, client, appID)
+			return saved, err == nil && provable && samePPPManualPrices(wanted, schedule, strings.TrimSpace, sent), err
+		}, false)
 	if status == ReconciledMutationRecovered {
 		fmt.Fprintln(d.IO.ErrOut, "Note: the answer to the request was lost, but App Store Connect shows the new price schedule.")
 	}

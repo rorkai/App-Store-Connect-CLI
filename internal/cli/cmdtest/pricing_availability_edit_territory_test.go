@@ -135,7 +135,9 @@ func TestPricingAvailabilityEditContinuesAfterFailureAndVerifiesFinalState(t *te
 
 func testPricingAvailabilityEditFailure(t *testing.T, status int, wantState string) {
 	t.Helper()
-	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
 	setupAuth(t)
 
 	territories := func(usa, fra, deu bool) string {
@@ -155,7 +157,13 @@ func testPricingAvailabilityEditFailure(t *testing.T, status int, wantState stri
 		if id == "ta-fra" {
 			resp = asctest.JSON(status, `{"errors":[{"status":"422","code":"ENTITY_ERROR","title":"Invalid"}]}`)
 		}
-		reg.Register(asctest.PATCH("/v1/territoryAvailabilities/"+id).JSONBody(`{"data":{"type":"territoryAvailabilities","id":"`+id+`","attributes":{"available":true}}}`), resp)
+		attempts := 1
+		if id == "ta-fra" && status == http.StatusGatewayTimeout {
+			attempts = 2
+		}
+		for range attempts {
+			reg.Register(asctest.PATCH("/v1/territoryAvailabilities/"+id).JSONBody(`{"data":{"type":"territoryAvailabilities","id":"`+id+`","attributes":{"available":true}}}`), resp)
+		}
 	}
 	registerTerritoryAvailabilitiesRead(reg, territories(true, false, true))
 

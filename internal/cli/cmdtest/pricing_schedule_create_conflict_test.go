@@ -325,7 +325,7 @@ func TestPricingScheduleCreateReadsTheScheduleBackWhenTheAnswerIsLost(t *testing
 				case "GET /v1/appPriceSchedules/schedule-1/baseTerritory":
 					_, _ = w.Write([]byte(`{"data":{"type":"territories","id":"USA"}}`))
 				case "GET /v1/appPriceSchedules/schedule-1/manualPrices":
-					_, _ = w.Write([]byte(`{"data":[{"type":"appPrices","id":"price-1","attributes":{"manual":true,"startDate":"` + today + `"},"relationships":{"appPricePoint":{"data":{"type":"appPricePoints","id":"` + test.savedPoint + `"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],` +
+					_, _ = w.Write([]byte(`{"data":[{"type":"appPrices","id":"price-1","attributes":{"manual":true,"startDate":null},"relationships":{"appPricePoint":{"data":{"type":"appPricePoints","id":"` + test.savedPoint + `"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],` +
 						`"included":[{"type":"appPricePoints","id":"` + test.savedPoint + `","attributes":{"customerPrice":"4.99","proceeds":"3.49"}},{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{}}`))
 				case "GET /v1/appPriceSchedules/schedule-1/automaticPrices":
 					_, _ = w.Write([]byte(`{"data":[],"links":{}}`))

@@ -426,8 +426,8 @@ func newPricingScheduleCreateCommand(d *shared.Deps) *ffcli.Command {
 		Deps:        d,
 		FlagSetName: "pricing schedule create",
 		CommandName: "create",
-		ReadSchedule: func(ctx context.Context, client *asc.Client, appID string) (shared.PPPScheduleSnapshot, error) {
-			return readAppPPPSchedule(ctx, d, client, appID)
+		ReadSchedule: func(ctx context.Context, client *asc.Client, appID string) (*asc.AppPriceScheduleResponse, shared.PPPScheduleSnapshot, error) {
+			return readAppPriceScheduleSnapshot(ctx, d, client, appID)
 		},
 		ShortUsage: "asc pricing schedule create [flags]",
 		ShortHelp:  "Create an app price schedule.",
