@@ -1068,6 +1068,50 @@ func TestApproveReview_RelocatedTreeVerifiesMovedImages(t *testing.T) {
 	}
 }
 
+// Catches a copied review approving, and planning to upload, the image it was
+// copied from instead of the one in the copy.
+func TestApproveReview_CopiedTreeUsesItsOwnImages(t *testing.T) {
+	original, copied := filepath.Join(t.TempDir(), "original"), filepath.Join(t.TempDir(), "copy")
+	framedDir := filepath.Join(original, "framed")
+	if err := os.MkdirAll(framedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeReviewImage(t, filepath.Join(framedDir, "home.png"), 10, 10)
+	if _, err := GenerateReview(t.Context(), ReviewRequest{FramedDir: framedDir, OutputDir: filepath.Join(original, "review")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(copied, os.DirFS(original)); err != nil {
+		t.Fatal(err)
+	}
+	copiedImage := filepath.Join(copied, "framed", "home.png")
+	manifest, err := LoadReviewManifest(filepath.Join(copied, "review", defaultReviewManifestName))
+	if err != nil || manifest.Entries[0].FramedPath != copiedImage {
+		t.Fatalf("copied manifest = %+v, %v, want the image at %s", manifest, err, copiedImage)
+	}
+	writeReviewImage(t, copiedImage, 11, 10)
+	if _, err := ApproveReview(t.Context(), ReviewApproveRequest{OutputDir: filepath.Join(copied, "review"), ScreenshotID: "home"}); err == nil {
+		t.Fatal("ApproveReview() approved an image changed in the copy")
+	}
+}
+
+// Catches a symlinked framed directory replacing a review with an empty one.
+func TestGenerateReview_FollowsSymlinkedFramedDirectory(t *testing.T) {
+	dir := t.TempDir()
+	run := filepath.Join(dir, "run-1")
+	if err := os.Mkdir(run, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeReviewImage(t, filepath.Join(run, "home.png"), 10, 10)
+	latest := filepath.Join(dir, "latest")
+	if err := os.Symlink(run, latest); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	result, err := GenerateReview(t.Context(), ReviewRequest{FramedDir: latest, OutputDir: filepath.Join(dir, "review")})
+	if err != nil || result.Total != 1 {
+		t.Fatalf("GenerateReview() = %+v, %v, want one screenshot", result, err)
+	}
+}
+
 func TestApproveReview_RequiresSelector(t *testing.T) {
 	outputDir := t.TempDir()
 	manifestPath := filepath.Join(outputDir, defaultReviewManifestName)

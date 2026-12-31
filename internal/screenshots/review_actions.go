@@ -520,7 +520,6 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (_ *ReviewAppr
 	added := 0
 	for _, key := range selectedKeys {
 		entry := entries[key]
-		entry.FramedPath = relocatedFramedPath(manifest, outputDir, entry)
 		if err := entry.verifyImage(ctx, entry.FramedHash); err != nil {
 			return nil, err
 		}
@@ -548,20 +547,6 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (_ *ReviewAppr
 		TotalApproved: total, Stale: stale, Unmatched: unmatched,
 		Keys: selectedKeys,
 	}, nil
-}
-
-// relocatedFramedPath returns where entry's framed image is now. The manifest
-// records absolute paths, so after the review tree is renamed or cloned the
-// image sits at the same place relative to the output directory instead.
-func relocatedFramedPath(manifest *ReviewManifest, outputDir string, entry ReviewEntry) string {
-	if _, err := os.Lstat(entry.FramedPath); !errors.Is(err, os.ErrNotExist) || entry.FramedRelative == "" {
-		return entry.FramedPath
-	}
-	framedFromOutput, err := filepath.Rel(manifest.OutputDir, manifest.FramedDir)
-	if err != nil {
-		return entry.FramedPath
-	}
-	return filepath.Join(outputDir, framedFromOutput, filepath.FromSlash(entry.FramedRelative))
 }
 
 func resolveReviewArtifactPath(outputDir, override, defaultName string) (string, error) {

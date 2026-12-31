@@ -104,7 +104,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	if strings.TrimSpace(framedDir) == "" {
 		return nil, fmt.Errorf("framed directory is required")
 	}
-	absFramedDir, err := filepath.Abs(framedDir)
+	absFramedDir, err := reviewSourceDir(framedDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve framed directory: %w", err)
 	}
@@ -156,7 +156,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	absRawDir := ""
 	rawDir := req.RawDir
 	if strings.TrimSpace(rawDir) != "" {
-		absRawDir, err = filepath.Abs(rawDir)
+		absRawDir, err = reviewSourceDir(rawDir)
 		if err != nil {
 			return nil, fmt.Errorf("resolve raw directory: %w", err)
 		}
@@ -217,6 +217,22 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	}, nil
 }
 
+// reviewSourceDir follows a selected directory that is itself a symlink,
+// because neither the directory scan nor the image reads go through one.
+func reviewSourceDir(dir string) (string, error) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	if info, err := os.Lstat(absDir); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		return absDir, nil
+	}
+	if resolved, err := filepath.EvalSymlinks(absDir); err == nil {
+		return resolved, nil
+	}
+	return absDir, nil
+}
+
 // ResolveReviewOutputDir resolves output dir with defaults and ensures absolute path.
 func ResolveReviewOutputDir(outputDir string) (string, error) {
 	dir := outputDir
@@ -230,7 +246,8 @@ func ResolveReviewOutputDir(outputDir string) (string, error) {
 	return absDir, nil
 }
 
-// LoadReviewManifest parses a generated review manifest from disk.
+// LoadReviewManifest parses a generated review manifest from disk. When the
+// review tree was moved or copied, its entries name the images in that tree.
 func LoadReviewManifest(path string) (*ReviewManifest, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -240,7 +257,39 @@ func LoadReviewManifest(path string) (*ReviewManifest, error) {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		return nil, fmt.Errorf("parse review manifest JSON: %w", err)
 	}
-	return &manifest, nil
+	return &manifest, manifest.relocateFramedPaths(path)
+}
+
+// relocateFramedPaths replaces the recorded absolute paths when the manifest is
+// no longer where it was generated and the framed images came along with it.
+func (manifest *ReviewManifest) relocateFramedPaths(path string) error {
+	if manifest.OutputDir == "" || manifest.FramedDir == "" {
+		return nil
+	}
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("resolve review manifest: %w", err)
+	}
+	outputDir := filepath.Dir(absPath)
+	if sameMatrixPath(outputDir, manifest.OutputDir) {
+		return nil
+	}
+	framedFromOutput, err := filepath.Rel(manifest.OutputDir, manifest.FramedDir)
+	if err != nil {
+		return nil
+	}
+	framedDir := filepath.Join(outputDir, framedFromOutput)
+	for i := range manifest.Entries {
+		entry := &manifest.Entries[i]
+		if entry.FramedRelative == "" {
+			continue
+		}
+		moved := filepath.Join(framedDir, filepath.FromSlash(entry.FramedRelative))
+		if _, err := os.Lstat(moved); !errors.Is(err, os.ErrNotExist) {
+			entry.FramedPath = moved
+		}
+	}
+	return nil
 }
 
 func buildReviewEntries(
