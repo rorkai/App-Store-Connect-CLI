@@ -38,6 +38,7 @@ Examples:
 // newAlternativeDistributionKeysListCommand returns the keys list subcommand.
 func newAlternativeDistributionKeysListCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+		NextPath:   "/v1/alternativeDistributionKeys",
 		Deps:       d,
 		Name:       "list",
 		ShortUsage: "asc alternative-distribution keys list [flags]",

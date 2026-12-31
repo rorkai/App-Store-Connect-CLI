@@ -100,6 +100,20 @@ func TestPreparePrivatePublishIntentPresignsToFixedDeadlines(t *testing.T) {
 	}
 }
 
+func TestPreparePrivatePublishIntentSignsFractionalLifetimes(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second).Add(750 * time.Millisecond)
+	clock := func() time.Time { return now }
+	descriptor := minimalDescriptor([]byte("ipa"))
+	descriptor.Signing.ExpiresAt = now.Add(48 * time.Hour).Format(time.RFC3339)
+	if _, err := PreparePrivatePublishIntent(context.Background(), descriptor, PublishOptions{
+		Store: &intentTestStore{now: clock}, Verifier: &recordingVerifier{}, Bucket: "bucket", Prefix: "app", Access: AccessPrivate,
+		URLTTL: time.Hour + 500*time.Millisecond, DownloadGrace: time.Minute, Now: clock,
+		RandomID: func() (string, error) { return "stable-link", nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPreparePrivatePublishIntentTypesPermanentProfileExpiryBeforeStorage(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	descriptor := minimalDescriptor([]byte("ipa"))
