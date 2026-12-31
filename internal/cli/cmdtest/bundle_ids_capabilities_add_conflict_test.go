@@ -266,3 +266,29 @@ func TestBundleIDsCapabilitiesBundleIdentifier(t *testing.T) {
 		})
 	}
 }
+
+// TestBundleIDsCapabilityNamesReachTheAPIType covers names that App Store
+// Connect answered with a 409 although they mean one of its types, and a type
+// that asc does not know, which must still be sent.
+func TestBundleIDsCapabilityNamesReachTheAPIType(t *testing.T) {
+	for given, sent := range map[string]string{
+		"push-notifications":                    "PUSH_NOTIFICATIONS",
+		"Associated Domains":                    "ASSOCIATED_DOMAINS",
+		"HOTSPOT":                               "HOT_SPOT",
+		"IAP":                                   "IN_APP_PURCHASE",
+		"com.apple.developer.healthkit":         "HEALTHKIT",
+		"com.apple.security.application-groups": "APP_GROUPS",
+		"new_type":                              "NEW_TYPE",
+	} {
+		t.Run(given, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.PATCH("/v1/bundleIdCapabilities/capability-1").JSONBody(`{"data":{"type":"bundleIdCapabilities","id":"capability-1","attributes":{"capabilityType":"`+sent+`"}}}`),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"bundleIdCapabilities","id":"capability-1"}}`))
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "bundle-ids", "capabilities", "update", "--id", "capability-1", "--capability", given, "--output", "json")
+			if code != cmd.ExitSuccess {
+				t.Fatalf("exit %d, stderr %q, want %s sent", code, stderr, sent)
+			}
+		})
+	}
+}
