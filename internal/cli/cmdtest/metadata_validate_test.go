@@ -923,6 +923,8 @@ func TestTextFilesRefuseReferenceText(t *testing.T) {
 		"sentence/version/1.0/en-US.json":              `{"description":"Write @env:NAME in a step.","keywords":"notes","supportUrl":"https://example.com"}`,
 		"review/metadata/review_information/notes.txt": "@env:NOTES",
 		"keywords/version/1.0/en-US.json":              `{"keywords":"@env:KEYWORDS"}`,
+		"keywords.txt":                                 "@env:KEYWORDS",
+		"create/version/1.0/ja.json":                   `{"keywords":"notes","description":"@env:DESCRIPTION"}`,
 		"clip/metadata/en-US/app_clip/subtitle.txt":    "@env:SUBTITLE",
 		"notes/en-US.txt":                              "@file:notes.txt",
 		"iap.json":                                     `{"en-US":{"name":"@env:IAP_NAME"}}`,
@@ -942,6 +944,7 @@ func TestTextFilesRefuseReferenceText(t *testing.T) {
 		{"migrate import review information", []string{"migrate", "import", "--app", "100000001", "--version-id", "version-1", "--fastlane-dir", filepath.Join(dir, "review"), "--dry-run"}, "notes.txt holds only an @env: or @file: reference"},
 		{"apps info edit folder", []string{"apps", "info", "edit", "--version-id", "version-1", "--from-dir", filepath.Join(dir, "json", "version", "1.0")}, "description holds only an @env: or @file: reference"},
 		{"metadata keywords apply", []string{"metadata", "keywords", "apply", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "keywords"), "--confirm"}, "keywords holds only an @env: or @file: reference"},
+		{"metadata keywords sync", []string{"metadata", "keywords", "sync", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "synced"), "--input", filepath.Join(dir, "keywords.txt"), "--locale", "en-US", "--confirm"}, "keywords holds only an @env: or @file: reference"},
 		{"App Clip subtitle", []string{"migrate", "import", "--app", "100000001", "--version-id", "version-1", "--fastlane-dir", filepath.Join(dir, "clip"), "--dry-run"}, "subtitle.txt holds only an @env: or @file: reference"},
 		{"test notes folder", []string{"builds", "test-notes", "create", "--build-id", "build-1", "--from-dir", filepath.Join(dir, "notes")}, "the file holds only an @env: or @file: reference"},
 		{"version localizations import", []string{"iap", "versions", "localizations", "import", "--version-id", "version-1", "--file", filepath.Join(dir, "iap.json"), "--dry-run"}, "name holds only an @env: or @file: reference"},
@@ -954,6 +957,18 @@ func TestTextFilesRefuseReferenceText(t *testing.T) {
 			}
 		})
 	}
+
+	// The registry has no POST, so sending the new language would fail the test.
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations"),
+		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "metadata", "keywords", "apply", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "create"), "--confirm")
+	if code == 0 || !strings.Contains(stderr, "description holds only an @env: or @file: reference") {
+		t.Fatalf("new language: exit=%d stderr=%q", code, stderr)
+	}
+
 	stdout, _, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "metadata", "validate", "--dir", filepath.Join(dir, "sentence"), "--output", "json")
 	if code != 0 || !strings.Contains(stdout, `"valid":true`) {
 		t.Fatalf("reference inside a sentence: exit=%d stdout=%q", code, stdout)
