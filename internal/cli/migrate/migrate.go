@@ -322,19 +322,8 @@ Examples:
 				skipped = append(skipped, skippedScreenshots...)
 			}
 
-			// A locale folder without any value names nothing to import. Creating
-			// its localization would leave an empty one on the version.
-			usedLocales := collectLocales(nil, appInfoLocs, screenshotPlan)
-			for _, preview := range previews {
-				usedLocales = append(usedLocales, preview.Locale)
-			}
-			localizations = slices.DeleteFunc(localizations, func(loc FastlaneLocalization) bool {
-				if countNonEmptyFields(loc) > 0 || slices.Contains(usedLocales, loc.Locale) {
-					return false
-				}
-				skipped = append(skipped, SkippedItem{Path: filepath.Join(metadataDir, loc.dirName), Reason: "no metadata values to import"})
-				return true
-			})
+			localizations, emptyLocales := splitEmptyLocalizations(metadataDir, localizations, collectLocales(nil, appInfoLocs, screenshotPlan), previews)
+			skipped = append(skipped, emptyLocales...)
 
 			locales := collectLocales(localizations, appInfoLocs, screenshotPlan)
 			localeSet := map[string]bool{}
@@ -1128,6 +1117,25 @@ func printMigrateOutput(d *shared.Deps, data any, format string, pretty bool) er
 	)
 }
 
+// splitEmptyLocalizations reports locale folders without any value as skipped.
+// Importing one would create an empty localization on the version. A locale
+// that usedLocales or previews name is kept.
+func splitEmptyLocalizations(metadataDir string, localizations []FastlaneLocalization, usedLocales []string, previews []PreviewLayout) ([]FastlaneLocalization, []SkippedItem) {
+	kept := localizations[:0]
+	var skipped []SkippedItem
+	for _, preview := range previews {
+		usedLocales = append(usedLocales, preview.Locale)
+	}
+	for _, loc := range localizations {
+		if countNonEmptyFields(loc) > 0 || loc.Locale == defaultMetadataDirName || slices.Contains(usedLocales, loc.Locale) {
+			kept = append(kept, loc)
+			continue
+		}
+		skipped = append(skipped, SkippedItem{Path: filepath.Join(metadataDir, loc.dirName), Reason: "no metadata values to import"})
+	}
+	return kept, skipped
+}
+
 // countNonEmptyFields counts the number of non-empty fields in a localization.
 func countNonEmptyFields(loc FastlaneLocalization) int {
 	count := 0
@@ -1678,6 +1686,9 @@ Examples:
 				return localInputError("migrate validate", err)
 			}
 			defer cleanup()
+
+			localizations, emptyLocales := splitEmptyLocalizations(metadataDir, localizations, collectLocales(nil, appInfoLocs, nil), previews)
+			skipped = append(skipped, emptyLocales...)
 
 			// Validate and collect issues
 			var issues []ValidationIssue
