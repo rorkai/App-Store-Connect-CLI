@@ -151,6 +151,10 @@ Examples:
 				return fmt.Errorf("pricing current: %w", err)
 			}
 
+			if currency := strings.TrimSpace(baseTerritoryResp.Data.Attributes.Currency); currency != "" && currencies[baseTerritory] == "" {
+				currencies[baseTerritory] = currency
+			}
+
 			entries = dedupeAppPriceEntries(entries)
 
 			result, err := buildAppCurrentPricingResult(
@@ -545,6 +549,9 @@ func resolveCurrentTerritoryPrice(
 	}
 	if !ok {
 		return appCurrentTerritoryPrice{}, false, fmt.Errorf("current price point %q missing for territory %s", currentEntry.PricePointID, territoryID)
+	}
+	if value.CustomerPrice == "" {
+		return appCurrentTerritoryPrice{}, false, fmt.Errorf("current price point %q for territory %s has no customer price", currentEntry.PricePointID, territoryID)
 	}
 
 	currency := currencies[strings.ToUpper(strings.TrimSpace(territoryID))]

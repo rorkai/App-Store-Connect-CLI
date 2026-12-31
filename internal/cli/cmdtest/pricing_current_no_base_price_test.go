@@ -40,6 +40,7 @@ func newPricingCurrentScheduleServer(t *testing.T, manualPricesBody string) *htt
 func appPricesBody(prices ...string) string {
 	return `{"data":[` + strings.Join(prices, ",") + `],"included":[` +
 		`{"type":"appPricePoints","id":"pp-free","attributes":{"customerPrice":"0.00","proceeds":"0.00"}},` +
+		`{"type":"appPricePoints","id":"pp-no-amount","attributes":{"proceeds":"1.69"}},` +
 		`{"type":"appPricePoints","id":"pp-paid","attributes":{"customerPrice":"1.99","proceeds":"1.69"}},` +
 		`{"type":"territories","id":"USA","attributes":{"currency":"USD"}}` +
 		`],"links":{"next":""}}`
@@ -171,6 +172,11 @@ func TestPricingCurrentReportsUnreadablePrices(t *testing.T) {
 	}{
 		{name: "newest base price", prices: []string{readable, fmt.Sprintf(noPoint, "USA")}, wantErr: `current price in USA: could not read price "no-point"`},
 		{name: "only price has no territory", prices: []string{opaque}, wantErr: `current price in USA: could not read price "opaque"`},
+		{
+			name:    "price point without an amount",
+			prices:  []string{appPriceResource("price-1", "pp-no-amount", "2026-01-01", "")},
+			wantErr: `current price point "pp-no-amount" for territory USA has no customer price`,
+		},
 		{name: "requested territory", prices: []string{readable, fmt.Sprintf(noPoint, "FRA")}, args: []string{"--territory", "USA,FRA"}, wantErr: `current price in FRA: could not read price "no-point"`},
 		{
 			name: "another price has no territory", prices: []string{readable, opaque},
@@ -223,4 +229,16 @@ func runPricingCurrentAt(t *testing.T, server *httptest.Server, now time.Time, a
 	}
 	err := root.Run(context.Background())
 	return stdout.String(), stderr.String(), err
+}
+
+func TestPricingCurrentUsesCurrencyOfBaseTerritory(t *testing.T) {
+	body := strings.Replace(appPricesBody(appPriceResource("price-1", "pp-paid", "2026-01-01", "")), `"attributes":{"currency":"USD"}`, `"attributes":{}`, 1)
+	server := newPricingCurrentScheduleServer(t, body)
+	stdout, _, err := runPricingCurrentAt(t, server, mustParseRFC3339(t, "2026-03-01T20:00:00Z"), "pricing", "current", "--app", "app-1", "--output", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout, `"currency":"USD"`) {
+		t.Fatalf("stdout = %q, want the currency from the base territory answer", stdout)
+	}
 }

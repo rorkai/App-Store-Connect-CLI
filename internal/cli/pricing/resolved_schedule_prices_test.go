@@ -186,3 +186,17 @@ func mustMarshalResolvedAppValue(value any) []byte {
 	}
 	return data
 }
+
+func TestConsumeResolvedAppPricePage_PriceWithoutAmountIsUnresolved(t *testing.T) {
+	page := &asc.AppPricesResponse{
+		Data:     []asc.Resource[asc.AppPriceV2Attributes]{newResolvedAppPriceResource("price-1", "pp-1", "2024-01-01", "", true)},
+		Included: mustMarshalResolvedAppJSON(t, []map[string]any{appPricePointIncluded("pp-1", "", "1.40")}),
+	}
+	candidates := make(map[string]resolvedAppPriceCandidate)
+	if err := consumeResolvedAppPricePage(candidates, page, time.Date(2026, time.March, 29, 12, 0, 0, 0, time.UTC), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := candidates["USA"]; got.err == nil {
+		t.Fatalf("candidate = %+v, want an unresolved price", got)
+	}
+}

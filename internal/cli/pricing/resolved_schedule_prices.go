@@ -228,7 +228,7 @@ func resolvedAppPriceCandidateFromResource(
 	}
 
 	value, ok := values[pricePointID]
-	if !ok {
+	if !ok || strings.TrimSpace(value.CustomerPrice) == "" {
 		return entry, shared.ResolvedPriceRow{}, false
 	}
 
