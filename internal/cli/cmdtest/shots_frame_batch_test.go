@@ -84,11 +84,20 @@ func TestShotsFrame_BGColorAppliesToBezelDevice(t *testing.T) {
 
 func TestShotsFrame_RejectsUnsupportedFrameAndTextOptions(t *testing.T) {
 	inputDir := t.TempDir()
+	phoneConfig := filepath.Join(t.TempDir(), "phone.yaml")
+	if err := os.WriteFile(phoneConfig, []byte("project:\n  device: iPhone 17 Pro - Silver - Portrait\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name    string
 		args    []string
 		wantErr string
 	}{
+		{
+			name:    "device other than the one in the config",
+			args:    []string{"--config", phoneConfig, "--device", "ipad-mini"},
+			wantErr: "--config renders iphone-17-pro, not --device ipad-mini",
+		},
 		{
 			name:    "unknown device lists tablet and watch frames",
 			args:    []string{"--input", "/tmp/raw.png", "--device", "ipad"},

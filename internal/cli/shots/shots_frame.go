@@ -401,8 +401,14 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			}
 
 			outputDevice := string(deviceVal)
-			if configSet && strings.TrimSpace(*outputPath) == "" {
-				outputDevice = screenshots.ResolveFrameDeviceFromConfig(configVal, outputDevice)
+			if configSet {
+				configDevice := screenshots.ResolveFrameDeviceFromConfig(configVal, outputDevice)
+				if shared.FlagProvided(fs, "device") && configDevice != outputDevice {
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("--config renders %s, not --device %s; change project.device in the YAML config, or omit --device", configDevice, outputDevice), shared.DiagnosticConflictingInput, "--device")
+				}
+				if strings.TrimSpace(*outputPath) == "" {
+					outputDevice = configDevice
+				}
 			}
 
 			outPath, err := resolveOutputPath(d, *outputPath, *outputDir, *name, absInput, outputDevice)
