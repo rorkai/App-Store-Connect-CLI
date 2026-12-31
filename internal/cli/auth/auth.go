@@ -1237,13 +1237,13 @@ Examples:
 			if normalizedOutput == "json" {
 				return d.PrintOutput(result, "json", *output.Pretty)
 			}
-			printMigrateToConfigResult(d, result)
+			printMigrateToConfigResult(d, result, *removeKeychain)
 			return nil
 		},
 	}
 }
 
-func printMigrateToConfigResult(d *shared.Deps, result authsvc.MigrateKeychainToConfigResult) {
+func printMigrateToConfigResult(d *shared.Deps, result authsvc.MigrateKeychainToConfigResult, removeKeychain bool) {
 	fmt.Fprintf(d.IO.Out, "Migrated %d credential(s) to %s\n", len(result.Migrated), result.ConfigPath)
 	if result.PrivateKeyDir != "" {
 		fmt.Fprintf(d.IO.Out, "Private key directory: %s\n", result.PrivateKeyDir)
@@ -1258,7 +1258,7 @@ func printMigrateToConfigResult(d *shared.Deps, result authsvc.MigrateKeychainTo
 	}
 	if result.RemovedFromKeychain {
 		fmt.Fprintln(d.IO.Out, "\nRemoved migrated credentials from keychain.")
-	} else if len(result.Warnings) > 0 {
+	} else if removeKeychain && len(result.Warnings) > 0 {
 		fmt.Fprintln(d.IO.Out, "\nKeychain cleanup incomplete; inspect warnings below.")
 	} else {
 		fmt.Fprintln(d.IO.Out, "\nKeychain entries were left unchanged. Set ASC_BYPASS_KEYCHAIN=1 to prefer config.json.")

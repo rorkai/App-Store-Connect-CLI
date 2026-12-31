@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/99designs/keyring"
@@ -177,8 +178,17 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 	}
 
 	err = config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
+		unnamed, displaced := unnamedCredentialDisplacedBy(cfg, migratedConfigCreds)
 		for _, configCred := range migratedConfigCreds {
 			upsertConfigCredential(cfg, configCred)
+		}
+		// UpdateAt may call this function again, so the warning is not appended.
+		result.Warnings = nil
+		if displaced {
+			cfg.Keys = append(cfg.Keys, unnamed)
+			result.Warnings = []string{fmt.Sprintf(
+				"the unnamed credential in the config file is now profile %q, because the keychain has another credential named \"default\"",
+				unnamed.Name)}
 		}
 		applyMigratedDefault(cfg, credentials, migratedConfigCreds)
 		return nil
@@ -358,6 +368,30 @@ func upsertConfigCredential(cfg *config.Config, cred config.Credential) {
 		}
 	}
 	cfg.Keys = append(cfg.Keys, cred)
+}
+
+// unnamedCredentialDisplacedBy returns the complete credential that cfg holds
+// only in its top-level key fields when migrated has a different key under the
+// name it is listed by, "default". Its key ID becomes its name.
+func unnamedCredentialDisplacedBy(cfg *config.Config, migrated []config.Credential) (config.Credential, bool) {
+	if strings.TrimSpace(cfg.DefaultKeyName) != "" || !hasLegacyCredentials(cfg) {
+		return config.Credential{}, false
+	}
+	keyID := strings.TrimSpace(cfg.KeyID)
+	sameKey := func(cred config.Credential) bool {
+		return isCompleteConfigCredential(cred) && strings.TrimSpace(cred.KeyID) == keyID
+	}
+	if !slices.ContainsFunc(migrated, func(cred config.Credential) bool { return cred.Name == "default" }) ||
+		slices.ContainsFunc(migrated, sameKey) || slices.ContainsFunc(cfg.Keys, sameKey) {
+		return config.Credential{}, false
+	}
+	return config.Credential{
+		Name:           keyID,
+		KeyID:          keyID,
+		IssuerID:       cfg.IssuerID,
+		PrivateKeyPath: cfg.PrivateKeyPath,
+		KeyType:        normalizedStoredKeyType(cfg.KeyType),
+	}, true
 }
 
 func applyMigratedDefault(cfg *config.Config, sourceCreds []Credential, migratedCreds []config.Credential) {
