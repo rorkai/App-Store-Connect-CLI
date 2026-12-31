@@ -169,6 +169,16 @@ func nilToZeroPtr(t reflect.Type, data any) any {
 	return data
 }
 
+// attributeCell formats a number or boolean attribute for a table and leaves
+// the cell blank when Apple's answer had no value for it.
+func attributeCell[T any, V comparable](item Resource[T], name string, value V) string {
+	var zero V
+	if value == zero && item.AttributeMissing(name) {
+		return ""
+	}
+	return fmt.Sprint(value)
+}
+
 func registerSingleLinkageRows[T any](extract func(*T) ResourceData) {
 	t := typeForPtr[T]()
 	if extract == nil {

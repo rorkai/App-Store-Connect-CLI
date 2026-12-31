@@ -323,13 +323,18 @@ func appStoreVersionPhasedReleaseRows(resp *AppStoreVersionPhasedReleaseResponse
 		return headers, nil
 	}
 	attrs := resp.Data.Attributes
+	day := attributeCell(*resp.Data, "currentDayNumber", attrs.CurrentDayNumber)
+	progress := ""
+	if day != "" {
+		progress = FormatPhasedReleaseProgressBar(attrs.CurrentDayNumber)
+	}
 	rows := [][]string{{
 		resp.Data.ID,
 		string(attrs.PhasedReleaseState),
 		attrs.StartDate,
-		fmt.Sprintf("%d", attrs.CurrentDayNumber),
-		FormatPhasedReleaseProgressBar(attrs.CurrentDayNumber),
-		fmt.Sprintf("%d", attrs.TotalPauseDuration),
+		day,
+		progress,
+		attributeCell(*resp.Data, "totalPauseDuration", attrs.TotalPauseDuration),
 	}}
 	return headers, rows
 }

@@ -15,10 +15,10 @@ func gameCenterAchievementsRows(resp *GameCenterAchievementsResponse) ([]string,
 			item.ID,
 			compactWhitespace(item.Attributes.ReferenceName),
 			item.Attributes.VendorIdentifier,
-			fmt.Sprintf("%d", item.Attributes.Points),
-			fmt.Sprintf("%t", item.Attributes.ShowBeforeEarned),
-			fmt.Sprintf("%t", item.Attributes.Repeatable),
-			fmt.Sprintf("%t", item.Attributes.Archived),
+			attributeCell(item, "points", item.Attributes.Points),
+			attributeCell(item, "showBeforeEarned", item.Attributes.ShowBeforeEarned),
+			attributeCell(item, "repeatable", item.Attributes.Repeatable),
+			attributeCell(item, "archived", item.Attributes.Archived),
 		})
 	}
 	return headers, rows
@@ -35,7 +35,7 @@ func gameCenterLeaderboardsRows(resp *GameCenterLeaderboardsResponse) ([]string,
 			item.Attributes.DefaultFormatter,
 			item.Attributes.ScoreSortType,
 			item.Attributes.SubmissionType,
-			fmt.Sprintf("%t", item.Attributes.Archived),
+			attributeCell(item, "archived", item.Attributes.Archived),
 		})
 	}
 	return headers, rows
@@ -154,8 +154,8 @@ func gameCenterChallengesRows(resp *GameCenterChallengesResponse) ([]string, [][
 			compactWhitespace(item.Attributes.ReferenceName),
 			item.Attributes.VendorIdentifier,
 			item.Attributes.ChallengeType,
-			fmt.Sprintf("%t", item.Attributes.Repeatable),
-			fmt.Sprintf("%t", item.Attributes.Archived),
+			attributeCell(item, "repeatable", item.Attributes.Repeatable),
+			attributeCell(item, "archived", item.Attributes.Archived),
 		})
 	}
 	return headers, rows
@@ -265,10 +265,10 @@ func gameCenterActivitiesRows(resp *GameCenterActivitiesResponse) ([]string, [][
 			compactWhitespace(item.Attributes.ReferenceName),
 			item.Attributes.VendorIdentifier,
 			item.Attributes.PlayStyle,
-			fmt.Sprintf("%d", item.Attributes.MinimumPlayersCount),
-			fmt.Sprintf("%d", item.Attributes.MaximumPlayersCount),
-			fmt.Sprintf("%t", item.Attributes.SupportsPartyCode),
-			fmt.Sprintf("%t", item.Attributes.Archived),
+			attributeCell(item, "minimumPlayersCount", item.Attributes.MinimumPlayersCount),
+			attributeCell(item, "maximumPlayersCount", item.Attributes.MaximumPlayersCount),
+			attributeCell(item, "supportsPartyCode", item.Attributes.SupportsPartyCode),
+			attributeCell(item, "archived", item.Attributes.Archived),
 		})
 	}
 	return headers, rows
@@ -280,7 +280,7 @@ func gameCenterActivityVersionsRows(resp *GameCenterActivityVersionsResponse) ([
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			item.ID,
-			fmt.Sprintf("%d", item.Attributes.Version),
+			attributeCell(item, "version", item.Attributes.Version),
 			string(item.Attributes.State),
 			item.Attributes.FallbackURL,
 		})
@@ -324,7 +324,7 @@ func gameCenterAppVersionsRows(resp *GameCenterAppVersionsResponse) ([]string, [
 	headers := []string{"ID", "Enabled"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
-		rows = append(rows, []string{item.ID, fmt.Sprintf("%t", item.Attributes.Enabled)})
+		rows = append(rows, []string{item.ID, attributeCell(item, "enabled", item.Attributes.Enabled)})
 	}
 	return headers, rows
 }
@@ -353,13 +353,13 @@ func gameCenterDetailsRows(resp *GameCenterDetailsResponse) ([]string, [][]strin
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			item.ID,
-			fmt.Sprintf("%t", item.Attributes.ArcadeEnabled),
-			fmt.Sprintf("%t", item.Attributes.ChallengeEnabled),
-			fmt.Sprintf("%t", item.Attributes.LeaderboardEnabled),
-			fmt.Sprintf("%t", item.Attributes.LeaderboardSetEnabled),
-			fmt.Sprintf("%t", item.Attributes.AchievementEnabled),
-			fmt.Sprintf("%t", item.Attributes.MultiplayerSessionEnabled),
-			fmt.Sprintf("%t", item.Attributes.MultiplayerTurnBasedSessionEnabled),
+			attributeCell(item, "arcadeEnabled", item.Attributes.ArcadeEnabled),
+			attributeCell(item, "challengeEnabled", item.Attributes.ChallengeEnabled),
+			attributeCell(item, "leaderboardEnabled", item.Attributes.LeaderboardEnabled),
+			attributeCell(item, "leaderboardSetEnabled", item.Attributes.LeaderboardSetEnabled),
+			attributeCell(item, "achievementEnabled", item.Attributes.AchievementEnabled),
+			attributeCell(item, "multiplayerSessionEnabled", item.Attributes.MultiplayerSessionEnabled),
+			attributeCell(item, "multiplayerTurnBasedSessionEnabled", item.Attributes.MultiplayerTurnBasedSessionEnabled),
 		})
 	}
 	return headers, rows
@@ -385,9 +385,9 @@ func gameCenterMatchmakingRuleSetsRows(resp *GameCenterMatchmakingRuleSetsRespon
 		rows = append(rows, []string{
 			item.ID,
 			compactWhitespace(item.Attributes.ReferenceName),
-			fmt.Sprintf("%d", item.Attributes.RuleLanguageVersion),
-			fmt.Sprintf("%d", item.Attributes.MinPlayers),
-			fmt.Sprintf("%d", item.Attributes.MaxPlayers),
+			attributeCell(item, "ruleLanguageVersion", item.Attributes.RuleLanguageVersion),
+			attributeCell(item, "minPlayers", item.Attributes.MinPlayers),
+			attributeCell(item, "maxPlayers", item.Attributes.MaxPlayers),
 		})
 	}
 	return headers, rows
@@ -414,8 +414,8 @@ func gameCenterMatchmakingTeamsRows(resp *GameCenterMatchmakingTeamsResponse) ([
 		rows = append(rows, []string{
 			item.ID,
 			compactWhitespace(item.Attributes.ReferenceName),
-			fmt.Sprintf("%d", item.Attributes.MinPlayers),
-			fmt.Sprintf("%d", item.Attributes.MaxPlayers),
+			attributeCell(item, "minPlayers", item.Attributes.MinPlayers),
+			attributeCell(item, "maxPlayers", item.Attributes.MaxPlayers),
 		})
 	}
 	return headers, rows

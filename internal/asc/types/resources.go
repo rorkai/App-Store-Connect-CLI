@@ -219,6 +219,7 @@ type Resource[T any] struct {
 	attributesDecoded bool
 	attributesPresent bool
 	attributesNull    bool
+	attributesJSON    json.RawMessage
 	null              bool
 }
 
@@ -250,6 +251,7 @@ func (r *Resource[T]) UnmarshalJSON(data []byte) error {
 		attributesDecoded: true,
 		attributesPresent: decoded.Attributes != nil,
 		attributesNull:    bytes.Equal(bytes.TrimSpace(decoded.Attributes), []byte("null")),
+		attributesJSON:    decoded.Attributes,
 	}
 	if !r.attributesPresent {
 		return nil
@@ -261,6 +263,20 @@ func (r *Resource[T]) UnmarshalJSON(data []byte) error {
 // attributes object.
 func (r Resource[T]) AttributesOmitted() bool {
 	return r.attributesDecoded && !r.attributesPresent
+}
+
+// AttributeMissing reports whether Apple sent the resource without a value for
+// the named attribute. It is false for resources built in code.
+func (r Resource[T]) AttributeMissing(name string) bool {
+	if !r.attributesDecoded {
+		return false
+	}
+	var sent map[string]json.RawMessage
+	if r.attributesPresent && json.Unmarshal(r.attributesJSON, &sent) != nil {
+		return false
+	}
+	value, ok := sent[name]
+	return !ok || bytes.Equal(value, []byte("null"))
 }
 
 // MarshalJSON preserves decoded attribute presence while keeping the existing

@@ -109,7 +109,7 @@ func subscriptionGroupVersionsRows(resp *SubscriptionGroupVersionsResponse) ([]s
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			item.ID,
-			fmt.Sprintf("%d", item.Attributes.Version),
+			attributeCell(item, "version", item.Attributes.Version),
 			item.Attributes.State,
 		})
 	}
@@ -155,7 +155,7 @@ func subscriptionVersionsRows(resp *SubscriptionVersionsResponse) ([]string, [][
 	headers := []string{"ID", "Version", "State"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
-		rows = append(rows, []string{item.ID, fmt.Sprintf("%d", item.Attributes.Version), string(item.Attributes.State)})
+		rows = append(rows, []string{item.ID, attributeCell(item, "version", item.Attributes.Version), string(item.Attributes.State)})
 	}
 	return headers, rows
 }
@@ -174,7 +174,7 @@ func subscriptionImagesV2Rows(resp *SubscriptionImagesV2Response) ([]string, [][
 		if item.Attributes.AssetDeliveryState != nil && item.Attributes.AssetDeliveryState.State != nil {
 			state = *item.Attributes.AssetDeliveryState.State
 		}
-		rows = append(rows, []string{item.ID, item.Attributes.FileName, fmt.Sprintf("%d", item.Attributes.FileSize), state})
+		rows = append(rows, []string{item.ID, item.Attributes.FileName, attributeCell(item, "fileSize", item.Attributes.FileSize), state})
 	}
 	return headers, rows
 }
@@ -327,7 +327,7 @@ func subscriptionAvailabilityRows(resp *SubscriptionAvailabilityResponse) ([]str
 	headers := []string{"ID", "Available In New Territories"}
 	rows := [][]string{{
 		resp.Data.ID,
-		fmt.Sprintf("%t", resp.Data.Attributes.AvailableInNewTerritories),
+		attributeCell(resp.Data, "availableInNewTerritories", resp.Data.Attributes.AvailableInNewTerritories),
 	}}
 	return headers, rows
 }
@@ -336,8 +336,8 @@ func subscriptionGracePeriodRows(resp *SubscriptionGracePeriodResponse) ([]strin
 	headers := []string{"ID", "Opt In", "Sandbox Opt In", "Duration", "Renewal Type"}
 	rows := [][]string{{
 		resp.Data.ID,
-		fmt.Sprintf("%t", resp.Data.Attributes.OptIn),
-		fmt.Sprintf("%t", resp.Data.Attributes.SandboxOptIn),
+		attributeCell(resp.Data, "optIn", resp.Data.Attributes.OptIn),
+		attributeCell(resp.Data, "sandboxOptIn", resp.Data.Attributes.SandboxOptIn),
 		resp.Data.Attributes.Duration,
 		resp.Data.Attributes.RenewalType,
 	}}
@@ -620,6 +620,6 @@ func subscriptionPromotionalOfferPricesRows(resp *SubscriptionPromotionalOfferPr
 func subscriptionAppStoreReviewScreenshotRows(resp *SubscriptionAppStoreReviewScreenshotResponse) ([]string, [][]string) {
 	headers := []string{"ID", "File Name", "File Size", "State"}
 	attrs := resp.Data.Attributes
-	rows := [][]string{{resp.Data.ID, attrs.FileName, fmt.Sprintf("%d", attrs.FileSize), formatAppMediaAssetState(attrs.AssetDeliveryState)}}
+	rows := [][]string{{resp.Data.ID, attrs.FileName, attributeCell(resp.Data, "fileSize", attrs.FileSize), formatAppMediaAssetState(attrs.AssetDeliveryState)}}
 	return headers, rows
 }

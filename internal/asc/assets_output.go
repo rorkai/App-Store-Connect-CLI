@@ -266,7 +266,7 @@ func appScreenshotsRows(resp *AppScreenshotsResponse) ([]string, [][]string) {
 		rows = append(rows, []string{
 			SanitizeTerminalText(item.ID),
 			SanitizeTerminalText(item.Attributes.FileName),
-			fmt.Sprintf("%d", item.Attributes.FileSize),
+			attributeCell(item, "fileSize", item.Attributes.FileSize),
 			SanitizeTerminalText(assetDeliveryStateValue(item.Attributes.AssetDeliveryState)),
 		})
 	}
@@ -292,7 +292,7 @@ func appPreviewsRows(resp *AppPreviewsResponse) ([]string, [][]string) {
 		rows = append(rows, []string{
 			SanitizeTerminalText(item.ID),
 			SanitizeTerminalText(item.Attributes.FileName),
-			fmt.Sprintf("%d", item.Attributes.FileSize),
+			attributeCell(item, "fileSize", item.Attributes.FileSize),
 			SanitizeTerminalText(item.Attributes.PreviewFrameTimeCode),
 			SanitizeTerminalText(appPreviewDeliveryStateValue(item.Attributes)),
 		})
@@ -356,7 +356,7 @@ func appScreenshotSetsWithScreenshotsRows(sets []AppScreenshotSetWithScreenshots
 				displayType,
 				SanitizeTerminalText(item.ID),
 				SanitizeTerminalText(item.Attributes.FileName),
-				fmt.Sprintf("%d", item.Attributes.FileSize),
+				attributeCell(item, "fileSize", item.Attributes.FileSize),
 				SanitizeTerminalText(assetDeliveryStateValue(item.Attributes.AssetDeliveryState)),
 			})
 		}
@@ -389,7 +389,7 @@ func appPreviewSetsWithPreviewsRows(sets []AppPreviewSetWithPreviews) ([]string,
 				previewType,
 				SanitizeTerminalText(item.ID),
 				SanitizeTerminalText(item.Attributes.FileName),
-				fmt.Sprintf("%d", item.Attributes.FileSize),
+				attributeCell(item, "fileSize", item.Attributes.FileSize),
 				SanitizeTerminalText(item.Attributes.PreviewFrameTimeCode),
 				SanitizeTerminalText(appPreviewDeliveryStateValue(item.Attributes)),
 			})
