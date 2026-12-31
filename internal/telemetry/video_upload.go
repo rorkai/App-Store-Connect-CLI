@@ -13,6 +13,7 @@ type MediaUploadRecord struct {
 	mu          sync.Mutex // uploads of several languages run at once
 	count       int
 	lastBucket  *string
+	overlap     bool // the last video started need not be the one that failed
 }
 
 func isVideoUpload(commandPath string) bool {
@@ -39,6 +40,15 @@ func RecordVideoUpload(ctx context.Context, size int64) {
 	}
 }
 
+// MarkVideoUploadsOverlap says that the command works on several videos at
+// once, so a failure cannot be matched to a video size. Call it before the
+// uploads start.
+func MarkVideoUploadsOverlap(ctx context.Context) {
+	if record, ok := ctx.Value(videoUploadKey{}).(*MediaUploadRecord); ok {
+		record.overlap = true
+	}
+}
+
 func (r *MediaUploadRecord) fields(commandPath string, exitCode int) (*string, *string) {
 	if r == nil || r.commandPath != commandPath {
 		return nil, nil
@@ -51,6 +61,9 @@ func (r *MediaUploadRecord) fields(commandPath string, exitCode int) (*string, *
 	}
 	switch r.FailedPhase {
 	case "reserve", "transfer", "commit", "processing":
+		if r.overlap && r.count > 1 {
+			return new(r.FailedPhase), nil
+		}
 		return new(r.FailedPhase), r.lastBucket
 	}
 	return nil, nil
