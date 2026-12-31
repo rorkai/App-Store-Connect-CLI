@@ -100,7 +100,7 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 			args: []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com", "--group", "Budget Team"},
 			handler: func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				fmt.Fprint(w, `{"data":[],"links":{}}`)
+				fmt.Fprint(w, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`)
 			},
 			wantExit:      ExitNotFound,
 			wantOutcome:   telemetry.OutcomeExpectedNegative,
@@ -112,7 +112,7 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 			args: []string{"testflight", "testers", "remove", "--app", "app-1", "--email", "absent@example.com", "--confirm"},
 			handler: func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				fmt.Fprint(w, `{"data":[],"links":{}}`)
+				fmt.Fprint(w, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`)
 			},
 			wantExit:      ExitNotFound,
 			wantOutcome:   telemetry.OutcomeNotFound,

@@ -115,12 +115,12 @@ Examples:
 				lookupErr := ownerErr
 				if resolvedAppID != "" {
 					submission, findErr := findReviewSubmissionForVersion(requestCtx, client, resolvedAppID, resolvedVersionID, platform)
-					lookupErr = findErr
 					if findErr != nil {
+						lookupErr = findErr
 						fmt.Fprintf(d.IO.ErrOut, "Warning: modern review submission lookup failed: %v (falling back to legacy)\n", findErr)
 					} else if submission != nil {
 						// A version match in the app-scoped listing also proves ownership.
-						ownerErr = nil
+						ownerErr, lookupErr = nil, nil
 						if submission.Attributes.SubmissionState == asc.ReviewSubmissionStateCanceling {
 							resolvedSubmissionID = submission.ID
 							result := &asc.AppStoreVersionSubmissionCancelResult{
