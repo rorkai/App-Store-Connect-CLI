@@ -41,6 +41,7 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 		{name: "unavailable price point", point: "unavailable", wantError: "base territory"},
 		{name: "price changes during planning", point: "sale", fail: "drift", wantError: "schedule changed during the edit"},
 		{name: "base territory changes during planning", point: "sale", fail: "base-drift", wantError: "schedule changed during the edit"},
+		{name: "price changes while a rate limited write waits", point: "sale", fail: "retry-drift", wantError: "schedule changed during the edit"},
 		{name: "ended history", point: "sale", fail: "history", wantError: "ended manual price"},
 		{name: "unknown price attribute", point: "sale", fail: "attribute", wantError: "unknown attribute"},
 		{name: "unknown price relationship", point: "sale", fail: "relationship", wantError: "unknown relationship"},
@@ -55,6 +56,7 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 			t.Setenv("ASC_APP_ID", "")
 			var writes, pages, scheduleReads, redirectedReads int
+			rateLimited := false
 			var payload asc.AppPriceScheduleCreateRequest
 			price := func(id, territory, point, start, end string) map[string]any {
 				return map[string]any{"type": "appPrices", "id": id, "attributes": map[string]any{"manual": true, "startDate": start, "endDate": end}, "relationships": map[string]any{"territory": map[string]any{"data": map[string]any{"type": "territories", "id": territory}}, "appPricePoint": map[string]any{"data": map[string]any{"type": "appPricePoints", "id": point}}}}
@@ -116,7 +118,7 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 						return
 					}
 					currentPoint := "regular"
-					if tt.fail == "drift" && scheduleReads > 1 {
+					if tt.fail == "drift" && scheduleReads > 1 || rateLimited {
 						currentPoint = "changed"
 					}
 					nextStart := "2027-01-20"
@@ -140,6 +142,12 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 					}
 					fmt.Fprint(w, `{"data":[{"type":"appPricePoints","id":"sale"},{"type":"appPricePoints","id":"regular"},{"type":"appPricePoints","id":"later"}]}`)
 				case "POST /v1/appPriceSchedules":
+					if tt.fail == "retry-drift" && !rateLimited {
+						rateLimited = true
+						w.WriteHeader(http.StatusTooManyRequests)
+						fmt.Fprint(w, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`)
+						return
+					}
 					writes++
 					if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 						t.Error(err)
@@ -168,6 +176,8 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 				r.URL.Host = strings.TrimPrefix(server.URL, "http://")
 				return server.Client().Transport.RoundTrip(r)
 			})
+			t.Setenv("ASC_MAX_RETRIES", "1")
+			t.Setenv("ASC_BASE_DELAY", "1ms")
 			d, out, errout := newTestDeps(func() (*asc.Client, error) { return client, nil })
 			d.Timeout = shared.ContextWithTimeout
 			d.Now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) }

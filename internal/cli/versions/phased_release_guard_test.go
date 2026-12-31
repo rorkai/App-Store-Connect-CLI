@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -49,11 +50,13 @@ type guardHarness struct {
 	gets         int
 	getTimes     []time.Time
 	nullGet      int
-	patches      []string
-	checks       []guardCheckCall
-	results      []phasedReleaseCheckResult
-	checkErr     error
-	timeouts     []time.Duration
+	// rateLimitPatches rejects this many updates with 429.
+	rateLimitPatches int
+	patches          []string
+	checks           []guardCheckCall
+	results          []phasedReleaseCheckResult
+	checkErr         error
+	timeouts         []time.Duration
 	// cancelAfterCheck cancels the run once this many checks have passed.
 	cancelAfterCheck int
 	cancel           context.CancelFunc
@@ -140,6 +143,10 @@ func (h *guardHarness) serve(req *http.Request) (*http.Response, error) {
 		}
 		if body.Data.ID != "PR-1" || body.Data.Type != asc.ResourceTypeAppStoreVersionPhasedReleases {
 			h.t.Errorf("patch data = %+v, want PR-1 appStoreVersionPhasedReleases", body.Data)
+		}
+		if h.rateLimitPatches > 0 {
+			h.rateLimitPatches--
+			return guardJSON(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`), nil
 		}
 		state := string(body.Data.Attributes.PhasedReleaseState)
 		h.patches = append(h.patches, state)
@@ -404,15 +411,17 @@ func TestPhasedReleaseGuardStopsCleanlyWhenReleaseLeavesActive(t *testing.T) {
 		wantOutcome string
 		wantChecks  int
 		getErrs     int
+		rateLimits  int
 	}{
-		{"already complete", []string{"COMPLETE"}, 0, nil, "already-complete", 0, 0},
-		{"inactive", []string{"INACTIVE"}, 0, nil, "inactive", 0, 0},
-		{"paused by someone else mid run", []string{"ACTIVE", "PAUSED"}, 0, nil, "already-paused", 1, 0},
-		{"max polls reached", []string{"ACTIVE"}, 0, []string{"--max-polls", "2"}, "max-polls", 2, 0},
-		{"paused during check is never completed", []string{"ACTIVE", "PAUSED"}, 0, []string{"--complete-on-day", "1"}, "already-paused", 1, 0},
-		{"completed during failing check is not paused", []string{"ACTIVE", "COMPLETE"}, 1, nil, "already-complete", 1, 0},
-		{"paused while safety read recovers", []string{"ACTIVE", "PAUSED"}, 0, []string{"--complete-on-day", "1"}, "already-paused", 1, 1},
-		{"completed while safety read recovers", []string{"ACTIVE", "COMPLETE"}, 1, nil, "already-complete", 1, 1},
+		{"already complete", []string{"COMPLETE"}, 0, nil, "already-complete", 0, 0, 0},
+		{"inactive", []string{"INACTIVE"}, 0, nil, "inactive", 0, 0, 0},
+		{"paused by someone else mid run", []string{"ACTIVE", "PAUSED"}, 0, nil, "already-paused", 1, 0, 0},
+		{"max polls reached", []string{"ACTIVE"}, 0, []string{"--max-polls", "2"}, "max-polls", 2, 0, 0},
+		{"paused during check is never completed", []string{"ACTIVE", "PAUSED"}, 0, []string{"--complete-on-day", "1"}, "already-paused", 1, 0, 0},
+		{"completed during failing check is not paused", []string{"ACTIVE", "COMPLETE"}, 1, nil, "already-complete", 1, 0, 0},
+		{"paused while safety read recovers", []string{"ACTIVE", "PAUSED"}, 0, []string{"--complete-on-day", "1"}, "already-paused", 1, 1, 0},
+		{"completed while safety read recovers", []string{"ACTIVE", "COMPLETE"}, 1, nil, "already-complete", 1, 1, 0},
+		{"paused while a rate limited completion waits", []string{"ACTIVE", "ACTIVE", "PAUSED"}, 0, []string{"--complete-on-day", "1"}, "already-paused", 1, 0, 1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -420,6 +429,8 @@ func TestPhasedReleaseGuardStopsCleanlyWhenReleaseLeavesActive(t *testing.T) {
 			h.states, h.days = test.states, []int{2}
 			h.results = []phasedReleaseCheckResult{{ExitCode: test.exitCode}}
 			h.getErrStart, h.getErrs = 2, test.getErrs
+			h.rateLimitPatches = test.rateLimits
+			t.Setenv("ASC_MAX_RETRIES", strconv.Itoa(test.rateLimits))
 
 			stdout, _, err := h.run(guardArgs(append([]string{"--confirm"}, test.extra...)...)...)
 			if err != nil {

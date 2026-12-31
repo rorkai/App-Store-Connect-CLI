@@ -38,6 +38,7 @@ func TestPPPTerritorySchedulePreservation(t *testing.T) {
 			{name: "missing future relationship", selection: "IND", failure: "cannot resolve complete schedule price"},
 			{name: "later page failure", selection: "IND", failure: "page unavailable"},
 			{name: "planning drift", selection: "IND", failure: "price schedule changed during planning"},
+			{name: "drift while a rate limited write waits", selection: "IND", failure: "price schedule changed during planning"},
 			{name: "readback loses future", selection: "IND", failure: "preservation verification failed"},
 			{name: "readback changes mode", selection: "IND", failure: "preservation verification failed"},
 			{name: "readback automatic amount drift", selection: "IND", failure: "observed automatic pricing readback drift"},
@@ -52,7 +53,9 @@ func TestPPPTerritorySchedulePreservation(t *testing.T) {
 				restore := setRootNow(func() time.Time { return time.Date(2026, 10, 29, 2, 0, 0, 0, time.UTC) })
 				defer restore()
 				fixture := handlertest.New(t)
-				posts, reads := []string{}, 0
+				t.Setenv("ASC_MAX_RETRIES", "1")
+				t.Setenv("ASC_BASE_DELAY", "1ms")
+				posts, reads, rateLimited := []string{}, 0, false
 				canonical := func(territory, id string) string {
 					if surface.priceType != "inAppPurchasePrices" {
 						return id
@@ -137,7 +140,7 @@ func TestPPPTerritorySchedulePreservation(t *testing.T) {
 								data = append(data, point("IND", "ind-115", "115", test.start, "", true))
 							}
 						}
-						if test.name == "planning drift" && reads > 1 {
+						if test.name == "planning drift" && reads > 1 || rateLimited {
 							data[0] = point("USA", "usa-499", "4.99", "", "", true)
 						}
 						if test.name == "readback changes mode" && len(posts) > 0 {
@@ -192,6 +195,10 @@ func TestPPPTerritorySchedulePreservation(t *testing.T) {
 						}
 						return jsonResponse(http.StatusOK, pricePointsBody(surface, equalized))
 					case req.Method == http.MethodPost && req.URL.Path == surface.postPath:
+						if test.name == "drift while a rate limited write waits" && !rateLimited {
+							rateLimited = true
+							return jsonResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`)
+						}
 						body, _ := io.ReadAll(req.Body)
 						posts = append(posts, string(body))
 						return jsonResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":%q,"id":"sched-1"}}`, surface.scheduleType))
