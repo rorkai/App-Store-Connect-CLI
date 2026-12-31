@@ -175,6 +175,7 @@ func DecodeNotification(signedPayload string, roots *x509.CertPool, now time.Tim
 		Summary          *notificationAppClaims `json:"summary"`
 		ExternalPurchase *notificationAppClaims `json:"externalPurchaseToken"`
 		AppData          *notificationAppClaims `json:"appData"`
+		UnclaimInfo      *notificationAppClaims `json:"unclaimInfo"`
 	}
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return nil, fmt.Errorf("decode signedPayload: %w", err)
@@ -196,7 +197,7 @@ func DecodeNotification(signedPayload string, roots *x509.CertPool, now time.Tim
 		NotificationUUID: claims.NotificationUUID,
 		Payload:          payload,
 	}
-	for _, app := range []*notificationAppClaims{claims.Data, claims.Summary, claims.ExternalPurchase, claims.AppData} {
+	for _, app := range []*notificationAppClaims{claims.Data, claims.Summary, claims.ExternalPurchase, claims.AppData, claims.UnclaimInfo} {
 		if app == nil {
 			continue
 		}

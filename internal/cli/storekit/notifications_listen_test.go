@@ -127,20 +127,30 @@ func TestNotificationReceiverRefusesBrowserRequests(t *testing.T) {
 	}
 }
 
-func TestNotificationReceiverFiltersExternalPurchaseTokenEnvironment(t *testing.T) {
+func TestNotificationReceiverAcceptsNotificationsWithoutDataObject(t *testing.T) {
+	externalPurchase := func(id string) string {
+		return `{"notificationType":"EXTERNAL_PURCHASE_TOKEN","subtype":"UNREPORTED","notificationUUID":"uuid-1","externalPurchaseToken":{"externalPurchaseId":"` + id + `","tokenCreationDate":1698148900000,"appAppleId":1234567890,"bundleId":"com.example.app"}}`
+	}
 	tests := []struct {
-		externalPurchaseID string
-		environment        storekitapi.Environment
-		want               string
+		name        string
+		payload     string
+		environment storekitapi.Environment
+		want        string
 	}{
-		{externalPurchaseID: "SANDBOX_1a2b3c", environment: storekitapi.Sandbox, want: `"environment":"Sandbox"`},
-		{externalPurchaseID: "1a2b3c", environment: storekitapi.Production, want: `"environment":"Production"`},
+		{name: "sandbox external purchase token", payload: externalPurchase("SANDBOX_1a2b3c"), environment: storekitapi.Sandbox, want: `"environment":"Sandbox"`},
+		{name: "production external purchase token", payload: externalPurchase("1a2b3c"), environment: storekitapi.Production, want: `"environment":"Production"`},
+		{
+			name:        "unclaimed seats",
+			payload:     `{"notificationType":"UNCLAIM_SEATS","notificationUUID":"uuid-1","unclaimInfo":{"appAppleId":1234567890,"bundleId":"com.example.app","environment":"Production","originalTransactionId":"12345","unclaimSeatIds":["8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"]},"version":"2.0","signedDate":1735718400000}`,
+			environment: storekitapi.Production,
+			want:        `"environment":"Production"`,
+		},
 	}
 	for _, test := range tests {
-		t.Run(string(test.environment), func(t *testing.T) {
-			body := unsignedNotificationBody(`{"notificationType":"EXTERNAL_PURCHASE_TOKEN","subtype":"UNREPORTED","notificationUUID":"uuid-1","externalPurchaseToken":{"externalPurchaseId":"` + test.externalPurchaseID + `","tokenCreationDate":1698148900000,"appAppleId":1234567890,"bundleId":"com.example.app"}}`)
+		t.Run(test.name, func(t *testing.T) {
+			body := unsignedNotificationBody(test.payload)
 			var stdout, stderr bytes.Buffer
-			receiver := &notificationReceiver{out: &stdout, errOut: &stderr, now: time.Now, environment: test.environment}
+			receiver := &notificationReceiver{out: &stdout, errOut: &stderr, now: time.Now, environment: test.environment, bundleID: "com.example.app"}
 			recorder := httptest.NewRecorder()
 			receiver.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
 
