@@ -575,7 +575,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				Confirm:      opts.Confirm,
 			})
 			if pushErr != nil {
-				outcome := stepOutcome{}
+				outcome := stepOutcome{Remediation: shared.JSONRecoveryHint(pushErr)}
 				if len(pushResult.Actions) > 0 {
 					details := map[string]any{
 						"actions":   pushResult.Actions,
@@ -608,7 +608,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			if opts.DryRun && len(pushResult.Deletes) > 0 && !opts.AllowDeletes {
 				return stepOutcome{
 					Message:     "metadata plan requires --allow-deletes",
-					Remediation: "Add the missing localizations to --metadata-dir, or rerun with --allow-deletes to apply the planned deletions.",
+					Remediation: "Add the missing localizations to --metadata-dir, or preview with --allow-deletes --dry-run, which turns off the default.json fallback and lists every deletion, then rerun with --allow-deletes --confirm.",
 					Details:     details,
 				}, shared.NewValidationError(fmt.Errorf("apply metadata: --allow-deletes is %w to apply delete operations", inputerror.ErrRequired))
 			}
@@ -645,7 +645,10 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			DryRun:               opts.DryRun,
 		})
 		if copyErr != nil {
-			outcome := stepOutcome{}
+			outcome := stepOutcome{Remediation: "Check the source version and the staged version in App Store Connect and rerun."}
+			if diagnostic, ok := shared.DiagnosticFromError(copyErr); ok && diagnostic.Parameter == "--copy-metadata-from" {
+				outcome.Remediation = copySourceRemediation
+			}
 			if copySummary != nil {
 				outcome.Details = map[string]any{"summary": copySummary}
 			}

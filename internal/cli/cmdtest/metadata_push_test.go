@@ -75,6 +75,9 @@ func TestMetadataPushApplyDeleteGuardrails(t *testing.T) {
 		if !strings.Contains(stderr, "Hint: To keep them, add a file for each listed localization") {
 			t.Fatalf("expected a hint to keep the localizations, got %q", stderr)
 		}
+		if !strings.Contains(stderr, "preview with --allow-deletes --dry-run") {
+			t.Fatalf("a preview without --allow-deletes hides locales that default.json covers, got %q", stderr)
+		}
 	})
 
 	t.Run("requires confirm", func(t *testing.T) {

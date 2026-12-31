@@ -356,6 +356,9 @@ With `--allow-deletes`, remove a locale by deleting its file:
 rm metadata/app-info/ja-JP.json
 rm metadata/version/1.2.3/ja-JP.json
 
+# Preview every deletion; --allow-deletes also turns off the default.json fallback
+asc metadata push --app "APP_ID" --version "1.2.3" --dir "./metadata" --allow-deletes --dry-run
+
 # Push with delete confirmation
 asc metadata push \
   --app "APP_ID" \
