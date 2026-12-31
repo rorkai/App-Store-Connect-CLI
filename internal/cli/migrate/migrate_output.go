@@ -171,6 +171,7 @@ func printMigrateImportResultMarkdown(d *shared.Deps, result *MigrateImportResul
 			})
 		}
 		asc.RenderMarkdownTo(d.IO.Out, headers, rows)
+		fmt.Fprintln(d.IO.Out)
 		printPendingScreenshots(d, result.ScreenshotResults)
 	}
 

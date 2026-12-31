@@ -368,7 +368,9 @@ func TestUploadScreenshots_ReportsTheIDOfAnUnconfirmedUpload(t *testing.T) {
 			return migrateJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/shot","length":%d,"offset":0}]}}}`, migrateFileSize(t, file)))
 		case "PUT /shot":
 			return migrateJSONResponse(http.StatusOK, `{}`)
-		case "PATCH /v1/appScreenshots/shot-1", "GET /v1/appScreenshots/shot-1":
+		case "PATCH /v1/appScreenshots/shot-1":
+			return migrateJSONResponse(http.StatusOK, `{"data":`) // a lost answer
+		case "GET /v1/appScreenshots/shot-1":
 			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"IMAGE_INCORRECT_DIMENSIONS"}]}}}}`)
 		default:
 			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
