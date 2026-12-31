@@ -26,9 +26,10 @@ import (
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
 
-// uploadUnconfirmedHint covers every status, because the storage can answer
-// with a gateway error after it saved the file.
-const uploadUnconfirmedHint = "Apple's upload storage did not confirm the file. Check asc notarization status --id %s before submitting it again."
+// uploadUnconfirmedHint covers every answer and a lost one, because the
+// storage can save the file and still fail to say so. Its arguments are the
+// command prefix and the submission ID.
+const uploadUnconfirmedHint = "Apple's upload storage did not confirm the file. Check %s notarization status --id %s before submitting it again."
 
 var (
 	runStaplerStaple              = localxcode.StapleWithVerifier
@@ -1519,6 +1520,10 @@ Examples:
 			if pathValue == "" {
 				return d.RequiredFlag("--file")
 			}
+			// A name can start or end with a space.
+			if _, err := os.Lstat(d.OSPath(*filePath)); err == nil {
+				pathValue = *filePath
+			}
 
 			interval, err := time.ParseDuration(strings.TrimSpace(*pollInterval))
 			if err != nil || interval <= 0 {
@@ -1639,9 +1644,9 @@ Examples:
 
 			contentType := notaryContentType(pathValue)
 			if err := asc.UploadToS3(uploadCtx, creds, snapshot, sha256Hash, snapshotSize, contentType); err != nil {
-				err = fmt.Errorf("notarization submit: upload failed: %w", err)
-				if _, answered := errors.AsType[*asc.NotaryUploadStatusError](err); answered && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
-					return shared.WithRecoveryHints(err, fmt.Sprintf(uploadUnconfirmedHint, submissionID), "Apple's upload storage did not confirm the file. Check its submission with asc notarization list before submitting it again.")
+				err = fmt.Errorf("notarization submit: upload for submission %s failed: %w", submissionID, err)
+				if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+					return shared.WithRecoveryHints(err, fmt.Sprintf(uploadUnconfirmedHint, shared.NextCommandPrefix(), submissionID), "Apple's upload storage did not confirm the file. Check its submission with asc notarization list before submitting it again.")
 				}
 				return err
 			}

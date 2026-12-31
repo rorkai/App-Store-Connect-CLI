@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -86,11 +87,19 @@ func TestRunRefusedOrUnreadableAnswerSaysWhatToDo(t *testing.T) {
 	if err := os.WriteFile(artifact, []byte("PK\x03\x04"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The empty App.zip is refused, so only the given name works.
+	t.Chdir(t.TempDir())
+	for path, content := range map[string]string{" App.zip": "PK\x03\x04", "App.zip": ""} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	const submission = `{"data":{"type":"newSubmissions","id":"2efe2717-52ef-43a5-96dc-0797e4ca1041","attributes":{"awsAccessKeyId":"A","awsSecretAccessKey":"B","awsSessionToken":"C","bucket":"bucket","object":"object"}}}`
 	submit := []string{"notarization", "submit", "--file", artifact}
 	for _, test := range []struct {
 		name, answer, wantStderr, wantType, wantJSONHint string
 		args                                             []string
+		uploadErr                                        error
 	}{
 		{
 			name: "read answered by a web page", answer: "<html>", args: []string{"apps", "list"},
@@ -103,13 +112,22 @@ func TestRunRefusedOrUnreadableAnswerSaysWhatToDo(t *testing.T) {
 			wantType:   "request_failed", wantJSONHint: "Verify the current state",
 		},
 		{
-			name: "notarization file not confirmed", answer: submission, args: submit,
-			wantStderr: "S3 upload failed with status 503: Service Unavailable\nHint: Apple's upload storage did not confirm the file. Check asc notarization status --id 2efe2717-52ef-43a5-96dc-0797e4ca1041 before",
+			name: "notarization file not confirmed", answer: submission, args: append([]string{"--strict-auth"}, submit...),
+			wantStderr: "S3 upload failed with status 503: Service Unavailable\nHint: Apple's upload storage did not confirm the file. Check asc --strict-auth notarization status --id 2efe2717-52ef-43a5-96dc-0797e4ca1041 before",
 			wantType:   "command_failed", wantJSONHint: "asc notarization list before submitting",
+		},
+		{
+			name: "connection lost during the upload", answer: submission, uploadErr: errors.New("connection reset by peer"),
+			args:       []string{"notarization", "submit", "--file", " App.zip"},
+			wantStderr: "Hint: Apple's upload storage did not confirm the file. Check asc notarization status --id 2efe2717-52ef-43a5-96dc-0797e4ca1041 before",
+			wantType:   "request_failed", wantJSONHint: "asc notarization list before submitting",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupBuildFailureOutcomeTest(t, func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodPut && test.uploadErr != nil {
+					return nil, test.uploadErr
+				}
 				if req.Method == http.MethodPut {
 					return buildFailureJSONResponse(http.StatusServiceUnavailable, "")
 				}
