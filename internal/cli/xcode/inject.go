@@ -239,6 +239,12 @@ func runXcodeInject(ctx context.Context, opts xcodeInjectOptions) (xcodeInjectRe
 	}
 
 	for i, plan := range plans {
+		if err := root.CheckWriteFilePreservingMode(plan.Path); err != nil {
+			return xcodeInjectResult{}, fmt.Errorf("output %d: %w", i+1, err)
+		}
+	}
+
+	for i, plan := range plans {
 		if err := ctx.Err(); err != nil {
 			return xcodeInjectResult{}, fmt.Errorf("stopped before output %d of %d: %w", i+1, len(plans), err)
 		}
@@ -691,11 +697,7 @@ func writeXcodeInjectBytes(root rootfs.Root, plan xcodeInjectOutputPlan, opts xc
 		}
 		return result, nil
 	}
-	mode := os.FileMode(0o644)
-	if info, err := os.Lstat(plan.Path); err == nil {
-		mode = info.Mode().Perm()
-	}
-	if _, err := root.WriteFrom(plan.Path, bytes.NewReader(plan.Payload), mode); err != nil {
+	if err := root.WriteFilePreservingMode(plan.Path, plan.Payload, 0o644); err != nil {
 		return xcodeInjectFileResult{}, err
 	}
 	if plan.Type == "copy" {
