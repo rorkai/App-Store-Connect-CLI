@@ -387,7 +387,7 @@ func missingUpdateLocale(err error, lookup shared.JSONHint) error {
 // withStaleLocalizationIDHint names the selection by app and locale after a 404
 // on --id, which finds the current localization.
 func withStaleLocalizationIDHint(err error, locType string) error {
-	hint := shared.JSONHint("No version localization has this --id. A new version may have new localization IDs, and app-info localizations need --type app-info. For the current one, replace --id with --app APP_ID --version VERSION --locale LOCALE.")
+	hint := shared.JSONHint("No version localization has this --id. App-info localizations have other IDs, and a new version may come with new ones. For the current one, replace --id with --app APP_ID --version VERSION --locale LOCALE.")
 	if locType == shared.LocalizationTypeAppInfo {
 		hint = "No app-info localization has this --id. A new version may come with a new app info and new localization IDs. For the current one, replace --id with --type app-info --app APP_ID --locale LOCALE."
 	}
