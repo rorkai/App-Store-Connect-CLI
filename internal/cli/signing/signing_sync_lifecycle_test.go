@@ -641,6 +641,15 @@ func TestResolveSigningAssetsDeveloperIDProfileWithExpiredCertificateNamesCreate
 		t.Fatalf("error = %v, want the dead certificate and --create-missing", err)
 	}
 
+	deadCertificate := api.profileCerts
+	api.profileCerts = api.certificates
+	options.CertificateFilter = func(asc.Resource[asc.CertificateAttributes]) bool { return false }
+	_, _, _, err = resolveSigningAssets(context.Background(), api.client(), options)
+	if !errors.Is(err, errNoMatchingProfileCertificates) || strings.Contains(err.Error(), "--create-missing") {
+		t.Fatalf("error = %v, want no --create-missing for a current certificate of another identity", err)
+	}
+	api.profileCerts, options.CertificateFilter = deadCertificate, nil
+
 	options.CreateMissing = true
 	_, _, created, err := resolveSigningAssets(context.Background(), api.client(), options)
 	if err != nil || !created {

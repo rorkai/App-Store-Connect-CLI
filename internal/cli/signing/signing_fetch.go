@@ -1064,6 +1064,10 @@ type signingAssetsProgress struct {
 
 var errNoMatchingProfileCertificates = errors.New("profile has no matching associated certificates")
 
+// errProfileCertificatesUnusable marks a profile whose certificates have the
+// requested type but are all inactive or expired.
+var errProfileCertificatesUnusable = fmt.Errorf("%w", errNoMatchingProfileCertificates)
+
 func resolveSigningAssets(ctx context.Context, client *asc.Client, options signingAssetsOptions) (*asc.ProfileResponse, *asc.CertificatesResponse, bool, error) {
 	certificateType, err := resolveSigningCertificateTypes(options.ProfileType, options.CertificateType)
 	if err != nil {
@@ -1158,7 +1162,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 	if !options.CreateMissing && replacement == nil {
 		if certificateMatchErr != nil {
-			if isDirectDistributionProfile(options.ProfileType) {
+			if isDirectDistributionProfile(options.ProfileType) && errors.Is(certificateMatchErr, errProfileCertificatesUnusable) {
 				certificateMatchErr = fmt.Errorf("%w; a Developer ID profile outlives its certificate, so use --create-missing to create a new profile with a current certificate", certificateMatchErr)
 			}
 			if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 {
@@ -1734,7 +1738,7 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 
 	usable := usableProfileCertificates(all, clock(), requireExpiry)
 	if len(usable) == 0 {
-		return nil, fmt.Errorf("profile %s has no active, unexpired associated certificates: %w", profileID, errNoMatchingProfileCertificates)
+		return nil, fmt.Errorf("profile %s has no active, unexpired associated certificates: %w", profileID, errProfileCertificatesUnusable)
 	}
 	return &asc.CertificatesResponse{Data: usable, Links: links}, nil
 }
