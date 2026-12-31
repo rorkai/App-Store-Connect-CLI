@@ -356,6 +356,7 @@
 --events
 --exclude-expired
 --exclude-fields
+--exclude-territories
 --exec
 --exists-blocked
 --expect
