@@ -24,6 +24,7 @@ var buildGroupSparseFields = []string{"name", "isInternalGroup", "hasAccessToAll
 
 func lookupBuildGroupMembership(
 	ctx context.Context,
+	d *shared.Deps,
 	client *asc.Client,
 	buildID string,
 	expectedAppID string,
@@ -92,6 +93,9 @@ func lookupBuildGroupMembership(
 		for groupID := range allBuildExplicitIDs {
 			explicitIDs[groupID] = struct{}{}
 		}
+		if err := dropUnassignedCloudBuildGroups(ctx, d, client, appID, buildID, groupByID, explicitIDs); err != nil {
+			return nil, false, err
+		}
 		result := buildGroupMembershipResult(buildID, appID, groupByID, explicitIDs, failures, buildGroupLookupServerFilter)
 		if len(failures) > 0 {
 			return result, false, fmt.Errorf("membership lookup incomplete: %d all-build group relationship lookup failed", len(failures))
@@ -103,11 +107,70 @@ func lookupBuildGroupMembership(
 	}
 
 	explicitIDs, failures := lookupBuildGroupMembershipByInverseRelationships(ctx, client, buildID, groupByID)
+	if err := dropUnassignedCloudBuildGroups(ctx, d, client, appID, buildID, groupByID, explicitIDs); err != nil {
+		return nil, true, err
+	}
 	result := buildGroupMembershipResult(buildID, appID, groupByID, explicitIDs, failures, buildGroupLookupInverseRelationships)
 	if len(failures) > 0 {
 		return result, true, fmt.Errorf("membership lookup incomplete: %d group relationship lookup failed", len(failures))
 	}
 	return result, true, nil
+}
+
+// dropUnassignedCloudBuildGroups removes the groups that only their access to
+// all builds would list when the build comes from Xcode Cloud: App Store Connect
+// adds no Xcode Cloud build to a group by itself.
+func dropUnassignedCloudBuildGroups(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	appID, buildID string,
+	groups map[string]asc.Resource[asc.BetaGroupAttributes],
+	explicitIDs map[string]struct{},
+) error {
+	var inferred []string
+	for groupID, group := range groups {
+		if _, explicit := explicitIDs[groupID]; !explicit && group.Attributes.HasAccessToAllBuilds {
+			inferred = append(inferred, groupID)
+		}
+	}
+	if len(inferred) == 0 {
+		return nil
+	}
+	fromCloud, err := isXcodeCloudBuild(ctx, client, appID, buildID)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: could not check whether build %s comes from Xcode Cloud: %s. Groups with access to all builds are listed, but they do not get an Xcode Cloud build until someone adds it.\n",
+			shared.SanitizeTerminal(buildID), shared.SanitizeTerminal(err.Error()))
+		return nil
+	}
+	if fromCloud {
+		for _, groupID := range inferred {
+			delete(groups, groupID)
+		}
+	}
+	return nil
+}
+
+func isXcodeCloudBuild(ctx context.Context, client *asc.Client, appID, buildID string) (bool, error) {
+	product, err := client.GetAppCiProduct(ctx, appID)
+	if asc.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	productID := strings.TrimSpace(product.Data.ID)
+	if productID == "" {
+		return false, nil
+	}
+	runs, err := client.GetCiProductBuildRuns(ctx, productID, asc.WithCiBuildRunsBuilds([]string{buildID}), asc.Limit[asc.CiBuildRunsOption](1))
+	if err != nil {
+		return false, err
+	}
+	return len(runs.Data) > 0, nil
 }
 
 func listAllBetaGroups(ctx context.Context, client *asc.Client, opts ...asc.BetaGroupsOption) (*asc.BetaGroupsResponse, error) {
