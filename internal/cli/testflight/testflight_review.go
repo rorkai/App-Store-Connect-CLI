@@ -2,6 +2,7 @@ package testflight
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
@@ -807,8 +808,8 @@ Examples:
 			}
 			// A group without criteria answers 200 with "data": null.
 			if err == nil && !existing.HasNullData() {
-				if existing.Data.ID == "" {
-					return fmt.Errorf("testflight recruitment set: the existing criteria came without an ID")
+				if strings.TrimSpace(existing.Data.ID) == "" {
+					return shared.WithDiagnostic(shared.NewValidationError(errors.New("testflight recruitment set: criteria id is empty")), shared.DiagnosticStateNotReady, "--group")
 				}
 				criteria, err := client.UpdateBetaRecruitmentCriteria(requestCtx, existing.Data.ID, filterValues)
 				if err != nil {
