@@ -144,6 +144,7 @@ func createOrResumeSubscriptionReviewScreenshot(ctx context.Context, d *shared.D
 // deleteOtherSubscriptionReviewScreenshot deletes the review screenshot of a
 // subscription unless target can continue or keep it, and returns its ID.
 func deleteOtherSubscriptionReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, target subscriptionReviewScreenshotTarget) (string, error) {
+	ctx = asc.WithNoRedirectReads(ctx)
 	current, found, err := readSubscriptionReviewScreenshot(ctx, d, client, subscriptionID)
 	if err != nil {
 		return "", fmt.Errorf("failed to read the current review screenshot: %w", err)

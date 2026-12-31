@@ -254,6 +254,7 @@ Examples:
 // purchase and returns its ID. An uploaded screenshot with the same checksum
 // stays and is returned once App Store Connect has processed it.
 func deleteOtherIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, checksum string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, string, error) {
+	ctx = asc.WithNoRedirectReads(ctx)
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	current, err := client.GetInAppPurchaseAppStoreReviewScreenshotForIAP(requestCtx, iapID)
@@ -279,6 +280,9 @@ func deleteOtherIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client 
 		waitCtx, waitCancel := contextWithAssetUploadTimeout(ctx, d)
 		defer waitCancel()
 		current, err = waitForIAPReviewScreenshotDelivery(waitCtx, d, client, id)
+		if err == nil && !strings.EqualFold(current.Data.Attributes.SourceFileChecksum, checksum) {
+			err = shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("review screenshot %q changed while App Store Connect processed it; run the same command again", id)), shared.DiagnosticResourceConflict, "")
+		}
 		return current, "", err
 	}
 	if err := deleteIAPReviewScreenshot(requestCtx, client, id); err != nil && !asc.IsNotFound(err) {
