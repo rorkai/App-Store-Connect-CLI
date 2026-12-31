@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	reviewDetailSelectorRule             = "Do not combine --id with --version-id or --app."
 	reviewDetailDemoAccountNameUsage     = "Demo account name when demo credentials are required"
 	reviewDetailDemoAccountPasswordUsage = "Demo account password when demo credentials are required; 100 characters or fewer"
 	reviewDetailDemoAccountRequiredUsage = "Set true only when App Review needs demo credentials; leave false when reviewer guidance in --notes is enough"
@@ -36,17 +35,12 @@ func reviewDetailsReadContext(ctx context.Context, appSelector shared.AppSelecto
 	return asc.WithNoRedirectReads(ctx)
 }
 
-func reviewDetailSelectorConflict(d *shared.Deps, message, parameter string) error {
-	err := shared.WithDiagnostic(d.InvalidUsageError(message), shared.DiagnosticConflictingInput, parameter)
-	return shared.WithJSONRecoveryHint(err, reviewDetailSelectorRule+" To select a version, pass --version-id with optional --app.")
-}
-
 func newReviewDetailsGetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("details-get", flag.ExitOnError)
 
 	detailID := shared.BindResourceIDFlag(fs, "id", "appStoreReviewDetails", "App Store review detail ID")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID: get that version's review detail")
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact name: get the review detail of its editable (else live) version, or require --version-id to be this app's")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact name: get the review detail of its editable (else live) version, or require --id or --version-id to be this app's")
 	platform := fs.String("platform", "", "Platform of the version --app picks when the app has several: IOS, MAC_OS, TV_OS, VISION_OS")
 	includeSensitive := shared.BindIncludeSensitiveFlag(fs)
 	output := d.BindOutputFlags(fs)
@@ -58,9 +52,9 @@ func newReviewDetailsGetCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Get an App Store review detail by ID, by its App Store version, or for an
 app's editable version (its live version when none is editable).
 
-` + reviewDetailSelectorRule + `
 The app selected by --app, ASC_APP_ID, or saved config scopes review detail
-reads. For a standalone --id, set ASC_APP_ID= and omit --app.
+reads. For a standalone --id, set ASC_APP_ID= and omit --app. --id with
+--version-id is accepted when the detail belongs to that version.
 
 Examples:
   asc review details-get --id "DETAIL_ID"
@@ -80,15 +74,9 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --id, --version-id, or --app is required")
 				return shared.MissingRequiredUsageError("--id")
 			}
-			if detailValue != "" && versionValue != "" {
-				return reviewDetailSelectorConflict(d, "--id and --version-id are mutually exclusive", "--version-id")
-			}
-			if detailValue != "" && explicitAppValue != "" {
-				return reviewDetailSelectorConflict(d, "--app selects the review detail through the app's version; pass --app with or without --version-id, not with --id", "--app")
-			}
 			if platformValue != "" {
-				if explicitAppValue == "" || versionValue != "" {
-					return shared.WithDiagnostic(d.UsageError("--platform picks the version for --app; pass it with --app and without --version-id"), shared.DiagnosticConflictingInput, "--platform")
+				if explicitAppValue == "" || versionValue != "" || detailValue != "" {
+					return shared.WithDiagnostic(d.UsageError("--platform picks the version for --app; pass it with --app and without --id or --version-id"), shared.DiagnosticConflictingInput, "--platform")
 				}
 				normalized, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
@@ -107,7 +95,7 @@ Examples:
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
 			if detailValue != "" {
-				if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, "review details-get"); err != nil {
+				if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, versionValue, "review details-get"); err != nil {
 					return err
 				}
 				resp, err := client.GetAppStoreReviewDetail(requestCtx, detailValue)
@@ -149,6 +137,7 @@ func newReviewDetailsForVersionCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("details-for-version", flag.ExitOnError)
 
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID (required)")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact name: require --version-id to be this app's")
 	includeSensitive := shared.BindIncludeSensitiveFlag(fs)
 	output := d.BindOutputFlags(fs)
 
@@ -158,10 +147,12 @@ func newReviewDetailsForVersionCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Get the review detail for a version.",
 		LongHelp: `Get the review detail for a specific App Store version.
 
-When ASC_APP_ID or saved config selects an app, the version must belong to it.
+When --app, ASC_APP_ID, or saved config selects an app, the version must belong
+to it.
 
 Examples:
-  asc review details-for-version --version-id "VERSION_ID"`,
+  asc review details-for-version --version-id "VERSION_ID"
+  asc review details-for-version --app "APP_ID" --version-id "VERSION_ID"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -177,7 +168,7 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			appSelector := d.ResolveAppSelector("")
+			appSelector := d.ResolveAppSelector(*appID)
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
 			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-for-version"); err != nil {
@@ -248,13 +239,18 @@ func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, ap
 	return nil
 }
 
-func verifyReviewDetailsDetailOwner(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, detailID, command string) error {
-	if appSelector.Value == "" {
+// verifyReviewDetailsDetailOwner requires detailID to belong to wantVersionID
+// and to the selected app, when given.
+func verifyReviewDetailsDetailOwner(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, detailID, wantVersionID, command string) error {
+	if appSelector.Value == "" && wantVersionID == "" {
 		return nil
 	}
-	resolvedAppID, err := shared.ResolveScopedAppID(ctx, client, appSelector)
-	if err != nil {
-		return fmt.Errorf("%s: %w", command, err)
+	resolvedAppID := ""
+	if appSelector.Value != "" {
+		var err error
+		if resolvedAppID, err = shared.ResolveScopedAppID(ctx, client, appSelector); err != nil {
+			return fmt.Errorf("%s: %w", command, err)
+		}
 	}
 	resp, err := client.GetAppStoreReviewDetailForOwnership(ctx, detailID)
 	if err != nil {
@@ -273,9 +269,19 @@ func verifyReviewDetailsDetailOwner(ctx context.Context, client *asc.Client, app
 	if err != nil {
 		return fmt.Errorf("%s: %w", command, err)
 	}
+	if wantVersionID != "" && versionID != wantVersionID {
+		mismatch := shared.NewValidationError(fmt.Errorf("review detail %q belongs to version %q, not %q; pass only one of --id and --version-id", detailID, versionID, wantVersionID))
+		return fmt.Errorf("%s: %w", command, shared.WithDiagnostic(mismatch, shared.DiagnosticInvalidInput, "--id"))
+	}
+	if resolvedAppID == "" {
+		return nil
+	}
 	if _, err := shared.ResolveOwnedAppStoreVersionByID(ctx, client, resolvedAppID, versionID, ""); err != nil {
 		if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Parameter == "--version-id" {
-			err = fmt.Errorf("verify review detail %q: %w. For an intentional standalone ID, set ASC_APP_ID=", detailID, err)
+			err = fmt.Errorf("verify review detail %q: %w", detailID, err)
+			if appSelector.Source == shared.AppSelectorFromConfiguration {
+				err = fmt.Errorf("%w. For an intentional standalone ID, set ASC_APP_ID=", err)
+			}
 			err = shared.WithDiagnostic(err, diagnostic.Code, "--id")
 		}
 		return fmt.Errorf("%s: %w", command, err)
@@ -519,7 +525,7 @@ func newReviewDetailsUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 	detailID := shared.BindResourceIDFlag(fs, "id", "appStoreReviewDetails", "App Store review detail ID")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID: update that version's review detail")
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact name: require --version-id to be this app's")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact name: require --id or --version-id to be this app's")
 	contactFirstName := fs.String("contact-first-name", "", "Contact first name")
 	contactLastName := fs.String("contact-last-name", "", "Contact last name")
 	contactEmail := fs.String("contact-email", "", "Contact email")
@@ -537,9 +543,9 @@ func newReviewDetailsUpdateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Update App Store review details.",
 		LongHelp: `Update App Store review details.
 
-` + reviewDetailSelectorRule + `
 When --app, ASC_APP_ID, or saved config selects an app, the detail or version
 must belong to it. For a standalone --id, set ASC_APP_ID= and omit --app.
+--id with --version-id is accepted when the detail belongs to that version.
 
 ` + "`--notes`" + ` allow at most 4,000 characters, and +1 phone numbers need 10 digits
 after the country code. These are checked before any request.
@@ -561,12 +567,6 @@ Examples:
 			if detailValue == "" && versionValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --id or --version-id is required")
 				return shared.MissingRequiredUsageError("--id")
-			}
-			if detailValue != "" && versionValue != "" {
-				return reviewDetailSelectorConflict(d, "--id and --version-id are mutually exclusive", "--version-id")
-			}
-			if detailValue != "" && explicitAppValue != "" {
-				return reviewDetailSelectorConflict(d, "--app scopes --version-id; pass --app with --version-id, not with --id", "--app")
 			}
 			visited := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) {
@@ -600,7 +600,7 @@ Examples:
 
 			var existing *asc.AppStoreReviewDetailResponse
 			if detailValue != "" {
-				if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, "review details-update"); err != nil {
+				if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, versionValue, "review details-update"); err != nil {
 					return err
 				}
 			} else {
