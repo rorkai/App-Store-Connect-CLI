@@ -141,7 +141,7 @@ func bindSubscriptionGroupVersionFlags(fs *flag.FlagSet) (state, include, fields
 func newSubscriptionsGroupsVersionsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("groups versions list", flag.ExitOnError)
 	groupID := shared.BindResourceIDFlag(fs, "group-id", "subscriptionGroups", "Subscription group ID")
-	app := fs.String("app", "", subscriptionGroupOwnerAppUsage)
+	app := shared.BindResourceIDFlag(fs, "app", "apps", subscriptionGroupOwnerAppUsage)
 	state, include, fields, groupFields, localizationFields, limit, localizationsLimit, next, paginate := bindSubscriptionGroupVersionFlags(fs)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{

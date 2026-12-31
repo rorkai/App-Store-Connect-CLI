@@ -71,6 +71,7 @@ func TestSubmitCancelByIDChecksExplicitApp(t *testing.T) {
 		wantExit     int
 	}{
 		{"same app", "111", submissionOf(`,"relationships":{"app":{"data":{"type":"apps","id":"111"}}}`), []string{read, cancel}, "", rootcmd.ExitSuccess},
+		{"same app by self-link", "https://api.appstoreconnect.apple.com/v1/apps/111", submissionOf(`,"relationships":{"app":{"data":{"type":"apps","id":"111"}}}`), []string{read, cancel}, "", rootcmd.ExitSuccess},
 		{"other app", "111", submissionOf(`,"relationships":{"app":{"data":{"type":"apps","id":"222"}}}`), []string{read}, `belongs to app "222", not "111"`, rootcmd.ExitError},
 		{"app not proven", "111", submissionOf(""), []string{read}, "did not prove its app relationship", rootcmd.ExitError},
 		{"another submission returned", "111", asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"sub-2","attributes":{},"relationships":{"app":{"data":{"type":"apps","id":"111"}}}}}`), []string{read}, `returned reviewSubmissions "sub-2" instead`, rootcmd.ExitError},

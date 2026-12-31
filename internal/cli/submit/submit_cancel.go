@@ -18,7 +18,7 @@ func newSubmitCancelCommand(d *shared.Deps) *ffcli.Command {
 
 	submissionID := shared.BindResourceIDFlag(fs, "id", "reviewSubmissions", "Submission ID")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID")
-	appID := fs.String("app", "", "App Store Connect app ID: require --id/--version-id to be this app's (ASC_APP_ID only helps the --version-id lookup)")
+	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID: require --id/--version-id to be this app's (ASC_APP_ID only helps the --version-id lookup)")
 	confirm := fs.Bool("confirm", false, "Confirm cancellation (required)")
 	output := d.BindOutputFlags(fs)
 

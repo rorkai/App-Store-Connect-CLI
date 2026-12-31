@@ -10,6 +10,7 @@ import (
 
 func TestVersionCommandsCheckTheGivenApp(t *testing.T) {
 	const app = "123456789"
+	const appLink = "https://api.appstoreconnect.apple.com/v1/apps/" + app
 	const owned = "8000000001"
 	const foreign = "8000000002"
 	iaps := `{"data":[{"type":"inAppPurchases","id":"` + owned + `","attributes":{"name":"Lifetime","productId":"com.example.lifetime"}}],"links":{}}`
@@ -39,14 +40,14 @@ func TestVersionCommandsCheckTheGivenApp(t *testing.T) {
 		{"iap without --app", []string{"iap", "versions", "create", "--iap-id", foreign}, func(reg *asctest.Registry) {
 			reg.Register(asctest.POST("/v1/inAppPurchaseVersions"), created("inAppPurchaseVersions"))
 		}, ""},
-		{"group", []string{"subscriptions", "groups", "versions", "create", "--app", app, "--group-id", owned}, func(reg *asctest.Registry) {
+		{"group", []string{"subscriptions", "groups", "versions", "create", "--app", appLink, "--group-id", owned}, func(reg *asctest.Registry) {
 			reg.Register(asctest.GET("/v1/apps/"+app+"/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, groups))
 			reg.Register(asctest.POST("/v1/subscriptionGroupVersions"), created("subscriptionGroupVersions"))
 		}, ""},
 		{"group of another app", []string{"subscriptions", "groups", "versions", "create", "--app", app, "--group-id", foreign}, func(reg *asctest.Registry) {
 			reg.Register(asctest.GET("/v1/apps/"+app+"/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, groups))
 		}, "does not belong to app"},
-		{"group list of another app", []string{"subscriptions", "groups", "versions", "list", "--app", app, "--group-id", foreign}, func(reg *asctest.Registry) {
+		{"group list of another app", []string{"subscriptions", "groups", "versions", "list", "--app", appLink, "--group-id", foreign}, func(reg *asctest.Registry) {
 			reg.Register(asctest.GET("/v1/apps/"+app+"/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, groups))
 		}, "does not belong to app"},
 	} {
