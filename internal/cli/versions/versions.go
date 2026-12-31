@@ -602,6 +602,9 @@ be combined with skip, which would leave the build unattached.`,
 
 			selectedCopyFields := []string(nil)
 			if copyMetadataFromValue != "" {
+				if err := d.RejectBlankFlags(fs, "copy-fields", "exclude-fields"); err != nil {
+					return err
+				}
 				selectedCopyFields, err = resolveVersionMetadataCopyFields(copyFieldsValue, excludeFieldsValue)
 				if err != nil {
 					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticConflictingInput, "--exclude-fields")

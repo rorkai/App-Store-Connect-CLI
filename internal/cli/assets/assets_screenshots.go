@@ -1107,6 +1107,12 @@ Examples:
 				return err
 			}
 
+			// Without a locale the upload covers every locale directory in --path.
+			if strings.TrimSpace(*locale) == "" {
+				if err := d.RejectBlankFlags(fs, "locale", "version-localization"); err != nil {
+					return err
+				}
+			}
 			result, err := executeScreenshotUploadCommand(ctx, d, screenshotUploadCommandOptions{
 				VersionLocalizationID: *localizationID,
 				AppID:                 *appID,

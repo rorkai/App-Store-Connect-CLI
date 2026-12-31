@@ -38,6 +38,9 @@ Selectors:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RejectBlankFlags(fs, "key", "id", "locale", "device"); err != nil {
+				return err
+			}
 			keys := shared.SplitCSV(*key)
 			id := strings.TrimSpace(*screenshotID)
 			localeVal := strings.TrimSpace(*locale)
