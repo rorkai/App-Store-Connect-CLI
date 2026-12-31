@@ -231,8 +231,7 @@ func inspectProfiles() DoctorSection {
 	}
 
 	switch {
-	case len(credentials) == 0 && strings.TrimSpace(os.Getenv("ASC_KEY_ID")) == "" && !hasEnvironmentPrivateKey() &&
-		strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN")) == "" && strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN_COMMAND")) == "":
+	case len(credentials) == 0 && strings.TrimSpace(os.Getenv("ASC_KEY_ID")) == "" && !hasEnvironmentPrivateKey() && !bearerTokenInUse():
 		checks = append(checks, DoctorCheck{
 			Status:         DoctorWarn,
 			Message:        "No credentials configured",
@@ -548,17 +547,25 @@ func inspectEnvironment(options DoctorOptions) DoctorSection {
 	if envProvided {
 		defaultCreds, err := credCache.defaultCredentials()
 		if err == nil && defaultCreds != nil {
+			// With strict authentication, commands refuse stored credentials
+			// beside a different ID that they would have to ignore.
+			status, strictNote := DoctorWarn, ""
+			refused := options.StrictAuth && selectedDoctorProfile(options) == "" &&
+				!bearerTokenInUse() && !completeEnvironmentCredentialsPreemptStored()
+			if refused {
+				status, strictNote = DoctorFail, ", so commands fail while strict authentication is enabled"
+			}
 			if keyID != "" && defaultCreds.KeyID != "" && keyID != defaultCreds.KeyID {
 				checks = append(checks, DoctorCheck{
-					Status:         DoctorWarn,
-					Message:        "ASC_KEY_ID differs from default stored credentials",
+					Status:         status,
+					Message:        "ASC_KEY_ID differs from default stored credentials" + strictNote,
 					Recommendation: "Use --profile or clear conflicting env vars",
 				})
 			}
-			if !individualKey && issuerID != "" && defaultCreds.IssuerID != "" && issuerID != defaultCreds.IssuerID {
+			if (refused || !individualKey) && issuerID != "" && defaultCreds.IssuerID != "" && issuerID != defaultCreds.IssuerID {
 				checks = append(checks, DoctorCheck{
-					Status:         DoctorWarn,
-					Message:        "ASC_ISSUER_ID differs from default stored credentials",
+					Status:         status,
+					Message:        "ASC_ISSUER_ID differs from default stored credentials" + strictNote,
 					Recommendation: "Use --profile or clear conflicting env vars",
 				})
 			}
@@ -597,6 +604,9 @@ func (c *doctorCredentialCache) defaultCredentials() (*config.Config, error) {
 }
 
 func ignoredEnvironmentPrivateKeyReason(options DoctorOptions, cache *doctorCredentialCache) string {
+	if bearerTokenInUse() {
+		return "a bearer token is used instead"
+	}
 	profile := selectedDoctorProfile(options)
 	if profile != "" {
 		credentials, err := cache.profile(profile)
@@ -685,7 +695,7 @@ func inspectSelectedProfile(options DoctorOptions, cache *doctorCredentialCache)
 }
 
 func inspectDefaultCredentialFallback(options DoctorOptions, cache *doctorCredentialCache) *DoctorCheck {
-	if selectedDoctorProfile(options) != "" {
+	if selectedDoctorProfile(options) != "" || bearerTokenInUse() {
 		return nil
 	}
 	if !shouldBypassKeychain() && completeEnvironmentCredentialsPreemptStored() {
@@ -724,11 +734,9 @@ func inspectDefaultCredentialFallback(options DoctorOptions, cache *doctorCreden
 }
 
 // inspectMissingDefaultProfile reports stored profiles none of which is the
-// default. A complete environment key or a bearer token does not need one.
+// default. A complete environment key does not need one.
 func inspectMissingDefaultProfile() *DoctorCheck {
-	if completeEnvironmentCredentialsPreemptStored() ||
-		strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN")) != "" ||
-		strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN_COMMAND")) != "" {
+	if completeEnvironmentCredentialsPreemptStored() {
 		return nil
 	}
 	if credentials, _ := ListCredentialSummaries(); len(credentials) == 0 {
@@ -796,6 +804,13 @@ func effectiveCredentialShape(credentials *config.Config) credentialShape {
 	return shape
 }
 
+// bearerTokenInUse reports whether API commands send a token from the
+// environment, which comes before every stored or environment key.
+func bearerTokenInUse() bool {
+	return strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN")) != "" ||
+		strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN_COMMAND")) != ""
+}
+
 func hasEnvironmentPrivateKey() bool {
 	return strings.TrimSpace(os.Getenv("ASC_PRIVATE_KEY_PATH")) != "" ||
 		strings.TrimSpace(os.Getenv("ASC_PRIVATE_KEY")) != "" ||
@@ -817,32 +832,10 @@ func completeEnvironmentCredentialsPreemptStored() bool {
 	case strings.TrimSpace(os.Getenv("ASC_PRIVATE_KEY_B64")) != "":
 		compact := strings.Join(strings.Fields(os.Getenv("ASC_PRIVATE_KEY_B64")), "")
 		decoded, err := base64.StdEncoding.DecodeString(compact)
-		return err == nil && len(decoded) > 0 && environmentPrivateKeyCanMaterialize(len(decoded))
-	case strings.TrimSpace(os.Getenv("ASC_PRIVATE_KEY")) != "":
-		normalized := NormalizePrivateKeyPEM(strings.TrimSpace(os.Getenv("ASC_PRIVATE_KEY")))
-		return environmentPrivateKeyCanMaterialize(len(normalized))
+		return err == nil && len(decoded) > 0
 	default:
-		return false
+		return strings.TrimSpace(os.Getenv("ASC_PRIVATE_KEY")) != ""
 	}
-}
-
-func environmentPrivateKeyCanMaterialize(size int) bool {
-	file, err := os.CreateTemp("", "asc-doctor-key-check-*.p8")
-	if err != nil {
-		return false
-	}
-	path := file.Name()
-	defer func() {
-		_ = file.Close()
-		_ = os.Remove(path)
-	}()
-	if err := file.Chmod(0o600); err != nil {
-		return false
-	}
-	if _, err := file.Write(make([]byte, size)); err != nil {
-		return false
-	}
-	return file.Close() == nil
 }
 
 func inspectEnvironmentPrivateKey(options DoctorOptions) *DoctorCheck {
@@ -869,13 +862,6 @@ func inspectEnvironmentPrivateKey(options DoctorOptions) *DoctorCheck {
 				Recommendation: "Set ASC_PRIVATE_KEY_B64 to a base64-encoded ECDSA P-256 private key",
 			}
 		}
-		if !environmentPrivateKeyCanMaterialize(len(decoded)) {
-			return &DoctorCheck{
-				Status:         DoctorFail,
-				Message:        "ASC_PRIVATE_KEY_B64 cannot be materialized as a temporary private key",
-				Recommendation: "Set TMPDIR to a writable directory or use ASC_PRIVATE_KEY_PATH",
-			}
-		}
 		return &DoctorCheck{
 			Status:  DoctorOK,
 			Message: "ASC_PRIVATE_KEY_B64 contains a valid ECDSA private key",
@@ -889,13 +875,6 @@ func inspectEnvironmentPrivateKey(options DoctorOptions) *DoctorCheck {
 				Status:         DoctorFail,
 				Message:        "ASC_PRIVATE_KEY is not a valid private key",
 				Recommendation: "Set ASC_PRIVATE_KEY to an ECDSA P-256 private key in PEM format",
-			}
-		}
-		if !environmentPrivateKeyCanMaterialize(len(value)) {
-			return &DoctorCheck{
-				Status:         DoctorFail,
-				Message:        "ASC_PRIVATE_KEY cannot be materialized as a temporary private key",
-				Recommendation: "Set TMPDIR to a writable directory or use ASC_PRIVATE_KEY_PATH",
 			}
 		}
 		return &DoctorCheck{
