@@ -97,6 +97,7 @@ type screenshotUploadConfig[T any] struct {
 	Client         *asc.Client
 	AppID          string
 	LocalizationID string
+	Locale         string // names the language in warnings; empty if unknown
 	DisplayType    string
 	RootPath       string
 	Files          []string
@@ -273,6 +274,8 @@ func buildFanoutLocalizationUploadResult(locale string, uploadResult asc.AppScre
 		SetID:                 uploadResult.SetID,
 		DisplayType:           uploadResult.DisplayType,
 		DryRun:                uploadResult.DryRun,
+		ExistingCount:         uploadResult.ExistingCount,
+		SetCount:              uploadResult.SetCount,
 		Total:                 uploadResult.Total,
 		Uploaded:              uploadResult.Uploaded,
 		Skipped:               uploadResult.Skipped,

@@ -83,36 +83,44 @@ type AssetUploadFailureItem struct {
 
 // AppScreenshotUploadResult represents screenshot upload output.
 type AppScreenshotUploadResult struct {
-	VersionLocalizationID string                   `json:"versionLocalizationId"`
-	SetID                 string                   `json:"setId"`
-	DisplayType           string                   `json:"displayType"`
-	DryRun                bool                     `json:"dryRun,omitempty"`
-	Resumed               bool                     `json:"resumed,omitempty"`
-	Total                 int                      `json:"total,omitempty"`
-	Uploaded              int                      `json:"uploaded,omitempty"`
-	Skipped               int                      `json:"skipped,omitempty"`
-	Pending               int                      `json:"pending,omitempty"`
-	Failed                int                      `json:"failed,omitempty"`
-	FailureArtifactPath   string                   `json:"failureArtifactPath,omitempty"`
-	Results               []AssetUploadResultItem  `json:"results"`
-	Failures              []AssetUploadFailureItem `json:"failures,omitempty"`
+	VersionLocalizationID string `json:"versionLocalizationId"`
+	SetID                 string `json:"setId"`
+	DisplayType           string `json:"displayType"`
+	DryRun                bool   `json:"dryRun,omitempty"`
+	// ExistingCount and SetCount are the screenshots the set held before and
+	// holds after the upload. SetCount is left out unless the upload succeeded.
+	ExistingCount       *int                     `json:"existingCount,omitempty"`
+	SetCount            *int                     `json:"setCount,omitempty"`
+	Resumed             bool                     `json:"resumed,omitempty"`
+	Total               int                      `json:"total,omitempty"`
+	Uploaded            int                      `json:"uploaded,omitempty"`
+	Skipped             int                      `json:"skipped,omitempty"`
+	Pending             int                      `json:"pending,omitempty"`
+	Failed              int                      `json:"failed,omitempty"`
+	FailureArtifactPath string                   `json:"failureArtifactPath,omitempty"`
+	Results             []AssetUploadResultItem  `json:"results"`
+	Failures            []AssetUploadFailureItem `json:"failures,omitempty"`
 }
 
 // AppScreenshotLocalizationUploadResult represents one localization in a fan-out screenshot upload.
 type AppScreenshotLocalizationUploadResult struct {
-	Locale                string                   `json:"locale"`
-	VersionLocalizationID string                   `json:"versionLocalizationId"`
-	SetID                 string                   `json:"setId"`
-	DisplayType           string                   `json:"displayType"`
-	DryRun                bool                     `json:"dryRun,omitempty"`
-	Total                 int                      `json:"total,omitempty"`
-	Uploaded              int                      `json:"uploaded,omitempty"`
-	Skipped               int                      `json:"skipped,omitempty"`
-	Pending               int                      `json:"pending,omitempty"`
-	Failed                int                      `json:"failed,omitempty"`
-	FailureArtifactPath   string                   `json:"failureArtifactPath,omitempty"`
-	Results               []AssetUploadResultItem  `json:"results"`
-	Failures              []AssetUploadFailureItem `json:"failures,omitempty"`
+	Locale                string `json:"locale"`
+	VersionLocalizationID string `json:"versionLocalizationId"`
+	SetID                 string `json:"setId"`
+	DisplayType           string `json:"displayType"`
+	DryRun                bool   `json:"dryRun,omitempty"`
+	// ExistingCount and SetCount are the screenshots the set held before and
+	// holds after the upload. SetCount is left out unless the upload succeeded.
+	ExistingCount       *int                     `json:"existingCount,omitempty"`
+	SetCount            *int                     `json:"setCount,omitempty"`
+	Total               int                      `json:"total,omitempty"`
+	Uploaded            int                      `json:"uploaded,omitempty"`
+	Skipped             int                      `json:"skipped,omitempty"`
+	Pending             int                      `json:"pending,omitempty"`
+	Failed              int                      `json:"failed,omitempty"`
+	FailureArtifactPath string                   `json:"failureArtifactPath,omitempty"`
+	Results             []AssetUploadResultItem  `json:"results"`
+	Failures            []AssetUploadFailureItem `json:"failures,omitempty"`
 }
 
 // AppScreenshotFanoutUploadResult represents an app/version-scoped screenshot upload fan-out.
