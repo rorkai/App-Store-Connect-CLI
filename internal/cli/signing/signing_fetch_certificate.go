@@ -281,9 +281,6 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 		if err != nil {
 			return fmt.Errorf("resolve certificate output root %s: %w", outputs.BasePath, err)
 		}
-		if info, err := os.Lstat(basePath); !outputs.BaseSelected && err == nil && info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("inspect output parent %s: %w", outputs.BasePath, rootfs.ErrSymlink)
-		}
 	}
 	rootByParent := make(map[string]*rootfs.Root, len(paths))
 	prepared := make([]signingCertificateOutput, 0, len(paths))
@@ -339,6 +336,12 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 			}
 			root = &selected
 			rootByParent[anchor] = root
+			if anchor == basePath && !outputs.BaseSelected {
+				if err := checkDefaultOutputDirectory(selected, basePath); err != nil {
+					closeOnError()
+					return fmt.Errorf("inspect output parent %s: %w", outputs.BasePath, err)
+				}
+			}
 		}
 		rooted, err := root.Resolve(absolute)
 		if err != nil {
@@ -365,6 +368,28 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 	if err != nil {
 		_ = outputs.Close()
 		return err
+	}
+	return nil
+}
+
+// checkDefaultOutputDirectory requires the opened root to be the directory at
+// path itself, not one that a symlink there led to.
+func checkDefaultOutputDirectory(root rootfs.Root, path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	opened, err := root.OpenRoot()
+	if err != nil {
+		return err
+	}
+	defer opened.Close()
+	identity, err := opened.Stat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, identity) {
+		return rootfs.ErrSymlink
 	}
 	return nil
 }
