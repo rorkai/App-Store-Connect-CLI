@@ -947,7 +947,7 @@ func TestVersionsAttachBuildWaitNamesBuildUploadedAsOtherVersion(t *testing.T) {
 	lookups := 0
 	flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if query := req.URL.Query(); req.URL.Path == "/v1/builds" && query.Get("include") == "preReleaseVersion" {
-			if lookups++; query.Get("filter[app]") != "123456789" || query.Get("filter[version]") != "46" {
+			if lookups++; query.Get("filter[app]") != "123456789" || query.Get("filter[version]") != "46" || query.Get("filter[preReleaseVersion.platform]") != "IOS" {
 				t.Errorf("unexpected build number lookup %s", req.URL.RawQuery)
 			}
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-46","attributes":{"version":"46","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-9"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-9","attributes":{"version":"1.1.0","platform":"IOS"}}]}`)

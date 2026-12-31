@@ -247,8 +247,8 @@ type appBuildWaitSelector struct {
 	// ProcessingStates narrows the lookup; nil matches every processing state.
 	ProcessingStates []string
 	ExcludeExpired   bool
-	// OnFirstMiss runs once, after the first discovery poll without a match.
-	OnFirstMiss func(context.Context)
+	// OnMiss runs after every discovery poll without a match.
+	OnMiss func(context.Context)
 }
 
 // buildWaitObservation is the latest state a wait has seen, kept so a wait
@@ -304,7 +304,6 @@ func waitForBuildDiscovery(
 	observed *buildWaitObservation,
 ) (*asc.BuildResponse, error) {
 	started := d.Now()
-	onFirstMiss := selector.OnFirstMiss
 	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
 		buildResp, err := resolveBuildForAppWait(ctx, d, client, selector, true)
 		if err != nil {
@@ -334,9 +333,8 @@ func waitForBuildDiscovery(
 			"Waiting for build discovery... (%s elapsed)\n",
 			d.Now().Sub(started).Round(time.Second),
 		)
-		if onFirstMiss != nil {
-			onFirstMiss(ctx)
-			onFirstMiss = nil
+		if selector.OnMiss != nil {
+			selector.OnMiss(ctx)
 		}
 		return nil, false, nil
 	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})

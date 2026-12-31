@@ -91,6 +91,13 @@ func CheckVersionBuildResponse(resp *asc.BuildResponse, err error, buildID strin
 		if resource.Type != asc.ResourceTypePreReleaseVersions || strings.TrimSpace(resource.ID) != trainID {
 			continue
 		}
+		platform, err := shared.NormalizeAppStoreVersionPlatform(string(resource.Attributes.Platform))
+		if err != nil {
+			return fmt.Errorf("marketing train %q has invalid platform: %w", trainID, err)
+		}
+		if !strings.EqualFold(platform, strings.TrimSpace(scope.Platform)) {
+			return buildScopeMismatchError{fmt.Errorf("build %q belongs to platform %q, not %q", buildID, platform, scope.Platform)}
+		}
 		if !shared.IsEquivalentAppStoreVersion(scope.Version, resource.Attributes.Version) {
 			uploadedVersion := strings.TrimSpace(resource.Attributes.Version)
 			if uploadedVersion == "" {
@@ -98,13 +105,6 @@ func CheckVersionBuildResponse(resp *asc.BuildResponse, err error, buildID strin
 			}
 			return buildScopeMismatchError{fmt.Errorf("build %s (%s) was uploaded as version %q, not %q; %s",
 				strings.TrimSpace(resp.Data.Attributes.Version), buildID, uploadedVersion, scope.Version, otherVersionRecovery(scope.Version, uploadedVersion))}
-		}
-		platform, err := shared.NormalizeAppStoreVersionPlatform(string(resource.Attributes.Platform))
-		if err != nil {
-			return fmt.Errorf("marketing train %q has invalid platform: %w", trainID, err)
-		}
-		if !strings.EqualFold(platform, strings.TrimSpace(scope.Platform)) {
-			return buildScopeMismatchError{fmt.Errorf("build %q belongs to platform %q, not %q", buildID, platform, scope.Platform)}
 		}
 		if buildNumber := strings.TrimSpace(scope.BuildNumber); buildNumber != "" && strings.TrimSpace(resp.Data.Attributes.Version) != buildNumber {
 			return fmt.Errorf("build %q reports build number %q, not %q", buildID, resp.Data.Attributes.Version, buildNumber)

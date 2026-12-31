@@ -412,7 +412,7 @@ const buildNumberMatchesShown = 5
 // filters excluded the build sees which selector finds it. Lookup failures
 // and an empty result leave notFound unchanged.
 func withBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber string, notFound error) error {
-	matches := listBuildNumberMatches(ctx, client, appID, buildNumber)
+	matches := listBuildNumberMatches(ctx, client, appID, buildNumber, "")
 	if len(matches) == 0 {
 		return notFound
 	}
@@ -431,19 +431,22 @@ type buildNumberMatch struct {
 }
 
 // findOtherVersionOfBuildNumber returns the marketing version of the newest
-// build with selector's number and platform when none of them has selector's
-// version, and "" otherwise.
+// build with selector's number and platform that could be attached to its own
+// version, or "" when there is none or one of them has selector's version.
 func findOtherVersionOfBuildNumber(ctx context.Context, client *asc.Client, selector appBuildWaitSelector) string {
 	other := ""
-	for _, match := range listBuildNumberMatches(ctx, client, selector.AppID, selector.BuildNumber) {
+	for _, match := range listBuildNumberMatches(ctx, client, selector.AppID, selector.BuildNumber, selector.Platform) {
 		version := strings.TrimSpace(match.train.Version)
-		if version == "" || !strings.EqualFold(string(match.train.Platform), selector.Platform) {
+		if version == "" {
 			continue
 		}
 		if shared.IsEquivalentAppStoreVersion(selector.Version, version) {
 			return ""
 		}
-		if other == "" {
+		state := strings.ToUpper(strings.TrimSpace(match.build.Attributes.ProcessingState))
+		attachable := state != asc.BuildProcessingStateFailed && state != asc.BuildProcessingStateInvalid && !match.build.Attributes.Expired &&
+			match.build.Attributes.BuildAudienceType != asc.BuildAudienceTypeInternalOnly
+		if other == "" && attachable {
 			other = version
 		}
 	}
@@ -451,14 +454,19 @@ func findOtherVersionOfBuildNumber(ctx context.Context, client *asc.Client, sele
 }
 
 // listBuildNumberMatches returns the app's newest builds that carry buildNumber
-// with their versions, or nothing when the read fails.
-func listBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber string) []buildNumberMatch {
-	resp, err := client.GetBuilds(ctx, appID,
+// with their versions, or nothing when the read fails. An empty platform lists
+// every platform.
+func listBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber, platform string) []buildNumberMatch {
+	opts := []asc.BuildsOption{
 		asc.WithBuildsBuildNumber(buildNumber),
 		asc.WithBuildsInclude([]string{"preReleaseVersion"}),
 		asc.WithBuildsSort("-uploadedDate"),
 		asc.Limit[asc.BuildsOption](buildNumberMatchesShown),
-	)
+	}
+	if platform != "" {
+		opts = append(opts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
+	}
+	resp, err := client.GetBuilds(ctx, appID, opts...)
 	if err != nil || resp == nil {
 		return nil
 	}

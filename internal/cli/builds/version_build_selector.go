@@ -157,7 +157,10 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 	if buildID == "" {
 		otherVersion := ""
 		if selector.BuildNumber != "" {
-			selector.OnFirstMiss = func(ctx context.Context) {
+			selector.OnMiss = func(ctx context.Context) {
+				if otherVersion != "" {
+					return
+				}
 				if otherVersion = findOtherVersionOfBuildNumber(ctx, client, selector); otherVersion != "" {
 					fmt.Fprintf(s.d.IO.ErrOut, "Build %s exists as version %s, not %s; still waiting for one of version %s\n",
 						shared.SanitizeTerminal(selector.BuildNumber), shared.SanitizeTerminal(otherVersion), selector.Version, selector.Version)
