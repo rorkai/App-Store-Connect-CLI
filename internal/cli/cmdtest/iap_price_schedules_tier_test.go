@@ -134,7 +134,7 @@ func TestPriceScheduleCreateReportsALostReplyAsUnknown(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "0")
 			writes := 0
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "riceSchedule") {
+				if req.Method == http.MethodGet && (req.URL.Path == "/v1/apps/app-1/appPriceSchedule" || req.URL.Path == "/v2/inAppPurchases/9000000003/iapPriceSchedule") {
 					return nil, context.DeadlineExceeded
 				}
 				if req.Method != http.MethodPost || !strings.HasSuffix(req.URL.Path, "riceSchedules") {
@@ -279,7 +279,7 @@ func TestIAPPriceSchedulesCreateNamesThePricesItLeavesOut(t *testing.T) {
 	}{
 		{"scheduled and manual", price("USA", "null", later) + "," + price("USA", later, "null") + "," + price("DEU", "null", "null") + "," + price("FRA", "null", `"2020-01-01"`), "leaves out 1 scheduled price (USA from 2099-03-01) and 1 manual price (DEU) that the old one had"},
 		{"only the replaced base price", price("USA", "null", "null"), ""},
-		{"more prices than were read", price("USA", "null", "null"), "may leave out some of the 60 manual prices (50 were compared)"},
+		{"more prices than were read", price("USA", "null", "null"), "may leave out some of the 60 manual prices (only 1 compared)"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)

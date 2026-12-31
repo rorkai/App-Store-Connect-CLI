@@ -50,11 +50,13 @@ func droppedIAPPrices(ctx context.Context, d *shared.Deps, client *asc.Client, i
 		return ""
 	}
 
+	compared := 0
 	var scheduled, manual []string
 	for _, item := range included {
 		if item.Type != asc.ResourceTypeInAppPurchasePrices {
 			continue
 		}
+		compared++
 		entry, _, _ := resolvedIAPPriceCandidateFromResource(item, nil, nil)
 		name := key(entry.TerritoryID, entry.StartDate)
 		ended := entry.EndDate != "" && entry.EndDate <= today
@@ -97,11 +99,11 @@ func droppedIAPPrices(ctx context.Context, d *shared.Deps, client *asc.Client, i
 	}
 	dropped := strings.Join(parts, " and ")
 	switch {
-	case dropped == "" && total > 50 && len(prices) < total:
-		return fmt.Sprintf("may leave out some of the %d manual prices (50 were compared)", total)
+	case dropped == "" && total > compared && len(prices) < total:
+		return fmt.Sprintf("may leave out some of the %d manual prices (only %d compared)", total, compared)
 	case dropped == "":
 		return ""
-	case total > 50:
+	case total > compared:
 		return "leaves out at least " + dropped
 	}
 	return "leaves out " + dropped
