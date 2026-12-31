@@ -36,7 +36,6 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/assets/assets_screenshots.go:NewAssetsScreenshotsListCommand":                   "selected holds only source flag names",
 	"internal/cli/assets/assets_screenshots_discovery.go:limitScreenshotUploadFiles":              "formats only the source constant appScreenshotSetMaxScreenshots",
 	"internal/cli/assets/assets_screenshots_validate.go:screenshotFilesError":                     "alpha_channel and duplicate_content issues carry literal remediation text",
-	"internal/cli/builds/builds_commands.go:resolveBuildsListInclude":                             "buildsListIncludeValues is a source list",
 	"internal/cli/bundleids/bundle_ids_capabilities.go:capabilitiesAddConflictEntryHints":         "jsonMode renders only the BUNDLE_ID placeholder and capability names from the API table",
 	"internal/cli/cloudkit/client.go:explainError":                                                "LoginHint names only the source env var and token type",
 	"internal/cli/cloudkit/records.go:backend":                                                    "LoginHint names only the source env var and token type",
