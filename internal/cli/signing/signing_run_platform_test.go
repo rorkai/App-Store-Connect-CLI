@@ -571,7 +571,7 @@ func TestInstallSigningRunProfileReusesAndProtectsExistingFiles(t *testing.T) {
 
 // Three profiles through the real installer, journal and recovery, with only
 // the keychain faked. The first profile is on the Mac before the run.
-func TestRunSigningEnvironmentOwnsOnlyTheProfilesItInstalled(t *testing.T) {
+func TestSigningRunOwnsOnlyTheProfilesItInstalled(t *testing.T) {
 	const (
 		appUUID    = "A7EFEF21-3432-404F-A488-083800B570FF"
 		widgetUUID = "B7EFEF21-3432-404F-A488-083800B570FF"
