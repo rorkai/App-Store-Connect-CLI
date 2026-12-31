@@ -392,6 +392,11 @@ func preserveTrackedCookieScopes(serialized *persistedSession, jar http.CookieJa
 	rootCookies := serialized.Cookies[rootOrigin]
 	rootCookies = patchTrackedCookieScopes(rootOrigin, rootURL, rootCookies, cached, updates)
 	serialized.Cookies[rootOrigin] = rootCookies
+	for _, origin := range sessionCookieURLs()[1:] {
+		if cookies := serialized.Cookies[origin.String()]; len(cookies) > 0 {
+			serialized.Cookies[origin.String()] = patchTrackedCookieScopes(origin.String(), origin, cookies, cached, updates)
+		}
+	}
 	now := time.Now().UTC()
 	addCookie := func(cookie pCookie) {
 		if isExpiredCookie(cookie, now) {

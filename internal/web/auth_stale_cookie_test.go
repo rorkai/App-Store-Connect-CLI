@@ -478,6 +478,39 @@ func TestResumedSessionReplacesHydratedCookieWithReissuedDomainCookie(t *testing
 	}
 }
 
+// TestSavedSignInCookieIsReplacedOnEveryAppleOrigin saves a session as a
+// sign-in leaves it, without scope details written by the test.
+func TestSavedSignInCookieIsReplacedOnEveryAppleOrigin(t *testing.T) {
+	withFileSessionCache(t)
+	expires := time.Now().UTC().Add(time.Hour)
+	signIn, _ := url.Parse("https://idmsa.apple.com/appleauth/auth/signin/complete")
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := &AuthSession{Client: newWebHTTPClient(newSessionCookieTrackingJar(jar), http.DefaultTransport), UserEmail: staleCookieTestAppleID}
+	fresh.Client.Jar.SetCookies(signIn, []*http.Cookie{{Name: "myacinfo", Value: "old", Domain: "apple.com", Path: "/", Expires: expires}})
+	if err := PersistSession(fresh); err != nil {
+		t.Fatalf("PersistSession: %v", err)
+	}
+	for _, value := range []string{"new", "newer"} {
+		loaded, ok, err := LoadCachedSession(staleCookieTestAppleID)
+		if err != nil || !ok {
+			t.Fatalf("LoadCachedSession ok=%v err=%v", ok, err)
+		}
+		endpoint, _ := url.Parse(olympusSessionURL)
+		loaded.Client.Jar.SetCookies(endpoint, []*http.Cookie{{Name: "myacinfo", Value: value, Domain: "apple.com", Path: "/", Expires: expires.Add(time.Hour)}})
+		if err := PersistSession(loaded); err != nil {
+			t.Fatalf("PersistSession: %v", err)
+		}
+		console, _ := url.Parse(cloudKitConsoleAPIBase)
+		cookies := CloudKitConsoleJar(loaded.Client.Jar).Cookies(console)
+		if got := cookieValue(cookies, "myacinfo"); got != value {
+			t.Fatalf("CloudKit Console gets myacinfo %q, want %q", got, value)
+		}
+	}
+}
+
 func TestDomainCookieKeepsGenuineHostOnlyCookieOfTheSameName(t *testing.T) {
 	withFileSessionCache(t)
 	if err := writeSessionToFile(webSessionCacheKey(staleCookieTestAppleID), persistedSession{

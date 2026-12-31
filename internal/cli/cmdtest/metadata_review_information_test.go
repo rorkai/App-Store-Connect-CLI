@@ -277,6 +277,8 @@ func TestMetadataReviewInformationRejectsUnsafePasswordSources(t *testing.T) {
 	}{
 		{name: "clear text", value: "plain-secret", wantErr: "demoAccountPassword must reference the secret with @env:NAME or @file:PATH"},
 		{name: "file outside dir", value: "@file:../outside.txt", wantErr: "demoAccountPassword: cannot read the referenced file below the JSON file's directory"},
+		{name: "file that holds a reference", value: "@file:reference.txt", wantErr: "demoAccountPassword resolved to another @env: or @file: reference"},
+		{name: "unset variable pull does not write", value: "@env:ASC_TEST_UNSET_DEMO_PASSWORD", wantErr: "environment variable ASC_TEST_UNSET_DEMO_PASSWORD is not set"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -284,6 +286,7 @@ func TestMetadataReviewInformationRejectsUnsafePasswordSources(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatalf("mkdir: %v", err)
 			}
+			writeMetadataScopeFile(t, filepath.Join(dir, "reference.txt"), "@env:ASC_DEMO_ACCOUNT_PASSWORD\n")
 			if err := os.WriteFile(filepath.Join(dir, "review-information.json"), []byte(`{"demoAccountPassword":"`+test.value+`"}`), 0o644); err != nil {
 				t.Fatalf("write review information: %v", err)
 			}
@@ -299,32 +302,72 @@ func TestMetadataReviewInformationRejectsUnsafePasswordSources(t *testing.T) {
 	}
 }
 
-func TestMetadataReviewInformationUnsetPulledPasswordEnvHint(t *testing.T) {
+func TestMetadataReviewInformationUnsetPulledPassword(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_DEMO_ACCOUNT_PASSWORD", "")
 	if err := os.Unsetenv("ASC_DEMO_ACCOUNT_PASSWORD"); err != nil {
 		t.Fatalf("unset ASC_DEMO_ACCOUNT_PASSWORD: %v", err)
 	}
-	asctest.NewRegistry(t).Install()
-
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "review-information.json"), []byte(`{"contactEmail":"review@example.com","demoAccountRequired":true,"demoAccountName":"demo","demoAccountPassword":"@env:ASC_DEMO_ACCOUNT_PASSWORD"}`), 0o644); err != nil {
-		t.Fatalf("write review information: %v", err)
-	}
-	stdout, stderr, runErr := runRootCommand(t, []string{
-		"metadata", "plan", "--app", "123456789", "--version", "1.2.3", "--dir", dir, "--include", "review-information",
-		"--review-dir", filepath.Join(t.TempDir(), "review"),
-	})
-	if !errors.Is(runErr, flag.ErrHelp) || stdout != "" {
-		t.Fatalf("err=%v stdout=%q stderr=%q", runErr, stdout, stderr)
-	}
-	for _, want := range []string{
-		"demoAccountPassword: environment variable ASC_DEMO_ACCOUNT_PASSWORD is not set",
-		"Hint: Set the referenced @env:NAME environment variable, switch demoAccountPassword to @file:PATH, or remove demoAccountPassword from review-information.json to keep the existing App Store Connect value unchanged.",
-	} {
-		if !strings.Contains(stderr, want) {
-			t.Fatalf("stderr = %q, want %q", stderr, want)
+	body := `{"demoAccountRequired":true,"demoAccountName":"demo","demoAccountPassword":"@env:ASC_DEMO_ACCOUNT_PASSWORD","notes":"New notes"}`
+	push := func(t *testing.T, server *metadataReviewDetailServer) (string, string, error) {
+		metadataReviewInformationHTTP(t, server)
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "review-information.json"), []byte(body), 0o644); err != nil {
+			t.Fatalf("write review information: %v", err)
 		}
+		return runRootCommand(t, []string{
+			"metadata", "push", "--app", "123456789", "--version", "1.2.3", "--dir", dir, "--include", "review-information", "--output", "json",
+		})
+	}
+
+	t.Run("keeps the stored password", func(t *testing.T) {
+		server := &metadataReviewDetailServer{storeOnWrite: true, detail: map[string]any{
+			"demoAccountRequired": true, "demoAccountName": "demo", "demoAccountPassword": "kept-secret", "notes": "Old notes",
+		}}
+		stdout, stderr, runErr := push(t, server)
+		if runErr != nil || stderr != "Note: demoAccountPassword stays unchanged in App Store Connect because ASC_DEMO_ACCOUNT_PASSWORD is not set.\n" {
+			t.Fatalf("err=%v stderr=%q", runErr, stderr)
+		}
+		if len(server.writes) != 1 || server.writes[0] != `PATCH {"notes":"New notes"}` || strings.Contains(stdout, "kept-secret") {
+			t.Fatalf("writes=%v stdout=%s", server.writes, stdout)
+		}
+	})
+
+	t.Run("fails without a stored password", func(t *testing.T) {
+		server := &metadataReviewDetailServer{detail: map[string]any{"demoAccountRequired": false}}
+		stdout, stderr, runErr := push(t, server)
+		if !errors.Is(runErr, flag.ErrHelp) || stdout != "" || len(server.writes) != 0 {
+			t.Fatalf("err=%v stdout=%q stderr=%q writes=%v", runErr, stdout, stderr, server.writes)
+		}
+		for _, want := range []string{
+			"demoAccountPassword: environment variable ASC_DEMO_ACCOUNT_PASSWORD is not set",
+			"Hint: Set the referenced @env:NAME environment variable, switch demoAccountPassword to @file:PATH, or remove demoAccountPassword from review-information.json to keep the existing App Store Connect value unchanged.",
+		} {
+			if !strings.Contains(stderr, want) {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		}
+	})
+}
+
+// --include replaces the default scope, so push says when --dir also holds
+// localization files it left out.
+func TestMetadataPushNotesExcludedLocalizationFiles(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	server := &metadataReviewDetailServer{storeOnWrite: true, detail: map[string]any{"notes": "Old notes", "demoAccountRequired": false}}
+	metadataReviewInformationHTTP(t, server)
+	dir := t.TempDir()
+	writeMetadataScopeFile(t, filepath.Join(dir, "review-information.json"), `{"notes":"New notes"}`)
+	args := []string{"metadata", "push", "--app", "123456789", "--version", "1.2.3", "--dir", dir, "--include", "review-information", "--output", "json"}
+
+	if _, stderr, runErr := runRootCommand(t, append(args, "--dry-run")); runErr != nil || stderr != "" {
+		t.Fatalf("without localization files: err=%v stderr=%q", runErr, stderr)
+	}
+	writeMetadataScopeFile(t, filepath.Join(dir, "version", "1.2.3", "en-US.json"), `{"description":"Text"}`)
+	_, stderr, runErr := runRootCommand(t, args)
+	if runErr != nil || stderr != "Note: the files in version/1.2.3/ are not part of this push; to see what they would change, run it with --include localizations,review-information --dry-run.\n" {
+		t.Fatalf("err=%v stderr=%q", runErr, stderr)
 	}
 }

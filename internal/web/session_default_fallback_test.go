@@ -1,7 +1,10 @@
 package web
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -17,14 +20,14 @@ type failingSetKeyring struct {
 
 func (f failingSetKeyring) Set(keyring.Item) error { return f.setErr }
 
-func newTestPersistedSession(email, generation string, updatedAt time.Time, origin string, cookies ...pCookie) persistedSession {
+func newTestPersistedSession(email, generation string, updatedAt time.Time, cookies ...pCookie) persistedSession {
 	return persistedSession{
 		Version:    webSessionCacheVersion,
 		UpdatedAt:  updatedAt,
 		Generation: generation,
 		UserEmail:  email,
 		Cookies: map[string][]pCookie{
-			origin: cookies,
+			"https://appstoreconnect.apple.com/": cookies,
 		},
 	}
 }
@@ -33,7 +36,7 @@ func TestDefaultWebSessionKeychainFallbackAndAccessErrors(t *testing.T) {
 	now := time.Now().UTC()
 	email := "ci@example.com"
 	key := webSessionCacheKey(email)
-	sess := newTestPersistedSession(email, "gen-1", now, "https://appstoreconnect.apple.com/", pCookie{
+	sess := newTestPersistedSession(email, "gen-1", now, pCookie{
 		Name: "myacinfo", Value: "cookie-ci", Path: "/", Expires: now.Add(24 * time.Hour),
 	})
 
@@ -100,10 +103,10 @@ func TestDefaultWebSessionLastPointerCleanupByMode(t *testing.T) {
 	now := time.Now().UTC()
 	keyA := webSessionCacheKey("account-a@example.com")
 	keyB := webSessionCacheKey("account-b@example.com")
-	sessA := newTestPersistedSession("account-a@example.com", "gen-a", now.Add(-time.Hour), "https://appstoreconnect.apple.com/", pCookie{
+	sessA := newTestPersistedSession("account-a@example.com", "gen-a", now.Add(-time.Hour), pCookie{
 		Name: "myacinfo", Value: "cookie-a", Path: "/", Expires: now.Add(24 * time.Hour),
 	})
-	sessB := newTestPersistedSession("account-b@example.com", "gen-b", now, "https://appstoreconnect.apple.com/", pCookie{
+	sessB := newTestPersistedSession("account-b@example.com", "gen-b", now, pCookie{
 		Name: "myacinfo", Value: "cookie-b", Path: "/", Expires: now.Add(24 * time.Hour),
 	})
 
@@ -146,4 +149,55 @@ func TestDefaultWebSessionLastPointerCleanupByMode(t *testing.T) {
 			t.Fatalf("readLastKeyFromFile() = (%q, ok=%t, err=%v), want %q", lastKey, ok, err, keyA)
 		}
 	})
+}
+
+func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
+	const email = "ci@example.com"
+	withArraySessionKeyring(t)
+	withStubbedSessionSharedLockRoot(t, t.TempDir())
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv(webSessionCacheEnabledEnv, "1")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, t.TempDir())
+	previous := sessionInfoFetcher
+	var checkErr error
+	sessionInfoFetcher = func(_ context.Context, client *http.Client) (*sessionInfo, error) {
+		endpoint, _ := url.Parse(olympusSessionURL)
+		if got := cookieValue(client.Jar.Cookies(endpoint), "myacinfo"); got != "current" {
+			t.Errorf("checked session cookie %q, want the keychain one", got)
+		}
+		if checkErr != nil {
+			return nil, checkErr
+		}
+		info := &sessionInfo{}
+		info.User.EmailAddress = email
+		return info, nil
+	}
+	t.Cleanup(func() { sessionInfoFetcher = previous })
+
+	now := time.Now().UTC()
+	key := webSessionCacheKey(email)
+	if err := writeSessionToKeychainUnlocked(key, newTestPersistedSession(email, "gen-2", now, pCookie{Name: "myacinfo", Value: "current", Path: "/", Expires: now.Add(time.Hour)}), keychainSessionWrite{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
+		t.Fatal(err)
+	}
+	session, ok, err := TryResumeSession(context.Background(), email)
+	if err != nil || !ok || session == nil {
+		t.Fatalf("TryResumeSession() ok = %t, error = %v, want the keychain session", ok, err)
+	}
+
+	// A failed check of the keychain session must leave the saved provider to
+	// the sign-in that follows.
+	checkErr = errors.New("connection reset")
+	expired := newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})
+	expired.ProviderID = 42
+	if err := writeSessionToFile(key, expired); err != nil {
+		t.Fatal(err)
+	}
+	session, ok, err = TryResumeSession(context.Background(), email)
+	if err != nil || ok || session == nil || session.ProviderID != 42 {
+		t.Fatalf("TryResumeSession() = %+v, %t, %v, want no session but the saved provider 42", session, ok, err)
+	}
 }

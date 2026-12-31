@@ -286,6 +286,11 @@ func (r Root) createNewFromWithInfo(name string, reader io.Reader, perm os.FileM
 			return written, nil, err
 		}
 	}
+	if r.beforePublish != nil {
+		if err := r.beforePublish(); err != nil {
+			return written, nil, err
+		}
+	}
 	renameNoReplace := secureopen.RenameNoReplaceInRoot
 	if r.renameNoReplaceForTest != nil {
 		renameNoReplace = r.renameNoReplaceForTest

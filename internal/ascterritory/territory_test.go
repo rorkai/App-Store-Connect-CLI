@@ -16,6 +16,7 @@ func TestNormalize(t *testing.T) {
 		{name: "legacy alpha3 pass through", input: "ant", want: "ANT"},
 		{name: "alpha2 maps to alpha3", input: "US", want: "USA"},
 		{name: "exact english name", input: "France", want: "FRA"},
+		{name: "kosovo alpha2 maps to apple id", input: "XK", want: "XKS"},
 		{name: "alias maps", input: "UAE", want: "ARE"},
 		{name: "punctuation-less us virgin islands maps", input: "US Virgin Islands", want: "VIR"},
 		{name: "punctuation-less us outlying islands maps", input: "US Outlying Islands", want: "UMI"},

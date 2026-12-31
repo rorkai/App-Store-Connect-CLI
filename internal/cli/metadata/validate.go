@@ -82,6 +82,9 @@ Checks:
   - optional redirect, final-host, status, and site-root checks for support and privacy policy URLs
   - implausibly short app name and description values
   - HTML markup in what's new (error) and description (warning)
+  - fields and values of categories.json, age-rating.json, and review-information.json
+    when present and --version is not set; a password reference is checked
+    without reading the password
   - placeholder text, other mobile platforms, beta wording, and test wording
     in localized text (warnings)
   - optional subscription-app Terms of Use / EULA description link heuristic
@@ -385,6 +388,37 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				}
 			}
 		}
+	}
+
+	var uncheckedSettings []string
+	for _, scope := range metadataSettingScopes() {
+		filePath := filepath.Join(dir, scope.fileName)
+		if _, err := os.Lstat(filePath); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if options.version != "" {
+			// --version limits the check to the files push reads by default.
+			uncheckedSettings = append(uncheckedSettings, scope.fileName)
+			continue
+		}
+		values, err := readMetadataSettingFile(d, dir, scope, "--dir", "--dir requires", metadataSecretsUnread)
+		if err != nil {
+			return ValidateResult{}, fmt.Errorf("metadata validate: %w", err)
+		}
+		result.FilesScanned++
+		if field, ok := replacedMetadataSetting(scope, values); ok {
+			result.Issues = append(result.Issues, ValidateIssue{
+				Scope:    scope.name,
+				File:     filePath,
+				Field:    field.name,
+				Severity: issueSeverityWarning,
+				Message:  fmt.Sprintf("%s cannot be combined with %s; push refuses to change either one while the file holds both, so keep only %s", field.name, field.replacedBy, field.replacedBy),
+			})
+		}
+	}
+
+	if len(uncheckedSettings) > 0 {
+		fmt.Fprintf(d.IO.ErrOut, "Note: %s not checked; run validate without --version to check it.\n", strings.Join(uncheckedSettings, ", "))
 	}
 
 	if options.checkURLs && len(urlTargets) > 0 {
