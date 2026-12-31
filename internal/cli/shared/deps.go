@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +67,10 @@ type Deps struct {
 	// typedFlagValues holds the @env:, @file: and @@ text typed for each flag
 	// whose value was resolved before parsing.
 	typedFlagValues map[*flag.Flag]string
+
+	// outputFlagSets holds the flag sets with --output, so that printing can
+	// find the --limit typed for the command that ran.
+	outputFlagSets []*flag.FlagSet
 }
 
 // DefaultDeps returns the dependencies of a normal run: the shared client
@@ -277,7 +283,25 @@ func (d *Deps) NewFlagSet(name string, errorHandling flag.ErrorHandling) *flag.F
 func (d *Deps) BindOutputFlags(fs *flag.FlagSet) OutputFlags {
 	output := BindOutputFlagsWith(fs, "output", d.DefaultOutputFormat(), "Output format: json, table, markdown")
 	fs.Lookup("output").Value.(*validatedOutputValue).defaultKind = "dynamic"
+	d.outputFlagSets = append(d.outputFlagSets, fs)
 	return output
+}
+
+// typedLimit returns the --limit typed for the command that ran, or 0.
+func (d *Deps) typedLimit() int {
+	limit := 0
+	for _, fs := range slices.Backward(d.outputFlagSets) {
+		if !fs.Parsed() {
+			continue
+		}
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "limit" {
+				limit, _ = strconv.Atoi(f.Value.String())
+			}
+		})
+		break
+	}
+	return limit
 }
 
 // DefaultOutputFormat returns the default output format for CLI commands.
@@ -292,20 +316,32 @@ func (d *Deps) DefaultOutputFormat() string {
 // PrintOutput writes data to d's stdout in the given format, and the notice
 // that more pages exist to d's stderr.
 func (d *Deps) PrintOutput(data any, format string, pretty bool) error {
-	return printOutputTo(d.IO.Out, d.IO.ErrOut, data, format, pretty)
+	if err := printOutputTo(d.IO.Out, d.IO.ErrOut, data, format, pretty); err != nil {
+		return err
+	}
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit())
+	return nil
 }
 
 // PrintOutputWithRenderers writes data as JSON to d's stdout, or calls the
 // table or markdown renderer for those formats, then writes the more-pages
 // notice to d's stderr. The renderers must write to d.IO.Out themselves.
 func (d *Deps) PrintOutputWithRenderers(data any, format string, pretty bool, tableRenderer, markdownRenderer func() error) error {
-	return printOutputWithRenderersTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, tableRenderer, markdownRenderer)
+	if err := printOutputWithRenderersTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, tableRenderer, markdownRenderer); err != nil {
+		return err
+	}
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit())
+	return nil
 }
 
 // PrintOutputRows prints data to d's stdout as JSON, or as one table of
 // headers and rows.
 func (d *Deps) PrintOutputRows(data any, format string, pretty bool, headers []string, rows [][]string) error {
-	return printOutputRowsTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, headers, rows)
+	if err := printOutputRowsTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, headers, rows); err != nil {
+		return err
+	}
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit())
+	return nil
 }
 
 // RenderSection renders a titled section as markdown or table output on d's
