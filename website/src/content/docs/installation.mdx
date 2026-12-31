@@ -199,7 +199,9 @@ into `~/.agents/skills`, the global agent-skills directory. It verifies the comp
 and every installed file before succeeding, preserves unrelated skills and
 unrelated lock entries, and pins the 26 ASC lock entries to the same reviewed
 commit so external checks cannot update them from a mutable branch. It rolls
-back the pack if any replacement fails. Only
+back the pack if any replacement fails. If a folder with the name of one of
+these skills was not installed by `asc`, the command names it and stops without
+changing anything. Only
 `git` is required; the command does not execute Node.js, `npx`, npm packages,
 or repository scripts.
 

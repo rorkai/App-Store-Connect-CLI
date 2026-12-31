@@ -228,12 +228,116 @@ func TestInstallSkillsReplacesOnlyPinnedSkills(t *testing.T) {
 	if err := os.WriteFile(oldPath, []byte("old\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The first releases installed the pack from its former repository and wrote
+	// the lock to the home directory even with XDG_STATE_HOME set.
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	writeSkillLockFixture(t, home, `{"version":3,"skills":{"`+expectedSkillNames[0]+`":{"source":"rudrankriyam/asc-skills"}}}`)
 
 	if err := runInstallCommand(t); err != nil {
 		t.Fatalf("install: %v", err)
 	}
 	if _, err := os.Stat(oldPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("old pinned-skill content was not replaced: %v", err)
+	}
+}
+
+func writeSkillLockFixture(t *testing.T, home, lock string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(home, ".agents", skillLockName), []byte(lock), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInstallSkillsRefusesSkillsItDidNotInstall(t *testing.T) {
+	name := expectedSkillNames[6]
+	ascEntry := `{"version":3,"skills":{"` + name + `":{"source":"rorkai/app-store-connect-cli-skills"}}}`
+	for _, test := range []struct {
+		name    string
+		lock    string
+		symlink bool
+	}{
+		{name: "local source in the lock", lock: `{"version":3,"skills":{"` + name + `":{"source":"local"}}}`},
+		{name: "not in the lock", lock: `{"version":3,"skills":{}}`},
+		{name: "link to a folder of the user", lock: ascEntry, symlink: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if test.symlink && runtime.GOOS == "windows" {
+				t.Skip("creating symlinks needs a privilege on Windows")
+			}
+			home := installFixture(t, func(paths gitIsolationPaths) error {
+				populatePinnedSkillsFixture(t, paths.sourceDir, expectedSkillNames)
+				return nil
+			})
+			skillsDir := filepath.Join(home, ".agents", "skills")
+			owned := filepath.Join(skillsDir, name)
+			if test.symlink {
+				target := t.TempDir()
+				if err := os.MkdirAll(skillsDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, owned); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.MkdirAll(owned, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(owned, "SKILL.md"), []byte("mine\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			writeSkillLockFixture(t, home, test.lock)
+
+			err := runInstallCommand(t)
+			if err == nil || !strings.Contains(err.Error(), owned) {
+				t.Fatalf("error = %v, want a refusal naming %s", err, owned)
+			}
+			if data, readErr := os.ReadFile(filepath.Join(owned, "SKILL.md")); readErr != nil || string(data) != "mine\n" {
+				t.Fatalf("the user's skill changed: data=%q err=%v", data, readErr)
+			}
+			if data, readErr := os.ReadFile(filepath.Join(home, ".agents", skillLockName)); readErr != nil || string(data) != test.lock {
+				t.Fatalf("the skills lock changed: data=%q err=%v", data, readErr)
+			}
+			if entries, readErr := os.ReadDir(skillsDir); readErr != nil || len(entries) != 1 {
+				t.Fatalf("skills directory = %v err=%v, want only the user's skill", entries, readErr)
+			}
+		})
+	}
+}
+
+func TestInstallSkillsStopsWhenCanceledAfterCheckout(t *testing.T) {
+	for _, during := range []string{"checkout", "replacement"} {
+		t.Run(during, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			home := installFixture(t, func(paths gitIsolationPaths) error {
+				populatePinnedSkillsFixture(t, paths.sourceDir, expectedSkillNames)
+				if during == "checkout" {
+					cancel()
+				}
+				return nil
+			})
+			renameWithinRoot = func(root *os.Root, oldName, newName string) error {
+				cancel()
+				return root.Rename(oldName, newName)
+			}
+			cmd := NewInstallSkillsCommand(&shared.Deps{
+				IO:             &shared.IO{In: strings.NewReader(""), Out: io.Discard, ErrOut: io.Discard},
+				Now:            time.Now,
+				Timeout:        shared.ContextWithTimeout,
+				ResolveTimeout: shared.ResolveTimeoutSetting,
+			})
+			if err := cmd.Parse(nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Run(ctx); !errors.Is(err, context.Canceled) {
+				t.Fatalf("error = %v, want context.Canceled", err)
+			}
+			if entries, err := os.ReadDir(filepath.Join(home, ".agents", "skills")); err != nil || len(entries) != 0 {
+				t.Fatalf("installed skills = %v err=%v, want none", entries, err)
+			}
+			if _, err := os.Stat(filepath.Join(home, ".agents", skillLockName)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the skills lock was written: %v", err)
+			}
+		})
 	}
 }
 
@@ -307,7 +411,7 @@ func TestInstallSkillPackRollsBackEveryReplacementOnPartialFailure(t *testing.T)
 
 	names := append([]string(nil), expectedSkillNames...)
 	sort.Strings(names)
-	err = installSkillPack(source, destination, names)
+	err = installSkillPack(context.Background(), source, destination, names)
 	if err == nil || !strings.Contains(err.Error(), "injected install failure") {
 		t.Fatalf("error = %v, want injected partial failure", err)
 	}
@@ -367,7 +471,7 @@ func TestInstallSkillPackPreservesBackupWhenRollbackRestoreFails(t *testing.T) {
 
 	names := append([]string(nil), expectedSkillNames...)
 	sort.Strings(names)
-	err = installSkillPack(source, destination, names)
+	err = installSkillPack(context.Background(), source, destination, names)
 	if err == nil {
 		t.Fatal("expected rollback failure")
 	}
