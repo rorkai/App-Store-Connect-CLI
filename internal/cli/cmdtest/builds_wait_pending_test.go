@@ -676,6 +676,8 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 		name     string
 		selector []string
 		list     string
+		// relisted answers the reads of the list after the first one.
+		relisted string
 		// builds answers the reads by ID in order; the last one repeats.
 		builds []string
 		// upload answers the upload lookup after the deadline has passed.
@@ -694,6 +696,15 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 		{
 			name: "listed build that failed", selector: byApp, list: listed("FAILED"), builds: []string{missingBuild},
 			wantCode: cmd.ExitError, wantStderr: "build processing failed with state FAILED",
+		},
+		{
+			// The newer build must not stand in for the one the wait found.
+			name: "listed build that finishes while it cannot be read", selector: byApp, list: listed("PROCESSING"), builds: []string{missingBuild},
+			relisted: `{"data":[{"type":"builds","id":"build-100","attributes":{"processingState":"PROCESSING","version":"99"}},` + strings.TrimPrefix(listed("VALID"), `{"data":[`),
+			wantCode: cmd.ExitSuccess,
+			check: func(got buildsWaitPendingJSON) bool {
+				return got.Status == "" && got.BuildID == "build-99" && got.ProcessingState == "VALID"
+			},
 		},
 		{
 			name: "known build that disappears is not an upload", selector: byID, builds: []string{buildsWaitPendingBuildProcessing, missingBuild},
@@ -723,7 +734,7 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupBuildsWaitPendingTest(t)
-			builds := test.builds
+			builds, list := test.builds, test.list
 			answer := func(body string) (*http.Response, error) {
 				status := http.StatusOK
 				switch {
@@ -737,7 +748,11 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 			rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch {
 				case req.URL.Path == "/v1/builds" && test.list != "":
-					return answer(test.list)
+					body := list
+					if test.relisted != "" {
+						list = test.relisted
+					}
+					return answer(body)
 				case req.URL.Path == "/v1/builds/build-99":
 					body := builds[0]
 					if len(builds) > 1 {

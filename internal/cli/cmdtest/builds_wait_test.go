@@ -139,6 +139,9 @@ func TestBuildsWaitByAppKeepsWaitingWhileDiscoveredBuildIsNotReadable(t *testing
 	reg.Register(asctest.GET("/v1/builds/build-1", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","version":"42"}}}`))
 
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
+		asctest.JSON(http.StatusOK, `{"data":[]}`))
+
 	stdout, _, err := runCommandOnFakeClock(t, []string{"builds", "wait", "--app", "123456789", "--latest", "--poll-interval", "1ms", "--timeout", "250ms"})
 	if err != nil {
 		t.Fatalf("run error: %v", err)

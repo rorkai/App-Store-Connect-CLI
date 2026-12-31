@@ -428,6 +428,11 @@ func waitForBuildProcessingState(
 		buildResp, err := read(ctx)
 		if err != nil {
 			if observed != nil && observed.discovered && shared.IsBuildWaitNotVisibleYet(err) {
+				listed, err := listedBuild(ctx, client, failure.AppID, observed.build)
+				if err != nil {
+					return nil, false, err
+				}
+				observed.build = listed
 				fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s... (%s in the builds list, not readable by ID yet, %s elapsed)\n", buildID, buildProcessingState(observed.build), d.Now().Sub(started).Round(time.Second))
 				done, err := finalBuildState(observed.build, failOnInvalid)
 				return observed.build, done, err
@@ -493,6 +498,26 @@ func waitForUploadedBuild(
 		return nil, withBuildIDNotFoundRecovery(notFound)
 	}
 	return build, err
+}
+
+// listedBuild returns build as the builds list shows it now, or build itself
+// when the list does not show it.
+func listedBuild(ctx context.Context, client *asc.Client, appID string, build *asc.BuildResponse) (*asc.BuildResponse, error) {
+	builds, err := client.GetBuilds(ctx, appID,
+		asc.WithBuildsVersion(build.Data.Attributes.Version),
+		asc.WithBuildsProcessingStates(buildsWaitProcessingStates()),
+		asc.WithBuildsSort("-uploadedDate"),
+		asc.Limit[asc.BuildsOption](200),
+	)
+	if err != nil {
+		return nil, err
+	}
+	for _, listed := range builds.Data {
+		if listed.ID == build.Data.ID {
+			return &asc.BuildResponse{Data: listed}, nil
+		}
+	}
+	return build, nil
 }
 
 func buildProcessingState(build *asc.BuildResponse) string {
