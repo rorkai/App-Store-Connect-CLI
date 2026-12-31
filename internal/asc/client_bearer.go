@@ -153,6 +153,7 @@ func (s *bearerTokenSource) renewToken(ctx context.Context, now time.Time) error
 	}
 	s.token = strings.TrimSpace(token)
 	s.keyID = info.KeyID
+	s.issuerID = info.IssuerID
 	s.expiresAt = info.ExpiresAt
 	return nil
 }

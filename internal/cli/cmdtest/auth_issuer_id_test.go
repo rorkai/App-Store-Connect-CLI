@@ -62,12 +62,16 @@ func TestAuthIssuerIDOutput(t *testing.T) {
 
 func TestAuthIssuerIDNamesTheIssuerOfTheBearerToken(t *testing.T) {
 	writeDefaultAuthConfig(t)
-	t.Setenv("ASC_BEARER_TOKEN_COMMAND", "")
 	t.Setenv("ASC_KEY_TYPE", "")
-	t.Setenv("ASC_BEARER_TOKEN", signedTestToken(t, time.Now().Add(20*time.Minute)))
+	token := signedTestToken(t, time.Now().Add(20*time.Minute))
 
-	if stdout, stderr, code := runWithDeps(t, nil, "auth", "issuer-id"); code != cmd.ExitSuccess || stdout != "ISSUER" {
-		t.Errorf("exit code = %d, stdout = %q, stderr = %q; want the token's issuer", code, stdout, stderr)
+	for name, value := range map[string]string{"ASC_BEARER_TOKEN": token, "ASC_BEARER_TOKEN_COMMAND": "echo " + token} {
+		t.Setenv("ASC_BEARER_TOKEN", "")
+		t.Setenv("ASC_BEARER_TOKEN_COMMAND", "")
+		t.Setenv(name, value)
+		if stdout, stderr, code := runWithDeps(t, nil, "auth", "issuer-id"); code != cmd.ExitSuccess || stdout != "ISSUER" {
+			t.Errorf("%s: exit code = %d, stdout = %q, stderr = %q; want the token's issuer", name, code, stdout, stderr)
+		}
 	}
 	if stdout, stderr, code := runWithDeps(t, nil, "auth", "issuer-id", "--name", "default"); code != cmd.ExitSuccess || stdout != "ISS456" {
 		t.Errorf("--name: exit code = %d, stdout = %q, stderr = %q; want the profile's issuer", code, stdout, stderr)
