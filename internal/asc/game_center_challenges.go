@@ -105,10 +105,5 @@ type GameCenterChallengeImageUploadResult struct {
 // GameCenterChallengeVersionReleaseAttributes represents a challenge version release.
 type GameCenterChallengeVersionReleaseAttributes struct{}
 
-// GameCenterChallengeVersionReleaseRelationships describes relationships for challenge version releases.
-type GameCenterChallengeVersionReleaseRelationships struct {
-	Version *Relationship `json:"version,omitempty"`
-}
-
 // GameCenterChallengeVersionReleasesResponse is the response from release list endpoints.
 type GameCenterChallengeVersionReleasesResponse = Response[GameCenterChallengeVersionReleaseAttributes]

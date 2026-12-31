@@ -415,6 +415,79 @@ func TestCatalogSubscriptionPricingPreservesAdditionalTiers(t *testing.T) {
 	}
 }
 
+// App Store Connect stores a price that starts today without its startDate, so
+// the same manifest must not replace the schedule on every run.
+func TestCatalogReapplyKeepsInAppPurchasePriceInEffect(t *testing.T) {
+	for _, startDate := range []string{"2026-10-02", "2026-10-01"} {
+		t.Run(startDate, func(t *testing.T) {
+			server := catalogServer(t, map[string]string{
+				"/v1/apps/app-1/subscriptionGroups":                       `{"data":[],"links":{}}`,
+				"/v1/apps/app-1/inAppPurchasesV2":                         `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"productId":"p","name":"Coins","inAppPurchaseType":"NON_CONSUMABLE"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
+				"/v2/inAppPurchases/iap-1/pricePoints":                    `{"data":[{"type":"inAppPurchasePricePoints","id":"price","attributes":{"customerPrice":"9.99"}}],"links":{}}`,
+				"/v2/inAppPurchases/iap-1/iapPriceSchedule":               `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}}}`,
+				"/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"price"}}}}],"links":{}}`,
+			})
+			out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"inAppPurchases":[{"productId":"p","name":"Coins","type":"NON_CONSUMABLE","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"`+startDate+`"}}]}`), "--output", "json")
+			var receipt asc.CatalogResult
+			if decodeErr := json.Unmarshal([]byte(out), &receipt); err != nil || decodeErr != nil || len(receipt.Items) != 2 || receipt.Items[1].Kind != "inAppPurchasePricing" || receipt.Items[1].Action != "noop" {
+				t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
+			}
+		})
+	}
+}
+
+// The undated initial price must not hide that a later price replaced it.
+func TestCatalogReapplySeesSupersededSubscriptionPrice(t *testing.T) {
+	price := `{"type":"subscriptionPrices","id":"%s","attributes":{"startDate":%s},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"%s"}},"additionalPriceTiers":{"data":[]}}}`
+	server := catalogServer(t, map[string]string{
+		"/v1/apps/app-1/subscriptionGroups":            `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}],"links":{}}`,
+		"/v1/apps/app-1/inAppPurchasesV2":              `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
+		"/v1/subscriptionGroups/group-1/subscriptions": `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`,
+		"/v1/subscriptions/sub-1/pricePoints":          `{"data":[{"type":"subscriptionPricePoints","id":"initial","attributes":{"customerPrice":"9.99"}}],"links":{}}`,
+		"/v1/subscriptions/sub-1/prices":               `{"data":[` + fmt.Sprintf(price, "price-1", "null", "initial") + "," + fmt.Sprintf(price, "price-2", `"2026-10-01"`, "later") + `],"links":{}}`,
+	})
+	out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"2026-10-02"}}]}`), "--output", "json")
+	if err == nil || out != "" || !strings.Contains(err.Error(), "multiple price periods") {
+		t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
+	}
+}
+
+// App Store Connect refuses an offer that ends today, so apply must stop before
+// it deletes the offer the new one replaces.
+func TestCatalogKeepsOfferWhenReplacementEndsToday(t *testing.T) {
+	server := catalogServer(t, map[string]string{
+		"/v1/apps/app-1/subscriptionGroups":            `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}],"links":{}}`,
+		"/v1/apps/app-1/inAppPurchasesV2":              `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
+		"/v1/subscriptionGroups/group-1/subscriptions": `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`,
+		"/v1/subscriptions/sub-1/introductoryOffers":   `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-1","attributes":{"duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"startDate":"2026-09-01"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`,
+	})
+	out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","introductoryOffers":[{"territory":"USA","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1,"startDate":"2026-09-01","endDate":"2026-10-02"}]}]}`), "--confirm", "--output", "json")
+	if err == nil || out != "" || !strings.Contains(err.Error(), "endDate 2026-10-02") {
+		t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
+	}
+}
+
+// catalogTestNow is 2026-10-02 in US Pacific time.
+var catalogTestNow = time.Date(2026, 10, 2, 19, 0, 0, 0, time.UTC)
+
+// catalogServer answers each GET path with its body and fails the test on any
+// other request.
+func catalogServer(t *testing.T, reads map[string]string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, ok := reads[r.URL.Path]
+		if r.Method != http.MethodGet || !ok {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
 func TestCatalogSavedPlanLocalizationRequiresEditableVersionGuidance(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)

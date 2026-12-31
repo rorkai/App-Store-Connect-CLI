@@ -46,6 +46,7 @@ type libraryUploadFake struct {
 	existing         []string
 	failUploadOf     string
 	failPlacementFor string
+	failedStateFor   string
 	failOrdering     bool
 	stuckProcessing  string
 	writes           []string
@@ -163,7 +164,11 @@ func (f *libraryUploadFake) roundTrip(req *http.Request) (*http.Response, error)
 		f.placedAssets = append(f.placedAssets, asset)
 		f.placedGroups = append(f.placedGroups, payload.Data.Attributes.PlacementGroup)
 		f.placedTypes = append(f.placedTypes, payload.Data.Attributes.PlacementType)
-		return jsonResponse(201, fmt.Sprintf(`{"data":{"type":"appAssetLibraryPlacements","id":"placement-%s","attributes":{"state":"PARENT_PREPARE_FOR_SUBMISSION"}}}`, asset))
+		state := "PARENT_PREPARE_FOR_SUBMISSION"
+		if asset == f.failedStateFor {
+			state = "FAILED"
+		}
+		return jsonResponse(201, fmt.Sprintf(`{"data":{"type":"appAssetLibraryPlacements","id":"placement-%s","attributes":{"state":%q}}}`, asset, state))
 	case key == "POST /v1/appAssetLibraryPlacementOrderingRequests":
 		if f.failOrdering {
 			return jsonResponse(409, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"no","detail":"no"}]}`)
@@ -342,6 +347,7 @@ func TestScreenshotsUploadAssetLibraryPartialFailureKeepsReceipt(t *testing.T) {
 	}{
 		{name: "upload fails before any placement", phase: asc.UploadPhaseReserve, fake: libraryUploadFake{failUploadOf: "02.png"}, states: []string{"uploaded", "upload-failed", "pending"}, wantErrs: []string{"02.png", "1 of 3 file(s) uploaded", "0 placed"}},
 		{name: "placement fails midway", fake: libraryUploadFake{failPlacementFor: "asset-2"}, states: []string{"placed", "placement-failed", "uploaded"}, placed: 1, wantErrs: []string{"02.png", "3 of 3 file(s) uploaded", "1 placed"}},
+		{name: "placement created as FAILED", fake: libraryUploadFake{failedStateFor: "asset-2"}, states: []string{"placed", "placement-failed", "uploaded"}, placed: 2, wantErrs: []string{"02.png", "marked placement placement-asset-2 as FAILED", "1 placed"}},
 		{name: "ordering fails after placement", fake: libraryUploadFake{failOrdering: true}, states: []string{"placed", "placed", "placed"}, placed: 3, wantErrs: []string{"3 placed", "order"}},
 		{name: "processing outlives the upload deadline", phase: asc.UploadPhaseProcessing, fake: libraryUploadFake{stuckProcessing: "asset-2"}, timeout: "100ms", states: []string{"uploaded", "upload-failed", "pending"}, wantErrs: []string{"02.png", "1 of 3 file(s) finished processing", "may still finish processing", "asc asset-library images view --id asset-2"}},
 	}

@@ -2,6 +2,7 @@ package shared
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -51,6 +52,17 @@ func ContainsFoldTrimmed(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// VersionImageDeliveryError reports an image of an in-app purchase or
+// subscription version that App Store Connect could not process after its
+// upload was committed. viewCommand and deleteCommand end with the ID flag.
+func VersionImageDeliveryError(imageID string, state *asc.AppMediaAssetState, viewCommand, deleteCommand string) error {
+	if state == nil || state.State == nil || !strings.EqualFold(strings.TrimSpace(*state.State), "FAILED") {
+		return nil
+	}
+	reason := FirstNonEmpty(asc.FormatStateDetails(state.Errors), "unknown error")
+	return NewValidationError(fmt.Errorf("image %[1]s was uploaded but delivery failed: %[2]s; check it with %[3]s %[1]q, then delete it with %[4]s %[1]q --confirm and upload a corrected file", imageID, reason, viewCommand, deleteCommand))
 }
 
 func OpenValidatedImageFile(path string) (*os.File, os.FileInfo, error) {

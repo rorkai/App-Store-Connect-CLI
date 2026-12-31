@@ -949,18 +949,20 @@ Examples:
 // newTestFlightMetricsTestersCommand fetches beta tester usage metrics.
 func newTestFlightMetricsTestersCommand(d *shared.Deps) *ffcli.Command {
 	var periodValue string
-	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "testers",
-		ShortUsage: "asc testflight metrics testers --group GROUP_ID",
+		ShortUsage: "asc testflight metrics testers --group GROUP_ID [flags]",
 		ShortHelp:  "Fetch TestFlight beta tester usage metrics.",
 		LongHelp: `Fetch TestFlight beta tester usage metrics.
 
 Examples:
   asc testflight metrics testers --group "GROUP_ID"
-  asc testflight metrics testers --group "GROUP_ID" --period "P30D"`,
-		IDFlag:  "group",
-		IDUsage: "Beta group ID",
-		IDType:  "betaGroups",
+  asc testflight metrics testers --group "GROUP_ID" --period "P30D"
+  asc testflight metrics testers --group "GROUP_ID" --paginate`,
+		ParentFlag:    "group",
+		ParentUsage:   "Beta group ID",
+		ParentType:    "betaGroups",
+		NextConflicts: []string{"period"},
 		Flags: func(fs *flag.FlagSet) func() error {
 			period := fs.String("period", "", "Reporting period: "+strings.Join(betaTesterUsagePeriodList(), ", "))
 			return func() error {
@@ -976,8 +978,13 @@ Examples:
 				return nil
 			}
 		},
-		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetBetaGroupTesterUsages(ctx, id, periodValue)
+		FetchPage: func(ctx context.Context, client *asc.Client, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
+			return client.GetBetaGroupTesterUsages(ctx, groupID,
+				asc.WithBetaTesterUsagesPeriod(periodValue),
+				asc.WithBetaTesterUsagesGroupBy("betaTesters"),
+				asc.Limit[asc.BetaTesterUsagesOption](limit),
+				asc.NextURL[asc.BetaTesterUsagesOption](next),
+			)
 		},
 		Deps: d,
 	})

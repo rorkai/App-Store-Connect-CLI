@@ -19,7 +19,7 @@ func NewAssetsScreenshotsReorderCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("reorder", flag.ExitOnError)
 
 	setID := shared.BindResourceIDFlag(fs, "set-id", "appScreenshotSets", "App screenshot set ID")
-	ids := fs.String("ids", "", "Every screenshot ID in the set, comma-separated, in the desired order")
+	ids := shared.OnceCSVFlag(fs, "ids", "", "Every screenshot ID in the set, comma-separated, in the desired order")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

@@ -203,10 +203,11 @@ func authStatusCommand(d *shared.Deps) *ffcli.Command {
 	keyID := fs.String("key-id", "", "Server-to-server key ID (or "+keyIDEnvVar+")")
 	privateKey := fs.String("private-key", "", "Path to the server-to-server private key PEM (or "+privateKeyPathEnvVar+")")
 	appleID := bindConsoleAppleIDFlag(fs)
+	teamID := fs.String("team-id", "", "Apple Developer team ID of --container for the CloudKit Console session (default: the only team the session reaches)")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "status",
-		ShortUsage: "asc cloudkit auth status [--container ID [--environment ENV]] [flags]",
+		ShortUsage: "asc cloudkit auth status [--container ID [--environment ENV] [--team-id TEAM]] [flags]",
 		ShortHelp:  "Show which CloudKit credentials resolve and whether Apple accepts them.",
 		LongHelp: `Show which CloudKit credentials resolve, where each comes from, and
 whether Apple accepts them: the management token (one request to list
@@ -218,7 +219,8 @@ session (one session check, then one request to list its teams).
 With --container, it also checks the user token with one request that lists
 the zones of the container's private database, the server-to-server key
 with one users/caller request to the public database, and the Console
-session with one request for the environment's settings. The user token and
+session with one request for the environment's settings; pass --team-id when
+the session reaches several teams. The user token and
 key rows show the CloudKit user record each acts as. Tokens and key IDs are
 shown redacted. auth status never signs in or writes the web session; run
 asc cloudkit console login for that. It exits 3 when Apple rejects a
@@ -248,6 +250,11 @@ Examples:
 				}
 			} else if shared.FlagProvided(fs, "environment") {
 				return d.UsageError("--environment needs --container")
+			} else if shared.FlagProvided(fs, "team-id") {
+				return d.UsageError("--team-id needs --container")
+			}
+			if err := checkTeamIDFlag(d, *teamID); err != nil {
+				return err
 			}
 			result := authStatusOutput{}
 			for _, t := range []cloudkitcore.TokenType{cloudkitcore.ManagementToken, cloudkitcore.UserToken} {
@@ -280,7 +287,7 @@ Examples:
 			}
 			result.Credentials = append(result.Credentials,
 				serverKeyStatus(ctx, d, *keyID, *privateKey, userScope),
-				consoleSessionStatus(ctx, d, *appleID, userScope))
+				consoleSessionStatus(ctx, d, *appleID, *teamID, userScope))
 			rows := make([][]string, 0, len(result.Credentials))
 			for _, entry := range result.Credentials {
 				accepted := "-"
@@ -390,7 +397,7 @@ const consoleRejectedHint = "CloudKit Console rejected the session; run `asc clo
 // Console sees it: whether the Console accepts it, the teams it reaches and,
 // with a container, whether it reaches the environment's settings. It never
 // signs in and never writes the session.
-func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag string, scope cloudkitcore.Scope) authStatusCredential {
+func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag, teamID string, scope cloudkitcore.Scope) authStatusCredential {
 	entry := authStatusCredential{Type: "consoleSession"}
 	appleID, err := webcli.CloudKitConsoleAppleID(appleIDFlag)
 	if err != nil {
@@ -429,8 +436,7 @@ func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag strin
 		}
 	}
 	if err == nil && scope.Container != "" {
-		empty := ""
-		flags := consoleTargetFlags{appleID: &c.appleID, teamID: &empty, container: &scope.Container}
+		flags := consoleTargetFlags{appleID: &c.appleID, teamID: &teamID, container: &scope.Container}
 		var target consoleTarget
 		if target, err = flags.resolve(reqCtx, d, c); err == nil {
 			env, _ := cloudkitcore.ParseEnvironment(scope.Environment)

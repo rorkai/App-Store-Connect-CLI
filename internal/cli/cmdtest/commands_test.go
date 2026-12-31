@@ -2463,7 +2463,7 @@ func TestScreenshotsAndVideoPreviewsValidationErrors(t *testing.T) {
 		{
 			name:    "video-previews list missing localization",
 			args:    []string{"video-previews", "list"},
-			wantErr: "--version-localization is required",
+			wantErr: "choose a localization selector: --version-localization",
 		},
 		{
 			name:    "video-previews upload missing localization",

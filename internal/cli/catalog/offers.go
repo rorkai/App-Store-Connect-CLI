@@ -238,8 +238,8 @@ func planOffers(ctx context.Context, c *asc.Client, s subscription, id *string, 
 			ops = append(ops, op)
 			continue
 		}
-		if want.EndDate != "" && want.EndDate < today {
-			return nil, catalogDomainError(shared.DiagnosticInvalidInput, "cannot create an introductory offer for %s in %s with expired endDate %s", s.ProductID, want.Territory, want.EndDate)
+		if want.EndDate != "" && want.EndDate <= today {
+			return nil, catalogDomainError(shared.DiagnosticInvalidInput, "cannot create an introductory offer for %s in %s with endDate %s: App Store Connect accepts only a date after today (%s, US Pacific time)", s.ProductID, want.Territory, want.EndDate, today)
 		}
 		if err := validateOfferTerms(want, s.SubscriptionPeriod); err != nil {
 			return nil, err

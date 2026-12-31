@@ -12,7 +12,7 @@ import (
 // GameCenterActivityVersionReleaseCreateData is the data object of the GameCenterActivityVersionReleaseCreateRequest schema.
 type GameCenterActivityVersionReleaseCreateData struct {
 	Type          ResourceType                                   `json:"type"`
-	Relationships *GameCenterActivityVersionReleaseRelationships `json:"relationships,omitempty"`
+	Relationships *GameCenterActivityVersionReleaseRelationships `json:"relationships"`
 }
 
 // GameCenterActivityVersionReleaseCreateRequest is the GameCenterActivityVersionReleaseCreateRequest schema.
@@ -20,8 +20,42 @@ type GameCenterActivityVersionReleaseCreateRequest struct {
 	Data GameCenterActivityVersionReleaseCreateData `json:"data"`
 }
 
+// GameCenterActivityVersionReleaseRelationships is the data.relationships object of the GameCenterActivityVersionReleaseCreateRequest schema.
+type GameCenterActivityVersionReleaseRelationships struct {
+	GameCenterDetail *Relationship `json:"gameCenterDetail"`
+	Version          *Relationship `json:"version"`
+}
+
 // GameCenterActivityVersionReleaseResponse is the GameCenterActivityVersionReleaseResponse schema.
 type GameCenterActivityVersionReleaseResponse = SingleResponse[GameCenterActivityVersionReleaseAttributes]
+
+// CreateGameCenterActivityVersionRelease sends POST /v1/gameCenterActivityVersionReleases (gameCenterActivityVersionReleases_createInstance).
+func (c *Client) CreateGameCenterActivityVersionRelease(ctx context.Context, gcDetailID, versionID string) (*GameCenterActivityVersionReleaseResponse, error) {
+	payload := GameCenterActivityVersionReleaseCreateRequest{
+		Data: GameCenterActivityVersionReleaseCreateData{
+			Type: ResourceTypeGameCenterActivityVersionReleases,
+			Relationships: &GameCenterActivityVersionReleaseRelationships{
+				GameCenterDetail: &Relationship{
+					Data: ResourceData{
+						Type: ResourceTypeGameCenterDetails,
+						ID:   strings.TrimSpace(gcDetailID),
+					},
+				},
+				Version: &Relationship{
+					Data: ResourceData{
+						Type: ResourceTypeGameCenterActivityVersions,
+						ID:   strings.TrimSpace(versionID),
+					},
+				},
+			},
+		},
+	}
+	return sendJSON[GameCenterActivityVersionReleaseResponse](ctx, c, writeRequest{
+		Method:  http.MethodPost,
+		Path:    "/v1/gameCenterActivityVersionReleases",
+		Payload: payload,
+	})
+}
 
 // DeleteGameCenterActivityVersionRelease sends DELETE /v1/gameCenterActivityVersionReleases/{id} (gameCenterActivityVersionReleases_deleteInstance).
 func (c *Client) DeleteGameCenterActivityVersionRelease(ctx context.Context, releaseID string) error {

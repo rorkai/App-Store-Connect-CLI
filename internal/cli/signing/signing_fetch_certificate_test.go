@@ -22,6 +22,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	modernpkcs12 "software.sslmate.com/src/go-pkcs12"
 )
 
@@ -850,6 +851,25 @@ func TestSigningFetchRefusesSymlinkedIdentityParentBeforeCertificatePOST(t *test
 	}
 	if len(entries) != 0 {
 		t.Fatalf("outside entries = %v, want no writes", entries)
+	}
+}
+
+func TestSigningCertificateOutputsFollowOnlyASelectedSymlink(t *testing.T) {
+	target, link := t.TempDir(), filepath.Join(t.TempDir(), "signing")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	paths := []string{filepath.Join(link, "distribution.key")}
+
+	selected := &signingCertificateOutputs{BasePath: link, BaseSelected: true}
+	defer selected.Close()
+	if err := selected.Prepare(paths, false); err != nil {
+		t.Fatalf("Prepare(selected directory) error = %v", err)
+	}
+	byDefault := &signingCertificateOutputs{BasePath: link}
+	defer byDefault.Close()
+	if err := byDefault.Prepare(paths, false); !errors.Is(err, rootfs.ErrSymlink) {
+		t.Fatalf("Prepare(default directory) error = %v, want ErrSymlink", err)
 	}
 }
 

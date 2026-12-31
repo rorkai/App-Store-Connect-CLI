@@ -2,6 +2,7 @@ package alternativedistribution
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -120,9 +121,15 @@ Examples:
 			if keyValue == "" && keyPath != "" {
 				var err error
 				keyValue, err = readPublicKey(keyPath)
+				if errors.Is(err, errHoldsPrivateKey) {
+					return refusePrivateKey(d, "--public-key-path")
+				}
 				if err != nil {
 					return fmt.Errorf("alternative-distribution keys create: %w", err)
 				}
+			}
+			if holdsPrivateKey([]byte(keyValue)) {
+				return refusePrivateKey(d, "--public-key")
 			}
 
 			client, err := d.Client()
@@ -141,6 +148,10 @@ Examples:
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func refusePrivateKey(d *shared.Deps, option string) error {
+	return d.InvalidInputErrorf("alternative-distribution keys create: %s holds a private key; pass its public key, which openssl pkey -in PRIVATE_KEY -pubout -out public.pem writes", option)
 }
 
 // newAlternativeDistributionKeysDeleteCommand returns the keys delete subcommand.

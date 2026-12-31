@@ -27,7 +27,7 @@ func TestPublishTestflightSubmitCreatesBetaReviewSubmissionForExternalGroups(t *
 	reg := asctest.NewRegistry(t)
 	registerPublishTestFlightPreflight(reg, false)
 	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false}}]}`))
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false,"publicLinkEnabled":true}}]}`))
 	reg.Register(asctest.GET("/v1/builds/build-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
@@ -80,7 +80,7 @@ func TestPublishTestflightSubmitWaitsForProcessingBeforeAddingGroups(t *testing.
 	reg := asctest.NewRegistry(t)
 	registerPublishTestFlightPreflight(reg, false)
 	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false}}]}`))
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false,"publicLinkEnabled":true}}]}`))
 	reg.Register(asctest.GET("/v1/builds/build-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
@@ -178,6 +178,7 @@ func TestPublishTestflightSubmitSkipsBetaReviewSubmissionForInternalGroups(t *te
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/builds/build-1/app"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+	registerGroupTester(reg, "group-internal")
 	reg.Register(asctest.GET("/v1/betaGroups/group-internal/relationships/builds", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
@@ -201,7 +202,7 @@ func TestPublishTestflightSubmitSkipsBetaReviewSubmissionForInternalGroups(t *te
 		t.Fatalf("run error: %v", err)
 	}
 
-	if requestCount := len(reg.Requests()); requestCount != 6 {
+	if requestCount := len(reg.Requests()); requestCount != 7 {
 		t.Fatalf("expected group, build, pre-release, owner and membership reads followed by one group add; got %d requests", requestCount)
 	}
 	result := decodePublishTestFlightSubmitOutput(t, stdout)
@@ -224,7 +225,7 @@ func TestPublishTestflightSubmitTreatsExistingSubmissionAsAlreadyDone(t *testing
 	reg := asctest.NewRegistry(t)
 	registerPublishTestFlightPreflight(reg, true)
 	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false}}]}`))
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false,"publicLinkEnabled":true}}]}`))
 	reg.Register(asctest.GET("/v1/builds/build-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),

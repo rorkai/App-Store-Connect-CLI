@@ -69,7 +69,7 @@ Examples:
 
 			resp, err := client.GetBetaAppClipInvocationLocalizations(requestCtx, invocationValue, *limit)
 			if err != nil {
-				if asc.IsNotFound(err) {
+				if asc.IsNotFoundWithParent(err, asc.ResourceTypeBetaAppClipInvocations) {
 					empty := &asc.BetaAppClipInvocationLocalizationsResponse{Data: []asc.Resource[asc.BetaAppClipInvocationLocalizationAttributes]{}}
 					return d.PrintOutput(empty, *output.Output, *output.Pretty)
 				}

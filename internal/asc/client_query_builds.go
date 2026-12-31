@@ -1,6 +1,7 @@
 package asc
 
 import (
+	"cmp"
 	"net/url"
 	"strconv"
 	"strings"
@@ -45,12 +46,14 @@ type buildBundlesQuery struct {
 	limit int
 }
 
+// maxIncludedBuildBundles is Apple's maximum for limit[buildBundles]. Without a
+// limit Apple includes fewer bundles, and the included ones cannot be paged.
+const maxIncludedBuildBundles = 50
+
 func buildBuildBundlesQuery(query *buildBundlesQuery) string {
 	values := url.Values{}
 	values.Set("include", "buildBundles")
-	if query.limit > 0 {
-		values.Set("limit[buildBundles]", strconv.Itoa(query.limit))
-	}
+	values.Set("limit[buildBundles]", strconv.Itoa(cmp.Or(query.limit, maxIncludedBuildBundles)))
 	return values.Encode()
 }
 

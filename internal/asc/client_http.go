@@ -1194,7 +1194,8 @@ func (c *Client) doStreamNoAuth(ctx context.Context, rawURL, accept string) (*ht
 	if err != nil {
 		return nil, newSanitizedNoAuthStreamError("download request", rawURL, err)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	// The request asks for the whole file, so 206 Partial Content is incomplete.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || resp.StatusCode == http.StatusPartialContent {
 		_ = resp.Body.Close()
 		// Presigned-CDN error bodies are untrusted and can echo the requested
 		// capability. The status code is sufficient diagnostic context here.

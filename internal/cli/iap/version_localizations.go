@@ -380,24 +380,34 @@ func resolveNewestIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
-	resp, err := client.GetInAppPurchaseVersions(requestCtx, iapID, asc.Limit[asc.IAPVersionsOption](200))
+	newestID, err := newestIAPVersionID(requestCtx, client, iapID)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch versions: %w", err)
 	}
-	aggregated, err := asc.PaginateAll(requestCtx, resp, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+	if newestID == "" {
+		return "", shared.WithDiagnostic(fmt.Errorf("in-app purchase %s has no versions; create one with: asc iap versions create --iap-id %q", iapID, iapID), shared.DiagnosticResourceNotFound, "--iap-id")
+	}
+	return newestID, nil
+}
+
+// newestIAPVersionID returns the version with the highest number, or "" when
+// the in-app purchase has none.
+func newestIAPVersionID(ctx context.Context, client *asc.Client, iapID string) (string, error) {
+	resp, err := client.GetInAppPurchaseVersions(ctx, iapID, asc.Limit[asc.IAPVersionsOption](200))
+	if err != nil {
+		return "", err
+	}
+	aggregated, err := asc.PaginateAll(ctx, resp, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 		return client.GetInAppPurchaseVersions(pageCtx, iapID, asc.WithIAPVersionsNextURL(nextURL))
 	})
 	if err != nil {
-		return "", fmt.Errorf("failed to fetch versions: %w", err)
+		return "", err
 	}
 	newestID, newest := "", -1
 	for _, version := range aggregated.(*asc.InAppPurchaseVersionsResponse).Data {
 		if id := strings.TrimSpace(version.ID); id != "" && version.Attributes.Version > newest {
 			newestID, newest = id, version.Attributes.Version
 		}
-	}
-	if newestID == "" {
-		return "", shared.WithDiagnostic(fmt.Errorf("in-app purchase %s has no versions; create one with: asc iap versions create --iap-id %q", iapID, iapID), shared.DiagnosticResourceNotFound, "--iap-id")
 	}
 	return newestID, nil
 }

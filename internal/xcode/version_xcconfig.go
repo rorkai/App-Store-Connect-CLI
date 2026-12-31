@@ -1265,6 +1265,12 @@ func editXCConfig(data []byte, setting, value string) ([]byte, []string, bool, e
 			continue
 		}
 		quotedValue := quoteXCConfigValue(value, assignment.quote)
+		if assignment.valueStart == assignment.valueEnd && strings.TrimSpace(line[assignment.operatorEnd:assignment.valueStart]) != "" {
+			// Only a comment follows an empty assignment; write before it.
+			document.lines[index] = line[:assignment.operatorStart] + "= " + quotedValue + line[assignment.operatorEnd:]
+			changed = true
+			continue
+		}
 		document.lines[index] = line[:assignment.operatorStart] + "=" +
 			line[assignment.operatorEnd:assignment.valueStart] + quotedValue + line[assignment.valueEnd:]
 		changed = true

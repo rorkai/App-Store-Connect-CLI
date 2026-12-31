@@ -157,6 +157,21 @@ func TestBuildSearchPlanSuppressesNegativeCandidateWhenSearchTermEvidenceIsIncom
 	}
 }
 
+func TestBuildSearchPlanReportsSpendOnlyWhenEveryPaidRowHasIt(t *testing.T) {
+	report := buildSearchPlan(searchPlanBuildInput{Ads: ads.SearchOptimizationData{SearchTerms: []ads.SearchTermPerformance{
+		{Term: "missing spend", Taps: 4, TotalInstalls: 2, SpendAmount: "10", SpendCurrency: "USD"},
+		{Term: "missing spend", Taps: 5, TotalInstalls: 3},
+		{Term: "no taps", Taps: 4, TotalInstalls: 2, SpendAmount: "10", SpendCurrency: "USD"},
+		{Term: "no taps", Impressions: 9},
+	}}})
+	if row := findSearchPlanRow(t, report.Rows, "missing spend"); row.Spend != nil || row.CPA != nil {
+		t.Errorf("spend = %+v, CPA = %+v, want neither while a row with taps has no spend", row.Spend, row.CPA)
+	}
+	if row := findSearchPlanRow(t, report.Rows, "no taps"); row.Spend == nil || row.CPA == nil || row.CPA.Amount != formatMoney(5) {
+		t.Errorf("spend = %+v, CPA = %+v, want 10 USD over 2 installs", row.Spend, row.CPA)
+	}
+}
+
 func TestBuildSearchPlanDoesNotInferAbsenceFromUnavailableSources(t *testing.T) {
 	report := buildSearchPlan(searchPlanBuildInput{
 		Metadata: searchMetadataSnapshot{},
@@ -250,6 +265,28 @@ func TestSearchPlanRowsUseImpressionSharePopularityAsOneToFiveFallback(t *testin
 	}
 }
 
+func TestWriteSearchPlanArtifactsKeepsOldPlanWhenOneFileCannotBeReplaced(t *testing.T) {
+	dir := t.TempDir()
+	reportPath := filepath.Join(dir, "report.json")
+	negativePath := filepath.Join(dir, "negative-keywords.json")
+	for _, path := range []string{reportPath, negativePath} {
+		if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Link(negativePath, filepath.Join(dir, "linked.json")); err != nil {
+		t.Skipf("hard links are unavailable: %v", err)
+	}
+
+	_, err := writeSearchPlanArtifacts(dir, SearchPlanReport{})
+	if err == nil || !strings.Contains(err.Error(), "negative-keywords.json") {
+		t.Fatalf("error = %v, want the hard-linked file refused", err)
+	}
+	if data, err := os.ReadFile(reportPath); err != nil || string(data) != "old" {
+		t.Fatalf("report = %q (%v), want the old report", data, err)
+	}
+}
+
 func TestWriteSearchPlanArtifactsAreReviewableAndImportCompatible(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "optimization")
 	report := SearchPlanReport{
@@ -265,12 +302,32 @@ func TestWriteSearchPlanArtifactsAreReviewableAndImportCompatible(t *testing.T) 
 		},
 	}
 
+	// A report that its owner made private must stay private.
+	reportPath := filepath.Join(dir, "report.json")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(reportPath, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(reportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	artifacts, err := writeSearchPlanArtifacts(dir, report)
 	if err != nil {
 		t.Fatalf("writeSearchPlanArtifacts() error = %v", err)
 	}
 	if len(artifacts) != 4 {
 		t.Fatalf("artifacts = %v, want four files", artifacts)
+	}
+	after, err := os.Stat(reportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Mode() != before.Mode() {
+		t.Fatalf("report mode = %v, want %v", after.Mode(), before.Mode())
 	}
 
 	reportData, err := os.ReadFile(filepath.Join(dir, "report.json"))
