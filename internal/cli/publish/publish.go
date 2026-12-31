@@ -1185,12 +1185,12 @@ Examples:
 						return fmt.Errorf("publish appstore: %w", err)
 					}
 				} else if run.priorDone(publishPlanStepUploadBuild) {
-					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID)
+					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID, journaledBuildInclude)
 					switch {
-					case getErr == nil && strings.TrimSpace(existing.Data.Attributes.Version) == buildNumberValue:
+					case getErr == nil && journaledBuildMatches(existing, resolvedPublishAppID, versionValue, buildNumberValue, normalizedPlatform):
 						buildResp = existing
 					case getErr == nil || asc.IsMissingResourceOfType(getErr, "builds"):
-						reuploadReason = fmt.Sprintf("journaled build %s is no longer build %s in App Store Connect", run.prior.BuildID, buildNumberValue)
+						reuploadReason = fmt.Sprintf("journaled build %s is not build %s of version %s for %s in App Store Connect", run.prior.BuildID, buildNumberValue, versionValue, normalizedPlatform)
 					default:
 						return fmt.Errorf("publish appstore: %w", unverifiedJournalError("build "+run.prior.BuildID, getErr))
 					}
@@ -1702,12 +1702,28 @@ func resumeCommittedUpload(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if err != nil {
 		return nil, "", unverifiedJournalError("build upload "+uploadID, err)
 	}
+	attributes := upload.Data.Attributes
+	if !journaledValuesMatch(attributes.CFBundleShortVersionString, string(attributes.Platform), version, platform) || !unknownOrEqual(attributes.CFBundleVersion, buildNumber) {
+		return nil, fmt.Sprintf("journaled build upload %s is for version %s build %s on %s", uploadID, attributes.CFBundleShortVersionString, attributes.CFBundleVersion, attributes.Platform), nil
+	}
 	if shared.BuildUploadFailureError(upload) != nil {
 		return nil, fmt.Sprintf("App Store Connect failed journaled build upload %s", uploadID), nil
 	}
 	fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s (%s) to appear in App Store Connect...\n", buildNumber, version)
 	build, err := d.WaitForBuildByNumberOrUploadFailure(ctx, client, appID, uploadID, version, buildNumber, platform, pollInterval)
-	return build, "", err
+	if err != nil {
+		return nil, "", err
+	}
+	// The upload does not name its app, but its build does. A build that is not
+	// readable by ID yet is new, so it stays the build of this upload.
+	scoped, err := client.GetBuild(ctx, build.Data.ID, journaledBuildInclude)
+	if err != nil && !asc.IsMissingResourceOfType(err, "builds") {
+		return nil, "", unverifiedJournalError("build "+build.Data.ID, err)
+	}
+	if err == nil && !journaledBuildMatches(scoped, appID, version, buildNumber, platform) {
+		return nil, fmt.Sprintf("build %s of journaled build upload %s is not build %s of version %s for %s in app %s", build.Data.ID, uploadID, buildNumber, version, platform, appID), nil
+	}
+	return build, "", nil
 }
 
 func findPublishBuildByNumber(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, buildNumber, platform string) (*asc.BuildResponse, error) {
