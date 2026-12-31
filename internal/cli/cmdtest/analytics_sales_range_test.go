@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -347,6 +348,30 @@ func TestAnalyticsSalesRangeKeepsLocalFilesConsistent(t *testing.T) {
 		}
 		assertSalesRangeFiles(t, dir, "sales_report_2026-11-20_SALES.tsv.gz")
 	}
+}
+
+// A body whose first read fails is not a report, even when it ends right after.
+func TestAnalyticsSalesRangeKeepsFirstReadError(t *testing.T) {
+	dir := t.TempDir()
+	d, _, stderr := newTestDeps(t, stubClient(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(&failsOnce{})}, nil
+	})))
+	code := cmd.RunWithDeps([]string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY", "--since", "2026-11-20", "--until", "2026-11-20", "--output-dir", dir}, "1.2.3", d)
+	if code == cmd.ExitSuccess || !strings.Contains(stderr.String(), "connection reset") || strings.Contains(stderr.String(), "empty report") {
+		t.Fatalf("code=%d stderr=%q, want the read error", code, stderr)
+	}
+	assertSalesRangeFiles(t, dir)
+}
+
+// failsOnce returns an error from its first read and io.EOF after it.
+type failsOnce struct{ failed bool }
+
+func (r *failsOnce) Read([]byte) (int, error) {
+	if r.failed {
+		return 0, io.EOF
+	}
+	r.failed = true
+	return 0, errors.New("connection reset")
 }
 
 // canceledWhileWriting is canceled once dir holds a second file, which is the

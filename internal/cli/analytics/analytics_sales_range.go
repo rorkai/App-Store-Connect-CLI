@@ -271,8 +271,11 @@ func saveSalesRangeReport(ctx context.Context, d *shared.Deps, client *asc.Clien
 					return nil, err
 				}
 				body := bufio.NewReader(download.Body)
-				if _, err := body.Peek(1); errors.Is(err, io.EOF) {
+				if _, err := body.Peek(1); err != nil {
 					_ = download.Body.Close()
+					if !errors.Is(err, io.EOF) {
+						return nil, shared.MarkDownloadDeadline(err)
+					}
 					return nil, shared.WithDiagnostic(shared.NewValidationError(errors.New("App Store Connect sent an empty report; no file was saved")), shared.DiagnosticFileInvalidFormat, "")
 				}
 				download.Body = struct {
