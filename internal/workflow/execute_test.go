@@ -837,6 +837,72 @@ func TestRun_ResumeReusesOriginalParams(t *testing.T) {
 	}
 }
 
+func TestRun_ResumeNeedsSecretParamAgain(t *testing.T) {
+	const token = "ASC_BEARER_TOKEN"
+	dir := t.TempDir()
+	def, workflowPath := loadWorkflowForRetryTest(t, `{"env": {"ASC_BEARER_TOKEN": "declared"}, "workflows": {"ship": {"steps": [
+		"true",
+		"test \"$ASC_BEARER_TOKEN $ASC_KEY_ID\" = \"fresh ID\""
+	]}}}`)
+	t.Setenv(token, "")
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(dir, "runs")
+	opts.Params = map[string]string{token: "old", "ASC_KEY_ID": "ID"}
+	first, err := Run(context.Background(), def, opts)
+	if err == nil || !first.Recoverable {
+		t.Fatalf("err = %v, result = %+v", err, first)
+	}
+	if saved := readFileOrEmpty(t, first.RunFile); strings.Contains(saved, `"old"`) || !strings.Contains(saved, token) {
+		t.Errorf("run file must keep only the name of the secret: %s", saved)
+	}
+
+	opts.Params = nil
+	opts.ResumeRunID = first.RunID
+	result, err := Run(context.Background(), def, opts)
+	if !errors.Is(err, ErrResumeRejected) || !strings.Contains(err.Error(), token) || len(result.Steps) != 0 {
+		t.Errorf("err = %v, result = %+v; want the resume stopped before a step", err, result)
+	}
+	if err := os.Unsetenv(token); err != nil {
+		t.Fatal(err)
+	}
+	opts.FileEnv = map[string]string{token: "fresh"}
+	if _, err := Run(context.Background(), def, opts); err != nil {
+		t.Errorf("resume with a new value: %v", err)
+	}
+}
+
+func TestRun_ResumeOfOlderRunFileWithSecret(t *testing.T) {
+	const token = "ASC_BEARER_TOKEN"
+	dir := t.TempDir()
+	def, workflowPath := loadWorkflowForRetryTest(t, `{"workflows": {"ship": {"steps": ["true", "case $ASC_BEARER_TOKEN in fresh) ;; old) exit 1 ;; *) exit 9 ;; esac"]}}}`)
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(dir, "runs")
+	first, _ := Run(context.Background(), def, opts)
+	state, err := loadRunState(first.RunFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Params = map[string]string{token: "old"}
+	if err := saveRunState(first.RunFile, *state); err != nil {
+		t.Fatal(err)
+	}
+
+	opts.ResumeRunID = first.RunID
+	t.Setenv(token, "")
+	for range 2 {
+		result, _ := Run(context.Background(), def, opts)
+		if len(result.Steps) != 2 || result.Steps[1].Error != "exit status 1" {
+			t.Fatalf("resume without a new value must use the saved one: %+v", result)
+		}
+	}
+	t.Setenv(token, "fresh")
+	if _, err := Run(context.Background(), def, opts); err != nil {
+		t.Errorf("a new value must win over the saved one: %v", err)
+	}
+}
+
 func TestRun_RuntimeParamAffectsOutput(t *testing.T) {
 	def := &Definition{
 		Workflows: map[string]Workflow{

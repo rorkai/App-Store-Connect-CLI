@@ -2,7 +2,10 @@
 // credentials so child processes started by asc do not inherit them.
 package credentialenv
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 var exactKeys = map[string]struct{}{
 	"ASC_KEY_ID":                {},
@@ -43,4 +46,13 @@ func IsSensitive(name string) bool {
 		}
 	}
 	return false
+}
+
+var secretSuffixes = []string{"_KEY", "_KEY_B64", "_TOKEN", "_PASSWORD", "_SECRET", "_PIN", "_SESSION", "_CSRF", "_WEBHOOK"}
+
+// IsSecret reports whether the value of the credential variable name is a
+// secret itself, unlike a key ID, a file path, a command, or a setting.
+func IsSecret(name string) bool {
+	return IsSensitive(name) && name != "ASC_WEB_DONT_STORE_PASSWORD" &&
+		slices.ContainsFunc(secretSuffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 }

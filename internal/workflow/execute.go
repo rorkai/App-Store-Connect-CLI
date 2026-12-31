@@ -324,6 +324,9 @@ func newRunner(def *Definition, opts RunOptions, result *RunResult) (*runner, er
 		if err := r.validateResumeState(state); err != nil {
 			return nil, markError(err, ErrResumeRejected)
 		}
+		if err := r.refreshSecretParams(state); err != nil {
+			return nil, markError(err, ErrResumeRejected)
+		}
 		r.state = state
 		r.statePath = runFile
 		r.result.RunID = state.RunID
@@ -365,6 +368,40 @@ func (r *runner) validateResumeState(state *persistedRunState) error {
 	default:
 		return nil
 	}
+}
+
+// refreshSecretParams gives the secret parameters of the first run their values
+// from the environment or an env file of this resume. They become parameters
+// again, so they still override the workflow's env. Without a fresh value, a
+// value saved by an older version is kept; one that was never saved stops the
+// resume, because its steps could run with another account.
+func (r *runner) refreshSecretParams(state *persistedRunState) error {
+	fresh := mergeEnv(r.opts.Params)
+	var refreshed, missing []string
+	for _, name := range append(secretParams(state.Params), state.OmittedParams...) {
+		value, set := os.LookupEnv(name)
+		if !set {
+			for key, fileValue := range r.opts.FileEnv {
+				if environmentKey(key) == environmentKey(name) {
+					value = fileValue
+				}
+			}
+		}
+		if strings.TrimSpace(value) != "" {
+			fresh[name] = value
+			refreshed = append(refreshed, name)
+		} else if slices.Contains(state.OmittedParams, name) {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("workflow: resume run %q needs %s again: the run got it as a parameter, and asc no longer writes its value to the run file; export it, or pass it with --env-file while it is not exported", state.RunID, strings.Join(missing, ", "))
+	}
+	r.opts.Params = fresh
+	if len(refreshed) > 0 {
+		fmt.Fprintf(r.opts.Stderr, "Note: using %s from the environment of this resume, not the value the run started with.\n", strings.Join(refreshed, ", "))
+	}
+	return nil
 }
 
 // recordOutputs makes the outputs of a finished step available to later steps.

@@ -7,10 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/credentialenv"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -44,6 +47,7 @@ type persistedRunState struct {
 	WorkflowFile   string                        `json:"workflow_file,omitempty"`
 	DefinitionHash string                        `json:"definition_hash,omitempty"`
 	Params         map[string]string             `json:"params,omitempty"`
+	OmittedParams  []string                      `json:"omitted_params,omitempty"`
 	Status         string                        `json:"status,omitempty"`
 	FailedStep     string                        `json:"failed_step,omitempty"`
 	TerminalReason string                        `json:"terminal_reason,omitempty"`
@@ -59,17 +63,35 @@ func newPersistedRunState(workflowName, workflowFile, definitionHash string, par
 		return persistedRunState{}, err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
+	params = cloneStringMap(params)
+	omitted := secretParams(params)
+	for _, name := range omitted {
+		delete(params, name)
+	}
 	return persistedRunState{
 		RunID:          runID,
 		Workflow:       workflowName,
 		WorkflowFile:   workflowFile,
 		DefinitionHash: definitionHash,
-		Params:         cloneStringMap(params),
+		Params:         params,
+		OmittedParams:  omitted,
 		Status:         "running",
 		Steps:          map[string]persistedStepState{},
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}, nil
+}
+
+// secretParams returns the names of the parameters whose values are secrets.
+// Their values are not written to the run file.
+func secretParams(params map[string]string) []string {
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(params)) {
+		if credentialenv.IsSecret(environmentKey(name)) && strings.TrimSpace(params[name]) != "" {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func loadRunState(path string) (_ *persistedRunState, returnErr error) {
