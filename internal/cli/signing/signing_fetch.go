@@ -163,7 +163,13 @@ Examples:
 			if profType == "" {
 				return d.RequiredFlag("--profile-type")
 			}
-			profType = strings.ToUpper(profType)
+			profType, err := normalizeSigningPullProfileType(profType)
+			if err != nil {
+				return d.UsageErr(err)
+			}
+			if err := d.RejectBlankFlags(fs, "device", "certificate-type"); err != nil {
+				return err
+			}
 			if *matchExtensions && *strictMatch {
 				return d.InvalidUsageError("--match-extensions and --strict-match-identifier are mutually exclusive")
 			}

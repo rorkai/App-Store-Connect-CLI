@@ -456,18 +456,11 @@ func (outputs *signingCertificateOutputs) Close() error {
 }
 
 func primarySigningCertificateType(profileType, explicit string) (string, error) {
-	value := strings.TrimSpace(explicit)
-	if value == "" {
-		inferred, err := inferCertificateType(profileType)
-		if err != nil {
-			return "", err
-		}
-		value = inferred
+	types, err := resolveSigningCertificateTypes(profileType, explicit)
+	if err != nil {
+		return "", err
 	}
-	primary := strings.TrimSpace(strings.Split(value, ",")[0])
-	if primary == "" {
-		return "", fmt.Errorf("certificate type is %w", inputerror.ErrRequired)
-	}
+	primary, _, _ := strings.Cut(types, ",")
 	return primary, nil
 }
 

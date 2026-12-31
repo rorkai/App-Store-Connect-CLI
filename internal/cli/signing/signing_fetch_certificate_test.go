@@ -26,20 +26,31 @@ import (
 )
 
 func TestSigningFetchCreateMissingCertificateUsage(t *testing.T) {
-	d, _, _ := newSigningTestDeps()
-	cmd := newSigningFetchCommand(d)
-	cmd.FlagSet.SetOutput(io.Discard)
-	if err := cmd.Parse([]string{
-		"--bundle-id", "com.example.app",
-		"--profile-type", "IOS_APP_STORE",
-		"--create-missing-certificate",
-		"--identity-password-file", "password",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	err := cmd.Run(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "--create-missing-certificate requires --create-missing") {
-		t.Fatalf("error = %v", err)
+	for _, test := range []struct {
+		name, profileType, want string
+		args                    []string
+	}{
+		{name: "without create missing", profileType: "IOS_APP_STORE", want: "--create-missing-certificate requires --create-missing"},
+		{name: "unknown profile type", profileType: "IOS_APP_STORE_TYPO", args: []string{"--create-missing"}, want: "--profile-type must be a supported App Store Connect profile type"},
+		{name: "certificate types without a value", profileType: "IOS_APP_STORE", args: []string{"--create-missing", "--certificate-type", ","}, want: "--certificate-type must not be empty"},
+		{name: "devices without a value", profileType: "IOS_APP_DEVELOPMENT", args: []string{"--create-missing", "--device", ","}, want: "--device must not be empty"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d, _, _ := newSigningTestDeps()
+			cmd := newSigningFetchCommand(d)
+			cmd.FlagSet.SetOutput(io.Discard)
+			if err := cmd.Parse(append([]string{
+				"--bundle-id", "com.example.app",
+				"--profile-type", test.profileType,
+				"--create-missing-certificate",
+				"--identity-password-file", "password",
+			}, test.args...)); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Run(context.Background()); err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("error = %v, want %q", err, test.want)
+			}
+		})
 	}
 }
 
@@ -455,6 +466,7 @@ func TestSigningFetchCreateMissingCertificateType(t *testing.T) {
 		{name: "legacy certificate reused", profileType: "IOS_APP_STORE", existingType: "IOS_DISTRIBUTION"},
 		{name: "cross-platform certificate reused", profileType: "IOS_APP_STORE", existingType: "DISTRIBUTION"},
 		{name: "explicit legacy type created", profileType: "IOS_APP_STORE", certificateType: "IOS_DISTRIBUTION", wantCreated: "IOS_DISTRIBUTION"},
+		{name: "explicit type in another spelling created", profileType: "IOS_APP_STORE", certificateType: "ios-distribution", wantCreated: "IOS_DISTRIBUTION"},
 		{name: "explicit legacy-first list reuses cross-platform", profileType: "IOS_APP_STORE", certificateType: "IOS_DISTRIBUTION,DISTRIBUTION", existingType: "DISTRIBUTION"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
