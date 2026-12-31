@@ -214,6 +214,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 ## TestFlight beta review submissions
 
 - `GET /v1/betaAppReviewSubmissions` takes a comma-separated `filter[build]`. `asc testflight review submissions list --app` puts the app's 200 most recently uploaded builds in one value: 7,881 bytes of URL, and the next link with `--paginate` is 7,891. Both were answered live on 2026-11-23. The same request answered at 8,271 bytes (210 build IDs) and returned HTTP 500 `An unexpected error occurred.` at 8,466 bytes (215 IDs) and above, not a 414. Keep the `--app` request below 8,192 bytes; `TestTestFlightReviewSubmissionsListAppFullPageOfBuildsFitsOneRequest` pins it. The 3,900-byte bundle ID filter cap (`internal/asc/client_signing.go`) is the CLI's own split threshold, not this limit.
+- App Store Connect refuses a submission while another build of the same version waits for or is in beta review (`ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW`), and the API has no request that withdraws one. Besides waiting, `asc` names `asc builds expire` for the other build, and never runs it. An expired build cannot be tested any more, so expiring it should free the review slot. That has not been checked live.
 
 ## TestFlight asset pack review (`betaBackgroundAssetReviewSubmissions`)
 

@@ -384,12 +384,13 @@ func TestBuildsAddGroupsReportsOtherBuildOfVersionInBetaReview(t *testing.T) {
 			want: []string{
 				"Error: builds add-groups: build build-1 cannot be submitted for beta app review: build build-0 (build number 41) of the same version is already waiting for or in beta app review",
 				`Check it with: asc testflight review submissions list --build-id "build-0"; or add the groups now with asc builds add-groups --build-id "build-1" --group "group-1", and submit once that review finishes: asc testflight review submit --build-id "build-1" --confirm`,
+				`If the other build is no longer needed, expiring it should free the review slot: asc builds expire --build-id "build-0" --confirm. This is permanent, and testers of that build lose it.`,
 			},
 		},
 		{
 			name: "dry run",
 			args: []string{"--dry-run"},
-			want: []string{"A beta app review submission (--submit) would be refused: build build-0 (build number 41) of the same version"},
+			want: []string{"A beta app review submission (--submit) would be refused: build build-0 (build number 41) of the same version", `asc builds expire --build-id "build-0" --confirm`},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
