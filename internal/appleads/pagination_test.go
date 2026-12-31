@@ -233,6 +233,24 @@ func TestPaginateAllPlatformChangeHistoryMergesNestedChanges(t *testing.T) {
 	}
 }
 
+func TestPaginateAllPlatformChangeHistoryRejectsNullResponse(t *testing.T) {
+	spec, ok := PlatformEndpointByCommandPath("change-history", "view")
+	if !ok {
+		t.Fatal("missing change-history view endpoint")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("null"))
+	}))
+	defer server.Close()
+	client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
+	if raw, err := client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil); err == nil || !strings.Contains(err.Error(), "response is null") {
+		t.Fatalf("PaginateAll() = %s, error %v, want the null response refused", raw, err)
+	}
+}
+
 func TestPaginateAllPlatformChangeHistoryKeepsDistinctDetailIDsSeparate(t *testing.T) {
 	spec, ok := PlatformEndpointByCommandPath("change-history", "view")
 	if !ok {

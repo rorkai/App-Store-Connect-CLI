@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -130,6 +131,26 @@ func (c *Client) requestAuth(ctx context.Context) (string, string, error) {
 	return signedToken, c.keyID, nil
 }
 
+// checkRejectedKey marks err, the 401 in resp, as repeatable when this client's
+// API key was accepted before, and drops the refused token so the next attempt
+// signs a new one. Once the retries ran out, a 401 is final until another
+// request succeeds, so a revoked key cannot slow down every item of a long run.
+func (c *Client) checkRejectedKey(req *http.Request, resp *http.Response, err error) error {
+	if resp.StatusCode != http.StatusUnauthorized || c.bearer != nil || !c.keyAccepted.Load() {
+		return err
+	}
+	// After a redirect, the 401 says nothing about the request asc sent.
+	if resp.Request != nil && resp.Request.Response != nil {
+		return err
+	}
+	c.jwtMu.Lock()
+	defer c.jwtMu.Unlock()
+	if req.Header.Get("Authorization") == "Bearer "+c.cachedJWT {
+		c.cachedJWT = ""
+	}
+	return &rejectedKeyError{client: c, err: err}
+}
+
 // GenerateJWT generates a JWT for ASC API authentication.
 func GenerateJWT(keyID, issuerID string, privateKey *ecdsa.PrivateKey) (string, error) {
 	return generateJWTForAudience(keyID, issuerID, privateKey, ascJWTAudience)
@@ -191,7 +212,8 @@ func ApplyRequestTimeout(ctx context.Context) (context.Context, context.CancelFu
 // do performs an HTTP request and returns the response.
 // GET/HEAD requests use retry logic for transient failures by default.
 // Mutating requests are throttled and retried only when App Store Connect
-// rejects them with 429; see isRateLimitRejection.
+// rejects them with 429, or with 401 for a key it accepted before; see
+// isRateLimitRejection and rejectedKeyError.
 func (c *Client) do(ctx context.Context, method, path string, body io.Reader) ([]byte, error) {
 	if err := validateMutatingRequestTarget(method, path); err != nil {
 		return nil, err
@@ -249,7 +271,8 @@ func WithDispatchedMutationCompletion(ctx context.Context) context.Context {
 }
 
 // RetryGuardedMutation reruns a single mutation and its eligibility checks after
-// a rate-limit rejection. Each attempt must issue at most one write.
+// a rate-limit rejection, or a 401 for a key accepted before. Each attempt must
+// issue at most one write.
 func RetryGuardedMutation[T any](ctx context.Context, attempt func(context.Context, bool) (T, error)) (T, error) {
 	ctx = context.WithValue(ctx, guardedMutationAttemptKey{}, true)
 	replay := false
@@ -377,6 +400,7 @@ func (c *Client) replayableRequestWithHTTPClient(method, path string, body io.Re
 	}
 
 	return func(requestCtx context.Context) ([]byte, error) {
+		requestCtx = withSubmittedSecrets(requestCtx, bodyBytes)
 		var reader io.Reader
 		if bodyBytes != nil {
 			reader = bytes.NewReader(bodyBytes)
@@ -542,6 +566,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	elapsed := time.Since(start)
 
 	if err != nil {
+		err = redactRequestURL(err)
 		if message := redactSubmittedSecret(ctx, err.Error()); message != err.Error() {
 			err = &submittedSecretRedactedError{message: message, cause: err}
 		}
@@ -605,11 +630,12 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 				// backoff (1s/2s/4s by default) and retry budget apply.
 				return nil, &RetryableError{Err: err}
 			}
-			return nil, err
+			return nil, c.checkRejectedKey(req, resp, err)
 		}
 		return nil, fmt.Errorf("API request failed with status %d", resp.StatusCode)
 	}
 
+	c.keyAccepted.Store(true)
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		readErr := &responseBodyReadError{err: err, write: shouldLimitMutatingMethod(method)}
@@ -789,6 +815,16 @@ func sanitizeAuthHeader(value string) string {
 
 func sanitizeURLForLog(rawURL string) string {
 	return urlsanitize.SanitizeURLForLog(rawURL, signedQueryKeys, sensitiveQueryKeys)
+}
+
+// redactRequestURL removes sensitive query values from the URL that net/http
+// adds to a transport error, and keeps the cause.
+func redactRequestURL(err error) error {
+	urlErr, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return err
+	}
+	return &url.Error{Op: urlErr.Op, URL: sanitizeURLForLog(urlErr.URL), Err: urlErr.Err}
 }
 
 func shouldRetryMethod(method string) bool {
@@ -1139,6 +1175,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 
 	resp, err := doStreamingRequest(c.httpClient, req)
 	if err != nil {
+		err = redactRequestURL(err)
 		requestErr := fmt.Errorf("request failed: %w", err)
 		if isTransientTransportError(err) {
 			return nil, &RetryableError{Err: requestErr}
@@ -1160,10 +1197,11 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 			return nil, &RetryableError{Err: statusErr, RetryAfter: retryAfter}
 		}
 		if err := c.parseAuthenticatedResponseError(respBody, resp); err != nil {
-			return nil, err
+			return nil, c.checkRejectedKey(req, resp, err)
 		}
 		return nil, fmt.Errorf("API request failed with status %d", resp.StatusCode)
 	}
+	c.keyAccepted.Store(true)
 	return resp, nil
 }
 
@@ -1180,7 +1218,8 @@ func (c *Client) doStreamNoAuth(ctx context.Context, rawURL, accept string) (*ht
 	if err != nil {
 		return nil, newSanitizedNoAuthStreamError("download request", rawURL, err)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	// The request asks for the whole file, so 206 Partial Content is incomplete.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || resp.StatusCode == http.StatusPartialContent {
 		_ = resp.Body.Close()
 		// Presigned-CDN error bodies are untrusted and can echo the requested
 		// capability. The status code is sufficient diagnostic context here.
@@ -1236,11 +1275,12 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 	}
 
 	if err := json.Unmarshal(body, &errResp); err == nil && len(errResp.Errors) > 0 {
-		associatedErrors := parseAssociatedErrors(errResp.Errors[0].Meta)
+		var associatedErrors map[string][]APIAssociatedError
 		allCodes := make([]string, 0, len(errResp.Errors))
 		allDetails := make([]string, 0, len(errResp.Errors))
 		entries := make([]APIErrorEntry, 0, len(errResp.Errors))
 		for _, entry := range errResp.Errors {
+			associatedErrors = mergeAssociatedErrors(associatedErrors, parseAssociatedErrors(entry.Meta))
 			if code := strings.TrimSpace(entry.Code); code != "" {
 				allCodes = append(allCodes, code)
 			}
@@ -1275,6 +1315,22 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 		Detail:     sanitized,
 		StatusCode: statusCode,
 	}
+}
+
+// mergeAssociatedErrors adds the associated errors of a later entry, which can
+// repeat those of an earlier one.
+func mergeAssociatedErrors(all, more map[string][]APIAssociatedError) map[string][]APIAssociatedError {
+	if all == nil {
+		return more
+	}
+	for resource, entries := range more {
+		for _, entry := range entries {
+			if !slices.Contains(all[resource], entry) {
+				all[resource] = append(all[resource], entry)
+			}
+		}
+	}
+	return all
 }
 
 func parseAssociatedErrors(metaRaw json.RawMessage) map[string][]APIAssociatedError {

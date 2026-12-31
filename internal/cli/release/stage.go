@@ -13,7 +13,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	routingcoveragecli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/routingcoverage"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 // newReleaseStageCommand prepares an App Store version without submitting it for review.
@@ -202,7 +201,13 @@ Examples:
 			}
 			if runErr != nil {
 				if blocked, ok := errors.AsType[readinessBlockedError](runErr); ok {
-					printReadinessBlockers(d.IO.ErrOut, blocked.report, resolvedAppID, trimmedVersion, normalizedPlatform)
+					printReadinessBlockers(d.IO.ErrOut, blocked, resolvedAppID, trimmedVersion, normalizedPlatform)
+					if blocked.plannedBuild {
+						return shared.WithJSONRecoveryHint(
+							shared.WithDiagnostic(shared.NewStderrReportedError(runErr), shared.DiagnosticStateNotReady, ""),
+							"Fix the blocking checks listed in the dry-run result, then rerun asc release stage --dry-run with the same flags. asc validate does not check this build before it is attached.",
+						)
+					}
 					var strict shared.JSONHint
 					if blocked.report.Strict {
 						strict = " --strict"
@@ -244,7 +249,8 @@ Examples:
 
 const maxListedReadinessBlockers = 5
 
-func printReadinessBlockers(w io.Writer, report validation.Report, appID, version, platform string) {
+func printReadinessBlockers(w io.Writer, blocked readinessBlockedError, appID, version, platform string) {
+	report := blocked.report
 	fmt.Fprintf(w, "Error: release stage: %s: %d blocking issue(s)\n", stepValidateReadiness, report.Summary.Blocking)
 	listed := 0
 	for _, step := range report.Remediation.Steps {
@@ -259,6 +265,10 @@ func printReadinessBlockers(w io.Writer, report validation.Report, appID, versio
 	}
 	if remaining := report.Summary.Blocking - listed; remaining > 0 && listed > 0 {
 		fmt.Fprintf(w, "  ... and %d more\n", remaining)
+	}
+	if blocked.plannedBuild {
+		fmt.Fprintln(w, "Fix these, then rerun asc release stage --dry-run with the same flags. asc validate does not check this build before it is attached.")
+		return
 	}
 	command := fmt.Sprintf("asc validate --app %q --version %q --platform %q", appID, version, platform)
 	if report.Strict {

@@ -65,7 +65,7 @@ func newCustomPageLocalizationsSearchKeywordsAddCommand(d *shared.Deps) *ffcli.C
 	fs := d.NewFlagSet("custom-page-localizations search-keywords add", flag.ExitOnError)
 
 	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "appCustomProductPageLocalizations", "Custom product page localization ID")
-	keywords := fs.String("keywords", "", "Keywords (comma-separated)")
+	keywords := shared.OnceCSVFlag(fs, "keywords", "", "Keywords (comma-separated)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -114,7 +114,7 @@ func newCustomPageLocalizationsSearchKeywordsDeleteCommand(d *shared.Deps) *ffcl
 	fs := d.NewFlagSet("custom-page-localizations search-keywords delete", flag.ExitOnError)
 
 	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "appCustomProductPageLocalizations", "Custom product page localization ID")
-	keywords := fs.String("keywords", "", "Keywords (comma-separated)")
+	keywords := shared.OnceCSVFlag(fs, "keywords", "", "Keywords (comma-separated)")
 	confirm := fs.Bool("confirm", false, "Confirm deletion")
 	output := d.BindOutputFlags(fs)
 

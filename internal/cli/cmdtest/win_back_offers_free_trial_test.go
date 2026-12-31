@@ -98,7 +98,7 @@ func TestWinBackOffersCreateFreeTrialSendsTerritoryOnlyPrices(t *testing.T) {
 	root.FlagSet.SetOutput(io.Discard)
 
 	stdout, stderr := captureOutput(t, func() {
-		if err := root.Parse(winBackFreeTrialCreateArgs("--territory", "US,France")); err != nil {
+		if err := root.Parse(winBackFreeTrialCreateArgs("--territory", "US,France,USA")); err != nil {
 			t.Fatalf("parse error: %v", err)
 		}
 		if err := root.Run(context.Background()); err != nil {

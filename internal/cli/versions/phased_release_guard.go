@@ -314,7 +314,7 @@ func runPhasedReleaseCheck(ctx context.Context, timeout time.Duration, argv, env
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 	cmd.WaitDelay = phasedReleaseCheckWaitDelay
-	configurePhasedReleaseCheckProcess(cmd)
+	shared.StopProcessTreeOnCancel(cmd)
 	err := cmd.Run()
 	if err == nil {
 		return phasedReleaseCheckResult{}, nil

@@ -6,7 +6,9 @@
 package storekit
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -153,6 +155,29 @@ type PerformanceTestResult struct {
 	Result        string                   `json:"result"`
 	SuccessRate   int32                    `json:"successRate,omitempty"`
 	Target        string                   `json:"target,omitempty"`
+
+	fields map[string]json.RawMessage // Apple's response
+}
+
+func (r *PerformanceTestResult) UnmarshalJSON(data []byte) error {
+	type plain PerformanceTestResult
+	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
+		return err
+	}
+	return json.Unmarshal(data, &r.fields)
+}
+
+// MarshalJSON prints the fields of Apple's response as they are, plus the
+// requestId, which Apple's response leaves out.
+func (r PerformanceTestResult) MarshalJSON() ([]byte, error) {
+	fields := map[string]json.RawMessage{}
+	maps.Copy(fields, r.fields)
+	requestID, err := json.Marshal(r.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	fields["requestId"] = requestID
+	return json.Marshal(fields)
 }
 
 // MutationResult is the stable CLI response for an empty successful mutation.

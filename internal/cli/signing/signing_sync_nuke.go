@@ -28,7 +28,7 @@ func syncNukeCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("nuke", flag.ExitOnError)
 
 	profileType := fs.String("profile-type", "", "Profile type whose profiles are deleted, such as IOS_APP_DEVELOPMENT (required)")
-	certType := fs.String("certificate-type", "", "Certificate type(s) to revoke, comma-separated (default: inferred from --profile-type)")
+	certType := shared.OnceCSVFlag(fs, "certificate-type", "", "Certificate type(s) to revoke, comma-separated (default: inferred from --profile-type)")
 	repoURL := fs.String("repo", "", "Git repo URL of the encrypted signing repository (required)")
 	branch := fs.String("branch", "main", "Git branch")
 	passwordFile := fs.String("password-file", "", "Protected file containing the repository encryption password (or set ASC_SIGNING_SYNC_PASSWORD)")
@@ -144,7 +144,7 @@ Examples:
 			store := &signingpkg.GitStore{RepoURL: repo, LocalDir: tmpDir, Branch: selectedBranch}
 			defer func() { _ = store.Cleanup() }()
 			fmt.Fprintln(d.IO.ErrOut, "Cloning signing repo...")
-			if err := store.Clone(ctx, false); err != nil {
+			if err := store.CloneExistingBranch(ctx); err != nil {
 				return fmt.Errorf("signing sync nuke: %w", err)
 			}
 			files, err := readSigningNukeFiles(store, password)

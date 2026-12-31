@@ -84,7 +84,7 @@ func TestBuildsDSYMErrorsNameTheCommandOnce(t *testing.T) {
 			args: []string{"--build-id", "build-1"},
 			register: func(reg *asctest.Registry) {
 				reg.Register(asctest.GET("/v1/builds/build-1"), buildFound)
-				reg.Register(asctest.GET("/v1/builds/build-1", "include=buildBundles"), forbidden)
+				reg.Register(asctest.GET("/v1/builds/build-1", "include=buildBundles", "limit[buildBundles]=50"), forbidden)
 			},
 		},
 		{
@@ -92,7 +92,7 @@ func TestBuildsDSYMErrorsNameTheCommandOnce(t *testing.T) {
 			args: []string{"--build-id", "build-1", "--wait", "--poll-interval", "1ms", "--timeout", "5s"},
 			register: func(reg *asctest.Registry) {
 				reg.Register(asctest.GET("/v1/builds/build-1"), buildFound)
-				reg.Register(asctest.GET("/v1/builds/build-1", "include=buildBundles"), forbidden)
+				reg.Register(asctest.GET("/v1/builds/build-1", "include=buildBundles", "limit[buildBundles]=50"), forbidden)
 			},
 		},
 	}

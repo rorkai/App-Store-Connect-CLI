@@ -237,6 +237,39 @@ func (w *brokenWriter) Write(p []byte) (int, error) {
 	return w.Buffer.Write(p)
 }
 
+// blockedWriter reports that a write started and fails it once released.
+type blockedWriter struct{ started, release chan struct{} }
+
+func (w blockedWriter) Write([]byte) (int, error) {
+	close(w.started)
+	<-w.release
+	return 0, errors.New("no space left on device")
+}
+
+func TestNotificationReceiverDoesNotAcknowledgeWhileFirstDeliveryRuns(t *testing.T) {
+	stdout := blockedWriter{started: make(chan struct{}), release: make(chan struct{})}
+	receiver := &notificationReceiver{
+		out: stdout, errOut: &bytes.Buffer{}, now: time.Now,
+		roots: storekitapi.AppleRootCertPool(),
+		decodeNotification: func(string, *x509.CertPool, time.Time) (*asc.StoreKitNotification, error) {
+			return &asc.StoreKitNotification{Verified: true, NotificationType: "REFUND", NotificationUUID: "uuid-1"}, nil
+		},
+	}
+	deliver := func() int {
+		recorder := httptest.NewRecorder()
+		receiver.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"signedPayload":"ignored-by-stub"}`)))
+		return recorder.Code
+	}
+	first := make(chan int, 1)
+	go func() { first <- deliver() }()
+	<-stdout.started
+	second := deliver()
+	close(stdout.release)
+	if status := <-first; status != http.StatusInternalServerError || second != http.StatusServiceUnavailable {
+		t.Fatalf("first status = %d, second = %d; want 500, and 503 so that Apple sends it again", status, second)
+	}
+}
+
 func TestNotificationReceiverAsksForRetryWhenStdoutFails(t *testing.T) {
 	stdout := &brokenWriter{err: errors.New("no space left on device")}
 	execOut := filepath.Join(t.TempDir(), "exec.json")

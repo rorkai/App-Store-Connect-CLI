@@ -33,6 +33,7 @@ func TestRunFailsWhenOutputCannotBeWritten(t *testing.T) {
 		{"localizations", "supported-locales", "--output", "markdown"},
 		{"version"},
 		{"commands"},
+		{"search", "builds", "--output", "json"},
 		{"--version"},
 		{"--read-only", "--version"},
 		{},

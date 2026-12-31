@@ -55,6 +55,7 @@ func TestAPIAttributesRoundTripAppleObject(t *testing.T) {
 		{"game center activity", &GameCenterActivityAttributes{}, `{"supportsPartyCode":false,"archived":false}`},
 		{"game center app version", &GameCenterAppVersionAttributes{}, `{"enabled":false}`},
 		{"game center challenge", &GameCenterChallengeAttributes{}, `{"archived":false,"repeatable":false}`},
+		{"game center matchmaking rule", &GameCenterMatchmakingRuleAttributes{}, `{"weight":0}`},
 		{"game center leaderboard", &GameCenterLeaderboardAttributes{}, `{"archived":false}`},
 	}
 

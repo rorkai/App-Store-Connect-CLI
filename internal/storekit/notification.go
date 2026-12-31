@@ -179,6 +179,10 @@ func DecodeNotification(signedPayload string, roots *x509.CertPool, now time.Tim
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return nil, fmt.Errorf("decode signedPayload: %w", err)
 	}
+	// Apple signs transactions and renewal info with the same certificates.
+	if roots != nil && (claims.NotificationType == "" || claims.NotificationUUID == "") {
+		return nil, fmt.Errorf("signedPayload is not an App Store Server Notification: notificationType or notificationUUID is missing")
+	}
 	if token := claims.ExternalPurchase; token != nil && token.Environment == "" && token.ExternalPurchaseID != "" {
 		token.Environment = "Production"
 		if strings.HasPrefix(token.ExternalPurchaseID, "SANDBOX") {

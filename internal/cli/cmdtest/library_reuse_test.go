@@ -238,8 +238,19 @@ func TestLibraryReuseListHelpExamplesRun(t *testing.T) {
 		{"/v1/retentionMessageVersions/VERSION_ID/placement", []string{"include=image"}},
 		{"/v1/appAssetLibraryImages/IMAGE_ID/placements", []string{"limit=200"}},
 		{"/v1/appStoreVersionLocalizations/LOCALIZATION_ID/placements", []string{"filter[image]=IMAGE_ID"}},
+		{"/v1/apps/123456789/appStoreVersions", []string{"filter[versionString]=1.2.3", "filter[platform]=IOS", "limit=10"}},
+		{"/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations", []string{"limit=200"}},
+		{"/v1/appStoreVersionLocalizations/LOCALIZATION_ID/placements", []string{"limit=200"}},
+		{"/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations", []string{"limit=200"}},
+		{"/v1/appStoreVersionLocalizations/LOCALIZATION_ID/placements", []string{"filter[state]=INVALID", "limit=200"}},
 	} {
 		body := `{"data":[]}`
+		switch {
+		case strings.HasSuffix(route.path, "/appStoreVersions"):
+			body = `{"data":[{"type":"appStoreVersions","id":"VERSION_ID"}]}`
+		case strings.HasSuffix(route.path, "/appStoreVersionLocalizations"):
+			body = `{"data":[{"type":"appStoreVersionLocalizations","id":"LOCALIZATION_ID","attributes":{"locale":"en-US"}}]}`
+		}
 		if strings.HasSuffix(route.path, "/placement") {
 			body = `{"data":null}`
 		}
@@ -258,7 +269,7 @@ func TestLibraryReuseListHelpExamplesRun(t *testing.T) {
 			t.Errorf("unusable help example %q: %s %v", line, stderr, err)
 		}
 	}
-	if examples != 7 || len(reg.Requests()) != 7 {
+	if examples != 9 || len(reg.Requests()) != 12 {
 		t.Fatalf("examples=%d requests=%d", examples, len(reg.Requests()))
 	}
 }

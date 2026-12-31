@@ -121,6 +121,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing derive: %w", err)
 			}
+			ctx = shared.WithRateLimitWaits(ctx, d)
 			sourceID, err = resolveSubscriptionPriceDeriveLookupID(ctx, d, client, *appID, sourceID, "--source-subscription-id")
 			if err != nil {
 				return err
@@ -278,14 +279,15 @@ func resolveSubscriptionPriceDeriveLookupID(
 	selector string,
 	flagName string,
 ) (string, error) {
-	lookupCtx, cancel := d.Timeout(ctx)
-	defer cancel()
-
 	appSelector := d.ResolveAppSelector(appValue)
 	if err := d.RequireAppForStableSelector(appSelector.Value, selector, flagName); err != nil {
 		return "", err
 	}
-	resolved, err := shared.ResolveSubscriptionIDWithAppSelector(lookupCtx, client, appSelector, selector)
+	resolved, err := shared.WaitOutRateLimit(ctx, func() (string, error) {
+		lookupCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		return shared.ResolveSubscriptionIDWithAppSelector(lookupCtx, client, appSelector, selector)
+	})
 	if err != nil {
 		return "", shared.WithSelectorFlag(err, flagName)
 	}
@@ -619,7 +621,7 @@ func fetchSubscriptionPriceDeriveCandidatesByTerritory(
 
 	fetchPage := func(nextURL string) (*asc.SubscriptionPricePointsResponse, error) {
 		if strings.TrimSpace(nextURL) == "" {
-			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
+			return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
 				return client.GetSubscriptionPricePoints(
 					requestCtx,
 					targetSubscriptionID,
@@ -631,7 +633,7 @@ func fetchSubscriptionPriceDeriveCandidatesByTerritory(
 				)
 			})
 		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
 			return client.GetSubscriptionPricePoints(
 				requestCtx,
 				targetSubscriptionID,

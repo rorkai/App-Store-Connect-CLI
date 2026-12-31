@@ -386,11 +386,11 @@ func verifyMonthlyCommitmentBootstrap(ctx context.Context, d *shared.Deps, clien
 		return fmt.Errorf("read back subscription prices: %w", err)
 	}
 	startDate := webcore.NormalizeSubscriptionPriceStartDate(result.StartDate)
-	now := d.Now().UTC()
-	if _, ok := webcore.FindSubscriptionPrice(prices, "UPFRONT", result.Territory, result.UpfrontPricePointID, startDate, now); !ok {
+	today := shared.PricingDate(d.Now())
+	if _, ok := webcore.FindSubscriptionPrice(prices, "UPFRONT", result.Territory, result.UpfrontPricePointID, startDate, today); !ok {
 		return fmt.Errorf("UPFRONT price record for %s did not match price point %s", result.Territory, result.UpfrontPricePointID)
 	}
-	if _, ok := webcore.FindSubscriptionPrice(prices, "MONTHLY", result.Territory, result.MonthlyPricePointID, startDate, now); !ok {
+	if _, ok := webcore.FindSubscriptionPrice(prices, "MONTHLY", result.Territory, result.MonthlyPricePointID, startDate, today); !ok {
 		return fmt.Errorf("MONTHLY price record for %s did not match price point %s", result.Territory, result.MonthlyPricePointID)
 	}
 	return nil

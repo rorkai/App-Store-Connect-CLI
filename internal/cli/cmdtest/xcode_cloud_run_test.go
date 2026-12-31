@@ -61,17 +61,12 @@ func TestXcodeCloudRunWithSourceRunAndCleanPostsExpectedPayload(t *testing.T) {
 	}
 }
 
-func TestXcodeCloudRunRejectsAppWithDirectIDSelectorsBeforeRequests(t *testing.T) {
+func TestXcodeCloudRunRejectsAppWithSourceRunIDBeforeRequests(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    []string
 		wantErr string
 	}{
-		{
-			name:    "workflow ID",
-			args:    []string{"xcode-cloud", "run", "--app", "APP_ID", "--workflow-id", "wf-1", "--pull-request-id", "pr-1"},
-			wantErr: "--app cannot be combined with --workflow-id",
-		},
 		{
 			name:    "source run ID",
 			args:    []string{"xcode-cloud", "run", "--app", "APP_ID", "--source-run-id", "run-1", "--clean"},

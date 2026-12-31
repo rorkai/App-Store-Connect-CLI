@@ -319,6 +319,14 @@ func mapBuild(resource asc.Resource[asc.BuildAttributes]) *validation.Build {
 	}
 }
 
+// ReadinessBuild maps a build for ReadinessOptions.Build.
+func ReadinessBuild(build *asc.BuildResponse) *validation.Build {
+	if build == nil {
+		return nil
+	}
+	return mapBuild(build.Data)
+}
+
 func copyBuild(build *validation.Build) *validation.Build {
 	if build == nil {
 		return nil

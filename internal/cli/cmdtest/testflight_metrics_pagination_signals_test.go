@@ -90,3 +90,18 @@ func TestTestFlightMetricsResolveTestersMergesIncludedAcrossPages(t *testing.T) 
 		}
 	}
 }
+
+func TestTestFlightMetricsGroupTestersPaginates(t *testing.T) {
+	page := func(tester, next string) asctest.Responder {
+		return asctest.JSON(http.StatusOK, `{"data":[{"dataPoints":[{"values":{"sessionCount":1}}],"dimensions":{"betaTesters":{"data":"`+tester+`"}}}],"links":{"next":"`+next+`"}}`)
+	}
+	const path = "/v1/betaGroups/group-1/metrics/betaTesterUsages"
+	const next = "https://api.appstoreconnect.apple.com" + path + "?cursor=2"
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET(path, "groupBy=betaTesters", "period=P30D", "limit=200"), page("tester-1", next))
+	reg.Register(asctest.GET(path, "cursor=2"), page("tester-2", ""))
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "metrics", "group-testers", "--group", "group-1", "--period", "P30D", "--paginate")
+	if err != nil || stderr != "" || !strings.Contains(stdout, `"tester-1"`) || !strings.Contains(stdout, `"tester-2"`) {
+		t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
+	}
+}
