@@ -508,7 +508,7 @@ func TestVersionsAttachBuildRejectsForeignBuildScopeBeforeWrite(t *testing.T) {
 		{
 			name: "foreign marketing train",
 			body: buildScopeProofWithScope("build-46", "123456789", "prv-foreign", "9.9.9", "IOS", "46"),
-			want: `belongs to marketing train "prv-foreign", not version "1.2.0"`,
+			want: `was uploaded as version "9.9.9", not "1.2.0"; choose a build of version 1.2.0`,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -937,5 +937,34 @@ func TestVersionsAttachBuildWaitContinuesUntilListedBuildIsReadableByID(t *testi
 				t.Fatalf("exit=%d attached=%v stderr=%q, want exit %d", code, transport.attached, stderr, test.wantExit)
 			}
 		})
+	}
+}
+
+// No wait can turn a build of another version into one of this version, so the
+// wait has to name it at once and again when it times out.
+func TestVersionsAttachBuildWaitNamesBuildUploadedAsOtherVersion(t *testing.T) {
+	transport := &versionTrainTransport{t: t, platform: "IOS", builds: func(*http.Request) string { return `{"data":[],"links":{}}` }}
+	lookups := 0
+	flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if query := req.URL.Query(); req.URL.Path == "/v1/builds" && query.Get("include") == "preReleaseVersion" {
+			if lookups++; query.Get("filter[app]") != "123456789" || query.Get("filter[version]") != "46" || query.Get("filter[preReleaseVersion.platform]") != "IOS" {
+				t.Errorf("unexpected build number lookup %s", req.URL.RawQuery)
+			}
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-46","attributes":{"version":"46","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-9"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-9","attributes":{"version":"1.1.0","platform":"IOS"}}]}`)
+		}
+		return transport.RoundTrip(req)
+	})
+	code, _, stderr := runVersionBuildSelector(t, flow,
+		"versions", "attach-build", "--app", "123456789", "--version", "1.2.0", "--build-number", "46", "--wait", "--timeout", "2m", "--output", "json")
+	if code == rootcmd.ExitSuccess || len(transport.attached) != 0 || lookups != 1 {
+		t.Fatalf("exit=%d attached=%v lookups=%d stderr=%q", code, transport.attached, lookups, stderr)
+	}
+	for _, want := range []string{
+		"Build 46 exists as version 1.1.0, not 1.2.0; still waiting for one of version 1.2.0\n",
+		`build 46 was uploaded as version 1.1.0: choose a build of version 1.2.0`,
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr misses %q, got %q", want, stderr)
+		}
 	}
 }

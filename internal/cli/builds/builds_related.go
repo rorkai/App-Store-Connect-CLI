@@ -296,6 +296,10 @@ Examples:
 // newBuildsBuildBetaDetailViewCommand returns the build-beta-detail view subcommand.
 func newBuildsBuildBetaDetailViewCommand(d *shared.Deps) *ffcli.Command {
 	return newBuildsRelatedViewCommand(d, "build-beta-detail", "View build beta detail for a build.", func(ctx context.Context, client *asc.Client, buildID string) (any, error) {
-		return client.GetBuildBuildBetaDetail(ctx, buildID)
+		detail, err := client.GetBuildBuildBetaDetail(ctx, buildID)
+		if err == nil {
+			shared.NoteApprovedBuildNotReleased(d.IO.ErrOut, buildID, detail.Data.Attributes)
+		}
+		return detail, err
 	})
 }

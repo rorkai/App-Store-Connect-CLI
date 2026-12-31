@@ -85,33 +85,66 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 		), shared.DiagnosticStateNotReady, "")
 	}
 
-	deadline := d.Now().Add(replaceInReviewCancelTimeout)
+	resp, err := pollCanceledSubmission(ctx, d, client, submissionID, replaceInReviewCancelPollInterval, replaceInReviewCancelTimeout, func(state asc.ReviewSubmissionState) bool {
+		return !slices.Contains(replaceInReviewWaitStates, state)
+	})
+	switch {
+	case errors.Is(err, errCancelUnfinished):
+		return shared.WithDiagnostic(fmt.Errorf(
+			"canceled review submission %s, but it is still %s after %s, so nothing was submitted; check it with `asc submit status --id %s` and rerun this command once it no longer shows CANCELING",
+			submissionID, canceledSubmissionState(resp), replaceInReviewCancelTimeout, submissionID,
+		), shared.DiagnosticStateNotReady, "")
+	case err != nil && ctx.Err() != nil:
+		return fmt.Errorf("canceled review submission %s, but stopped waiting for the cancel, so nothing was submitted: %w", submissionID, ctx.Err())
+	}
+	return err
+}
+
+// errCancelUnfinished reports that the wait ended before the cancel did.
+var errCancelUnfinished = errors.New("the cancel has not finished")
+
+// pollCanceledSubmission reads a canceled submission until done accepts its
+// state. When timeout passes first, it returns the last submission read, if
+// any, with errCancelUnfinished.
+func pollCanceledSubmission(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID string, interval, timeout time.Duration, done func(asc.ReviewSubmissionState) bool) (*asc.ReviewSubmissionResponse, error) {
+	deadline := d.Now().Add(timeout)
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var last *asc.ReviewSubmissionResponse
 	for {
-		resp, err := asc.PollUntilTolerant(ctx, replaceInReviewCancelPollInterval, func(ctx context.Context) (*asc.ReviewSubmissionResponse, bool, error) {
+		resp, err := asc.PollUntilTolerant(waitCtx, interval, func(ctx context.Context) (*asc.ReviewSubmissionResponse, bool, error) {
 			readCtx, readCancel := d.Timeout(ctx)
 			defer readCancel()
 			resp, err := client.GetReviewSubmissionStrict(readCtx, submissionID)
 			return resp, err == nil, err
 		}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 		if err != nil {
-			return fmt.Errorf("read canceled review submission %s: %w", submissionID, err)
+			if waitCtx.Err() != nil && ctx.Err() == nil {
+				return last, errCancelUnfinished
+			}
+			return last, fmt.Errorf("read canceled review submission %s: %w", submissionID, err)
 		}
-		state := resp.Data.Attributes.SubmissionState
-		if !slices.Contains(replaceInReviewWaitStates, state) {
-			return nil
+		last = resp
+		if done(resp.Data.Attributes.SubmissionState) {
+			return resp, nil
 		}
-		if !d.Now().Before(deadline) {
-			return shared.WithDiagnostic(fmt.Errorf(
-				"canceled review submission %s, but it is still %s after %s, so nothing was submitted; check it with `asc submit status --id %s` and rerun this command once it no longer shows CANCELING",
-				submissionID, state, replaceInReviewCancelTimeout, submissionID,
-			), shared.DiagnosticStateNotReady, "")
+		remaining := deadline.Sub(d.Now())
+		if remaining <= 0 {
+			return resp, errCancelUnfinished
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("canceled review submission %s, but stopped waiting for the cancel, so nothing was submitted: %w", submissionID, ctx.Err())
-		case <-d.After(replaceInReviewCancelPollInterval):
+			return resp, ctx.Err()
+		case <-d.After(min(interval, remaining)):
 		}
 	}
+}
+
+func canceledSubmissionState(resp *asc.ReviewSubmissionResponse) string {
+	if resp == nil {
+		return "in an unknown state"
+	}
+	return string(resp.Data.Attributes.SubmissionState)
 }
 
 // rerunWithReplaceHint is the rerun that keeps the flags of this command.
