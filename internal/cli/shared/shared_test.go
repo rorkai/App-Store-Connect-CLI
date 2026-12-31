@@ -752,7 +752,6 @@ func TestPrintOutputTruncationWarning(t *testing.T) {
 				d := DefaultDeps()
 				fs := flag.NewFlagSet("list", flag.ContinueOnError)
 				fs.Int("limit", 0, "")
-				d.BindOutputFlags(fs)
 				command := &ffcli.Command{Name: "list", FlagSet: fs, Exec: func(context.Context, []string) error {
 					return d.PrintOutput(tt.data, "json", false)
 				}}
