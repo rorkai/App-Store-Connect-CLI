@@ -573,9 +573,9 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID", "asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
 		},
 		{
-			args:  []string{"localizations", "delete"},
+			args:  []string{"localizations", "remove"},
 			group: "asc localizations",
-			want:  []string{"asc localizations list --version VERSION_ID", "asc build-localizations delete --id LOCALIZATION_ID --confirm"},
+			want:  []string{"asc localizations list --version VERSION_ID", "asc localizations delete --version VERSION_ID --locale LOCALE --dry-run"},
 		},
 		{
 			args:  []string{"testflight", "submit"},
@@ -1767,6 +1767,7 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// localizations.go: update requires a selector and one field; no example sets
 	// --privacy-policy-url alone.
 	"asc localizations update --app APP_ID --type app-info --locale LOCALE --privacy-policy-url URL": "update requires only a selector and one field",
+	"asc localizations delete --version VERSION_ID --locale LOCALE --dry-run":                        "delete.go: a version ID needs no --app, and --dry-run replaces --confirm; the --dry-run example passes --app",
 	// web and iap commands without a documented example: each takes every flag
 	// its own validation requires.
 	"asc web apps tax-category view --app APP_ID":                           "view requires only --app",
