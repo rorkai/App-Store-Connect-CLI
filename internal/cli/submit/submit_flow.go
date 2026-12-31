@@ -43,7 +43,10 @@ type SubmitResolvedVersionOptions struct {
 	EnsureBuildAttached        bool
 	LookupExistingSubmission   bool
 	DryRun                     bool
-	Emit                       func(string)
+	// WouldReplaceSubmissionID is a review submission that a DryRun plans
+	// without, because the real run cancels it first.
+	WouldReplaceSubmissionID string
+	Emit                     func(string)
 }
 
 // SubmitResolvedVersionResult captures the outcome of creating/submitting a
@@ -303,6 +306,9 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	openCancel()
 	if openErr != nil {
 		return result, fmt.Errorf("submit review: query open review submissions: %w", openErr)
+	}
+	if opts.DryRun && openSubmission.id != "" && openSubmission.id == opts.WouldReplaceSubmissionID {
+		openSubmission = openReviewSubmission{}
 	}
 	switch openSubmission.state {
 	case asc.ReviewSubmissionStateUnresolvedIssues:

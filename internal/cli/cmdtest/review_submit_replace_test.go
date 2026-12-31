@@ -292,9 +292,11 @@ func TestReviewSubmitReplaceInReviewDryRunCancelsNothing(t *testing.T) {
 	for _, test := range []struct {
 		name, state string
 		items       []string
+		draftsFail  bool
 		wantErr     string
 	}{
 		{name: "waiting for review", state: "WAITING_FOR_REVIEW"},
+		{name: "drafts unreadable", state: "WAITING_FOR_REVIEW", draftsFail: true, wantErr: "nothing was canceled: submit review: prepare review submission"},
 		{name: "holds another item", state: "WAITING_FOR_REVIEW", items: []string{otherItem}, wantErr: "also holds 1 other review item(s)"},
 		{name: "unresolved issues", state: "UNRESOLVED_ISSUES", wantErr: "review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced"},
 	} {
@@ -303,6 +305,18 @@ func TestReviewSubmitReplaceInReviewDryRunCancelsNothing(t *testing.T) {
 			registerReviewSubmitInReviewWithOtherBuild(reg)
 			if test.state == "WAITING_FOR_REVIEW" {
 				registerReviewSubmitReplaceHolder(reg, test.items...)
+				if test.items == nil {
+					reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+					registerReviewSubmitOpenSubmissions(reg, test.state)
+					drafts := asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`)
+					if test.draftsFail {
+						drafts = asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`)
+					}
+					reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=READY_FOR_REVIEW", "include=appStoreVersionForReview", "limit=200"), drafts)
+					if !test.draftsFail {
+						reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-0"}}`))
+					}
+				}
 			} else {
 				registerReviewSubmitOpenSubmissions(reg, test.state)
 			}
@@ -321,7 +335,7 @@ func TestReviewSubmitReplaceInReviewDryRunCancelsNothing(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run error: %v (stderr=%q)", err, stderr)
 			}
-			for _, want := range []string{`"dryRun":true`, `"wouldReplaceSubmissionId":"review-sub-1"`, `"wouldSubmit":true`} {
+			for _, want := range []string{`"dryRun":true`, `"wouldReplaceSubmissionId":"review-sub-1"`, `"wouldSubmit":true`, `"wouldAttach":true`, `"reviewItems":[`} {
 				if !strings.Contains(stdout, want) {
 					t.Fatalf("stdout = %q, want %s", stdout, want)
 				}

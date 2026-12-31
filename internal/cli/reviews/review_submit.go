@@ -203,6 +203,7 @@ Examples:
 				return submitcli.SubmissionAgeRatingPreflightWith(ctx, d, client, resolvedAppID, resolvedVersionID, requestTimeout, "asc review submit")
 			}
 			replacementChecked := false
+			wouldReplaceSubmissionID := ""
 			submitOnce := func(afterReplace bool) (reviewSubmitResult, error) {
 				requestTimeout := d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
 
@@ -255,6 +256,7 @@ Examples:
 					EnsureBuildAttached:        true,
 					LookupExistingSubmission:   false,
 					DryRun:                     *dryRun,
+					WouldReplaceSubmissionID:   wouldReplaceSubmissionID,
 					Emit: func(message string) {
 						fmt.Fprintln(d.IO.ErrOut, message)
 					},
@@ -324,16 +326,13 @@ Examples:
 					return fmt.Errorf("review submit: %w", err)
 				}
 				if *dryRun {
-					return printReviewSubmitResult(d, reviewSubmitResult{
-						AppID:                    resolvedAppID,
-						Version:                  versionString,
-						VersionID:                resolvedVersionID,
-						BuildID:                  buildID,
-						Platform:                 effectivePlatform,
-						DryRun:                   true,
-						WouldReplaceSubmissionID: holder.ID,
-						WouldSubmit:              true,
-					}, *output.Output, *output.Pretty)
+					wouldReplaceSubmissionID = holder.ID
+					result, err = submitOnce(true)
+					if err != nil {
+						return fmt.Errorf("review submit: nothing was canceled: %w", err)
+					}
+					result.WouldReplaceSubmissionID = holder.ID
+					return printReviewSubmitResult(d, result, *output.Output, *output.Pretty)
 				}
 				result, err = submitOnce(true)
 				if err != nil {
@@ -366,6 +365,10 @@ func printReviewSubmitResult(d *shared.Deps, result reviewSubmitResult, format s
 		strconv.FormatBool(result.AlreadySubmitted),
 		strconv.FormatBool(result.DryRun),
 	}}
+	if result.WouldReplaceSubmissionID != "" {
+		headers = append(headers, "Would Replace Submission ID")
+		rows[0] = append(rows[0], result.WouldReplaceSubmissionID)
+	}
 	return d.PrintOutputRows(result, format, pretty, headers, rows)
 }
 
