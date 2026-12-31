@@ -270,7 +270,7 @@ func downloadAnalyticsInstanceInto(ctx context.Context, d *shared.Deps, client *
 			err = parent.RemoveAll(stagingName)
 		}
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			resultErr = errors.Join(resultErr, fmt.Errorf("remove staging directory %q: %w", filepath.Join(filepath.Dir(outputDir), stagingName), err))
+			resultErr = errors.Join(resultErr, fmt.Errorf("remove staging directory %q: %w", filepath.Join(output.path, stagingName), err))
 		}
 	}()
 	staging, err := parent.OpenRoot(stagingName)
