@@ -13,7 +13,7 @@ import (
 func TestIntegerFlagsAreDecimal(t *testing.T) {
 	for raw, want := range map[string]int{
 		"1250": 1250, "0": 0, "00": 0, "08": 8, "05": 5, "-3": -3, "+4": 4,
-		"01250": -1, "-010": -1, "0x10": -1, "0b1": -1, "0o7": -1, "1_000": -1, "ten": -1, "": -1,
+		"01250": -1, "-010": -1, "0x10": -1, "0b1": -1, "0o7": -1, "1_000": -1, "0+01250": -1, "08_000": -1, "--5": -1, "ten": -1, "": -1,
 	} {
 		fs := flag.NewFlagSet("refund", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)

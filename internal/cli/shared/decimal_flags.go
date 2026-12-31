@@ -15,16 +15,21 @@ type decimalValue struct{ flag.Getter }
 var errNotDecimal = errors.New("must be a decimal number, without a prefix, leading zero or underscores")
 
 func (v decimalValue) Set(raw string) error {
-	digits := strings.TrimLeft(raw, "+-")
-	number := strings.TrimLeft(digits, "0")
-	if number == "" && digits != "" {
-		number = "0"
+	digits := strings.TrimPrefix(raw, "-")
+	if digits == raw {
+		digits = strings.TrimPrefix(raw, "+")
 	}
-	decimal := raw[:len(raw)-len(digits)] + number
-	if value, err := strconv.ParseInt(raw, 0, 64); err == nil {
-		if other, err := strconv.ParseInt(decimal, 10, 64); err != nil || other != value {
+	sign := raw[:len(raw)-len(digits)]
+	value, err := strconv.ParseInt(raw, 0, 64)
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		if err == nil {
 			return errNotDecimal
 		}
+		return v.Getter.Set(raw) // reports the parse error
+	}
+	decimal := sign + strings.TrimLeft(digits[:len(digits)-1], "0") + digits[len(digits)-1:]
+	if other, otherErr := strconv.ParseInt(decimal, 10, 64); err == nil && (otherErr != nil || other != value) {
+		return errNotDecimal
 	}
 	return v.Getter.Set(decimal)
 }
