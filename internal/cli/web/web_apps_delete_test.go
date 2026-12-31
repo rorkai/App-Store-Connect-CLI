@@ -107,15 +107,20 @@ func TestValidateWebAppDeleteRemovalStateBlocksReview(t *testing.T) {
 }
 
 func TestWebAppsDeleteReviewStateNamesTheNextStep(t *testing.T) {
-	for state, want := range map[string]string{
-		"READY_FOR_REVIEW":   `asc review submissions-list --app "1234567890" --state READY_FOR_REVIEW`,
-		"WAITING_FOR_REVIEW": `asc review items list --submission "SUBMISSION_ID" --paginate. asc review submissions-cancel`,
-		"REJECTED":           "Canceling or replacing the review submission does not change this state.",
+	for state, want := range map[string][]string{
+		"READY_FOR_REVIEW":   {`asc review submissions-list --app "1234567890" --state READY_FOR_REVIEW`, `asc review items remove --id "ITEM_ID" --confirm`},
+		"WAITING_FOR_REVIEW": {`asc review items list --submission "SUBMISSION_ID"`, `asc review submissions-cancel --id "SUBMISSION_ID" --confirm --wait`},
+		"REJECTED":           {"does not change this state"},
 	} {
 		err := validateWebAppDeleteRemovalState(&webcore.AppRemovalState{ID: "1234567890", VersionStates: []string{state}})
-		hinted, ok := errors.AsType[*shared.HintedError](err)
-		if !ok || !strings.Contains(hinted.Hint, want) {
-			t.Errorf("%s: error = %+v, want a hint with %q", state, err, want)
+		hint := ""
+		if hinted, ok := errors.AsType[*shared.HintedError](err); ok {
+			hint = hinted.Hint
+		}
+		for _, part := range want {
+			if !strings.Contains(hint, part) {
+				t.Errorf("%s: hint = %q, want %q", state, hint, part)
+			}
 		}
 	}
 }
