@@ -617,9 +617,38 @@ the receipt keeps each file's `assetId`, `placementId` and `state`, with
 Download existing screenshots from App Store Connect:
 
 ```bash
+# Every language of a version
+asc screenshots download --app "123456789" --version "1.2.3" \
+  --output-dir "./screenshots/downloaded"
+
+# Some languages and device types
+asc screenshots download --app "123456789" --version "1.2.3" \
+  --locale "en-US,de-DE" --device-type "IPHONE_65" \
+  --output-dir "./screenshots/downloaded"
+
+# One localization
 asc screenshots download --version-localization "LOC_ID" \
   --output-dir "./screenshots/downloaded"
 ```
+
+A version download saves files as `DEVICE_TYPE/LOCALE/01_name.png`, numbered in
+the order of the screenshot set. Pass a device folder to `screenshots upload` to
+put the same screenshots on another version:
+
+```bash
+asc screenshots upload --app "123456789" --version "1.2.4" \
+  --path "./screenshots/downloaded/APP_IPHONE_65" \
+  --device-type "IPHONE_65" --dry-run
+```
+
+Start with an empty directory. Files left from an earlier download are not
+removed, and an upload would include them. Without `--overwrite`, a file that
+already exists is reported as a failure. With it, every file is downloaded again.
+
+The receipt has one entry per file, with its `locale`. Asset Library placements
+whose image is in none of the localization's screenshot sets are not downloaded;
+the receipt lists them in `skippedPlacements`. If the placements of a
+localization could not be read, its locale is listed in `placementsNotChecked`.
 
 ### Reorder Screenshots
 
