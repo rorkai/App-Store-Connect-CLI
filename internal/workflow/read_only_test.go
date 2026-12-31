@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"slices"
@@ -35,6 +36,33 @@ func TestBuildEnvSliceForcesReadOnlyIntoSteps(t *testing.T) {
 		if !slices.Contains(got, "ASC_WORKFLOW_ENV_PROBE=probe") {
 			t.Fatal("step environment dropped an inherited variable")
 		}
+	}
+}
+
+// A step guarded by ASC_READ_ONLY must agree with the mode its command gets.
+func TestRun_ConditionSeesReadOnlyMode(t *testing.T) {
+	const steps = `{"workflows": {"ship": {"steps": [
+		{"name": "preview", "if": "ASC_READ_ONLY", "run": "true"},
+		{"name": "upload", "env": {"ASC_READ_ONLY": "0"}, "if": "$ASC_READ_ONLY != %s", "run": "true"}
+	]}}}`
+	for _, exported := range []string{"", "true"} {
+		t.Run("exported "+exported, func(t *testing.T) {
+			t.Setenv(readonly.EnvVar, exported)
+			readonly.SetFlagEnabled(true)
+			t.Cleanup(func() { readonly.SetFlagEnabled(false) })
+			value := exported
+			if value == "" {
+				value = "1"
+			}
+			def, _ := loadWorkflowForRetryTest(t, fmt.Sprintf(steps, value))
+			result, err := Run(context.Background(), def, runOpts("ship"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Steps[0].Status != "ok" || result.Steps[1].Status != "skipped" {
+				t.Errorf("preview %s, upload %s; want ok and skipped", result.Steps[0].Status, result.Steps[1].Status)
+			}
+		})
 	}
 }
 
