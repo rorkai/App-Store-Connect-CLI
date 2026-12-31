@@ -174,8 +174,11 @@ func holdsOnlyParentsOf(dir, artifactPath string) bool {
 	if artifactPath = strings.TrimSpace(artifactPath); artifactPath == "" {
 		return false
 	}
-	current, dirErr := filepath.Abs(normalizeDirectoryPath(dir))
-	artifact, artifactErr := filepath.Abs(normalizeDirectoryPath(artifactPath))
+	current, dirErr := filepath.EvalSymlinks(dir)
+	if dirErr == nil {
+		current, dirErr = filepath.Abs(current)
+	}
+	artifact, artifactErr := rootfs.ResolveProspectivePath(normalizeDirectoryPath(artifactPath))
 	if dirErr != nil || artifactErr != nil {
 		return false
 	}
@@ -292,6 +295,16 @@ func preflightWritableParent(path, description string) error {
 
 func Export(ctx context.Context, opts ExportOptions) (*ExportResult, error) {
 	opts = normalizeExportOptions(opts)
+	// Later steps take these paths apart, which is only safe without "..".
+	for flagName, path := range map[string]*string{"--ipa-path": &opts.IPAPath, "--pkg-path": &opts.PKGPath, "--export-dir": &opts.ExportDir} {
+		if strings.Contains(*path, "..") {
+			cleaned, err := cleanFollowingSymlinks(*path, true)
+			if err != nil {
+				return nil, inputErrorFrom(flagName, fmt.Errorf("%s: %w", flagName, err))
+			}
+			*path = cleaned
+		}
+	}
 	if err := validateExportOptions(opts); err != nil {
 		return nil, err
 	}
@@ -515,12 +528,6 @@ func normalizeExportOptions(opts ExportOptions) ExportOptions {
 	opts.IPAPath = strings.TrimSpace(opts.IPAPath)
 	opts.PKGPath = strings.TrimSpace(opts.PKGPath)
 	opts.ExportDir = strings.TrimSpace(opts.ExportDir)
-	for _, path := range []*string{&opts.IPAPath, &opts.PKGPath, &opts.ExportDir} {
-		// Later steps take these paths apart, which is only safe without "..".
-		if strings.Contains(*path, "..") {
-			*path = normalizeDirectoryPath(*path)
-		}
-	}
 	opts.Environment = cloneEnvironment(opts.Environment)
 	return opts
 }

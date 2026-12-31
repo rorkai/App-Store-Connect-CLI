@@ -226,7 +226,7 @@ func TestArchiveOverwriteTouchesOnlyTheNamedArchive(t *testing.T) {
 	}{
 		{name: "parent of a symlinked directory", archive: "out/link/../Demo.xcarchive"},
 		{name: "parent of a symlinked working directory", directory: "out/link", archive: "../Demo.xcarchive"},
-		{name: "result bundle in passthrough", archive: "out/Demo.xcarchive", resultBundle: "out/Demo.xcarchive/run.xcresult", passthrough: true, want: "inside the archive"},
+		{name: "result bundle in passthrough", archive: "out/Demo.xcarchive", resultBundle: "out/Demo.xcarchive/run.xcresult", passthrough: true, want: "--xcodebuild-flag: result bundle"},
 		{name: "result bundle inside", archive: "out/Demo.xcarchive", resultBundle: "out/Demo.xcarchive/run.xcresult", want: "inside the archive"},
 		{name: "result bundle inside through a symlink", archive: "out/Demo.xcarchive", resultBundle: "inner/run.xcresult", want: "inside the archive"},
 	} {
@@ -1687,14 +1687,36 @@ func TestMoveExportedIPAAtomicallyReplacesExistingDestination(t *testing.T) {
 	}
 }
 
+func TestExportRefusesPathThroughMissingDirectory(t *testing.T) {
+	root := t.TempDir()
+	existing := filepath.Join(root, "Demo.ipa")
+	if err := os.WriteFile(existing, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Export(t.Context(), ExportOptions{ArchivePath: "Demo.xcarchive", IPAPath: root + "/missing/../Demo.ipa", Overwrite: true})
+	if err == nil || !strings.Contains(err.Error(), "not an existing directory") {
+		t.Fatalf("Export() error = %v, want refusal", err)
+	}
+	if contents, err := os.ReadFile(existing); err != nil || string(contents) != "keep" {
+		t.Fatalf("existing IPA = %q, %v", contents, err)
+	}
+}
+
 func TestExportDirAcceptsArtifactParentsCreatedByPreflight(t *testing.T) {
-	exportDir := filepath.Join(t.TempDir(), "out")
+	root := t.TempDir()
+	exportDir := filepath.Join(root, "out")
 	ipaPath := filepath.Join(exportDir, "ipa", "Demo.ipa")
 	if err := PreflightExportDestination(ipaPath, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := ValidateExportDir(exportDir, ipaPath, "", false, false); err != nil {
 		t.Fatalf("ValidateExportDir() after preflight error = %v", err)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(root, alias); err == nil {
+		if err := ValidateExportDir(filepath.Join(alias, "out"), ipaPath, "", false, false); err != nil {
+			t.Fatalf("ValidateExportDir() through a symlink error = %v", err)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(exportDir, "ipa", "old.plist"), nil, 0o600); err != nil {
 		t.Fatal(err)
