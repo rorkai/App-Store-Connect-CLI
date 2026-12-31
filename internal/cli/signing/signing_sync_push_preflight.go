@@ -96,6 +96,24 @@ func (stored signingPushRepository) addImportedProfileTypes() {
 	}
 }
 
+// checkImportedProfile refuses to replace an imported profile of another bundle
+// ID or type at the same path. Its own scope is not in the metadata, and an
+// identity context that points at it would make every later pull fail.
+func (stored signingPushRepository) checkImportedProfile(profilePath, bundleID, profileType string) error {
+	for file, artifact := range stored {
+		if artifact.importedProfileUUID == "" || canonicalSigningPullPath(file) != canonicalSigningPullPath(profilePath) {
+			continue
+		}
+		if artifact.importedBundleID != "" && !strings.EqualFold(artifact.importedBundleID, bundleID) {
+			return fmt.Errorf("the signing repository stores a profile of %s at %s; use a profile with another name for %s", artifact.importedBundleID, file, bundleID)
+		}
+		if artifact.importedProfileType != "" && !strings.EqualFold(artifact.importedProfileType, profileType) {
+			return fmt.Errorf("the signing repository stores a %s profile at %s; use a %s profile with another name", artifact.importedProfileType, file, profileType)
+		}
+	}
+	return nil
+}
+
 // signingPushFileCount counts the files a push would leave in the repository,
 // before it writes any, across all of its targets.
 type signingPushFileCount struct {
