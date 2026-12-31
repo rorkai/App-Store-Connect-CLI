@@ -135,7 +135,7 @@ func TestSubscriptionsSetupDiagnosticRowsExposeDeepDiagnostics(t *testing.T) {
 	}
 }
 
-func TestValidateExistingSubscriptionSetupLocalizationComparesEmptyDescription(t *testing.T) {
+func TestValidateExistingSubscriptionSetupLocalizationIgnoresUnspecifiedDescription(t *testing.T) {
 	localization := asc.Resource[asc.SubscriptionLocalizationAttributes]{
 		ID: "loc-1",
 		Attributes: asc.SubscriptionLocalizationAttributes{
@@ -149,12 +149,8 @@ func TestValidateExistingSubscriptionSetupLocalizationComparesEmptyDescription(t
 		DisplayName: "Pro Monthly",
 	}
 
-	err := validateExistingSubscriptionSetupLocalization(localization, opts)
-	if err == nil || !strings.Contains(err.Error(), "different description") {
-		t.Fatalf("expected different description error, got %v", err)
-	}
-	if !errors.Is(err, asc.ErrConflict) {
-		t.Fatalf("expected conflict classification, got %v", err)
+	if err := validateExistingSubscriptionSetupLocalization(localization, opts); err != nil {
+		t.Fatalf("a description that was not given is no conflict: %v", err)
 	}
 }
 

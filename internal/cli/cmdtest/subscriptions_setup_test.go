@@ -59,7 +59,7 @@ type subscriptionsSetupOutput struct {
 	} `json:"steps"`
 }
 
-const subscriptionsSetupLegacyLocalizationWarning = "Warning: localization flags on `asc subscriptions setup` use deprecated v1 localization resources. After setup, create or resolve a subscription version, then use `asc subscriptions versions localizations create --version-id \"SUBSCRIPTION_VERSION_ID\" --name \"NAME\" --locale \"LOCALE\"`.\n"
+const subscriptionsSetupLegacyLocalizationWarning = "Warning: localization flags on `asc subscriptions setup` use deprecated v1 localization resources. Setup writes these localizations itself, so do not create them again after it succeeds.\n"
 
 func TestSubscriptionsSetupValidationErrors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")

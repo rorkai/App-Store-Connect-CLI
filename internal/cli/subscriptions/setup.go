@@ -230,9 +230,10 @@ when an invocation leaves metadata for later commands, then check the result
 with asc validate subscriptions once that metadata exists.
 
 The subscription and group localization flags use Apple's deprecated v1
-localization resources and remain only for compatibility. For new workflows,
-create or resolve subscription and group versions, then use their
-version-scoped localization commands.
+localization resources and remain only for compatibility. Setup writes the
+localizations itself; do not create them again after it. To use version-scoped
+localizations instead, leave these flags out, create or resolve subscription
+and group versions, then use their localization commands.
 
 Examples:
   asc subscriptions setup --app "APP_ID" --group-reference-name "Pro" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --price "2.99" --price-territory "United States" --territories "US,Canada" --review-screenshot "./review.png" --no-verify
@@ -362,14 +363,7 @@ Examples:
 				}
 			}
 			if opts.hasLocalization() || opts.hasGroupLocalization() {
-				guidance := "After setup, create or resolve a subscription version, then use `asc subscriptions versions localizations create --version-id \"SUBSCRIPTION_VERSION_ID\" --name \"NAME\" --locale \"LOCALE\"`."
-				if opts.hasGroupLocalization() && !opts.hasLocalization() {
-					guidance = "After setup, create or resolve a subscription group version, then use `asc subscriptions groups versions localizations create --version-id \"GROUP_VERSION_ID\" --name \"NAME\" --locale \"LOCALE\"`."
-				}
-				if opts.hasLocalization() && opts.hasGroupLocalization() {
-					guidance = "After setup, create or resolve subscription and group versions, then use `asc subscriptions versions localizations create --version-id \"SUBSCRIPTION_VERSION_ID\" --name \"NAME\" --locale \"LOCALE\"` and `asc subscriptions groups versions localizations create --version-id \"GROUP_VERSION_ID\" --name \"NAME\" --locale \"LOCALE\"`."
-				}
-				fmt.Fprintf(d.IO.ErrOut, "Warning: localization flags on `asc subscriptions setup` use deprecated v1 localization resources. %s\n", guidance)
+				fmt.Fprintln(d.IO.ErrOut, "Warning: localization flags on `asc subscriptions setup` use deprecated v1 localization resources. Setup writes these localizations itself, so do not create them again after it succeeds.")
 			}
 			if opts.Repair && !opts.hasPricing(*startDate) {
 				return d.UsageError("--repair requires pricing flags")
@@ -1170,7 +1164,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 			if strings.TrimSpace(item.ID) != result.LocalizationID {
 				continue
 			}
-			if item.Attributes.Locale == opts.Locale && item.Attributes.Name == opts.DisplayName && item.Attributes.Description == opts.Description {
+			if item.Attributes.Locale == opts.Locale && item.Attributes.Name == opts.DisplayName && (opts.Description == "" || item.Attributes.Description == opts.Description) {
 				found = true
 				break
 			}
@@ -1941,7 +1935,7 @@ func validateExistingSubscriptionSetupLocalization(localization asc.Resource[asc
 	if strings.TrimSpace(opts.DisplayName) != "" && strings.TrimSpace(localization.Attributes.Name) != strings.TrimSpace(opts.DisplayName) {
 		return newSubscriptionsSetupConflictError("existing subscription localization %q has a different display name; update it or choose a different locale", strings.TrimSpace(localization.ID))
 	}
-	if strings.TrimSpace(localization.Attributes.Description) != strings.TrimSpace(opts.Description) {
+	if strings.TrimSpace(opts.Description) != "" && strings.TrimSpace(localization.Attributes.Description) != strings.TrimSpace(opts.Description) {
 		return newSubscriptionsSetupConflictError("existing subscription localization %q has a different description; update it or choose a different locale", strings.TrimSpace(localization.ID))
 	}
 	return nil
