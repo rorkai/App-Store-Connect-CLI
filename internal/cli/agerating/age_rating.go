@@ -484,7 +484,7 @@ func explainAgeRatingEditError(ctx context.Context, client *asc.Client, err erro
 			rejected := fmt.Errorf("age-rating edit: App Store Connect rejected %s (%s): %w", flagName, code, err)
 			if entry.Code == "ENTITY_ERROR.ATTRIBUTE.REQUIRED" {
 				hint := fmt.Sprintf(ageRatingMissingAnswerHint, flagName)
-				if open := openAgeRatingFlags(apiErr.Entries, stored, sent); len(open) > 1 {
+				if open := openAgeRatingFlags(apiErr.Entries, stored, sent); len(open) > 1 && slices.Contains(open, flagName) {
 					hint = fmt.Sprintf(ageRatingMissingAnswersHint, strings.Join(open, ", "))
 				}
 				rejected = shared.WithRecoveryHints(rejected, hint, shared.JSONHint(hint))
@@ -509,14 +509,16 @@ func explainAgeRatingEditError(ctx context.Context, client *asc.Client, err erro
 	return shared.WithDiagnostic(wrapped, shared.DiagnosticResourceConflict, "")
 }
 
-// openAgeRatingFlags lists the edit flags of the questions that App Store
-// Connect named as unanswered, and of those that neither the stored
+// openAgeRatingFlags lists the edit flags of the content questions that App
+// Store Connect named as unanswered, and of those that neither the stored
 // declaration nor the sent update answers. stored is nil when it was not read.
 func openAgeRatingFlags(entries []asc.APIErrorEntry, stored *asc.AgeRatingDeclarationAttributes, sent asc.AgeRatingDeclarationAttributes) []string {
+	questions := slices.Concat(allNoneBoolFlags, allNoneEnumFlags)
 	open := map[string]bool{}
 	for _, entry := range entries {
-		attribute, found := strings.CutPrefix(entry.Pointer, "/data/attributes/")
-		if flagName := ageRatingAttributeFlags[attribute]; found && flagName != "" && entry.Code == "ENTITY_ERROR.ATTRIBUTE.REQUIRED" {
+		attribute, _ := strings.CutPrefix(entry.Pointer, "/data/attributes/")
+		flagName := ageRatingAttributeFlags[attribute]
+		if entry.Code == "ENTITY_ERROR.ATTRIBUTE.REQUIRED" && slices.Contains(questions, strings.TrimPrefix(flagName, "--")) {
 			open[flagName] = true
 		}
 	}
@@ -537,7 +539,7 @@ func openAgeRatingFlags(entries []asc.APIErrorEntry, stored *asc.AgeRatingDeclar
 				}
 			}
 		}
-		for _, name := range slices.Concat(allNoneBoolFlags, allNoneEnumFlags) {
+		for _, name := range questions {
 			if !answered["--"+name] {
 				open["--"+name] = true
 			}
