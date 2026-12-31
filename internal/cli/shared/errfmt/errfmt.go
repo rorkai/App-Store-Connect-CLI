@@ -801,7 +801,7 @@ const productionOfferCodesNextStep = "Production codes need a live app and an ap
 // productIDUsed covers products that no list shows, because Apple keeps the ID
 // of a deleted product.
 var productIDUsed = conflictDetail{
-	contains: "already been used",
+	contains: "product id has already been used",
 	nextStep: "Look for the product ID with `asc subscriptions list --app APP_ID --paginate` and `asc iap list --app APP_ID --paginate`. If neither lists it, it may belong to a deleted product: Apple keeps those IDs taken, so choose another one.",
 }
 
@@ -840,6 +840,11 @@ func conflictNextStep(path string, err error) string {
 		for _, entry := range apiErr.Entries {
 			if hint := conflictPointerNextSteps[path][entry.Pointer]; hint != "" {
 				return hint
+			}
+		}
+		for _, entry := range apiErr.Entries {
+			if entry.Code == duplicateValueCode && entry.Pointer == "/data/attributes/productId" && slices.Contains(conflictDetailNextSteps[path], productIDUsed) {
+				return productIDUsed.nextStep
 			}
 		}
 		if hint := refusedAttributeNextStep(path, apiErr.Entries); hint != "" {

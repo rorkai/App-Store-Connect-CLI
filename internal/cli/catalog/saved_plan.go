@@ -111,33 +111,56 @@ func buildSavedCatalogPlan(appID, manifestHash string, remote catalogEvidence, o
 // and the unsaved apply, which creates it and fills in the new IDs as it goes.
 func unresolvedCatalogPlanError(ops []operation) error {
 	const oneRun = "Without a saved plan, asc catalog apply --app APP_ID --file MANIFEST creates everything in one run; asc catalog plan without --out previews it"
+	created := func(kind, key string) bool {
+		return slices.ContainsFunc(ops, func(op operation) bool {
+			return op.item.Kind == kind && op.item.Key == key && op.item.Action == "create"
+		})
+	}
 	var parents, versions, commands []string
 	for _, op := range ops {
 		if op.item.Action != "create" {
 			continue
 		}
+		command := ""
 		switch op.item.Kind {
 		case "group", "subscription", "inAppPurchase":
-			parents = append(parents, fmt.Sprintf("%s %q", op.item.Kind, op.item.Key))
+			if slices.ContainsFunc(ops, func(other operation) bool { return other.item.Deferred && deferredForParent(other.item, op.item) }) {
+				parents = append(parents, fmt.Sprintf("%s %q", op.item.Kind, op.item.Key))
+			}
 			continue
 		case "groupVersion":
-			commands = append(commands, "asc subscriptions groups versions create --group-id GROUP_ID")
+			command = "asc subscriptions groups versions create --group-id GROUP_ID"
 		case "subscriptionVersion":
-			commands = append(commands, "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID")
+			command = "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"
 		case "inAppPurchaseVersion":
-			commands = append(commands, "asc iap versions create --iap-id IAP_ID")
+			command = "asc iap versions create --iap-id IAP_ID"
 		default:
 			continue
 		}
-		versions = append(versions, fmt.Sprintf("%s %q", strings.TrimSuffix(op.item.Kind, "Version"), op.item.Key))
+		kind := strings.TrimSuffix(op.item.Kind, "Version")
+		if !created(kind, op.item.Key) {
+			versions = append(versions, fmt.Sprintf("%s %q", kind, op.item.Key))
+			commands = append(commands, command)
+		}
 	}
+	var steps []string
 	if len(parents) > 0 {
-		return fmt.Errorf("a saved plan needs the ID of everything it changes, and these do not exist yet: %s. First save and apply a plan for them without pricing, offers, or localizations, then plan the full manifest. %s",
-			strings.Join(parents, ", "), oneRun)
+		steps = append(steps, fmt.Sprintf("These do not exist yet: %s. First save and apply a plan for them without pricing, offers, or localizations", strings.Join(parents, ", ")))
 	}
-	slices.Sort(commands)
-	return fmt.Errorf("a saved plan needs an editable version for the localizations of: %s. Create each version with %s, then rerun catalog plan --out FILE with the original manifest. %s",
-		strings.Join(versions, ", "), strings.Join(slices.Compact(commands), " or "), oneRun)
+	if len(versions) > 0 {
+		slices.Sort(commands)
+		steps = append(steps, fmt.Sprintf("These need an editable version for their localizations: %s. Create each version with %s", strings.Join(versions, ", "), strings.Join(slices.Compact(commands), " or ")))
+	}
+	return fmt.Errorf("a saved plan needs the ID of everything it changes. %s. Then rerun catalog plan --out FILE with the original manifest. %s", strings.Join(steps, ". "), oneRun)
+}
+
+// deferredForParent reports whether item waits for the ID of the new parent.
+func deferredForParent(item, parent asc.CatalogItem) bool {
+	kind := strings.TrimSuffix(strings.TrimSuffix(item.Kind, "Localization"), "Pricing")
+	if kind == "introductoryOffer" {
+		kind = "subscription"
+	}
+	return kind == parent.Kind && (item.Key == parent.Key || strings.HasPrefix(item.Key, parent.Key+"/"))
 }
 
 func writeSavedCatalogPlan(path string, canonical []byte) error {

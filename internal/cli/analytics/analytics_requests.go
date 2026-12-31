@@ -245,7 +245,7 @@ Examples:
 // noteNoAnalyticsRequests says how to get reports for an app that has never
 // asked for any. A filtered or later page can be empty for another reason.
 func noteNoAnalyticsRequests(d *shared.Deps, page *asc.AnalyticsReportRequestsResponse, next string, accessType asc.AnalyticsAccessType, appID string) {
-	if len(page.Data) > 0 || strings.TrimSpace(next) != "" || accessType != "" {
+	if len(page.Data) > 0 || page.Links.Next != "" || asc.ParsePagingTotal(page.Meta) > 0 || strings.TrimSpace(next) != "" || accessType != "" {
 		return
 	}
 	fmt.Fprintf(d.IO.ErrOut, "No analytics report request for this app yet. Create one with an Admin key: asc analytics request --app %s --access-type ONE_TIME_SNAPSHOT for past data, or ONGOING for daily data. The first reports can take 1-2 days.\n", asc.SanitizeTerminalText(appID))
