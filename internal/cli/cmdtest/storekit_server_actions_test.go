@@ -430,6 +430,10 @@ func TestStoreKitSeatWriteFailuresNameTheSafeNextStep(t *testing.T) {
 			if ok == tt.wantHintFree || (ok && !strings.Contains(hinted.Hint, tt.wantHint)) {
 				t.Fatalf("error = %v, hint = %+v, want hint %q", err, hinted, tt.wantHint)
 			}
+			_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
+			if want := strings.Contains(tt.wantHint, "--request-id claim-1"); unknown != want {
+				t.Fatalf("unknown outcome = %v, want %v", unknown, want)
+			}
 		})
 	}
 }

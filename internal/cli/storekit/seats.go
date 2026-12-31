@@ -43,6 +43,7 @@ Examples:
 			}, requiredFlag{"--original-transaction-id", *id}); err != nil {
 				return err
 			}
+			typedRequestID := d.TypedFlagValue(fs.Lookup("request-id"))
 			raw, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
 				// A key problem stops the request before anything is claimed.
 				if err := c.Validate(); err != nil {
@@ -52,12 +53,12 @@ Examples:
 				if err == nil {
 					err = requireSeatClaimID(raw)
 				}
-				return raw, unknownClaimError(d.TypedFlagValue(fs.Lookup("request-id")), err)
+				return raw, unknownClaimError(typedRequestID, err)
 			})
 			if err != nil {
 				return err
 			}
-			return printServerResponse(d, raw, serverReadFlags{common: flags.common, output: flags.output}, seatClaimTable)
+			return unknownClaimError(typedRequestID, printServerResponse(d, raw, serverReadFlags{common: flags.common, output: flags.output}, seatClaimTable))
 		})
 }
 
@@ -77,7 +78,7 @@ func requireSeatClaimID(raw json.RawMessage) error {
 }
 
 // unknownClaimError names the request ID when the seat may be claimed although
-// the claim ID never arrived. A refusal from Apple claimed nothing.
+// the caller did not get the claim ID. A refusal from Apple claimed nothing.
 func unknownClaimError(requestID string, err error) error {
 	if err == nil || errors.Is(err, readonly.ErrRefused) {
 		return err
@@ -85,12 +86,13 @@ func unknownClaimError(requestID string, err error) error {
 	if apiErr, ok := errors.AsType[*storekitapi.APIError](err); ok && apiErr.StatusCode < http.StatusInternalServerError && apiErr.StatusCode != http.StatusRequestTimeout {
 		return err
 	}
-	const placeholder = "REQUEST_ID"
-	value, ok := shared.ShellQuote(requestID)
-	if !ok {
-		value = placeholder
+	const hint = "The seat may be claimed. Run the same command again with the same --request-id: Apple then returns the existing claim instead of claiming another seat."
+	text := hint
+	// A stand-in would itself be a valid new ID, so name only the exact value.
+	if quoted, ok := shared.ShellQuote(requestID); ok {
+		text = strings.Replace(hint, "--request-id:", "--request-id "+quoted+":", 1)
 	}
-	return shared.WithRecoveryTemplate(err, "The seat may be claimed. Run the same command again with the same --request-id "+placeholder+": Apple then returns the existing claim instead of claiming another seat.", placeholder, value)
+	return shared.WithRecoveryHints(&shared.MutationOutcomeUnknownError{Err: err}, text, hint)
 }
 
 func groupsSeatsUnclaimCommand(d *shared.Deps) *ffcli.Command {
