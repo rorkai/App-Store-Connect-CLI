@@ -100,6 +100,7 @@ type ApplyAction struct {
 	SkippedFields       []string `json:"skippedFields,omitempty"`
 	reconciledDuplicate bool
 	convertedFromCreate bool
+	nameTaken           bool
 }
 
 // PushPlanResult is the push dry-run output artifact.
@@ -298,7 +299,11 @@ Notes:
 				}
 				reportedErr := errors.New(message)
 				if err != nil {
-					reportedErr = shared.NewErrorWithCause(reportedErr, representativeMetadataMutationError(err))
+					cause := representativeMetadataMutationError(err)
+					if hint := nameTakenHint(result.Actions); hint != "" && shared.IsAppNameTaken(cause) {
+						cause = &shared.HintedError{Err: cause, Hint: hint}
+					}
+					reportedErr = shared.NewErrorWithCause(reportedErr, cause)
 				}
 				return shared.NewReportedError(reportedErr)
 			}
@@ -397,6 +402,31 @@ func firstFailedMetadataActionReason(actions []ApplyAction) string {
 		reason += fmt.Sprintf(" (and %d more)", failed-1)
 	}
 	return ": " + reason
+}
+
+// nameTakenHint names each language whose app name another developer's app
+// uses, what happened to its other texts, and the file to change.
+func nameTakenHint(actions []ApplyAction) string {
+	var names, files []string
+	removable := true
+	for _, action := range actions {
+		if !action.nameTaken {
+			continue
+		}
+		names = append(names, fmt.Sprintf("%q for %s", shared.SanitizeTerminal(action.DesiredFields["name"]), action.Locale))
+		files = append(files, appInfoDirName+"/"+action.Locale+".json")
+		// A file without any field is refused, and a new language needs a name.
+		removable = removable && action.Action == "update" && len(action.DesiredFields) > 1
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	change := `Change "name"`
+	if removable {
+		change = `Change "name", or remove it to keep the current one,`
+	}
+	return fmt.Sprintf("Another developer's app already uses the name %s, so App Store Connect changed none of the app-info texts there; the actions on stdout show what else was changed. %s in %s (%s/default.json for a language without its own file) under --dir and run the command again; it sends only what still differs.",
+		strings.Join(names, ", "), change, strings.Join(files, ", "), appInfoDirName)
 }
 
 func representativeMetadataMutationError(err error) error {
@@ -2034,6 +2064,7 @@ func failedMetadataAction(scope, locale, version, action, id string, desired map
 		LocalizationID: id,
 		Error:          err.Error(),
 		DesiredFields:  cloneStringMap(desired),
+		nameTaken:      scope == appInfoDirName && desired["name"] != "" && shared.IsAppNameTaken(err),
 	}
 }
 

@@ -526,16 +526,15 @@ var conflictNextSteps = map[string]string{
 	"asc game-center achievements v2 images upload": gameCenterAchievementV2ImageExistsConflictHint,
 }
 
-// nameTakenCode is Apple's 409 code for an app name that an app on another
-// developer account already uses.
 const (
 	duplicateValueCode                             = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"
-	nameTakenCode                                  = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
+	nameTakenCode                                  = shared.AppNameTakenCode
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
 	newLocaleNameTakenCode                         = "STATE_ERROR.DUPLICATE_NAME.DIFFERENT_ACCOUNT"
 	localeNotOfferedNextStep                       = "App Store Connect does not offer this locale. List the accepted codes with `asc localizations supported-locales`."
 	appInfoEditStateNextStep                       = "App Store Connect changes these fields only while the version is editable. Find an editable version with `asc versions list --app APP_ID`, or create the next one with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM`."
 	newLocaleNameTakenNextStep                     = "App Store Connect gives a new locale the app's primary name, and another developer's app already uses that name there. Add the locale with its own name first, using `asc apps rename --app APP_ID --locale LOCALE --name NAME`, then set its texts with `asc localizations update`."
+	metadataNewLocaleNameTakenNextStep             = "App Store Connect gives a new locale the app's primary name, and another developer's app already uses that name there. Add the locale with its own name first, using `asc apps rename --app APP_ID --locale LOCALE --name NAME`, then run this command again."
 	metadataConflictNextStep                       = "The failed action's error on stdout names what App Store Connect rejected. Check the states of the app info and version this targets with `asc apps info list --app APP_ID --fields state` and `asc versions view --app APP_ID --version VERSION`, and pass --app-info APP_INFO_ID to target a different app info."
 	metadataNameTakenNextStep                      = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
 	metadataInvalidCharactersNextStep              = "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field in its localization file under --dir and retry."
@@ -590,8 +589,8 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc signing fetch": {
 		"ENTITY_ERROR": certificateLimitNextStep + " To keep using a certificate whose private key you hold, rerun without --create-missing-certificate or with a smaller --minimum-validity-days.",
 	},
-	"asc metadata push":  {nameTakenCode: metadataNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
-	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
+	"asc metadata push":  {nameTakenCode: metadataNameTakenNextStep, newLocaleNameTakenCode: metadataNewLocaleNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
+	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep, newLocaleNameTakenCode: metadataNewLocaleNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
 	"asc iap review-screenshots create": {
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},
