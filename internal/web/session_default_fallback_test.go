@@ -20,14 +20,14 @@ type failingSetKeyring struct {
 
 func (f failingSetKeyring) Set(keyring.Item) error { return f.setErr }
 
-func newTestPersistedSession(email, generation string, updatedAt time.Time, origin string, cookies ...pCookie) persistedSession {
+func newTestPersistedSession(email, generation string, updatedAt time.Time, cookies ...pCookie) persistedSession {
 	return persistedSession{
 		Version:    webSessionCacheVersion,
 		UpdatedAt:  updatedAt,
 		Generation: generation,
 		UserEmail:  email,
 		Cookies: map[string][]pCookie{
-			origin: cookies,
+			"https://appstoreconnect.apple.com/": cookies,
 		},
 	}
 }
@@ -36,7 +36,7 @@ func TestDefaultWebSessionKeychainFallbackAndAccessErrors(t *testing.T) {
 	now := time.Now().UTC()
 	email := "ci@example.com"
 	key := webSessionCacheKey(email)
-	sess := newTestPersistedSession(email, "gen-1", now, "https://appstoreconnect.apple.com/", pCookie{
+	sess := newTestPersistedSession(email, "gen-1", now, pCookie{
 		Name: "myacinfo", Value: "cookie-ci", Path: "/", Expires: now.Add(24 * time.Hour),
 	})
 
@@ -103,10 +103,10 @@ func TestDefaultWebSessionLastPointerCleanupByMode(t *testing.T) {
 	now := time.Now().UTC()
 	keyA := webSessionCacheKey("account-a@example.com")
 	keyB := webSessionCacheKey("account-b@example.com")
-	sessA := newTestPersistedSession("account-a@example.com", "gen-a", now.Add(-time.Hour), "https://appstoreconnect.apple.com/", pCookie{
+	sessA := newTestPersistedSession("account-a@example.com", "gen-a", now.Add(-time.Hour), pCookie{
 		Name: "myacinfo", Value: "cookie-a", Path: "/", Expires: now.Add(24 * time.Hour),
 	})
-	sessB := newTestPersistedSession("account-b@example.com", "gen-b", now, "https://appstoreconnect.apple.com/", pCookie{
+	sessB := newTestPersistedSession("account-b@example.com", "gen-b", now, pCookie{
 		Name: "myacinfo", Value: "cookie-b", Path: "/", Expires: now.Add(24 * time.Hour),
 	})
 
@@ -177,11 +177,10 @@ func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
 
 	now := time.Now().UTC()
 	key := webSessionCacheKey(email)
-	const origin = "https://appstoreconnect.apple.com/"
-	if err := writeSessionToKeychainUnlocked(key, newTestPersistedSession(email, "gen-2", now, origin, pCookie{Name: "myacinfo", Value: "current", Path: "/", Expires: now.Add(time.Hour)}), keychainSessionWrite{}); err != nil {
+	if err := writeSessionToKeychainUnlocked(key, newTestPersistedSession(email, "gen-2", now, pCookie{Name: "myacinfo", Value: "current", Path: "/", Expires: now.Add(time.Hour)}), keychainSessionWrite{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), origin, pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
+	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
 		t.Fatal(err)
 	}
 	session, ok, err := TryResumeSession(context.Background(), email)
@@ -190,7 +189,7 @@ func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
 	}
 
 	checkErr = errors.New("connection reset")
-	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), origin, pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
+	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := TryResumeSession(context.Background(), email); ok || !errors.Is(err, ErrCachedSessionUnverified) {
