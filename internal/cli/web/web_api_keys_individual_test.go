@@ -550,8 +550,9 @@ func TestWebAPIKeysCreateIndividualReadOnlyWritesNoPrivateKey(t *testing.T) {
 	if err := command.FlagSet.Parse([]string{"--user-id", "USER-UUID", "--output-dir", outputDir, "--confirm"}); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
-	if err := command.Exec(context.Background(), nil); !errors.Is(err, readonly.ErrRefused) {
-		t.Fatalf("error = %v, want the read-only refusal", err)
+	const refusal = "refusing POST https://appstoreconnect.apple.com/iris/v2/apiKeys"
+	if err := command.Exec(context.Background(), nil); !errors.Is(err, readonly.ErrRefused) || !strings.HasSuffix(err.Error(), refusal) {
+		t.Fatalf("error = %v, want it to end with %q", err, refusal)
 	}
 	if entries, err := os.ReadDir(outputDir); err != nil || len(entries) != 0 {
 		t.Fatalf("files after the refusal = %v (error %v), want none", entries, err)

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +18,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -156,7 +154,7 @@ Examples:
 
 			// Read-only mode refuses the create request, so refuse before a
 			// private key is written for it.
-			if err := readonly.Check(ctx, http.MethodPost, "individual API key for user "+userIDValue); err != nil {
+			if err := webcore.CheckIndividualAPIKeyCreateAllowed(ctx); err != nil {
 				return fmt.Errorf("web api-keys create-individual failed: %w", err)
 			}
 			privatePEM, publicPEM, err := generateIndividualAPIKeyMaterial()
