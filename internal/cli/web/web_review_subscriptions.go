@@ -426,7 +426,7 @@ func noteReviewSubscriptionsInReview(d *shared.Deps, subscriptions []webcore.Rev
 	if len(ids) == 0 {
 		return
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Note: this command changes only the next-version selection, and a review of %s is in progress. To find it in a review submission, run `asc review submissions-list --app APP_ID`, then `asc review items list --submission SUBMISSION_ID --include subscriptionVersion`.\n", shared.SanitizeTerminal(strings.Join(ids, ", ")))
+	fmt.Fprintf(d.IO.ErrOut, "Note: this command changes only the next-version selection, and a review of %s is in progress. To find it in a review submission, get its version IDs with `asc subscriptions versions list --subscription-id SUB_ID` and look for them with `asc review submissions-list --app APP_ID` and `asc review items list --submission SUBMISSION_ID --include subscriptionVersion`.\n", shared.SanitizeTerminal(strings.Join(ids, ", ")))
 }
 
 func reviewSubscriptionRemoveUnchangedAfterRefreshReason() string {

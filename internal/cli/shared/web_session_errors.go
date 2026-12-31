@@ -31,6 +31,10 @@ func (e *MissingWebSessionError) UsageErrorKind() UsageErrorKind { return UsageE
 // a retry nor a new sign-in changes its answer.
 const WebBrokerRefusalHint = "The web session broker does not lend this request, so do not retry or sign in again. If the broker's message names another way, use it; otherwise do this step in App Store Connect (https://appstoreconnect.apple.com) or ask the broker's owner."
 
+// webBrokerRefusalJSONHint is WebBrokerRefusalHint for the JSON envelope, which
+// leaves out the broker's message.
+const webBrokerRefusalJSONHint JSONHint = "The web session broker does not lend this request, so do not retry or sign in again; do this step in App Store Connect (https://appstoreconnect.apple.com) or ask the broker's owner."
+
 // ExplainWebBrokerRefusal types a web session broker's 403 as
 // dependency_failed with WebBrokerRefusalHint, unless the command already gave
 // it a more specific next step. It returns any other error unchanged.
@@ -43,7 +47,7 @@ func ExplainWebBrokerRefusal(err error) error {
 		return err
 	}
 	return WithDiagnostic(
-		WithJSONRecoveryHint(&HintedError{Err: err, Hint: WebBrokerRefusalHint}, WebBrokerRefusalHint),
+		WithJSONRecoveryHint(&HintedError{Err: err, Hint: WebBrokerRefusalHint}, webBrokerRefusalJSONHint),
 		DiagnosticDependencyFailed,
 		"",
 	)
