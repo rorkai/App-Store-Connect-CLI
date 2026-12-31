@@ -232,7 +232,7 @@ func subscriptionsCreateCommand(d *shared.Deps) *ffcli.Command {
 	recordType := fs.String("type", "", "Record type the subscription watches")
 	var filters shared.MultiStringFlag
 	fs.Var(&filters, "filter", `Only records matching "field <comparator> value" (repeatable; all must match)`)
-	firesOn := fs.String("fires-on", "", "Record changes that fire: comma-separated create, update, delete")
+	firesOn := shared.OnceCSVFlag(fs, "fires-on", "", "Record changes that fire: comma-separated create, update, delete")
 	firesOnce := fs.Bool("fires-once", false, "Delete the subscription after it fires once")
 	alertBody := fs.String("alert-body", "", "Alert text of the push notification")
 	sound := fs.String("sound", "", "Sound file name of the push notification, or default")

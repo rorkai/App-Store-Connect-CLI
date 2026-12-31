@@ -13,6 +13,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"math"
 	"math/big"
 	"net/http"
 	"reflect"
@@ -456,6 +457,17 @@ func TestBuildCompareMetrics_MoneyIsWholeCentsAndBlankCurrencyIsUnavailable(t *t
 	assertCompareMetricJSON(t, metrics, "customer_price", `{"name":"customer_price","unit":"currency","status":"unavailable",
 		"reason":"a sales report row is missing a currency code","byCurrency":[{"currency":"USD","comparison":0.4,
 		"status":"unavailable","reason":"a sales report row is missing a currency code"}]}`)
+}
+
+func TestBuildCompareMetrics_BlamesTheColumnThatIsNotANumber(t *testing.T) {
+	complete := insights.SalesMetrics{UnitsColumnPresent: true, DeveloperProceedsColumnPresent: true}
+	broken := complete
+	broken.UnitsTotal = math.NaN()
+	broken.DeveloperProceeds.LegacyTotal = math.NaN()
+
+	metrics := buildCompareMetrics(complete, broken, false)
+	assertCompareMetricJSON(t, metrics, "units", `{"name":"units","unit":"count","status":"unavailable","reason":"a sales report row has no valid Units value"}`)
+	assertCompareMetricJSON(t, metrics, "developer_proceeds", `{"name":"developer_proceeds","unit":"currency","status":"unavailable","reason":"a sales report row has no valid per-unit amount"}`)
 }
 
 func TestBuildCompareMetrics_ExplainsMissingColumns(t *testing.T) {

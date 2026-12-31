@@ -355,6 +355,24 @@ func TestResolveBackgroundAssetSubmitItems_PlatformFilter(t *testing.T) {
 	}
 }
 
+func TestResolveBackgroundAssetSubmitItemsComparesCreationInstants(t *testing.T) {
+	client := newFakeSubmitClient()
+	client.versions["asset-1"] = []ascBackgroundAssetVersionItem{
+		{ID: "older", Attributes: asc.BackgroundAssetVersionAttributes{State: "COMPLETE", Version: "1", CreatedDate: "2026-11-01T01:55:00-07:00"}},
+		{ID: "newer", Attributes: asc.BackgroundAssetVersionAttributes{State: "COMPLETE", Version: "2", CreatedDate: "2026-11-01T01:05:00-08:00"}},
+	}
+	items, err := resolveBackgroundAssetSubmitItems(context.Background(), backgroundAssetSubmitResolver{d: newBackgroundAssetsTestDeps(nil), client: client}, backgroundAssetSubmitSelection{
+		appID:              "APP",
+		backgroundAssetIDs: []string{"asset-1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].BackgroundAssetVersionID != "newer" {
+		t.Fatalf("items = %+v, want the version created last", items)
+	}
+}
+
 func TestFetchBackgroundAssetDraftItems(t *testing.T) {
 	client := newFakeSubmitClient()
 	client.existingItems = map[string][]asc.ReviewSubmissionItemResource{

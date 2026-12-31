@@ -63,7 +63,7 @@ func newSubscriptionsPricingMonthlyCommitmentEnableCommand(d *shared.Deps) *ffcl
 	appID := addSubscriptionLookupAppFlag(fs)
 	price := fs.String("price", "", "Monthly customer price; total commitment is price x 12")
 	priceTerritory := fs.String("price-territory", "", "Territory used to compare the upfront annual price")
-	territories := fs.String("territories", "", "Territories to enable, comma-separated; USA and Singapore are excluded")
+	territories := shared.OnceCSVFlag(fs, "territories", "", "Territories to enable, comma-separated; USA and Singapore are excluded")
 	startDate := fs.String("start-date", "", "Start date (YYYY-MM-DD) for scheduled MONTHLY prices")
 	preserved := fs.Bool("preserved", false, "Preserve current prices for existing subscribers")
 	availableInNew := fs.Bool("available-in-new-territories", false, "Unsupported for MONTHLY plan availability")
@@ -275,7 +275,7 @@ func newSubscriptionsPricingMonthlyCommitmentDisableCommand(d *shared.Deps) *ffc
 
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
-	territories := fs.String("territories", "", "Territories to disable, comma-separated; USA and Singapore are excluded")
+	territories := shared.OnceCSVFlag(fs, "territories", "", "Territories to disable, comma-separated; USA and Singapore are excluded")
 	confirm := fs.Bool("confirm", false, "Confirm disabling monthly-commitment availability")
 	output := d.BindOutputFlags(fs)
 

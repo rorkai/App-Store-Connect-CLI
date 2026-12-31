@@ -40,7 +40,11 @@ func TestStructuredVersionPreservesPBXProjBytes(t *testing.T) {
 				}
 			} else {
 				want = strings.Replace(want, `= "1.2.3"`, `= "2.0.0"`, 1)
-				if _, err := SetVersion(context.Background(), SetVersionOptions{ProjectDir: project, Target: "App", Configuration: "Debug", Version: "2.0.0", BuildNumber: "43"}); err != nil {
+				target := "App"
+				if name == "shared-configurations" {
+					target = ""
+				}
+				if _, err := SetVersion(context.Background(), SetVersionOptions{ProjectDir: project, Target: target, Configuration: "Debug", Version: "2.0.0", BuildNumber: "43"}); err != nil {
 					t.Fatal(err)
 				}
 			}

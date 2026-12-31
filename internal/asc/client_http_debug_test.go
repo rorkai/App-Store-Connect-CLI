@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -145,6 +146,29 @@ func TestDebugLoggingRedactsSignedQuery(t *testing.T) {
 	}
 	if !strings.Contains(output, "REDACTED") {
 		t.Fatalf("expected redacted placeholder in %q", output)
+	}
+}
+
+func TestTransportErrorRedactsSensitiveQuery(t *testing.T) {
+	buf := captureHTTPDebugLog(t, true)
+
+	client := newTestClient(t, nil, jsonResponse(http.StatusOK, `{}`))
+	client.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, syscall.ECONNRESET
+	})}
+	const target = "/v1/apps?access_token=SENTINEL&limit=5"
+	_, err := client.doOnce(context.Background(), http.MethodGet, target, nil, client.httpClient)
+	_, streamErr := client.doStreamOnce(context.Background(), target, "")
+	for _, err := range []error{err, streamErr} {
+		if err == nil || strings.Contains(err.Error(), "SENTINEL") || !strings.Contains(err.Error(), "limit=5") {
+			t.Errorf("error = %v, want the URL without its token", err)
+		}
+		if !errors.Is(err, syscall.ECONNRESET) || !IsRetryable(err) {
+			t.Errorf("error %v lost its cause", err)
+		}
+	}
+	if output := buf.String(); strings.Contains(output, "SENTINEL") || !strings.Contains(output, "HTTP Error") {
+		t.Errorf("debug log = %q, want the error without the token", output)
 	}
 }
 

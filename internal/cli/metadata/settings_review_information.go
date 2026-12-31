@@ -24,12 +24,13 @@ var reviewInformationFields = []metadataSettingField{
 }
 
 var reviewInformationSettingScope = metadataSettingScope{
-	name:     "review-information",
-	fileName: "review-information.json",
-	fields:   reviewInformationFields,
-	validate: validateReviewInformation,
-	fetch:    fetchReviewInformationSetting,
-	update:   updateReviewInformationSetting,
+	name:             "review-information",
+	fileName:         "review-information.json",
+	fields:           reviewInformationFields,
+	requiredOnCreate: []string{"contactFirstName", "contactPhone"},
+	validate:         validateReviewInformation,
+	fetch:            fetchReviewInformationSetting,
+	update:           updateReviewInformationSetting,
 }
 
 func fetchReviewDetail(ctx context.Context, d *shared.Deps, client *asc.Client, versionID string) (*asc.AppStoreReviewDetailResponse, error) {

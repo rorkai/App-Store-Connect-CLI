@@ -407,7 +407,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc",
 			want: []string{
 				"asc screenshots list --app APP_ID --version VERSION",
-				"asc video-previews list --version-localization VERSION_LOCALIZATION_ID",
+				"asc video-previews list --app APP_ID --version VERSION",
 			},
 		},
 		{

@@ -247,7 +247,7 @@ func ValidateRealtimeURL(value string) error {
 }
 
 func validateUUID(label, value string) error {
-	if _, err := uuid.Parse(strings.TrimSpace(value)); err != nil {
+	if err := uuid.Validate(strings.TrimSpace(value)); err != nil {
 		return fmt.Errorf("%s must be a UUID", label)
 	}
 	return nil

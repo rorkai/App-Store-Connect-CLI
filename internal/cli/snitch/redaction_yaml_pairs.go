@@ -6,6 +6,12 @@ import (
 )
 
 func redactSensitiveYAMLNameValuePairs(value string) (string, bool) {
+	return redactEachYAMLDocument(value, redactSensitiveYAMLNameValueDocument)
+}
+
+// redactEachYAMLDocument applies redact to the lines of each YAML document, so
+// anchors of one document stay unrelated to those of another.
+func redactEachYAMLDocument(value string, redact func(lines []string) (string, bool)) (string, bool) {
 	lines := strings.SplitAfter(value, "\n")
 	var redacted strings.Builder
 	redacted.Grow(len(value))
@@ -13,16 +19,17 @@ func redactSensitiveYAMLNameValuePairs(value string) (string, bool) {
 	documentStart := 0
 	for line := 0; line < len(lines); line++ {
 		content, _ := splitLineEnding(lines[line])
-		if !yamlDocumentBoundary.MatchString(strings.TrimSpace(content)) {
+		if !yamlDocumentBoundary.MatchString(content) {
 			continue
 		}
-		document, documentChanged := redactSensitiveYAMLNameValueDocument(lines[documentStart:line])
+		boundary := lines[line]
+		document, documentChanged := redact(slices.Clone(lines[documentStart:line]))
 		redacted.WriteString(document)
-		redacted.WriteString(lines[line])
+		redacted.WriteString(boundary)
 		changed = changed || documentChanged
 		documentStart = line + 1
 	}
-	document, documentChanged := redactSensitiveYAMLNameValueDocument(lines[documentStart:])
+	document, documentChanged := redact(lines[documentStart:])
 	redacted.WriteString(document)
 	return redacted.String(), changed || documentChanged
 }
@@ -86,7 +93,17 @@ func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[st
 				continue
 			}
 			scalar := kubernetesYAMLScalar(valueContent[candidateValueStart:])
-			if scalar == "" || scalar == redactionMarker || scalar == privateKeyRedactionMarker {
+			if scalar == redactionMarker || scalar == privateKeyRedactionMarker {
+				continue
+			}
+			if isEmptyYAMLValue(valueContent[candidateValueStart:]) {
+				next := nextYAMLContentLine(lines, candidate+1)
+				if next == len(lines) || leadingIndent(lines[next]) <= mappingIndent {
+					continue
+				}
+				clearYAMLValueLines(lines, next, mappingIndent)
+				lines[candidate] = strings.TrimRight(valueContent[:candidateValueStart], " \t") + " " + redactionMarker + ending
+				changed = true
 				continue
 			}
 			redactYAMLScalarContinuations(lines, candidate, mappingIndent, valueContent, candidateValueStart)
@@ -95,6 +112,23 @@ func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[st
 		}
 	}
 	return changed
+}
+
+// clearYAMLValueLines clears the value that starts on lines[start], the lines
+// indented beyond indent.
+func clearYAMLValueLines(lines []string, start, indent int) {
+	first, _ := splitLineEnding(lines[start])
+	redactYAMLScalarContinuations(lines, start, indent, first, leadingIndent(first))
+	for line := start; line < len(lines); line++ {
+		trimmed := strings.TrimSpace(lines[line])
+		if leadingIndent(lines[line]) <= indent {
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			return
+		}
+		lines[line] = ""
+	}
 }
 
 func redactSensitiveYAMLFlowNameValuePairs(value string, scalarAnchors map[string]string) (string, bool) {

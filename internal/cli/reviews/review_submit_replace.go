@@ -30,7 +30,8 @@ var replaceInReviewWaitStates = []asc.ReviewSubmissionState{
 // take the version. It cancels only a submission waiting for or in review
 // that holds nothing but the version, and only after checkReplacement accepts
 // what replaces it; one already CANCELING is only waited on.
-func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID, versionID string, checkReplacement func() error) error {
+// With dryRun it makes the same checks, then says what it would cancel.
+func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID, versionID string, dryRun bool, checkReplacement func() error) error {
 	readCtx, readCancel := d.Timeout(ctx)
 	current, err := client.GetReviewSubmissionStrict(readCtx, submissionID)
 	readCancel()
@@ -39,6 +40,12 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 	}
 	switch state := current.Data.Attributes.SubmissionState; state {
 	case asc.ReviewSubmissionStateCanceling:
+		if dryRun {
+			return shared.WithDiagnostic(shared.NewErrorWithCause(fmt.Errorf(
+				"review submission %s is already CANCELING, so there is nothing to cancel; rerun this command once `asc submit status --id %s` no longer shows CANCELING",
+				submissionID, submissionID,
+			), asc.ErrConflict), shared.DiagnosticStateNotReady, "")
+		}
 		fmt.Fprintf(d.IO.ErrOut, "Review submission %s is already CANCELING; waiting until it finishes.\n", submissionID)
 	case asc.ReviewSubmissionStateWaitingForReview, asc.ReviewSubmissionStateInReview:
 		itemsCtx, itemsCancel := d.Timeout(ctx)
@@ -55,6 +62,10 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 		}
 		if err := checkReplacement(); err != nil {
 			return fmt.Errorf("nothing was canceled: %w", err)
+		}
+		if dryRun {
+			fmt.Fprintf(d.IO.ErrOut, "Dry run: would cancel review submission %s (%s), wait until it is no longer CANCELING, then submit the selected build.\n", submissionID, state)
+			return nil
 		}
 		cancelCtx, cancel := d.Timeout(ctx)
 		_, err = client.CancelReviewSubmission(cancelCtx, submissionID)
@@ -106,7 +117,7 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 // rerunWithReplaceHint is the rerun that keeps the flags of this command.
 func rerunWithReplaceHint(dryRun bool) shared.JSONHint {
 	if dryRun {
-		return "run this command again without --dry-run, with --replace-in-review --confirm"
+		return "run this command again with --replace-in-review to preview the cancel, then without --dry-run, with --replace-in-review --confirm"
 	}
 	return "run this command again with --replace-in-review --confirm"
 }
@@ -121,9 +132,9 @@ func withReplaceInReviewHint(err error, appID, versionID, buildID string, hasSub
 		), "To cancel that submission and submit the requested build with the same subscriptions instead, "+rerunWithReplaceHint(dryRun)+".")
 	}
 	return shared.WithRecoveryHints(err, fmt.Sprintf(
-		"To cancel that submission and submit build %q instead, run `asc review submit --app %q --version-id %q --build-id %q --replace-in-review --confirm`.",
+		"To cancel that submission and submit build %q instead, run `asc review submit --app %q --version-id %q --build-id %q --replace-in-review --confirm`. To preview it first, pass --dry-run in place of --confirm.",
 		buildID, appID, versionID, buildID,
-	), "To cancel that submission and submit the requested build instead, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --replace-in-review --confirm.")
+	), "To cancel that submission and submit the requested build instead, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --replace-in-review --confirm. To preview it first, pass --dry-run in place of --confirm.")
 }
 
 // withUncheckedReplaceInReviewHint names the rerun with --replace-in-review

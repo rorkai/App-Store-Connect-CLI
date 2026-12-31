@@ -579,8 +579,8 @@ func TestBundleMatchesUniversalProvisioningWildcard(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := bundleMatches(test.profile, test.app); got != test.want {
-				t.Fatalf("bundleMatches(%q, %q) = %t, want %t", test.profile, test.app, got, test.want)
+			if got := BundleMatches(test.profile, test.app); got != test.want {
+				t.Fatalf("BundleMatches(%q, %q) = %t, want %t", test.profile, test.app, got, test.want)
 			}
 		})
 	}

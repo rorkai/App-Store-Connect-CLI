@@ -690,7 +690,7 @@ func TestUnknownFlagSuggestionsMapsNotesSynonymToWhatsNew(t *testing.T) {
 }
 
 func TestRun_UnmappedFilterFlagListsCommandFilterFlags(t *testing.T) {
-	const wantBuildsHint = "asc builds list has no --filter flag. Filter directly with: --beta-review-state, --build-number, --exclude-expired, --platform, --processing-state, --version."
+	const wantBuildsHint = "asc builds list has no --filter flag. Filter directly with: --beta-review-state, --build-number, --exclude-expired, --group, --platform, --processing-state, --version."
 	tests := []struct {
 		name     string
 		args     []string
@@ -788,11 +788,6 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			name: "categories set app-info-id maps to app-info",
 			args: []string{"categories", "set", "--app-info-id", "INFO_1"},
 			want: "  --app-info\n",
-		},
-		{
-			name: "analytics sales output-dir maps to path-valued output",
-			args: []string{"analytics", "sales", "--output-dir", "./reports"},
-			want: "  --output\n",
 		},
 		{
 			name: "metadata pull output-dir maps to dir",

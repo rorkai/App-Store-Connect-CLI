@@ -178,6 +178,19 @@ func TestAuthDoctorJSONFailsForMissingEnvironmentPrivateKey(t *testing.T) {
 	})
 }
 
+func TestAuthDoctorFailsOnAProfileCombinedWithABearerToken(t *testing.T) {
+	withTempRepo(t, func(repo string) {
+		t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(repo, "config.json"))
+		t.Setenv("ASC_BEARER_TOKEN_COMMAND", "exit 1")
+
+		stdout, _, err := runRootWithDeps(t, shared.GetASCClient, "--profile", "work", "auth", "doctor")
+		if err == nil || !strings.Contains(stdout, `[FAIL] ASC_BEARER_TOKEN_COMMAND cannot be combined with profile "work"`) {
+			t.Fatalf("error = %v, stdout = %q; want the combination every API command refuses", err, stdout)
+		}
+	})
+}
+
 func TestAuthDoctorJSONMigrationHintsUseEmptyArrays(t *testing.T) {
 	withTempRepo(t, func(repo string) {
 		t.Setenv("ASC_BYPASS_KEYCHAIN", "1")

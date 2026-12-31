@@ -118,6 +118,10 @@ Examples:
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--period")
 			}
+			groupByValue, err := normalizeBetaTesterUsageGroupBy(*groupBy)
+			if err != nil {
+				return d.UsageErr(err)
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -137,7 +141,7 @@ Examples:
 				asc.Limit[asc.BetaTesterUsagesOption](*limit),
 				asc.NextURL[asc.BetaTesterUsagesOption](*next),
 				asc.WithBetaTesterUsagesPeriod(periodValue),
-				asc.WithBetaTesterUsagesGroupBy(normalizeBetaTesterUsageGroupBy(*groupBy)),
+				asc.WithBetaTesterUsagesGroupBy(groupByValue),
 				asc.WithBetaTesterUsagesFilterBetaTesters(*filterTester),
 			}
 
@@ -183,12 +187,12 @@ Examples:
 	}
 }
 
-func normalizeBetaTesterUsageGroupBy(value string) string {
+func normalizeBetaTesterUsageGroupBy(value string) (string, error) {
 	switch strings.TrimSpace(value) {
-	case "", "testers", "betaTesters":
-		return "betaTesters"
+	case "testers", "betaTesters":
+		return "betaTesters", nil
 	default:
-		return strings.TrimSpace(value)
+		return "", &shared.InvalidFlagValueError{Flag: "--group-by", Allowed: []string{"testers"}}
 	}
 }
 

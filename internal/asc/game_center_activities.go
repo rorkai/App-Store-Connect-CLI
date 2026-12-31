@@ -122,10 +122,5 @@ type GameCenterActivityImageUploadResult struct {
 // GameCenterActivityVersionReleaseAttributes represents an activity version release.
 type GameCenterActivityVersionReleaseAttributes struct{}
 
-// GameCenterActivityVersionReleaseRelationships describes relationships for activity version releases.
-type GameCenterActivityVersionReleaseRelationships struct {
-	Version *Relationship `json:"version,omitempty"`
-}
-
 // GameCenterActivityVersionReleasesResponse is the response from release list endpoints.
 type GameCenterActivityVersionReleasesResponse = Response[GameCenterActivityVersionReleaseAttributes]

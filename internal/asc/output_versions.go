@@ -3,6 +3,7 @@ package asc
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // AppStoreVersionSubmissionResult represents CLI output for submissions.
@@ -275,6 +276,10 @@ func appStoreVersionDetailRows(result *AppStoreVersionDetailResult) ([]string, [
 	if result.Action != "" {
 		headers = append(headers, "Already Exists", "Action")
 		row = append(row, fmt.Sprintf("%t", result.AlreadyExists), result.Action)
+	}
+	if partial := result.MetadataCopy; partial != nil && len(partial.FailedLocales) > 0 {
+		headers = append(headers, "Copied Locales", "Failed Locales", "Not Attempted Locales")
+		row = append(row, strings.Join(partial.CopiedLocaleNames, ", "), strings.Join(partial.FailedLocales, ", "), strings.Join(partial.NotAttemptedLocales, ", "))
 	}
 	rows := [][]string{row}
 	return headers, rows

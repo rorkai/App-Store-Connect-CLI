@@ -119,6 +119,9 @@ func readSubscriptionPricesImportCSV(d *shared.Deps, path string) ([]subscriptio
 			continue
 		}
 		dataRowNumber++
+		if err := rejectSurplusImportValues(d, record, len(header), dataRowNumber); err != nil {
+			return nil, err
+		}
 
 		row, rowErr := parseSubscriptionPricesImportCSVRow(d, record, columnIdx, dataRowNumber)
 		if rowErr != nil {
@@ -128,6 +131,15 @@ func readSubscriptionPricesImportCSV(d *shared.Deps, path string) ([]subscriptio
 	}
 
 	return rows, nil
+}
+
+// rejectSurplusImportValues refuses a row with values past the last header
+// column, such as an unquoted 4,99, whose second half would be dropped.
+func rejectSurplusImportValues(d *shared.Deps, record []string, columns, rowNumber int) error {
+	if len(record) > columns && !isSubscriptionPricesImportRecordEmpty(record[columns:]) {
+		return d.InvalidUsageErrorf("row %d has more values than the header has columns; write decimals with a point and put quotes around a value that contains a comma", rowNumber)
+	}
+	return nil
 }
 
 func parseSubscriptionPricesImportCSVHeader(d *shared.Deps, header []string) (map[string]int, error) {

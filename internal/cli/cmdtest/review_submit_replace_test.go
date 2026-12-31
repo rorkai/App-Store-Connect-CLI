@@ -150,7 +150,7 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 	}{
 		{name: "waiting for review", openState: "WAITING_FOR_REVIEW", wantHint: replace},
 		{name: "waiting for review, with subscriptions", openState: "WAITING_FOR_REVIEW", extraArgs: []string{"--subscription-id", "sub-1"}, wantHint: "with the same subscriptions instead, run this command again with --replace-in-review --confirm"},
-		{name: "waiting for review, dry run with subscriptions", openState: "WAITING_FOR_REVIEW", extraArgs: []string{"--subscription-id", "sub-1", "--dry-run"}, wantHint: "run this command again without --dry-run, with --replace-in-review --confirm"},
+		{name: "waiting for review, dry run with subscriptions", openState: "WAITING_FOR_REVIEW", extraArgs: []string{"--subscription-id", "sub-1", "--dry-run"}, wantHint: "run this command again with --replace-in-review to preview the cancel, then without --dry-run, with --replace-in-review --confirm"},
 		{name: "no submission waiting for or in review", openState: "", wantHint: cancel},
 		{name: "no submission waiting for or in review, with subscriptions", openState: "", extraArgs: []string{"--subscription-id", "sub-1"}, wantHint: "--build-id \"build-1\" --confirm` and the same --subscription-id and --subscription-group-id flags."},
 		{name: "review submissions unreadable", openFails: true, wantErr: "check whether --replace-in-review can replace it", wantHint: "then resume with `asc review submit --app \"app-1\" --version-id \"version-1\" --build-id \"build-1\" --confirm`. If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `" + replace + "`"},
@@ -284,6 +284,66 @@ func TestReviewSubmitReplaceInReviewCancelsWaitsAndSubmits(t *testing.T) {
 	}
 	if last := requests[len(requests)-1]; last != "PATCH /v1/reviewSubmissions/review-sub-2" {
 		t.Fatalf("last request = %q, want the submit of the new submission", last)
+	}
+}
+
+func TestReviewSubmitReplaceInReviewDryRunCancelsNothing(t *testing.T) {
+	otherItem := `{"type":"reviewSubmissionItems","id":"item-iap","attributes":{"state":"READY_FOR_REVIEW"}}`
+	for _, test := range []struct {
+		name, state string
+		items       []string
+		draftsFail  bool
+		wantErr     string
+	}{
+		{name: "waiting for review", state: "WAITING_FOR_REVIEW"},
+		{name: "drafts unreadable", state: "WAITING_FOR_REVIEW", draftsFail: true, wantErr: "nothing was canceled: submit review: prepare review submission"},
+		{name: "holds another item", state: "WAITING_FOR_REVIEW", items: []string{otherItem}, wantErr: "also holds 1 other review item(s)"},
+		{name: "unresolved issues", state: "UNRESOLVED_ISSUES", wantErr: "review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			registerReviewSubmitInReviewWithOtherBuild(reg)
+			if test.state == "WAITING_FOR_REVIEW" {
+				registerReviewSubmitReplaceHolder(reg, test.items...)
+				if test.items == nil {
+					reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+					registerReviewSubmitOpenSubmissions(reg, test.state)
+					drafts := asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`)
+					if test.draftsFail {
+						drafts = asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`)
+					}
+					reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=READY_FOR_REVIEW", "include=appStoreVersionForReview", "limit=200"), drafts)
+					if !test.draftsFail {
+						reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-0"}}`))
+					}
+				}
+			} else {
+				registerReviewSubmitOpenSubmissions(reg, test.state)
+			}
+			stdout, stderr, err := runReviewSubmitWithClock(t, reg, 0, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--replace-in-review", "--dry-run", "--output", "json")
+			for _, request := range reviewSubmitRequests(reg) {
+				if !strings.HasPrefix(request, "GET ") {
+					t.Fatalf("sent %s, want reads only", request)
+				}
+			}
+			if test.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantErr) || stdout != "" {
+					t.Fatalf("err = %v, stdout = %q, want %q", err, stdout, test.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+			}
+			for _, want := range []string{`"dryRun":true`, `"wouldReplaceSubmissionId":"review-sub-1"`, `"wouldSubmit":true`, `"wouldAttach":true`, `"reviewItems":[`} {
+				if !strings.Contains(stdout, want) {
+					t.Fatalf("stdout = %q, want %s", stdout, want)
+				}
+			}
+			if !strings.Contains(stderr, "would cancel review submission review-sub-1 (WAITING_FOR_REVIEW)") {
+				t.Fatalf("stderr = %q, want the submission and its state", stderr)
+			}
+		})
 	}
 }
 
