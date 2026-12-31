@@ -454,15 +454,19 @@ func applyWritePlans(root rootfs.Root, rootDir string, plans []WritePlan) error 
 // permissions and the umask applies to a new one, because review information
 // can hold contact details that its owner made private.
 func writeKeepingMode(root rootfs.Root, relPath string, data []byte) error {
-	path, err := root.Resolve(relPath)
-	if err != nil {
+	err := root.WriteFilePreservingMode(relPath, data, 0o644)
+	if err == nil {
+		return nil
+	}
+	// A hard-linked file, or one of another owner, cannot keep everything.
+	// Replace it all the same, with its mode.
+	opened, openErr := root.OpenRoot()
+	if openErr != nil {
 		return err
 	}
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return root.WriteFilePreservingMode(relPath, data, 0o644)
-	}
-	if err != nil {
+	defer opened.Close()
+	info, statErr := opened.Lstat(relPath)
+	if statErr != nil || !info.Mode().IsRegular() {
 		return err
 	}
 	return root.WriteFile(relPath, data, info.Mode().Perm())

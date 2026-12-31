@@ -306,16 +306,26 @@ func TestApplyWritePlansInRootKeepsPrivateFilePrivate(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyWritePlansInRoot(rootDir, []WritePlan{{Path: path, Contents: []byte(`{"contactPhone":"1"}`)}}); err != nil {
-		t.Fatal(err)
+	pull := func(contents string) {
+		t.Helper()
+		if err := applyWritePlansInRoot(rootDir, []WritePlan{{Path: path, Contents: []byte(contents)}}); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 || info.Size() != int64(len(contents)) {
+			t.Fatalf("mode %v, size %d; want %s with mode 0600", info.Mode().Perm(), info.Size(), contents)
+		}
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
+	pull(`{"contactPhone":"1"}`)
+
+	// A hard-linked file could always be pulled over.
+	if err := os.Link(path, filepath.Join(rootDir, "linked.json")); err != nil {
+		t.Skipf("hard links are unavailable: %v", err)
 	}
-	if info.Mode().Perm() != 0o600 || info.Size() == 2 {
-		t.Fatalf("mode %v, size %d; want the new contents with mode 0600", info.Mode().Perm(), info.Size())
-	}
+	pull(`{"contactPhone":"12"}`)
 }
 
 func TestWriteFileInRootWritesThroughInternalSymlinkedReportsDir(t *testing.T) {
