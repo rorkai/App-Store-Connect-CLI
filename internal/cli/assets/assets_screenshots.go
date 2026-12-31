@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -481,6 +483,41 @@ func screenshotLocalizationConflictParameter(version, versionID, platform, local
 }
 
 func executeScreenshotListCommand(ctx context.Context, opts screenshotListCommandOptions, d *shared.Deps) (*asc.AppScreenshotListResult, error) {
+	target, err := resolveMediaListTarget(ctx, opts, d)
+	if err != nil {
+		return nil, err
+	}
+	ctx = target.readContext(ctx)
+	if target.localizationID == "" {
+		return fetchScreenshotListForAllLocalizations(ctx, d, target.client, target.versionID, target.localizations, d.Timeout)
+	}
+	result, err := fetchScreenshotList(ctx, target.client, target.localizationID, d.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	result.Locale = target.locale
+	return result, nil
+}
+
+// mediaListTarget is what screenshots list and video-previews list read: one
+// localization, or every localization of a version when localizationID is empty.
+type mediaListTarget struct {
+	client                 *asc.Client
+	localizationID, locale string
+	versionID              string
+	localizations          []asc.Resource[asc.AppStoreVersionLocalizationAttributes]
+	noRedirects            bool
+}
+
+// readContext keeps the reads after an app lookup on the redirect rule of that lookup.
+func (t *mediaListTarget) readContext(ctx context.Context) context.Context {
+	if t.noRedirects {
+		return asc.WithNoRedirectReads(ctx)
+	}
+	return ctx
+}
+
+func resolveMediaListTarget(ctx context.Context, opts screenshotListCommandOptions, d *shared.Deps) (*mediaListTarget, error) {
 	locID := strings.TrimSpace(opts.VersionLocalizationID)
 	appSelector := d.ResolveAppSelector(opts.AppID)
 	appValue := strings.TrimSpace(opts.AppID)
@@ -519,7 +556,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 	if locID == "" {
 		if versionValue == "" && versionIDValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version or --version-id is required")
-			return nil, shared.MissingRequiredUsageError("")
+			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError(""), "Pass --app APP_ID with --version VERSION, or --version-id VERSION_ID.")
 		}
 		if versionValue != "" || (versionIDValue != "" && platformValue != "") {
 			appValue = strings.TrimSpace(appSelector.Value)
@@ -560,10 +597,12 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 	if err != nil {
 		return nil, err
 	}
+	target := &mediaListTarget{client: client}
 
 	if locID == "" {
 		resolvedVersionID := versionIDValue
 		if versionValue != "" || appValue != "" {
+			target.noRedirects = true
 			ctx = asc.WithNoRedirectReads(ctx)
 			requestCtx, cancel := d.Timeout(ctx)
 			resolvedAppID, resolveErr := shared.ResolveScopedAppID(requestCtx, client, appSelector)
@@ -582,7 +621,8 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 		}
 
 		if localeValue == "" {
-			return fetchScreenshotListForAllLocalizations(ctx, d, client, resolvedVersionID, localizations, d.Timeout)
+			target.versionID, target.localizations = resolvedVersionID, localizations
+			return target, nil
 		}
 
 		for _, item := range localizations {
@@ -596,12 +636,8 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 		}
 	}
 
-	result, err := fetchScreenshotList(ctx, client, locID, d.Timeout)
-	if err != nil {
-		return nil, err
-	}
-	result.Locale = localeValue
-	return result, nil
+	target.localizationID, target.locale = locID, localeValue
+	return target, nil
 }
 
 // screenshotVersionLocalizationLocales returns the locales configured on a
@@ -729,6 +765,28 @@ func fetchScreenshotListForAllLocalizations(
 	localizations []asc.Resource[asc.AppStoreVersionLocalizationAttributes],
 	requestContext func(context.Context) (context.Context, context.CancelFunc),
 ) (*asc.AppScreenshotListResult, error) {
+	lists, err := fetchMediaListForAllLocalizations(d, "screenshots", versionID, localizations, func(locale, localizationID string) (asc.AppScreenshotLocalizationListResult, error) {
+		result, err := fetchScreenshotList(ctx, client, localizationID, requestContext)
+		if err != nil {
+			return asc.AppScreenshotLocalizationListResult{}, err
+		}
+		return asc.AppScreenshotLocalizationListResult{Locale: locale, VersionLocalizationID: localizationID, Sets: result.Sets}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &asc.AppScreenshotListResult{Sets: []asc.AppScreenshotSetWithScreenshots{}, Localizations: lists}, nil
+}
+
+// fetchMediaListForAllLocalizations runs fetch for every localization of a
+// version, a few at a time, and returns the results in locale order. After a
+// failure no further localization is started.
+func fetchMediaListForAllLocalizations[T any](
+	d *shared.Deps,
+	media, versionID string,
+	localizations []asc.Resource[asc.AppStoreVersionLocalizationAttributes],
+	fetch func(locale, localizationID string) (T, error),
+) ([]T, error) {
 	ordered := make([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], 0, len(localizations))
 	for _, item := range localizations {
 		if strings.TrimSpace(item.ID) == "" {
@@ -745,28 +803,37 @@ func fetchScreenshotListForAllLocalizations(
 
 	fmt.Fprintf(
 		d.IO.ErrOut,
-		"Note: --locale not set; listing screenshots across all %d localizations of App Store version %s. Pass --locale to scope the listing to one localization.\n",
+		"Note: --locale not set; listing %s across all %d localizations of App Store version %s. Pass --locale to scope the listing to one localization.\n",
+		media,
 		len(ordered),
 		versionID,
 	)
 
-	result := &asc.AppScreenshotListResult{
-		Sets:          []asc.AppScreenshotSetWithScreenshots{},
-		Localizations: make([]asc.AppScreenshotLocalizationListResult, 0, len(ordered)),
+	results := make([]T, len(ordered))
+	errs := make([]error, len(ordered))
+	slots := make(chan struct{}, defaultScreenshotFanoutConcurrency)
+	var failed atomic.Bool
+	var wg sync.WaitGroup
+	for i, item := range ordered {
+		slots <- struct{}{}
+		if failed.Load() {
+			break
+		}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			results[i], errs[i] = fetch(strings.TrimSpace(item.Attributes.Locale), strings.TrimSpace(item.ID))
+			if errs[i] != nil {
+				failed.Store(true)
+			}
+		})
 	}
-	for _, item := range ordered {
-		localizationID := strings.TrimSpace(item.ID)
-		localeResult, err := fetchScreenshotList(ctx, client, localizationID, requestContext)
+	wg.Wait()
+	for _, err := range errs {
 		if err != nil {
 			return nil, err
 		}
-		result.Localizations = append(result.Localizations, asc.AppScreenshotLocalizationListResult{
-			Locale:                strings.TrimSpace(item.Attributes.Locale),
-			VersionLocalizationID: localizationID,
-			Sets:                  localeResult.Sets,
-		})
 	}
-	return result, nil
+	return results, nil
 }
 
 func fetchAllScreenshotVersionLocalizations(

@@ -317,6 +317,13 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		result.Adds = append(result.Adds, adds...)
 		result.Updates = append(result.Updates, updates...)
 		if len(plan.changed) > 0 {
+			if plan.action == "create" {
+				for _, field := range scope.requiredOnCreate {
+					if strings.TrimSpace(localSettings[i][field]) == "" {
+						return PushPlanResult{}, warnings, d.MissingUsageErrorf("%s: %s must set %s, because version %s has no %s yet and App Store Connect refuses to create it without %s", errorPrefix, scope.fileName, field, versionValue, scope.name, strings.Join(scope.requiredOnCreate, " and "))
+					}
+				}
+			}
 			if scope.validate != nil {
 				desired := make(map[string]string, len(remote)+len(localSettings[i]))
 				for field, value := range remote {

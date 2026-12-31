@@ -690,7 +690,7 @@ func TestUnknownFlagSuggestionsMapsNotesSynonymToWhatsNew(t *testing.T) {
 }
 
 func TestRun_UnmappedFilterFlagListsCommandFilterFlags(t *testing.T) {
-	const wantBuildsHint = "asc builds list has no --filter flag. Filter directly with: --beta-review-state, --build-number, --exclude-expired, --platform, --processing-state, --version."
+	const wantBuildsHint = "asc builds list has no --filter flag. Filter directly with: --beta-review-state, --build-number, --exclude-expired, --group, --platform, --processing-state, --version."
 	tests := []struct {
 		name     string
 		args     []string

@@ -74,23 +74,22 @@ func statusRecovery(ctx context.Context, err error, runID string, wait bool) err
 	return shared.WithRecoveryHints(err, text, hint)
 }
 
-// buildRunStatusUnread is the last status of a wait that has not read one yet.
-const buildRunStatusUnread = "unknown"
-
 // buildRunWaitTimeout classifies an expired --timeout as state_not_ready when
-// Apple had reported the run as unfinished. Without any status read, the
-// requests failed and the run's state is not known.
+// Apple had reported the run as pending or running. Otherwise the run's state
+// is not known.
 func buildRunWaitTimeout(err error, lastStatus string) error {
 	err = shared.MarkTimeoutFlagDeadline(err)
-	if lastStatus == buildRunStatusUnread {
+	switch asc.CiBuildRunExecutionProgress(lastStatus) {
+	case asc.CiBuildRunExecutionProgressPending, asc.CiBuildRunExecutionProgressRunning:
+		return shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
+	default:
 		return err
 	}
-	return shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
 }
 
 // waitForBuildCompletion polls until the build run completes or times out.
 func waitForBuildCompletion(ctx context.Context, d *shared.Deps, client *asc.Client, buildRunID string, pollInterval time.Duration, outputFormat string, pretty bool) error {
-	lastStatus := buildRunStatusUnread
+	lastStatus := "unknown"
 	_, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (struct{}, bool, error) {
 		resp, err := getCiBuildRun(ctx, client, buildRunID)
 		if err != nil {

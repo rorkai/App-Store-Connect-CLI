@@ -57,7 +57,7 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			name:     "upload timeout without a wait",
 			args:     []string{"builds", "upload", "--app", "123456789", "--ipa", ipaPath, "--version", "1.0.0", "--build-number", "42", "--timeout", "10m"},
 			wantExit: rootcmd.ExitUsage,
-			wantErr:  "Error: builds upload: --timeout requires --wait or --test-notes; ASC_UPLOAD_TIMEOUT bounds the file transfer",
+			wantErr:  "Error: builds upload: --timeout requires --wait, --test-notes, or --from-dir; ASC_UPLOAD_TIMEOUT bounds the file transfer",
 		},
 		{
 			name:     "upload zero timeout",
@@ -82,6 +82,18 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			args:     []string{"builds", "list", "--app", "123", "--fields", ","},
 			wantExit: rootcmd.ExitUsage,
 			wantErr:  "Error: builds list: --fields must not be empty",
+		},
+		{
+			name:     "list blank group",
+			args:     []string{"builds", "list", "--app", "123456789", "--group", ""},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: --group must not be empty",
+		},
+		{
+			name:     "count blank group",
+			args:     []string{"builds", "count", "--app", "123456789", "--group", ","},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: --group must not be empty",
 		},
 		{
 			name:     "list invalid limit",

@@ -2,26 +2,45 @@ package asc
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 )
 
-type submittedSecretKey struct{}
+type submittedSecretsKey struct{}
 
-// withSubmittedSecret marks secret as submitted by the request made with ctx.
-// App Store Connect may repeat a rejected password in its error, so doOnce
-// removes it before a log, a retry, or a caller can read the error.
-func withSubmittedSecret(ctx context.Context, secret *string) context.Context {
-	if secret == nil || *secret == "" {
+// withSubmittedSecrets marks the demo account password and webhook secret in a
+// request body as submitted by the request made with ctx. App Store Connect may
+// repeat a rejected value in its error, so doOnce removes it before a log, a
+// retry, or a caller can read the error.
+func withSubmittedSecrets(ctx context.Context, body []byte) context.Context {
+	var payload struct {
+		Data struct {
+			Attributes struct {
+				DemoAccountPassword any `json:"demoAccountPassword"`
+				Secret              any `json:"secret"`
+			} `json:"attributes"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
 		return ctx
 	}
-	return context.WithValue(ctx, submittedSecretKey{}, *secret)
+	var secrets []string
+	for _, value := range []any{payload.Data.Attributes.DemoAccountPassword, payload.Data.Attributes.Secret} {
+		if secret, _ := value.(string); secret != "" {
+			secrets = append(secrets, secret, SanitizeTerminalText(secret))
+		}
+	}
+	if len(secrets) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, submittedSecretsKey{}, secrets)
 }
 
 func redactSubmittedSecret(ctx context.Context, value string) string {
-	secret, _ := ctx.Value(submittedSecretKey{}).(string)
-	for _, secretValue := range []string{secret, SanitizeTerminalText(secret)} {
-		if secretValue != "" {
-			value = strings.ReplaceAll(value, secretValue, RedactedValuePlaceholder)
+	secrets, _ := ctx.Value(submittedSecretsKey{}).([]string)
+	for _, secret := range secrets {
+		if secret != "" {
+			value = strings.ReplaceAll(value, secret, RedactedValuePlaceholder)
 		}
 	}
 	return value
@@ -43,7 +62,7 @@ func (e *submittedSecretRedactedError) Unwrap() error { return e.cause }
 // protocol values used to classify the error, so a short password must not
 // change them.
 func (e *APIError) redactSubmittedSecret(ctx context.Context) {
-	if ctx.Value(submittedSecretKey{}) == nil {
+	if ctx.Value(submittedSecretsKey{}) == nil {
 		return
 	}
 	redact := func(value string) string { return redactSubmittedSecret(ctx, value) }

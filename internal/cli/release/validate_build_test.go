@@ -492,3 +492,85 @@ func TestExecuteStageRejectsInternalOnlyBuildBeforeMutating(t *testing.T) {
 			result.FailedStep, metadataApplied, mutations, err)
 	}
 }
+
+func TestExecuteStageRejectsUnusableBuildBeforeMutating(t *testing.T) {
+	for _, test := range []struct{ name, old, new, want string }{
+		{"failed", `"version":"42"`, `"version":"42","processingState":"FAILED"`, "processingState FAILED"},
+		{"invalid", `"version":"42"`, `"version":"42","processingState":"INVALID"`, "processingState INVALID"},
+		{"other version", `"version":"2.4.0"`, `"version":"2.3.0"`, `build of version "2.3.0", not "2.4.0"`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d := releaseTestDeps()
+			client := newCheckpointBindingClient(t, func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123" {
+					body := strings.Replace(releaseBuildBody("BUILD_123", "APP_123", "IOS", "APP_STORE_ELIGIBLE"), test.old, test.new, 1)
+					return releaseJSONResponse(http.StatusOK, body)
+				}
+				return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+			})
+			d.Client = func() (*asc.Client, error) { return client, nil }
+
+			result, err := executeStage(context.Background(), d, runOptions{
+				AppID: "APP_123", Version: "2.4.0", BuildID: "BUILD_123", CopyMetadataFrom: "2.3.0", Platform: "IOS",
+				Timeout: releaseRunTimeout, Confirm: true, CheckpointFile: filepath.Join(t.TempDir(), "stage-checkpoint.json"),
+			})
+			if err == nil || !strings.Contains(err.Error(), test.want) || result.FailedStep != stepValidateBuild {
+				t.Fatalf("failed step = %q, error = %v; want %q from %s", result.FailedStep, err, test.want, stepValidateBuild)
+			}
+		})
+	}
+}
+
+func TestExecuteStageDryRunChecksReadinessWithThePlannedBuild(t *testing.T) {
+	for _, attached := range []string{"", "BUILD_123"} {
+		t.Run("attached "+attached, func(t *testing.T) {
+			d := releaseTestDeps()
+			origMetadataExecutor := metadataPushExecutor
+			origReadinessBuilder := readinessReportBuilder
+			t.Cleanup(func() {
+				metadataPushExecutor = origMetadataExecutor
+				readinessReportBuilder = origReadinessBuilder
+			})
+			metadataPushExecutor = func(context.Context, *shared.Deps, metadata.PushExecutionOptions) (metadata.PushPlanResult, error) {
+				return metadata.PushPlanResult{VersionID: "VERSION_123"}, nil
+			}
+			planned := ""
+			readinessReportBuilder = func(_ context.Context, _ *shared.Deps, opts validatecli.ReadinessOptions) (validation.Report, error) {
+				if opts.Build != nil {
+					planned = opts.Build.ID + " " + opts.Build.Version
+				}
+				return validation.Report{}, nil
+			}
+			client := newCheckpointBindingClient(t, func(req *http.Request) (*http.Response, error) {
+				if resp, ok := releaseBuildAppLinkageResponse(req); ok {
+					return resp, nil
+				}
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/apps/APP_123/appStoreVersions":
+					return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"2.4.0","platform":"IOS"}}]}`)
+				case "GET /v1/appStoreVersions/VERSION_123/build":
+					if attached != "" {
+						return releaseJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"`+attached+`"}}`)
+					}
+					return releaseJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+				}
+				return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+			})
+			d.Client = func() (*asc.Client, error) { return client, nil }
+
+			if _, err := executeStage(context.Background(), d, runOptions{
+				AppID: "APP_123", Version: "2.4.0", BuildID: "BUILD_123", MetadataDir: "./metadata/version/2.4.0", Platform: "IOS",
+				Timeout: releaseRunTimeout, DryRun: true, CheckpointFile: filepath.Join(t.TempDir(), "stage-checkpoint.json"),
+			}); err != nil {
+				t.Fatalf("executeStage() error: %v", err)
+			}
+			want := "BUILD_123 42"
+			if attached != "" {
+				want = ""
+			}
+			if planned != want {
+				t.Fatalf("readiness build = %q, want %q", planned, want)
+			}
+		})
+	}
+}

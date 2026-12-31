@@ -133,7 +133,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			result, err := runXcodeInject(xcodeInjectOptions{
+			result, err := runXcodeInject(ctx, xcodeInjectOptions{
 				ManifestPath: osPath(d, strings.TrimSpace(*manifestPath)),
 				SetValues:    []string(setValues),
 				Overwrite:    *overwrite,
@@ -182,7 +182,7 @@ func newXcodeInjectUsageError(format string, args ...any) error {
 	return xcodeInjectUsageError{message: fmt.Sprintf(format, args...)}
 }
 
-func runXcodeInject(opts xcodeInjectOptions) (xcodeInjectResult, error) {
+func runXcodeInject(ctx context.Context, opts xcodeInjectOptions) (xcodeInjectResult, error) {
 	opts.ManifestPath = strings.TrimSpace(opts.ManifestPath)
 	if opts.ManifestPath == "" {
 		return xcodeInjectResult{}, xcodeInjectUsageError{cause: &shared.MissingFlagError{Flag: "--manifest"}}
@@ -228,6 +228,9 @@ func runXcodeInject(opts xcodeInjectOptions) (xcodeInjectResult, error) {
 	// relative --manifest keeps producing relative output paths.
 	displayBase := filepath.Dir(opts.ManifestPath)
 	for i, output := range manifest.Outputs {
+		if err := ctx.Err(); err != nil {
+			return xcodeInjectResult{}, err
+		}
 		plan, err := planXcodeInjectOutput(root, baseDir, displayBase, values, output)
 		if err != nil {
 			return xcodeInjectResult{}, fmt.Errorf("output %d: %w", i+1, err)
@@ -236,6 +239,15 @@ func runXcodeInject(opts xcodeInjectOptions) (xcodeInjectResult, error) {
 	}
 
 	for i, plan := range plans {
+		if err := root.CheckWriteFilePreservingMode(plan.Path); err != nil {
+			return xcodeInjectResult{}, fmt.Errorf("output %d: %w", i+1, err)
+		}
+	}
+
+	for i, plan := range plans {
+		if err := ctx.Err(); err != nil {
+			return xcodeInjectResult{}, fmt.Errorf("stopped before output %d of %d: %w", i+1, len(plans), err)
+		}
 		fileResult, err := writeXcodeInjectBytes(root, plan, opts)
 		if err != nil {
 			return xcodeInjectResult{}, fmt.Errorf("output %d: %w", i+1, err)
@@ -594,6 +606,8 @@ func renderXcodeInjectValue(value any, values map[string]any) (any, error) {
 // because the plist encoder would write them as strings.
 func xcodeInjectPlistValue(value any) (any, error) {
 	switch typed := value.(type) {
+	case nil:
+		return nil, newXcodeInjectUsageError("plist values cannot be null; remove the null or give it a value")
 	case json.Number:
 		if integer, err := typed.Int64(); err == nil {
 			return integer, nil
@@ -613,6 +627,9 @@ func xcodeInjectPlistValue(value any) (any, error) {
 		}
 	case map[string]any:
 		for key, item := range typed {
+			if item == nil {
+				return nil, newXcodeInjectUsageError("plist value %q is null; remove it or give it a value", key)
+			}
 			converted, err := xcodeInjectPlistValue(item)
 			if err != nil {
 				return nil, err
@@ -680,7 +697,7 @@ func writeXcodeInjectBytes(root rootfs.Root, plan xcodeInjectOutputPlan, opts xc
 		}
 		return result, nil
 	}
-	if _, err := root.WriteFrom(plan.Path, bytes.NewReader(plan.Payload), 0o644); err != nil {
+	if err := root.WriteFilePreservingMode(plan.Path, plan.Payload, 0o644); err != nil {
 		return xcodeInjectFileResult{}, err
 	}
 	if plan.Type == "copy" {

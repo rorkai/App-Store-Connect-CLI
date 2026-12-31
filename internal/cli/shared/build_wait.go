@@ -54,7 +54,8 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 	uploadID = strings.TrimSpace(uploadID)
 
 	preReleaseID := ""
-	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
+	answered := false
+	build, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
 		var upload *asc.BuildUploadResponse
 		if uploadID != "" {
 			var err error
@@ -63,7 +64,9 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 				if !IsBuildWaitNotVisibleYet(err) {
 					return nil, false, err
 				}
+				answered = true
 			} else {
+				answered = true
 				if err := BuildUploadFailureError(upload); err != nil {
 					return nil, false, enrichBuildUploadFailure(ctx, client, appID, upload, err)
 				}
@@ -108,6 +111,10 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 		}
 		return nil, false, nil
 	}, asc.PollOptions{Tolerate: isTransientBuildWaitError, Stderr: stderr})
+	if answered {
+		err = markDeadline(err, errBuildStateRead)
+	}
+	return build, err
 }
 
 // getBuildUploadWithLinkedBuild reads a build upload including its build

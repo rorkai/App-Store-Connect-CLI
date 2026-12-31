@@ -4,6 +4,8 @@ package asc
 type MerchantIDAttributes struct {
 	Name       string `json:"name"`
 	Identifier string `json:"identifier"`
+
+	api apiAttributes
 }
 
 // MerchantIDUpdateAttributes describes attributes for updating a merchant ID.

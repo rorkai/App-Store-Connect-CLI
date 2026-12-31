@@ -118,6 +118,15 @@ func (r webBundleIDCapabilityRelationship) toOneRelationshipID(name string) stri
 	return strings.TrimSpace(relationship.Data.ID)
 }
 
+// hasRelationshipData reports whether the relationship names its target, which
+// includes an explicit null for no target.
+func (r webBundleIDCapabilityRelationship) hasRelationshipData(name string) bool {
+	var relationship map[string]json.RawMessage
+	_ = json.Unmarshal(r.Relationships[name], &relationship)
+	_, ok := relationship["data"]
+	return ok
+}
+
 func (r webBundleIDCapabilityRelationship) capabilityID() string {
 	return strings.ToUpper(r.toOneRelationshipID("capability"))
 }
@@ -191,12 +200,41 @@ func (c *Client) SyncAppClipBundleIDCapability(ctx context.Context, req AppClipB
 	}
 
 	payload := buildAppClipBundleIDCapabilityPatchRequest(current, existing, req)
-	if _, err := c.doIrisV1Request(ctx, http.MethodPatch, fmt.Sprintf("/bundleIds/%s", url.PathEscape(req.BundleID)), payload); err != nil {
+	body, err = c.doIrisV1Request(ctx, http.MethodPatch, fmt.Sprintf("/bundleIds/%s", url.PathEscape(req.BundleID)), payload)
+	if err != nil {
 		return nil, err
+	}
+	if appClipBundleIDSyncContradicted(body, req) {
+		return nil, newDeveloperBundleIDUnverifiedError("the answer to the update of Bundle ID %s does not show %s with the requested state, parent, and settings", req.BundleID, req.Capability)
 	}
 	result.Changed = true
 	result.Status = "synced"
 	return result, nil
+}
+
+// appClipBundleIDSyncContradicted reports whether the answer to a write lists
+// the capability, but no record of it agrees with the request. Parts that the
+// answer leaves out contradict nothing.
+func appClipBundleIDSyncContradicted(body []byte, req AppClipBundleIDCapabilitySyncRequest) bool {
+	var updated webBundleIDResponse
+	if err := json.Unmarshal(body, &updated); err != nil {
+		return false
+	}
+	contradicted := false
+	for _, capability := range currentBundleIDCapabilities(updated) {
+		if capability.capabilityID() != req.Capability {
+			continue
+		}
+		_, hasEnabled := capability.Attributes["enabled"].(bool)
+		settings, hasSettings := capability.settings()
+		if (!hasEnabled || capability.enabled() == req.Enabled) &&
+			(!capability.hasRelationshipData("parentBundleId") || capability.parentBundleID() == req.ParentBundleID) &&
+			(!hasSettings || !req.SettingsProvided || requestedSettingsApplied(req.Settings, settings)) {
+			return false
+		}
+		contradicted = true
+	}
+	return contradicted
 }
 
 // appClipBundleIDCapabilityAlreadySynced reports whether the current graph

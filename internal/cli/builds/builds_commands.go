@@ -52,9 +52,10 @@ func newBuildsUploadCommand(d *shared.Deps) *ffcli.Command {
 	verifyChecksum := fs.Bool("checksum", false, "Verify upload checksums if provided by API")
 	testNotes := fs.String("test-notes", "", "What to Test notes (waits for build discovery)")
 	locale := fs.String("locale", "", "Locale for --test-notes (e.g., en-US)")
+	fromDir := fs.String("from-dir", "", "Directory with What to Test notes, one UTF-8 text file per App Store language (en-US.txt; waits for build discovery)")
 	wait := fs.Bool("wait", false, "Wait for build processing to complete")
-	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait and --test-notes")
-	timeout := fs.Duration("timeout", 0, "Maximum time for --wait and --test-notes after the upload is committed (default 30m, or ASC_TIMEOUT when it is longer)")
+	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait, --test-notes, and --from-dir")
+	timeout := fs.Duration("timeout", 0, "Maximum time for --wait, --test-notes, and --from-dir after the upload is committed (default 30m, or ASC_TIMEOUT when it is longer)")
 	verifyTimeout := fs.Duration("verify-timeout", 0, "How long to watch for immediate post-commit upload failures (0 to disable)")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
@@ -75,13 +76,16 @@ created from the upload, the receipt includes its buildId. If verification
 ends before the build is visible, a notice on stderr explains how to look it up.
 When --test-notes is set, the command waits only until the build appears, then
 creates or updates the requested localization. Add --wait when the invocation
-must also wait for processing to complete. These waits last up to 30m, or
-ASC_TIMEOUT when it is longer; set another limit with --timeout. It starts when
-the upload is committed, and ASC_UPLOAD_TIMEOUT bounds the file transfer.
+must also wait for processing to complete. --from-dir does the same for several
+languages: one UTF-8 text file per App Store language, named after it (en-US.txt,
+de-DE.txt). Every .txt file is checked before the upload starts; other files are
+ignored. These waits last up to 30m, or ASC_TIMEOUT when it is longer; set
+another limit with --timeout. It starts when the upload is committed, and
+ASC_UPLOAD_TIMEOUT bounds the file transfer.
 Use --if-exists skip to make reruns safe: when App Store Connect already accepted
 an upload with the same version, build number, and platform, the command sends
 nothing and prints that upload's receipt with alreadyUploaded set; --wait,
---test-notes, and --verify-timeout do not run for it. Without --if-exists skip,
+--test-notes, --from-dir, and --verify-timeout do not run for it. Without --if-exists skip,
 a duplicate rejection names the upload that already landed.
 Use --reserve-only to create the build upload in App Store Connect and print its
 upload operations without sending the file. --dry-run does the same and prints
@@ -106,6 +110,7 @@ Examples:
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only --include-sensitive
   asc builds upload --app "123456789" --ipa "app.ipa" --test-notes "Test flow" --locale "en-US"
+  asc builds upload --app "123456789" --ipa "app.ipa" --from-dir "./test-notes"
   asc builds upload --app "123456789" --pkg "path/to/app.pkg" --version "1.0.0" --build-number "123"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -217,6 +222,22 @@ Examples:
 
 			testNotesValue := strings.TrimSpace(*testNotes)
 			localeValue := strings.TrimSpace(*locale)
+			var localizedNotes []shared.LocalizedTestNotes
+			if shared.FlagProvided(fs, "from-dir") {
+				if shared.FlagProvided(fs, "test-notes", "locale") {
+					return d.InvalidUsageError("builds upload: --from-dir cannot be used with --test-notes or --locale")
+				}
+				if reserve {
+					return d.InvalidUsageError("builds upload: --from-dir is not supported with " + reserveFlag)
+				}
+				if err := d.RejectBlankFlags(fs, "from-dir"); err != nil {
+					return err
+				}
+				localizedNotes, err = d.ReadTestNotesDir(strings.TrimSpace(*fromDir))
+				if err != nil {
+					return fmt.Errorf("builds upload: %w", err)
+				}
+			}
 			if testNotesValue != "" && localeValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --locale is required with --test-notes")
 				return shared.MissingRequiredUsageError("--locale")
@@ -238,15 +259,16 @@ Examples:
 				}
 				testNotesValue = normalizedNotes
 			}
-			if (*wait || testNotesValue != "") && *pollInterval <= 0 {
+			hasTestNotes := testNotesValue != "" || len(localizedNotes) > 0
+			if (*wait || hasTestNotes) && *pollInterval <= 0 {
 				return d.InvalidUsageError("builds upload: --poll-interval must be greater than 0")
 			}
 			timeoutSet := shared.FlagProvided(fs, "timeout")
 			if timeoutSet && *timeout <= 0 {
 				return d.InvalidUsageError("builds upload: --timeout must be greater than 0")
 			}
-			if timeoutSet && !*wait && testNotesValue == "" {
-				return d.InvalidUsageError("builds upload: --timeout requires --wait or --test-notes; ASC_UPLOAD_TIMEOUT bounds the file transfer")
+			if timeoutSet && !*wait && !hasTestNotes {
+				return d.InvalidUsageError("builds upload: --timeout requires --wait, --test-notes, or --from-dir; ASC_UPLOAD_TIMEOUT bounds the file transfer")
 			}
 
 			versionValue := strings.TrimSpace(*version)
@@ -308,7 +330,7 @@ Examples:
 			}
 
 			timeoutValue := d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
-			if *wait || testNotesValue != "" {
+			if *wait || hasTestNotes {
 				timeoutValue = max(d.ResolveTimeout(shared.RequestTimeoutSetting, buildWaitDefaultTimeout), buildWaitDefaultTimeout)
 			}
 			requestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
@@ -442,7 +464,7 @@ Examples:
 				result.Operations = nil
 
 				buildLookup := fmt.Sprintf("asc builds info --app %q --build-number %q --version %q --platform %s --wait", resolvedAppID, buildNumberValue, versionValue, platformValue)
-				if *wait || testNotesValue != "" {
+				if *wait || hasTestNotes {
 					waitTimeout := timeoutValue
 					if timeoutSet {
 						waitTimeout = *timeout
@@ -455,17 +477,23 @@ Examples:
 						}
 					}
 					resumeSelector := []string{"--app", resolvedAppID, "--version", versionValue, "--build-number", buildNumberValue, "--platform", string(platformValue), "--since", uploadStarted.UTC().Format(time.RFC3339)}
+					markWaitDeadline := func(err error) error {
+						if timeoutSet && errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+							return shared.MarkTimeoutFlagDeadline(err)
+						}
+						return err
+					}
 					waitError := func(err error) error {
 						if errors.Is(err, context.DeadlineExceeded) && errors.Is(waitCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 							notReady := fmt.Sprintf("upload %s is committed, but build %s (%s) was not ready within %s", uploadResp.Data.ID, buildNumberValue, versionValue, waitTimeout)
 							if resume, ok := buildsWaitCommand(append(resumeSelector, "--fail-on-invalid", "--timeout", "30m")); ok {
 								notReady += "; keep waiting with: " + resume
 							}
-							err = fmt.Errorf("%s: %w", notReady, err)
-							if timeoutSet {
-								err = shared.MarkTimeoutFlagDeadline(err)
+							stateRead := result.BuildID != "" || shared.BuildStateWasRead(err)
+							err = markWaitDeadline(fmt.Errorf("%s: %w", notReady, err))
+							if stateRead {
+								err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
 							}
-							err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
 						}
 						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 					}
@@ -480,11 +508,17 @@ Examples:
 					result.BuildID = buildResp.Data.ID
 					resumeSelector = []string{"--build-id", buildResp.Data.ID}
 
-					if testNotesValue != "" {
+					if len(localizedNotes) > 0 {
+						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes in %d languages...\n", buildResp.Data.ID, len(localizedNotes))
+						upsertOpts := shared.UpsertBetaBuildLocalizationOptions{AppID: resolvedAppID, Diagnostics: d.IO.ErrOut}
+						if _, err := shared.UpsertTestNotes(waitCtx, client, buildResp.Data.ID, localizedNotes, upsertOpts); err != nil {
+							return shared.WithTestNotesDirRetry(fmt.Errorf("builds upload: %w", markWaitDeadline(err)), buildResp.Data.ID, strings.TrimSpace(*fromDir))
+						}
+					} else if testNotesValue != "" {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes...\n", buildResp.Data.ID)
 						upsertOpts := shared.UpsertBetaBuildLocalizationOptions{AppID: resolvedAppID, Diagnostics: d.IO.ErrOut}
 						if _, err := shared.UpsertBetaBuildLocalization(waitCtx, client, buildResp.Data.ID, localeValue, testNotesValue, upsertOpts); err != nil {
-							return fmt.Errorf("builds upload: %w", shared.NewTestNotesRecoveryError(buildResp.Data.ID, localeValue, testNotesValue, true, err))
+							return fmt.Errorf("builds upload: %w", shared.NewTestNotesRecoveryError(buildResp.Data.ID, localeValue, testNotesValue, true, markWaitDeadline(err)))
 						}
 					}
 
@@ -633,6 +667,29 @@ func normalizeBuildsListBetaReviewStates(d *shared.Deps, value string) ([]string
 	return states, nil
 }
 
+func bindBuildsGroupFilterFlag(fs *flag.FlagSet) *shared.OnceCSVValue {
+	groups := shared.BindOnceCSVFlag(fs, "group", "Filter by beta group ID or name, comma-separated")
+	shared.BindFlagAlias(fs, "group-id", "group")
+	return groups
+}
+
+// resolveBuildsGroupFilter turns a --group filter value into the app's beta
+// group IDs. An empty value is no filter.
+func resolveBuildsGroupFilter(ctx context.Context, client *asc.Client, appID, value string) ([]string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	resolved, err := shared.ResolveBetaGroups(ctx, client, appID, value, shared.ResolveBetaGroupsOptions{ExistingOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(resolved))
+	for _, group := range resolved {
+		ids = append(ids, group.ID)
+	}
+	return ids, nil
+}
+
 // buildsListDefaultInclude is always requested so the table renderer can resolve
 // each build's marketing version.
 const buildsListDefaultInclude = "preReleaseVersion"
@@ -700,6 +757,7 @@ func newBuildsListCommand(d *shared.Deps) *ffcli.Command {
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	processingState := fs.String("processing-state", "", "Filter by processing state: VALID, PROCESSING, FAILED, INVALID, or all")
 	betaReviewState := fs.String("beta-review-state", "", "Filter by beta app review state, comma-separated ("+strings.Join(buildsListBetaReviewStates, ", ")+")")
+	groups := bindBuildsGroupFilterFlag(fs)
 	include := fs.String("include", "", "Include related resources, comma-separated ("+strings.Join(buildsListIncludeValues, ", ")+")")
 	fields := fs.String("fields", "", "Build fields to include, comma-separated: "+strings.Join(shared.IncludedResourceFields("builds"), ", "))
 	includedFields := shared.BindIncludedFieldFlags(fs, buildsIncludedResources)
@@ -728,6 +786,7 @@ Examples:
   asc builds list --app "123456789" --processing-state "PROCESSING"
   asc builds list --app "123456789" --processing-state "all"
   asc builds list --app "123456789" --beta-review-state "WAITING_FOR_REVIEW,IN_REVIEW"
+  asc builds list --app "123456789" --group "External Testers"
   asc builds list --app "123456789" --include "buildBetaDetail,betaGroups"
   asc builds list --app "123456789" --fields "version,processingState,expired"
   asc builds list --app "123456789" --exclude-expired
@@ -745,9 +804,12 @@ Examples:
 				fs,
 				"builds list",
 				200,
-				"beta-review-state", "include", "fields", "sort", "platform", "processing-state",
+				"beta-review-state", "group", "include", "fields", "sort", "platform", "processing-state",
 				"version", "build-number", "limit", "exclude-expired", "not-expired",
 			); err != nil {
+				return err
+			}
+			if err := d.RejectBlankFlags(fs, "group"); err != nil {
 				return err
 			}
 			nextValue := strings.TrimSpace(*next)
@@ -809,10 +871,15 @@ Examples:
 			defer cancel()
 
 			if resolvedAppID != "" && nextValue == "" {
-				resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(*appID))
 				if err != nil {
 					return fmt.Errorf("builds: %w", err)
 				}
+			}
+
+			groupIDs, err := resolveBuildsGroupFilter(requestCtx, client, resolvedAppID, groups.String())
+			if err != nil {
+				return fmt.Errorf("builds: %w", err)
 			}
 
 			preReleaseVersionIDs := []string{}
@@ -847,6 +914,9 @@ Examples:
 			}
 			if len(betaReviewStateValues) > 0 {
 				opts = append(opts, asc.WithBuildsBetaReviewStates(betaReviewStateValues))
+			}
+			if len(groupIDs) > 0 {
+				opts = append(opts, asc.WithBuildsBetaGroups(groupIDs))
 			}
 			if *excludeExpired || *notExpired {
 				opts = append(opts, asc.WithBuildsExpired(false))

@@ -50,9 +50,8 @@ func TestXcodeCloudWaitTimeoutWithoutAStatusIsNotCalledNotReady(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	synctest.Test(t, func(t *testing.T) {
 		reg := asctest.NewRegistry(t)
-		for range 2 {
-			reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded })
-		}
+		reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded })
+		reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"ciBuildRuns","id":"run-1"}}`))
 		client := newDoctorLogTestClient(t, reg)
 		d := shared.DefaultDeps()
 		d.IO.ErrOut = &bytes.Buffer{}

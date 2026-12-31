@@ -3,6 +3,7 @@ package asc
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -424,13 +425,18 @@ func gameCenterMetricsRows(resp *GameCenterMetricsResponse) ([]string, [][]strin
 	headers := []string{"Start", "End", "Granularity", "Values", "Dimensions"}
 	var rows [][]string
 	for _, item := range resp.Data {
+		// The links belong to the JSON output; the column shows only values.
+		dimensions := maps.Clone(item.Dimensions)
+		for name, dimension := range dimensions {
+			dimensions[name] = GameCenterMetricsDimension{Data: dimension.Data}
+		}
 		for _, point := range item.DataPoints {
 			rows = append(rows, []string{
 				point.Start,
 				point.End,
 				formatMetricGranularity(item.Granularity),
 				formatMetricJSON(point.Values),
-				formatMetricJSON(item.Dimensions),
+				formatMetricJSON(dimensions),
 			})
 		}
 	}
