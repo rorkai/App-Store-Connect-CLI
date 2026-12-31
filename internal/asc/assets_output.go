@@ -603,13 +603,22 @@ func assetDeliveryStateValue(state *AssetDeliveryState) string {
 	return state.State
 }
 
-// appPreviewDeliveryStateValue prefers the video state, since Apple can report
-// a failed video next to a complete asset.
+// appPreviewDeliveryStateValue shows a failure of either state first, then the
+// video state. Video errors without a state count as a failure.
 func appPreviewDeliveryStateValue(attrs AppPreviewAttributes) string {
-	if video := attrs.VideoDeliveryState; video != nil && video.State != nil && strings.TrimSpace(*video.State) != "" {
-		return *video.State
+	asset, video := assetDeliveryStateValue(attrs.AssetDeliveryState), ""
+	if delivery := attrs.VideoDeliveryState; delivery != nil {
+		if delivery.State != nil {
+			video = strings.TrimSpace(*delivery.State)
+		}
+		if video == "" && len(delivery.Errors) > 0 {
+			video = "FAILED"
+		}
 	}
-	return assetDeliveryStateValue(attrs.AssetDeliveryState)
+	if video == "" || strings.EqualFold(strings.TrimSpace(asset), "FAILED") {
+		return asset
+	}
+	return video
 }
 
 func assetUploadItemState(item AssetUploadResultItem) string {

@@ -260,16 +260,16 @@ func LoadReviewManifest(path string) (*ReviewManifest, error) {
 }
 
 // RelocateFramedPaths points the entries at the framed images beside outputDir,
-// or beside a manifest selected elsewhere, when the review was moved or copied
-// together with them. Once that directory exists, an image missing from it is
-// not taken from the original one. An entry without a hash cannot prove that
-// both images are the same, so it keeps an original that still exists.
+// or beside the manifest when outputDir is empty, when the review was moved or
+// copied together with them. Once that directory exists, an image missing from
+// it is not taken from the original one. An entry without a hash cannot prove
+// that both images are the same, so it keeps its original path.
 func (manifest *ReviewManifest) RelocateFramedPaths(manifestPath, outputDir string) {
 	manifestDir := filepath.Dir(manifestPath)
 	if manifest.OutputDir == "" || manifest.FramedDir == "" || sameMatrixPath(manifestDir, manifest.OutputDir) {
 		return
 	}
-	if sameMatrixPath(outputDir, manifest.OutputDir) {
+	if outputDir == "" || sameMatrixPath(outputDir, manifest.OutputDir) {
 		outputDir = manifestDir
 	}
 	framedFromOutput, ok := relativePhysicalPath(manifest.OutputDir, manifest.FramedDir)
@@ -286,10 +286,7 @@ func (manifest *ReviewManifest) RelocateFramedPaths(manifestPath, outputDir stri
 	}
 	for i := range manifest.Entries {
 		entry := &manifest.Entries[i]
-		if entry.FramedRelative == "" {
-			continue
-		}
-		if _, err := os.Lstat(entry.FramedPath); entry.FramedHash != "" || errors.Is(err, os.ErrNotExist) {
+		if entry.FramedRelative != "" && entry.FramedHash != "" {
 			entry.FramedPath = filepath.Join(framedDir, filepath.FromSlash(entry.FramedRelative))
 		}
 	}
@@ -728,6 +725,9 @@ func readReviewApprovals(path string, hashes map[string]string) (map[string]bool
 
 func (entry ReviewEntry) verifyImage(ctx context.Context, expected string) error {
 	if expected == "" {
+		if _, err := os.Lstat(entry.FramedPath); entry.FramedPath != "" && errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("screenshot %q has no image hash and its image %q no longer exists; generate the review again and approve it again", entry.Key, entry.FramedPath)
+		}
 		return nil
 	}
 	if entry.FramedHash == expected {

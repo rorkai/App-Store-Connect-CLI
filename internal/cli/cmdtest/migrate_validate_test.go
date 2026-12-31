@@ -245,3 +245,38 @@ func TestMigrateValidateRejectsMissingMetadataDir(t *testing.T) {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}
 }
+
+// Catches validate passing a locale that import refuses because only its
+// screenshots need it.
+func TestMigrateValidateChecksScreenshotLocalesLikeImport(t *testing.T) {
+	for _, tc := range []struct {
+		name, deliverfile string
+		emptyFolder       bool
+		wantLocales       []string
+	}{
+		{name: "empty metadata folder", emptyFolder: true, wantLocales: []string{"en-US", "nl"}},
+		{name: "screenshots only", wantLocales: []string{"en-US", "nl"}},
+		{name: "screenshots skipped", emptyFolder: true, deliverfile: "skip_screenshots(true)\n", wantLocales: []string{"en-US"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			metadata := map[string]map[string]string{"en-US": {"description.txt": "English description"}}
+			if tc.emptyFolder {
+				metadata["nl"] = map[string]string{"description.txt": ""}
+			}
+			root := writeMigrateImportMetadata(t, metadata)
+			writeFile(t, filepath.Join(root, "Deliverfile"), tc.deliverfile)
+			screenshots := filepath.Join(root, "screenshots", "nl")
+			if err := os.MkdirAll(screenshots, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(screenshots, "iphone6.7_01.png"), string(pngBytes(t, 1290, 2796)))
+
+			result := runMigrateValidate(t, root)
+			_, _, importErr := runRootWithDeps(t, nil, "migrate", "import", "--fastlane-dir", root, "--app", "123456789", "--version-id", "version-1", "--dry-run")
+
+			if result.Valid != (importErr == nil) || !slices.Equal(result.Locales, tc.wantLocales) {
+				t.Fatalf("validate = %+v, import error = %v, want the same verdict on %v", result, importErr, tc.wantLocales)
+			}
+		})
+	}
+}

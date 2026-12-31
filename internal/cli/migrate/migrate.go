@@ -1687,7 +1687,13 @@ Examples:
 			}
 			defer cleanup()
 
-			localizations, emptyLocales := splitEmptyLocalizations(metadataDir, localizations, collectLocales(nil, appInfoLocs, nil), previews)
+			// Import also creates the locales that only screenshots need. It
+			// reports screenshot files it cannot use; this checks metadata.
+			var screenshotPlan []ScreenshotPlan
+			if inputs.ScreenshotsDir != "" {
+				screenshotPlan, _, _ = discoverScreenshotPlanWithOpenFiles(d, inputs.ScreenshotsDir, false)
+			}
+			localizations, emptyLocales := splitEmptyLocalizations(metadataDir, localizations, collectLocales(nil, appInfoLocs, screenshotPlan), previews)
 			skipped = append(skipped, emptyLocales...)
 
 			// Validate and collect issues
@@ -1710,6 +1716,17 @@ Examples:
 				}
 				issues = append(issues, validateVersionLocalization(loc)...)
 			}
+
+			for _, locale := range collectLocales(nil, nil, screenshotPlan) {
+				if slices.Contains(locales, locale) {
+					continue
+				}
+				locales = append(locales, locale)
+				if issue := localeCreateIssue(locale); issue != nil {
+					issues = append(issues, *issue)
+				}
+			}
+			slices.Sort(locales)
 
 			for _, loc := range appInfoLocs {
 				issues = append(issues, validateAppInfoLocalization(loc)...)

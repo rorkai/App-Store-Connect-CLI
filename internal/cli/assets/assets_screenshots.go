@@ -352,6 +352,8 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 		return zero, err
 	}
 
+	// A replacement deletes what it reads, so no page may leave the selected set.
+	ctx = asc.WithNoRedirectReads(ctx)
 	cfg := screenshotUploadConfig[T]{
 		Deps:           d,
 		Client:         client,

@@ -399,3 +399,26 @@ func TestAppScreenshotListResultLocaleRowsRemoveTerminalControls(t *testing.T) {
 	})
 	assertRowsAreInert(t, headers, rows)
 }
+
+// Catches a preview table hiding a failed upload behind the other state.
+func TestAppPreviewRowsShowFailureOfEitherState(t *testing.T) {
+	state := func(value string) *string { return &value }
+	failed := &AssetDeliveryState{State: "FAILED"}
+	complete := &AssetDeliveryState{State: "COMPLETE"}
+	for _, tc := range []struct {
+		asset *AssetDeliveryState
+		video *AppMediaVideoState
+		want  string
+	}{
+		{asset: failed, video: &AppMediaVideoState{State: state("PROCESSING")}, want: "FAILED"},
+		{asset: complete, video: &AppMediaVideoState{Errors: []StateDetail{{Code: "BAD_VIDEO"}}}, want: "FAILED"},
+		{asset: complete, video: &AppMediaVideoState{State: state("FAILED")}, want: "FAILED"},
+		{asset: complete, video: &AppMediaVideoState{State: state("PROCESSING")}, want: "PROCESSING"},
+		{asset: complete, video: &AppMediaVideoState{}, want: "COMPLETE"},
+	} {
+		_, rows := appPreviewSetsWithPreviewsRows([]AppPreviewSetWithPreviews{{Previews: []Resource[AppPreviewAttributes]{{Attributes: AppPreviewAttributes{AssetDeliveryState: tc.asset, VideoDeliveryState: tc.video}}}}})
+		if got := rows[0][len(rows[0])-1]; got != tc.want {
+			t.Errorf("state = %q for asset %+v and video %+v, want %q", got, tc.asset, tc.video, tc.want)
+		}
+	}
+}

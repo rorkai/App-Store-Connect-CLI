@@ -72,6 +72,9 @@ type screenshotReviewPlanOptions struct {
 	Replace         bool
 	Apply           bool
 	Confirm         bool
+
+	// ImagesBesideManifest is set when only the manifest was selected.
+	ImagesBesideManifest bool
 }
 
 type screenshotGroupKey struct {
@@ -122,6 +125,8 @@ Examples:
 				SkipExisting:    *skipExisting,
 				Replace:         *replace,
 				Apply:           false,
+
+				ImagesBesideManifest: strings.TrimSpace(*manifestPath) != "" && !shared.FlagProvided(fs, "review-output-dir"),
 			})
 			if printErr := printScreenshotReviewPlanResult(d, result, output); printErr != nil {
 				return printErr
@@ -178,6 +183,8 @@ Examples:
 				Replace:         *replace,
 				Apply:           true,
 				Confirm:         *confirm,
+
+				ImagesBesideManifest: strings.TrimSpace(*manifestPath) != "" && !shared.FlagProvided(fs, "review-output-dir"),
 			})
 			if printErr := printScreenshotReviewPlanResult(d, result, output); printErr != nil {
 				return printErr
@@ -252,7 +259,11 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 	if err != nil {
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), err)
 	}
-	manifest.RelocateFramedPaths(manifestPath, reviewOutputDir)
+	imagesDir := reviewOutputDir
+	if opts.ImagesBesideManifest {
+		imagesDir = ""
+	}
+	manifest.RelocateFramedPaths(manifestPath, imagesDir)
 	approvals, err := reviewshots.VerifiedReviewApprovals(requestCtx, approvalPath, manifest)
 	if err != nil {
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), err)
