@@ -131,6 +131,26 @@ func (c *Client) requestAuth(ctx context.Context) (string, string, error) {
 	return signedToken, c.keyID, nil
 }
 
+// checkRejectedKey marks err, the 401 in resp, as repeatable when this client's
+// API key was accepted before, and drops the refused token so the next attempt
+// signs a new one. Once the retries ran out, a 401 is final until another
+// request succeeds, so a revoked key cannot slow down every item of a long run.
+func (c *Client) checkRejectedKey(req *http.Request, resp *http.Response, err error) error {
+	if resp.StatusCode != http.StatusUnauthorized || c.bearer != nil || !c.keyAccepted.Load() {
+		return err
+	}
+	// After a redirect, the 401 says nothing about the request asc sent.
+	if resp.Request != nil && resp.Request.Response != nil {
+		return err
+	}
+	c.jwtMu.Lock()
+	defer c.jwtMu.Unlock()
+	if req.Header.Get("Authorization") == "Bearer "+c.cachedJWT {
+		c.cachedJWT = ""
+	}
+	return &rejectedKeyError{client: c, err: err}
+}
+
 // GenerateJWT generates a JWT for ASC API authentication.
 func GenerateJWT(keyID, issuerID string, privateKey *ecdsa.PrivateKey) (string, error) {
 	return generateJWTForAudience(keyID, issuerID, privateKey, ascJWTAudience)
@@ -192,7 +212,8 @@ func ApplyRequestTimeout(ctx context.Context) (context.Context, context.CancelFu
 // do performs an HTTP request and returns the response.
 // GET/HEAD requests use retry logic for transient failures by default.
 // Mutating requests are throttled and retried only when App Store Connect
-// rejects them with 429; see isRateLimitRejection.
+// rejects them with 429, or with 401 for a key it accepted before; see
+// isRateLimitRejection and rejectedKeyError.
 func (c *Client) do(ctx context.Context, method, path string, body io.Reader) ([]byte, error) {
 	if err := validateMutatingRequestTarget(method, path); err != nil {
 		return nil, err
@@ -250,7 +271,8 @@ func WithDispatchedMutationCompletion(ctx context.Context) context.Context {
 }
 
 // RetryGuardedMutation reruns a single mutation and its eligibility checks after
-// a rate-limit rejection. Each attempt must issue at most one write.
+// a rate-limit rejection, or a 401 for a key accepted before. Each attempt must
+// issue at most one write.
 func RetryGuardedMutation[T any](ctx context.Context, attempt func(context.Context, bool) (T, error)) (T, error) {
 	ctx = context.WithValue(ctx, guardedMutationAttemptKey{}, true)
 	replay := false
@@ -608,11 +630,12 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 				// backoff (1s/2s/4s by default) and retry budget apply.
 				return nil, &RetryableError{Err: err}
 			}
-			return nil, err
+			return nil, c.checkRejectedKey(req, resp, err)
 		}
 		return nil, fmt.Errorf("API request failed with status %d", resp.StatusCode)
 	}
 
+	c.keyAccepted.Store(true)
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		readErr := &responseBodyReadError{err: err, write: shouldLimitMutatingMethod(method)}
@@ -1174,10 +1197,11 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 			return nil, &RetryableError{Err: statusErr, RetryAfter: retryAfter}
 		}
 		if err := c.parseAuthenticatedResponseError(respBody, resp); err != nil {
-			return nil, err
+			return nil, c.checkRejectedKey(req, resp, err)
 		}
 		return nil, fmt.Errorf("API request failed with status %d", resp.StatusCode)
 	}
+	c.keyAccepted.Store(true)
 	return resp, nil
 }
 
