@@ -134,7 +134,10 @@ Examples:
 			case err := <-serveErr:
 				return fmt.Errorf("storekit notifications listen: %w", err)
 			case <-ctx.Done():
-				shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				// A second interrupt ends the wait for running commands.
+				interruptCtx, stopInterrupt := shared.NotifyTerminationContext(context.Background())
+				defer stopInterrupt()
+				shutdownCtx, cancel := context.WithTimeout(interruptCtx, 5*time.Second)
 				defer cancel()
 				if server.Shutdown(shutdownCtx) != nil {
 					stopCommands()
@@ -222,13 +225,16 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 	}
 	trackReplay := r.roots != nil && notification.NotificationUUID != ""
 	if trackReplay {
-		if _, duplicate := r.pending.Reserve(notification.NotificationUUID, 0, nil); duplicate {
-			http.Error(w, "notification is still being processed", http.StatusServiceUnavailable)
-			return
+		_, duplicate := r.pending.Reserve(notification.NotificationUUID, 0, nil)
+		if !duplicate {
+			defer r.pending.Forget(notification.NotificationUUID)
 		}
-		defer r.pending.Forget(notification.NotificationUUID)
 		if r.done.Contains(notification.NotificationUUID) {
 			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if duplicate {
+			http.Error(w, "notification is still being processed", http.StatusServiceUnavailable)
 			return
 		}
 	}

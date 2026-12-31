@@ -134,11 +134,14 @@ func (s *RecentIDSet) Reserve(id string, limit int, onAccept func() bool) (reser
 	return true, false
 }
 
-// Contains reports whether id is in the set.
+// Contains reports whether id is in the set, and keeps it there longer if so.
 func (s *RecentIDSet) Contains(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.ids[id]
+	elem, ok := s.ids[id]
+	if ok {
+		s.order.MoveToFront(elem)
+	}
 	return ok
 }
 
