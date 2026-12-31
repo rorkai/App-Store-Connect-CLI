@@ -125,7 +125,7 @@ func (c *Client) SetSubscriptionPlanPrices(ctx context.Context, subscriptionID s
 		Data jsonAPIResource `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse subscription pricing response: %w", err)
+		return nil, unreadableChangeError(fmt.Errorf("failed to parse subscription pricing response: %w", err))
 	}
 	if returnedID := strings.TrimSpace(payload.Data.ID); returnedID != "" && returnedID != subscriptionID {
 		return nil, fmt.Errorf("apple returned subscription %q after patching %q", returnedID, subscriptionID)

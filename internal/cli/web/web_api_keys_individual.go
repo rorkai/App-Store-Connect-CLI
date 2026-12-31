@@ -208,7 +208,7 @@ Examples:
 				return client.RegisterIndividualAPIKey(requestCtx, keyID, string(publicPEM))
 			})
 			if err != nil {
-				return fmt.Errorf("individual API key %q public-key registration was not confirmed; private key artifact was retained at %q; inspect the remote key before retrying: %w", keyID, p8Path, withWebAuthHint(err, "web api-keys create-individual"))
+				return fmt.Errorf("individual API key %q public-key registration was not confirmed; private key artifact was retained at %q; inspect the remote key before retrying: %w", keyID, p8Path, explainWebError(err, "web api-keys create-individual"))
 			}
 
 			var verified []webcore.IndividualAPIKey

@@ -268,6 +268,12 @@ func (e *ChangeRequestError) Error() string { return e.Err.Error() }
 
 func (e *ChangeRequestError) Unwrap() error { return e.Err }
 
+// unreadableChangeError marks an answer to a change that arrived but could not
+// be read, so the change may have applied.
+func unreadableChangeError(err error) error {
+	return &ChangeRequestError{Err: &UnreadableResponseError{Err: err}}
+}
+
 // APIError wraps non-2xx internal web API responses.
 //
 // The raw body is retained for internal classification and tests, but Error()
