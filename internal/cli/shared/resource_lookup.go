@@ -564,10 +564,16 @@ func listAppSubscriptionCandidates(ctx context.Context, client subscriptionSelec
 	var incomplete []string
 	seen := make(map[string]struct{})
 	err := eachSubscriptionGroupsPage(ctx, client, appID, func(page *asc.SubscriptionGroupsResponse) error {
-		var included []asc.Resource[asc.SubscriptionAttributes]
+		var resources []asc.Resource[asc.SubscriptionAttributes]
 		if len(page.Included) > 0 {
-			if err := json.Unmarshal(page.Included, &included); err != nil {
+			if err := json.Unmarshal(page.Included, &resources); err != nil {
 				return fmt.Errorf("parse included subscriptions: %w", err)
+			}
+		}
+		included := make(map[string]asc.Resource[asc.SubscriptionAttributes], len(resources))
+		for _, resource := range resources {
+			if resource.Type == asc.ResourceTypeSubscriptions {
+				included[resource.ID] = resource
 			}
 		}
 		for _, group := range page.Data {
@@ -605,8 +611,9 @@ func listAppSubscriptionCandidates(ctx context.Context, client subscriptionSelec
 }
 
 // includedGroupSubscriptions returns the subscriptions that a group's
-// relationships name, and false unless included holds every one of them.
-func includedGroupSubscriptions(relationships json.RawMessage, included []asc.Resource[asc.SubscriptionAttributes]) ([]asc.Resource[asc.SubscriptionAttributes], bool) {
+// relationships name, and false unless included holds every one of them with
+// its product ID and name.
+func includedGroupSubscriptions(relationships json.RawMessage, included map[string]asc.Resource[asc.SubscriptionAttributes]) ([]asc.Resource[asc.SubscriptionAttributes], bool) {
 	var group asc.SubscriptionGroupRelationships
 	if len(relationships) == 0 || json.Unmarshal(relationships, &group) != nil || group.Subscriptions == nil {
 		return nil, false
@@ -617,13 +624,11 @@ func includedGroupSubscriptions(relationships json.RawMessage, included []asc.Re
 	}
 	subscriptions := make([]asc.Resource[asc.SubscriptionAttributes], 0, len(linked))
 	for _, link := range linked {
-		index := slices.IndexFunc(included, func(resource asc.Resource[asc.SubscriptionAttributes]) bool {
-			return resource.Type == asc.ResourceTypeSubscriptions && resource.ID == link.ID
-		})
-		if index < 0 {
+		subscription := included[link.ID]
+		if subscription.Attributes.ProductID == "" || subscription.Attributes.Name == "" {
 			return nil, false
 		}
-		subscriptions = append(subscriptions, included[index])
+		subscriptions = append(subscriptions, subscription)
 	}
 	return subscriptions, true
 }
