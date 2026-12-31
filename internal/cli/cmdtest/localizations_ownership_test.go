@@ -59,6 +59,46 @@ func TestAppInfoLocalizationWritesRejectOtherApp(t *testing.T) {
 	}
 }
 
+func TestLocalizationsAppInfoImpliesType(t *testing.T) {
+	for _, test := range []struct {
+		name, want string
+		args       []string
+	}{
+		{"list", "GET /v1/appInfos/info-b/appInfoLocalizations", []string{"list", "--app", "100000002", "--app-info", "info-b"}},
+		{"update", "PATCH /v1/appInfoLocalizations/loc-b", []string{"update", "--app", "100000002", "--app-info", "info-b", "--locale", "en-US", "--subtitle", "Updated"}},
+		{"list with a blank app info", "", []string{"list", "--app", "100000002", "--app-info", ""}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupLocUpdateAuth(t)
+			var requests []string
+			stubTransport(t, func(req *http.Request) (*http.Response, error) {
+				request := req.Method + " " + req.URL.Path
+				requests = append(requests, request)
+				switch request {
+				case "GET /v1/appInfos/info-b":
+					return locUpdateJSONResponse(`{"data":{"type":"appInfos","id":"info-b","relationships":{"app":{"data":{"type":"apps","id":"100000002"}}}}}`)
+				case "GET /v1/appInfos/info-b/appInfoLocalizations":
+					return locUpdateJSONResponse(`{"data":[{"type":"appInfoLocalizations","id":"loc-b","attributes":{"locale":"en-US","subtitle":"Old"}}]}`)
+				case "PATCH /v1/appInfoLocalizations/loc-b":
+					return locUpdateJSONResponse(`{"data":{"type":"appInfoLocalizations","id":"loc-b","attributes":{"locale":"en-US","subtitle":"Updated"}}}`)
+				}
+				return nil, fmt.Errorf("unexpected request %s", request)
+			})
+			var code int
+			stdout, stderr := captureOutput(t, func() {
+				code = cmd.Run(append([]string{"localizations"}, append(test.args, "--output", "json")...), "6.5.3")
+			})
+			if test.want == "" {
+				if code != cmd.ExitUsage || len(requests) != 0 {
+					t.Fatalf("exit=%d requests=%q stderr=%q, want a usage error before any request", code, requests, stderr)
+				}
+			} else if code != cmd.ExitSuccess || !strings.Contains(stdout, `"id":"loc-b"`) || !slices.Contains(requests, test.want) {
+				t.Fatalf("exit=%d stdout=%q stderr=%q requests=%q, want %s", code, stdout, stderr, requests, test.want)
+			}
+		})
+	}
+}
+
 func TestAppInfoLocalizationDirectUpdateChecksSelectedApp(t *testing.T) {
 	tests := []struct {
 		name      string
