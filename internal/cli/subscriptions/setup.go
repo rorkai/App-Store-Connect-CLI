@@ -1805,7 +1805,8 @@ func findExistingSubscriptionSetupPrice(ctx context.Context, d *shared.Deps, cli
 	if pricePointID == "" {
 		return false, false, nil
 	}
-	index, err := fetchSubscriptionPriceImportStateForPlans(ctx, d, client, subID, attrs.PlanType)
+	// A MONTHLY price also means that the subscription is not unpriced.
+	index, err := fetchSubscriptionPriceImportStateForPlans(ctx, d, client, subID, asc.SubscriptionPlanTypeMonthly+","+asc.SubscriptionPlanTypeUpfront)
 	if err != nil {
 		return false, false, err
 	}

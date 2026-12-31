@@ -1243,7 +1243,7 @@ func TestSubscriptionsSetupRejectsInitialPricePatchWhenExistingPricesMismatch(t 
 			}
 			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro Monthly","productId":"com.example.pro.monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{"next":""}}`), nil
 		case 2:
-			if req.Method != http.MethodGet || req.URL.Path != "/v1/subscriptions/sub-1/prices" {
+			if req.Method != http.MethodGet || req.URL.Path != "/v1/subscriptions/sub-1/prices" || req.URL.Query().Get("filter[planType]") != "MONTHLY,UPFRONT" {
 				t.Fatalf("unexpected price lookup request: %s %s", req.Method, req.URL.String())
 			}
 			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-1","attributes":{"planType":"MONTHLY"},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"price-point-other"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{"next":""}}`), nil
@@ -1975,7 +1975,7 @@ func runSubscriptionsSetupPriceFailureCase(t *testing.T, mode subscriptionsSetup
 	t.Setenv("ASC_MAX_DELAY", "1ms")
 
 	patchAttempts := 0
-	matrixReads := -1 // the check of the existing price reads the same list first
+	matrixReads := 0
 	applied := false
 	verify := mode == subscriptionsSetupPriceFailureVerification
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -1989,6 +1989,8 @@ func runSubscriptionsSetupPriceFailureCase(t *testing.T, mode subscriptionsSetup
 			respond(http.StatusOK, `{"data":[],"links":{}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionGroups/group-1/subscriptions":
 			respond(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro Monthly","productId":"com.example.pro.monthly","subscriptionPeriod":"ONE_MONTH","state":"READY_TO_SUBMIT"}}],"links":{"next":""}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/prices" && req.URL.Query().Get("filter[planType]") == "MONTHLY,UPFRONT":
+			respond(http.StatusOK, `{"data":[],"links":{"next":""}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/pp-usa/equalizations":
 			respond(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-can","attributes":{"customerPrice":"4.99"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}}}}],"links":{"next":""}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/subscriptionAvailability":
