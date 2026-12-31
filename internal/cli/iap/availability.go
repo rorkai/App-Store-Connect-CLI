@@ -107,6 +107,7 @@ func newIAPAvailabilitySetCommand(d *shared.Deps) *ffcli.Command {
 	appID := addIAPLookupAppFlag(fs)
 	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
 	territories := shared.BindOnceCSVFlag(fs, "territories", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
+	shared.ReplacingListFlags(fs, "territories")
 	allTerritories := fs.Bool("all-territories", false, "Make the in-app purchase available in every territory in Apple's current territory catalog (mutually exclusive with --territories)")
 	availableInNew := fs.Bool("available-in-new-territories", false, "Include new territories automatically; without this flag, the in-app purchase's current setting is kept")
 	output := d.BindOutputFlags(fs)

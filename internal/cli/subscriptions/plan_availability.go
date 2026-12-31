@@ -144,6 +144,7 @@ func newSubscriptionsPricingPlanAvailabilitySetCommand(d *shared.Deps) *ffcli.Co
 	appID := addSubscriptionLookupAppFlag(fs)
 	planType := fs.String("plan-type", "", "Billing plan: MONTHLY or UPFRONT")
 	territories := shared.BindOnceCSVFlag(fs, "territories", "Complete desired territory list, comma-separated; required unless --all-territories")
+	shared.ReplacingListFlags(fs, "territories")
 	shared.AllowBlankFlags(fs, "territories") // refused below with the way to remove a plan from sale
 	lastBool := &lastVisitedBoolFlag{}
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the plan available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value

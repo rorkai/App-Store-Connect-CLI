@@ -151,12 +151,32 @@ func TestBlankFlagsThatNarrowAWriteAreRefused(t *testing.T) {
 	}
 }
 
-// "A,$UNSET,C" must not replace a set's members with A and C alone.
+// "A,$UNSET,C" must not replace what is there with A and C alone.
 func TestReplacementListsWithAnEmptyEntryAreRefused(t *testing.T) {
-	for _, ids := range []string{"A,,C", ",C", "A, "} {
-		stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "game-center", "leaderboard-sets", "members", "set", "--set-id", "S", "--leaderboard-ids", ids, "--confirm")
-		if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, "--leaderboard-ids has an empty entry") {
-			t.Fatalf("%q: code=%d stdout=%q stderr=%q, want a refusal", ids, code, stdout, stderr)
+	for _, test := range []struct {
+		flag, value string
+		args        []string
+	}{
+		{"--leaderboard-ids", "A,,C", []string{"game-center", "leaderboard-sets", "members", "set", "--set-id", "S", "--confirm"}},
+		{"--leaderboard-ids", ",C", []string{"game-center", "leaderboard-sets", "members", "set", "--set-id", "S", "--confirm"}},
+		{"--territories", "NOR,,DEU", []string{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "8000000001"}},
+		{"--market-settings", "APP_STORE, ", []string{"subscriptions", "update", "--subscription-id", "8000000001"}},
+		{"--events", "BUILD_UPLOAD_STATE_UPDATED,", []string{"webhooks", "ensure", "--app", "123456789", "--url", "https://example.com", "--confirm"}},
+		{"--prices", "PP_USA,,PP_DEU", []string{"iap", "pricing", "schedules", "create", "--iap-id", "9000000001", "--base-territory", "USA"}},
+	} {
+		stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append(test.args, test.flag, test.value)...)
+		if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, test.flag+" has an empty entry") {
+			t.Fatalf("%s %q: code=%d stdout=%q stderr=%q, want a refusal", test.flag, test.value, code, stdout, stderr)
 		}
 	}
+}
+
+// Commands that read flags after their positional arguments parse them after
+// the shared check has run.
+func TestBlankFlagAfterAPositionalArgumentIsRefused(t *testing.T) {
+	assertUsageExit(t, []string{"schema", "apps", "--method", ""}, "--method must not be empty")
+}
+
+func TestBlankReportFileIsRefusedBeforeTheCommandRuns(t *testing.T) {
+	assertUsageExit(t, []string{"--report", "junit", "--report-file", " ", "schema", "--list"}, "--report-file is required")
 }

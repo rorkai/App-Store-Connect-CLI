@@ -55,6 +55,11 @@ func TestReviewContinuationsRejectServerQueryFlagsBeforeAuth(t *testing.T) {
 			wantErr: "review attachments-list: --next cannot be combined with --fields",
 		},
 		{
+			name:    "attachments explicit empty detail fields",
+			args:    []string{"review", "attachments-list", "--detail-fields", "", "--next", attachmentsNext},
+			wantErr: "review attachments-list: --next cannot be combined with --detail-fields",
+		},
+		{
 			name:    "attachments include before next",
 			args:    []string{"review", "attachments-list", "--include", "appStoreReviewDetail", "--next", attachmentsNext},
 			wantErr: "review attachments-list: --next cannot be combined with --include",

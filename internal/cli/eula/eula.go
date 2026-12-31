@@ -200,6 +200,7 @@ func newEULAUpdateCommand(d *shared.Deps) *ffcli.Command {
 	id := shared.BindResourceIDFlag(fs, "id", "endUserLicenseAgreements", "EULA ID")
 	agreementText := fs.String("agreement-text", "", "Agreement text")
 	territories := shared.BindOnceCSVFlag(fs, "territory", "Territory inputs, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
+	shared.ReplacingListFlags(fs, "territory")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

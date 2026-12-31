@@ -169,6 +169,9 @@ func (s *InterspersedFlagSetter) Set(f *flag.Flag, spelling, value string) error
 	if err := s.fs.Set(canonical, value); err != nil {
 		return fmt.Errorf("invalid value %q for --%s: %w", value, spelling, err)
 	}
+	if blankFlagValue(target) && !takesBlankValue(target) {
+		return fmt.Errorf("--%s must not be empty", canonical)
+	}
 	// Compare the values as the flag reads them, so `--limit 5` and
 	// `--limit 05` are one value.
 	value = flagValueString(target)

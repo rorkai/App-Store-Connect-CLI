@@ -200,6 +200,7 @@ func newUsersUpdateCommand(d *shared.Deps) *ffcli.Command {
 	id := shared.BindResourceIDFlag(fs, "id", "users", "User ID")
 	roles := shared.BindOnceCSVFlag(fs, "roles", "Comma-separated UserRole values: "+strings.Join(userRoleList(), ", "))
 	visibleApps := shared.BindOnceCSVFlag(fs, "visible-app", "Comma-separated app IDs for visible apps")
+	shared.ReplacingListFlags(fs, "roles", "visible-app")
 	var provisioningAllowed shared.OptionalBool
 	fs.Var(&provisioningAllowed, "provisioning-allowed", "Grant or remove provisioning access: true or false (omit to keep current access while the new roles allow it)")
 	confirm := fs.Bool("confirm", false, "Confirm replacing visible apps (required with --visible-app)")

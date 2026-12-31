@@ -309,6 +309,7 @@ func newWebAppBundlesAppsSetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web app-bundles apps set", flag.ExitOnError)
 	id := fs.String("id", "", "App bundle ID")
 	apps := shared.OnceCSVFlag(fs, "apps", "", "Comma-separated app IDs, in the order they should appear")
+	shared.ReplacingListFlags(fs, "apps")
 	confirm := fs.Bool("confirm", false, "Confirm changing the bundle's apps (required)")
 	authFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)

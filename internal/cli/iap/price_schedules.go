@@ -252,6 +252,7 @@ func newIAPPriceSchedulesCreateCommand(d *shared.Deps) *ffcli.Command {
 	appID := fs.String("app", "", iapLookupAppUsage)
 	baseTerritory := fs.String("base-territory", "", "Base territory: alpha-2, alpha-3, or English country name (e.g., US, USA, United States)")
 	prices := shared.OnceCSVFlag(fs, "prices", "", "Manual prices: PRICE_POINT_ID[:START_DATE[:END_DATE]] entries")
+	shared.ReplacingListFlags(fs, "prices")
 	tier := fs.Int("tier", 0, "Pricing tier number (use instead of --prices for single-price schedule)")
 	price := fs.String("price", "", "Customer price (use instead of --prices for single-price schedule)")
 	startDate := fs.String("start-date", "", "Start date when using --tier or --price (YYYY-MM-DD)")

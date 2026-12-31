@@ -481,6 +481,7 @@ func newNominationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	appIDs := shared.BindOnceCSVFlag(fs, "app", "Replace related app(s), comma-separated: app ID, exact bundle ID, or exact app name")
 	inAppEvents := shared.BindOnceCSVFlag(fs, "in-app-events", "Replace in-app event IDs, comma-separated")
 	supportedTerritories := shared.BindOnceCSVFlag(fs, "supported-territories", "Replace supported territories, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
+	shared.ReplacingListFlags(fs, "app", "device-families", "in-app-events", "locales", "supplemental-materials-uris", "supported-territories")
 	shared.AllowBlankFlags(fs, "description", "notes")
 	output := d.BindOutputFlags(fs)
 

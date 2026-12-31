@@ -4,7 +4,6 @@ import (
 	"flag"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 )
@@ -34,45 +33,56 @@ var (
 	}
 )
 
-var blankFlagRegistry struct {
-	sync.RWMutex
-	allowed map[*flag.Flag]struct{}
-}
+// blankAllowedValue is the value of a flag marked with AllowBlankFlags.
+type blankAllowedValue struct{ flag.Value }
+
+func (v blankAllowedValue) storage() any { return v.Value }
 
 // AllowBlankFlags marks flags on fs for which an empty value means something
 // other than leaving the flag out, such as clearing a text. The command reads
 // the empty value itself.
 func AllowBlankFlags(fs *flag.FlagSet, names ...string) {
-	blankFlagRegistry.Lock()
-	defer blankFlagRegistry.Unlock()
-	if blankFlagRegistry.allowed == nil {
-		blankFlagRegistry.allowed = map[*flag.Flag]struct{}{}
-	}
 	for _, name := range names {
 		f := fs.Lookup(name)
-		if f == nil {
-			panic("shared: AllowBlankFlags names undefined flag --" + name)
+		if list, ok := f.Value.(*OnceCSVValue); ok {
+			list.allowBlank = true
+		} else if !IsBoolFlagValue(f) {
+			f.Value = blankAllowedValue{f.Value}
 		}
-		blankFlagRegistry.allowed[f] = struct{}{}
+	}
+}
+
+// ReplacingListFlags marks comma-separated list flags on fs whose entries
+// replace what is there. An empty entry, as in "A,$UNSET,C", is refused there
+// instead of dropped.
+func ReplacingListFlags(fs *flag.FlagSet, names ...string) {
+	for _, name := range names {
+		fs.Lookup(name).Value.(*OnceCSVValue).replaces = true
 	}
 }
 
 // BlankFlagAllowed reports whether command runs with an empty value for f.
 func BlankFlagAllowed(command *ffcli.Command, f *flag.Flag) bool {
-	if _, ok := f.Value.(*validatedOutputValue); ok || f.Name == "next" {
+	if takesBlankValue(f) {
 		return true
 	}
 	lists := listsResources(command)
 	if (lists || command.Name == "view") && (slices.Contains(blankListShapeFlags, f.Name) || strings.HasSuffix(f.Name, "-fields")) {
 		return true
 	}
-	if lists && slices.Contains(blankListFilterFlags, f.Name) {
+	return lists && slices.Contains(blankListFilterFlags, f.Name)
+}
+
+// takesBlankValue reports whether f takes an empty value on every command.
+func takesBlankValue(f *flag.Flag) bool {
+	switch value := f.Value.(type) {
+	case *validatedOutputValue, blankAllowedValue:
 		return true
+	case *OnceCSVValue:
+		return value.allowBlank
+	default:
+		return f.Name == "next"
 	}
-	blankFlagRegistry.RLock()
-	defer blankFlagRegistry.RUnlock()
-	_, ok := blankFlagRegistry.allowed[f]
-	return ok
 }
 
 // listsResources reports whether command lists: "list", "items-list", "count",
@@ -84,8 +94,7 @@ func listsResources(command *ffcli.Command) bool {
 
 // rejectGivenBlankFlags fails when a flag was set on the command line, on the
 // command or on anything above it, to a value that is empty after trimming, or
-// to a list with an empty entry, as in "A,$UNSET,C", on a command that replaces
-// what is there with the list.
+// to a list marked with ReplacingListFlags that has an empty entry.
 func rejectGivenBlankFlags(d *Deps, path []*ffcli.Command) error {
 	for _, command := range path {
 		if command.FlagSet == nil {
@@ -94,14 +103,14 @@ func rejectGivenBlankFlags(d *Deps, path []*ffcli.Command) error {
 		blank, partial := "", ""
 		command.FlagSet.Visit(func(f *flag.Flag) {
 			if alias, ok := f.Value.(*flagAlias); ok {
-				f = alias.target("")
+				f = alias.given
 			}
 			switch {
 			case blankFlagValue(f):
 				if blank == "" && !BlankFlagAllowed(command, f) {
 					blank = f.Name
 				}
-			case partial == "" && hasEmptyListEntry(f) && slices.Contains([]string{"set", "update", "edit"}, command.Name):
+			case partial == "" && hasEmptyListEntry(f):
 				partial = f.Name
 			}
 		})
@@ -126,7 +135,7 @@ func blankFlagValue(f *flag.Flag) bool {
 
 func hasEmptyListEntry(f *flag.Flag) bool {
 	list, ok := f.Value.(*OnceCSVValue)
-	return ok && slices.ContainsFunc(strings.Split(list.value, ","), func(entry string) bool { return strings.TrimSpace(entry) == "" })
+	return ok && list.replaces && slices.ContainsFunc(strings.Split(list.value, ","), func(entry string) bool { return strings.TrimSpace(entry) == "" })
 }
 
 func blankFlagError(d *Deps, name string) error {

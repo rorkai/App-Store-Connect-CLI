@@ -94,11 +94,6 @@ func TestPricingAvailabilityCreateTerritorySelectorValidation(t *testing.T) {
 			selector: []string{"--territory", "USA", "--all-territories"},
 			wantErr:  "Error: --territory and --all-territories are mutually exclusive",
 		},
-		{
-			name:     "territory list without values",
-			selector: []string{"--territory", ","},
-			wantErr:  "Error: --territory must include at least one value",
-		},
 	}
 
 	for _, test := range tests {

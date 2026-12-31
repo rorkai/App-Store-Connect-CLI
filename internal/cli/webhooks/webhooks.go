@@ -178,6 +178,7 @@ func newWebhooksUpdateCommand(d *shared.Deps) *ffcli.Command {
 	url := fs.String("url", "", "Webhook endpoint URL")
 	secret := fs.String("secret", "", "Webhook secret")
 	events := shared.BindOnceCSVFlag(fs, "events", "Webhook event types (comma-separated)")
+	shared.ReplacingListFlags(fs, "events")
 	var enabled shared.OptionalBool
 	fs.Var(&enabled, "enabled", "Enable or disable the webhook: true or false")
 	output := d.BindOutputFlags(fs)

@@ -3,6 +3,7 @@ package shared
 import (
 	"flag"
 	"fmt"
+	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
@@ -31,7 +32,7 @@ func ValidateReportFlags() error {
 	if reportFormat != "" && reportFormat != ReportFormatJUnit {
 		return fmt.Errorf("--report must be %q if specified, got %q", ReportFormatJUnit, reportFormat)
 	}
-	if reportFormat == ReportFormatJUnit && reportFile == "" {
+	if reportFormat == ReportFormatJUnit && strings.TrimSpace(reportFile) == "" {
 		return fmt.Errorf("--report-file is %w when --report is specified", inputerror.ErrRequired)
 	}
 	if reportFile != "" && reportFormat == "" {

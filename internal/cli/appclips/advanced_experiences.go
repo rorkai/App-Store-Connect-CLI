@@ -402,6 +402,7 @@ func newAppClipAdvancedExperiencesUpdateCommand(d *shared.Deps) *ffcli.Command {
 	removed := fs.Bool("removed", false, "Mark the experience as removed")
 	headerImageID := shared.BindResourceIDFlag(fs, "header-image-id", "appClipAdvancedExperienceImages", "Header image ID")
 	localizationIDs := shared.BindOnceCSVFlag(fs, "localization-id", "Localization ID(s), comma-separated")
+	shared.ReplacingListFlags(fs, "localization-id")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
