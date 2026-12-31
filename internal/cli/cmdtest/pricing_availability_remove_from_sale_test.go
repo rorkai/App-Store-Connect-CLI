@@ -369,6 +369,56 @@ func TestPricingAvailabilityRemoveFromSaleAllPlatformsAcknowledgedReportsUnverif
 	}
 }
 
+func TestPricingAvailabilityEditStopsBeforeRemovingLiveAppFromSale(t *testing.T) {
+	const preparedVersion = `{"data":[{"type":"appStoreVersions","id":"ver-ios","attributes":{"platform":"IOS","versionString":"1.0","appStoreState":"PREPARE_FOR_SUBMISSION","appVersionState":"PREPARE_FOR_SUBMISSION","createdDate":"2026-01-01T00:00:00Z"}}],"links":{}}`
+	tests := []struct {
+		name        string
+		command     []string
+		territories string
+		versions    string
+		wantErr     string
+	}{
+		{name: "all territories of a live app", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, true), versions: multiPlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
+		{name: "last available territory of a live app", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, false), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
+		{name: "other territory is available but blocked", command: []string{"--territory", "USA"}, territories: strings.Replace(territoryAvailabilityBody(true, true), `"id":"ta-fra","attributes":{`, `"id":"ta-fra","attributes":{"contentStatuses":["TRADER_STATUS_NOT_PROVIDED"],`, 1), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
+		{name: "listing state unknown", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, false), versions: unknownPlatformStateAppStoreVersions, wantErr: "live App Store listings could not be checked"},
+		{name: "app that was never released", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, false), versions: preparedVersion},
+		{name: "another territory stays available", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, true)},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v1/apps/app-1/appAvailabilityV2"), asctest.JSON(http.StatusOK, `{"data":{"type":"appAvailabilities","id":"availability-1","attributes":{"availableInNewTerritories":true}}}`))
+			registerTerritoryAvailabilitiesRead(reg, test.territories)
+			if test.versions != "" {
+				reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "limit=200"), asctest.JSON(http.StatusOK, test.versions))
+			}
+			wantPatches := 0
+			if test.wantErr == "" {
+				wantPatches = 1
+				registerRemoveFromSalePatch(reg, "ta-usa", http.StatusOK)
+				registerTerritoryAvailabilitiesRead(reg, territoryAvailabilityBody(false, test.territories == territoryAvailabilityBody(true, true)))
+			}
+
+			_, _, err := runCommand(t, append([]string{"pricing", "availability", "edit", "--app", "app-1", "--available", "false"}, test.command...))
+			if got := countPatches(reg); got != wantPatches {
+				t.Fatalf("PATCH count = %d, want %d", got, wantPatches)
+			}
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
 func TestPricingAvailabilityPlatformsPreservesUnverifiableListingVisibility(t *testing.T) {
 	setupAuth(t)
 

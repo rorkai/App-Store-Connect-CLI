@@ -72,6 +72,18 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			wantErr:  "Error: builds list: --fields must not be empty",
 		},
 		{
+			name:     "list blank group",
+			args:     []string{"builds", "list", "--app", "123456789", "--group", ""},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: --group must not be empty",
+		},
+		{
+			name:     "count blank group",
+			args:     []string{"builds", "count", "--app", "123456789", "--group", ","},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: --group must not be empty",
+		},
+		{
 			name:     "list invalid limit",
 			args:     []string{"builds", "list", "--app", "123456789", "--limit", "999"},
 			wantExit: rootcmd.ExitUsage,

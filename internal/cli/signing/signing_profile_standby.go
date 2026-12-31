@@ -80,9 +80,15 @@ func ownsReplacedProfile(ctx context.Context, client *asc.Client, options signin
 		if bundleID, err = client.GetProfileBundleID(ctx, replacedID); err == nil && bundleID.Data.ID == options.BundleIDResourceID {
 			return true, nil
 		}
+		if asc.IsNotFound(err) {
+			// Only the profile itself can tell that it was deleted in between.
+			if _, goneErr := client.GetProfile(ctx, replacedID); asc.IsNotFound(goneErr) {
+				return true, nil
+			}
+		}
 	}
 	if err != nil {
-		return false, fmt.Errorf("profile %s, which the name of profile %s (%q) says it replaces, could not be checked: %w", replacedID, standby.ID, standby.Attributes.Name, err)
+		return false, err
 	}
 	warnStandbyLeftAlone(options, standby, "it has another name, bundle ID, or profile type")
 	return false, nil

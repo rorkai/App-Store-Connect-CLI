@@ -4,6 +4,8 @@ package asc
 type PassTypeIDAttributes struct {
 	Name       string `json:"name"`
 	Identifier string `json:"identifier"`
+
+	api apiAttributes
 }
 
 // PassTypeIDUpdateAttributes describes attributes for updating a pass type ID.

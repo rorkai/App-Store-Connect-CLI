@@ -289,7 +289,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if blankDevices && *forceForNewDevices {
 				return d.InvalidUsageError("--device must not be empty with --force-for-new-devices; omit it to use every enabled device")
 			}
-			if err := rejectDeviceWithoutCreateMissing(d, *deviceIDs, *createMissing || *renewExpired || *forceForNewDevices); err != nil {
+			if err := rejectUnusedDevice(d, *deviceIDs, *createMissing || *renewExpired || *forceForNewDevices, syncPushDeviceUnusedError); err != nil {
 				return err
 			}
 			if *createMissing && !*forceForNewDevices && isDevelopmentProfile(profType) && (blankDevices || strings.TrimSpace(*deviceIDs) == "") {

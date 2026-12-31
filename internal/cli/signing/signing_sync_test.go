@@ -313,8 +313,9 @@ func TestSigningSyncPushRejectsDeviceWithoutCreateMissing(t *testing.T) {
 	stdout := depsStdout.String()
 	stderr := depsStderr.String()
 
-	if runErr == nil || runErr.Error() != deviceWithoutCreateMissingError {
-		t.Fatalf("error = %v, want %q", runErr, deviceWithoutCreateMissingError)
+	const want = "--device requires --create-missing, --renew-expired, or --force-for-new-devices, because an existing profile keeps its devices otherwise"
+	if runErr == nil || runErr.Error() != want {
+		t.Fatalf("error = %v, want %q", runErr, want)
 	}
 	if !errors.Is(runErr, flag.ErrHelp) {
 		t.Fatalf("error = %v, want usage error", runErr)
@@ -325,7 +326,7 @@ func TestSigningSyncPushRejectsDeviceWithoutCreateMissing(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}
-	if stderr != "Error: "+deviceWithoutCreateMissingError+"\n" {
+	if stderr != "Error: "+want+"\n" {
 		t.Fatalf("stderr = %q", stderr)
 	}
 	if strings.Contains(stderr, "Cloning signing repo") {

@@ -28,6 +28,11 @@ func TestTestFlightMetricsAppTestersValidationErrors(t *testing.T) {
 			wantErr: "Error: --period must be one of: P7D, P30D, P90D, P365D",
 		},
 		{
+			name:    "unsupported dimension",
+			args:    []string{"testflight", "metrics", "app-testers", "--app", "APP_ID", "--group-by", "builds"},
+			wantErr: "--group-by must be one of: testers",
+		},
+		{
 			name:    "limit out of range",
 			args:    []string{"testflight", "metrics", "app-testers", "--app", "APP_ID", "--limit", "500"},
 			wantErr: "Error: testflight metrics app-testers: --limit must be between 1 and 200",

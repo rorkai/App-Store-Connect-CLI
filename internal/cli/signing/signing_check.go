@@ -363,7 +363,7 @@ func (check *signingCheck) judgeCertificateFiles() {
 		return
 	}
 	for _, target := range check.targets {
-		if target.profile == nil || target.State == asc.SigningCheckCertificateMismatch {
+		if target.profile == nil {
 			continue
 		}
 		link := check.links[target.Path]
@@ -625,6 +625,9 @@ func (check *signingCheck) markUnused() {
 			target.problems = append(target.problems, "another stored profile for the same bundle ID and type works")
 			// A push stores the certificates of the working profile only.
 			target.Unused, target.noFix = !target.pullRefuses, true
+			if target.pullRefuses {
+				target.problems = append(target.problems, "asc signing sync pull without --bundle-id or --targets-file does not need the .cer file")
+			}
 		}
 	}
 	for _, target := range check.targets {
@@ -634,14 +637,17 @@ func (check *signingCheck) markUnused() {
 		if _, err := artifacts.InstallerCertificateType(target.certificate); err == nil {
 			continue
 		}
-		embedded, inUse := false, false
+		embedded, inUse, fixable := false, false, false
 		for _, other := range check.targets {
 			if other.embeds(target.CertificateSHA256) {
 				embedded = true
 				inUse = inUse || !other.Unused
+				fixable = fixable || !other.noFix
 			}
 		}
 		target.Unused = embedded && !inUse
+		// A new certificate does not repair a profile that another one replaces.
+		target.noFix = target.noFix || embedded && !fixable
 		if target.Unused {
 			target.problems = append(target.problems, "every stored profile that embeds this certificate is unused")
 		}

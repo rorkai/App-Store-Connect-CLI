@@ -354,7 +354,7 @@ Examples:
 			}
 
 			hasExternalGroups := shared.PlanBuildBetaGroupAssignment(resolvedGroups, shared.AddBuildBetaGroupsOptions{}).IncludesExternalGroup()
-			buildAppVerified := false
+			buildAppVerified, appPrimaryLocale := false, ""
 			platformValue := asc.Platform(normalizedPlatform)
 			timeoutOverride := *timeout > 0
 			uploaded := false
@@ -419,7 +419,7 @@ Examples:
 				resolvedVersionValue = uploadResult.Version
 				resolvedBuildNumberValue = uploadResult.BuildNumber
 			} else if buildIDValue != "" {
-				if err := shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildIDValue); err != nil {
+				if appPrimaryLocale, err = shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildIDValue); err != nil {
 					return writePublishPreflightFailure(d, *output.Output, *output.Pretty, buildIDValue, "build_ownership", "build_ownership_failed", fmt.Errorf("publish testflight: %w", err))
 				}
 				buildAppVerified = true
@@ -442,7 +442,7 @@ Examples:
 				if err != nil {
 					return writePublishPreflightFailure(d, *output.Output, *output.Pretty, "", "build_lookup", "build_lookup_failed", fmt.Errorf("publish testflight: %w", err))
 				}
-				if err := shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
+				if appPrimaryLocale, err = shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
 					return writePublishPreflightFailure(d, *output.Output, *output.Pretty, buildResp.Data.ID, "build_ownership", "build_ownership_failed", fmt.Errorf("publish testflight: %w", err))
 				}
 				resolvedVersionValue, err = verifyPublishBuildPlatform(requestCtx, client, buildResp.Data.ID, platformValue)
@@ -571,11 +571,12 @@ Examples:
 			externalSubmission := *submit && hasExternalGroups
 			if externalSubmission {
 				if !buildAppVerified {
-					if err := shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
+					if appPrimaryLocale, err = shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
 						return reportPartialFailure(publishFailureStageBetaReview, fmt.Errorf("publish testflight: %w", err))
 					}
 				}
 				if err := shared.CheckBuildBetaReviewReadiness(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID, shared.BuildBetaReviewReadinessOptions{
+					PrimaryLocale:           appPrimaryLocale,
 					UsesNonExemptEncryption: buildResp.Data.Attributes.UsesNonExemptEncryption,
 					PollInterval:            *pollInterval,
 					Stderr:                  d.IO.ErrOut,
@@ -1310,6 +1311,9 @@ Examples:
 					timeoutValue,
 				)
 				if err != nil {
+					holderCtx, holderCancel := d.Timeout(ctx)
+					err = submitcli.ExplainReplaceableSubmission(holderCtx, client, err, resolvedPublishAppID, normalizedPlatform, versionResp.Data.ID, buildResp.Data.ID)
+					holderCancel()
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				if existingSubmissionID != "" {
