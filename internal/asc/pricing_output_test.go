@@ -34,7 +34,7 @@ func TestTerritoryAvailabilitiesRowsIncludesContentStatuses(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("expected 1 row, got %d", len(rows))
 	}
-	if got := rows[0][4]; got != "BRAZIL_GAMBLING_NOT_VERIFIED" {
+	if got := rows[0][5]; got != "BRAZIL_GAMBLING_NOT_VERIFIED" {
 		t.Fatalf("expected Brazil gambling status in output, got %q", got)
 	}
 }

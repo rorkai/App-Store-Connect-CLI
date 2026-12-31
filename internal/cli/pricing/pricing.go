@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -114,8 +115,12 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			pageLimit := *limit
+			if pageLimit == 0 && strings.TrimSpace(*next) == "" {
+				pageLimit = 200
+			}
 			opts := []asc.TerritoriesOption{
-				asc.Limit[asc.TerritoriesOption](*limit),
+				asc.Limit[asc.TerritoriesOption](pageLimit),
 				asc.NextURL[asc.TerritoriesOption](*next),
 			}
 
@@ -612,16 +617,28 @@ const territoryAvailabilitiesLimitMax = 200
 
 // newPricingAvailabilityTerritoryAvailabilitiesCommand returns the availability territory-availabilities subcommand.
 func newPricingAvailabilityTerritoryAvailabilitiesCommand(d *shared.Deps) *ffcli.Command {
+	var filter territoryAvailabilityFilter
 	cmd := shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Deps:        d,
 		FlagSetName: "pricing availability territory-availabilities",
 		Name:        "territory-availabilities",
-		ShortUsage:  "asc pricing availability territory-availabilities --app APP_ID | --availability AVAILABILITY_ID [--limit N] [--next URL] [--paginate]",
+		ShortUsage:  "asc pricing availability territory-availabilities --app APP_ID | --availability AVAILABILITY_ID [--territory TERRITORIES] [--available true|false] [--limit N] [--next URL] [--paginate]",
 		ShortHelp:   "List territory availabilities for an app availability.",
 		LongHelp: `List territory availabilities for an app availability.
 
+In JSON, a row's territory is its three-letter ID in
+relationships.territory.data.id; attributes.available says whether the app is
+set to be available there, and attributes.contentStatuses what App Store Connect
+reports about it.
+
+--territory and --available keep only matching rows. Apple has no such filter, so
+either one reads every page, as --paginate does. A total in the JSON then counts
+the rows shown. A --territory without a row is an error.
+
 Examples:
   asc pricing availability territory-availabilities --app "123456789"
+  asc pricing availability territory-availabilities --app "123456789" --territory "CHN,USA"
+  asc pricing availability territory-availabilities --app "123456789" --available false --output table
   asc pricing availability territory-availabilities --availability "AVAILABILITY_ID"
   asc pricing availability territory-availabilities --availability "AVAILABILITY_ID" --limit 175
   asc pricing availability territory-availabilities --availability "AVAILABILITY_ID" --paginate
@@ -631,7 +648,14 @@ Examples:
 		ParentType:       "appAvailabilities",
 		LimitMax:         territoryAvailabilitiesLimitMax,
 		FetchErrorPrefix: "pricing availability territory-availabilities",
+		NextConflicts:    []string{"territory", "available"},
 		FetchPage: func(ctx context.Context, client *asc.Client, availabilityID string, limit int, next string) (asc.PaginatedResponse, error) {
+			if limit == 0 && strings.TrimSpace(next) == "" {
+				limit = territoryAvailabilitiesLimitMax
+			}
+			if filter.active() {
+				return filter.fetch(ctx, client, availabilityID, limit)
+			}
 			opts := make([]asc.TerritoryAvailabilitiesOption, 0, 2)
 			if limit > 0 {
 				opts = append(opts, asc.Limit[asc.TerritoryAvailabilitiesOption](limit))
@@ -645,16 +669,25 @@ Examples:
 
 	appID := cmd.FlagSet.String("app", "", "App Store Connect app ID (or ASC_APP_ID); lists its app availability's territories")
 	shared.BindFlagAlias(cmd.FlagSet, "app-id", "app")
+	territory := cmd.FlagSet.String("territory", "", "Show only these territories, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
+	cmd.FlagSet.Var(&filter.available, "available", "Show only territories where the app is set to be available (true) or unavailable (false)")
 
 	originalExec := cmd.Exec
 	cmd.Exec = func(ctx context.Context, args []string) error {
-		if err := d.ValidatePaginationFlags(ctx, cmd.FlagSet, "pricing availability territory-availabilities", territoryAvailabilitiesLimitMax); err != nil {
+		if err := d.ValidatePaginationFlags(ctx, cmd.FlagSet, "pricing availability territory-availabilities", territoryAvailabilitiesLimitMax, "territory", "available"); err != nil {
 			return err
+		}
+		if err := d.RejectBlankFlags(cmd.FlagSet, "territory"); err != nil {
+			return err
+		}
+		var err error
+		if filter.territories, err = shared.NormalizeASCTerritoryFlagCSV("--territory", *territory); err != nil {
+			return d.UsageErr(err)
 		}
 		if err := resolveTerritoryAvailabilitiesAvailability(ctx, d, cmd.FlagSet, *appID); err != nil {
 			return err
 		}
-		err := originalExec(ctx, args)
+		err = originalExec(ctx, args)
 		if err == nil || errors.Is(err, flag.ErrHelp) {
 			return err
 		}
@@ -665,6 +698,42 @@ Examples:
 	}
 
 	return cmd
+}
+
+// territoryAvailabilityFilter selects rows after every page was read, because
+// Apple's endpoint has no filter.
+type territoryAvailabilityFilter struct {
+	territories []string
+	available   shared.OptionalBool
+}
+
+func (f *territoryAvailabilityFilter) active() bool {
+	return len(f.territories) > 0 || f.available.IsSet()
+}
+
+func (f *territoryAvailabilityFilter) fetch(ctx context.Context, client *asc.Client, availabilityID string, limit int) (*asc.TerritoryAvailabilitiesResponse, error) {
+	resp, err := shared.FetchAllTerritoryAvailabilities(ctx, client, availabilityID, limit)
+	if err != nil {
+		return nil, err
+	}
+	missing := slices.Clone(f.territories)
+	filtered, err := asc.FilterTerritoryAvailabilities(resp, func(territoryID string, attributes asc.TerritoryAvailabilityAttributes) bool {
+		if len(f.territories) > 0 && !slices.Contains(f.territories, territoryID) {
+			return false
+		}
+		missing = slices.DeleteFunc(missing, func(id string) bool { return id == territoryID })
+		// A row without a value for available is neither available nor unavailable.
+		return !f.available.IsSet() || attributes.AvailabilityReported() && attributes.Available == f.available.Value()
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(missing) > 0 {
+		return nil, shared.WithDiagnostic(
+			fmt.Errorf("app availability %q has no row for %s: %w", availabilityID, strings.Join(missing, ", "), asc.ErrNotFound),
+			shared.DiagnosticResourceNotFound, "--territory")
+	}
+	return filtered, nil
 }
 
 // resolveTerritoryAvailabilitiesAvailability sets --availability from the
