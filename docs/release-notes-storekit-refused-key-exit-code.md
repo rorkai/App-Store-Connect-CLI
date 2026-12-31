@@ -9,9 +9,13 @@ StoreKit credential already exits with `3`.
 | --- | --- | --- |
 | Exit code for an HTTP `401` from a StoreKit API | `1` | `3` |
 | `--error-format json` error `type` | `request_failed` | `authentication_required` |
+| `--error-format json` error `message` | `The provider rejected the request.` | `Authentication or authorization failed.` |
 
-The message, the hint about the In-App Purchase key, and `http_status` stay the
-same. Every other HTTP status from the StoreKit APIs, `403` and `404` included,
+This includes `asc storekit auth status --validate` when it checks exactly one
+credential. With several, a failed check still exits with code `1`.
+
+The text error, the hint about the In-App Purchase key, and `http_status` stay
+the same. Every other HTTP status from the StoreKit APIs, `403` and `404` included,
 still exits with code `1`.
 
 A script that only checks for a non-zero exit code needs no change. A script that
