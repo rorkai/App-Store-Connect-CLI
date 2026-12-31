@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -143,4 +144,22 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 			}
 		})
 	}
+}
+
+// Catches a file name that ends in a space uploading the file without the space.
+func TestReviewAttachmentsUploadKeepsSpacesInFileName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows trims trailing spaces from path components")
+	}
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	other := filepath.Join(t.TempDir(), "review.pdf")
+	for path, content := range map[string]string{other: "the other file", other + " ": "named"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.POST("/v1/appStoreReviewAttachments").JSONBody(`{"data":{"type":"appStoreReviewAttachments","attributes":{"fileName":"review.pdf","fileSize":5},"relationships":{"appStoreReviewDetail":{"data":{"type":"appStoreReviewDetails","id":"detail-1"}}}}}`),
+		asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`))
+	_, _, _ = runWithDeps(t, stubClient(t, reg), "review", "attachments-upload", "--review-detail", "detail-1", "--file", other+" ")
 }

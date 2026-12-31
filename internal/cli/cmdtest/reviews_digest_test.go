@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -289,6 +290,31 @@ func TestReviewsDigestStateFileCursor(t *testing.T) {
 				t.Fatalf("state cursor = %q, want %q", state.Cursor, test.wantState)
 			}
 		})
+	}
+}
+
+// Catches a state file name that ends in a space selecting, and overwriting,
+// the file without the space.
+func TestReviewsDigestKeepsSpacesInStateFileName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows trims trailing spaces from path components")
+	}
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	client, _ := newReviewsDigestServer(t, map[string]string{"": reviewsDigestPage1, "page2": reviewsDigestPage2})
+	other := filepath.Join(t.TempDir(), "cursor.json")
+	const otherState = `{"cursor":"2026-10-17T00:00:00Z"}`
+	for path, state := range map[string]string{other: otherState, other + " ": `{"cursor":"2026-10-18T08:00:00Z"}`} {
+		if err := os.WriteFile(path, []byte(state), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	code, stdout, stderr := runReviewsDigest(t, client, "--app", "app-1", "--state-file", other+" ", "--write-state", "--output", "json")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `"since":"2026-10-18T08:00:00Z"`) {
+		t.Fatalf("exit code = %d, stdout = %q, stderr = %q; want the cursor of the named file", code, stdout, stderr)
+	}
+	if data, err := os.ReadFile(other); err != nil || string(data) != otherState {
+		t.Fatalf("other state file = %q (%v), want it unchanged", data, err)
 	}
 }
 
