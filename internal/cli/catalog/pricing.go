@@ -249,7 +249,7 @@ type pricingComparison struct {
 
 func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pricing, points map[string]string, today string) (pricingComparison, error) {
 	result := pricingComparison{}
-	type currentPrice struct{ date, point string }
+	type currentPrice struct{ date, point, endDate string }
 	current := map[string]currentPrice{}
 	inEffect := map[string]currentPrice{}
 	seenPeriods := map[string]bool{}
@@ -290,7 +290,7 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 		}
 		if date <= today {
 			if prior, ok := inEffect[territory]; !ok || date > prior.date {
-				inEffect[territory] = currentPrice{date, point}
+				inEffect[territory] = currentPrice{date, point, endDate}
 			}
 		}
 		if p.StartDate != "" && date != p.StartDate {
@@ -300,7 +300,7 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 			return nil
 		}
 		if prior, ok := current[territory]; !ok || date > prior.date {
-			current[territory] = currentPrice{date, point}
+			current[territory] = currentPrice{date, point, endDate}
 		}
 		return nil
 	}
@@ -412,7 +412,9 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 	}
 	result.matches = baseMatches
 	for territory, point := range points {
-		if current[territory].point != point {
+		price := current[territory]
+		endsLater := p.StartDate != "" && price.date != p.StartDate && price.endDate != ""
+		if price.point != point || endsLater {
 			result.matches = false
 		}
 	}

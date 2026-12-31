@@ -85,6 +85,30 @@ func TestReadCommandsPrintAppleNullAndEmptyAttributes(t *testing.T) {
 			},
 		},
 		{
+			name: "testflight feedback list",
+			args: []string{"testflight", "feedback", "list", "--app", "100000001"},
+			responses: map[string]string{
+				"/v1/apps/100000001/betaFeedbackScreenshotSubmissions": `{"data":[{"type":"betaFeedbackScreenshotSubmissions","id":"fb-1","attributes":{"appUptimeInMilliseconds":0,"diskBytesAvailable":0}}],"links":{}}`,
+			},
+			attrs: map[string]string{
+				"appUptimeInMilliseconds": "0",
+				"diskBytesAvailable":      "0",
+			},
+			deps: true,
+		},
+		{
+			name: "testflight crashes list",
+			args: []string{"testflight", "crashes", "list", "--app", "100000001"},
+			responses: map[string]string{
+				"/v1/apps/100000001/betaFeedbackCrashSubmissions": `{"data":[{"type":"betaFeedbackCrashSubmissions","id":"crash-1","attributes":{"appUptimeInMilliseconds":0,"batteryPercentage":0}}],"links":{}}`,
+			},
+			attrs: map[string]string{
+				"appUptimeInMilliseconds": "0",
+				"batteryPercentage":       "0",
+			},
+			deps: true,
+		},
+		{
 			name: "builds test-notes list",
 			args: []string{"builds", "test-notes", "list", "--build-id", "build-1"},
 			responses: map[string]string{
@@ -183,6 +207,7 @@ func TestReadCommandsAddNothingAppleDidNotSend(t *testing.T) {
 		{[]string{"devices", "list", "--fields", "name"}, "/v1/devices", []string{"fields[devices]=name"}, `[{"type":"devices","id":"res-1","attributes":{"name":"Phone"}}]`},
 		{[]string{"merchant-ids", "list", "--fields", "name"}, "/v1/merchantIds", []string{"fields[merchantIds]=name"}, `[{"type":"merchantIds","id":"res-1","attributes":{"name":"Shop"}}]`},
 		{[]string{"pass-type-ids", "list", "--fields", "name"}, "/v1/passTypeIds", []string{"fields[passTypeIds]=name"}, `[{"type":"passTypeIds","id":"res-1","attributes":{"name":"Pass"}}]`},
+		{[]string{"reviews", "summarizations", "--app", "100000001", "--platform", "IOS", "--fields", "text"}, "/v1/apps/100000001/customerReviewSummarizations", []string{"filter[platform]=IOS", "fields[customerReviewSummarizations]=text"}, `[{"type":"customerReviewSummarizations","id":"res-1","attributes":{"text":"Useful app"},"links":{"self":"https://api.appstoreconnect.apple.com/v1/customerReviewSummarizations/res-1"}}]`},
 		{[]string{"categories", "parent", "--category-id", "GAMES"}, "/v1/appCategories/GAMES/parent", nil, `null`},
 	}
 	for _, test := range tests {
