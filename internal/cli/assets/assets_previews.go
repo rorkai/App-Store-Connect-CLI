@@ -1108,6 +1108,14 @@ func ObservePreviewVideoState(ctx context.Context, previewID string, attrs asc.A
 	}
 }
 
+// PreviewVideoFailureObserved reports whether the newest videoDeliveryState
+// tracked on ctx for previewID is a failure, even if later reads omitted it.
+func PreviewVideoFailureObserved(ctx context.Context, previewID string) bool {
+	tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker)
+	state := tracker.observed(previewID)
+	return state != nil && state.State == "FAILED"
+}
+
 func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDetail) {
 	if attrs.VideoDeliveryState != nil && attrs.VideoDeliveryState.State != nil {
 		if state := strings.ToUpper(strings.TrimSpace(*attrs.VideoDeliveryState.State)); state != "" {

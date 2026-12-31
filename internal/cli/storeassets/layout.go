@@ -237,35 +237,62 @@ func ReadPreviews(base string) (previews []PreviewLayout, err error) {
 
 const posterFrameSuffix = ".poster_frame.txt"
 
+func plainPosterFrameFile(name string) string {
+	return strings.TrimSuffix(name, filepath.Ext(name)) + posterFrameSuffix
+}
+
 // posterFrameFile names the poster frame sidecar of one video in a device
-// folder. Videos whose names differ only in extension keep it in the sidecar.
+// folder. It keeps the video's extension only when the name without it would
+// also fit another video.
 func posterFrameFile(name string, names []string) string {
-	stem := strings.TrimSuffix(name, filepath.Ext(name))
+	plain := plainPosterFrameFile(name)
 	for _, other := range names {
-		if other != name && strings.EqualFold(strings.TrimSuffix(other, filepath.Ext(other)), stem) {
+		if other != name && fitsPosterFrame(other, plain) {
 			return name + posterFrameSuffix
 		}
 	}
-	return stem + posterFrameSuffix
+	return plain
 }
 
+func fitsPosterFrame(name, poster string) bool {
+	return strings.EqualFold(plainPosterFrameFile(name), poster) || strings.EqualFold(name+posterFrameSuffix, poster)
+}
+
+// readPosterFrame also accepts a video's other sidecar name, which remains when
+// videos are added to or removed from the folder.
 func readPosterFrame(root rootfs.Root, dir, name string, names []string) (string, error) {
-	poster := filepath.Join(dir, posterFrameFile(name, names))
-	frame, exists, err := readText(root, poster)
+	poster, other := posterFrameFile(name, names), plainPosterFrameFile(name)
+	if other == poster {
+		other = name + posterFrameSuffix
+	}
+	frame, exists, err := readText(root, filepath.Join(dir, poster))
 	if err != nil {
 		return "", err
 	}
-	if shared := filepath.Join(dir, strings.TrimSuffix(name, filepath.Ext(name))+posterFrameSuffix); !exists && shared != poster {
-		_, ambiguous, err := readText(root, shared)
+	claimed, ambiguous := false, false
+	for _, sibling := range names {
+		if sibling != name && fitsPosterFrame(sibling, other) {
+			ambiguous = true
+			claimed = claimed || strings.EqualFold(posterFrameFile(sibling, names), other)
+		}
+	}
+	if !claimed {
+		otherFrame, otherExists, err := readText(root, filepath.Join(dir, other))
 		if err != nil {
 			return "", err
 		}
-		if ambiguous {
-			return "", fmt.Errorf("poster frame %s fits more than one video; name it after its own video with the extension, such as %s", shared, filepath.Base(poster))
+		if otherExists && ambiguous {
+			return "", fmt.Errorf("poster frame %s fits more than one video; name it after its own video with the extension, such as %s", filepath.Join(dir, other), poster)
+		}
+		if otherExists && exists && otherFrame != frame {
+			return "", fmt.Errorf("poster frames %s and %s in %s are for the same video but differ; keep one", poster, other, dir)
+		}
+		if otherExists && !exists {
+			poster, frame = other, otherFrame
 		}
 	}
 	if frame != "" && !assets.ValidPreviewFrameTimeCode(frame) {
-		return "", fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF, where FF is a frame number", poster)
+		return "", fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF, where FF is a frame number", filepath.Join(dir, poster))
 	}
 	return frame, nil
 }

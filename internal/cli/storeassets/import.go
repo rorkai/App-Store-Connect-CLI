@@ -421,7 +421,7 @@ func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Clie
 		if err != nil {
 			return id, action, err
 		}
-	} else if unusable {
+	} else if unusable || assets.PreviewVideoFailureObserved(trackedBase, id) {
 		return id, action, unusablePreviewError(&preview, id)
 	}
 	return id, action, nil
