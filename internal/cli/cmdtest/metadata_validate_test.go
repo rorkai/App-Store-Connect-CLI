@@ -889,6 +889,8 @@ func TestMetadataValidateChecksSettingFiles(t *testing.T) {
 	}{
 		{name: "password reference stays unread", file: "review-information.json", body: `{"notes":"Hi","demoAccountPassword":"@env:ASC_TEST_UNSET_DEMO_PASSWORD"}`},
 		{name: "clear text password", file: "review-information.json", body: `{"demoAccountPassword":"plain-secret"}`, wantErr: "demoAccountPassword must reference the secret with @env:NAME or @file:PATH"},
+		{name: "password file outside dir", file: "review-information.json", body: `{"demoAccountPassword":"@file:../outside.txt"}`, wantErr: "cannot read the referenced file below the JSON file's directory"},
+		{name: "password file not present here", file: "review-information.json", body: `{"demoAccountPassword":"@file:demo.txt"}`},
 		{name: "reference in a text field", file: "review-information.json", body: `{"notes":"@file:notes.txt"}`, wantErr: `notes holds the reference "@file:notes.txt"`},
 		{name: "unknown field", file: "review-information.json", body: `{"note":"Hi"}`, wantErr: `unknown field "note"`},
 		{name: "age rating value", file: "age-rating.json", body: `{"contests":"SOMETIMES"}`, wantErr: "contests must be one of NONE"},

@@ -362,7 +362,7 @@ func decodeMetadataSettingValue(d *shared.Deps, dir string, field metadataSettin
 			return "", fmt.Errorf("%s cannot be empty; omit it to leave the value unchanged", field.name)
 		}
 		if field.secretEnv != "" {
-			if keepsMetadataSecretUnread(d, field, value, secrets) {
+			if keepsMetadataSecretUnread(d, dir, field, value, secrets) {
 				return value, errMetadataSecretUnread
 			}
 			return resolveMetadataSecretValue(d, dir, field, value)
@@ -381,7 +381,7 @@ func decodeMetadataSettingValue(d *shared.Deps, dir string, field metadataSettin
 // without reading the secret.
 var errMetadataSecretUnread = errors.New("secret reference was not read")
 
-func keepsMetadataSecretUnread(d *shared.Deps, field metadataSettingField, reference string, secrets metadataSecretMode) bool {
+func keepsMetadataSecretUnread(d *shared.Deps, dir string, field metadataSettingField, reference string, secrets metadataSecretMode) bool {
 	switch secrets {
 	case metadataSecretsPulled:
 		if reference != "@env:"+field.secretEnv || d.LookupEnv == nil {
@@ -390,10 +390,17 @@ func keepsMetadataSecretUnread(d *shared.Deps, field metadataSettingField, refer
 		_, set := d.LookupEnv(field.secretEnv)
 		return !set
 	case metadataSecretsUnread:
-		for _, prefix := range []string{"@env:", "@file:"} {
-			if name, ok := strings.CutPrefix(reference, prefix); ok && strings.TrimSpace(name) != "" {
-				return true
+		if name, ok := strings.CutPrefix(reference, "@env:"); ok {
+			return strings.TrimSpace(name) != ""
+		}
+		if path, ok := strings.CutPrefix(reference, "@file:"); ok && path != "" {
+			root, err := rootfs.New(dir)
+			if err != nil {
+				return false
 			}
+			defer root.Close()
+			// An escaping path falls through to the resolver, which refuses it.
+			return root.CheckContained(path) == nil
 		}
 	}
 	return false
