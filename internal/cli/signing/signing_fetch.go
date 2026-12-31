@@ -28,7 +28,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
-const deviceWithoutCreateMissingError = "--device requires --create-missing because device IDs are only applied to profiles this command creates"
+const deviceWithoutCreateMissingError = "--device requires --create-missing or --force-for-new-devices, because an existing profile keeps its devices otherwise"
 
 // maxProfileNameLength is the issue #2520 proposed guard, measured in Unicode
 // code points. The OpenAPI snapshot has no maxLength; generated names stay
@@ -57,7 +57,7 @@ func newSigningFetchCommand(d *shared.Deps) *ffcli.Command {
 	bundleID := fs.String("bundle-id", "", "Bundle identifier (e.g., com.example.app) - required")
 	profileType := fs.String("profile-type", "", "Profile type: IOS_APP_STORE, IOS_APP_DEVELOPMENT, MAC_APP_STORE, etc. (required)")
 	deviceIDs := fs.String("device", "", "Device ID(s), comma-separated (requires --create-missing or --force-for-new-devices; development and ad hoc profiles need --device or --all-devices)")
-	allDevices := fs.Bool("all-devices", false, "With --create-missing, include every enabled device the profile type accepts (development and ad hoc profiles)")
+	allDevices := fs.Bool("all-devices", false, "Include every enabled device the profile type accepts in a new or replaced development or ad hoc profile (requires --create-missing or --force-for-new-devices)")
 	certType := fs.String("certificate-type", "", "Certificate types to match, comma-separated; --create-missing-certificate creates the first (default: inferred from --profile-type, such as DISTRIBUTION,IOS_DISTRIBUTION)")
 	outputPath := fs.String("output", "./signing", "Output directory for signing files")
 	createMissing := fs.Bool("create-missing", false, "Create missing profiles")
@@ -91,19 +91,19 @@ Native macOS profiles are written as .provisionprofile files. iOS and tvOS
 profiles continue to use .mobileprovision files.
 
 With --create-missing, it will create a new profile if none exist for the
-specified configuration. Devices are only applied to profiles this command
-creates, so --device without --create-missing is rejected with a usage error.
-Development and ad hoc profiles need either --device or --all-devices.
-An existing profile keeps its devices. --force-for-new-devices replaces an
+specified configuration; a development or ad hoc profile then needs --device or
+--all-devices. An existing profile keeps its devices, so --device without
+--create-missing or --force-for-new-devices is rejected with a usage error.
+--force-for-new-devices replaces an
 active development or ad hoc profile when its devices differ from --device or,
 without it, from the enabled devices the profile type accepts. The new profile
 keeps the name and every certificate that is still valid; the old one is deleted. It requires --confirm.
 --dry-run lists the device IDs that would be added and removed under
 profileLifecycle and changes nothing. Without --include-mac-in-profiles, Macs
 are left out of iOS profiles.
---all-devices lists enabled devices only when a profile has to be created and
-uses every one the profile type accepts; it fails before creating anything
-when none match.
+--all-devices uses every enabled device the profile type accepts, and fails
+before creating anything when none match. With --create-missing, it lists
+devices only when a profile has to be created.
 --create-missing-certificate also creates a key, CSR, certificate, and
 password-protected .p12 when no active certificate exists. It requires
 --create-missing and --identity-password-file. The .p12 uses the modern
@@ -130,9 +130,8 @@ several active profiles match, the one with the latest expiration date wins.
 and profile type before matching; it requires --confirm. Every stale profile is
 listed before any deletion, and staleProfiles in the output separates planned,
 deleted, and failed profiles. If any deletion fails, the command stops before
-fetching or creating anything. --dry-run (only with --delete-stale-profiles)
-prints the plan and exits without deleting, creating, or writing files. With
---match-extensions, stale profiles are planned for every matched bundle ID
+fetching or creating anything. --dry-run prints the plan
+and exits without deleting, creating, or writing files. With --match-extensions, stale profiles are planned for every matched bundle ID
 before any deletion, and each result carries its own staleProfiles receipt.
 
 Examples:
@@ -217,7 +216,7 @@ Examples:
 			}
 			if *allDevices {
 				if !*createMissing && !*forceForNewDevices {
-					return d.UsageError("--all-devices requires --create-missing because devices are only applied to profiles this command creates")
+					return d.UsageError("--all-devices requires --create-missing or --force-for-new-devices, because an existing profile keeps its devices otherwise")
 				}
 				if !isDeviceProfileType(profType) {
 					return d.InvalidUsageErrorf("--all-devices requires a development or ad hoc profile type; %s profiles have no device list", profType)

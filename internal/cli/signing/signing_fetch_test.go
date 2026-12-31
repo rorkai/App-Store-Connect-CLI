@@ -120,7 +120,7 @@ func TestSigningFetchValidationErrors(t *testing.T) {
 		{
 			name:    "all devices without create missing",
 			args:    []string{"signing", "fetch", "--bundle-id", "com.example.app", "--profile-type", "IOS_APP_ADHOC", "--all-devices"},
-			wantErr: "Error: --all-devices requires --create-missing because devices are only applied to profiles this command creates",
+			wantErr: "Error: --all-devices requires --create-missing or --force-for-new-devices, because an existing profile keeps its devices otherwise",
 		},
 		{
 			name:    "all devices on a profile type without devices",

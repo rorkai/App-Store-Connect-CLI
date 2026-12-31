@@ -188,9 +188,9 @@ asc signing fetch \
   --output .asc/signing/release-testing
 ```
 
-`--device` only affects profiles created by that invocation and requires `--create-missing`. Passing `--device` without `--create-missing` is a usage error (exit 2).
+With `--create-missing`, `--device` affects only a profile that the command creates. With `--force-for-new-devices`, it sets the devices of the [replacement](#refresh-the-devices-of-an-existing-profile). Passing `--device` without one of them is a usage error (exit 2).
 
-`--all-devices` uses every enabled device the profile type accepts. It also requires `--create-missing`, cannot be combined with `--device`, and lists devices only when a profile has to be created. If no enabled device matches, the command fails before creating anything.
+`--all-devices` uses every enabled device the profile type accepts. It also requires `--create-missing` or `--force-for-new-devices`, which uses these devices by default, and cannot be combined with `--device`. With `--create-missing`, it lists devices only when a profile has to be created. If no enabled device matches, the command fails before creating anything.
 
 The command does not overwrite output files. This prevents a failed write from silently replacing a known profile or certificate.
 
