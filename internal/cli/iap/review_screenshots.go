@@ -132,6 +132,11 @@ func newIAPReviewScreenshotsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Upload an in-app purchase review screenshot.",
 		LongHelp: `Upload an in-app purchase review screenshot.
 
+The screenshot shows App Review what is being sold. It is used for review only
+and is not displayed on the App Store. The promotional image that customers can
+see is a different picture; upload that with
+asc iap versions images create.
+
 The file must be a PNG or JPEG named .png, .jpg, or .jpeg; any other file,
 and an image far below the App Store screenshot sizes of its shape, is
 rejected before anything is uploaded. The command also warns, and still

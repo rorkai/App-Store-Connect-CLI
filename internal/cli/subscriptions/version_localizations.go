@@ -238,7 +238,10 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 --if-exists controls what happens when App Store Connect answers 409 because
 the locale already exists on that version. fail (default) returns the error.
 skip reads the existing localization back, prints it unchanged, and exits 0.
-Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+Any other 409 keeps failing.
+
+Examples:
+  asc subscriptions versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Monthly" --description "All features"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			id, localeValue, nameValue := strings.TrimSpace(*versionID), strings.TrimSpace(*locale), strings.TrimSpace(*name)
 			if id == "" {
