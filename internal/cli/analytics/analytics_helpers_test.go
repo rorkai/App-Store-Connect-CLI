@@ -3,6 +3,7 @@ package analytics
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,7 +218,7 @@ func TestDecompressGzipFile(t *testing.T) {
 		t.Fatalf("failed to write source gzip: %v", err)
 	}
 
-	size, err := shared.DefaultDeps().DecompressGzipFile(source, dest)
+	size, err := shared.DefaultDeps().DecompressGzipFile(context.Background(), source, dest)
 	if err != nil {
 		t.Fatalf("decompressGzipFile() error: %v", err)
 	}
