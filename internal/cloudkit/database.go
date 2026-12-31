@@ -430,14 +430,21 @@ func (c *DatabaseClient) DeleteRecordsByQuery(ctx context.Context, scope Scope, 
 	for {
 		var page struct {
 			ContinuationToken string `json:"continuationToken"`
-			DeletedCount      int    `json:"deletedCount"`
+			DeletedCount      *int   `json:"deletedCount"`
 			Errors            []struct {
 				ID      string `json:"id"`
 				Code    string `json:"code"`
 				Message string `json:"message"`
 			} `json:"errors"`
 		}
-		if err := c.do(ctx, http.MethodPost, path, nil, body, &page); err != nil {
+		err := c.do(ctx, http.MethodPost, path, nil, body, &page)
+		if err == nil && page.DeletedCount == nil {
+			if len(page.Errors) == 0 {
+				err = errors.New("CloudKit answered without a deleted count, so the outcome is unknown")
+			}
+			page.DeletedCount = new(int)
+		}
+		if err != nil {
 			if dryRun {
 				return nil, err
 			}
@@ -445,9 +452,9 @@ func (c *DatabaseClient) DeleteRecordsByQuery(ctx context.Context, scope Scope, 
 			result.Failed = len(result.Failures)
 			return result, fmt.Errorf("CloudKit deletion query failed after deleting %d record(s): %w", result.Deleted, err)
 		}
-		result.Matched += page.DeletedCount + len(page.Errors)
+		result.Matched += *page.DeletedCount + len(page.Errors)
 		if !dryRun {
-			result.Deleted += page.DeletedCount
+			result.Deleted += *page.DeletedCount
 		}
 		for _, e := range page.Errors {
 			result.Failures = append(result.Failures, asc.CloudKitRecordFailure{RecordName: sanitize(e.ID), OperationType: OperationDelete, ServerErrorCode: sanitize(e.Code), Reason: sanitize(e.Message)})
@@ -593,7 +600,7 @@ func (c *DatabaseClient) CheckToken(ctx context.Context, container, environment 
 }
 
 // do sends method path?query with body as JSON and decodes a 2xx body into
-// out unless out is nil. It refuses a write in read-only mode before sending.
+// out unless out is nil; an empty body is then an error. It refuses a write in read-only mode before sending.
 // GETs and requests marked with readonly.WithReadIntent are retried on 429
 // and 503; writes are never retried, because a write whose response was lost
 // may already have been applied.
@@ -617,8 +624,11 @@ func (c *DatabaseClient) do(ctx context.Context, method, path string, query url.
 	for attempt := 0; ; attempt++ {
 		data, err := c.send(ctx, method, requestURL, payload)
 		if err == nil {
-			if out == nil || len(bytes.TrimSpace(data)) == 0 {
+			if out == nil {
 				return nil
+			}
+			if len(bytes.TrimSpace(data)) == 0 {
+				return errors.New("CloudKit answered without a body, so the outcome is unknown")
 			}
 			if err := json.Unmarshal(data, out); err != nil {
 				return fmt.Errorf("decode CloudKit response: %w", err)

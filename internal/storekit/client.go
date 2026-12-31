@@ -215,8 +215,14 @@ func (c *Client) request(ctx context.Context, method, path, contentType string, 
 	if err != nil {
 		return err
 	}
-	if response == nil || len(bytes.TrimSpace(responseBody)) == 0 {
+	if response == nil {
 		return nil
+	}
+	if len(bytes.TrimSpace(responseBody)) == 0 {
+		if method == http.MethodGet || readonly.HasReadIntent(ctx) {
+			return errors.New("the StoreKit response is empty")
+		}
+		return nil // Apple accepted the write.
 	}
 	if err := json.Unmarshal(responseBody, response); err != nil {
 		return fmt.Errorf("decode StoreKit response: %w", err)

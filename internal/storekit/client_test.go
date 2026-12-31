@@ -376,6 +376,21 @@ func TestConfigureReturnsRequestedValueForEmptySuccessResponse(t *testing.T) {
 	}
 }
 
+// An empty answer to a read is no transaction; it was printed as null.
+func TestReadRefusesEmptySuccessResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "\n")
+	}))
+	defer server.Close()
+	client, err := NewClient(testCredentials(t), Sandbox, WithHTTPClient(server.Client()), WithBaseURL(server.URL))
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	if response, err := client.GetTransactionInfo(context.Background(), "2000000000000001"); err == nil {
+		t.Fatalf("GetTransactionInfo() = %q, want an error", response)
+	}
+}
+
 func TestValidateMessageRequiresImageAccessibilityText(t *testing.T) {
 	message := Message{Header: "Stay", Body: "Keep your subscription", Image: &MessageImage{ImageIdentifier: "22222222-2222-4222-8222-222222222222"}}
 	if err := ValidateMessage(message); err == nil || !strings.Contains(err.Error(), "image alt text is required") {
