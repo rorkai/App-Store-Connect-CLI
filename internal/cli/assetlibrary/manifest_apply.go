@@ -370,6 +370,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 					if len(current) == 1 && current[0].AssetID == source.AssetID && (target.PlacementID == "" || target.PlacementID == current[0].ID) {
 						target.PlacementID, target.State = current[0].ID, current[0].State
 						if stateErr := creativeManifestPlacementState(target.State); stateErr != nil {
+							target.Phase = "assigning"
 							return errors.Join(stateErr, j.save())
 						}
 						target.Phase = "complete"

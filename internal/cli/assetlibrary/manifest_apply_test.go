@@ -174,7 +174,10 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":176,"
 				response := ""
 				switch {
 				case r.Method == "GET" && r.URL.Path == "/v1/appStoreVersions/version-1":
-					response = `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"appVersionState":"PREPARE_FOR_SUBMISSION","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`
+					response = `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"appStoreState":"PREPARE_FOR_SUBMISSION","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`
+					if tc.replace {
+						response = strings.Replace(response, "appStoreState", "appVersionState", 1)
+					}
 				case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/appStoreVersionLocalizations"):
 					response = `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}},{"type":"appStoreVersionLocalizations","id":"loc-de","attributes":{"locale":"de-DE"}}]}`
 				case r.Method == "GET" && r.URL.Path == "/v1/apps/123456789/assetLibrary":
