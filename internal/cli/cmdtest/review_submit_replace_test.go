@@ -493,7 +493,9 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 			}
 			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1"}}`))
 			attached := func(build string) {
-				reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"`+build+`"}}`))
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), func(*http.Request) (*http.Response, error) {
+					return versionBuildResponse(build)
+				})
 			}
 			if test.beforeSubmit == nil {
 				attached("build-1")

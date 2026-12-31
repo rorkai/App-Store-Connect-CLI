@@ -526,7 +526,7 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	}
 
 	checkBeforeSubmit := func() (reviewSubmissionItemSummary, error) {
-		for {
+		for round := 1; ; round++ {
 			verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
 			items, err := verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
 			verifyCancel()
@@ -537,10 +537,10 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 				return items, err
 			}
 			waited, err := requireAttachedBuild(ctx, d, client, versionID, opts.BuildID, opts.RequestTimeout)
-			if err != nil || !waited {
+			if err != nil || !waited || round == 2 {
 				return items, err
 			}
-			// The draft may have changed during the wait.
+			// The draft may have changed during the wait, so check it once more.
 		}
 	}
 	finalItems, err := checkBeforeSubmit()
