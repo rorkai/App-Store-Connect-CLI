@@ -262,6 +262,46 @@ func TestVideoPreviewsListReadsEveryPreviewSetPage(t *testing.T) {
 	}
 }
 
+// Catches a preview list or download that leaves out the previews after the
+// first page, when the included relationship says that there are more.
+func TestVideoPreviewsReadEveryPageOfASet(t *testing.T) {
+	const api = "https://api.appstoreconnect.apple.com"
+	const second = `{"type":"appPreviews","id":"preview-2","attributes":{"fileName":"two.mov"}}`
+	const first = `{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"one.mov"}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		more := req.URL.Query().Get("cursor") == "two"
+		switch path := req.URL.Path; {
+		case path == "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"},"relationships":{"appPreviews":{"data":[{"type":"appPreviews","id":"preview-1"}],"meta":{"paging":{"limit":1,"nextCursor":"two"}}}}}],"included":[`+first+`]}`)
+		case path == "/v1/appPreviewSets/set-1/appPreviews" && more:
+			writeScreenshotsListJSON(t, w, `{"data":[`+second+`]}`)
+		case path == "/v1/appPreviewSets/set-1/appPreviews":
+			writeScreenshotsListJSON(t, w, `{"data":[`+first+`],"links":{"next":"`+api+path+`?cursor=two"}}`)
+		case path == "/v1/appPreviewSets/set-1/relationships/appPreviews" && more:
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviews","id":"preview-1"}]}`)
+		case path == "/v1/appPreviewSets/set-1/relationships/appPreviews":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviews","id":"preview-2"}],"links":{"next":"`+api+path+`?cursor=two"}}`)
+		case strings.HasPrefix(path, "/v1/appPreviews/"): // the video is not ready
+			writeScreenshotsListJSON(t, w, `{"data":{"type":"appPreviews","id":"`+strings.TrimPrefix(path, "/v1/appPreviews/")+`"}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			http.Error(w, "unexpected request", http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	for _, args := range [][]string{
+		{"video-previews", "list", "--version-localization", "loc-1", "--output", "json"},
+		{"video-previews", "download", "--version-localization", "loc-1", "--output-dir", t.TempDir(), "--format", "json"},
+	} {
+		stdout, stderr, _ := runRootWithDeps(t, stubServerClient(t, server), args...)
+		one, two := strings.Index(stdout, `"preview-1"`), strings.Index(stdout, `"preview-2"`)
+		if two < 0 || one < two {
+			t.Errorf("%s: want preview-2 before preview-1, stdout %q, stderr %q", args[1], stdout, stderr)
+		}
+	}
+}
+
 func TestVideoPreviewsListReadsAWholeVersion(t *testing.T) {
 	client := screenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
 		switch req.URL.Path {

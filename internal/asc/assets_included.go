@@ -77,7 +77,12 @@ func includedSetMedia[S, T any](response *Response[S], relationship string) map[
 	for _, set := range response.Data {
 		var relationships map[string]struct {
 			Data *[]ResourceData `json:"data"`
-			Meta json.RawMessage `json:"meta"`
+			Meta struct {
+				Paging struct {
+					Total      int    `json:"total"`
+					NextCursor string `json:"nextCursor"`
+				} `json:"paging"`
+			} `json:"meta"`
 		}
 		if json.Unmarshal(set.Relationships, &relationships) != nil {
 			continue
@@ -86,7 +91,7 @@ func includedSetMedia[S, T any](response *Response[S], relationship string) map[
 		if !ok || linkage.Data == nil {
 			continue
 		}
-		if total, ok := ParsePagingTotalOK(linkage.Meta); ok && total > len(*linkage.Data) {
+		if paging := linkage.Meta.Paging; paging.Total > len(*linkage.Data) || paging.NextCursor != "" {
 			continue
 		}
 		items := make([]Resource[T], 0, len(*linkage.Data))
@@ -166,7 +171,7 @@ func (c *Client) AppScreenshotSetsWithScreenshots(ctx context.Context, response 
 			if err != nil {
 				return nil, fmt.Errorf("failed to fetch screenshots for set %s: %w", set.ID, err)
 			}
-			linkages, err := c.allAppScreenshotSetLinkages(ctx, set.ID, requestContext)
+			linkages, err := c.allSetLinkages(ctx, "/v1/appScreenshotSets/%s/relationships/appScreenshots", set.ID, requestContext, c.GetAppScreenshotSetAppScreenshotsRelationships)
 			if err != nil {
 				return nil, fmt.Errorf("failed to fetch screenshot order for set %s: %w", set.ID, err)
 			}
@@ -178,15 +183,16 @@ func (c *Client) AppScreenshotSetsWithScreenshots(ctx context.Context, response 
 	return sets, nil
 }
 
-// allAppScreenshotSetLinkages reads every page of a set's screenshot order.
-func (c *Client) allAppScreenshotSetLinkages(ctx context.Context, setID string, requestContext RequestContextFunc) (*LinkagesResponse, error) {
+// allSetLinkages reads every page of a set's media order with read, whose
+// pages all have the path pathFormat.
+func (c *Client) allSetLinkages(ctx context.Context, pathFormat, setID string, requestContext RequestContextFunc, read func(context.Context, string, ...LinkagesOption) (*LinkagesResponse, error)) (*LinkagesResponse, error) {
 	requestCtx, cancel := requestContextFor(ctx, requestContext)
-	firstPage, err := c.GetAppScreenshotSetAppScreenshotsRelationships(requestCtx, setID, Limit[LinkagesOption](200))
+	firstPage, err := read(requestCtx, setID, Limit[LinkagesOption](200))
 	cancel()
 	if err != nil {
 		return nil, err
 	}
-	expectedPath := fmt.Sprintf("/v1/appScreenshotSets/%s/relationships/appScreenshots", url.PathEscape(setID))
+	expectedPath := fmt.Sprintf(pathFormat, url.PathEscape(setID))
 	linkages := &LinkagesResponse{}
 	err = PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (PaginatedResponse, error) {
 		canonicalURL, err := c.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
@@ -195,7 +201,7 @@ func (c *Client) allAppScreenshotSetLinkages(ctx context.Context, setID string, 
 		}
 		nextCtx, nextCancel := requestContextFor(ctx, requestContext)
 		defer nextCancel()
-		return c.GetAppScreenshotSetAppScreenshotsRelationships(nextCtx, "", NextURL[LinkagesOption](canonicalURL))
+		return read(nextCtx, "", NextURL[LinkagesOption](canonicalURL))
 	}, func(page PaginatedResponse) error {
 		if response, ok := page.(*LinkagesResponse); ok {
 			linkages.Data = append(linkages.Data, response.Data...)
@@ -203,6 +209,33 @@ func (c *Client) allAppScreenshotSetLinkages(ctx context.Context, setID string, 
 		return nil
 	})
 	return linkages, err
+}
+
+// GetAllAppPreviews reads every page of the previews in a set.
+func (c *Client) GetAllAppPreviews(ctx context.Context, setID string, requestContext RequestContextFunc) ([]Resource[AppPreviewAttributes], error) {
+	requestCtx, cancel := requestContextFor(ctx, requestContext)
+	firstPage, err := c.GetAppPreviews(requestCtx, setID)
+	cancel()
+	if err != nil {
+		return nil, err
+	}
+	expectedPath := fmt.Sprintf("/v1/appPreviewSets/%s/appPreviews", url.PathEscape(setID))
+	var previews []Resource[AppPreviewAttributes]
+	err = PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (PaginatedResponse, error) {
+		canonicalURL, err := c.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
+		if err != nil {
+			return nil, err
+		}
+		nextCtx, nextCancel := requestContextFor(ctx, requestContext)
+		defer nextCancel()
+		return c.GetAppPreviews(nextCtx, setID, WithAppPreviewsNextURL(canonicalURL))
+	}, func(page PaginatedResponse) error {
+		if response, ok := page.(*AppPreviewsResponse); ok {
+			previews = append(previews, response.Data...)
+		}
+		return nil
+	})
+	return previews, err
 }
 
 // AppPreviewSetsWithPreviews pairs each set with its previews, using previews
@@ -213,19 +246,15 @@ func (c *Client) AppPreviewSetsWithPreviews(ctx context.Context, response *AppPr
 	for _, set := range response.Data {
 		previews, ok := included[set.ID]
 		if !ok {
-			requestCtx, cancel := requestContextFor(ctx, requestContext)
-			fetched, err := c.GetAppPreviews(requestCtx, set.ID)
-			cancel()
+			fetched, err := c.GetAllAppPreviews(ctx, set.ID, requestContext)
 			if err != nil {
 				return nil, fmt.Errorf("failed to fetch previews for set %s: %w", set.ID, err)
 			}
-			requestCtx, cancel = requestContextFor(ctx, requestContext)
-			linkages, err := c.GetAppPreviewSetAppPreviewsRelationships(requestCtx, set.ID, Limit[LinkagesOption](200))
-			cancel()
+			linkages, err := c.allSetLinkages(ctx, "/v1/appPreviewSets/%s/relationships/appPreviews", set.ID, requestContext, c.GetAppPreviewSetAppPreviewsRelationships)
 			if err != nil {
 				return nil, fmt.Errorf("failed to fetch preview order for set %s: %w", set.ID, err)
 			}
-			previews = orderByLinkages(fetched.Data, linkages)
+			previews = orderByLinkages(fetched, linkages)
 		}
 		set.Relationships = withoutLinkage(set.Relationships, "appPreviews")
 		sets = append(sets, AppPreviewSetWithPreviews{Set: set, Previews: previews})
