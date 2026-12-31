@@ -144,12 +144,22 @@ func deleteScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		result.Results = append(result.Results, item)
 	}
 	printErr := d.PrintOutput(result, *output.Output, *output.Pretty)
-	err := localeUploadFailure(d, "screenshots delete", failures)
-	if err == nil {
+	if len(failures) == 0 {
 		return printErr
 	}
+	err := failures[0]
 	if len(failures) > 1 {
-		err = shared.WithJSONRecoveryHint(err, "Read results in the receipt: an entry with deleted false has an error and its screenshot may still exist. Find those screenshots with asc screenshots list, fix the cause, and rerun with only their IDs.")
+		// Every failure is printed; the first one sets the exit code.
+		_ = localeUploadFailure(d, "screenshots delete", failures)
+		err = shared.NewStderrReportedError(err)
+		var hint shared.JSONHint
+		if result.Failed > 0 {
+			hint = "Read results in the receipt: an entry with deleted false has an error and its screenshot may still exist. Find those screenshots with asc screenshots list, fix the cause, and rerun with only their IDs. "
+		}
+		if result.Failed < len(failures) {
+			hint += "Where results[].libraryImage has an error, the screenshot was deleted but its Asset Library image was not: check it with asc asset-library placements list --image-id IMAGE_ID --paginate, and delete the image only if no placement is listed."
+		}
+		err = shared.WithJSONRecoveryHint(err, shared.JSONHint(strings.TrimSpace(string(hint))))
 	}
 	err = fmt.Errorf("screenshots delete: %w", err)
 	if printErr != nil {

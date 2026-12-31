@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -106,26 +107,41 @@ func (v *resourceIDValue) String() string {
 }
 
 func (v *resourceIDValue) Set(raw string) error {
-	if v.list && strings.Contains(raw, ",") {
-		ids := strings.Split(raw, ",")
-		for i, value := range ids {
-			id, err := ResourceIDFromValue(value, v.resourceType)
-			if err != nil {
-				return err
-			}
-			if id == "" {
-				return fmt.Errorf("the comma-separated list contains an empty ID")
-			}
-			ids[i] = id
-		}
-		*v.target = strings.Join(ids, ",")
-		return nil
+	if v.list {
+		return v.setList(raw)
 	}
 	id, err := ResourceIDFromValue(raw, v.resourceType)
 	if err != nil {
 		return err
 	}
 	*v.target = id
+	return nil
+}
+
+func (v *resourceIDValue) setList(raw string) error {
+	values := strings.Split(raw, ",")
+	// The commas of one self-link's query, as in ?fields[x]=a,b, do not separate IDs.
+	if looksLikeHTTPURL(strings.TrimSpace(raw)) && strings.Contains(values[0], "?") && !slices.ContainsFunc(values[1:], func(value string) bool {
+		return looksLikeHTTPURL(strings.TrimSpace(value))
+	}) {
+		values = []string{raw}
+	}
+	for i, value := range values {
+		if len(values) > 1 && looksLikeHTTPURL(strings.TrimSpace(value)) && strings.Contains(value, "?") {
+			return fmt.Errorf("remove the query from the self-links in a comma-separated list")
+		}
+		id, err := ResourceIDFromValue(value, v.resourceType)
+		switch {
+		case err != nil:
+			return err
+		case strings.Contains(id, ","):
+			return fmt.Errorf("a self-link names one resource, but its ID contains a comma")
+		case strings.TrimSpace(id) == "" && strings.TrimSpace(raw) != "":
+			return fmt.Errorf("the value contains an empty ID")
+		}
+		values[i] = id
+	}
+	*v.target = strings.Join(values, ",")
 	return nil
 }
 

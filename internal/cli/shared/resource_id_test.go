@@ -236,3 +236,26 @@ func TestAppIDFlagValue(t *testing.T) {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 }
+
+// A single self-link must never turn into several IDs.
+func TestBindResourceIDListFlag(t *testing.T) {
+	const link = "https://api.appstoreconnect.apple.com/v1/appScreenshots/"
+	for raw, want := range map[string]string{
+		"a, " + link + "b":           "a,b",
+		link + "a?fields[x]=c,d":     "a",
+		"":                           "",
+		link + "a%2Cb":               "error",
+		link + "%2C":                 "error",
+		"a,,b":                       "error",
+		"a," + link + "b?x=1,c":      "error",
+		link + "a?x=1," + link + "b": "error",
+	} {
+		fs := flag.NewFlagSet("test", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		got := BindResourceIDListFlag(fs, "id", "appScreenshots", "Screenshot ID")
+		err := fs.Parse([]string{"--id", raw})
+		if (err != nil) != (want == "error") || (err == nil && *got != want) {
+			t.Errorf("--id %q = %q, error %v, want %q", raw, *got, err, want)
+		}
+	}
+}
