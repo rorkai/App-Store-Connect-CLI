@@ -178,7 +178,11 @@ func downloadAsset(ctx context.Context, d *shared.Deps, root rootfs.Root, asset 
 	body := bufio.NewReader(resp.Body)
 	name := filepath.Join(asset.RecordName, asset.Field+assetExtension(resp.Header.Get("Content-Type"), body))
 	path := filepath.Join(root.Path(), name)
-	if existing, err := os.Lstat(path); err == nil {
+	existing, err := statAsset(root, name)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if err == nil {
 		for other, info := range saved {
 			if other != path && os.SameFile(info, existing) {
 				return "", fmt.Errorf("on this volume %s is the same file as %s, which was just saved; download this record on its own into another folder", shared.SanitizeTerminal(path), shared.SanitizeTerminal(other))
@@ -196,10 +200,20 @@ func downloadAsset(ctx context.Context, d *shared.Deps, root rootfs.Root, asset 
 	if err != nil {
 		return "", err
 	}
-	if info, err := os.Lstat(path); err == nil {
-		saved[path] = info
+	if saved[path], err = statAsset(root, name); err != nil {
+		delete(saved, path)
+		return "", fmt.Errorf("check the saved file: %w", err)
 	}
 	return path, nil
+}
+
+func statAsset(root rootfs.Root, name string) (os.FileInfo, error) {
+	opened, err := root.OpenRoot()
+	if err != nil {
+		return nil, err
+	}
+	defer opened.Close()
+	return opened.Lstat(name)
 }
 
 // assetExtension picks a file extension from the Content-Type, or from the
