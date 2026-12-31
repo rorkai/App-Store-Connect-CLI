@@ -402,6 +402,7 @@ func runReviewSubscriptionAttachGroupWithReviewItems(ctx context.Context, d *sha
 	toAttach := []submitcli.ReviewSubscriptionPlannedItem{}
 	attachedSubs := []reviewSubscriptionAPISubscription{}
 	skipped := []reviewSubscriptionAPISkip{}
+	alreadyAttached := false
 	for _, subscription := range groupSubscriptions {
 		if strings.EqualFold(subscription.State, "MISSING_METADATA") {
 			skipped = append(skipped, reviewSubscriptionAPISkip{Subscription: apiSubscription(subscription), Reason: fmt.Sprintf("state is MISSING_METADATA; run `asc validate subscriptions --app %q` to see what is missing", req.AppID)})
@@ -417,6 +418,10 @@ func runReviewSubscriptionAttachGroupWithReviewItems(ctx context.Context, d *sha
 		}
 		if existing, ok := drafts.Items[submitcli.ReviewItemKey(asc.ReviewSubmissionItemTypeSubscriptionVersion, versionID)]; ok {
 			skipped = append(skipped, reviewSubscriptionAPISkip{Subscription: apiSubscription(subscription), Reason: "already on review submission " + existing.SubmissionID})
+			if (req.Draft.SubmissionID == "" || req.Draft.SubmissionID == existing.SubmissionID) &&
+				(!req.Draft.PlatformSet || req.Draft.Platform == drafts.Platforms[existing.SubmissionID]) {
+				alreadyAttached = true
+			}
 			continue
 		}
 		toAttach = append(toAttach, submitcli.ReviewSubscriptionPlannedItem{
@@ -435,9 +440,7 @@ func runReviewSubscriptionAttachGroupWithReviewItems(ctx context.Context, d *sha
 		Items:              []submitcli.ReviewSubscriptionStagedItem{},
 	}
 	if len(toAttach) == 0 {
-		if !slices.ContainsFunc(skipped, func(skip reviewSubscriptionAPISkip) bool {
-			return strings.HasPrefix(skip.Reason, "already on review submission")
-		}) {
+		if !alreadyAttached {
 			reasons := make([]string, 0, len(skipped))
 			for _, skip := range skipped {
 				reasons = append(reasons, fmt.Sprintf("%s: %s", skip.Subscription.ID, skip.Reason))

@@ -177,16 +177,37 @@ func LoadAPIReviewSubscriptions(ctx context.Context, client *asc.Client, appID s
 	return subscriptions, nil
 }
 
+func listReviewSubscriptionVersions(ctx context.Context, client *asc.Client, subscriptionID string) ([]asc.Resource[asc.SubscriptionVersionAttributes], error) {
+	var versions []asc.Resource[asc.SubscriptionVersionAttributes]
+	first, err := client.GetSubscriptionVersions(ctx, subscriptionID, asc.Limit[asc.SubscriptionVersionsOption](200))
+	if err == nil {
+		err = asc.PaginateEach(ctx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
+			return client.GetSubscriptionVersions(ctx, subscriptionID, asc.WithSubscriptionVersionsNextURL(next))
+		}, func(page asc.PaginatedResponse) error {
+			resp, ok := page.(*asc.SubscriptionVersionsResponse)
+			if !ok {
+				return fmt.Errorf("unexpected subscription versions page type %T", page)
+			}
+			versions = append(versions, resp.Data...)
+			return nil
+		})
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list versions of subscription %q: %w", subscriptionID, err)
+	}
+	return versions, nil
+}
+
 // ResolveReviewSubscriptionVersion returns subscriptionID's single submittable
 // version ID, or "" and observed states when none can be submitted.
 func ResolveReviewSubscriptionVersion(ctx context.Context, client *asc.Client, subscriptionID string) (string, []string, error) {
-	versions, err := client.GetSubscriptionVersions(ctx, subscriptionID, asc.Limit[asc.SubscriptionVersionsOption](200))
+	versions, err := listReviewSubscriptionVersions(ctx, client, subscriptionID)
 	if err != nil {
-		return "", nil, fmt.Errorf("list versions of subscription %q: %w", subscriptionID, err)
+		return "", nil, err
 	}
 	selected := ""
 	states := []string{}
-	for _, version := range versions.Data {
+	for _, version := range versions {
 		states = append(states, string(version.Attributes.State))
 		if !slices.Contains(ReviewSubscriptionSubmittableVersionStates, version.Attributes.State) {
 			continue
@@ -465,16 +486,27 @@ func LoadReviewSubscriptionGroupVersions(ctx context.Context, client *asc.Client
 		if _, seen := byGroup[groupID]; seen || groupID == "" {
 			continue
 		}
-		versions, err := client.GetSubscriptionGroupVersions(ctx, groupID, asc.Limit[asc.SubscriptionGroupVersionsOption](200))
+		byGroup[groupID] = []ReviewSubscriptionGroupVersion{}
+		first, err := client.GetSubscriptionGroupVersions(ctx, groupID, asc.Limit[asc.SubscriptionGroupVersionsOption](200))
+		if err == nil {
+			err = asc.PaginateEach(ctx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
+				return client.GetSubscriptionGroupVersions(ctx, groupID, asc.WithSubscriptionGroupVersionsNextURL(next))
+			}, func(page asc.PaginatedResponse) error {
+				resp, ok := page.(*asc.SubscriptionGroupVersionsResponse)
+				if !ok {
+					return fmt.Errorf("unexpected subscription group versions page type %T", page)
+				}
+				for _, version := range resp.Data {
+					byGroup[groupID] = append(byGroup[groupID], ReviewSubscriptionGroupVersion{
+						ID:    strings.TrimSpace(version.ID),
+						State: strings.TrimSpace(version.Attributes.State),
+					})
+				}
+				return nil
+			})
+		}
 		if err != nil {
 			return nil, fmt.Errorf("list versions of subscription group %q: %w", groupID, err)
-		}
-		byGroup[groupID] = []ReviewSubscriptionGroupVersion{}
-		for _, version := range versions.Data {
-			byGroup[groupID] = append(byGroup[groupID], ReviewSubscriptionGroupVersion{
-				ID:    strings.TrimSpace(version.ID),
-				State: strings.TrimSpace(version.Attributes.State),
-			})
 		}
 	}
 	return byGroup, nil
@@ -976,11 +1008,10 @@ func verifyOpenSubmissionIncludesSubscriptions(
 	subscriptionInOpenSubmission := func(subID string) (included, submittable bool, err error) {
 		versions, ok := versionsBySubscription[subID]
 		if !ok {
-			resp, err := client.GetSubscriptionVersions(ctx, subID, asc.Limit[asc.SubscriptionVersionsOption](200))
+			versions, err = listReviewSubscriptionVersions(ctx, client, subID)
 			if err != nil {
-				return false, false, fmt.Errorf("list versions of subscription %q: %w", subID, err)
+				return false, false, err
 			}
-			versions = resp.Data
 			versionsBySubscription[subID] = versions
 		}
 		for _, version := range versions {

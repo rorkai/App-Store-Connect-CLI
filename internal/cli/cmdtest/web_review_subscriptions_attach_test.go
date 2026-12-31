@@ -415,6 +415,36 @@ func TestWebReviewSubscriptionsAttachReviewItems(t *testing.T) {
 			wantDiagnostic: "state_not_ready",
 		},
 		{
+			name: "attach-group refuses a group that is only on another draft",
+			args: []string{"attach-group", "--group-id", "group-1", "--submission", "rs-1"},
+			register: func(reg *asctest.Registry) {
+				registerAttachLookups(reg)
+				registerAttachDrafts(reg, map[string]string{"rs-2": attachItemsBody("rs-2", "item-1", "ver-1")}, "rs-1", "rs-2")
+				reg.Register(asctest.GET("/v1/subscriptions/sub-1/versions", "limit=200"), asctest.JSON(http.StatusOK, attachVersionsBody("ver-1", "READY_FOR_REVIEW")))
+				reg.Register(asctest.GET("/v1/subscriptions/sub-3/versions", "limit=200"), asctest.JSON(http.StatusOK, attachVersionsBody("ver-3", "IN_REVIEW")))
+				reg.Register(asctest.GET("/v1/subscriptions/sub-4/versions", "limit=200"), asctest.JSON(http.StatusOK, attachVersionsBody("ver-4", "APPROVED")))
+			},
+			wantErr:        []string{"sub-1: already on review submission rs-2"},
+			wantDiagnostic: "state_not_ready",
+		},
+		{
+			name: "reads every page of subscription and group versions",
+			args: []string{"attach", "--subscription-id", "sub-1"},
+			register: func(reg *asctest.Registry) {
+				const next = `"links":{"next":"https://api.appstoreconnect.apple.com`
+				reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, attachGroupsBody))
+				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "limit=200"), asctest.JSON(http.StatusOK, attachFirstSubsBody))
+				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/versions", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroupVersions","id":"gv-2","attributes":{"version":2,"state":"PREPARE_FOR_SUBMISSION"}}],`+next+`/v1/subscriptionGroups/group-1/versions?cursor=B&limit=200"}}`))
+				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/versions", "cursor=B", "limit=200"), asctest.JSON(http.StatusOK, attachGroupVersionsBody("gv-1", "APPROVED")))
+				reg.Register(asctest.GET("/v1/subscriptions/sub-1/versions", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionVersions","id":"ver-0","attributes":{"version":1,"state":"APPROVED"}}],`+next+`/v1/subscriptions/sub-1/versions?cursor=B&limit=200"}}`))
+				reg.Register(asctest.GET("/v1/subscriptions/sub-1/versions", "cursor=B", "limit=200"), asctest.JSON(http.StatusOK, attachVersionsBody("ver-1", "PREPARE_FOR_SUBMISSION")))
+				registerAttachDrafts(reg, nil, "rs-1")
+				reg.Register(attachItemPost("rs-1"), attachItemCreated("item-1"))
+			},
+			wantStdout:  []string{`"items":[{"itemType":"subscriptionVersions","resourceId":"ver-1","reviewSubmissionItemId":"item-1","subscriptionId":"sub-1","added":true}]`},
+			rejectInOut: []string{`appStoreVersions`, `subscriptionGroupVersions`},
+		},
+		{
 			name: "attach-group adds attachable subscriptions and skips the rest",
 			args: []string{"attach-group", "--group-id", "Premium", "--submission", "rs-1"},
 			register: func(reg *asctest.Registry) {
