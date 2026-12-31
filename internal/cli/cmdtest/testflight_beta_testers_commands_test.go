@@ -587,7 +587,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 			refuseAdd:  `{"data":[{"type":"betaGroups","id":"group-2"}]}`,
 			groupRead:  `{"data":{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta","isInternalGroup":false}}}`,
 			wantCode:   cmd.ExitConflict,
-			wantStderr: "tester tester-1 exists; adding it to group(s) group-2 failed: The request cannot be fulfilled because of the state of another resource.: Tester(s) cannot be assigned)\nHint: Check the tester's current state",
+			wantStderr: "tester tester-1 exists; adding it to group(s) group-2 failed: The request cannot be fulfilled because of the state of another resource.: Tester(s) cannot be assigned (tester tester-1 has state REVOKED))\nHint: Check the tester's current state",
 			notStderr:  []string{"team invitation"},
 		},
 		{
@@ -619,6 +619,9 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 				}
 				if test.addGroups != "" {
 					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.addGroups), asctest.JSON(http.StatusNoContent, ""))
+				}
+				if test.refuseAdd != "" && test.group == "Beta" {
+					reg.Register(asctest.GET("/v1/betaTesters/tester-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"state":"REVOKED"}}}`))
 				}
 				if test.refuseAdd != "" {
 					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.refuseAdd), asctest.JSON(http.StatusConflict, testersAddCannotAssignBody))
