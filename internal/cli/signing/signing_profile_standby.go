@@ -418,6 +418,9 @@ func finishStandbyReplacement(ctx context.Context, client *asc.Client, options s
 				return nil, nil, false, err
 			}
 		}
+		if options.ForceForNewCertificate && len(devices) == 0 {
+			return nil, nil, false, fmt.Errorf("profile %s (%q) was not replaced: it has no enabled devices to keep", standby.ID, standby.Attributes.Name)
+		}
 		lifecycle.DevicesAdded, lifecycle.DevicesRemoved = diffDeviceIDs(deviceResourceIDs(current, false), devices)
 	}
 	if options.Progress != nil {
