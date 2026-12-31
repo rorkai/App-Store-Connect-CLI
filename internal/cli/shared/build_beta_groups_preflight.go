@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -205,6 +206,9 @@ func preflightBuildBetaGroupAssignmentTo(
 		return nil, reportBuildBetaGroupPrecondition(stderr, opts.OperationName, precondition)
 	}
 	if !plan.IncludesExternalGroup() {
+		if precondition, ok := missingInternalExportCompliance(ctx, client, buildID, build.Data.Attributes, plan); ok {
+			return nil, reportBuildBetaGroupPrecondition(stderr, opts.OperationName, precondition)
+		}
 		return nil, nil
 	}
 
@@ -255,6 +259,34 @@ func preflightBuildBetaGroupAssignmentTo(
 		})
 	}
 	return &detail.Data.Attributes, nil
+}
+
+// missingInternalExportCompliance reports a build that App Store Connect refuses
+// for internal groups because its export-compliance answer is missing. A group
+// with access to all builds is left out, and so is every other state and a
+// failed read, because App Store Connect decides those.
+func missingInternalExportCompliance(ctx context.Context, client buildBetaDetailClient, buildID string, attributes asc.BuildAttributes, plan BuildBetaGroupAssignmentPlan) (buildBetaGroupPrecondition, bool) {
+	if attributes.UsesNonExemptEncryption != nil || !slices.ContainsFunc(plan.GroupsToAdd, func(group ResolvedBetaGroup) bool { return !group.HasAccessToAllBuilds }) {
+		return buildBetaGroupPrecondition{}, false
+	}
+	detail, err := client.GetBuildBuildBetaDetail(ctx, buildID)
+	if err != nil || detail == nil || !strings.EqualFold(strings.TrimSpace(detail.Data.Attributes.InternalBuildState), externalBetaStateMissingExportCompliance) {
+		return buildBetaGroupPrecondition{}, false
+	}
+	return buildBetaGroupPrecondition{
+		Summary: fmt.Sprintf("build %s is missing an export-compliance declaration (internalBuildState %s), so internal beta groups cannot be assigned", buildID, externalBetaStateMissingExportCompliance),
+		Fix:     exportComplianceFix(buildID),
+		Hint:    complianceJSONHint,
+	}, true
+}
+
+// exportComplianceFix names the commands that answer export compliance.
+func exportComplianceFix(buildID string) string {
+	return fmt.Sprintf(
+		"Declare encryption use: asc builds update --build-id %q --uses-non-exempt-encryption=false; or assign an existing declaration: asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q",
+		buildID,
+		buildID,
+	)
 }
 
 type buildTrainReviewClient interface {
@@ -425,12 +457,8 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 		}
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is missing an export-compliance declaration (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
-			Fix: fmt.Sprintf(
-				"Declare encryption use: asc builds update --build-id %q --uses-non-exempt-encryption=false; or assign an existing declaration: asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q",
-				buildID,
-				buildID,
-			),
-			Hint: complianceJSONHint,
+			Fix:     exportComplianceFix(buildID),
+			Hint:    complianceJSONHint,
 		}, true
 	case externalBetaStateInExportComplianceRev:
 		return buildBetaGroupPrecondition{
@@ -480,12 +508,8 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 	if attributes.UsesNonExemptEncryption == nil {
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s has no export-compliance declaration (usesNonExemptEncryption was not reported), so external beta groups cannot be assigned", buildID),
-			Fix: fmt.Sprintf(
-				"Declare encryption use: asc builds update --build-id %q --uses-non-exempt-encryption=false; or assign an existing declaration: asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q",
-				buildID,
-				buildID,
-			),
-			Hint: complianceJSONHint,
+			Fix:     exportComplianceFix(buildID),
+			Hint:    complianceJSONHint,
 		}, true
 	}
 

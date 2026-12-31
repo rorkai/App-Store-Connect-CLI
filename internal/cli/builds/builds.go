@@ -48,7 +48,8 @@ best-effort reads is observational and advisory, and does not predict whether
 a later assignment will be accepted.
 
 Normal assignments verify the current build processing and expiry before
-sending the relationship request. Assignments that include an external group
+sending the relationship request, and stop when an internal group needs a build
+whose export compliance is unanswered. Assignments that include an external group
 also verify encryption, audience, and beta-review state. With --submit, the
 command also stops when another build of the same version is waiting for or in
 beta app review, since App Store Connect accepts one submission per version at

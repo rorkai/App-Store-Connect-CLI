@@ -166,6 +166,13 @@ func readBuildBetaGroupStateDiagnostics(
 				}
 			}
 		}
+	} else if detail, err := client.GetBuildBuildBetaDetail(diagnosticCtx, buildID); err == nil && detail != nil {
+		if state := strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.InternalBuildState)); state != "" {
+			lines = append(lines, "Current internal beta state: internalBuildState="+state)
+			if state == "MISSING_EXPORT_COMPLIANCE" {
+				lines = append(lines, externalBetaStateGuidance(buildID, state)...)
+			}
+		}
 	}
 
 	return lines

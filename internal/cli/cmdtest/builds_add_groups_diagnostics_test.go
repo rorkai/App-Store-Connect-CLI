@@ -665,15 +665,16 @@ func TestBuildsAddGroupsNon422DoesNotReadPostFailureDiagnostics(t *testing.T) {
 func TestBuildsAddGroupsDiagnosticReadFailurePreserves422(t *testing.T) {
 	fixture := newAddGroupsDiagnosticsFixture(t).
 		groups(addGroupsInternalGroupsBody).
-		build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`).
+		build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false,"usesNonExemptEncryption":false}}}`).
 		post(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"STATE_ERROR.ENTITY_STATE_INVALID","detail":"The build is not ready."}]}`).
-		build(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"Unavailable."}]}`)
+		build(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"Unavailable."}]}`).
+		detail(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"Unavailable."}]}`)
 	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
 	if runErr == nil {
 		t.Fatal("expected HTTP 422 failure")
 	}
-	if fixture.postCount() != 1 || fixture.buildReads() != 2 || fixture.detailReads() != 0 {
-		t.Fatalf("requests = %v, want one preflight build read, one POST, and one diagnostic build read", fixture.requests())
+	if fixture.postCount() != 1 || fixture.buildReads() != 2 || fixture.detailReads() != 1 {
+		t.Fatalf("requests = %v, want one preflight build read, one POST, and one diagnostic build and detail read", fixture.requests())
 	}
 	if rootcmd.ExitCodeFromError(runErr) != rootcmd.HTTPStatusToExitCode(http.StatusUnprocessableEntity) {
 		t.Fatalf("exit code = %d, want original HTTP 422 mapping (stderr=%q)", rootcmd.ExitCodeFromError(runErr), stderr)
@@ -681,6 +682,35 @@ func TestBuildsAddGroupsDiagnosticReadFailurePreserves422(t *testing.T) {
 	var apiErr *asc.APIError
 	if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("error chain lost original API error: %v", runErr)
+	}
+}
+
+func TestBuildsAddGroupsReportsMissingComplianceForInternalGroup(t *testing.T) {
+	const fix = `asc builds update --build-id "build-1" --uses-non-exempt-encryption=false`
+	for _, test := range []struct {
+		name, state, wantStderr string
+		args                    []string
+		wantCode                int
+	}{
+		{name: "assignment", state: "MISSING_EXPORT_COMPLIANCE", wantStderr: "build build-1 is missing an export-compliance declaration (internalBuildState MISSING_EXPORT_COMPLIANCE)", wantCode: rootcmd.ExitError},
+		{name: "dry run", state: "MISSING_EXPORT_COMPLIANCE", args: []string{"--dry-run"}, wantStderr: "Current internal beta state: internalBuildState=MISSING_EXPORT_COMPLIANCE"},
+		{name: "another state is left to App Store Connect", state: "READY_FOR_BETA_TESTING", wantStderr: "Successfully added 1 group(s)"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t)}).
+				groups(addGroupsInternalGroupsBody).
+				build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`).
+				detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"internalBuildState":"`+test.state+`"}}}`)
+			missing := test.state == "MISSING_EXPORT_COMPLIANCE"
+			if !missing {
+				fixture.post(http.StatusNoContent, "")
+				registerGroupTester(fixture.reg, "group-1")
+			}
+			_, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), append([]string{"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--output", "json"}, test.args...)...)
+			if code != test.wantCode || !strings.Contains(stderr, test.wantStderr) || strings.Contains(stderr, fix) != missing {
+				t.Fatalf("exit %d, stderr %q, want exit %d and %q", code, stderr, test.wantCode, test.wantStderr)
+			}
+		})
 	}
 }
 
