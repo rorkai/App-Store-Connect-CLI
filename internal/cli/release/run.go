@@ -608,7 +608,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			if opts.DryRun && len(pushResult.Deletes) > 0 && !opts.AllowDeletes {
 				return stepOutcome{
 					Message:     "metadata plan requires --allow-deletes",
-					Remediation: "Add the missing localizations to --metadata-dir, or preview with --allow-deletes --dry-run, which turns off the default.json fallback and lists every deletion, then rerun with --allow-deletes --confirm.",
+					Remediation: "Add the missing localizations to --metadata-dir, or " + metadata.DeletePreviewAdvice,
 					Details:     details,
 				}, shared.NewValidationError(fmt.Errorf("apply metadata: --allow-deletes is %w to apply delete operations", inputerror.ErrRequired))
 			}

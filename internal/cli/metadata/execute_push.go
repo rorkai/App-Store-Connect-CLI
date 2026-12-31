@@ -45,6 +45,10 @@ func ExecutePushWith(ctx context.Context, d *shared.Deps, opts PushExecutionOpti
 	return result, err
 }
 
+// DeletePreviewAdvice leads to a list of every localization that
+// --allow-deletes removes. The release stage preview shows only counts.
+const DeletePreviewAdvice = "list every deletion with asc metadata push --app APP_ID --version VERSION --dir METADATA_DIR --allow-deletes --dry-run (add your --platform and --include), because --allow-deletes turns off the default.json fallback. Then rerun with --allow-deletes --confirm."
+
 // ExecutePushWithWarnings computes a metadata push plan plus create-scope
 // submission warnings for callers that need to emit them after output succeeds.
 func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecutionOptions) (PushPlanResult, []shared.SubmitReadinessCreateWarning, error) {
@@ -367,7 +371,10 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 				return PushPlanResult{}, nil, d.MissingUsageError("--allow-deletes is required to apply delete operations")
 			}
 			err := d.MissingUsageError("--allow-deletes is required to apply delete operations; these localizations exist in App Store Connect but have no file in " + dirFlag + ": " + strings.Join(missing, ", "))
-			return PushPlanResult{}, nil, d.WithUsageHint(err, "To keep them, add a file for each listed localization to the metadata directory (pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir NEW_DIR) or add a default.json fallback. To delete them, preview with --allow-deletes --dry-run, which turns off the default.json fallback and lists every deletion, then rerun with --allow-deletes --confirm.")
+			if strings.TrimSpace(opts.ReviewDir) != "" {
+				return PushPlanResult{}, nil, d.WithUsageHint(err, "To keep them, add a file for each listed localization to the metadata directory. To delete them, create the plan again with asc metadata plan --allow-deletes, which turns off the default.json fallback, review and approve it, then apply it with --allow-deletes --confirm.")
+			}
+			return PushPlanResult{}, nil, d.WithUsageHint(err, "To keep them, add a file for each listed localization to the metadata directory (pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir NEW_DIR) or add a default.json fallback. To delete them, "+DeletePreviewAdvice)
 		}
 		if !opts.Confirm {
 			return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying delete operations")
