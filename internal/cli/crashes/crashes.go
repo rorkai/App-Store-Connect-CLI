@@ -38,7 +38,7 @@ func bindListCommandFlags(d *shared.Deps, fs *flag.FlagSet) listCommandFlags {
 		osVersion:       fs.String("os-version", "", "Filter by OS version(s), comma-separated"),
 		appPlatform:     fs.String("app-platform", "", "Filter by one app platform (IOS, MAC_OS, TV_OS, VISION_OS)"),
 		devicePlatform:  fs.String("device-platform", "", "Filter by one device platform (IOS, MAC_OS, TV_OS, VISION_OS)"),
-		buildID:         fs.String("build-id", "", "Filter by one build ID"),
+		buildID:         shared.BindResourceIDFlag(fs, "build-id", "builds", "Filter by one build ID"),
 		buildPreRelease: fs.String("build-pre-release-version", "", "Filter by pre-release version ID(s), comma-separated"),
 		tester:          fs.String("tester", "", "Filter by tester ID(s), comma-separated"),
 		include:         fs.String("include", "", "Include related resources, comma-separated (build, tester)"),
