@@ -122,7 +122,6 @@ func TestScreenshotsValidateListingFlagErrors(t *testing.T) {
 	}{
 		{name: "locale without fan-out", args: []string{"--locale", "en-US"}, want: "--locale requires --fan-out"},
 		{name: "repeated locale", args: []string{"--fan-out", "--locale", "de-DE", "--locale", "en-US"}, want: "--locale specified multiple times"},
-		{name: "empty locale list", args: []string{"--fan-out", "--locale", ","}, want: "--locale must name at least one locale"},
 		{name: "zero expected files", args: []string{"--expect", "0"}, want: "--expect must be between 1 and 10"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

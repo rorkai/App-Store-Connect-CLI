@@ -207,6 +207,7 @@ func newXcodeCloudWorkflowsDuplicateCommand(d *shared.Deps) *ffcli.Command {
 	name := fs.String("name", "", "Name for the new workflow")
 	description := fs.String("description", "", "Description for the new workflow (default: copied from the source workflow)")
 	enabled := fs.Bool("enabled", false, "Enable the new workflow immediately; the copy is created disabled by default")
+	shared.AllowBlankFlags(fs, "description")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

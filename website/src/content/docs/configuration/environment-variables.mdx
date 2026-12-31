@@ -57,7 +57,7 @@ These variables configure API authentication credentials.
   Apple Account email used by the `asc web` commands that resolve or create a
   session, when `--apple-id` is omitted
 
-  Read only when the flag is empty. The value is trimmed and an empty value is
+  Read only when the flag is left out; an empty `--apple-id` is refused. The value is trimmed and an empty value is
   ignored, so an unset CI secret behaves like no variable at all. It wins over
   the cached-session default and applies to `asc web auth login`. It is ignored
   by `--session-from-env` and by the cache-management commands

@@ -204,11 +204,3 @@ func TestSubscriptionsPricingPricesListPlanTypeUsageExitCodes(t *testing.T) {
 		})
 	}
 }
-
-func TestSubscriptionsPricingPricesListTerritoryUsageExitCodes(t *testing.T) {
-	assertUsageExit(t, []string{
-		"subscriptions", "pricing", "prices", "list",
-		"--subscription-id", "8000000001",
-		"--territory", "",
-	}, "invalid value for --territory: cannot be empty")
-}

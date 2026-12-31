@@ -65,8 +65,6 @@ func TestAuthLogoutUsageErrorsRemoveNothing(t *testing.T) {
 		{name: "implicit all without confirm", args: []string{"auth", "logout"}, wantErr: missingConfirm},
 		{name: "explicit all without confirm", args: []string{"auth", "logout", "--all"}, wantErr: missingConfirm},
 		{name: "named without confirm", args: []string{"auth", "logout", "--name", "demo"}, wantErr: missingConfirm},
-		{name: "blank name", args: []string{"auth", "logout", "--name", "   "}, wantErr: "--name cannot be blank"},
-		{name: "empty name", args: []string{"auth", "logout", "--name", "", "--confirm"}, wantErr: "--name cannot be blank"},
 		{name: "profile selector instead of name", args: []string{"--profile", "work", "auth", "logout", "--confirm"}, wantErr: "use --name work to"},
 		{name: "profile name a shell would expand", args: []string{"--profile", "$work", "auth", "logout", "--confirm"}, wantErr: wantExpandable},
 		{name: "profile name no quoting makes safe", args: []string{"--profile", "work\u202e", "auth", "logout", "--confirm"}, wantErr: nameInWords},

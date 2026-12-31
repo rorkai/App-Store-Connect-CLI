@@ -153,6 +153,7 @@ func buildWriteCommand(config WriteCommandConfig, verb string) *ffcli.Command {
 			required.Flags = append(required.Flags, name)
 		}
 		if field.explicit {
+			AllowBlankFlags(fs, field.name)
 			update.ProvidedFlags = append(update.ProvidedFlags, name)
 		} else {
 			update.Flags = append(update.Flags, name)

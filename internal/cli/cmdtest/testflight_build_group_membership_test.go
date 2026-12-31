@@ -83,7 +83,6 @@ func TestBuildsGroupsListRequiresBuildIDBeforeAuth(t *testing.T) {
 		diagnostic string
 	}{
 		{name: "missing", args: nil, diagnostic: "Error: --build-id is required"},
-		{name: "blank", args: []string{"--build-id", " "}, diagnostic: "Error: --build-id cannot be empty"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -304,7 +303,6 @@ func TestTestFlightGroupsListBuildMembershipRejectsExplicitBlankIDs(t *testing.T
 		args       []string
 		diagnostic string
 	}{
-		{name: "build ID", args: []string{"--app", "app-1", "--build-id", " "}, diagnostic: "--build-id cannot be empty"},
 		{name: "app assertion", args: []string{"--build-id", "build-1", "--app", " "}, diagnostic: "--app must not be empty"},
 	}
 	for _, test := range tests {

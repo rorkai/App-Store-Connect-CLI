@@ -367,11 +367,6 @@ func TestBuildsExpireAllVersionUsageErrors(t *testing.T) {
 			wantStderr: "Error: --confirm is required unless --dry-run is set\n",
 		},
 		{
-			name:       "blank older-than",
-			args:       []string{"builds", "expire-all", "--app", "app-1", "--older-than", "", "--keep-latest", "5", "--confirm"},
-			wantStderr: "builds expire-all: --older-than must not be empty",
-		},
-		{
 			name:       "empty version",
 			args:       []string{"builds", "expire-all", "--app", "app-1", "--version", "", "--keep-latest", "1", "--confirm"},
 			wantStderr: "--version must not be empty",

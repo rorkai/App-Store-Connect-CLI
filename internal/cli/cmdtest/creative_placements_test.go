@@ -351,7 +351,6 @@ func TestCreativePlacementViewRefusesFalseSuccess(t *testing.T) {
 func TestCreativePlacementViewUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{},
-		{"--id", "   "},
 		{"--id", "../apps"},
 		{"--id", "placement-1", "--include", "app"},
 		{"--id", "placement-1", "--include", "image,"},

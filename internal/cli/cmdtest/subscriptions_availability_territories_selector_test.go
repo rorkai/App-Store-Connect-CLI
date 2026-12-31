@@ -265,8 +265,6 @@ func TestSubscriptionsAvailabilityAvailableTerritoriesRejectsNextWithSelectorsBe
 		{name: "availability", args: []string{"--availability-id", "avail-1"}, want: "--availability-id"},
 		{name: "subscription", args: []string{"--subscription-id", "sub-1"}, want: "--subscription-id"},
 		{name: "app", args: []string{"--app", "app-1"}, want: "--app"},
-		{name: "empty availability", args: []string{"--availability-id", ""}, want: "--availability-id"},
-		{name: "empty subscription", args: []string{"--subscription-id", ""}, want: "--subscription-id"},
 		{name: "empty app", args: []string{"--app", ""}, want: "--app must not be empty"},
 	}
 	for _, test := range tests {

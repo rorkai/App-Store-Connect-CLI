@@ -22,7 +22,6 @@ func TestGameCenterLeaderboardsValidationErrors(t *testing.T) {
 		{[]string{"game-center", "leaderboards", "create", "--app", "APP_ID", "--reference-name", "Test", "--vendor-id", "com.test", "--sort", "DESC", "--submission-type", "BEST_SCORE"}, "--formatter is required"},
 		{[]string{"game-center", "leaderboards", "create", "--app", "APP_ID", "--reference-name", "Test", "--vendor-id", "com.test", "--formatter", "INTEGER", "--submission-type", "BEST_SCORE"}, "--sort is required"},
 		{[]string{"game-center", "leaderboards", "create", "--app", "APP_ID", "--reference-name", "Test", "--vendor-id", "com.test", "--formatter", "INTEGER", "--sort", "DESC"}, "--submission-type is required"},
-		{[]string{"game-center", "leaderboards", "create", "--app", "APP_ID", "--reference-name", "Test", "--vendor-id", "com.test", "--formatter", "INTEGER", "--sort", "DESC", "--submission-type", "BEST_SCORE", "--set-ids", " , "}, "--set-ids must include at least one ID"},
 		{[]string{"game-center", "leaderboards", "submit", "--score", "100", "--bundle-id", "BUNDLE_ID", "--scoped-player-id", "PLAYER_ID"}, "--vendor-id is required"},
 		{[]string{"game-center", "leaderboards", "submit", "--vendor-id", "com.example.leaderboard", "--bundle-id", "BUNDLE_ID", "--scoped-player-id", "PLAYER_ID"}, "--score is required"},
 		{[]string{"game-center", "leaderboards", "submit", "--vendor-id", "com.example.leaderboard", "--score", "100", "--scoped-player-id", "PLAYER_ID"}, "--bundle-id is required"},

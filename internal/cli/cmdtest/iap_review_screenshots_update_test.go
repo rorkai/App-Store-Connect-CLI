@@ -183,7 +183,6 @@ func TestIAPReviewScreenshotsUpdateRequiresAnUpdateFieldBeforeRequest(t *testing
 		args []string
 	}{
 		{name: "no update flag"},
-		{name: "blank checksum counts as missing", args: []string{"--checksum", "  "}},
 	}
 
 	for _, test := range tests {

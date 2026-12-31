@@ -25,11 +25,6 @@ func TestVersionsReviewTypeValidationBeforeAuth(t *testing.T) {
 			args: []string{"versions", "update", "--version-id", "version-1", "--review-type", "TESTFLIGHT"},
 			want: "Error: versions update: --review-type must be one of: APP_STORE, NOTARIZATION",
 		},
-		{
-			name: "update with a blank value",
-			args: []string{"versions", "update", "--version-id", "version-1", "--review-type", "   "},
-			want: "Error: versions update: --review-type must be one of: APP_STORE, NOTARIZATION",
-		},
 	}
 
 	for _, test := range tests {

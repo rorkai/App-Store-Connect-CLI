@@ -28,8 +28,7 @@ func FlagProvided(fs *flag.FlagSet, names ...string) bool {
 func (d *Deps) RejectBlankFlags(fs *flag.FlagSet, names ...string) error {
 	for _, name := range names {
 		if FlagProvided(fs, name) && len(SplitCSV(fs.Lookup(name).Value.String())) == 0 {
-			err := WithJSONRecoveryHint(d.InvalidUsageErrorf("--%s must not be empty", name), "Give the flag a value, or leave it out if you do not need it.")
-			return WithDiagnostic(err, DiagnosticInvalidInput, "--"+name)
+			return blankFlagError(d, name)
 		}
 	}
 	return nil

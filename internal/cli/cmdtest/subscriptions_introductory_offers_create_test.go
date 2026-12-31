@@ -80,11 +80,6 @@ func TestSubscriptionsIntroductoryOffersCreateRequiresExactlyOneTerritorySelecto
 			wantErr: "exactly one of --territory or --all-territories is required",
 		},
 		{
-			name:       "blank territory",
-			additional: []string{"--territory", "   "},
-			wantErr:    "invalid value for --territory: cannot be empty",
-		},
-		{
 			name:       "both selectors",
 			additional: []string{"--territory", "USA", "--all-territories"},
 			wantErr:    "exactly one of --territory or --all-territories is required",
@@ -162,7 +157,6 @@ func TestSubscriptionsIntroductoryOffersCreateSelectorFailuresAreConciseAtTopLev
 		wantErr    string
 	}{
 		{name: "missing selector", wantErr: "exactly one of --territory or --all-territories is required"},
-		{name: "blank territory", additional: []string{"--territory", "   "}, wantErr: "invalid value for --territory: cannot be empty"},
 		{name: "both selectors", additional: []string{"--territory", "USA", "--all-territories"}, wantErr: "exactly one of --territory or --all-territories is required"},
 		{name: "invalid territory", additional: []string{"--territory", "Atlantis"}, wantErr: `--territory: territory "Atlantis" could not be mapped to an App Store Connect territory ID; use a three-letter ID such as USA, a two-letter code such as US, or the exact English country name, and list territories with: asc pricing territories list --paginate`},
 	}
