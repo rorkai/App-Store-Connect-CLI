@@ -3,6 +3,9 @@ package shared
 import (
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg" // Registers JPEG for image.DecodeConfig.
+	_ "image/png"  // Registers PNG for image.DecodeConfig.
 	"io"
 	"strings"
 
@@ -11,10 +14,9 @@ import (
 
 // PreflightReviewScreenshot checks the bytes of an in-app purchase or
 // subscription App Review screenshot that are about to be uploaded. A format
-// problem App Store Connect would reject at delivery is returned as an error
-// before any request. Documented but unconfirmed constraints (size and alpha)
-// and a payload that does not fully decode are printed to d's stderr as
-// warnings.
+// problem or a far too small image is returned as an error before any request.
+// Another undocumented size, an alpha channel, and a payload that does not
+// fully decode are printed to d's stderr as warnings.
 func (d *Deps) PreflightReviewScreenshot(path string, file io.ReaderAt, size int64) error {
 	return preflightReviewScreenshotTo(d.IO.ErrOut, path, file, size)
 }
@@ -33,6 +35,21 @@ func preflightReviewScreenshotTo(stderr io.Writer, path string, file io.ReaderAt
 	return nil
 }
 
+// promotionalImageSide is the documented width and height of a promotional
+// image: https://developer.apple.com/help/app-store-connect/reference/in-app-purchase-information
+const promotionalImageSide = 1024
+
+// WarnPromotionalImageSize warns when the image of an in-app purchase or
+// subscription version does not have the documented size, which usually means
+// that it was meant as the App Review screenshot of reviewCommand.
+func (d *Deps) WarnPromotionalImageSize(path string, file io.ReaderAt, size int64, reviewCommand string) {
+	cfg, _, err := image.DecodeConfig(io.NewSectionReader(file, 0, size))
+	if err != nil || (cfg.Width == promotionalImageSide && cfg.Height == promotionalImageSide) {
+		return
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Warning: %q is %dx%d pixels, but App Store Connect asks for a promotional image of 1024x1024 pixels; for the App Review screenshot use %s.\n", path, cfg.Width, cfg.Height, reviewCommand)
+}
+
 // ReviewScreenshotUsageError reports a review screenshot rejected before any
 // request. It prints message as one "Error:" line on d's stderr and returns a
 // usage error (exit 2) that does not wrap flag.ErrHelp, so the command's full
@@ -49,7 +66,7 @@ func reviewScreenshotUsageErrorTo(stderr io.Writer, parameter, message string) e
 	return WithDiagnostic(WithJSONRecoveryHint(NewReportedUsageError(UsageErrorInvalidValue, message), reviewScreenshotFileHint), DiagnosticInvalidInput, parameter)
 }
 
-const reviewScreenshotFileHint = "App Store Connect accepts review screenshots only as PNG or JPEG data in a file named .png, .jpg, or .jpeg. Re-export the image as PNG or JPEG with a matching extension, then retry."
+const reviewScreenshotFileHint = "App Store Connect accepts review screenshots only as PNG or JPEG data in a file named .png, .jpg, or .jpeg, at a screenshot size the app supports. Re-export or resize the image as the error message says, then retry."
 
 // ReviewScreenshotDeliveryError reports a review screenshot that App Store
 // Connect rejected after upload as invalid --file input. The failed screenshot

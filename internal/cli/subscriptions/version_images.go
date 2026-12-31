@@ -227,8 +227,15 @@ func newSubscriptionsVersionImagesUploadCommand(d *shared.Deps) *ffcli.Command {
 	filePath := fs.String("file", "", "Path to image file")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "upload", ShortUsage: "asc subscriptions versions images upload [flags]", ShortHelp: "Upload a version-scoped subscription image.",
-		LongHelp: "Reserve, upload, and commit an image for a subscription version.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		Name: "upload", ShortUsage: "asc subscriptions versions images upload [flags]", ShortHelp: "Upload the promotional image of a subscription version.",
+		LongHelp: `Reserve, upload, and commit the promotional image of a subscription version.
+
+App Store Connect asks for a PNG or JPEG image of 1024x1024 pixels. It can
+appear on the App Store when you promote the subscription or use win-back
+offers or offer codes.
+
+This is not the App Review screenshot. Upload that with
+asc subscriptions review screenshots create.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			id, pathValue := strings.TrimSpace(*versionID), strings.TrimSpace(*filePath)
 			if id == "" {
@@ -242,6 +249,7 @@ func newSubscriptionsVersionImagesUploadCommand(d *shared.Deps) *ffcli.Command {
 				return fmt.Errorf("subscriptions versions images upload: %w", err)
 			}
 			defer file.Close()
+			d.WarnPromotionalImageSize(pathValue, file, info.Size(), "asc subscriptions review screenshots create")
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("subscriptions versions images upload: %w", err)
