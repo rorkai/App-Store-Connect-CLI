@@ -36,11 +36,13 @@ If you intentionally use config storage, set `ASC_BYPASS_KEYCHAIN=1`. In bypass 
 
 **Cause**: macOS keychain access lists trust an application by its code-signing designated requirement. Releases before 5.3.1 were signed with a version-specific identifier (for example `asc_5.3.0_macOS_arm64`), so every upgrade looked like a new application to the keychain. Each stored profile also required its own prompt, because resolving one profile used to read every stored secret.
 
-**Solution**: Upgrade to 5.3.1 or later. Releases now share the identifier `com.rorkai.asc`, so "Always Allow" granted to one release covers later releases, and resolving a profile reads only that profile's secret. The first run of 5.3.1 still prompts once because the identifier changed; choose "Always Allow" for each stored profile you use.
+**Solution**: Upgrade to 5.3.1 or later. The signed builds, which are the release downloads and `brew install rorkai/tap/asc`, now share the identifier `com.rorkai.asc`, so "Always Allow" granted to one release covers later releases, and resolving a profile reads only that profile's secret. The first run of 5.3.1 still prompts once because the identifier changed; choose "Always Allow" for each stored profile you use.
 
 A run without a terminal, such as one a coding agent starts, skips this prompt while the `.p8` file you logged in with is still in place and holds the same key: it reads the key from that file. Without the file, the run opens the prompt and waits for an answer for a limited time.
 
-Builds that are not signed with the release Developer ID (for example a local `go build`) are identified by the hash of the binary, so each rebuild prompts again. Use `ASC_BYPASS_KEYCHAIN=1` with config-file credentials for those builds.
+The `brew install asc` build from homebrew-core has no Developer ID signature, so macOS may ask again after each update. To avoid that, switch to the signed build with `brew uninstall asc`, then `brew install rorkai/tap/asc`.
+
+Other builds that are not signed with the release Developer ID (for example a local `go build`) are identified by the hash of the binary, so each rebuild prompts again. Use `ASC_BYPASS_KEYCHAIN=1` with config-file credentials for those builds.
 
 ### ASC Apple Account Password Prompts in Agents
 
@@ -57,7 +59,7 @@ For an interactive macOS setup where you want stored credentials:
 
 1. Run `asc web auth login --apple-id "you@example.com"` once in Terminal and choose **Always Allow** on the `ASC Apple Account Password` prompt.
 2. When several `asc` processes need the saved password at once, they take turns, so only one Keychain prompt appears at a time. A run with no terminal attached never opens the prompt; it reports that Keychain access needs approval instead.
-3. Signed release builds use the shared `com.rorkai.asc` identifier so **Always Allow** carries across upgrades. Local `go build` binaries are identified by binary hash and re-prompt after each rebuild.
+3. Signed release builds use the shared `com.rorkai.asc` identifier so **Always Allow** carries across upgrades. The homebrew-core build is not one of them, so macOS may ask again after each update. Local `go build` binaries are identified by binary hash and re-prompt after each rebuild.
 
 For headless agents, CI runners, or when you never want `asc` to touch or prompt for a saved Apple Account password:
 
