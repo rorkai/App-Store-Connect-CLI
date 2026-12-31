@@ -146,6 +146,9 @@ func Build(ctx context.Context, opts BuildOptions) (result *asc.IOSArtifactResul
 	if err != nil {
 		return result, err
 	}
+	if product := filepath.Join(packagePath, "xtool", opts.Product+".app"); destination == product || strings.HasPrefix(destination, product+string(filepath.Separator)) {
+		return result, fmt.Errorf("app destination %s is where xtool writes its own product; choose another path", destination)
+	}
 	parent, err := rootfs.New(filepath.Dir(destination))
 	if err != nil {
 		return result, err
