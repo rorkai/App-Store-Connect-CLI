@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshotcatalog"
 	reviewshots "github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 const (
@@ -368,6 +370,15 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		canonicalDisplayTypes = screenshotcatalog.PreferCurrentDisplayTypes(canonicalDisplayTypes)
 
 		result.ApprovedReadyEntries++
+		// One size can fit several platforms, such as Apple TV and Apple Vision Pro.
+		canonicalDisplayTypes = slices.DeleteFunc(canonicalDisplayTypes, func(displayType string) bool {
+			platform := validation.PlatformForDisplayType(displayType)
+			return resolvedPlatform != "" && platform != "" && !strings.EqualFold(platform, resolvedPlatform)
+		})
+		if len(canonicalDisplayTypes) == 0 {
+			appendScreenshotReviewIssue(result, "error", entry.Key, locale, "", fmt.Sprintf("approved review entry has no screenshot size for a %s version", resolvedPlatform), "Select the version this screenshot was made for, or approve only screenshots for this platform.")
+			continue
+		}
 		if coverageByLocale[locale] == nil {
 			coverageByLocale[locale] = make(map[string]bool)
 		}
@@ -377,7 +388,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 				localizationID: localizationID,
 				displayType:    displayValue,
 			}
-			groupedFiles[groupKey] = append(groupedFiles[groupKey], strings.TrimSpace(entry.FramedPath))
+			groupedFiles[groupKey] = append(groupedFiles[groupKey], entry.FramedPath)
 			coverageByLocale[locale][displayValue] = true
 		}
 	}
@@ -424,6 +435,17 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 				key.displayType,
 				err.Error(),
 				"Regenerate the approved screenshot artifact for this screenshot slot before uploading.",
+			)
+		}
+		if len(files) > appScreenshotSetMaxScreenshots {
+			appendScreenshotReviewIssue(
+				result,
+				"error",
+				"",
+				key.locale,
+				key.displayType,
+				fmt.Sprintf("%d approved screenshots for one screenshot slot, but App Store Connect accepts at most %d", len(files), appScreenshotSetMaxScreenshots),
+				fmt.Sprintf("Approve at most %d screenshots for this locale and display type.", appScreenshotSetMaxScreenshots),
 			)
 		}
 	}
@@ -523,8 +545,7 @@ func resolveScreenshotPlanVersion(ctx context.Context, client *asc.Client, appID
 }
 
 func resolveReviewArtifactPaths(d *shared.Deps, outputDir, manifestPath, approvalPath string) (string, string, string, error) {
-	outputDir = strings.TrimSpace(outputDir)
-	if outputDir != "" {
+	if strings.TrimSpace(outputDir) != "" {
 		outputDir = d.OSPath(outputDir)
 	}
 	resolvedOutputDir, err := reviewshots.ResolveReviewOutputDir(outputDir)
@@ -533,14 +554,13 @@ func resolveReviewArtifactPaths(d *shared.Deps, outputDir, manifestPath, approva
 	}
 
 	resolve := func(value, defaultName string) string {
-		trimmed := strings.TrimSpace(value)
-		if trimmed == "" {
+		if strings.TrimSpace(value) == "" {
 			return filepath.Join(resolvedOutputDir, defaultName)
 		}
-		if filepath.IsAbs(trimmed) {
-			return trimmed
+		if filepath.IsAbs(value) {
+			return value
 		}
-		return filepath.Join(resolvedOutputDir, trimmed)
+		return filepath.Join(resolvedOutputDir, value)
 	}
 
 	return resolvedOutputDir, resolve(manifestPath, defaultReviewManifestFile), resolve(approvalPath, defaultReviewApprovalFile), nil

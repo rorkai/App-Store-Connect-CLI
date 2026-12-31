@@ -37,7 +37,7 @@ func screenshotChecks(platform string, sets []ScreenshotSet) []CheckResult {
 			continue
 		}
 
-		expectedPlatform := platformForDisplayType(displayType)
+		expectedPlatform := PlatformForDisplayType(displayType)
 		if normalizedPlatform != "" && expectedPlatform != "" && normalizedPlatform != expectedPlatform {
 			checks = append(checks, CheckResult{
 				ID:           "screenshots.display_type_platform_mismatch",
@@ -227,7 +227,9 @@ func matchesScreenshotSize(width, height int, sizes []screenshotcatalog.Dimensio
 	return false
 }
 
-func platformForDisplayType(displayType string) string {
+// PlatformForDisplayType returns the App Store platform that a screenshot
+// display type belongs to, or "" if it is unknown.
+func PlatformForDisplayType(displayType string) string {
 	switch {
 	case strings.HasPrefix(displayType, "APP_IPHONE"),
 		strings.HasPrefix(displayType, "APP_IPAD"),
