@@ -102,7 +102,7 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 	if err := shared.ValidateBetaFeedbackPlatformFilters(*flags.appPlatform, *flags.devicePlatform); err != nil {
 		return d.UsageErr(fmt.Errorf("%s: %w", prefix, err))
 	}
-	if len(shared.SplitCSV(*flags.buildID)) > 1 {
+	if *flags.buildID != "" && len(shared.SplitCSV(*flags.buildID)) != 1 {
 		return d.InvalidUsageErrorf("%s: --build-id accepts one build; run a separate request for each build", prefix)
 	}
 	if err := shared.ValidateInclude(*flags.include, "build", "tester"); err != nil {
