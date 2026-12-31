@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,7 +84,7 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 	buildNumber := fs.String("build-number", "", "CFBundleVersion (required with --pkg; used for build lookup when no artifact is provided)")
 	shared.BindBuildFlagAlias(fs)
 	platform := fs.String("platform", "IOS", "Platform: IOS, MAC_OS, TV_OS, VISION_OS (auto-detected from prebuilt artifacts when omitted)")
-	groupIDs := fs.String("group", "", "Beta group ID(s) or name(s), comma-separated")
+	groupIDs := shared.OnceCSVFlag(fs, "group", "", "Beta group ID(s) or name(s), comma-separated")
 	uploadOnly := fs.Bool("upload-only", false, "Upload the build without adding it to beta groups or submitting beta review")
 	notify := fs.Bool("notify", false, "Request a build-wide tester notification after adding groups")
 	submit := fs.Bool("submit", false, "Submit build for beta app review after adding external groups")
@@ -93,6 +94,7 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 	timeout := fs.Duration("timeout", 0, "Override upload + processing timeout (e.g., 30m)")
 	testNotes := fs.String("test-notes", "", "What to Test notes for the build")
 	locale := fs.String("locale", "", "Locale for --test-notes (e.g., en-US)")
+	fromDir := fs.String("from-dir", "", "Directory with What to Test notes, one UTF-8 text file per App Store language (en-US.txt)")
 	encryption := bindPublishEncryptionFlag(fs)
 	localBuild := bindPublishLocalBuildFlags(fs)
 	output := d.BindOutputFlags(fs)
@@ -105,7 +107,7 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 
 Steps:
 1. Build locally with Xcode or upload an IPA or macOS PKG (unless --build-id/--build-number is provided)
-2. Wait for processing when needed (--wait, --test-notes, --submit, or --uses-non-exempt-encryption)
+2. Wait for processing when needed (--wait, --test-notes, --from-dir, --submit, or --uses-non-exempt-encryption)
 3. Stop and return the build metadata with --upload-only, or add the build to specified beta groups
 4. Optionally request build-wide notification with --notify
 5. Optionally submit for beta app review with --submit --confirm
@@ -116,6 +118,12 @@ ITSAppUsesNonExemptEncryption. It waits for processing, leaves a build with the
 same answer unchanged, and stops when the build has the opposite answer.
 Without the flag the command never answers for you. An app that answers true
 may also need an encryption declaration (asc encryption declarations).
+
+--from-dir sets the What to Test notes in several languages: one UTF-8 text file
+per App Store language, named after it (en-US.txt, de-DE.txt). Every .txt file is
+checked before the build starts or the upload begins; other files are ignored.
+All notes are saved before the build is added to any group. If a language fails,
+the command names the saved and the failed ones and adds no group.
 
 With --submit and external groups, readiness is checked before changing notes,
 assigning groups or notifying testers. Existing external group assignments are
@@ -141,6 +149,7 @@ Examples:
   asc publish testflight --app "123" --ipa app.ipa --group "External Testers" --submit --confirm
   asc publish testflight --app "123" --ipa app.ipa --group "External Testers" --uses-non-exempt-encryption false --submit --confirm
   asc publish testflight --app "123" --ipa app.ipa --group "GROUP_ID" --test-notes "Test instructions" --locale "en-US" --wait
+  asc publish testflight --app "123" --ipa app.ipa --group "GROUP_ID" --from-dir "./test-notes"
   asc publish testflight --app "123" --build-id "BUILD_ID" --group "GROUP_ID" --wait
   asc publish testflight --app "123" --build-number "42" --group "GROUP_ID" --wait`,
 		FlagSet:   fs,
@@ -169,7 +178,7 @@ Examples:
 			localeValue := strings.TrimSpace(*locale)
 			localBuildMode := localBuild.localBuildMode()
 			if *uploadOnly {
-				for _, flagName := range []string{"group", "notify", "submit", "confirm", "test-notes", "locale"} {
+				for _, flagName := range []string{"group", "notify", "submit", "confirm", "test-notes", "locale", "from-dir"} {
 					if setFlags[flagName] {
 						return d.InvalidUsageErrorf("--%s cannot be used with --upload-only", flagName)
 					}
@@ -239,6 +248,7 @@ Examples:
 			}
 
 			parsedGroupIDs := shared.SplitCSV(*groupIDs)
+			var localizedNotes []shared.LocalizedTestNotes
 			if !*uploadOnly {
 				if len(parsedGroupIDs) == 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Error: --group is required\n\n")
@@ -253,6 +263,19 @@ Examples:
 					return flag.ErrHelp
 				}
 
+				if setFlags["from-dir"] {
+					if setFlags["test-notes"] || setFlags["locale"] {
+						return d.InvalidUsageError("--from-dir cannot be used with --test-notes or --locale")
+					}
+					if err := d.RejectBlankFlags(fs, "from-dir"); err != nil {
+						return err
+					}
+					notes, err := d.ReadTestNotesDir(strings.TrimSpace(*fromDir))
+					if err != nil {
+						return err
+					}
+					localizedNotes = notes
+				}
 				if testNotesValue != "" && localeValue == "" {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --locale is required with --test-notes")
 					return shared.MissingRequiredUsageError("--locale")
@@ -354,7 +377,7 @@ Examples:
 			}
 
 			hasExternalGroups := shared.PlanBuildBetaGroupAssignment(resolvedGroups, shared.AddBuildBetaGroupsOptions{}).IncludesExternalGroup()
-			buildAppVerified := false
+			buildAppVerified, appPrimaryLocale := false, ""
 			platformValue := asc.Platform(normalizedPlatform)
 			timeoutOverride := *timeout > 0
 			uploaded := false
@@ -419,7 +442,7 @@ Examples:
 				resolvedVersionValue = uploadResult.Version
 				resolvedBuildNumberValue = uploadResult.BuildNumber
 			} else if buildIDValue != "" {
-				if err := shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildIDValue); err != nil {
+				if appPrimaryLocale, err = shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildIDValue); err != nil {
 					return writePublishPreflightFailure(d, *output.Output, *output.Pretty, buildIDValue, "build_ownership", "build_ownership_failed", fmt.Errorf("publish testflight: %w", err))
 				}
 				buildAppVerified = true
@@ -442,7 +465,7 @@ Examples:
 				if err != nil {
 					return writePublishPreflightFailure(d, *output.Output, *output.Pretty, "", "build_lookup", "build_lookup_failed", fmt.Errorf("publish testflight: %w", err))
 				}
-				if err := shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
+				if appPrimaryLocale, err = shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
 					return writePublishPreflightFailure(d, *output.Output, *output.Pretty, buildResp.Data.ID, "build_ownership", "build_ownership_failed", fmt.Errorf("publish testflight: %w", err))
 				}
 				resolvedVersionValue, err = verifyPublishBuildPlatform(requestCtx, client, buildResp.Data.ID, platformValue)
@@ -499,16 +522,16 @@ Examples:
 				attachTestFlightLocalPublishResult(result, localBuildResult)
 				if localBuildResult != nil && uploaded {
 					steps := testFlightNextSteps(d, fs, resolvedPublishAppID, resolvedVersionValue, resolvedBuildNumberValue, normalizedPlatform, *uploadOnly, true)
-					failure = withUploadedBuildSteps(failure, steps, testFlightStepsJSONHint)
+					failure = withUploadedBuildSteps(failure, steps, testFlightStepsHint(fs))
 				}
 				return writePublishFailure(d, *output.Output, *output.Pretty, result, failure)
 			}
 
-			if *wait || encryptionAnswer != nil || testNotesValue != "" || (*submit && !isPublishBuildProcessed(buildResp)) {
+			if *wait || encryptionAnswer != nil || testNotesValue != "" || len(localizedNotes) > 0 || (*submit && !isPublishBuildProcessed(buildResp)) || (uploaded && asc.BuildProcessingFailure(buildResp) != nil) {
 				cancel()
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
-				processedBuildResp, waitErr := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+				processedBuildResp, waitErr := waitForPublishedBuild(requestCtx, d, client, buildResp, *pollInterval)
 				result.UploadWarnings = shared.UploadWarnings(processedBuildResp, buildResp)
 				shared.PrintUploadWarnings(d.IO.ErrOut, result.UploadWarnings)
 				if !uploaded && processedBuildResp != nil {
@@ -571,11 +594,12 @@ Examples:
 			externalSubmission := *submit && hasExternalGroups
 			if externalSubmission {
 				if !buildAppVerified {
-					if err := shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
+					if appPrimaryLocale, err = shared.CheckBuildAppOwnership(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
 						return reportPartialFailure(publishFailureStageBetaReview, fmt.Errorf("publish testflight: %w", err))
 					}
 				}
 				if err := shared.CheckBuildBetaReviewReadiness(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID, shared.BuildBetaReviewReadinessOptions{
+					PrimaryLocale:           appPrimaryLocale,
 					UsesNonExemptEncryption: buildResp.Data.Attributes.UsesNonExemptEncryption,
 					PollInterval:            *pollInterval,
 					Stderr:                  d.IO.ErrOut,
@@ -594,17 +618,32 @@ Examples:
 				result.NotificationRecovery = publishNotificationRecovery(buildResp.Data.ID)
 			}
 
-			if testNotesValue != "" {
+			if testNotesValue != "" || len(localizedNotes) > 0 {
 				upsertOpts := shared.UpsertBetaBuildLocalizationOptions{
 					AppID:        resolvedPublishAppID,
 					Diagnostics:  d.IO.ErrOut,
 					NotesWritten: func() { hasProgress = true },
 					AppLocalizationCreated: func() {
 						hasProgress = true
-						completedStages = append(completedStages, "beta_app_localization")
+						if !slices.Contains(completedStages, "beta_app_localization") {
+							completedStages = append(completedStages, "beta_app_localization")
+						}
 					},
 				}
-				if _, err := shared.UpsertBetaBuildLocalization(requestCtx, client, buildResp.Data.ID, localeValue, testNotesValue, upsertOpts); err != nil {
+				if len(localizedNotes) > 0 {
+					saved, err := shared.UpsertTestNotes(requestCtx, client, buildResp.Data.ID, localizedNotes, upsertOpts)
+					if err != nil {
+						if partial, ok := errors.AsType[*shared.TestNotesLanguagesError](err); ok {
+							result.SavedTestNotesLocales, result.FailedTestNotesLocales, result.UnconfirmedTestNotesLocales = partial.Saved, partial.Failed, partial.Unconfirmed
+						}
+						hint := testNotesDirRetryHint
+						if uploaded && localBuildResult == nil {
+							hint = committedUploadLead + "Fix the cause first. " + testFlightNextSteps(d, fs, resolvedPublishAppID, resolvedVersionValue, resolvedBuildNumberValue, normalizedPlatform, false, true)
+						}
+						return reportPartialFailure(publishFailureStageTestNotes, shared.WithRecoveryHints(fmt.Errorf("publish testflight: %w", err), hint, testNotesDirJSONHint))
+					}
+					result.SavedTestNotesLocales = saved
+				} else if _, err := shared.UpsertBetaBuildLocalization(requestCtx, client, buildResp.Data.ID, localeValue, testNotesValue, upsertOpts); err != nil {
 					recoveryErr := shared.NewTestNotesRecoveryError(buildResp.Data.ID, localeValue, testNotesValue, uploaded, err)
 					result.Recovery = recoveryErr.Recovery()
 					return reportPartialFailure(publishFailureStageTestNotes, fmt.Errorf("publish testflight: %w", recoveryErr))
@@ -693,6 +732,7 @@ Examples:
 				return reportPartialFailure(publishFailureStageNotification, errors.New(result.NotificationRecovery.Message))
 			}
 			populateBuildVersion()
+			shared.NoteBetaGroupsWithoutTesters(requestCtx, d, client, resolvedPublishAppID, resolvedGroups)
 			attachTestFlightLocalPublishResult(result, localBuildResult)
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
@@ -996,7 +1036,13 @@ Examples:
 			switch {
 			case localBuildMode && !*dryRun:
 				// The exported build decides the version.
-				localBuildConfig.beforeUpload = checkMetadataURLs
+				requestedVersion := versionValue
+				localBuildConfig.beforeUpload = func(ctx context.Context, exported string) error {
+					if metadataDirValue != "" && !shared.IsEquivalentAppStoreVersion(requestedVersion, exported) {
+						return exportedVersionMetadataError(requestedVersion, exported)
+					}
+					return checkMetadataURLs(ctx, exported)
+				}
 			case client != nil && !localBuildMode:
 				if err := checkMetadataURLs(ctx, versionValue); err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
@@ -1145,12 +1191,12 @@ Examples:
 						return fmt.Errorf("publish appstore: %w", err)
 					}
 				} else if run.priorDone(publishPlanStepUploadBuild) {
-					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID)
+					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID, journaledBuildInclude)
 					switch {
-					case getErr == nil && strings.TrimSpace(existing.Data.Attributes.Version) == buildNumberValue:
+					case getErr == nil && journaledBuildMatches(existing, resolvedPublishAppID, versionValue, buildNumberValue, normalizedPlatform):
 						buildResp = existing
 					case getErr == nil || asc.IsMissingResourceOfType(getErr, "builds"):
-						reuploadReason = fmt.Sprintf("journaled build %s is no longer build %s in App Store Connect", run.prior.BuildID, buildNumberValue)
+						reuploadReason = fmt.Sprintf("journaled build %s is not build %s of version %s for %s in App Store Connect", run.prior.BuildID, buildNumberValue, versionValue, normalizedPlatform)
 					default:
 						return fmt.Errorf("publish appstore: %w", unverifiedJournalError("build "+run.prior.BuildID, getErr))
 					}
@@ -1187,14 +1233,14 @@ Examples:
 				run.finish(publishPlanStepUploadBuild, !uploaded, reuploadReason)
 			}
 
-			if waitForProcessing {
+			if waitForProcessing || asc.BuildProcessingFailure(buildResp) != nil {
 				run.start(publishPlanStepWaitForBuildProcessing)
 				processed := run.priorDone(publishPlanStepWaitForBuildProcessing) && !uploaded && isPublishBuildProcessed(buildResp)
 				if !processed {
 					cancel()
 					requestCtx, cancel = newPublishRequestCtx()
 					defer cancel()
-					processedBuildResp, err := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+					processedBuildResp, err := waitForPublishedBuild(requestCtx, d, client, buildResp, *pollInterval)
 					uploadWarnings = shared.UploadWarnings(processedBuildResp, buildResp)
 					shared.PrintUploadWarnings(d.IO.ErrOut, uploadWarnings)
 					if err != nil {
@@ -1508,6 +1554,15 @@ func isPublishBuildProcessed(buildResp *asc.BuildResponse) bool {
 	return strings.EqualFold(strings.TrimSpace(buildResp.Data.Attributes.ProcessingState), asc.BuildProcessingStateValid)
 }
 
+// waitForPublishedBuild waits until buildResp is processed. A build that App
+// Store Connect already failed to process is refused without reading it again.
+func waitForPublishedBuild(ctx context.Context, d *shared.Deps, client *asc.Client, buildResp *asc.BuildResponse, pollInterval time.Duration) (*asc.BuildResponse, error) {
+	if err := shared.BuildProcessingFailureWithDetails(ctx, client, buildResp); err != nil {
+		return buildResp, err
+	}
+	return waitForPublishBuildProcessingFn(d, ctx, client, "", buildResp.Data.ID, pollInterval)
+}
+
 func newPublishPlanStep(name, message string) asc.PublishPlanStep {
 	return asc.PublishPlanStep{
 		Name:    name,
@@ -1662,12 +1717,28 @@ func resumeCommittedUpload(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if err != nil {
 		return nil, "", unverifiedJournalError("build upload "+uploadID, err)
 	}
+	attributes := upload.Data.Attributes
+	if !journaledValuesMatch(attributes.CFBundleShortVersionString, string(attributes.Platform), version, platform) || !unknownOrEqual(attributes.CFBundleVersion, buildNumber) {
+		return nil, fmt.Sprintf("journaled build upload %s is for version %s build %s on %s", uploadID, attributes.CFBundleShortVersionString, attributes.CFBundleVersion, attributes.Platform), nil
+	}
 	if shared.BuildUploadFailureError(upload) != nil {
 		return nil, fmt.Sprintf("App Store Connect failed journaled build upload %s", uploadID), nil
 	}
 	fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s (%s) to appear in App Store Connect...\n", buildNumber, version)
 	build, err := d.WaitForBuildByNumberOrUploadFailure(ctx, client, appID, uploadID, version, buildNumber, platform, pollInterval)
-	return build, "", err
+	if err != nil {
+		return nil, "", err
+	}
+	// The upload does not name its app, but its build does. A build that is not
+	// readable by ID yet is new, so it stays the build of this upload.
+	scoped, err := client.GetBuild(ctx, build.Data.ID, journaledBuildInclude)
+	if err != nil && !asc.IsMissingResourceOfType(err, "builds") {
+		return nil, "", unverifiedJournalError("build "+build.Data.ID, err)
+	}
+	if err == nil && !journaledBuildMatches(scoped, appID, version, buildNumber, platform) {
+		return nil, fmt.Sprintf("build %s of journaled build upload %s is not build %s of version %s for %s in app %s", build.Data.ID, uploadID, buildNumber, version, platform, appID), nil
+	}
+	return build, "", nil
 }
 
 func findPublishBuildByNumber(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, buildNumber, platform string) (*asc.BuildResponse, error) {

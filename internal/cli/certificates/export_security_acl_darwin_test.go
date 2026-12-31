@@ -141,3 +141,17 @@ func TestRunCertificateExportStripsACLInheritedFromDestinationDirectory(t *testi
 		t.Fatal("published identity carries an inherited extended ACL")
 	}
 }
+
+func TestCSRGenerateRemovesTheACLThatItsKeyInherits(t *testing.T) {
+	dir := t.TempDir()
+	if output, err := exec.Command("/bin/chmod", "+a", "everyone allow read,file_inherit", dir).CombinedOutput(); err != nil {
+		t.Skipf("cannot apply inheritable test ACL: %v (%s)", err, strings.TrimSpace(string(output)))
+	}
+	keyPath := filepath.Join(dir, "cert.key")
+	if _, _, err := generateCSRFiles(context.Background(), certificatesTestDeps(nil), csrGenerateOptions{KeyOut: keyPath, CSROut: filepath.Join(dir, "cert.csr"), KeySize: 2048}); err != nil {
+		t.Fatal(err)
+	}
+	if darwinFileHasTestACL(t, keyPath) {
+		t.Fatal("private key carries an inherited ACL")
+	}
+}

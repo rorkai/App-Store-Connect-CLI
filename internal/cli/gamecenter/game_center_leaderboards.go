@@ -683,7 +683,7 @@ func newGameCenterLeaderboardsSubmitCommand(d *shared.Deps) *ffcli.Command {
 	bundleID := fs.String("bundle-id", "", "App bundle ID")
 	scopedPlayerID := fs.String("scoped-player-id", "", "Scoped player ID")
 	scoreContext := fs.String("context", "", "Optional score context value")
-	challengeIDs := fs.String("challenge-ids", "", "Challenge ID(s), comma-separated")
+	challengeIDs := shared.OnceCSVFlag(fs, "challenge-ids", "", "Challenge ID(s), comma-separated")
 	preReleased := fs.String("pre-released", "", "Apply the submission to the prerelease version (true/false)")
 	submittedDate := fs.String("submitted-date", "", "Submission date (RFC3339)")
 	output := d.BindOutputFlags(fs)

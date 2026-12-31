@@ -104,7 +104,7 @@ Apple validates lifecycle eligibility. These commands do not submit assets for r
 
 ## Reuse media in localized placements
 
-All placement commands live under `asc asset-library placements`. Each `list`, `create`, `swap`, and `reorder` call takes exactly one parent flag, named after the resource that owns the placement:
+All placement commands live under `asc asset-library placements`. Each `list`, `create`, `swap`, and `reorder` call takes exactly one parent flag, named after the resource that owns the placement. `list` also reads a whole version:
 
 | Parent | Flag | list | create | swap | reorder |
 | --- | --- | --- | --- | --- | --- |
@@ -117,10 +117,14 @@ All placement commands live under `asc asset-library placements`. Each `list`, `
 
 Use the localization ID, not its parent page, treatment, event, or version ID. Zero or two parent flags is a usage error that lists every option. On `list`, `--image-id` or `--video-id` next to a localization parent narrows that localization's placements to those assets (comma-separated IDs; both flags may be given). `view` and `delete` take placement IDs only; because Apple's placement endpoint has no localization parent, they do not check which localization owns a placement.
 
+With `--version-id`, or `--app` and `--version`, `list` reads every localization of the version, every page of it, and groups the output by locale. JSON has a `localizations` array; each entry holds `locale`, `versionLocalizationId`, `placements`, and, with `--include`, `included`.
+
 ```bash
 asc asset-library placements list --version-localization-id LOCALIZATION_ID \
   --include image,video --sort placementGroupPosition --paginate
 asc asset-library placements list --image-id IMAGE_ID --paginate
+asc asset-library placements list --app APP_ID --version 1.2.3
+asc asset-library placements list --version-id VERSION_ID --locale en-US
 asc asset-library placements view --id PLACEMENT_ID --include image,video
 asc asset-library placements create --version-localization-id LOCALIZATION_ID \
   --image-id IMAGE_ID --placement-type PRODUCT_PAGE_HEADER_ASSET

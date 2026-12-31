@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -250,6 +251,9 @@ func (c *Client) CreateApp(ctx context.Context, attrs AppCreateAttributes) (*App
 	var result AppResponse
 	if err := json.Unmarshal(respBody, &result); err != nil {
 		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app response: %w", err)}
+	}
+	if strings.TrimSpace(result.Data.ID) == "" {
+		return nil, &UnreadableResponseError{Err: errors.New("app response did not include an app id")}
 	}
 	return &result, nil
 }

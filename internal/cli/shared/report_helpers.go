@@ -107,23 +107,36 @@ func (d *Deps) CheckReportOutputsAvailable(paths ...string) error {
 }
 
 func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func(context.Context, *asc.Client) (*asc.ReportDownload, error)) (int64, error) {
-	downloadTimeout := d.ResolveTimeout(UploadTimeoutSetting, asc.DefaultUploadTimeout)
-	headerTimeout := d.ResolveTimeout(RequestTimeoutSetting, downloadTimeout)
-	client, err := d.ClientWithTimeout(headerTimeout)
+	client, err := d.ReportClient()
 	if err != nil {
 		return 0, err
 	}
+	return d.DownloadReport(ctx, func(requestCtx context.Context) (*asc.ReportDownload, error) {
+		return fetch(requestCtx, client)
+	}, func(reader io.Reader) (int64, error) {
+		return d.WriteReportToFile(path, reader)
+	})
+}
 
-	requestCtx, cancel := ContextWithTimeoutDuration(ctx, downloadTimeout)
+// ReportClient returns a client whose request timeout leaves the transfer of a
+// report body to DownloadReport.
+func (d *Deps) ReportClient() (*asc.Client, error) {
+	return d.ClientWithTimeout(d.ResolveTimeout(RequestTimeoutSetting, d.ResolveTimeout(UploadTimeoutSetting, asc.DefaultUploadTimeout)))
+}
+
+// DownloadReport passes the body that fetch opens to write, within one
+// download timeout, and returns the bytes written.
+func (d *Deps) DownloadReport(ctx context.Context, fetch func(context.Context) (*asc.ReportDownload, error), write func(io.Reader) (int64, error)) (int64, error) {
+	requestCtx, cancel := ContextWithTimeoutDuration(ctx, d.ResolveTimeout(UploadTimeoutSetting, asc.DefaultUploadTimeout))
 	defer cancel()
 
-	download, err := fetch(requestCtx, client)
+	download, err := fetch(requestCtx)
 	if err != nil {
 		return 0, WithDownloadTimeoutHint(ctx, requestCtx, fmt.Errorf("failed to download report: %w", err))
 	}
 	defer download.Body.Close()
 
-	size, err := d.WriteReportToFile(path, download.Body)
+	size, err := write(download.Body)
 	if err != nil {
 		return 0, WithDownloadTimeoutHint(ctx, requestCtx, MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", err)))
 	}

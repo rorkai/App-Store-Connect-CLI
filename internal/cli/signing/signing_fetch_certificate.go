@@ -249,10 +249,13 @@ type signingCertificateOutput struct {
 // parents, so each distinct parent is anchored independently.
 type signingCertificateOutputs struct {
 	BasePath string
-	prepared bool
-	replace  bool
-	paths    []signingCertificateOutput
-	roots    []*rootfs.Root
+	// BaseSelected is true when the operator named BasePath. A default one
+	// comes from the checkout, so it must not be a symlink.
+	BaseSelected bool
+	prepared     bool
+	replace      bool
+	paths        []signingCertificateOutput
+	roots        []*rootfs.Root
 }
 
 func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) error {
@@ -277,6 +280,9 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 		basePath, err = filepath.Abs(basePath)
 		if err != nil {
 			return fmt.Errorf("resolve certificate output root %s: %w", outputs.BasePath, err)
+		}
+		if info, err := os.Lstat(basePath); !outputs.BaseSelected && err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("inspect output parent %s: %w", outputs.BasePath, rootfs.ErrSymlink)
 		}
 	}
 	rootByParent := make(map[string]*rootfs.Root, len(paths))
@@ -456,18 +462,14 @@ func (outputs *signingCertificateOutputs) Close() error {
 }
 
 func primarySigningCertificateType(profileType, explicit string) (string, error) {
-	value := strings.TrimSpace(explicit)
-	if value == "" {
-		inferred, err := inferCertificateType(profileType)
-		if err != nil {
-			return "", err
-		}
-		value = inferred
-	}
-	primary := strings.TrimSpace(strings.Split(value, ",")[0])
-	if primary == "" {
+	if strings.HasPrefix(strings.TrimSpace(explicit), ",") {
 		return "", fmt.Errorf("certificate type is %w", inputerror.ErrRequired)
 	}
+	types, err := resolveSigningCertificateTypes(profileType, explicit)
+	if err != nil {
+		return "", err
+	}
+	primary, _, _ := strings.Cut(types, ",")
 	return primary, nil
 }
 

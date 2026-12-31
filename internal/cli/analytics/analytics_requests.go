@@ -420,9 +420,6 @@ func validateAnalyticsViewCursor(next, requestID string) (string, error) {
 	if _, err := asc.ValidateResourcePathSegment(cursorRequestID); !hasPrefix || !hasSuffix || err != nil {
 		return "", errors.New("--next must point to an analytics report request's reports")
 	}
-	if requestID != "" && !strings.EqualFold(requestID, cursorRequestID) {
-		return "", errors.New("--request-id must match the report request in --next")
-	}
 	return cursorRequestID, nil
 }
 

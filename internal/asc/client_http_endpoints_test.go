@@ -1236,14 +1236,6 @@ func TestListEndpoints_SendRequest(t *testing.T) {
 			},
 		},
 		{
-			name: "GetAppPreviewSets",
-			path: "/v1/appStoreVersionLocalizations/LOC_123/appPreviewSets",
-			body: `{"data":[{"type":"appPreviewSets","id":"SET_123","attributes":{"previewType":"IPHONE_65"}}]}`,
-			call: func(c *Client) error {
-				return discardResult(c.GetAppPreviewSets(ctx, "LOC_123"))
-			},
-		},
-		{
 			name: "GetAppPreviews",
 			path: "/v1/appPreviewSets/SET_123/appPreviews",
 			body: `{"data":[{"type":"appPreviews","id":"PREVIEW_123","attributes":{"fileName":"preview.mov","fileSize":2048}}]}`,

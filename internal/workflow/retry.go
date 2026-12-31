@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 )
 
@@ -114,10 +113,7 @@ func (r *runner) executeRunStep(
 					return markError(fmt.Errorf("workflow: %s step %d: %w", workflowName, idx, extractErr), ErrCommandFailed)
 				}
 				sr.Outputs = extracted
-				if strings.TrimSpace(step.Name) != "" {
-					r.outputs[step.Name] = cloneStringMap(extracted)
-					r.result.Outputs = cloneNestedStringMap(r.outputs)
-				}
+				r.recordOutputs(stepKey, step.Name, extracted)
 			}
 
 			if recordAttempts {

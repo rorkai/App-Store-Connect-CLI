@@ -1277,7 +1277,7 @@ ok testflight builds list --app X --limit X
 ok testflight builds list --app X --limit X --output X
 ok testflight builds list --app X --output X
 ok testflight builds list --app X --paginate --output X
-unknown-flag testflight builds list --group X --output X
+ok testflight builds list --group X --output X
 unknown-flag testflight crashes log --crash-id X --output X
 unknown-flag testflight crashes log --id X --output X
 unknown-flag testflight feedback view --id X

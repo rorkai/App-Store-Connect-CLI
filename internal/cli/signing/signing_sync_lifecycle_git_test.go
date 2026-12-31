@@ -235,6 +235,42 @@ func TestSigningSyncPushRenewExpiredReplacesProfileAndRepositoryArtifact(t *test
 	assertStoredProfileResource(t, remotePath, profilePath, "profile-new")
 }
 
+func TestSigningSyncPushRefusesEmptyContent(t *testing.T) {
+	t.Setenv(signingSyncPasswordEnvVar, "repository-password")
+	for _, test := range []struct {
+		name      string
+		configure func(*lifecycleProfileState)
+		want      string
+		args      []string
+	}{
+		{name: "profile", want: "profile content is empty", configure: func(state *lifecycleProfileState) {
+			state.content = func(string) []byte { return nil }
+		}},
+		{name: "certificate", want: "certificate content is empty", configure: func(state *lifecycleProfileState) {
+			state.certificates = `{"type":"certificates","id":"cert-1","attributes":{"certificateType":"IOS_DISTRIBUTION","activated":true,"expirationDate":"2100-01-01T00:00:00Z"}}`
+		}},
+		{name: "certificate of an expired profile", want: "certificate content is empty", args: []string{"--renew-expired", "--create-missing"}, configure: func(state *lifecycleProfileState) {
+			state.expiration = "2000-01-01T00:00:00Z"
+			state.certificates = `{"type":"certificates","id":"cert-1","attributes":{"certificateType":"IOS_DISTRIBUTION","activated":true,"expirationDate":"2100-01-01T00:00:00Z"}}`
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			remoteURL, remotePath := newSigningSyncBareRemote(t)
+			head := gitOutput(t, remotePath, "for-each-ref")
+			state := &lifecycleProfileState{id: "profile-old", name: "Store", profile: "IOS_APP_STORE", expiration: "2100-01-01T00:00:00Z"}
+			test.configure(state)
+			var events []string
+			err := runLifecyclePush(t, lifecycleStateAPI(t, state, nil, &events), remoteURL, "IOS_APP_STORE", test.args...)
+			if got := mutationEvents(events); err == nil || !strings.Contains(err.Error(), test.want) || len(got) != 0 {
+				t.Fatalf("mutations = %v, error = %v, want %q before any", got, err, test.want)
+			}
+			if after := gitOutput(t, remotePath, "for-each-ref"); after != head {
+				t.Fatalf("remote refs = %q, want nothing published", after)
+			}
+		})
+	}
+}
+
 func TestRunSigningSyncBatchForceForNewDevicesReplacesTargetArtifact(t *testing.T) {
 	remoteURL, remotePath := newSigningSyncBareRemote(t)
 	state := &lifecycleProfileState{id: "profile-old", name: "Ad Hoc", profile: "IOS_APP_ADHOC", expiration: "2100-01-01T00:00:00Z", devices: []string{"device-1"}}

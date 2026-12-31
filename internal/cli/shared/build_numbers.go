@@ -235,13 +235,13 @@ func resolveBuildSelectionScope(ctx context.Context, stderr io.Writer, resolveAp
 		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
-	resolvedAppID := resolveApp(opts.AppID)
-	if resolvedAppID == "" {
+	selector := appSelectorWith(resolveApp, opts.AppID)
+	if selector.Value == "" {
 		return nil, requiredFlagErrorTo(stderr, "--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	lookupCtx, lookupCancel := contextWithTimeout(ctx)
-	resolvedAppID, err := ResolveAppIDWithLookup(lookupCtx, client, resolvedAppID)
+	resolvedAppID, err := ResolveScopedAppID(lookupCtx, client, selector)
 	lookupCancel()
 	if err != nil {
 		return nil, err
@@ -794,16 +794,10 @@ func EquivalentAppStoreVersions(version string) []string {
 // IsEquivalentAppStoreVersion reports whether two marketing version strings
 // are one of the numeric formats App Store Connect accepts as equivalent.
 func IsEquivalentAppStoreVersion(requested, actual string) bool {
-	actual = strings.TrimSpace(actual)
-	if actual == "" {
-		return false
-	}
-	for _, variant := range versionQueryVariants(requested) {
-		if strings.EqualFold(strings.TrimSpace(variant), actual) {
-			return true
-		}
-	}
-	return false
+	variants := versionQueryVariants(actual)
+	return slices.ContainsFunc(versionQueryVariants(requested), func(variant string) bool {
+		return slices.ContainsFunc(variants, func(other string) bool { return strings.EqualFold(variant, other) })
+	})
 }
 
 var (

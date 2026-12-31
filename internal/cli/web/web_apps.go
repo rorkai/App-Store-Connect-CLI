@@ -224,7 +224,12 @@ func sanitizeAppNameSuffix(value string) string {
 func autoRenameCandidate(baseName, suffix string, attempt int) string {
 	trySuffix := suffix
 	if attempt > 0 {
-		trySuffix = fmt.Sprintf("%s-%d", suffix, attempt+1)
+		number := fmt.Sprintf("-%d", attempt+1)
+		// Shorten the suffix first, so that the name limit cannot cut the number.
+		if runes, limit := []rune(suffix), maxAppNameLen-len(number); len(runes) > limit {
+			suffix = strings.TrimRight(string(runes[:limit]), "-")
+		}
+		trySuffix = suffix + number
 	}
 	return formatAppNameWithSuffix(baseName, trySuffix)
 }

@@ -674,7 +674,7 @@ func TestWebReviewShowThreadIDReadsThreadOfAnEarlierSubmission(t *testing.T) {
 }
 
 func TestWebReviewShowOverwriteKeepsEveryAttachmentOfTheRun(t *testing.T) {
-	names := []string{"Screen 1.png", "Screen_1.png", "screen_1.png"}
+	names := []string{"Screen 1.png", "Screen_1.png", "screen_1.png", "Video 2.mov"}
 	bodies := map[string]string{
 		"/iris/v1/apps/app-1/resolutionCenterThreads": reviewThreadsAppFixture,
 		"/iris/v1/reviewRejections":                   `{"data": []}`,
@@ -702,6 +702,22 @@ func TestWebReviewShowOverwriteKeepsEveryAttachmentOfTheRun(t *testing.T) {
 		}
 		runWebReviewCommand(t, d, func() error { return cmd.Exec(context.Background(), nil) })
 	}
+	for pattern, want := range map[string]string{"Screen 1.png": "image a", "Screen_1.png": "image b", "Video_*": "image d"} {
+		filtered := t.TempDir()
+		d, _, _ := newWebTestDeps()
+		cmd := newWebReviewShowCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--app", "app-1", "--thread-id", "thread-sub", "--out", filtered, "--pattern", pattern, "--output", "json"}); err != nil {
+			t.Fatal(err)
+		}
+		runWebReviewCommand(t, d, func() error { return cmd.Exec(context.Background(), nil) })
+		files, err := filepath.Glob(filepath.Join(filtered, "*"))
+		if err != nil || len(files) != 1 {
+			t.Fatalf("--pattern %q saved %v (%v), want one file", pattern, files, err)
+		}
+		if data, err := os.ReadFile(files[0]); err != nil || string(data) != want {
+			t.Fatalf("--pattern %q saved %q (%v), want %q", pattern, data, err, want)
+		}
+	}
 	got := map[string]string{}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -714,7 +730,7 @@ func TestWebReviewShowOverwriteKeepsEveryAttachmentOfTheRun(t *testing.T) {
 		}
 		got[entry.Name()] = string(data)
 	}
-	want := map[string]string{"Screen_1.png": "image a", "Screen_1-1.png": "image b", "screen_1-2.png": "image c"}
+	want := map[string]string{"Screen_1.png": "image a", "Screen_1-1.png": "image b", "screen_1-2.png": "image c", "Video_2.mov": "image d"}
 	if !maps.Equal(got, want) {
 		t.Fatalf("files = %v, want %v", got, want)
 	}
