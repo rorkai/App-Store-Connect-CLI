@@ -144,7 +144,7 @@ Examples:
 			store := &signingpkg.GitStore{RepoURL: repo, LocalDir: tmpDir, Branch: selectedBranch}
 			defer func() { _ = store.Cleanup() }()
 			fmt.Fprintln(d.IO.ErrOut, "Cloning signing repo...")
-			if err := store.Clone(ctx, false); err != nil {
+			if err := store.CloneExistingBranch(ctx); err != nil {
 				return fmt.Errorf("signing sync nuke: %w", err)
 			}
 			files, err := readSigningNukeFiles(store, password)

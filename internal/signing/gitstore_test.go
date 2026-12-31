@@ -1430,6 +1430,14 @@ func TestGitStoreRejectsOptionLikeRepoURLAndBranch(t *testing.T) {
 
 func TestGitStorePublishesTheSelectedBranch(t *testing.T) {
 	environment := standaloneTestGitEnvironment(t)
+	for _, entry := range environment {
+		key, value, _ := strings.Cut(entry, "=")
+		t.Setenv(key, value)
+	}
+	t.Setenv("GIT_AUTHOR_NAME", "test")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "test")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
 	for _, test := range []struct {
 		name, branch, published string
 		unchanged               bool
@@ -1472,6 +1480,12 @@ func TestGitStorePublishesTheSelectedBranch(t *testing.T) {
 			if test.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 					t.Fatalf("push error = %v, want %q", err, test.wantErr)
+				}
+				if test.branch == "v1" {
+					existing := &GitStore{RepoURL: remoteDir, LocalDir: filepath.Join(t.TempDir(), "clone"), Branch: test.branch}
+					if err := existing.CloneExistingBranch(context.Background()); err == nil || !strings.Contains(err.Error(), test.wantErr) {
+						t.Fatalf("CloneExistingBranch() error = %v, want %q", err, test.wantErr)
+					}
 				}
 				return
 			}

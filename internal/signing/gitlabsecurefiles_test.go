@@ -426,39 +426,60 @@ func TestGitLabSecureFilesRestoresPreviousArtifactWhenReplacementFails(t *testin
 }
 
 // GitLab can delete a file although the connection breaks before its answer.
-func TestGitLabSecureFilesRestoresPreviousArtifactWhenTheDeleteAnswerIsLost(t *testing.T) {
-	for _, deleted := range []bool{true, false} {
-		t.Run(fmt.Sprintf("deleted=%t", deleted), func(t *testing.T) {
+func TestGitLabSecureFilesChecksTheFileAfterAFailedDelete(t *testing.T) {
+	const relPath = "certs/distribution/serial.cer"
+	const name = gitLabTestPrefix + "/" + relPath + EncryptedArtifactSuffix
+	remove := func(fake *fakeGitLabServer) {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		delete(fake.files, name)
+	}
+	for _, test := range []struct {
+		name     string
+		change   func(*fakeGitLabServer)
+		status   int // 0 breaks the connection
+		wantErr  string
+		wantFile string
+	}{
+		{name: "deleted", change: remove, wantErr: "was restored", wantFile: "previous"},
+		{name: "not deleted", change: func(*fakeGitLabServer) {}, wantErr: "was left unchanged", wantFile: "previous"},
+		{name: "replaced by another push", change: func(fake *fakeGitLabServer) {
+			remove(fake)
+			fake.put(name, []byte("other"))
+		}, wantErr: "changed since fetch", wantFile: "other"},
+		{name: "removed by another push", change: remove, status: http.StatusNotFound, wantErr: "HTTP 404"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			fake := &fakeGitLabServer{files: make(map[string]fakeGitLabSecureFile), nextID: 1}
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodDelete {
-					if deleted {
-						fake.serve(httptest.NewRecorder(), r)
-					}
+				if r.Method != http.MethodDelete {
+					fake.serve(w, r)
+					return
+				}
+				test.change(fake)
+				if test.status == 0 {
 					panic(http.ErrAbortHandler)
 				}
-				fake.serve(w, r)
+				w.WriteHeader(test.status)
 			}))
 			t.Cleanup(server.Close)
 			remote, source := newGitLabTestStore(t, server), newLocalArtifactStore(t)
-			const relPath = "certs/distribution/serial.cer"
 			if err := source.WriteEncryptedFile(relPath, []byte("certificate-one"), gitLabTestPassword); err != nil {
 				t.Fatal(err)
 			}
 			if err := remote.Publish(context.Background(), source); err != nil {
 				t.Fatal(err)
 			}
-			name := gitLabTestPrefix + "/" + relPath + EncryptedArtifactSuffix
-			original, _ := fake.storedContent(name)
+			previous, _ := fake.storedContent(name)
 			if err := source.ReplaceEncryptedFile(relPath, []byte("certificate-two"), gitLabTestPassword); err != nil {
 				t.Fatal(err)
 			}
-			want := map[bool]string{true: "was restored", false: "was left unchanged"}[deleted]
-			if err := remote.Publish(context.Background(), source); err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("Publish() error = %v, want %q", err, want)
+			if err := remote.Publish(context.Background(), source); err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("Publish() error = %v, want %q", err, test.wantErr)
 			}
-			if stored, _ := fake.storedContent(name); !bytes.Equal(stored, original) {
-				t.Fatal("the previous secure file is gone")
+			want := map[string][]byte{"previous": previous, "other": []byte("other")}[test.wantFile]
+			if stored, _ := fake.storedContent(name); !bytes.Equal(stored, want) {
+				t.Fatalf("stored file = %q, want the %s file", stored, test.wantFile)
 			}
 		})
 	}

@@ -203,11 +203,28 @@ func (g *GitStore) Clone(ctx context.Context, allowCreate bool) error {
 	return g.checkOnBranch(ctx, branch)
 }
 
+// CloneExistingBranch clones a branch that is changed and pushed later. Clone
+// alone also accepts a tag, which is enough to read.
+func (g *GitStore) CloneExistingBranch(ctx context.Context) error {
+	if err := g.Clone(ctx, false); err != nil {
+		return err
+	}
+	branch, err := g.branchName()
+	if err != nil {
+		return err
+	}
+	return g.checkOnBranch(ctx, branch)
+}
+
 // checkOnBranch refuses a tag or commit. A commit made on a detached HEAD would
 // not be part of the branch that is pushed.
 func (g *GitStore) checkOnBranch(ctx context.Context, branch string) error {
-	head, err := g.gitOutput(ctx, g.LocalDir, "symbolic-ref", "HEAD")
-	if err != nil || strings.TrimSpace(head) != "refs/heads/"+branch {
+	head, err := g.gitOutput(ctx, g.LocalDir, "symbolic-ref", "--quiet", "HEAD")
+	var exitErr *exec.ExitError
+	if detached := errors.As(err, &exitErr) && exitErr.ExitCode() == 1; err != nil && !detached {
+		return fmt.Errorf("git symbolic-ref: %w", err)
+	}
+	if strings.TrimSpace(head) != "refs/heads/"+branch {
 		return fmt.Errorf("git clone: %q is not a branch of %s", branch, RedactRepoURL(g.RepoURL))
 	}
 	return nil
@@ -544,8 +561,14 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 		return fmt.Errorf("git status: %w", err)
 	}
 	changed := strings.TrimSpace(status) != ""
-	if !changed && !g.isNewBranch(ctx, branch) {
-		return nil // nothing to commit or push
+	if !changed {
+		created, err := g.isNewBranch(ctx, branch)
+		if err != nil {
+			return err
+		}
+		if !created {
+			return nil // nothing to commit or push
+		}
 	}
 	if err := readonly.Check(ctx, http.MethodPost, RedactRepoURL(g.RepoURL)); err != nil {
 		return err
@@ -570,12 +593,15 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 
 // isNewBranch reports whether Clone created the branch from commits of another
 // one, so the remote does not have it yet.
-func (g *GitStore) isNewBranch(ctx context.Context, branch string) bool {
-	if _, err := g.gitOutput(ctx, g.LocalDir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
-		return false // no commit to push
+func (g *GitStore) isNewBranch(ctx context.Context, branch string) (bool, error) {
+	local, remote := "refs/heads/"+branch, "refs/remotes/origin/"+branch
+	output, err := g.gitOutput(ctx, g.LocalDir, "for-each-ref", "--format=%(refname)", local, remote)
+	if err != nil {
+		return false, fmt.Errorf("git for-each-ref: %w", err)
 	}
-	_, err := g.gitOutput(ctx, g.LocalDir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch)
-	return err != nil
+	refs := strings.Fields(output)
+	// The local ref is missing as long as the repository has no commit.
+	return slices.Contains(refs, local) && !slices.Contains(refs, remote), nil
 }
 
 // missingCommitIdentity returns the Git options that name a committer when Git
