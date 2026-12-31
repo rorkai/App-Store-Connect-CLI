@@ -109,6 +109,13 @@ build will never appear. The timeout then reports the upload failure (with
 Apple's error details and recovery guidance) as an ordinary error with exit 1,
 also under `--report-pending`, instead of claiming the wait is pending.
 
+### Upload ID passed as `--build-id`
+
+An ID that never answered as a build is looked up once as a build upload. While
+that upload has no visible build, a timeout is reported in the `discovery`
+phase with `upload`, or without it when the lookup did not answer in time, and
+`resumeCommand` keeps the given ID.
+
 ## Build upload lookup during discovery
 
 Each discovery poll that finds no build also reads

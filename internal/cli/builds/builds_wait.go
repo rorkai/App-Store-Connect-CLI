@@ -179,15 +179,16 @@ Examples:
 					}
 					return fmt.Errorf("builds wait: %w", err)
 				}
-				timedOut.observed.discovered = true
+				timedOut.observed.build, timedOut.observed.discovered = buildResp, true
 			}
 
 			waitBuildID := buildResp.Data.ID
 			buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
-			if buildValue != "" && asc.IsNotFound(err) {
+			// An ID that already answered as a build is not an upload ID.
+			if buildValue != "" && timedOut.observed.build == nil && asc.IsNotFound(err) {
 				var uploaded *asc.BuildResponse
 				uploaded, err = waitForUploadedBuild(requestCtx, d, client, buildValue, *pollInterval, &timedOut.observed, err)
-				if err != nil && timedOut.observed.upload != nil && requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+				if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
 					return timedOut.uploadTimeout(buildValue)
 				}
 				if err == nil {
@@ -248,8 +249,8 @@ type buildWaitObservation struct {
 	// upload is the newest build upload matching the selector, read while no
 	// build is visible yet. It is nil when none matched or none was read.
 	upload *asc.BuildUploadResponse
-	// build is the last build state read while waiting for processing. One set
-	// before that wait starts counts as its first read.
+	// build is the last known build state: from the list that discovered the
+	// build, or from reading it by ID.
 	build *asc.BuildResponse
 	// discovered is set when a list showed the build, so a 404 for its ID
 	// means that App Store Connect does not show it there yet.
@@ -395,59 +396,49 @@ func waitForBuildProcessingState(
 ) (*asc.BuildResponse, error) {
 	started := d.Now()
 
-	check := func(buildResp *asc.BuildResponse) (*asc.BuildResponse, bool, error) {
-		state := strings.ToUpper(strings.TrimSpace(buildResp.Data.Attributes.ProcessingState))
-		if state == "" {
-			state = "UNKNOWN"
+	// A build that was already read by ID needs no second read once final.
+	if observed != nil && observed.build != nil && !observed.discovered {
+		if done, err := finalBuildState(observed.build, failOnInvalid); done {
+			return observed.build, nil
+		} else if err != nil {
+			return nil, buildProcessingFailureError(ctx, client, buildID, observed.build, buildProcessingState(observed.build), failure)
 		}
+	}
+
+	buildResp, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
+		buildResp, err := client.GetBuild(ctx, buildID)
+		if err != nil {
+			if observed != nil && observed.discovered && shared.IsBuildWaitNotVisibleYet(err) {
+				fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s... (%s in the builds list, not readable by ID yet, %s elapsed)\n", buildID, buildProcessingState(observed.build), d.Now().Sub(started).Round(time.Second))
+				done, err := finalBuildState(observed.build, failOnInvalid)
+				return observed.build, done, err
+			}
+			return nil, false, err
+		}
+		if observed != nil {
+			observed.build = buildResp
+		}
+
 		fmt.Fprintf(
 			d.IO.ErrOut,
 			"Waiting for build %s... (%s, %s elapsed)\n",
 			buildID,
-			state,
+			buildProcessingState(buildResp),
 			d.Now().Sub(started).Round(time.Second),
 		)
 
-		switch state {
-		case asc.BuildProcessingStateValid:
-			return buildResp, true, nil
-		case asc.BuildProcessingStateFailed:
-			return nil, false, &terminalBuildProcessingState{build: buildResp, state: state}
-		case asc.BuildProcessingStateInvalid:
-			if failOnInvalid {
-				return nil, false, &terminalBuildProcessingState{build: buildResp, state: state}
-			}
-			return buildResp, true, nil
-		}
-		return nil, false, nil
-	}
+		done, err := finalBuildState(buildResp, failOnInvalid)
+		return buildResp, done, err
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 
-	var buildResp *asc.BuildResponse
-	var done bool
-	var err error
-	alreadyRead := observed != nil && observed.build != nil
-	if alreadyRead {
-		buildResp, done, err = check(observed.build)
-	}
-	if !done && err == nil {
-		buildResp, err = asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
-			if alreadyRead {
-				alreadyRead = false
-				return nil, false, nil
-			}
-			buildResp, err := client.GetBuild(ctx, buildID)
-			if err != nil {
-				if observed != nil && observed.discovered && shared.IsBuildWaitNotVisibleYet(err) {
-					fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s... (not readable yet, %s elapsed)\n", buildID, d.Now().Sub(started).Round(time.Second))
-					return nil, false, nil
-				}
-				return nil, false, err
-			}
-			if observed != nil {
-				observed.build = buildResp
-			}
-			return check(buildResp)
-		}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
+	// The poller reports an expired context in place of a final state that
+	// arrived just before it.
+	if errors.Is(err, context.DeadlineExceeded) && observed != nil && observed.build != nil {
+		if done, stateErr := finalBuildState(observed.build, failOnInvalid); done {
+			return observed.build, nil
+		} else if stateErr != nil {
+			err = stateErr
+		}
 	}
 
 	// Processing details are fetched after polling stops: the poller reports an
@@ -483,6 +474,24 @@ func waitForUploadedBuild(
 		return nil, withBuildIDNotFoundRecovery(notFound)
 	}
 	return build, err
+}
+
+func buildProcessingState(build *asc.BuildResponse) string {
+	if state := strings.ToUpper(strings.TrimSpace(build.Data.Attributes.ProcessingState)); state != "" {
+		return state
+	}
+	return "UNKNOWN"
+}
+
+// finalBuildState reports whether build finished processing, with an error
+// when it finished in a state that fails the wait.
+func finalBuildState(build *asc.BuildResponse, failOnInvalid bool) (bool, error) {
+	switch state := buildProcessingState(build); {
+	case state == asc.BuildProcessingStateFailed, state == asc.BuildProcessingStateInvalid && failOnInvalid:
+		return false, &terminalBuildProcessingState{build: build, state: state}
+	default:
+		return state == asc.BuildProcessingStateValid || state == asc.BuildProcessingStateInvalid, nil
+	}
 }
 
 // terminalBuildProcessingState stops polling at a failing processing state.
