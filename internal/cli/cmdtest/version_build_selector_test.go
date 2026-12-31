@@ -99,8 +99,8 @@ func buildsCollection(id, number, state string) string {
 	return `{"data":[{"type":"builds","id":"` + id + `","attributes":{"version":"` + number + `","processingState":"` + state + `","uploadedDate":"2026-10-01T10:00:00Z"}}],"links":{}}`
 }
 
-func buildResource(id, number, state string) string {
-	return `{"data":{"type":"builds","id":"` + id + `","attributes":{"version":"` + number + `","processingState":"` + state + `"}}}`
+func buildResource(id, state string) string {
+	return `{"data":{"type":"builds","id":"` + id + `","attributes":{"version":"46","processingState":"` + state + `"}}}`
 }
 
 func buildScopeProof(id, platform string) string {
@@ -693,9 +693,9 @@ func TestVersionsAttachBuildWaitsForProcessingBeforeAttaching(t *testing.T) {
 			}
 			polls++
 			if polls < 3 {
-				return buildResource(id, "46", "PROCESSING")
+				return buildResource(id, "PROCESSING")
 			}
-			return buildResource(id, "46", "VALID")
+			return buildResource(id, "VALID")
 		},
 	}
 
@@ -722,7 +722,7 @@ func TestVersionsAttachBuildWaitStopsOnFailedProcessing(t *testing.T) {
 		t:        t,
 		platform: "IOS",
 		builds:   func(*http.Request) string { return buildsCollection("build-46", "46", "PROCESSING") },
-		build:    func(id string) string { return buildResource(id, "46", "INVALID") },
+		build:    func(id string) string { return buildResource(id, "INVALID") },
 	}
 	// Failure details are looked up best effort; answer them with nothing.
 	wrapped := roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -916,7 +916,7 @@ func TestReviewSubmitBuildNumberSelectsBuildFromVersionTrain(t *testing.T) {
 func TestVersionsAttachBuildWaitContinuesUntilListedBuildIsReadableByID(t *testing.T) {
 	transport := &versionTrainTransport{t: t, platform: "IOS", builds: func(*http.Request) string {
 		return buildsCollection("build-46", "46", "PROCESSING")
-	}, build: func(id string) string { return buildResource(id, "46", "VALID") }}
+	}, build: func(id string) string { return buildResource(id, "VALID") }}
 	reads := 0
 	flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds" && !req.URL.Query().Has("filter[preReleaseVersion]") {
