@@ -134,6 +134,17 @@ func (s *RecentIDSet) Reserve(id string, limit int, onAccept func() bool) (reser
 	return true, false
 }
 
+// Contains reports whether id is in the set, and keeps it there longer if so.
+func (s *RecentIDSet) Contains(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	elem, ok := s.ids[id]
+	if ok {
+		s.order.MoveToFront(elem)
+	}
+	return ok
+}
+
 // Forget deletes id from the set so a redelivery of a failed event can run again.
 func (s *RecentIDSet) Forget(id string) {
 	s.mu.Lock()

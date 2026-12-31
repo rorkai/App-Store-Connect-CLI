@@ -67,7 +67,7 @@ Examples:
 				asc.Limit[asc.AppClipDefaultExperiencesOption](limit),
 				asc.NextURL[asc.AppClipDefaultExperiencesOption](next),
 			)
-			if isFirstPageNotFound(err, next, userNext) {
+			if isFirstPageNotFound(err, asc.ResourceTypeAppClips, next, userNext) {
 				return &asc.AppClipDefaultExperiencesResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceAttributes]{}}, nil
 			}
 			return resp, err

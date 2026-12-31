@@ -290,7 +290,7 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 		return nil, d.UsageErr(err)
 	}
 	versionPath := filepath.Join(strings.TrimSpace(dir), versionDirName, resolvedVersion)
-	entries, err := os.ReadDir(versionPath)
+	entries, err := ReadMetadataDir(strings.TrimSpace(dir), versionDirName, resolvedVersion)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, d.MissingUsageErrorf("no version localization files found in %s", versionPath)

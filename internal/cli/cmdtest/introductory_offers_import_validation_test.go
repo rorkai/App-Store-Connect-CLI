@@ -101,6 +101,11 @@ func TestSubscriptionsIntroductoryOffersImport_InvalidInputReturnsUsage(t *testi
 			wantErr: "unknown CSV column",
 		},
 		{
+			name:    "values past the header",
+			args:    importArgs("territory\nUSA,FREE_TRIAL\n"),
+			wantErr: "row 1 has more values than the header has columns",
+		},
+		{
 			name:    "unknown three-letter territory",
 			args:    importArgs("territory\nZZZ\n", "--offer-duration", "ONE_WEEK", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1", "--dry-run"),
 			wantErr: `row 1: territory "ZZZ" could not be mapped`,

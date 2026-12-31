@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/base64"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kballard/go-shellquote"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
@@ -860,6 +863,21 @@ func TestDoctorEnvironmentPrivateKeyPathRedactsShellQuotedCommandAndQuotedMessag
 		t.Fatalf("unexpected redacted recommendation: %q", check.Recommendation)
 	}
 
+	target, _ := remediationTarget(path)
+	ownership := "Run: " + takeOwnershipCommand + shellquote.Join(target) + " && " + cmd
+	for value, want := range map[string]string{
+		path:             `Run: sudo chown "$(id -un)" "$ASC_PRIVATE_KEY_PATH" && chmod 600 "$ASC_PRIVATE_KEY_PATH"`,
+		" " + path + " ": "Run: asc auth doctor --fix --confirm, as the owner of the key file",
+	} {
+		t.Setenv("ASC_PRIVATE_KEY_PATH", value)
+		check := DoctorCheck{Recommendation: ownership}
+		redactEnvironmentPrivateKeyPath(&check, path)
+		if check.Recommendation != want {
+			t.Errorf("ownership recommendation = %q, want %q", check.Recommendation, want)
+		}
+	}
+	t.Setenv("ASC_PRIVATE_KEY_PATH", "")
+
 	t.Run("untrimmed ASC_PRIVATE_KEY_PATH falls back to doctor fix", func(t *testing.T) {
 		t.Setenv("ASC_PRIVATE_KEY_PATH", " "+path+" ")
 		untrimmedCheck := DoctorCheck{
@@ -1223,6 +1241,77 @@ func TestDoctorPrivateKeyPermissionsFix(t *testing.T) {
 	}
 }
 
+func TestDoctorFixKeepsTheExactPrivateKeyPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows drops trailing spaces in file names")
+	}
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	dir := t.TempDir()
+	sibling := filepath.Join(dir, "signing.p8")
+	writeECDSAPEM(t, sibling, 0o600, true)
+	if err := os.Chmod(sibling, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeECDSAPEM(t, sibling+" ", 0o600, true)
+	saveDoctorKeyConfig(t, dir, sibling+" ")
+
+	section := findDoctorSection(t, Doctor(DoctorOptions{Fix: true}), "Private Keys")
+	if !sectionHasStatus(section, DoctorOK, "signing.p8  - valid ECDSA key") {
+		t.Fatalf("checks = %#v, want the configured file validated", section.Checks)
+	}
+	if info, err := os.Stat(sibling); err != nil || info.Mode().Perm() != 0o644 {
+		t.Fatalf("sibling = %v, %v; want its permissions unchanged", info.Mode(), err)
+	}
+}
+
+func TestDoctorReportsAFailedPermissionFix(t *testing.T) {
+	// An immutable file refuses the permission change, even for its owner.
+	chflags, err := exec.LookPath("chflags")
+	if err != nil {
+		t.Skip("needs chflags")
+	}
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "AuthKey.p8")
+	writeECDSAPEM(t, keyPath, 0o600, true)
+	configPath := saveDoctorKeyConfig(t, dir, keyPath)
+	for _, path := range []string{keyPath, configPath} {
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(chflags, "uchg", path).CombinedOutput(); err != nil {
+			t.Fatalf("chflags: %v: %s", err, out)
+		}
+		t.Cleanup(func() { _ = exec.Command(chflags, "nouchg", path).Run() })
+	}
+
+	report := Doctor(DoctorOptions{Fix: true})
+	for _, title := range []string{"Storage", "Private Keys"} {
+		section := findDoctorSection(t, report, title)
+		if !sectionHasStatus(section, DoctorFail, "permissions could not be fixed to 0600") {
+			t.Errorf("%s checks = %#v, want the failed repair as an error", title, section.Checks)
+		}
+	}
+}
+
+func saveDoctorKeyConfig(t *testing.T, dir, keyPath string) string {
+	t.Helper()
+	path := filepath.Join(dir, "config.json")
+	if err := config.SaveAt(path, &config.Config{
+		DefaultKeyName: "test",
+		Keys:           []config.Credential{{Name: "test", KeyID: "KEY123", IssuerID: "ISS456", PrivateKeyPath: keyPath}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ASC_CONFIG_PATH", path)
+	// --fix also cleans the temporary directory.
+	temporary := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, temporary)
+	}
+	return path
+}
+
 func TestDoctorPrivateKeys_KeychainPEMWithoutFileStillPasses(t *testing.T) {
 	_, _ = withSeparateKeyrings(t)
 
@@ -1450,6 +1539,10 @@ func TestDoctorMigrationHintsDetectsFromNestedWorktreePath(t *testing.T) {
 	}
 	if !reflect.DeepEqual(report.Migration.DetectedActions, []string{"deliver"}) {
 		t.Fatalf("DetectedActions = %#v, want %#v", report.Migration.DetectedActions, []string{"deliver"})
+	}
+	want := "asc migrate validate --fastlane-dir " + strings.Repeat("../", 10) + "fastlane"
+	if !sliceContains(report.Migration.SuggestedCommands, want) {
+		t.Fatalf("SuggestedCommands = %#v, want %q from the nested directory", report.Migration.SuggestedCommands, want)
 	}
 }
 
@@ -1706,6 +1799,7 @@ func TestDoctorMigrationImportFollowsDeliverfilePlatform(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("ASC_APP_ID", "123")
+			t.Chdir(root)
 
 			commands := buildSuggestedCommands(scanMigrationSignals(root), func(input MigrationSuggestionResolverInput) MigrationSuggestionResolverOutput {
 				if !input.NeedVersionID {

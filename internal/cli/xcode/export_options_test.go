@@ -213,12 +213,12 @@ func TestXcodeExportOptionsGenerateRejectsInvalidValues(t *testing.T) {
 		{
 			name:    "manual debugging",
 			args:    []string{"--archive-path", "Demo.xcarchive", "--method", "debugging", "--signing-style", "manual"},
-			message: "Error: manual signing export options generation does not support method \"debugging\"; write an ExportOptions.plist and pass it to asc xcode export --export-options",
+			message: "Error: manual signing export options generation does not support method \"debugging\"; write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: asc xcode signing plan --project APP.xcodeproj --configuration CONFIGURATION --profile APP.mobileprovision --export-method development --export-options-out ExportOptions.plist",
 		},
 		{
 			name:    "manual enterprise",
 			args:    []string{"--archive-path", "Demo.xcarchive", "--method", "enterprise", "--signing-style", "manual"},
-			message: "Error: manual signing export options generation does not support method \"enterprise\"; write an ExportOptions.plist and pass it to asc xcode export --export-options",
+			message: "Error: manual signing export options generation does not support method \"enterprise\"; write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: asc xcode signing plan --project APP.xcodeproj --configuration CONFIGURATION --profile APP.mobileprovision --export-method enterprise --export-options-out ExportOptions.plist",
 		},
 	}
 
@@ -349,6 +349,39 @@ func TestXcodeExportThreadsManualSigningOptionsToImplicitGeneration(t *testing.T
 	}
 	if generatedOptions.TeamID != "TEAM123456" {
 		t.Fatalf("expected team ID passthrough, got %q", generatedOptions.TeamID)
+	}
+}
+
+func TestXcodeExportWaitKeepsArchiveBuildNumber(t *testing.T) {
+	restore := overrideXcodeCommandTestHooks(t)
+	defer restore()
+
+	archivePath := writeXcodeExportOptionsTestArchive(t)
+	runXcodeExportPreflight = func(context.Context) error { return nil }
+	wantErr := errors.New("stop after generation")
+	d := newXcodeTestDeps(func() (*asc.Client, error) { return nil, wantErr })
+	cmd := newXcodeExportCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.FlagSet.Parse([]string{"--archive-path", archivePath, "--wait"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Exec(context.Background(), nil); !errors.Is(err, wantErr) {
+		t.Fatalf("Exec() error = %v, want %v", err, wantErr)
+	}
+	generated, err := filepath.Glob(filepath.Join(filepath.Dir(archivePath), "*-ExportOptions-*.plist"))
+	if err != nil || len(generated) != 1 {
+		t.Fatalf("generated options = %v, %v, want one", generated, err)
+	}
+	data, err := os.ReadFile(generated[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var options map[string]any
+	if _, err := plist.Unmarshal(data, &options); err != nil {
+		t.Fatal(err)
+	}
+	if options["manageAppVersionAndBuildNumber"] != false {
+		t.Fatalf("options = %v, want Xcode to keep the build number", options)
 	}
 }
 

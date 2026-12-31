@@ -43,7 +43,10 @@ func newAnalyticsSalesCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "output-file", "output")
 	shared.BindFlagAlias(fs, "output-path", "output")
 	decompress := fs.Bool("decompress", false, "Decompress gzip output to .tsv")
-	allowMissing := fs.Bool("allow-missing", false, "Return available=false (exit 0) when Apple says the report is unavailable or the period had no sales; use it when looping over dates")
+	since := fs.String("since", "", "Download one report per period from this date on, with --output-dir: daily/weekly YYYY-MM-DD, monthly YYYY-MM, yearly YYYY, or for DAILY a number of days such as 30d")
+	until := fs.String("until", "", "With --since, the date of the last report, in the same format (default: the latest published report)")
+	outputDir := fs.String("output-dir", "", "Directory for the reports of a range (required with --since); files already there are kept")
+	allowMissing := fs.Bool("allow-missing", false, "Return available=false (exit 0) when Apple says the report is unavailable or the period had no sales; use it when looping over dates (a --since range always skips them)")
 	outputFlags := shared.BindMetadataOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -60,6 +63,14 @@ Examples:
   asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency DAILY --date "2024-01-20" --allow-missing
   asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency DAILY --date "2024-01-20" --decompress
   asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency DAILY --date "2024-01-20" --output "reports/daily_sales.tsv.gz"
+  asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency DAILY --since 30d --output-dir "./sales/daily"
+  asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency MONTHLY --since "2026-01" --until "2026-06" --output-dir "./sales/monthly" --decompress
+
+With --since, one request per report saves sales_report_{date}_{type}.tsv.gz
+files in --output-dir. Dates without a report are skipped and named in the
+receipt. Any other error stops the run and keeps the files saved so far; a rerun
+downloads only the missing ones. File names hold only the date and type, so use a
+separate --output-dir for each vendor, subtype, frequency, and version.
 
 ` + salesReportCombinationsHelp(),
 		FlagSet:   fs,
@@ -111,7 +122,14 @@ Examples:
 					shared.JSONHint(err.Error()+". Run asc analytics sales --help for combinations."),
 				)
 			}
-			reportDate, err := normalizeReportDate(*date, freq)
+			ranged, err := salesReportRangeRequested(d, fs, strings.TrimSpace(*since), strings.TrimSpace(*outputDir))
+			if err != nil {
+				return err
+			}
+			reportDate := ""
+			if !ranged {
+				reportDate, err = normalizeReportDate(*date, freq)
+			}
 			if err != nil {
 				dateCode := shared.DiagnosticRequiredInputMissing
 				var dateHint shared.JSONHint = "Pass --date matching --frequency (required for WEEKLY, MONTHLY, and YEARLY reports)."
@@ -139,12 +157,21 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Warning: the INSTALLS report type is deprecated. Apple stopped generating new INSTALLS reports on November 4, 2026; reports generated before then can still be downloaded.")
 			}
 
+			if ranged {
+				return runSalesReportRange(ctx, d, salesReportRange{
+					since: strings.TrimSpace(*since), until: strings.TrimSpace(*until), outputDir: strings.TrimSpace(*outputDir),
+					params: asc.SalesReportParams{
+						VendorNumber: vendorNumber, ReportType: salesType, ReportSubType: subType, Frequency: freq, Version: reportVersion,
+					},
+					decompress: *decompress, outputFormat: *outputFlags.OutputFormat, pretty: *outputFlags.Pretty,
+				})
+			}
+
 			outputDate := reportDate
 			if outputDate == "" {
 				outputDate = "latest"
 			}
-			defaultOutput := fmt.Sprintf("sales_report_%s_%s.tsv.gz", outputDate, string(salesType))
-			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".tsv", *decompress)
+			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultSalesReportOutput(outputDate, salesType), ".tsv", *decompress)
 			if !*allowMissing {
 				if err := d.CheckReportOutputsAvailable(compressedPath, decompressedPath); err != nil {
 					return fmt.Errorf("analytics sales: %w", err)
@@ -226,7 +253,7 @@ Examples:
 					)
 				}
 				if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr.HTTPStatusCode() == http.StatusGone {
-					hint := expiredSalesReportHint(freq)
+					hint := expiredSalesReportHint(freq, "--date")
 					dateParam := ""
 					if strings.TrimSpace(*date) != "" {
 						dateParam = "--date"
@@ -267,6 +294,10 @@ Examples:
 	}
 }
 
+func defaultSalesReportOutput(date string, reportType asc.SalesReportType) string {
+	return fmt.Sprintf("sales_report_%s_%s.tsv.gz", date, reportType)
+}
+
 func salesUsageError(d *shared.Deps, code shared.DiagnosticCode, param string, err error, hint shared.JSONHint) error {
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
@@ -281,12 +312,12 @@ func salesUsageError(d *shared.Deps, code shared.DiagnosticCode, param string, e
 // expiredSalesReportHint explains an HTTP 410 for a report past the retention
 // Apple documents: daily, weekly and monthly reports are kept for one year
 // after they become available and yearly reports for ten years.
-func expiredSalesReportHint(freq asc.SalesReportFrequency) string {
+func expiredSalesReportHint(freq asc.SalesReportFrequency, dateFlag string) string {
 	retention := "one year"
 	if freq == asc.SalesReportFrequencyYearly {
 		retention = "ten years"
 	}
-	return fmt.Sprintf("Apple keeps %s reports for %s after they become available and does not regenerate expired ones, so repeating this request cannot succeed. Pass a --date inside that window.", freq, retention)
+	return fmt.Sprintf("Apple keeps %s reports for %s after they become available and does not regenerate expired ones, so repeating this request cannot succeed. Pass a %s inside that window.", freq, retention, dateFlag)
 }
 
 func isNoSalesAPIError(err error) bool {

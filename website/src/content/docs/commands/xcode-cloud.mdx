@@ -56,6 +56,7 @@ asc xcode-cloud run --app "APP_ID" --workflow "CI" --branch "main" --wait --poll
 **Notes:**
 
 * Specify workflow by name (requires `--app`) or by ID (`--workflow-id`)
+* With `--app` and `--workflow-id`, the workflow must belong to the app
 * Specify branch/tag by name (`--branch`) or by ID (`--git-reference-id`)
 * Use `--wait` to monitor build progress until completion
 
@@ -86,6 +87,7 @@ Manage Xcode Cloud workflows:
 ```bash
 asc xcode-cloud workflows --app "APP_ID"
 asc xcode-cloud workflows list --app "APP_ID"
+asc xcode-cloud workflows list --product-id "PRODUCT_ID"
 asc xcode-cloud workflows view --id "WORKFLOW_ID"
 asc xcode-cloud workflows view --id "WORKFLOW_ID" --include repository --output json
 asc xcode-cloud workflows repository --id "WORKFLOW_ID"
@@ -108,6 +110,7 @@ asc xcode-cloud workflows delete --id "WORKFLOW_ID" --confirm
 **Flags (list):**
 
 * `--app` - App Store Connect app ID (or `ASC_APP_ID`)
+* `--product-id` - Xcode Cloud product ID (alternative to `--app`)
 * `--limit` - Maximum results per page (1-200)
 * `--next` - Fetch next page using a links.next URL
 * `--paginate` - Automatically fetch all pages
@@ -152,17 +155,21 @@ Manage Xcode Cloud build runs:
 ```bash
 asc xcode-cloud build-runs --workflow-id "WORKFLOW_ID"
 asc xcode-cloud build-runs list --workflow-id "WORKFLOW_ID"
+asc xcode-cloud build-runs list --app "APP_ID" --sort "-number"
+asc xcode-cloud build-runs list --product-id "PRODUCT_ID"
 asc xcode-cloud build-runs builds --run-id "BUILD_RUN_ID"
 ```
 
 **Subcommands:**
 
-* `list` - List Xcode Cloud build runs for a workflow
+* `list` - List Xcode Cloud build runs for a workflow, product or app
 * `builds` - List builds for a build run
 
 **Flags:**
 
 * `--workflow-id` - Workflow ID to list build runs for
+* `--product-id` - Xcode Cloud product ID to list build runs for
+* `--app` - List build runs of every workflow of the app (or `ASC_APP_ID`)
 * `--run-id` - Build run ID to list builds for
 * `--limit` - Maximum results per page (1-200)
 * `--next` - Fetch next page using a links.next URL

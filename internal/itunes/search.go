@@ -3,6 +3,7 @@ package itunes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -56,6 +57,9 @@ func (c *Client) SearchApps(ctx context.Context, term, country string, limit int
 	if err := c.do(ctx, "search", req, func(resp *http.Response) error {
 		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 			return &responseParseError{operation: "search", err: err}
+		}
+		if payload.Results == nil {
+			return &responseParseError{operation: "search", err: errors.New("missing results")}
 		}
 		return nil
 	}); err != nil {

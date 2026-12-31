@@ -1,4 +1,4 @@
-package versions
+package shared
 
 import (
 	"context"
@@ -7,14 +7,15 @@ import (
 	"os/exec"
 	"strconv"
 	"syscall"
+	"time"
 )
 
-// configurePhasedReleaseCheckProcess stops the whole check process tree on
-// timeout or cancellation, falling back to killing only the check.
-func configurePhasedReleaseCheckProcess(command *exec.Cmd) {
+// StopProcessTreeOnCancel stops command and the processes it started on timeout
+// or cancellation, falling back to killing only command.
+func StopProcessTreeOnCancel(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP, HideWindow: true}
 	command.Cancel = func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), phasedReleaseCheckWaitDelay)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		killer := exec.CommandContext(ctx, "taskkill", "/T", "/F", "/PID", strconv.Itoa(command.Process.Pid))
 		killer.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}

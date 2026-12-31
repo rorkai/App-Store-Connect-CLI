@@ -137,7 +137,7 @@ type searchPlanAccumulator struct {
 	spendValue          float64
 	spendCurrency       string
 	spendValid          bool
-	spendMixedCurrency  bool
+	spendUnknown        bool
 }
 
 type searchPlanEvidence struct {
@@ -245,18 +245,22 @@ func buildSearchPlan(input searchPlanBuildInput) SearchPlanReport {
 			entry.row.CampaignID = int64PointerIfPositive(performance.CampaignID)
 			entry.row.AdGroupID = int64PointerIfPositive(performance.AdGroupID)
 		}
-		if amount, err := strconv.ParseFloat(strings.TrimSpace(performance.SpendAmount), 64); err == nil && amount >= 0 && !entry.spendMixedCurrency {
+		// Apple Ads charges per tap, so only a row with taps can miss spend.
+		spend := strings.TrimSpace(performance.SpendAmount)
+		if !entry.spendUnknown && (spend != "" || performance.Taps > 0) {
 			currency := strings.ToUpper(strings.TrimSpace(performance.SpendCurrency))
+			amount, err := strconv.ParseFloat(spend, 64)
+			valid := err == nil && amount >= 0
 			switch {
-			case !entry.spendValid:
+			case valid && !entry.spendValid:
 				entry.spendValid = true
 				entry.spendCurrency = currency
 				entry.spendValue = amount
-			case entry.spendCurrency == currency:
+			case valid && entry.spendCurrency == currency:
 				entry.spendValue += amount
 			default:
 				entry.spendValid = false
-				entry.spendMixedCurrency = true
+				entry.spendUnknown = true
 				entry.spendValue = 0
 				entry.spendCurrency = ""
 			}
