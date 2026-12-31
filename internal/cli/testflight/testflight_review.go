@@ -259,7 +259,8 @@ func waitForBetaReviewSlot(ctx context.Context, d *shared.Deps, client *asc.Clie
 		Tolerate: asc.IsTransientWaitError,
 		Stderr:   d.IO.ErrOut,
 	})
-	if err == nil || ctx.Err() != nil || !errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+	// A free slot found after the deadline is not used.
+	if ctx.Err() != nil || !errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
 		return err
 	}
 	if readErr != nil {
@@ -268,7 +269,7 @@ func waitForBetaReviewSlot(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if blocking != nil {
 		return shared.WithDiagnostic(fmt.Errorf("after %s, %s", timeout, shared.SanitizeTerminal(shared.OtherBuildInBetaReviewSummary(*blocking))), shared.DiagnosticStateNotReady, "")
 	}
-	return err
+	return shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out after %s waiting for beta app review of another build; rerun with a longer --timeout: %w", timeout, waitCtx.Err()))
 }
 
 // newTestFlightReviewSubmitCommand submits a build for beta app review.

@@ -261,7 +261,7 @@ func TestTestFlightReviewSubmitWaitsForTheOtherBuild(t *testing.T) {
 			if freed {
 				timeout = "2m"
 				registerAddGroupsVersionReviewReads(reg, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds"}}`)
-				reg.Register(asctest.POST("/v1/betaAppReviewSubmissions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"betaAppReviewSubmissions","id":"sub-1","attributes":{"betaReviewState":"WAITING_FOR_REVIEW"}}}`))
+				reg.Register(asctest.POST("/v1/betaAppReviewSubmissions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"betaAppReviewSubmissions","id":"sub-1","attributes":{"betaReviewState":"WAITING_FOR_REVIEW"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaAppReviewSubmissions/sub-1"}}`))
 			}
 			client := stubClient(t, reg)
 			synctest.Test(t, func(t *testing.T) {
