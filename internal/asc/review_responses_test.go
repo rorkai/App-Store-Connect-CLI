@@ -193,7 +193,7 @@ func TestCustomerReviewPublishedResponseID(t *testing.T) {
 	}
 }
 
-func TestCustomerReviewPublishedResponseIDReturnsFalseWhenUnset(t *testing.T) {
+func TestCustomerReviewPublishedResponseIDKnowsUnansweredReview(t *testing.T) {
 	review := Resource[CustomerReviewAttributes]{
 		ID: "review-1",
 		Relationships: json.RawMessage(`{
@@ -203,8 +203,8 @@ func TestCustomerReviewPublishedResponseIDReturnsFalseWhenUnset(t *testing.T) {
 		}`),
 	}
 
-	got, ok := CustomerReviewPublishedResponseID(review)
-	if ok {
-		t.Fatalf("expected no response relationship, got %q", got)
+	got, known := CustomerReviewPublishedResponseID(review)
+	if got != "" || !known {
+		t.Fatalf("got %q, known %t; want a review known to have no response", got, known)
 	}
 }

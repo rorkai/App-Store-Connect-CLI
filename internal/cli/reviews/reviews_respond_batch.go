@@ -124,6 +124,7 @@ type reviewBatchReviewResult struct {
 type reviewBatchReviewInfo struct {
 	ReviewID           string
 	ExistingResponseID string
+	ResponseKnown      bool
 }
 
 func newReviewsRespondBatchCommand(d *shared.Deps) *ffcli.Command {
@@ -714,6 +715,22 @@ func executeReviewsRespondBatch(ctx context.Context, client *asc.Client, appID s
 			continue
 		}
 
+		if !info.ResponseKnown && (skipExisting || responseState != reviewResponseStateAny) {
+			// A new response replaces an existing one, so do not guess.
+			info.ExistingResponseID, err = client.ReadCustomerReviewResponseID(ctx, target.ReviewID)
+			if err != nil {
+				if errors.Is(err, context.DeadlineExceeded) {
+					result.deadline = context.DeadlineExceeded
+				}
+				result.append(reviewBatchReviewResult{
+					ReviewID: target.ReviewID,
+					Status:   reviewBatchStatusFailed,
+					Error:    fmt.Sprintf("cannot tell whether the review already has a response: %v", err),
+				})
+				continue
+			}
+		}
+
 		if skip, reason := shouldSkipForResponseState(responseState, info.ExistingResponseID != ""); skip {
 			result.append(reviewBatchReviewResult{
 				ReviewID:           target.ReviewID,
@@ -805,10 +822,11 @@ func fetchReviewBatchReviewInfoWithPageLimit(ctx context.Context, client *asc.Cl
 			if _, ok := wanted[review.ID]; !ok {
 				continue
 			}
-			existingResponseID, _ := asc.CustomerReviewPublishedResponseID(review)
+			existingResponseID, known := asc.CustomerReviewPublishedResponseID(review)
 			found[review.ID] = reviewBatchReviewInfo{
 				ReviewID:           review.ID,
 				ExistingResponseID: existingResponseID,
+				ResponseKnown:      known,
 			}
 		}
 
