@@ -8,6 +8,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestVersionsCommand_PrefersViewAndRemovesLegacyGet(t *testing.T) {
@@ -65,12 +66,12 @@ func TestNormalizeAppStoreVersionReleaseType(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.input, func(t *testing.T) {
-			got, err := normalizeAppStoreVersionReleaseType(test.input)
+			got, err := shared.NormalizeAppStoreVersionReleaseType(test.input)
 			if err != nil {
-				t.Fatalf("normalizeAppStoreVersionReleaseType() error = %v", err)
+				t.Fatalf("NormalizeAppStoreVersionReleaseType() error = %v", err)
 			}
 			if got != test.want {
-				t.Fatalf("normalizeAppStoreVersionReleaseType() = %q, want %q", got, test.want)
+				t.Fatalf("NormalizeAppStoreVersionReleaseType() = %q, want %q", got, test.want)
 			}
 		})
 	}
@@ -79,7 +80,7 @@ func TestNormalizeAppStoreVersionReleaseType(t *testing.T) {
 func TestNormalizeAppStoreVersionReleaseTypeRejectsUnknown(t *testing.T) {
 	for _, input := range []string{"   ", "BOGUS"} {
 		t.Run(input, func(t *testing.T) {
-			_, err := normalizeAppStoreVersionReleaseType(input)
+			_, err := shared.NormalizeAppStoreVersionReleaseType(input)
 			if err == nil || !strings.Contains(err.Error(), "--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED") {
 				t.Fatalf("expected release type error, got %v", err)
 			}
@@ -90,7 +91,7 @@ func TestNormalizeAppStoreVersionReleaseTypeRejectsUnknown(t *testing.T) {
 	}
 	for _, input := range []string{"AUTOMATIC", "auto", "IMMEDIATE", "immediately"} {
 		t.Run(input, func(t *testing.T) {
-			_, err := normalizeAppStoreVersionReleaseType(input)
+			_, err := shared.NormalizeAppStoreVersionReleaseType(input)
 			if err == nil || !strings.Contains(err.Error(), "--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED") {
 				t.Fatalf("expected release type error, got %v", err)
 			}

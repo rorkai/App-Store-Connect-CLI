@@ -100,9 +100,20 @@ This workflow:
 
 1. Uploads the IPA or PKG
 2. Finds or creates the matching App Store version
-3. Attaches the processed build
-4. Optionally submits for review with `--submit`
-5. Prints the resulting build/version/submission identifiers
+3. Sets the release type and phased release, when you ask for them
+4. Attaches the processed build
+5. Optionally submits for review with `--submit`
+6. Prints the resulting build/version/submission identifiers
+
+Choose how the version goes live with these flags:
+
+* `--release-type` - `MANUAL`, `AFTER_APPROVAL`, or `SCHEDULED`
+* `--earliest-release-date` - Required with `SCHEDULED`; a full hour in the future, such as `2027-02-01T08:00:00+00:00`
+* `--phased-release` - Create a phased release if the version has none
+
+On an existing version only the settings you pass are changed, and only when they
+differ. If App Store Connect refuses one, the command stops before the review
+submission. Without these flags the version keeps its release settings.
 
 Use `--pkg` for a prebuilt macOS installer. PKG uploads require explicit
 `--version` and `--build-number` values and use `MAC_OS` automatically:

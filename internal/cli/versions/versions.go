@@ -529,7 +529,7 @@ func newVersionsCreateCommand(d *shared.Deps) *ffcli.Command {
 	platform := fs.String("platform", "IOS", "Platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	copyright := fs.String("copyright", "", "Copyright text (e.g., '2026 My Company')")
 	releaseType := fs.String("release-type", "", "Release type: MANUAL, AFTER_APPROVAL, SCHEDULED")
-	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
+	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date as a full hour (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
 	reviewType := fs.String("review-type", "", "Review type: APP_STORE, NOTARIZATION")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to attach to the version")
 	copyMetadataFrom := fs.String("copy-metadata-from", "", "Copy localization metadata from this source version string or version ID")
@@ -608,12 +608,12 @@ be combined with skip, which would leave the build unattached.`,
 				}
 			}
 
-			normalizedReleaseType, err := normalizeAppStoreVersionReleaseType(*releaseType)
+			normalizedReleaseType, err := shared.NormalizeAppStoreVersionReleaseType(*releaseType)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions create: %w", err)), shared.DiagnosticInvalidInput, "--release-type")
 			}
 
-			earliestReleaseDateValue, err := validateEarliestReleaseDate(d, "versions create", *earliestReleaseDate)
+			earliestReleaseDateValue, err := shared.ValidateEarliestReleaseDate(d, "versions create", *earliestReleaseDate)
 			if err != nil {
 				return err
 			}
@@ -673,7 +673,7 @@ be combined with skip, which would leave the build unattached.`,
 			}
 
 			if copyMetadataFromValue != "" {
-				if err := shared.RequireVersionMetadataCopySource(requestCtx, client, resolvedAppID, normalizedPlatform, copyMetadataFromValue); err != nil {
+				if err := shared.RequireVersionMetadataCopySource(requestCtx, client, resolvedAppID, normalizedPlatform, copyMetadataFromValue, ""); err != nil {
 					exists := false
 					if ifExistsMode == shared.IfExistsSkip {
 						// An existing version is left as it is, without a copy.
@@ -913,7 +913,7 @@ func newVersionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	copyright := fs.String("copyright", "", "Copyright text (e.g., '2026 My Company')")
 	releaseType := fs.String("release-type", "", "Release type: MANUAL, AFTER_APPROVAL, SCHEDULED")
 	reviewType := fs.String("review-type", "", "Review type: APP_STORE, NOTARIZATION")
-	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
+	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date as a full hour (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
 	versionString := fs.String("version", "", "Version string (e.g., 1.0.1)")
 	var downloadable shared.OptionalBool
 	fs.Var(&downloadable, "downloadable", "Download availability for this version on older operating systems and devices: true or false")
@@ -960,7 +960,7 @@ Examples:
 				return d.RequiredFlag("--version-id")
 			}
 
-			normalizedReleaseType, err := normalizeAppStoreVersionReleaseType(*releaseType)
+			normalizedReleaseType, err := shared.NormalizeAppStoreVersionReleaseType(*releaseType)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions update: %w", err)), shared.DiagnosticInvalidInput, "--release-type")
 			}
@@ -969,7 +969,7 @@ Examples:
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions update: %w", err)), shared.DiagnosticInvalidInput, "--review-type")
 			}
-			earliestReleaseDateValue, err := validateEarliestReleaseDate(d, "versions update", *earliestReleaseDate)
+			earliestReleaseDateValue, err := shared.ValidateEarliestReleaseDate(d, "versions update", *earliestReleaseDate)
 			if err != nil {
 				return err
 			}
@@ -1342,34 +1342,6 @@ func resolveAttachBuildVersionByID(ctx context.Context, client *asc.Client, vers
 		return asc.Resource[asc.AppStoreVersionAttributes]{}, "", "", fmt.Errorf("version %q is on platform %q, not %q", trimmedVersionID, resolvedPlatform, requestedPlatform)
 	}
 	return resp.Data, appID, resolvedPlatform, nil
-}
-
-func normalizeAppStoreVersionReleaseType(value string) (string, error) {
-	trimmed := strings.TrimSpace(value)
-	if value != "" && trimmed == "" {
-		return "", fmt.Errorf("--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED")
-	}
-
-	normalized := strings.ToUpper(trimmed)
-	switch normalized {
-	case "", "MANUAL", "AFTER_APPROVAL", "SCHEDULED":
-		return normalized, nil
-	case "AUTOMATIC", "AUTO", "IMMEDIATE", "IMMEDIATELY":
-		return "", fmt.Errorf("--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED (use AFTER_APPROVAL for automatic release upon approval)")
-	default:
-		return "", fmt.Errorf("--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED")
-	}
-}
-
-func validateEarliestReleaseDate(d *shared.Deps, command, raw string) (string, error) {
-	value := strings.TrimSpace(raw)
-	if raw == "" {
-		return "", nil
-	}
-	if _, ok := shared.ParseRFC3339Date(value); !ok {
-		return "", shared.WithDiagnostic(d.InvalidUsageErrorf("%s: --earliest-release-date must be an RFC3339 timestamp (e.g., 2026-02-01T08:00:00+00:00), got %q", command, raw), shared.DiagnosticInvalidInput, "--earliest-release-date")
-	}
-	return value, nil
 }
 
 // releaseTypeForEarliestReleaseDate returns SCHEDULED when a date is given
