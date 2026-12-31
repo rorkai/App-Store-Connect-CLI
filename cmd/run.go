@@ -512,7 +512,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	// missing flag.
 	if operands := strayPositionalOperands(analysis, commandName); len(operands) > 0 {
 		var strayErr error
-		if emptyFlag, taken := flagThatTookAFlag(analysis.command.FlagSet); emptyFlag != "" {
+		if emptyFlag, taken := flagThatTookAFlag(analysis.command.FlagSet, args); emptyFlag != "" {
 			err := fmt.Errorf("%s has no value: the next word was %s; is a shell variable empty?", emptyFlag, taken)
 			fmt.Fprintf(d.IO.ErrOut, "Error: %s\nFor help:\n  %s --help\n", err, commandName)
 			diagnosticHint = "Pass a value after " + emptyFlag + "."
