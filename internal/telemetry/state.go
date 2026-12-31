@@ -20,6 +20,7 @@ const (
 	lockTimeout        = 2 * time.Second
 	lockPollInterval   = 10 * time.Millisecond
 	noticeLockTimeout  = 25 * time.Millisecond
+	stateReadLockWait  = 100 * time.Millisecond
 	legacyLockStaleAge = 30 * time.Second
 	maxStateFileBytes  = 64 * 1024
 )
@@ -125,12 +126,44 @@ func SetEnabled(enabled bool) error {
 	}); err != nil {
 		return err
 	}
-	if !enabled {
-		if err := purgeDefaultSpool(); err != nil {
-			debugf("telemetry spool purge failed after state opt-out: %v", err)
-		}
-		return removeActivity()
+	if enabled {
+		return nil
 	}
+	store, err := defaultSpoolStore()
+	if err != nil {
+		return err
+	}
+	store.lockWait = lockTimeout
+	if err := errors.Join(store.purge(), removeActivity()); err != nil {
+		return fmt.Errorf("telemetry is disabled, but its local files could not all be deleted; run \"asc telemetry disable\" again: %w", err)
+	}
+	return nil
+}
+
+// lockEnabledState keeps telemetry enabled until unlock is called, so that
+// nothing is written after SetEnabled(false) deletes the local files. The lock
+// is shared: commands never wait for each other. It returns nil when telemetry
+// is off or its state stays locked.
+func lockEnabledState() (unlock func()) {
+	path, err := StatePath()
+	if err != nil {
+		debugf("telemetry disabled: %v", err)
+		return nil
+	}
+	unlock, err = lockTelemetryFileMode(path, stateReadLockWait, "state", true)
+	if err != nil {
+		debugf("telemetry event not recorded: %v", err)
+		return nil
+	}
+	st, err := loadState(path)
+	if err != nil {
+		debugf("telemetry disabled: %v", err)
+	} else if enabled, reason := enabledFromState(st); enabled {
+		return unlock
+	} else {
+		debugf("telemetry disabled by %s", reason)
+	}
+	unlock()
 	return nil
 }
 

@@ -99,6 +99,23 @@ func EmitWithContext(
 		}
 	}
 
+	unlock := lockEnabledState()
+	if unlock == nil {
+		return
+	}
+	queued := recordEvent(ev, endpointURL, st)
+	unlock()
+	if !queued {
+		return
+	}
+	if err := startMaintenanceWorker(); err != nil {
+		debugf("telemetry worker start failed: %v", err)
+	}
+}
+
+// recordEvent writes the counting state and the queued event. The caller holds
+// the lock from lockEnabledState.
+func recordEvent(ev Event, endpointURL string, st State) bool {
 	if ev.RuntimeContext == RuntimeLocal {
 		existingInstall := st.NoticeShown || st.InstallIDOptIn || st.InstallID != ""
 		markers := recordActivity(ev.ASCVersion, ev.CommandPath, ev.OutcomeKind, existingInstall)
@@ -110,15 +127,13 @@ func EmitWithContext(
 	store, err := defaultSpoolStore()
 	if err != nil {
 		debugf("telemetry spool unavailable: %v", err)
-		return
+		return false
 	}
 	if err := store.append(spoolRecord{Event: ev, Endpoint: endpointURL}); err != nil {
 		debugf("telemetry spool append failed: %v", err)
-		return
+		return false
 	}
-	if err := startMaintenanceWorker(); err != nil {
-		debugf("telemetry worker start failed: %v", err)
-	}
+	return true
 }
 
 const noticeText = `asc collects usage telemetry to help improve the CLI: the command name, version,
