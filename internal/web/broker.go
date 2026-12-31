@@ -22,6 +22,9 @@ const (
 	WebBrokerUpstreamHeader = "X-Asc-Web-Broker-Upstream"
 
 	brokerErrorBodyLimit = 64 << 10
+	// A refusal can end with what to do instead, so it gets more room than a
+	// cookie name or an error code.
+	brokerErrorMessageMaxBytes = 2 << 10
 )
 
 // BrokerAgreementsHandOff says who reads agreement status, and where, when
@@ -193,7 +196,7 @@ func readBrokerError(resp *http.Response) error {
 		}
 	}
 	brokerErr.Code = sanitizeWebAuthDiagnosticValue(brokerErr.Code)
-	brokerErr.Message = sanitizeWebAuthDiagnosticValue(brokerErr.Message)
+	brokerErr.Message = sanitizeWebDiagnosticText(brokerErr.Message, brokerErrorMessageMaxBytes)
 	return brokerErr
 }
 
