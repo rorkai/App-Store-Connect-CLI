@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -51,6 +52,7 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 	var requestsMu sync.Mutex
 	var requests []string
 	var lateSizeMismatch atomic.Bool
+	var onInstances atomic.Pointer[func()]
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requestsMu.Lock()
 		requests = append(requests, req.URL.Path+"?"+req.URL.RawQuery)
@@ -71,6 +73,9 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 				{"type":"analyticsReports","id":"r-discovery","attributes":{"name":"App Store Discovery and Engagement","category":"APP_STORE_ENGAGEMENT"}}
 			],"links":{}}`)
 		case "/v1/analyticsReports/r-discovery/instances?filter%5Bgranularity%5D=WEEKLY&limit=200":
+			if hook := onInstances.Swap(nil); hook != nil {
+				(*hook)()
+			}
 			fmt.Fprint(w, `{"data":[
 				{"type":"analyticsReportInstances","id":"i-late","attributes":{"processingDate":"2026-11-30","granularity":"WEEKLY"}},
 				{"type":"analyticsReportInstances","id":"i-old","attributes":{"processingDate":"2026-11-15","granularity":"WEEKLY"}},
@@ -121,6 +126,26 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 	}
 
 	lateSizeMismatch.Store(false)
+	if runtime.GOOS != "windows" { // Windows cannot rename an open directory.
+		other, moved := t.TempDir(), destination+"-moved"
+		swap := func() {
+			if err := errors.Join(os.Rename(destination, moved), os.Symlink(other, destination)); err != nil {
+				t.Error(err)
+			}
+		}
+		onInstances.Store(&swap)
+		if stdout, stderr, code = runAnalyticsResolve(t, server, args...); code != rootcmd.ExitError || stdout != "" {
+			t.Fatalf("download into a replaced directory: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+		}
+		for _, directory := range []string{other, moved} {
+			if entries, err := os.ReadDir(directory); err != nil || len(entries) != 0 {
+				t.Fatalf("download into a replaced directory left %v in %s (%v)", entries, directory, err)
+			}
+		}
+		if err := errors.Join(os.Remove(destination), os.Rename(moved, destination)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	requestsMu.Lock()
 	requests = nil
 	requestsMu.Unlock()
