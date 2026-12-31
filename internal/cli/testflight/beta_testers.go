@@ -285,7 +285,7 @@ Examples:
 				return d.PrintOutput(response, *output.Output, *output.Pretty)
 			}
 			if *paginate {
-				paginateOpts := append([]asc.BetaTestersOption{asc.Limit[asc.BetaTestersOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.BetaTestersOption](200))
 				testers, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

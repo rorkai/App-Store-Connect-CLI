@@ -111,7 +111,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.BuildUploadsOption{asc.Limit[asc.BuildUploadsOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.BuildUploadsOption](200))
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {
@@ -246,7 +246,7 @@ Examples:
 
 			if *paginate {
 
-				paginateOpts := append([]asc.BuildUploadFilesOption{asc.Limit[asc.BuildUploadFilesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.BuildUploadFilesOption](200))
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

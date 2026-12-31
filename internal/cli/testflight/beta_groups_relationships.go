@@ -128,7 +128,7 @@ Examples:
 			pageParent.ID = ""
 
 			if *paginate {
-				paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

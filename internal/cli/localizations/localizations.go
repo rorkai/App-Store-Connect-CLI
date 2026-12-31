@@ -337,7 +337,7 @@ Examples:
 					// Fetch first page with limit set for consistent pagination.
 					// Later pages ride links.next, which preserves include, and
 					// PaginateAll merges the included resources per page.
-					paginateOpts := append([]asc.AppStoreVersionLocalizationsOption{asc.Limit[asc.AppStoreVersionLocalizationsOption](200)}, opts...)
+					paginateOpts := append(opts, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
 					firstPage, err := client.GetAppStoreVersionLocalizations(requestCtx, resolvedVersionID, paginateOpts...)
 					if err != nil {
 						return withVersionIDNotFoundRecovery(fmt.Errorf("localizations list: failed to fetch: %w", err), *versionID)
@@ -436,7 +436,7 @@ Examples:
 
 				if *paginate {
 					// Fetch first page with limit set for consistent pagination
-					paginateOpts := append([]asc.AppInfoLocalizationsOption{asc.Limit[asc.AppInfoLocalizationsOption](200)}, opts...)
+					paginateOpts := append(opts, asc.Limit[asc.AppInfoLocalizationsOption](200))
 					firstPage, err := client.GetAppInfoLocalizations(requestCtx, appInfo, paginateOpts...)
 					if err != nil {
 						return fmt.Errorf("localizations list: failed to fetch: %w", err)

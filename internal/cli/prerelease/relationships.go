@@ -132,7 +132,7 @@ Examples:
 				}
 
 				if *paginate {
-					paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
+					paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
 					firstPage, err := getPreReleaseRelationshipList(requestCtx, client, relationshipType, versionValue, paginateOpts...)
 					if err != nil {
 						return fmt.Errorf("pre-release-versions relationships view: failed to fetch: %w", shared.DescribeRelationshipLookupFailure(err, relationshipType, parent))

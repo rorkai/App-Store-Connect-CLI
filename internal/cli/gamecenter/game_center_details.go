@@ -683,7 +683,7 @@ func runDetailsMetrics(ctx context.Context, d *shared.Deps, name string, fs *fla
 	}
 
 	if *paginate {
-		paginateOpts := append([]asc.GCMatchmakingMetricsOption{asc.Limit[asc.GCMatchmakingMetricsOption](200)}, opts...)
+		paginateOpts := append(opts, asc.Limit[asc.GCMatchmakingMetricsOption](200))
 		firstPage, err := fetch(client, requestCtx, id, paginateOpts...)
 		if err != nil {
 			return fmt.Errorf("game-center details metrics %s: failed to fetch: %w", name, err)

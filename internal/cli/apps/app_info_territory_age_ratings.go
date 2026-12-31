@@ -142,7 +142,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.TerritoryAgeRatingsOption{asc.Limit[asc.TerritoryAgeRatingsOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.TerritoryAgeRatingsOption](200))
 				firstPage, err := client.GetAppInfoTerritoryAgeRatings(requestCtx, resolvedInfoID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("apps info territory-age-ratings list: failed to fetch: %w", err)

@@ -1,7 +1,6 @@
 package categories
 
 import (
-	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -110,7 +109,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.WithAppCategoriesLimit(cmp.Or(*limit, 200)))
+				paginateOpts := append(opts, asc.WithAppCategoriesLimit(200))
 				firstPage, err := client.GetAppCategorySubcategories(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("categories subcategories: failed to fetch: %w", err)

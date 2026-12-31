@@ -167,7 +167,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.AppTagsOption{asc.Limit[asc.AppTagsOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.AppTagsOption](200))
 				firstPage, err := client.GetAppTags(requestCtx, resolvedAppID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("app-tags list: failed to fetch: %w", err)
@@ -452,7 +452,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.TerritoriesOption{asc.Limit[asc.TerritoriesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.TerritoriesOption](200))
 				firstPage, err := client.GetAppTagTerritories(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("app-tags territories: failed to fetch: %w", err)
@@ -526,7 +526,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
 				firstPage, err := client.GetAppTagTerritoriesRelationships(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("app-tags territories-links: failed to fetch: %w", err)
@@ -601,7 +601,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
 				firstPage, err := client.GetAppTagsRelationshipsForApp(requestCtx, resolvedAppID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("app-tags links: failed to fetch: %w", err)

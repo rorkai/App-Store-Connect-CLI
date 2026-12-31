@@ -150,7 +150,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.AppClipAdvancedExperiencesOption{asc.Limit[asc.AppClipAdvancedExperiencesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.AppClipAdvancedExperiencesOption](200))
 				firstPage, err := client.GetAppClipAdvancedExperiences(requestCtx, appClipValue, paginateOpts...)
 				if err != nil {
 					if asc.IsNotFoundWithParent(err, asc.ResourceTypeAppClips) {

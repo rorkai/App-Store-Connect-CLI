@@ -263,7 +263,7 @@ profiles reference. It cannot be combined with --next. With --fields, both
 			}
 
 			if *paginate || *staleOnly {
-				paginateOpts := append([]asc.ProfilesOption{asc.Limit[asc.ProfilesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.ProfilesOption](200))
 				paginated, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

@@ -236,7 +236,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.IAPOption{asc.Limit[asc.IAPOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.IAPOption](200))
 				if *legacy {
 					firstPage, err := client.GetInAppPurchases(requestCtx, resolvedAppID, paginateOpts...)
 					if err != nil {

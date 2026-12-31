@@ -72,6 +72,9 @@ Use --price to find a specific customer price, or --min-price/--max-price for
 a range. These filters are applied client-side after fetching. Combine with
 --territory and --paginate for best results. When --fields is also set, the CLI
 automatically requests customerPrice so the client-side filter remains correct.
+
+--paginate reads the largest pages Apple allows whatever --limit says. With
+--stream, --limit sets how many price points each line holds.
 When --territory-fields is set, the CLI automatically includes the territory
 relationship so the requested fields are present in the response.
 
@@ -226,7 +229,7 @@ Examples:
 			if *paginate {
 				paginateOpts := []asc.SubscriptionPricePointsOption{asc.WithSubscriptionPricePointsNextURL(*next)}
 				if strings.TrimSpace(*next) == "" {
-					paginateOpts = append(baseOpts, asc.WithSubscriptionPricePointsLimit(cmp.Or(*limit, 8000)))
+					paginateOpts = append(baseOpts, asc.WithSubscriptionPricePointsLimit(8000))
 				}
 				firstPageCtx, firstPageCancel := d.Timeout(ctx)
 				firstPage, err := client.GetSubscriptionPricePoints(firstPageCtx, id, paginateOpts...)

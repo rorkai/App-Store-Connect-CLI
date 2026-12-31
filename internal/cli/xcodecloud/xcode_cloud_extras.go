@@ -449,7 +449,7 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 	}
 	var resp *asc.CiProductsResponse
 	if *flags.paginate {
-		paginateOpts := append([]asc.CiProductsOption{asc.Limit[asc.CiProductsOption](200)}, opts...)
+		paginateOpts := append(opts, asc.Limit[asc.CiProductsOption](200))
 		paginatedResp, err := d.PaginateWithSpinner(
 			requestCtx,
 			func(ctx context.Context) (asc.PaginatedResponse, error) {

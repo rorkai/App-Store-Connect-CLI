@@ -697,8 +697,8 @@ func TestSubscriptionsPricePointsPaginationPreservesAppleNextLimit(t *testing.T)
 		}
 		switch requestCount {
 		case 1:
-			if got := req.URL.Query().Get("limit"); got != "17" {
-				t.Fatalf("first request limit=%q, want 17", got)
+			if got := req.URL.Query().Get("limit"); got != "8000" {
+				t.Fatalf("first request limit=%q, want 8000", got)
 			}
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"point-1"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=next&limit=200"}}`)
 		case 2:

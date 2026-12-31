@@ -91,7 +91,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.BuildIndividualTestersOption{asc.Limit[asc.BuildIndividualTestersOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.BuildIndividualTestersOption](200))
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

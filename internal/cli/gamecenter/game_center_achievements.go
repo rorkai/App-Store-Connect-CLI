@@ -119,7 +119,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.GCAchievementsOption{asc.Limit[asc.GCAchievementsOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.GCAchievementsOption](200))
 				firstPage, err := client.GetGameCenterAchievements(requestCtx, gcDetailID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("game-center achievements list: failed to fetch: %w", err)

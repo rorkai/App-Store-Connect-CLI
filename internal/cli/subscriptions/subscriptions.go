@@ -467,7 +467,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.SubscriptionsOption{asc.Limit[asc.SubscriptionsOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.SubscriptionsOption](200))
 				firstPage, err := client.GetSubscriptions(requestCtx, id, paginateOpts...)
 				if err != nil {
 					return withGroupIDRecovery(fmt.Errorf("subscriptions list: failed to fetch: %w", err))
@@ -1276,7 +1276,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.SubscriptionPricesOption{asc.Limit[asc.SubscriptionPricesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.SubscriptionPricesOption](200))
 				firstPage, err := client.GetSubscriptionPrices(requestCtx, id, paginateOpts...)
 				if err != nil {
 					return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to fetch: %w", err))
@@ -2254,7 +2254,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append([]asc.SubscriptionAvailabilityTerritoriesOption{asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200)}, opts...)
+				paginateOpts := append(opts, asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
 				firstPage, err := client.GetSubscriptionAvailabilityAvailableTerritories(requestCtx, availabilityValue, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("subscriptions pricing availability available-territories: failed to fetch: %w", err)
