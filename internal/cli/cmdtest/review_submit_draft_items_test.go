@@ -126,6 +126,7 @@ func TestReviewSubmitNamesDraftItemsItDidNotName(t *testing.T) {
 // staged items on stderr before submitting, and lists every item in the
 // receipt.
 func TestPublishAppStoreSubmitNamesDraftItemsItDidNotName(t *testing.T) {
+	attachedBuild := ""
 	const notice = "Review submission draft-1 holds 2 items this command did not name; submitting it sends them to App Review with version version-1.\n" +
 		"Not named: subscriptionVersions sub-ver-1 (review item item-s). To leave it out, remove it before submitting: asc review items remove --id \"item-s\" --confirm\n" +
 		"Not named: subscriptionGroupVersions group-ver-1 (review item item-g). To leave it out, remove it before submitting: asc review items remove --id \"item-g\" --confirm\n"
@@ -160,7 +161,9 @@ func TestPublishAppStoreSubmitNamesDraftItemsItDidNotName(t *testing.T) {
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS","appVersionState":"`+versionState+`"}}]}`)
 		case route == "GET /v1/apps/app-1/appStoreVersions" && isReleasedVersionStateQuery(query):
 			return jsonResponse(http.StatusOK, `{"data":[]}`)
-		case route == "GET /v1/appStoreVersions/version-1/appStoreVersionSubmission", route == "GET /v1/appStoreVersions/version-1/build":
+		case route == "GET /v1/appStoreVersions/version-1/build":
+			return versionBuildResponse(attachedBuild)
+		case route == "GET /v1/appStoreVersions/version-1/appStoreVersionSubmission":
 			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
 		case route == "GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support","whatsNew":"Bug fixes"}}]}`)
@@ -177,6 +180,7 @@ func TestPublishAppStoreSubmitNamesDraftItemsItDidNotName(t *testing.T) {
 		case route == "GET /v1/reviewSubmissions/draft-1":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`)
 		case route == "PATCH /v1/appStoreVersions/version-1/relationships/build":
+			attachedBuild = "build-42"
 			writes = append(writes, route)
 			return jsonResponse(http.StatusNoContent, "")
 		case route == "PATCH /v1/reviewSubmissions/draft-1":

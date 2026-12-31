@@ -468,7 +468,8 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 		wantHint     string
 	}{
 		{name: "another build attached before the submit", beforeSubmit: []string{"build-0", "build-0", "build-0"}, wantErr: `version version-1 carries build "build-0" now, not "build-1"; nothing was submitted`, wantHint: "run this command again"},
-		{name: "ready after a wait", step: 10 * time.Second, moves: true, build: "build-1", beforeSubmit: []string{"build-0", "build-1"}, wantStderr: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION; waiting up to 3m0s until it is READY_FOR_REVIEW, then submitting again."},
+		{name: "no build on the version before the submit", beforeSubmit: []string{"", "", ""}, wantErr: `version version-1 carries no build now, not "build-1"; nothing was submitted`, wantHint: "run this command again"},
+		{name: "ready after a wait", step: 10 * time.Second, moves: true, build: "build-1", beforeSubmit: []string{"build-0", "build-1", "build-1"}, wantStderr: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION; waiting up to 3m0s until it is READY_FOR_REVIEW, then submitting again."},
 		{name: "another build attached during the wait", step: 10 * time.Second, moves: true, build: "build-0", wantErr: `version version-1 carries build "build-0" now, not "build-1"; nothing was submitted`, wantHint: "run this command again"},
 		{name: "never ready", step: 3 * time.Minute, wantErr: "appStoreVersions with id 'version-1' is not in valid state.", wantHint: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION after it was added to review submission review-sub-2. Wait a few minutes, then run this command again."},
 	}
@@ -483,6 +484,9 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 			reads := 1
 			if test.moves {
 				reads = 2
+			}
+			if test.name == "ready after a wait" {
+				reads = 3 // the draft is checked again after the late build read
 			}
 			for range reads + 1 {
 				reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, strings.Replace(items, "%s", versionItem, 1)))
@@ -500,7 +504,7 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 			for range reads {
 				reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
 			}
-			submits := !slices.Equal(test.beforeSubmit, []string{"build-0", "build-0", "build-0"})
+			submits := test.beforeSubmit == nil || slices.Contains(test.beforeSubmit, "build-1")
 			if submits {
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("PREPARE_FOR_SUBMISSION"))

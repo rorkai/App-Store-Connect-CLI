@@ -526,16 +526,22 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	}
 
 	checkBeforeSubmit := func() (reviewSubmissionItemSummary, error) {
-		verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
-		items, err := verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
-		verifyCancel()
-		if err == nil {
-			err = requireStagedItems(items.stagedItems, subPlan.NamedKeys, submissionIDToSubmit)
+		for {
+			verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+			items, err := verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
+			verifyCancel()
+			if err == nil {
+				err = requireStagedItems(items.stagedItems, subPlan.NamedKeys, submissionIDToSubmit)
+			}
+			if err != nil || !opts.EnsureBuildAttached {
+				return items, err
+			}
+			waited, err := requireAttachedBuild(ctx, d, client, versionID, opts.BuildID, opts.RequestTimeout)
+			if err != nil || !waited {
+				return items, err
+			}
+			// The draft may have changed during the wait.
 		}
-		if err == nil && opts.EnsureBuildAttached {
-			err = requireAttachedBuild(ctx, d, client, versionID, opts.BuildID, opts.RequestTimeout)
-		}
-		return items, err
 	}
 	finalItems, err := checkBeforeSubmit()
 	undoDraft := func(err error) error {
@@ -682,35 +688,39 @@ const (
 	attachedBuildReadInterval = 2 * time.Second
 )
 
-// requireAttachedBuild refuses a version that carries another build than
-// buildID. It reads the build again before it refuses, because a read soon
-// after this run attached buildID may still show the build from before. A read
-// that shows no build passes: App Store Connect accepts no version without one.
-func requireAttachedBuild(ctx context.Context, d *shared.Deps, client *asc.Client, versionID, buildID string, requestTimeout time.Duration) error {
+// requireAttachedBuild refuses a version that no longer carries buildID. It
+// reads the build again before it refuses, because a read soon after this run
+// attached buildID may still show the version as it was before. waited reports
+// whether it had to.
+func requireAttachedBuild(ctx context.Context, d *shared.Deps, client *asc.Client, versionID, buildID string, requestTimeout time.Duration) (waited bool, err error) {
 	var attachment BuildAttachmentResult
 	for read := 1; ; read++ {
-		var err error
 		buildCtx, buildCancel := submitResolvedVersionPhaseContext(ctx, requestTimeout)
 		attachment, err = ensureBuildAttached(buildCtx, d, client, versionID, buildID, true)
 		buildCancel()
 		if err != nil {
-			return err
+			return waited, err
 		}
-		if attachment.AlreadyAttached || attachment.CurrentBuildID == "" {
-			return nil
+		if attachment.AlreadyAttached {
+			return waited, nil
 		}
 		if read == attachedBuildReads {
 			break
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return waited, ctx.Err()
 		case <-d.After(attachedBuildReadInterval):
+			waited = true
 		}
 	}
-	return changedDuringRunError(fmt.Errorf(
-		"version %s carries build %q now, not %q; nothing was submitted",
-		versionID, attachment.CurrentBuildID, attachment.BuildID,
+	current := "no build"
+	if attachment.CurrentBuildID != "" {
+		current = fmt.Sprintf("build %q", attachment.CurrentBuildID)
+	}
+	return waited, changedDuringRunError(fmt.Errorf(
+		"version %s carries %s now, not %q; nothing was submitted",
+		versionID, current, attachment.BuildID,
 	))
 }
 

@@ -65,6 +65,7 @@ func respondToFinalReviewSubmissionValidation(req *http.Request) (*http.Response
 }
 
 func TestPublishAppStoreSubmitUsesModernReviewSubmissionFlow(t *testing.T) {
+	attachedBuild := ""
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
@@ -139,10 +140,11 @@ func TestPublishAppStoreSubmitUsesModernReviewSubmissionFlow(t *testing.T) {
 				return nil, nil
 			}
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
-			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+			return versionBuildResponse(attachedBuild)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionSubmission":
 			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			attachedBuild = "build-42"
 			return jsonResponse(http.StatusNoContent, "")
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support","whatsNew":"Bug fixes"}}]}`)
@@ -412,6 +414,7 @@ func TestPublishAppStoreSubmitAgeRatingPreflightStopsBeforeSubmission(t *testing
 // runPublishAppStoreSubmitPreflightFailure runs publish appstore --submit with
 // the given preflight reads and fails if any submission request is made.
 func runPublishAppStoreSubmitPreflightFailure(t *testing.T, localizations, appInfos, wantStderr string) {
+	attachedBuild := ""
 	t.Helper()
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -460,8 +463,9 @@ func runPublishAppStoreSubmitPreflightFailure(t *testing.T, localizations, appIn
 			}
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
 			buildAttachmentAttempted = true
-			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+			return versionBuildResponse(attachedBuild)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			attachedBuild = "build-42"
 			buildAttachmentAttempted = true
 			return jsonResponse(http.StatusNoContent, "")
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionSubmission":
@@ -678,6 +682,7 @@ func TestPublishAppStoreDryRunNumericAppIDDoesNotRequireAuth(t *testing.T) {
 }
 
 func TestPublishAppStoreSubmitUsesFreshTimeoutBudgetsForPreflightAndSubmission(t *testing.T) {
+	attachedBuild := ""
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
@@ -734,8 +739,9 @@ func TestPublishAppStoreSubmitUsesFreshTimeoutBudgetsForPreflightAndSubmission(t
 				return nil, errors.New("unexpected test transport request")
 			}
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
-			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+			return versionBuildResponse(attachedBuild)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			attachedBuild = "build-42"
 			return jsonResponse(http.StatusNoContent, "")
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 			if err := sleepWithContext(req.Context()); err != nil {
@@ -818,6 +824,7 @@ func TestPublishAppStoreSubmitUsesFreshTimeoutBudgetsForPreflightAndSubmission(t
 }
 
 func TestPublishAppStoreSubmitPreflightUsesPublishTimeoutOverride(t *testing.T) {
+	attachedBuild := ""
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
@@ -877,8 +884,9 @@ func TestPublishAppStoreSubmitPreflightUsesPublishTimeoutOverride(t *testing.T) 
 				return nil, errors.New("unexpected test transport request")
 			}
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
-			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+			return versionBuildResponse(attachedBuild)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			attachedBuild = "build-42"
 			return jsonResponse(http.StatusNoContent, "")
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 			deadline, ok := req.Context().Deadline()
@@ -970,6 +978,7 @@ func TestPublishAppStoreSubmitPreflightUsesPublishTimeoutOverride(t *testing.T) 
 }
 
 func TestPublishAppStoreSubmitDefaultPathHonorsASCTimeout(t *testing.T) {
+	attachedBuild := ""
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
@@ -1022,8 +1031,9 @@ func TestPublishAppStoreSubmitDefaultPathHonorsASCTimeout(t *testing.T) {
 				return nil, errors.New("unexpected test transport request")
 			}
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
-			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+			return versionBuildResponse(attachedBuild)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			attachedBuild = "build-42"
 			return jsonResponse(http.StatusNoContent, "")
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 			deadline, ok := req.Context().Deadline()
@@ -1101,6 +1111,7 @@ func TestPublishAppStoreSubmitDefaultPathHonorsASCTimeout(t *testing.T) {
 }
 
 func TestPublishAppStoreSubmitDefaultTimeoutUsesPipelineTimeoutPerStep(t *testing.T) {
+	attachedBuild := ""
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
@@ -1158,8 +1169,9 @@ func TestPublishAppStoreSubmitDefaultTimeoutUsesPipelineTimeoutPerStep(t *testin
 				return nil, nil
 			}
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
-			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+			return versionBuildResponse(attachedBuild)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			attachedBuild = "build-42"
 			return jsonResponse(http.StatusNoContent, "")
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 			deadline, ok := req.Context().Deadline()
@@ -1250,4 +1262,12 @@ func TestPublishAppStoreSubmitDefaultTimeoutUsesPipelineTimeoutPerStep(t *testin
 	if reviewSubmissionBudget < time.Minute {
 		t.Fatalf("expected review submission to get its own publish pipeline timeout, got %v", reviewSubmissionBudget)
 	}
+}
+
+// versionBuildResponse is the build of a version, none while buildID is empty.
+func versionBuildResponse(buildID string) (*http.Response, error) {
+	if buildID == "" {
+		return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+	}
+	return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"`+buildID+`"}}`)
 }
