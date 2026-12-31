@@ -287,6 +287,9 @@ func getScreenshotDelivery(ctx context.Context, client *asc.Client, assetID stri
 	if found == nil {
 		return nil, screenshotStateConflict(fmt.Errorf("screenshot %q is missing from the selected set", assetID))
 	}
+	if screenshotSetState(found.Data) == "COMPLETE" && strings.TrimSpace(found.Data.Attributes.SourceFileChecksum) == "" {
+		return getScopedAppScreenshot(ctx, client, assetID)
+	}
 	return found, nil
 }
 

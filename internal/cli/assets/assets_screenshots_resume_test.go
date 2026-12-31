@@ -1511,6 +1511,52 @@ func checkResumedScreenshotMatch(t *testing.T, orderedIDs []string) {
 	}
 }
 
+// Catches a resume that reports a screenshot from a --no-wait run as uploaded
+// although App Store Connect could not process it, or before it was processed.
+func TestResumeAppScreenshotUploadChecksRecordedScreenshots(t *testing.T) {
+	for _, tc := range []struct{ name, attributes, wantState, wantErr string }{
+		{name: "processed", attributes: `"sourceFileChecksum":"abc","assetDeliveryState":{"state":"COMPLETE"}`, wantState: "COMPLETE"},
+		{name: "failed", attributes: `"assetDeliveryState":{"state":"FAILED","errors":[{"code":"IMAGE_BAD","description":"unreadable"}]}`, wantErr: "unreadable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := writeAssetsTestPNGWithSize(t, dir, "01-home.png", 1242, 2688)
+			d := newAssetsUploadTestDeps()
+			artifactPath, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
+				VersionLocalizationID: "LOC_123", DisplayType: "APP_IPHONE_65", SetID: "set-1", RootPath: dir, OrderedIDs: []string{"id-1"},
+				Results: []asc.AssetUploadResultItem{{FileName: "01-home.png", FilePath: file, AssetID: "id-1", State: "UPLOAD_COMPLETE"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				payload, ok := screenshotResumeScopeTestPayload(t, r, []string{"id-1"})
+				if r.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
+					payload = `{"data":[{"type":"appScreenshots","id":"id-1","attributes":{` + tc.attributes + `}}]}`
+				} else if !ok {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+				}
+				writeAssetsTestJSON(w, http.StatusOK, payload)
+			}))
+
+			result, err := resumeAppScreenshotUpload(t.Context(), d, client, artifactPath, assetsScreenshotResumeTarget(), nil)
+			if tc.wantErr == "" {
+				if err != nil || len(result.Results) != 1 || result.Results[0].State != tc.wantState {
+					t.Fatalf("result = %+v, error = %v, want state %s", result, err, tc.wantState)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || result.Uploaded != 0 || result.Failed != 1 {
+				t.Fatalf("result = %+v, error = %v, want one failed screenshot and %q", result, err, tc.wantErr)
+			}
+			artifact, err := loadScreenshotUploadFailureArtifact(d, artifactPath)
+			if err != nil || len(artifact.PendingAssets) != 1 || artifact.PendingAssets[0].State != "FAILED" {
+				t.Fatalf("artifact = %+v, error = %v, want id-1 pending as FAILED", artifact, err)
+			}
+		})
+	}
+}
+
 func TestResumeAppScreenshotUploadSkipExistingNoWait(t *testing.T) {
 	t.Run("ignores recorded UPLOAD_COMPLETE screenshot from initial run", func(t *testing.T) {
 		dir := t.TempDir()

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -577,6 +578,9 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 		}
 	}
 	if uploadErr == nil {
+		uploadErr = settleRecordedScreenshots(uploadCtx, d.IO.ErrOut, client, sourceRootPath, len(artifact.Results), &result, &progress)
+	}
+	if uploadErr == nil {
 		finalizeAppScreenshotUploadResult(&result)
 		return result, nil
 	}
@@ -615,6 +619,32 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	result.FailureArtifactPath = writtenPath
 	return result, screenshotUploadRetryError(d, result, progress, artifact.Replace, uploadErr)
+}
+
+// settleRecordedScreenshots checks the screenshots among the first recorded
+// results that an earlier run uploaded but did not see processed. One that is
+// not delivered moves from the results to the pending assets.
+func settleRecordedScreenshots(ctx context.Context, stderr io.Writer, client *asc.Client, sourceRootPath string, recorded int, result *asc.AppScreenshotUploadResult, progress *screenshotUploadProgress) error {
+	for i := range result.Results[:recorded] {
+		item := &result.Results[i]
+		if item.Skipped || !strings.EqualFold(strings.TrimSpace(item.State), "UPLOAD_COMPLETE") {
+			continue
+		}
+		state, err := waitForScreenshotDelivery(ctx, stderr, client, item.AssetID, "")
+		if err == nil {
+			item.State = state
+			continue
+		}
+		pending := screenshotPendingAsset{FileName: item.FileName, FilePath: item.FilePath, AssetID: item.AssetID, State: "UPLOAD_COMPLETE"}
+		pending.recordDeliveryState(state)
+		// Without the file there is no checksum, and resuming asks for the file.
+		pending.Checksum, _ = computeFileChecksumInRoot(sourceRootPath, item.FilePath)
+		progress.PendingAssets = []screenshotPendingAsset{pending}
+		progress.PendingFiles, progress.FailedFile = []string{item.FilePath}, item.FilePath
+		result.Results = slices.Delete(result.Results, i, i+1)
+		return err
+	}
+	return nil
 }
 
 func splitSkippedScreenshotResults(results []asc.AssetUploadResultItem) ([]asc.AssetUploadResultItem, []asc.AssetUploadResultItem) {
