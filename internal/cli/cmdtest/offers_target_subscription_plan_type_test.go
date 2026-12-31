@@ -250,11 +250,20 @@ func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesScopesExistingOffers
 			}
 
 			var summary struct {
-				Created int `json:"created"`
-				Skipped int `json:"skipped"`
+				Created            int    `json:"created"`
+				Skipped            int    `json:"skipped"`
+				AvailabilityID     string `json:"availabilityId"`
+				PlanAvailabilityID string `json:"planAvailabilityId"`
 			}
 			if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
 				t.Fatalf("parse JSON summary: %v", err)
+			}
+			wantAvailability, wantPlan := "avail-1", ""
+			if test.extraArgs != nil {
+				wantAvailability, wantPlan = "", "plan-1"
+			}
+			if summary.AvailabilityID != wantAvailability || summary.PlanAvailabilityID != wantPlan {
+				t.Fatalf("availabilityId = %q, planAvailabilityId = %q, want %q and %q", summary.AvailabilityID, summary.PlanAvailabilityID, wantAvailability, wantPlan)
 			}
 			posts := 0
 			for _, req := range reg.Requests() {

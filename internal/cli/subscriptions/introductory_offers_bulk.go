@@ -385,6 +385,9 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 		Skipped:         len(res.skipped),
 		Failed:          len(res.failures),
 	}
+	if attrs.TargetSubscriptionPlanType == asc.SubscriptionPlanTypeMonthly {
+		summary.AvailabilityID, summary.PlanAvailabilityID = "", availabilityID
+	}
 	for _, idx := range res.skipped {
 		summary.Skips = append(summary.Skips, asc.SubscriptionIntroductoryOfferCreateSummarySkip{
 			Territory: territories[idx],

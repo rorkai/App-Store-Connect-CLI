@@ -7,20 +7,23 @@ import (
 )
 
 // SubscriptionIntroductoryOfferCreateSummary describes a single- or
-// all-territories introductory-offer create operation.
+// all-territories introductory-offer create operation. AvailabilityID names a
+// subscriptionAvailabilities resource and PlanAvailabilityID a
+// subscriptionPlanAvailabilities one.
 type SubscriptionIntroductoryOfferCreateSummary struct {
-	SubscriptionID  string                                              `json:"subscriptionId"`
-	AvailabilityID  string                                              `json:"availabilityId,omitempty"`
-	Territory       string                                              `json:"territory,omitempty"`
-	AllTerritories  bool                                                `json:"allTerritories"`
-	DryRun          bool                                                `json:"dryRun"`
-	ContinueOnError bool                                                `json:"continueOnError"`
-	Total           int                                                 `json:"total"`
-	Created         int                                                 `json:"created"`
-	Skipped         int                                                 `json:"skipped"`
-	Failed          int                                                 `json:"failed"`
-	Skips           []SubscriptionIntroductoryOfferCreateSummarySkip    `json:"skips,omitempty"`
-	Failures        []SubscriptionIntroductoryOfferCreateSummaryFailure `json:"failures,omitempty"`
+	SubscriptionID     string                                              `json:"subscriptionId"`
+	AvailabilityID     string                                              `json:"availabilityId,omitempty"`
+	PlanAvailabilityID string                                              `json:"planAvailabilityId,omitempty"`
+	Territory          string                                              `json:"territory,omitempty"`
+	AllTerritories     bool                                                `json:"allTerritories"`
+	DryRun             bool                                                `json:"dryRun"`
+	ContinueOnError    bool                                                `json:"continueOnError"`
+	Total              int                                                 `json:"total"`
+	Created            int                                                 `json:"created"`
+	Skipped            int                                                 `json:"skipped"`
+	Failed             int                                                 `json:"failed"`
+	Skips              []SubscriptionIntroductoryOfferCreateSummarySkip    `json:"skips,omitempty"`
+	Failures           []SubscriptionIntroductoryOfferCreateSummaryFailure `json:"failures,omitempty"`
 }
 
 // SubscriptionIntroductoryOfferCreateSummarySkip records an existing offer
@@ -346,6 +349,10 @@ func subscriptionIntroductoryOfferCreateSummaryRows(summary *SubscriptionIntrodu
 	if summary.AvailabilityID != "" {
 		headers = append(headers, "Availability ID")
 		row = append(row, summary.AvailabilityID)
+	}
+	if summary.PlanAvailabilityID != "" {
+		headers = append(headers, "Plan Availability ID")
+		row = append(row, summary.PlanAvailabilityID)
 	}
 	if summary.Territory != "" {
 		headers = append(headers, "Territory")
