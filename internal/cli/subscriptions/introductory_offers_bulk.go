@@ -329,12 +329,15 @@ func introductoryOfferCreateTerritories(ctx context.Context, d *shared.Deps, cli
 	return availabilityID, territories, nil
 }
 
-func createSubscriptionIntroductoryOffersForAllTerritories(
+// createSubscriptionIntroductoryOffersInTerritories creates the offer in each
+// selected territory, or in every availability territory when none is selected.
+func createSubscriptionIntroductoryOffersInTerritories(
 	ctx context.Context,
 	d *shared.Deps,
 	client *asc.Client,
 	typedApp string,
 	subscriptionID string,
+	selected []string,
 	attrs asc.SubscriptionIntroductoryOfferCreateAttributes,
 	dryRun bool,
 	continueOnError bool,
@@ -344,9 +347,13 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 ) error {
 	ctx = asc.WithBulkMutatingRequestLimit(ctx)
 
-	availabilityID, territories, err := introductoryOfferCreateTerritories(ctx, d, client, typedApp, subscriptionID, attrs.TargetSubscriptionPlanType)
-	if err != nil {
-		return err
+	availabilityID, territories := "", selected
+	if len(selected) == 0 {
+		var err error
+		availabilityID, territories, err = introductoryOfferCreateTerritories(ctx, d, client, typedApp, subscriptionID, attrs.TargetSubscriptionPlanType)
+		if err != nil {
+			return err
+		}
 	}
 
 	existing, err := fetchOverlappingIntroductoryOfferTerritories(ctx, d, client, subscriptionID, attrs)
@@ -377,7 +384,8 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 	summary := &asc.SubscriptionIntroductoryOfferCreateSummary{
 		SubscriptionID:  subscriptionID,
 		AvailabilityID:  availabilityID,
-		AllTerritories:  true,
+		Territories:     selected,
+		AllTerritories:  len(selected) == 0,
 		DryRun:          dryRun,
 		ContinueOnError: continueOnError,
 		Total:           len(territories),
@@ -406,7 +414,7 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 		"territory",
 		"territories",
 		"rerun the same command later. Territories whose existing introductory offer overlaps the new one, or holds the one future slot, are skipped.",
-		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; territories with a blocking offer for the selected plan are skipped.",
+		"Inspect the territory results. After rate limiting clears, repeat the same command to continue; territories with a blocking offer for the selected plan are skipped.",
 		res,
 	)
 }

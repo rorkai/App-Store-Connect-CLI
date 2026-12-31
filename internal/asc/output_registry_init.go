@@ -354,6 +354,7 @@ func registerAllOutputRenderers() {
 	})
 	registerRows(retentionMessageAssignResultRows)
 	registerRows(retentionMessagePlacementCreateResultRows)
+	registerDirect(renderSubscriptionIntroductoryOffersSummary)
 	registerDirect(func(v *SubscriptionIntroductoryOfferCreateSummary, render func([]string, [][]string)) error {
 		h, r := subscriptionIntroductoryOfferCreateSummaryRows(v)
 		render(h, r)
