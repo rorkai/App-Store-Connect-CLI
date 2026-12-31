@@ -1972,7 +1972,8 @@ func validateCommandOutputPath(commands []*ffcli.Command) error {
 
 // WrapCommandOutputValidation ensures an --app given on the command line is
 // not blank and shared output flags are valid before command execution, so
-// both fail before side effects. The diagnostic goes to d's stderr.
+// both fail before side effects. The diagnostic goes to d's stderr. Integer
+// flags are read as decimal.
 func WrapCommandOutputValidation(cmd *ffcli.Command, d *Deps) {
 	wrapCommandOutputValidation(cmd, d, nil)
 }
@@ -1987,6 +1988,9 @@ func wrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents []*ffcli.C
 		wrapCommandOutputValidation(sub, d, path)
 	}
 
+	if cmd.FlagSet != nil {
+		useDecimalFlags(cmd.FlagSet)
+	}
 	if cmd.Exec == nil {
 		return
 	}
