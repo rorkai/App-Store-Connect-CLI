@@ -177,7 +177,15 @@ func offerMatches(old existingOffer, want introductoryOffer, point string) bool 
 	return a.OfferMode == want.OfferMode && a.Duration == want.Duration && a.NumberOfPeriods == want.NumberOfPeriods && a.EndDate == want.EndDate && old.point == point
 }
 
-func planOffers(ctx context.Context, c *asc.Client, s subscription, id *string, today string) ([]operation, error) {
+// checkOfferEndDate refuses an offer that App Store Connect would not create on today.
+func checkOfferEndDate(productID string, want introductoryOffer, today string) error {
+	if want.EndDate == "" || want.EndDate > today {
+		return nil
+	}
+	return catalogDomainError(shared.DiagnosticInvalidInput, "cannot create an introductory offer for %s in %s with endDate %s: App Store Connect accepts only a date after today (%s, US Pacific time)", productID, want.Territory, want.EndDate, today)
+}
+
+func planOffers(ctx context.Context, c *asc.Client, s subscription, id *string, today string, currentDate func() string) ([]operation, error) {
 	if s.IntroductoryOffers == nil {
 		return nil, nil
 	}
@@ -203,6 +211,12 @@ func planOffers(ctx context.Context, c *asc.Client, s subscription, id *string, 
 				}
 				if current != planned {
 					return "", catalogDomainError(shared.DiagnosticResourceConflict, "introductory offer %s changed after planning; rerun to review its scope", planned.id)
+				}
+				if replacement != nil {
+					// The date can change while this write waits or is sent again.
+					if err := checkOfferEndDate(s.ProductID, *replacement, currentDate()); err != nil {
+						return "", err
+					}
 				}
 				return planned.id, c.DeleteSubscriptionIntroductoryOffer(ctx, planned.id)
 			}
@@ -238,8 +252,8 @@ func planOffers(ctx context.Context, c *asc.Client, s subscription, id *string, 
 			ops = append(ops, op)
 			continue
 		}
-		if want.EndDate != "" && want.EndDate <= today {
-			return nil, catalogDomainError(shared.DiagnosticInvalidInput, "cannot create an introductory offer for %s in %s with endDate %s: App Store Connect accepts only a date after today (%s, US Pacific time)", s.ProductID, want.Territory, want.EndDate, today)
+		if err := checkOfferEndDate(s.ProductID, want, today); err != nil {
+			return nil, err
 		}
 		if err := validateOfferTerms(want, s.SubscriptionPeriod); err != nil {
 			return nil, err

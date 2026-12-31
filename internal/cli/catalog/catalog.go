@@ -168,7 +168,8 @@ No product or group is deleted.`,
 					return d.UsageError("saved catalog plans require a numeric app ID")
 				}
 			}
-			today := shared.PricingDate(d.Now()).Format(time.DateOnly)
+			currentDate := func() string { return shared.PricingDate(d.Now()).Format(time.DateOnly) }
+			today := currentDate()
 			m, manifestHash, err := readManifest(*file, today)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("catalog: %w", err))
@@ -200,7 +201,7 @@ No product or group is deleted.`,
 				remote = make(catalogEvidence)
 				planningCtx = context.WithValue(ctx, catalogEvidenceKey{}, remote)
 			}
-			ops, err := plan(planningCtx, client, appID, m, today)
+			ops, err := plan(planningCtx, client, appID, m, today, currentDate)
 			if err != nil {
 				return fmt.Errorf("catalog preflight: %w", err)
 			}
@@ -360,7 +361,7 @@ func validProductID(id string) bool {
 	return true
 }
 
-func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today string) ([]operation, error) {
+func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today string, currentDate func() string) ([]operation, error) {
 	ops := []operation{}
 	groupRefs := map[string]*string{}
 	resolvedGroups := map[string]bool{}
@@ -521,7 +522,7 @@ func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today st
 	}
 	ops = append(ops, pricingOps...)
 	for _, s := range m.Subscriptions {
-		offerOps, err := planOffers(ctx, c, s, productRefs[s.ProductID], today)
+		offerOps, err := planOffers(ctx, c, s, productRefs[s.ProductID], today, currentDate)
 		if err != nil {
 			return nil, err
 		}
