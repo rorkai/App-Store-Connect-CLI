@@ -59,6 +59,12 @@ func reviewSubmissionItemCount(rel *ReviewSubmissionRelationships) string {
 	return strconv.Itoa(len(rel.Items.Data))
 }
 
+// HasTarget reports whether the relationships name the reviewed resource.
+func (r *ReviewSubmissionItemRelationships) HasTarget() bool {
+	_, id := reviewSubmissionItemTarget(r)
+	return id != ""
+}
+
 func reviewSubmissionItemTarget(rel *ReviewSubmissionItemRelationships) (string, string) {
 	if rel == nil {
 		return "", ""

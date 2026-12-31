@@ -22,6 +22,14 @@ func newReviewSubmissionsCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:   "Manage App Store review submissions.",
 		LongHelp: `Manage App Store review submissions.
 
+The other submission commands are under "asc review":
+  asc review submissions-get         Get a submission by ID
+  asc review submissions-create      Create a submission
+  asc review submissions-submit      Submit it for review
+  asc review submissions-cancel      Cancel it
+  asc review submissions-update      Update it
+  asc review submissions-items-ids   List the IDs of its items
+
 Examples:
   asc review submissions list --app "123456789"
   asc review submissions list --app "123456789" --platform IOS --state READY_FOR_REVIEW`,
@@ -520,6 +528,9 @@ func newReviewSubmissionsCancelCommand(d *shared.Deps) *ffcli.Command {
 	submissionID := shared.BindResourceIDFlag(fs, "id", "reviewSubmissions", "Review submission ID (required)")
 	bindSubmissionIDAliases(fs)
 	confirm := fs.Bool("confirm", false, "Confirm cancellation (required)")
+	wait := fs.Bool("wait", false, "Wait until the canceled submission is COMPLETE")
+	timeout := fs.Duration("timeout", replaceInReviewCancelTimeout, "Maximum time to wait with --wait")
+	pollInterval := fs.Duration("poll-interval", replaceInReviewCancelPollInterval, "Polling interval for --wait")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -531,8 +542,14 @@ func newReviewSubmissionsCancelCommand(d *shared.Deps) *ffcli.Command {
 When App Store Connect refuses the cancel because the submission is already
 CANCELING, the command prints the submission and exits 0.
 
+The cancel takes a while: the submission is CANCELING first and ends as
+COMPLETE. There is no CANCELED state. --wait reads the submission until it is
+COMPLETE and prints that state; when --timeout passes first, the command fails
+although the cancel itself was accepted.
+
 Examples:
-  asc review submissions-cancel --id "SUBMISSION_ID" --confirm`,
+  asc review submissions-cancel --id "SUBMISSION_ID" --confirm
+  asc review submissions-cancel --id "SUBMISSION_ID" --confirm --wait`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -541,6 +558,15 @@ Examples:
 			}
 			if strings.TrimSpace(*submissionID) == "" {
 				return d.RequiredFlag("--id")
+			}
+			if !*wait && shared.FlagProvided(fs, "timeout", "poll-interval") {
+				return d.InvalidUsageError("--timeout and --poll-interval require --wait")
+			}
+			if *timeout <= 0 {
+				return d.InvalidUsageError("--timeout must be greater than 0")
+			}
+			if *pollInterval <= 0 {
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -564,6 +590,23 @@ Examples:
 				}
 				fmt.Fprintf(d.IO.ErrOut, "review submissions-cancel: review submission %s is already CANCELING; nothing more to cancel\n", trimmedID)
 				resp = notCancellable.Submission
+			}
+
+			if *wait && resp.Data.Attributes.SubmissionState != asc.ReviewSubmissionStateComplete {
+				last, err := pollCanceledSubmission(ctx, d, client, trimmedID, *pollInterval, *timeout, func(state asc.ReviewSubmissionState) bool {
+					return state == asc.ReviewSubmissionStateComplete
+				})
+				check := fmt.Sprintf("check it with `asc review submissions-get --id %s`", trimmedID)
+				if errors.Is(err, errCancelUnfinished) {
+					return shared.WithDiagnostic(fmt.Errorf(
+						"review submissions-cancel: App Store Connect accepted the cancel, but review submission %s is still %s after %s; %s",
+						trimmedID, canceledSubmissionState(last), *timeout, check,
+					), shared.DiagnosticStateNotReady, "")
+				}
+				if err != nil {
+					return fmt.Errorf("review submissions-cancel: App Store Connect accepted the cancel, but waiting for it stopped; %s: %w", check, err)
+				}
+				resp = last
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

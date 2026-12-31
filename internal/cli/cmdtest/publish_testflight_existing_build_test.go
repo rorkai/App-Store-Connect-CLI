@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -66,6 +67,10 @@ func TestPublishTestflightExistingBuildIDSkipsUpload(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "0")
 
 			reg := asctest.NewRegistry(t)
+			if tc.timeout == "" && tc.configTimeout == "" {
+				reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":false,"externalBuildState":"IN_BETA_TESTING"}}}`))
+			}
 			reg.Register(asctest.GET("/v1/builds/build-1/app"),
 				asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
 			reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
@@ -432,6 +437,8 @@ func TestPublishTestflightExistingBuildIDAddsInternalAndExternalGroupsWhenIntern
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":false,"externalBuildState":"IN_BETA_TESTING"}}}`))
 	reg.Register(asctest.GET("/v1/betaGroups/group-internal/relationships/builds", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/builds/build-1/app"),
@@ -458,8 +465,8 @@ func TestPublishTestflightExistingBuildIDAddsInternalAndExternalGroupsWhenIntern
 		t.Fatalf("run error: %v", err)
 	}
 
-	if requestCount := len(reg.Requests()); requestCount != 8 {
-		t.Fatalf("expected group lookup, build, pre-release and ownership fetches, membership reads, and group assignment; got %d requests", requestCount)
+	if requestCount := len(reg.Requests()); requestCount != 9 {
+		t.Fatalf("expected group lookup, build, pre-release and ownership fetches, membership reads, group assignment, and external state; got %d requests", requestCount)
 	}
 	if !strings.Contains(stdout, `"groupIds":["group-internal","group-external"]`) {
 		t.Fatalf("expected internal and external groups in output, got %q", stdout)
@@ -472,6 +479,63 @@ func TestPublishTestflightExistingBuildIDAddsInternalAndExternalGroupsWhenIntern
 	}
 	if stderr != "" {
 		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+}
+
+func TestPublishTestflightExistingBuildAcceptsInternalGroupThatGetsAllBuilds(t *testing.T) {
+	const (
+		internalGroup = `{"type":"betaGroups","id":"group-internal","attributes":{"name":"Internal","isInternalGroup":true,"hasAccessToAllBuilds":true}}`
+		otherGroup    = `{"type":"betaGroups","id":"group-other","attributes":{"name":"Other","isInternalGroup":true}}`
+		refusal       = `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"The request entity is not processable.","detail":"%s"}]}`
+		allBuilds     = "Builds cannot be assigned to this internal group"
+	)
+	for _, test := range []struct {
+		name, groups, requested, firstPost, detail string
+		retry                                      bool
+		notify                                     bool
+		wantErr                                    bool
+	}{
+		{name: "alone", groups: internalGroup, requested: "group-internal", firstPost: `{"type":"betaGroups","id":"group-internal"}`, detail: allBuilds},
+		{name: "with another group", groups: internalGroup + "," + otherGroup, requested: "group-internal,group-other", firstPost: `{"type":"betaGroups","id":"group-internal"},{"type":"betaGroups","id":"group-other"}`, detail: allBuilds, retry: true},
+		{name: "alone with a notification", groups: internalGroup, requested: "group-internal", firstPost: `{"type":"betaGroups","id":"group-internal"}`, detail: allBuilds, notify: true},
+		{name: "refused for another reason", groups: internalGroup, requested: "group-internal", firstPost: `{"type":"betaGroups","id":"group-internal"}`, detail: "Build is not ready for this internal group.", wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+			reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.groups+`]}`))
+			reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
+			reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"), asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
+			for _, id := range strings.Split(test.requested, ",") {
+				if !test.notify {
+					reg.Register(asctest.GET("/v1/betaGroups/"+id+"/relationships/builds", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+				}
+				if !test.wantErr && !test.notify {
+					registerGroupTester(reg, id)
+				}
+			}
+			reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[`+test.firstPost+`]}`), asctest.JSON(http.StatusUnprocessableEntity, fmt.Sprintf(refusal, test.detail)))
+			if test.retry {
+				registerAddGroupsPost(reg, "group-other")
+			}
+
+			args := []string{"publish", "testflight", "--app", "123", "--build-id", "build-1", "--group", test.requested, "--output", "json"}
+			if test.notify {
+				args = append(args, "--notify")
+			}
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if strings.Contains(stdout, `"notificationRecovery"`) != test.notify {
+				t.Fatalf("stdout = %q, want an unresolved notification reported only when one was asked for", stdout)
+			}
+			if (err != nil) != (test.wantErr || test.notify) || strings.Contains(stdout, `"alreadyCoveredGroupIds":["group-internal"]`) == test.wantErr {
+				t.Fatalf("stdout = %q, stderr = %q, err = %v", stdout, stderr, err)
+			}
+			if strings.Contains(stderr, `Internal group "Internal" (group-internal) has access to all builds`) == test.wantErr {
+				t.Fatalf("stderr = %q", stderr)
+			}
+		})
 	}
 }
 
@@ -583,6 +647,8 @@ func TestPublishTestflightExistingBuildNumberResolvesAndWaits(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/build-42/buildBetaDetail"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":false,"externalBuildState":"IN_BETA_TESTING"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-42/preReleaseVersion"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-42","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-42/app"),
@@ -636,6 +702,7 @@ func TestPublishTestflightExistingBuildNumberResolvesAndWaits(t *testing.T) {
 		"GET /v1/builds/build-42",
 		"GET /v1/betaGroups/group-1/relationships/builds",
 		"POST /v1/builds/build-42/relationships/betaGroups",
+		"GET /v1/builds/build-42/buildBetaDetail",
 	)
 }
 
@@ -694,6 +761,8 @@ func TestPublishTestflightExistingBuildNumberNotifyUsesBuildBetaNotificationsEnd
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/build-42/buildBetaDetail"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":false,"externalBuildState":"IN_BETA_TESTING"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-42/preReleaseVersion"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-42","attributes":{"platform":"IOS"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-42/app"),
@@ -725,8 +794,8 @@ func TestPublishTestflightExistingBuildNumberNotifyUsesBuildBetaNotificationsEnd
 	if stderr != "" {
 		t.Fatalf("expected empty stderr, got %q", stderr)
 	}
-	if requestCount := len(reg.Requests()); requestCount != 8 {
-		t.Fatalf("expected group lookup, build lookup, ownership and platform checks, external group read, group assignment, build beta detail fetch, and beta notification; got %d requests", requestCount)
+	if requestCount := len(reg.Requests()); requestCount != 9 {
+		t.Fatalf("expected group lookup, build lookup, ownership and platform checks, external group read, group assignment, build beta detail fetch, beta notification, and external state; got %d requests", requestCount)
 	}
 	if !strings.Contains(stdout, `"buildId":"build-42"`) {
 		t.Fatalf("expected build ID in output, got %q", stdout)
@@ -908,6 +977,8 @@ func TestPublishTestflightExistingBuildWithWaitRetriesPropagation404(t *testing.
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":false,"externalBuildState":"IN_BETA_TESTING"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-1/app"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
 	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),

@@ -267,7 +267,7 @@ func printReadinessBlockers(w io.Writer, blocked readinessBlockedError, appID, v
 		fmt.Fprintf(w, "  ... and %d more\n", remaining)
 	}
 	if blocked.plannedBuild {
-		fmt.Fprintln(w, "Fix these, then rerun asc release stage --dry-run with the same flags. asc validate does not check this build before it is attached.")
+		fmt.Fprintln(w, plannedBuildRemediation)
 		return
 	}
 	command := fmt.Sprintf("asc validate --app %q --version %q --platform %q", appID, version, platform)

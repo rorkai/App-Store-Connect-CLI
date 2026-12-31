@@ -39,6 +39,13 @@ type BuildBetaGroupsUpdateResult struct {
 	// that App Store Connect refused to assign because they receive the build
 	// automatically.
 	AlreadyCoveredGroupIDs []string `json:"alreadyCoveredGroupIds,omitempty"`
+	// ExternalBuildState is the build's external beta state when an external
+	// group was added without a beta app review submission.
+	ExternalBuildState string `json:"externalBuildState,omitempty"`
+	// These report the beta app review submission of --submit.
+	BetaReviewSubmitted    *bool  `json:"betaReviewSubmitted,omitempty"`
+	BetaReviewSubmissionID string `json:"betaReviewSubmissionId,omitempty"`
+	BetaReviewState        string `json:"betaReviewState,omitempty"`
 }
 
 // BuildIndividualTestersUpdateResult represents CLI output for build individual tester updates.

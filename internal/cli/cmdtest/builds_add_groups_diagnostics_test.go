@@ -565,7 +565,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			name:         "rejected all-builds group alongside an external group",
 			groupInput:   "group-1,group-2",
 			internalResp: asctest.JSON(http.StatusUnprocessableEntity, rejectedBody),
-			wantStdout:   `{"buildId":"build-1","groupIds":["group-2"],"action":"added","alreadyCoveredGroupIds":["group-1"]}`,
+			wantStdout:   `{"buildId":"build-1","groupIds":["group-2"],"action":"added","alreadyCoveredGroupIds":["group-1"],"externalBuildState":"READY_FOR_BETA_TESTING"}`,
 			wantText:     `Internal group "QA" (group-1) has access to all builds, so App Store Connect adds builds to it automatically`,
 		},
 		{
@@ -586,7 +586,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			name:         "accepted all-builds group",
 			groupInput:   "group-1,group-2",
 			internalResp: asctest.JSON(http.StatusNoContent, ""),
-			wantStdout:   `{"buildId":"build-1","groupIds":["group-2","group-1"],"action":"added"}`,
+			wantStdout:   `{"buildId":"build-1","groupIds":["group-2","group-1"],"action":"added","externalBuildState":"READY_FOR_BETA_TESTING"}`,
 			wantText:     "Successfully added 2 group(s) to build build-1",
 		},
 		{

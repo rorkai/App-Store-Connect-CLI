@@ -8,3 +8,10 @@ type BuildBetaDetailAttributes struct {
 
 	api apiAttributes
 }
+
+// AutoNotifyValue reports the auto-notify setting and whether the API supplied
+// it, so an omitted attribute is not taken for an explicit false.
+func (a BuildBetaDetailAttributes) AutoNotifyValue() (bool, bool) {
+	raw, supplied := a.api.original["autoNotifyEnabled"]
+	return a.AutoNotifyEnabled, a.AutoNotifyEnabled || supplied && string(raw) != "null"
+}

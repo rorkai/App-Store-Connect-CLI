@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -24,6 +25,15 @@ import (
 type dsymBundleInfo struct {
 	BundleID string
 	DSYMURL  *string
+	// IncludesSymbols is what App Store Connect reports; it does not promise a
+	// download.
+	IncludesSymbols bool
+}
+
+const dsymNoDownloadAdvice = "App Store Connect reports symbols for this build but offers no dSYM download; look in the dSYMs folder of the .xcarchive the build came from"
+
+func bundlesIncludeSymbols(bundles []dsymBundleInfo) bool {
+	return slices.ContainsFunc(bundles, func(bundle dsymBundleInfo) bool { return bundle.IncludesSymbols })
 }
 
 // newBuildsDsymsCommand returns the builds dsyms subcommand.
@@ -55,8 +65,9 @@ func newBuildsDsymsCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Download dSYM debug symbol files for one or more builds.
 
 dSYM files are used for crash symbolication with tools like Crashlytics
-and Sentry. Each build bundle that includes symbols will have a dSYM
-download URL.
+and Sentry. A dSYM can be downloaded only when App Store Connect offers a
+URL for it, and a build bundle that includes symbols can come without one.
+Xcode also keeps the dSYMs of a build in its .xcarchive.
 
 Build selection (one of):
   --build-id BUILD_ID
@@ -185,6 +196,9 @@ func downloadDSYMSelection(ctx context.Context, d *shared.Deps, client *asc.Clie
 			} else {
 				fmt.Fprintf(d.IO.ErrOut, "No dSYM files available for build %s\n", target.ID)
 			}
+			if bundlesIncludeSymbols(bundles) {
+				fmt.Fprintln(d.IO.ErrOut, dsymNoDownloadAdvice)
+			}
 			continue
 		}
 		root, err := rootfs.New(d.OSPath(dirValue))
@@ -239,6 +253,7 @@ func dsymResult(targets []dsymTarget, files []asc.DSYMDownloadFile, dirValue, st
 }
 
 func fetchDSYMBundles(ctx context.Context, d *shared.Deps, client *asc.Client, buildID string, selection dsymSelection) ([]dsymBundleInfo, error) {
+	advised := false
 	load := func(ctx context.Context) ([]dsymBundleInfo, bool, error) {
 		requestCtx, cancel := d.Timeout(ctx)
 		defer cancel()
@@ -247,6 +262,10 @@ func fetchDSYMBundles(ctx context.Context, d *shared.Deps, client *asc.Client, b
 			return nil, false, err
 		}
 		if len(filterBundlesWithDSYM(bundles)) == 0 {
+			if selection.Wait && !advised && bundlesIncludeSymbols(bundles) {
+				advised = true
+				fmt.Fprintf(d.IO.ErrOut, "%s. Still waiting, but a download may never appear\n", dsymNoDownloadAdvice)
+			}
 			return bundles, false, nil
 		}
 		return bundles, true, nil
@@ -285,6 +304,8 @@ func loadDSYMBundles(ctx context.Context, client *asc.Client, buildID string) ([
 		bundles = append(bundles, dsymBundleInfo{
 			BundleID: bundleID,
 			DSYMURL:  bundle.Attributes.DSYMURL,
+
+			IncludesSymbols: bundle.Attributes.IncludesSymbols != nil && *bundle.Attributes.IncludesSymbols,
 		})
 	}
 	return bundles, nil
