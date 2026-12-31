@@ -175,14 +175,30 @@ func ParseFilter(expr string) (Filter, error) {
 
 var errCompoundFilter = errors.New("a filter takes one condition; repeat --filter for conditions that must all hold, use IN for several values of one field, and quote a value that contains AND or OR")
 
+// nextCondition matches a further condition: an optional NOT or ANY, a field
+// and an operator, as in `region == US` or `NOT (region == US)`. IN counts only
+// with a list and Apple's predicate words only in capitals or before a quoted
+// value, so "Jack and Jill in Paris" stays a plain value.
+const nextCondition = "[\\s(!]*(?i:(?:NOT|ANY|ALL|SOME|NONE)[\\s(!]+)*[\"'`]?[A-Za-z_][\\w.]*[\"'`]?" +
+	`(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT[_\s]+)?IN\s*[\[({])` +
+	`|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_?WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s` +
+	`|\s+(?:(?:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)\b|(?i:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)\s*["'{]))`
+
 // secondCondition matches text that goes on from a value to a second
-// condition, as in ` AND region == US` or `&&region==US`. IN counts only with a
-// list, so "Jack and Jill in Paris" stays a plain value.
-var secondCondition = &lazyregexp.Regexp{Expr: `^(?:["'\s)]+(?i:AND|OR)\s|["'\s)]*(?:&&|\|\|))[\s(]*(?i:NOT\s+)?[A-Za-z_]\w*(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT_)?IN\s*\[)|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s)`}
+// condition, as in ` AND region == US`, ` AND(region == US)` or
+// `&&region==US`.
+var secondCondition = &lazyregexp.Regexp{Expr: `^(?:["'\s)]+(?i:AND|OR)\b|["'\s)]*(?:&&|\|\|))` + nextCondition}
+
+// listedCondition matches a quoted value and a second condition behind a comma
+// or semicolon. Unquoted values such as "text/html; charset=utf-8" may hold one.
+var listedCondition = &lazyregexp.Regexp{Expr: `^(?:"[^"]*"|'[^']*')[\s)]*[,;]` + nextCondition}
 
 // hasSecondCondition looks for a second condition anywhere after a bare value,
 // and only behind a closing quote after a quoted one.
 func hasSecondCondition(raw string, quoted bool) bool {
+	if listedCondition.MatchString(raw) {
+		return true
+	}
 	for i := 1; i < len(raw); i++ {
 		if (!quoted || raw[i] == raw[0]) && secondCondition.MatchString(raw[i:]) {
 			return true
