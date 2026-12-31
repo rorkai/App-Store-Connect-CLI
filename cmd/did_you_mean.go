@@ -1249,53 +1249,28 @@ func enclosingGroupSuggestions(root *ffcli.Command, commandName, token string) [
 }
 
 // oneArgumentCommand recognizes a command and its words passed as one argument
-// (`asc "apps list"`, or `asc $CMD` in zsh, which does not split $CMD). It
-// returns the call with separate words, once with the caller's flag values and
-// once with placeholders.
-func oneArgumentCommand(root *ffcli.Command, analysis invocationAnalysis, commandName string, args []string) (string, string, bool) {
-	words := strings.Fields(analysis.unknownToken)
-	path := strings.Fields(commandName)
-	command := resolveCommandPath(root, path[1:])
-	if command == nil {
-		return "", "", false
-	}
-	used := 0
-	for used < len(words) {
-		child := findDirectSubcommand(command, words[used])
+// (`asc "apps list"`, or `asc $CMD` in zsh, which does not split $CMD) and
+// returns the command's path. Flags and values are left out: they may be secret
+// or cut apart at their spaces.
+func oneArgumentCommand(root *ffcli.Command, commandName, token string) (string, bool) {
+	command := resolveCommandPath(root, strings.Fields(commandName)[1:])
+	path := commandName
+	for _, word := range strings.Fields(token) {
+		if command == nil {
+			return "", false
+		}
+		child := findDirectSubcommand(command, word)
 		if child == nil {
-			break
+			return path, path != commandName && (len(command.Subcommands) == 0 || strings.HasPrefix(word, "-"))
 		}
 		command = child
-		path = append(path, child.Name)
-		used++
+		path += " " + child.Name
 	}
-	rest := words[used:]
-	if used == 0 || (len(rest) > 0 && len(command.Subcommands) > 0 && !strings.HasPrefix(rest[0], "-")) {
-		return "", "", false
-	}
-
-	var call, safeCall strings.Builder
-	call.WriteString(strings.Join(path, " "))
-	safeCall.WriteString(strings.Join(path, " "))
-	switch {
-	case slices.ContainsFunc(rest, isHelpToken):
-		call.WriteString(" --help")
-		safeCall.WriteString(" --help")
-	case strings.ContainsAny(analysis.unknownToken, `'"\`) || (len(rest) > 0 && !strings.HasPrefix(rest[0], "-")):
-		// Splitting at spaces would break a quoted value apart.
-		call.WriteString(" ...")
-		safeCall.WriteString(" ...")
-	case command.FlagSet != nil:
-		if analysis.unknownIndex < len(args) {
-			rest = append(rest, args[analysis.unknownIndex+1:]...)
-		}
-		writeCallerFlags(&call, &safeCall, command.FlagSet, rest, nil)
-	}
-	return call.String(), safeCall.String(), true
+	return path, true
 }
 
-func printOneArgumentCommand(stderr io.Writer, analysis invocationAnalysis, commandName, call, safeCall string) string {
+func printOneArgumentCommand(stderr io.Writer, analysis invocationAnalysis, commandName, path string) string {
 	const advice = "Pass the words separately; zsh does not split $VAR, so use ${=VAR} or an array."
-	fmt.Fprintf(stderr, "Error: %s; asc got these words as one argument\n%s\nTry:\n  %s\n", unknownCommandError(analysis, commandName), advice, shared.SanitizeTerminal(call))
-	return "The command and its words were passed as one argument. " + advice + " Try " + safeCall + "."
+	fmt.Fprintf(stderr, "Error: %s; asc got these words as one argument\n%s\nFor help:\n  %s --help\n", unknownCommandError(analysis, commandName), advice, path)
+	return "The command and its words were passed as one argument. " + advice + " Run " + path + " --help for its flags."
 }

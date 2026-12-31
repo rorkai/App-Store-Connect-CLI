@@ -484,10 +484,10 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		failureType = "unknown_command"
 		suggestFrom := analysis
 		var suggestions []string
-		call, safeCall, oneArgument := "", "", false
+		path, oneArgument := "", false
 		if len(strings.Fields(analysis.unknownToken)) > 1 {
 			catalogRoot := &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
-			call, safeCall, oneArgument = oneArgumentCommand(catalogRoot, analysis, commandName, args)
+			path, oneArgument = oneArgumentCommand(catalogRoot, commandName, analysis.unknownToken)
 		}
 		if !oneArgument {
 			suggestions = unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
@@ -505,7 +505,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			}
 		}
 		if oneArgument {
-			diagnosticHint = printOneArgumentCommand(d.IO.ErrOut, analysis, commandName, call, safeCall)
+			diagnosticHint = printOneArgumentCommand(d.IO.ErrOut, analysis, commandName, path)
 		} else {
 			diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName, suggestions)
 		}

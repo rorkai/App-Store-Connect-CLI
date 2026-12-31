@@ -304,16 +304,16 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 			args: []string{"apps list"},
 			wantStderr: "Error: unknown command `asc apps list`; asc got these words as one argument\n" +
 				"Pass the words separately; zsh does not split $VAR, so use ${=VAR} or an array.\n" +
-				"Try:\n" +
-				"  asc apps list\n",
+				"For help:\n" +
+				"  asc apps list --help\n",
 		},
 		{
 			name: "words and flags as one argument inside a group",
 			args: []string{"builds", "list --app 123456789", "--limit", "5"},
 			wantStderr: "Error: unknown command `asc builds list --app 123456789`; asc got these words as one argument\n" +
 				"Pass the words separately; zsh does not split $VAR, so use ${=VAR} or an array.\n" +
-				"Try:\n" +
-				"  asc builds list --app 123456789 --limit 5\n",
+				"For help:\n" +
+				"  asc builds list --help\n",
 		},
 		{
 			name: "fuzzy typo points to runnable command help",
