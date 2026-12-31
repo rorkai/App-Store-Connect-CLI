@@ -49,7 +49,7 @@ func CustomerReviewPublishedResponseID(review Resource[CustomerReviewAttributes]
 	if err := json.Unmarshal(review.Relationships, &relationships); err != nil {
 		return "", false
 	}
-	return optionalResourceID(relationships.Response.Data)
+	return reviewResponseID(relationships.Response.Data)
 }
 
 // ReadCustomerReviewResponseID returns the ID of the response to a review that
@@ -58,22 +58,22 @@ func (c *Client) ReadCustomerReviewResponseID(ctx context.Context, reviewID stri
 	response, err := getJSON[struct {
 		Data json.RawMessage `json:"data"`
 	}](ctx, c, readRequest{Path: fmt.Sprintf("/v1/customerReviews/%s/response", reviewID)})
-	if IsNotFoundWithParent(err, ResourceTypeCustomerReviews) {
+	if IsMissingResourceOfType(err, string(ResourceTypeCustomerReviewResponses)) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	id, known := optionalResourceID(response.Data)
+	id, known := reviewResponseID(response.Data)
 	if !known {
 		return "", errors.New("the answer does not say whether the review has a response")
 	}
 	return id, nil
 }
 
-// optionalResourceID reads a to-one "data" member, which is an explicit null
-// when nothing is linked. known is false when it is absent or has no ID.
-func optionalResourceID(data json.RawMessage) (id string, known bool) {
+// reviewResponseID reads a to-one "data" member, which is an explicit null
+// when nothing is linked. known is false when it is absent or not a review response.
+func reviewResponseID(data json.RawMessage) (id string, known bool) {
 	if string(data) == "null" {
 		return "", true
 	}
@@ -82,5 +82,5 @@ func optionalResourceID(data json.RawMessage) (id string, known bool) {
 		return "", false
 	}
 	id = strings.TrimSpace(resource.ID)
-	return id, id != ""
+	return id, id != "" && resource.Type == ResourceTypeCustomerReviewResponses
 }
