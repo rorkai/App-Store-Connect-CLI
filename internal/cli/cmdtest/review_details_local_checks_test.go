@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -237,6 +238,7 @@ func TestReviewDetailsCreateSendsCompleteContacts(t *testing.T) {
 		`"contactLastName":"Support"`,
 		`"contactEmail":"dev@example.com"`,
 		`"contactPhone":"+1 408 555 0100"`,
+		`"demoAccountRequired":false`,
 	} {
 		if !strings.Contains(body(), want) {
 			t.Fatalf("expected %s in body, got %s", want, body())
@@ -262,6 +264,44 @@ func TestReviewDetailsCreateLeavesLastNameAndEmailToAppStoreConnect(t *testing.T
 		if strings.Contains(body(), unwanted) {
 			t.Fatalf("expected no %s in body, got %s", unwanted, body())
 		}
+	}
+}
+
+// Catches the default for a new detail turning off the sign-in of an existing one.
+func TestReviewDetailsCreateIfExistsUpdateKeepsDemoAccountRequired(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const detail = `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"demoAccountRequired":true}}}`
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.POST("/v1/appStoreReviewDetails"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR.ALREADY_EXISTS","title":"Resource already exists."}]}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreReviewDetail"), asctest.JSON(http.StatusOK, detail))
+	reg.Register(asctest.PATCH("/v1/appStoreReviewDetails/detail-1").JSONBody(`{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"notes":"Guest flow"}}}`), asctest.JSON(http.StatusOK, detail))
+	_, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-create", "--version-id", "version-1", "--notes", "Guest flow", "--if-exists", "update")
+	if err != nil {
+		t.Fatalf("err=%v stderr=%s", err, stderr)
+	}
+}
+
+// Catches the text of a reference being saved as the value it stands for.
+func TestReviewDetailsRefuseReferenceText(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "demo.txt")
+	if err := os.WriteFile(file, []byte("@env:ASC_DEMO_ACCOUNT_PASSWORD\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		reviewDetailCreateArgs("--demo-account-password", "@file:"+file),
+		{"review", "details-update", "--id", "detail-1", "--demo-account-password", "@file:" + file},
+		{"testflight", "review", "edit", "--id", "detail-1", "--demo-account-password", "@file:" + file},
+	} {
+		stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), args...)
+		if code != 2 || stdout != "" || !strings.Contains(stderr, "--demo-account-password resolves to the text of an @env: or @file: reference") || strings.Contains(stderr, "ASC_DEMO_ACCOUNT_PASSWORD") {
+			t.Fatalf("%v: exit %d stdout=%q stderr=%q", args[:3], code, stdout, stderr)
+		}
+	}
+	client, body := captureReviewDetailWrite(t, http.MethodPatch, "/v1/appStoreReviewDetails/detail-1")
+	runReviewDetailCommand(t, client, []string{"review", "details-update", "--id", "detail-1", "--notes", "@@env:NAME"})
+	if !strings.Contains(body(), `"notes":"@env:NAME"`) {
+		t.Fatalf("escaped text was not sent as it is: %s", body())
 	}
 }
 

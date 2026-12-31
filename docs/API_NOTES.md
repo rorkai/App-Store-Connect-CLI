@@ -250,6 +250,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - `notes`: rejected over 4000 characters; `asc review details-create` and `details-update` count Unicode characters of trimmed text with CRLF as 1 (`validation.ReviewNotesLength`) and exit 2 before sending when over 4000.
 - Contact fields: `details-create` with default `--if-exists fail` requires non-blank `--contact-first-name` and `--contact-phone` before `POST /v1/appStoreReviewDetails` (`--if-exists skip|update` and `details-update` are exempt).
+- `demoAccountRequired`: `asc review details-create` sends `false` when no demo flag is given, as its help says; a detail created without the attribute has been read back as `true`. `--if-exists update` does not add it to an existing detail.
 - `contactEmail`: an update that sets it to an empty string or null answers 409 `ENTITY_ERROR.ATTRIBUTE.REQUIRED`, `You must provide a value for the attribute 'contactEmail' with this request` (live-verified 2026-12-28). A create without it was not checked: a new version copies the review details of the app's existing version, so a create there answers `STATE_ERROR.ALREADY_EXISTS`. The CLI leaves it to App Store Connect.
 - `contactPhone`: `+1` numbers written with digits and standard separators must have exactly 10 digits after `+1`; other country codes and numbers without `+` are left to App Store Connect.
 
