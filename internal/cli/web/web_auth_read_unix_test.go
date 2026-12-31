@@ -65,3 +65,29 @@ func promptOnControllingTerminal(t *testing.T) {
 		t.Fatalf("promptPasswordInteractive() error = %v, want a cancellation", err)
 	}
 }
+
+type promptWriter func()
+
+func (w promptWriter) Write(p []byte) (int, error) {
+	if strings.TrimSpace(string(p)) != "" {
+		w()
+	}
+	return len(p), nil
+}
+
+func TestPasswordPromptBackspaceRemovesWholeCharacter(t *testing.T) {
+	ptmx, tty, err := pty.Open()
+	if err != nil {
+		t.Fatalf("open a terminal: %v", err)
+	}
+	defer func() { _, _ = ptmx.Close(), tty.Close() }()
+	typeKeys := promptWriter(func() {
+		if _, err := ptmx.WriteString("\x7fé\x7fpass\r"); err != nil {
+			t.Fatalf("type into the terminal: %v", err)
+		}
+	})
+	got, err := readHiddenTerminalLine(t.Context(), tty, typeKeys, "Password: ")
+	if err != nil || got != "pass" {
+		t.Fatalf("readHiddenTerminalLine() = %q, %v, want %q", got, err, "pass")
+	}
+}
