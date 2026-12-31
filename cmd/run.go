@@ -1488,6 +1488,8 @@ const (
 	appInfoListIDHint          = "asc apps info list lists the app infos of an app: pass --app APP_ID. To view one app info by its ID, run asc apps info view --info-id APP_INFO_ID."
 	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
 
+	appInfoPrivacyPolicyURLHint = "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push."
+
 	profilesBundleHint            = "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	testFlightReviewBuildHint     = "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
 	iapPriceScheduleTerritoryHint = "Omit --territory: the price lists have no territory filter. Pass --resolved for the current price per territory."
@@ -1543,7 +1545,7 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc versions phased-release view", "app"}:                                     phasedReleaseVersionIDHint,
 	{"asc versions phased-release view", "id"}:                                      phasedReleaseVersionIDHint,
 	{"asc versions update", "platform"}:                                             "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform.",
-	{"asc apps info edit", "privacy-policy-url"}:                                    "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push.",
+	{"asc apps info edit", "privacy-policy-url"}:                                    appInfoPrivacyPolicyURLHint,
 	{"asc xcode-cloud workflows", "product"}:                                        xcodeCloudProductIDHint,
 	{"asc xcode-cloud workflows list", "product"}:                                   xcodeCloudProductIDHint,
 	{"asc xcode-cloud build-runs", "product"}:                                       xcodeCloudProductIDHint,
@@ -1597,6 +1599,13 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc asset-library placements list", "localization-id"}:               "Name the kind of localization: --version-localization-id, --custom-page-localization-id, --event-localization-id, or --treatment-localization-id.",
 	{iapPricingScheduleManualPrices, "territory"}:                          iapPriceScheduleTerritoryHint,
 	{iapPricingScheduleAutomaticPrices, "territory"}:                       iapPriceScheduleTerritoryHint,
+
+	{"asc apps info edit", "privacy-url"}:  appInfoPrivacyPolicyURLHint,
+	{"asc apps info edit", "subtitle"}:     "Subtitles belong to app-info localizations, not version localizations. Update them with asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE.",
+	{"asc web privacy pull", "output-dir"}: "Save the declaration to one file with --out FILE_PATH.",
+	{"asc apps update", "name"}:            "App names belong to app-info localizations. Run asc apps rename --app APP_ID --locale LOCALE --name NAME.",
+	{"asc review details", "app"}:          "To read review details, run asc review details-get --app APP_ID. plan and set also need --version-id VERSION_ID and --file FILE_PATH.",
+	{"asc versions update", "build-id"}:    "Attach a build with asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID.",
 }
 
 func targetedUnknownFlagHint(commandName, flagName string) string {

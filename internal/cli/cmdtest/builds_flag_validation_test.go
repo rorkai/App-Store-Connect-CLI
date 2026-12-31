@@ -183,7 +183,7 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			name:     "list unknown sort key",
 			args:     []string{"builds", "list", "--app", "123456789", "--sort", "expirationDate"},
 			wantExit: rootcmd.ExitUsage,
-			wantErr:  "Error: builds: --sort must be one of: version, -version, uploadedDate, -uploadedDate, preReleaseVersion, -preReleaseVersion",
+			wantErr:  "Error: builds: --sort must be one of: version, -version, uploadedDate, -uploadedDate, preReleaseVersion, -preReleaseVersion; version is the build number",
 		},
 	}
 

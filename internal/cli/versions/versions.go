@@ -979,6 +979,8 @@ func newVersionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Update an app store version.",
 		LongHelp: `Update an app store version.
 
+To attach a build, use asc versions attach-build.
+
 --downloadable is the public App Store Connect API surface behind App Store
 Connect's Last-Compatible Version Settings screen. It is tri-state: leaving it
 unset sends nothing, so an unrelated update never changes download

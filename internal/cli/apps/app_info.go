@@ -366,6 +366,9 @@ func newAppsInfoEditCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Create or update app store version metadata.",
 		LongHelp: `Create or update App Store version metadata.
 
+Name, subtitle, and privacy policy URL are app information. Edit them with
+asc localizations update --app APP_ID --type app-info --locale LOCALE.
+
 Examples:
   asc apps info edit --app "APP_ID" --locale "en-US" --whats-new "Bug fixes"
   asc apps info edit --app "APP_ID" --locale "fr-FR" --copy-from-locale "en-US" --whats-new "Corrections"
