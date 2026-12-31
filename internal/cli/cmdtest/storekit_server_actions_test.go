@@ -408,6 +408,7 @@ func TestStoreKitSeatWriteFailuresNameTheSafeNextStep(t *testing.T) {
 		{name: "server error", args: claim, status: 500, body: `{"errorCode":5000001,"errorMessage":"An unknown error occurred. Please try again."}`, wantHint: "same --request-id (claim-1)"},
 		{name: "cut answer", args: claim, status: 200, body: `{"seatClaimId":`, wantHint: "same --request-id (claim-1)"},
 		{name: "no seats", args: claim, status: 400, body: `{"errorCode":4000251,"errorMessage":"Invalid request. No available seats to claim on this subscription."}`, wantHintFree: true},
+		{name: "unknown customer", args: append(slices.Clone(claim), "--app-transaction-id", "700"), status: 404, body: `{"errorCode":4040023,"errorMessage":"App transaction id not found."}`, wantHint: "asc storekit app-transactions view --transaction-id ID --environment production"},
 		{name: "unknown claim", args: []string{"groups", "seats", "unclaim", "--seat-claim-id", "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"}, status: 404, body: `{"errorCode":4040025,"errorMessage":"Seat claim id not found."}`, wantHint: "asc storekit groups seats view"},
 	}
 	for _, tt := range tests {
