@@ -259,6 +259,8 @@ func testFlightGroupsListBuildMembershipUsesOfficialFilterAndPaginates(t *testin
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/betaGroups/group-both/relationships/builds", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-1"}]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/ciProduct"),
+		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`))
 
 	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "groups", "list", "--build-id", "build-1"}, extra...)...)
 
@@ -268,8 +270,8 @@ func testFlightGroupsListBuildMembershipUsesOfficialFilterAndPaginates(t *testin
 	if stderr != "" {
 		t.Fatalf("expected empty stderr, got %q", stderr)
 	}
-	if requestCount := len(reg.Requests()); requestCount != 7 {
-		t.Fatalf("expected seven requests, got %d", requestCount)
+	if requestCount := len(reg.Requests()); requestCount != 8 {
+		t.Fatalf("expected eight requests, got %d", requestCount)
 	}
 
 	var got buildGroupMembershipOutput
@@ -430,6 +432,8 @@ func TestTestFlightGroupsListBuildMembershipPreservesPartialResultAndFails(t *te
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-1"}]}`))
 	reg.Register(asctest.GET("/v1/betaGroups/group-failed/relationships/builds", "limit=200"),
 		asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","title":"Temporary failure"}]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/ciProduct"),
+		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`))
 
 	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), "testflight", "groups", "list", "--build-id", "build-1")
 	if runErr == nil {
@@ -523,6 +527,44 @@ func TestTestFlightGroupsListBuildMembershipLooksUpBundleID(t *testing.T) {
 			}
 			if appID == "1002" && (err == nil || !strings.Contains(err.Error(), `belongs to app "1002", not requested app "1001"`)) {
 				t.Fatalf("error = %v, want the app mismatch", err)
+			}
+		})
+	}
+}
+
+func TestTestFlightGroupsListBuildMembershipOfXcodeCloudBuildNeedsAssignment(t *testing.T) {
+	for _, tc := range []struct {
+		name, runs string
+		runsStatus int
+		groups     int
+		failure    string
+	}{
+		{name: "Xcode Cloud build", runs: `{"data":[{"type":"ciBuildRuns","id":"run-1"}]}`, runsStatus: http.StatusOK},
+		{name: "uploaded build", runs: `{"data":[]}`, runsStatus: http.StatusOK, groups: 1},
+		{name: "unknown origin", runs: `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`, runsStatus: http.StatusForbidden, failure: "could not check whether this build comes from Xcode Cloud"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const allBuilds = `{"data":[{"type":"betaGroups","id":"group-all","attributes":{"name":"Staff","isInternalGroup":true,"hasAccessToAllBuilds":true}}]}`
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/builds/build-1/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
+			reg.Register(asctest.GET("/v1/betaGroups", "fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds", "filter[app]=app-1", "limit=200"), asctest.JSON(http.StatusOK, allBuilds))
+			reg.Register(asctest.GET("/v1/betaGroups", "fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds", "filter[builds]=build-1", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/betaGroups/group-all/relationships/builds", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/apps/app-1/ciProduct"), asctest.JSON(http.StatusOK, `{"data":{"type":"ciProducts","id":"product-1"}}`))
+			reg.Register(asctest.GET("/v1/ciProducts/product-1/buildRuns", "filter[builds]=build-1", "limit=1"), asctest.JSON(tc.runsStatus, tc.runs))
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "groups", "list", "--build-id", "build-1")
+			var got buildGroupMembershipOutput
+			if json.Unmarshal([]byte(stdout), &got) != nil || got.GroupCount != tc.groups {
+				t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
+			}
+			if tc.failure == "" {
+				if err != nil || !got.Complete || len(got.Failures) != 0 {
+					t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
+				}
+				return
+			}
+			if err == nil || got.Complete || len(got.Failures) != 1 || got.Failures[0].GroupID != "group-all" || !strings.Contains(got.Failures[0].Error, tc.failure) {
+				t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
 			}
 		})
 	}

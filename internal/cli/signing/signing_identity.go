@@ -170,10 +170,11 @@ func selectSigningIdentity(candidates []signingIdentity, fingerprint string) (*s
 }
 
 func normalizeCertificateFingerprint(raw string) (string, error) {
-	normalized := strings.ToUpper(strings.NewReplacer(":", "", " ", "", "-", "").Replace(strings.TrimSpace(raw)))
-	if normalized == "" {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
 		return "", nil
 	}
+	normalized := strings.ToUpper(strings.NewReplacer(":", "", " ", "", "-", "").Replace(raw))
 	decoded, err := hex.DecodeString(normalized)
 	if err != nil || len(decoded) != sha256.Size {
 		return "", fmt.Errorf("--identity-sha256 must be a 64-character SHA-256 certificate fingerprint")

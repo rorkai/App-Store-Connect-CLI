@@ -96,6 +96,10 @@ func TestContentChecksIgnoreLocalizedAndProductUsesOfPlaceholderPhrases(t *testi
 			versionLocs: []VersionLocalization{{ID: "loc-1", Locale: "es-ES", Description: "TODO EN UN SOLO LUGAR"}},
 		},
 		{
+			name:        "Spanish todo before a list",
+			versionLocs: []VersionLocalization{{ID: "loc-1", Locale: "es-MX", Description: "ORGANIZA TODO: tareas y notas. ¡GUA\u0301RDALO TODO: listas!"}},
+		},
+		{
 			name:        "TODO product name",
 			appInfoLocs: []AppInfoLocalization{{ID: "info-1", Locale: "en-US", Name: "TODO Planner"}},
 		},
@@ -120,12 +124,18 @@ func TestContentChecksIgnoreLocalizedAndProductUsesOfPlaceholderPhrases(t *testi
 }
 
 func TestContentChecksKeepExplicitLocalizedMarkerWarnings(t *testing.T) {
-	checks := contentChecks(
-		[]VersionLocalization{{ID: "loc-1", Locale: "es-ES", Description: "TODO: completar la descripción"}},
-		nil,
-	)
-	if len(checks) != 1 || checks[0].ID != "content.placeholder_text" {
-		t.Fatalf("checks = %+v, want explicit placeholder marker warning", checks)
+	for _, value := range []string{
+		"TODO: completar la descripción",
+		"Versión 2.0 TODO: completar la traducción",
+		"Versión para iOS TODO: completar la traducción",
+		"Traducción es-ES TODO: completar la descripción",
+		"NOVEDADES_2 TODO: completar la traducción",
+		"NOVEDADES\u2028TODO: completar la traducción",
+	} {
+		checks := contentChecks([]VersionLocalization{{ID: "loc-1", Locale: "es-ES", Description: value}}, nil)
+		if len(checks) != 1 || checks[0].ID != "content.placeholder_text" {
+			t.Fatalf("checks for %q = %+v, want explicit placeholder marker warning", value, checks)
+		}
 	}
 }
 
