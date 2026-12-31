@@ -851,6 +851,7 @@ func TestSubscriptionsIntroductoryOffersImport_PaidOfferMatchesPricePoint(t *tes
 
 func TestSubscriptionsIntroductoryOffersImport_RefusesOffersAppleWouldReject(t *testing.T) {
 	const future = `{"type":"subscriptionIntroductoryOffers","id":"offer-1","attributes":{"startDate":"2027-04-01","endDate":"2027-04-07","duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"FRA"}}}}`
+	const current = `{"type":"subscriptionIntroductoryOffers","id":"offer-1","attributes":{"startDate":"2026-12-01","endDate":"2027-03-01","duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"FRA"}}}}`
 	tests := []struct {
 		name     string
 		existing string
@@ -866,6 +867,8 @@ func TestSubscriptionsIntroductoryOffersImport_RefusesOffersAppleWouldReject(t *
 		},
 		{name: "repeated second future row", rows: "FRA,2027-03-01,2027-03-07\nFRA,2027-04-01,2027-04-07\nFRA,2027-04-01,2027-04-07\n", wantCode: rootcmd.ExitConflict, want: "import: 2 row(s)"},
 		{name: "immediate row before a future offer", existing: future, rows: "FRA,,\n", wantCode: rootcmd.ExitConflict, want: "import: 1 row(s) overlap"},
+		{name: "row starts on the day an offer ends", existing: current, rows: "FRA,2027-03-01,2027-03-01\n", wantCode: rootcmd.ExitConflict, want: "import: 1 row(s) overlap"},
+		{name: "row ends on the day an offer starts", existing: future, rows: "FRA,,2027-04-01\n", wantCode: rootcmd.ExitConflict, want: "import: 1 row(s) overlap"},
 		{name: "end date in the past", rows: "FRA,,2026-01-01\n", wantCode: rootcmd.ExitUsage, want: "row 1: end date 2026-01-01 must be after today, 2026-12-30"},
 		{name: "end date today", rows: "FRA,,2026-12-30\n", wantCode: rootcmd.ExitUsage, want: "row 1: end date 2026-12-30 must be after today, 2026-12-30"},
 	}
