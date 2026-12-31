@@ -493,13 +493,17 @@ func TestExecuteStageRejectsInternalOnlyBuildBeforeMutating(t *testing.T) {
 	}
 }
 
-func TestExecuteStageRejectsUnprocessableBuildBeforeMutating(t *testing.T) {
-	for _, state := range []string{asc.BuildProcessingStateFailed, asc.BuildProcessingStateInvalid} {
-		t.Run(state, func(t *testing.T) {
+func TestExecuteStageRejectsUnusableBuildBeforeMutating(t *testing.T) {
+	for _, test := range []struct{ name, old, new, want string }{
+		{"failed", `"version":"42"`, `"version":"42","processingState":"FAILED"`, "processingState FAILED"},
+		{"invalid", `"version":"42"`, `"version":"42","processingState":"INVALID"`, "processingState INVALID"},
+		{"other version", `"version":"2.4.0"`, `"version":"2.3.0"`, `build of version "2.3.0", not "2.4.0"`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			d := releaseTestDeps()
 			client := newCheckpointBindingClient(t, func(req *http.Request) (*http.Response, error) {
 				if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123" {
-					body := strings.Replace(releaseBuildBody("BUILD_123", "APP_123", "IOS", "APP_STORE_ELIGIBLE"), `"version":"42"`, `"version":"42","processingState":"`+state+`"`, 1)
+					body := strings.Replace(releaseBuildBody("BUILD_123", "APP_123", "IOS", "APP_STORE_ELIGIBLE"), test.old, test.new, 1)
 					return releaseJSONResponse(http.StatusOK, body)
 				}
 				return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
@@ -510,8 +514,8 @@ func TestExecuteStageRejectsUnprocessableBuildBeforeMutating(t *testing.T) {
 				AppID: "APP_123", Version: "2.4.0", BuildID: "BUILD_123", CopyMetadataFrom: "2.3.0", Platform: "IOS",
 				Timeout: releaseRunTimeout, Confirm: true, CheckpointFile: filepath.Join(t.TempDir(), "stage-checkpoint.json"),
 			})
-			if err == nil || !strings.Contains(err.Error(), state) || result.FailedStep != stepValidateBuild {
-				t.Fatalf("failed step = %q, error = %v; want %s refused by %s", result.FailedStep, err, state, stepValidateBuild)
+			if err == nil || !strings.Contains(err.Error(), test.want) || result.FailedStep != stepValidateBuild {
+				t.Fatalf("failed step = %q, error = %v; want %q from %s", result.FailedStep, err, test.want, stepValidateBuild)
 			}
 		})
 	}
