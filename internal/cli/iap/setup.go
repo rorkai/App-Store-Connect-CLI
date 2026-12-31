@@ -1443,10 +1443,10 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 	defer pricePointCancel()
 	if !isForeign && opts.Tier == 0 {
 		pricePointID, err := d.ResolveIAPPricePointByPrice(pricePointCtx, client, iapID, opts.BaseTerritory, opts.Price, opts.RefreshTierCache)
-		if err != nil {
-			return "", withIAPSetupPricePointHint(err, opts.AppID, opts.ProductID, opts.BaseTerritory, opts.Price)
+		if shared.IsValidationError(err) {
+			err = withIAPSetupPricePointHint(err, opts.AppID, opts.ProductID, opts.BaseTerritory, opts.Price)
 		}
-		return pricePointID, nil
+		return pricePointID, err
 	}
 	tiers, err := d.ResolveIAPTiers(pricePointCtx, client, iapID, opts.BaseTerritory, opts.RefreshTierCache)
 	if err != nil {

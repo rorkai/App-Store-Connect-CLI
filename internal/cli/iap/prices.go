@@ -324,7 +324,7 @@ func resolveIAPPriceSummary(
 	var priceErr error
 	currentPrice := (*iapMoney)(nil)
 	estimatedProceeds := (*iapMoney)(nil)
-	amounts := points.values
+	amounts := []map[string]iapPricePointValue{points.values}
 	currency := ""
 	if hasCurrent && targetTerritory != "" {
 		// The full schedule reads usually carry the price point already.
@@ -335,13 +335,14 @@ func resolveIAPPriceSummary(
 			if err != nil {
 				return iapPriceSummary{}, err
 			}
-			amounts = catalogValues
+			amounts = append(amounts, catalogValues)
 			value = value.or(catalogValues[currentEntry.PricePointID])
 			currency = cmp.Or(currency, catalogCurrency)
 		}
 		var readErr error
 		if value.CustomerPrice == "" || value.Proceeds == "" {
 			fallbackValues, fallbackCurrency, fallbackErr := fetchManualSchedulePricePointValues(ctx, client, scheduleResp.Data.ID, targetTerritory)
+			amounts = append(amounts, fallbackValues)
 			value = value.or(fallbackValues[currentEntry.PricePointID])
 			currency = cmp.Or(currency, fallbackCurrency)
 			readErr = fallbackErr
@@ -867,12 +868,13 @@ func scheduleEntriesRequireFullFetch(entries []iapPriceEntry) bool {
 	return manualCount >= maxIncludedScheduleLimit || automaticCount >= maxIncludedScheduleLimit
 }
 
-func knownIAPPrice(amounts map[string]iapPricePointValue, pricePointID, currency string) *iapMoney {
-	amount := amounts[pricePointID].CustomerPrice
-	if amount == "" {
-		return nil
+func knownIAPPrice(amounts []map[string]iapPricePointValue, pricePointID, currency string) *iapMoney {
+	for _, values := range amounts {
+		if amount := values[pricePointID].CustomerPrice; amount != "" {
+			return &iapMoney{Amount: amount, Currency: currency}
+		}
 	}
-	return &iapMoney{Amount: amount, Currency: currency}
+	return nil
 }
 
 func buildScheduledChanges(entries []iapPriceEntry, now time.Time, territoryFilter string) []iapScheduledChange {

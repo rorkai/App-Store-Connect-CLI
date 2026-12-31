@@ -362,9 +362,13 @@ func findFreePricePoint(fetchPage freePricePointPageFetcher) (string, bool, erro
 	return "", false, nil
 }
 
+// isFreePrice reports a price of exactly 0. A tiny amount that ParseFloat
+// rounds to 0 is not free.
 func isFreePrice(customerPrice string) bool {
-	parsed, err := strconv.ParseFloat(strings.TrimSpace(customerPrice), 64)
-	return err == nil && parsed == 0
+	customerPrice = strings.ToLower(strings.TrimSpace(customerPrice))
+	parsed, err := strconv.ParseFloat(customerPrice, 64)
+	digits, _, _ := strings.Cut(customerPrice, "e")
+	return err == nil && parsed == 0 && !strings.ContainsAny(digits, "123456789")
 }
 
 func findFreePricePointID(pricePoints []asc.Resource[asc.AppPricePointV3Attributes]) (string, bool) {
@@ -429,11 +433,13 @@ func ClosestPrices(tiers []TierEntry, price string) string {
 // customer price. Tiers leave out the free price point, so a price of 0 is read
 // from the price points themselves.
 func (d *Deps) ResolveIAPPricePointByPrice(ctx context.Context, client *asc.Client, iapID, territory, price string, refresh bool) (string, error) {
-	if value, err := strconv.ParseFloat(strings.TrimSpace(price), 64); err == nil && value == 0 {
-		id, found, err := FindFreeIAPPricePoint(ctx, client, iapID, territory)
+	if isFreePrice(price) {
+		var paid []TierEntry
+		id, found, err := findFreeIAPPricePoint(ctx, client, iapID, territory, &paid)
 		if err != nil || found {
 			return id, err
 		}
+		return ResolvePricePointByPrice(paid, price)
 	}
 	tiers, err := d.ResolveIAPTiers(ctx, client, iapID, territory, refresh)
 	if err != nil {
@@ -445,6 +451,12 @@ func (d *Deps) ResolveIAPPricePointByPrice(ctx context.Context, client *asc.Clie
 // FindFreeIAPPricePoint finds an in-app purchase's price point of 0 in a
 // territory, if Apple offers one.
 func FindFreeIAPPricePoint(ctx context.Context, client *asc.Client, iapID, territory string) (string, bool, error) {
+	return findFreeIAPPricePoint(ctx, client, iapID, territory, nil)
+}
+
+// findFreeIAPPricePoint also collects the price points read before the free one
+// in paid, when it is not nil.
+func findFreeIAPPricePoint(ctx context.Context, client *asc.Client, iapID, territory string, paid *[]TierEntry) (string, bool, error) {
 	normalizedIAPID, normalizedTerritory, err := normalizeTierResolverInputs("in-app purchase", iapID, territory)
 	if err != nil {
 		return "", false, err
@@ -464,6 +476,9 @@ func FindFreeIAPPricePoint(ctx context.Context, client *asc.Client, iapID, terri
 		for _, point := range resp.Data {
 			if isFreePrice(point.Attributes.CustomerPrice) {
 				return freePricePointPage{pricePointID: point.ID, found: true}, nil
+			}
+			if paid != nil {
+				*paid = append(*paid, TierEntry{PricePointID: point.ID, CustomerPrice: point.Attributes.CustomerPrice})
 			}
 		}
 		return freePricePointPage{nextURL: resp.Links.Next}, nil
