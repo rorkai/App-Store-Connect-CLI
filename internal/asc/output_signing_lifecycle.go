@@ -5,6 +5,9 @@ const (
 	SigningSyncLifecycleUnchanged        = "unchanged"
 	SigningSyncLifecycleRenewed          = "renewed"
 	SigningSyncLifecycleDevicesRefreshed = "devices-refreshed"
+	// SigningSyncLifecycleCertificateReplaced is reported when a profile was
+	// replaced because it lacked the newest matching certificate.
+	SigningSyncLifecycleCertificateReplaced = "certificate-replaced"
 	// SigningFetchLifecycleCreated is reported by signing fetch when no
 	// profile existed.
 	SigningFetchLifecycleCreated = "created"
@@ -17,11 +20,13 @@ const (
 )
 
 // SigningSyncProfileLifecycle reports how signing sync push treated an
-// existing profile when --renew-expired or --force-for-new-devices is set.
+// existing profile when --renew-expired, --force-for-new-devices, or
+// --force-for-new-certificate is set.
 //
 // Action is unchanged when the existing profile was reused, renewed when an
-// expired profile was replaced, or devices-refreshed when a profile was
-// replaced because its devices differed from the requested device set.
+// expired profile was replaced, devices-refreshed when a profile was
+// replaced because its devices differed from the requested device set, or
+// certificate-replaced when it lacked the newest matching certificate.
 // ReplacedProfileState is deleted after Apple confirmed the deletion of the
 // replaced profile and unknown when the deletion request failed.
 // TemporaryProfileID and TemporaryProfileName are set while a copy that push

@@ -90,7 +90,9 @@ days as expired, so --create-missing-certificate replaces them early.
 
 Push --renew-expired replaces an expired profile with a same-name profile, and
 --force-for-new-devices recreates a development or ad hoc profile when its
-devices differ from the enabled device list. nuke deletes every profile of one
+devices differ from the enabled device list. --force-for-new-certificate
+replaces an active profile that lacks the new certificate and keeps its name and
+enabled devices; it revokes no certificate. nuke deletes every profile of one
 type, revokes the matching certificates, and removes their encrypted
 artifacts. These lifecycle operations are git-only.
 
@@ -224,6 +226,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 	createMissing := fs.Bool("create-missing", false, "Create missing profiles")
 	renewExpired := fs.Bool("renew-expired", false, "When no active profile exists, replace the most recently expired profile of --profile-type with a same-name profile that reuses active certificates (git storage only)")
 	forceForNewDevices := fs.Bool("force-for-new-devices", false, "Recreate a development or ad hoc profile with the same name when its devices differ from --device or the enabled device list (git storage only)")
+	forceForNewCertificate := fs.Bool("force-for-new-certificate", false, "Replace an active profile with a same-name profile when it lacks the certificate of --identity or --private-key or, without them, the matching certificate with the latest expiration date (git storage only)")
 	includeMacInProfiles := fs.Bool("include-mac-in-profiles", false, "With --force-for-new-devices, also include enabled Apple silicon Macs in IOS_APP_DEVELOPMENT or IOS_APP_ADHOC profiles")
 	createMissingCertificate := fs.Bool("create-missing-certificate", false, "Create a certificate when none are active, then create the profile")
 	minimumValidityDays := fs.Int("minimum-validity-days", 0, "Treat certificates expiring within this many days as expired")
@@ -288,7 +291,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return err
 			}
-			if err := validateSigningSyncLifecycleFlags(d, profType, storageSelection.kind, *deviceIDs, *renewExpired, *forceForNewDevices, *includeMacInProfiles); err != nil {
+			if err := validateSigningSyncLifecycleFlags(d, profType, storageSelection.kind, *deviceIDs, *renewExpired, *forceForNewDevices, *forceForNewCertificate, *includeMacInProfiles); err != nil {
 				return err
 			}
 			blankDevices := shared.FlagProvided(fs, "device") && len(shared.SplitCSV(*deviceIDs)) == 0
@@ -428,6 +431,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 					BundleIDs:                targetBundles,
 					RenewExpired:             *renewExpired,
 					ForceForNewDevices:       *forceForNewDevices,
+					ForceForNewCertificate:   *forceForNewCertificate,
 					IncludeMacDevices:        *includeMacInProfiles,
 
 					MinimumCertificateValidity: minimumCertificateValidity,
@@ -628,10 +632,11 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 					CreateContext: func() (context.Context, context.CancelFunc) {
 						return d.Timeout(ctx)
 					},
-					CertificateFilter:  identityCertificateFilter(identity, d.Now),
-					RenewExpired:       *renewExpired,
-					ForceForNewDevices: *forceForNewDevices,
-					IncludeMacDevices:  *includeMacInProfiles,
+					CertificateFilter:      identityCertificateFilter(identity, d.Now),
+					RenewExpired:           *renewExpired,
+					ForceForNewDevices:     *forceForNewDevices,
+					ForceForNewCertificate: *forceForNewCertificate,
+					IncludeMacDevices:      *includeMacInProfiles,
 				},
 			)
 			partialResult.ProfileLifecycle = progress.Lifecycle

@@ -174,7 +174,7 @@ func signingFetchResultRows(result *SigningFetchResult) ([]string, [][]string) {
 		)
 	}
 	if lifecycle := result.ProfileLifecycle; lifecycle != nil {
-		headers = append(headers, "Dry Run", "Partial", "Device Refresh", "Replaced Profile", "Replaced Profile State", "Temporary Profile", "Devices Added", "Devices Removed")
+		headers = append(headers, "Dry Run", "Partial", "Profile Action", "Replaced Profile", "Replaced Profile State", "Temporary Profile", "Devices Added", "Devices Removed")
 		rows[0] = append(
 			rows[0],
 			fmt.Sprintf("%t", result.DryRun),

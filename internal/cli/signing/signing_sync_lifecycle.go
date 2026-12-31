@@ -395,7 +395,10 @@ func parseProfileExpiry(value string) (time.Time, bool) {
 
 // validateSigningSyncLifecycleFlags rejects lifecycle flag combinations
 // before any secret read, client creation, or network request.
-func validateSigningSyncLifecycleFlags(d *shared.Deps, profileType, storageKind, deviceIDs string, renewExpired, forceForNewDevices, includeMac bool) error {
+func validateSigningSyncLifecycleFlags(d *shared.Deps, profileType, storageKind, deviceIDs string, renewExpired, forceForNewDevices, forceForNewCertificate, includeMac bool) error {
+	if forceForNewDevices && forceForNewCertificate {
+		return d.InvalidUsageError("--force-for-new-devices cannot be combined with --force-for-new-certificate; run them separately")
+	}
 	if forceForNewDevices && !isDeviceProfileType(profileType) {
 		return d.InvalidUsageErrorf("--force-for-new-devices requires a development or ad hoc profile type; %s profiles have no device list", profileType)
 	}
@@ -408,8 +411,8 @@ func validateSigningSyncLifecycleFlags(d *shared.Deps, profileType, storageKind,
 	if includeMac && strings.TrimSpace(deviceIDs) != "" {
 		return d.InvalidUsageError("--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead")
 	}
-	if (renewExpired || forceForNewDevices) && storageKind != signingSyncStorageGit {
-		return d.MissingUsageErrorf("--renew-expired and --force-for-new-devices require --storage %s so replaced profiles can be removed from the store", signingSyncStorageGit)
+	if (renewExpired || forceForNewDevices || forceForNewCertificate) && storageKind != signingSyncStorageGit {
+		return d.MissingUsageErrorf("--renew-expired, --force-for-new-devices, and --force-for-new-certificate require --storage %s so replaced profiles can be removed from the store", signingSyncStorageGit)
 	}
 	return nil
 }
@@ -423,6 +426,8 @@ func reportSigningProfileLifecycle(d *shared.Deps, bundleID string, lifecycle *a
 	switch lifecycle.Action {
 	case asc.SigningSyncLifecycleRenewed:
 		fmt.Fprintf(d.IO.ErrOut, "Renewed expired profile %s for %s as %s\n", lifecycle.ReplacedProfileID, bundleID, lifecycle.ProfileID)
+	case asc.SigningSyncLifecycleCertificateReplaced:
+		fmt.Fprintf(d.IO.ErrOut, "Replaced profile %s for %s with %s, which has the new certificate\n", lifecycle.ReplacedProfileID, bundleID, lifecycle.ProfileID)
 	case asc.SigningSyncLifecycleDevicesRefreshed:
 		fmt.Fprintf(d.IO.ErrOut, "Recreated profile %s for %s as %s (%d device(s) added, %d removed)\n", lifecycle.ReplacedProfileID, bundleID, lifecycle.ProfileID, len(lifecycle.DevicesAdded), len(lifecycle.DevicesRemoved))
 	}

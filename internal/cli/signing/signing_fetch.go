@@ -2,6 +2,7 @@ package signing
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/x509"
@@ -68,9 +69,10 @@ func newSigningFetchCommand(d *shared.Deps) *ffcli.Command {
 	strictMatch := fs.Bool("strict-match-identifier", false, "Fetch only the exact bundle identifier")
 	deleteStale := fs.Bool("delete-stale-profiles", false, "Delete expired or invalid profiles for this bundle ID and profile type before matching (requires --confirm or --dry-run)")
 	forceForNewDevices := fs.Bool("force-for-new-devices", false, "Replace an active development or ad hoc profile with a same-name profile when its devices differ from --device or the enabled device list (requires --confirm or --dry-run)")
+	forceForNewCertificate := fs.Bool("force-for-new-certificate", false, "Replace an active profile with a same-name profile when it lacks the matching certificate with the latest expiration date (requires --confirm or --dry-run)")
 	includeMac := fs.Bool("include-mac-in-profiles", false, "With --force-for-new-devices, also include enabled Apple silicon Macs in IOS_APP_DEVELOPMENT or IOS_APP_ADHOC profiles")
-	confirm := fs.Bool("confirm", false, "Confirm --delete-stale-profiles deletions or the --force-for-new-devices replacement")
-	dryRun := fs.Bool("dry-run", false, "With --delete-stale-profiles or --force-for-new-devices, print the plan and exit without deleting, creating, or writing anything")
+	confirm := fs.Bool("confirm", false, "Confirm --delete-stale-profiles deletions or a --force-for-new-devices or --force-for-new-certificate replacement")
+	dryRun := fs.Bool("dry-run", false, "With --delete-stale-profiles, --force-for-new-devices, or --force-for-new-certificate, print the plan and exit without deleting, creating, or writing anything")
 	createMissingCertificate := fs.Bool("create-missing-certificate", false, "Create a certificate when none are active, then create the profile")
 	minimumValidityDays := fs.Int("minimum-validity-days", 0, "Treat certificates expiring within this many days as expired")
 	identityPasswordFile := fs.String("identity-password-file", "", "Protected 0600 file containing the PKCS#12 password")
@@ -104,6 +106,11 @@ is still valid; the old one is deleted. It requires --confirm.
 --dry-run lists the device IDs that would be added and removed under
 profileLifecycle and changes nothing. Without --include-mac-in-profiles, Macs
 are left out of iOS profiles.
+--force-for-new-certificate replaces an active profile that lacks the matching
+certificate with the latest expiration date. The new profile keeps the name and
+the enabled devices. A profile type that takes several certificates also keeps
+the others that are still valid. No certificate is revoked. It requires
+--confirm, and --dry-run shows the replacement first.
 --all-devices uses every enabled device the profile type accepts, and fails
 before creating anything when none match. With --create-missing, it lists
 devices only when a profile has to be created.
@@ -144,6 +151,7 @@ Examples:
   asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_ADHOC --create-missing --all-devices
   asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_ADHOC --force-for-new-devices --dry-run
   asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_ADHOC --force-for-new-devices --confirm
+  asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_STORE --force-for-new-certificate --dry-run
   asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_STORE --create-missing --create-missing-certificate --identity-password-file ./secrets/p12-password
   asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_STORE --match-extensions --output ./signing
   asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_STORE --delete-stale-profiles --dry-run
@@ -177,32 +185,36 @@ Examples:
 				const message = "--match-extensions cannot be combined with --create-missing-certificate; create the certificate with a single-bundle fetch first"
 				return d.InvalidUsageError(message)
 			}
-			if err := validateSigningSyncLifecycleFlags(d, profType, signingSyncStorageGit, *deviceIDs, false, *forceForNewDevices, *includeMac); err != nil {
+			if err := validateSigningSyncLifecycleFlags(d, profType, signingSyncStorageGit, *deviceIDs, false, *forceForNewDevices, *forceForNewCertificate, *includeMac); err != nil {
 				return err
 			}
-			if *forceForNewDevices {
+			replaceFlag := ""
+			switch {
+			case *forceForNewDevices:
+				replaceFlag = "--force-for-new-devices"
+			case *forceForNewCertificate:
+				replaceFlag = "--force-for-new-certificate"
+			}
+			if replaceFlag != "" {
 				for _, conflict := range []struct {
 					name string
 					set  bool
 				}{{"--match-extensions", *matchExtensions}, {"--delete-stale-profiles", *deleteStale}, {"--create-missing-certificate", *createMissingCertificate}} {
 					if conflict.set {
-						return d.InvalidUsageErrorf("--force-for-new-devices cannot be combined with %s; run them separately", conflict.name)
+						return d.InvalidUsageErrorf("%s cannot be combined with %s; run them separately", replaceFlag, conflict.name)
 					}
 				}
-				if err := d.RejectBlankFlags(fs, "device"); err != nil {
-					return err
-				}
 				if !*confirm && !*dryRun {
-					return d.RequiredFlagError("--confirm", "--confirm is required with --force-for-new-devices; use --dry-run to see the device changes first")
+					return d.RequiredFlagError("--confirm", "--confirm is required with "+replaceFlag+"; use --dry-run to see the changes first")
 				}
 			}
-			if !*deleteStale && !*forceForNewDevices {
+			if !*deleteStale && replaceFlag == "" {
 				for _, dependent := range []struct {
 					name string
 					set  bool
 				}{{"--confirm", *confirm}, {"--dry-run", *dryRun}} {
 					if dependent.set {
-						message := dependent.name + " requires --delete-stale-profiles or --force-for-new-devices"
+						message := dependent.name + " requires --delete-stale-profiles, --force-for-new-devices, or --force-for-new-certificate"
 						fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
 						return shared.NewReportedUsageError(shared.UsageErrorInvalidValue, message)
 					}
@@ -412,7 +424,7 @@ Examples:
 				}
 			}
 			var createContext func() (context.Context, context.CancelFunc)
-			if *forceForNewDevices {
+			if replaceFlag != "" {
 				createContext = func() (context.Context, context.CancelFunc) { return d.Timeout(ctx) }
 			}
 			profile, certs, created, err := resolveSigningAssets(
@@ -421,6 +433,7 @@ Examples:
 				signingAssetsOptions{
 					Now:                      d.Now,
 					ForceForNewDevices:       *forceForNewDevices,
+					ForceForNewCertificate:   *forceForNewCertificate,
 					IncludeMacDevices:        *includeMac,
 					CreateContext:            createContext,
 					BundleIDResourceID:       bundleIDResp.Data.ID,
@@ -460,7 +473,7 @@ Examples:
 						return ensureOutputPathsAreFree([]string{metadataPath})
 					},
 					BeforeCreate: func(plan profileCreatePlan) error {
-						if *forceForNewDevices {
+						if replaceFlag != "" {
 							// Files that cannot be written must not cost the old profile.
 							for _, certificate := range plan.Certificates {
 								if _, err := decodeBase64Content("certificate", certificate.Attributes.CertificateContent); err != nil {
@@ -480,7 +493,7 @@ Examples:
 				},
 			)
 			createdFlag = createdIdentity.CertificateID != "" && createdIdentity.P12Path != ""
-			if *forceForNewDevices && progress.Lifecycle == nil && (err == nil || errors.Is(err, errSigningFetchDryRun)) {
+			if replaceFlag != "" && progress.Lifecycle == nil && (err == nil || errors.Is(err, errSigningFetchDryRun)) {
 				progress.Lifecycle = &asc.SigningSyncProfileLifecycle{Action: asc.SigningFetchLifecycleCreated, DevicesAdded: progress.PlannedDevices}
 				if err == nil {
 					progress.Lifecycle.ProfileID = profile.Data.ID
@@ -499,7 +512,7 @@ Examples:
 					leftover := dryRunPlan.Replaced[count-1]
 					progress.Lifecycle.TemporaryProfileID, progress.Lifecycle.TemporaryProfileName = leftover.ID, leftover.Attributes.Name
 				}
-				reportSigningFetchDeviceDryRun(d, bundle, progress.Lifecycle)
+				reportSigningFetchDryRun(d, bundle, progress.Lifecycle, result.CertificateIDs, *forceForNewCertificate)
 				return emit()
 			}
 			if err != nil {
@@ -612,20 +625,32 @@ Examples:
 // errSigningFetchDryRun stops a dry run at the last step before a change.
 var errSigningFetchDryRun = errors.New("dry run")
 
-func reportSigningFetchDeviceDryRun(d *shared.Deps, bundleID string, lifecycle *asc.SigningSyncProfileLifecycle) {
+func reportSigningFetchDryRun(d *shared.Deps, bundleID string, lifecycle *asc.SigningSyncProfileLifecycle, certificateIDs []string, forCertificate bool) {
+	matched := "devices"
+	if forCertificate {
+		matched = "certificate"
+	}
+	if lifecycle.Action == asc.SigningSyncLifecycleCertificateReplaced {
+		fmt.Fprintf(d.IO.ErrOut, "Dry run: would replace profile %s (%q) for %s with a same-name profile that has certificate %s; nothing was deleted, created, or written\n", lifecycle.ReplacedProfileID, lifecycle.ReplacedProfileName, bundleID, strings.Join(certificateIDs, ", "))
+		return
+	}
 	if lifecycle.TemporaryProfileID != "" {
 		step := fmt.Sprintf("replace profile %s (%d device(s) added, %d removed)", lifecycle.ReplacedProfileID, len(lifecycle.DevicesAdded), len(lifecycle.DevicesRemoved))
 		if lifecycle.Action == asc.SigningSyncLifecycleUnchanged {
-			step = fmt.Sprintf("keep profile %s, whose devices already match,", lifecycle.ProfileID)
+			step = fmt.Sprintf("keep profile %s, whose %s need no change,", lifecycle.ProfileID, matched)
 		}
 		fmt.Fprintf(d.IO.ErrOut, "Dry run: would %s for %s and delete temporary profile %s (%q) of an interrupted replacement; nothing was deleted, created, or written\n", step, bundleID, lifecycle.TemporaryProfileID, lifecycle.TemporaryProfileName)
 		return
 	}
 	switch lifecycle.Action {
 	case asc.SigningFetchLifecycleCreated:
+		if forCertificate {
+			fmt.Fprintf(d.IO.ErrOut, "Dry run: would create a profile for %s with certificate %s; nothing was deleted, created, or written\n", bundleID, strings.Join(certificateIDs, ", "))
+			return
+		}
 		fmt.Fprintf(d.IO.ErrOut, "Dry run: would create a profile for %s with %d device(s); nothing was deleted, created, or written\n", bundleID, len(lifecycle.DevicesAdded))
 	case asc.SigningSyncLifecycleUnchanged:
-		fmt.Fprintf(d.IO.ErrOut, "Dry run: the devices of profile %s for %s already match; nothing would change\n", lifecycle.ProfileID, bundleID)
+		fmt.Fprintf(d.IO.ErrOut, "Dry run: the %s of profile %s for %s already match; nothing would change\n", matched, lifecycle.ProfileID, bundleID)
 	default:
 		fmt.Fprintf(d.IO.ErrOut, "Dry run: would replace profile %s for %s (%d device(s) added, %d removed); nothing was deleted, created, or written\n", lifecycle.ReplacedProfileID, bundleID, len(lifecycle.DevicesAdded), len(lifecycle.DevicesRemoved))
 	}
@@ -1145,6 +1170,9 @@ type signingAssetsOptions struct {
 	// differ from DeviceIDs or, when DeviceIDs is empty, from the enabled
 	// devices that belong in ProfileType.
 	ForceForNewDevices bool
+	// ForceForNewCertificate replaces an active profile that lacks the matching
+	// certificate with the latest expiration date.
+	ForceForNewCertificate bool
 	// IncludeMacDevices adds enabled Apple silicon Macs to the enabled device
 	// set used by ForceForNewDevices for iOS profiles.
 	IncludeMacDevices bool
@@ -1175,7 +1203,7 @@ type profileCreatePlan struct {
 type signingAssetsProgress struct {
 	Certificates           []asc.Resource[asc.CertificateAttributes]
 	ProfileCreateAttempted bool
-	// Lifecycle reports how RenewExpired or ForceForNewDevices treated an
+	// Lifecycle reports how a replacement option treated an
 	// existing profile. It is set before any replacement mutation so partial
 	// receipts can describe it.
 	Lifecycle *asc.SigningSyncProfileLifecycle
@@ -1235,7 +1263,10 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		return desiredDevices, nil
 	}
 
+	replaces := options.ForceForNewDevices || options.ForceForNewCertificate || options.RenewExpired
 	var certificateMatchErr, unreadableProfileErr error
+	// outdated is the active profile that ForceForNewCertificate replaces.
+	var outdated *asc.Resource[asc.ProfileAttributes]
 	for _, profileResource := range profiles {
 		profile := &asc.ProfileResponse{Data: profileResource}
 		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, certificateCutoff, options.MinimumCertificateValidity > 0)
@@ -1243,10 +1274,13 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 			certificates.Data = filterSigningCertificates(certificates.Data, options.CertificateFilter)
 			if len(certificates.Data) == 0 {
 				certificateMatchErr = fmt.Errorf("profile %s has no associated certificate matching the local signing identity: %w", profile.Data.ID, errNoMatchingProfileCertificates)
+				if outdated == nil {
+					outdated = &profile.Data
+				}
 				continue
 			}
 			var associated []asc.Resource[asc.CertificateAttributes]
-			if options.ForceForNewDevices || options.RenewExpired {
+			if replaces {
 				// A replacement keeps every valid certificate, also those of
 				// types that were not requested.
 				associated, _, err = listProfileCertificates(ctx, client, profile.Data.ID)
@@ -1265,26 +1299,24 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 					}
 				}
 			}
+			if options.ForceForNewCertificate {
+				newest, err := newestSigningCertificate(ctx, client, options, certificateType, certificateCutoff())
+				if err != nil {
+					return nil, nil, false, err
+				}
+				if newest != nil && !slices.Contains(extractIDs(associated), newest.ID) {
+					outdated = &profile.Data
+					break
+				}
+			}
 			var leftovers []asc.Resource[asc.ProfileAttributes]
-			for _, standby := range standbys {
-				if (!options.ForceForNewDevices && !options.RenewExpired) || !isStandbyFor(standby, profileResource, options.ProfileType) {
-					continue
-				}
-				owned := standbyProfileName(profileResource.ID, options.ProfileType, profileResource.Attributes.Name) == standby.Attributes.Name
-				if !owned {
-					owned, err = ownsReplacedProfile(ctx, client, options, standby)
-					if err != nil {
-						warnStandbyLeftAlone(options, standby, fmt.Sprintf("the first could not be checked: %v", err))
-					}
-				}
-				if owned {
-					leftovers = append(leftovers, standby)
-				}
+			if replaces {
+				leftovers = ownedLeftoverStandbys(ctx, client, options, profileResource, standbys)
 			}
 			if options.ForceForNewDevices {
 				return refreshSigningProfileDevices(ctx, client, options, profile, certificates, associated, leftovers, resolveDesiredDevices)
 			}
-			if options.RenewExpired {
+			if options.RenewExpired || options.ForceForNewCertificate {
 				lifecycle := &asc.SigningSyncProfileLifecycle{Action: asc.SigningSyncLifecycleUnchanged, ProfileID: profile.Data.ID}
 				if options.Progress != nil {
 					options.Progress.Lifecycle = lifecycle
@@ -1305,9 +1337,29 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 			return nil, nil, false, err
 		}
 		certificateMatchErr = err
+		if outdated == nil {
+			outdated = &profile.Data
+		}
 	}
 
 	var replacement *profileReplacement
+	replacesCertificate := options.ForceForNewCertificate && outdated != nil
+	if replacesCertificate {
+		if replacedID, _, isStandby := parseStandbyProfileName(outdated.Attributes.Name, options.ProfileType); isStandby {
+			return nil, nil, false, fmt.Errorf("profile %s (%q) was not replaced, although its certificate differs: its name says that it is a temporary copy of profile %s; check it with asc profiles view --id %q, and if nothing uses it, delete it with asc profiles delete --id %q --confirm and run the same command again with --create-missing", outdated.ID, outdated.Attributes.Name, replacedID, outdated.ID, outdated.ID)
+		}
+		replacement = &profileReplacement{
+			Profile: *outdated,
+			Lifecycle: &asc.SigningSyncProfileLifecycle{
+				Action:              asc.SigningSyncLifecycleCertificateReplaced,
+				ReplacedProfileID:   outdated.ID,
+				ReplacedProfileName: outdated.Attributes.Name,
+			},
+		}
+		if strings.TrimSpace(outdated.Attributes.Name) != "" {
+			profileName = outdated.Attributes.Name
+		}
+	}
 	// Renewal applies only when no active, unexpired profile of the type
 	// exists. An active profile whose certificates do not match keeps its
 	// mismatch error instead of gaining an unrelated renewed sibling.
@@ -1369,9 +1421,12 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 			if err != nil {
 				return nil, nil, false, err
 			}
-			if !options.ForceForNewDevices && len(options.DeviceIDs) == 0 {
+			if replacesCertificate || (!options.ForceForNewDevices && len(options.DeviceIDs) == 0) {
 				deviceIDs = deviceResourceIDs(current, true)
 				if len(deviceIDs) == 0 {
+					if replacesCertificate {
+						return nil, nil, false, fmt.Errorf("profile %s was not replaced: it has no enabled devices to keep", replacement.Profile.ID)
+					}
 					return nil, nil, false, fmt.Errorf("expired profile %s has no enabled devices to renew; pass --device or --force-for-new-devices", replacement.Profile.ID)
 				}
 			}
@@ -1480,7 +1535,11 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		}
 		certificates.Data = []asc.Resource[asc.CertificateAttributes]{created}
 	}
-	if replacement != nil && options.CertificateFilter != nil && !isSingleCertificateProfile(options.ProfileType) {
+	if replacesCertificate {
+		if err := keepProfileForNewCertificate(ctx, client, options, certificates, standbys, deviceIDs, replacement); err != nil {
+			return nil, nil, false, err
+		}
+	} else if replacement != nil && options.CertificateFilter != nil && !isSingleCertificateProfile(options.ProfileType) {
 		associated, _, err := listProfileCertificates(ctx, client, replacement.Profile.ID)
 		if err != nil {
 			return nil, nil, false, fmt.Errorf("list certificates of expired profile %s: %w", replacement.Profile.ID, err)
@@ -1561,27 +1620,54 @@ func refreshSigningProfileDevices(
 		profileName = profileCreateNameForTarget(options.ProfileType, options.BundleIdentifier, options.Now())
 	}
 	replacement := &profileReplacement{Profile: profile.Data, Lifecycle: lifecycle, Certificates: associated}
-	for _, leftover := range replacedByLeftovers(leftovers, profile.Data, options.ProfileType) {
-		if replacedID, _, _ := parseStandbyProfileName(leftover.Attributes.Name, options.ProfileType); replacedID == profile.Data.ID {
-			// The old profile is deleted next, so the copy has to be what this
-			// run would create.
-			current, err := standbyMatches(ctx, client, leftover.ID, associated, desired)
-			if err != nil {
-				return nil, nil, false, err
-			}
-			if !current {
-				return nil, nil, false, fmt.Errorf("profile %s (%q) was not replaced: %w", profile.Data.ID, profile.Data.Attributes.Name, errStandbyInTheWay(leftover))
-			}
-			replacement.Standby = &leftover
-			continue
-		}
-		replacement.Leftovers = append(replacement.Leftovers, leftover)
+	if err := replacement.adoptStandbys(ctx, client, options, leftovers, associated, desired); err != nil {
+		return nil, nil, false, err
 	}
 	created, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, desired, replacement)
 	if err != nil {
 		return nil, nil, false, err
 	}
 	return created, certificates, true, nil
+}
+
+// keepProfileForNewCertificate reduces certificates to the newest one and makes
+// replacement keep what is otherwise in the profile: its devices, and every
+// certificate that is still valid when the profile type takes several.
+func keepProfileForNewCertificate(ctx context.Context, client *asc.Client, options signingAssetsOptions, certificates *asc.CertificatesResponse, standbys []asc.Resource[asc.ProfileAttributes], deviceIDs []string, replacement *profileReplacement) error {
+	newest := latestExpiringCertificate(certificates.Data)
+	certificates.Data = []asc.Resource[asc.CertificateAttributes]{newest}
+	replacement.Certificates = []asc.Resource[asc.CertificateAttributes]{newest}
+	if !isSingleCertificateProfile(options.ProfileType) {
+		associated, _, err := listProfileCertificates(ctx, client, replacement.Profile.ID)
+		if err != nil {
+			return fmt.Errorf("list certificates of profile %s: %w", replacement.Profile.ID, err)
+		}
+		for _, certificate := range usableProfileCertificates(associated, options.Now(), false) {
+			if certificate.ID != newest.ID {
+				replacement.Certificates = append(replacement.Certificates, certificate)
+			}
+		}
+	}
+	leftovers := ownedLeftoverStandbys(ctx, client, options, replacement.Profile, standbys)
+	return replacement.adoptStandbys(ctx, client, options, leftovers, replacement.Certificates, uniqueSortedSigningSyncStrings(deviceIDs))
+}
+
+// newestSigningCertificate returns the usable certificate with the latest
+// expiration date, or nil when none matches.
+func newestSigningCertificate(ctx context.Context, client *asc.Client, options signingAssetsOptions, certificateType string, cutoff time.Time) (*asc.Resource[asc.CertificateAttributes], error) {
+	certificates, err := findCertificates(ctx, client, options.ProfileType, certificateType)
+	if err != nil {
+		if noSigningCertificates(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	eligible := certificatesForProfileCreation(filterSigningCertificates(certificates.Data, options.CertificateFilter), options.ProfileType, cutoff)
+	if len(eligible) == 0 {
+		return nil, nil
+	}
+	newest := latestExpiringCertificate(eligible)
+	return &newest, nil
 }
 
 // createSigningProfile runs the caller's preflight, then creates the profile or
@@ -1639,46 +1725,24 @@ func filterSigningCertificates(certificates []asc.Resource[asc.CertificateAttrib
 }
 
 func certificatesForProfileCreation(certificates []asc.Resource[asc.CertificateAttributes], profileType string, now time.Time) []asc.Resource[asc.CertificateAttributes] {
-	type candidate struct {
-		certificate asc.Resource[asc.CertificateAttributes]
-		expiresAt   time.Time
-	}
-
-	candidates := make([]candidate, 0, len(certificates))
-	for _, certificate := range certificates {
-		activated := certificate.Attributes.Activated
-		if activated != nil && !*activated {
-			continue
-		}
-		expiresAt, known := signingCertificateExpiry(certificate.Attributes)
-		if !known || !expiresAt.After(now) {
-			continue
-		}
-		candidates = append(candidates, candidate{
-			certificate: certificate,
-			expiresAt:   expiresAt,
-		})
-	}
-
-	if len(candidates) == 0 {
+	eligible := usableProfileCertificates(certificates, now, true)
+	if len(eligible) == 0 {
 		return nil
 	}
 	if !isSingleCertificateProfile(profileType) {
-		eligible := make([]asc.Resource[asc.CertificateAttributes], 0, len(candidates))
-		for _, candidate := range candidates {
-			eligible = append(eligible, candidate.certificate)
-		}
 		return eligible
 	}
+	return []asc.Resource[asc.CertificateAttributes]{latestExpiringCertificate(eligible)}
+}
 
-	selected := candidates[0]
-	for _, candidate := range candidates[1:] {
-		if candidate.expiresAt.After(selected.expiresAt) ||
-			(candidate.expiresAt.Equal(selected.expiresAt) && candidate.certificate.ID < selected.certificate.ID) {
-			selected = candidate
-		}
-	}
-	return []asc.Resource[asc.CertificateAttributes]{selected.certificate}
+// latestExpiringCertificate returns the certificate with the latest expiration
+// date, and the lowest ID among equals. certificates must not be empty.
+func latestExpiringCertificate(certificates []asc.Resource[asc.CertificateAttributes]) asc.Resource[asc.CertificateAttributes] {
+	return slices.MinFunc(certificates, func(a, b asc.Resource[asc.CertificateAttributes]) int {
+		expiresA, _ := signingCertificateExpiry(a.Attributes)
+		expiresB, _ := signingCertificateExpiry(b.Attributes)
+		return cmp.Or(expiresB.Compare(expiresA), strings.Compare(a.ID, b.ID))
+	})
 }
 
 func isSingleCertificateProfile(profileType string) bool {
