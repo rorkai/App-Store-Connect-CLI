@@ -1021,6 +1021,12 @@ func migrateExportLocaleDir(locale string) (string, error) {
 	return filepath.Join("metadata", trimmed), nil
 }
 
+// screenshotsFolderError adds how migrate validate can go on without the folder.
+func screenshotsFolderError(err error) error {
+	const hint = "Fix the screenshots folder, or rerun with --skip-screenshots to check only the metadata."
+	return shared.WithRecoveryHints(err, hint, hint)
+}
+
 func localInputError(command string, err error) error {
 	return storeassets.LocalInputError(fmt.Errorf("%s: %w", command, err), "--fastlane-dir")
 }
@@ -1698,8 +1704,7 @@ Examples:
 			if inputs.ScreenshotsDir != "" {
 				screenshotPlan, _, err = discoverScreenshotPlanWithOpenFiles(d, inputs.ScreenshotsDir, false)
 				if err != nil {
-					const hint = "Fix the screenshots folder, or rerun with --skip-screenshots to check only the metadata."
-					return shared.WithRecoveryHints(localInputError("migrate validate", err), hint, hint)
+					return localInputError("migrate validate", screenshotsFolderError(err))
 				}
 			}
 			localizations, emptyLocales := splitEmptyLocalizations(metadataDir, localizations, collectLocales(nil, appInfoLocs, screenshotPlan), previews)

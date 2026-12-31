@@ -104,8 +104,12 @@ func resolveImportInputs(opts importInputOptions) (importInputs, []SkippedItem, 
 	}
 	if opts.MetadataOnly && !opts.SkipScreenshots && !config.SkipScreenshots {
 		resolved, err := resolveImportPath(workDir, opts.FastlaneDir, deliverfilePath, opts.ScreenshotsDir, config.ScreenshotsPath, "screenshots", "screenshots_path", false)
-		if err == nil && ensureDirExists(resolved.path) == nil {
+		if err == nil {
 			screenshots = resolved
+			// A missing folder is only an error when the Deliverfile names it.
+			if screenshots.path, _, err = validateResolvedDir(resolved, nil); err != nil {
+				return importInputs{}, nil, screenshotsFolderError(err)
+			}
 		}
 	}
 	screenshotsDir := screenshots.path

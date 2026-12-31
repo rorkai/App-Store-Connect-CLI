@@ -284,15 +284,20 @@ func TestMigrateValidateChecksScreenshotLocalesLikeImport(t *testing.T) {
 
 // Catches validate passing a screenshots folder that import cannot read.
 func TestMigrateValidateRefusesAnUnreadableScreenshotsFolder(t *testing.T) {
-	root := writeMigrateImportMetadata(t, map[string]map[string]string{"en-US": {"description.txt": "English description"}})
-	if err := os.MkdirAll(filepath.Join(root, "screenshots", "old--shots"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	args := []string{"migrate", "validate", "--fastlane-dir", root, "--output", "json"}
-	if _, stderr, err := runRootWithDeps(t, nil, args...); err == nil || !strings.Contains(shared.JSONRecoveryHint(err), "--skip-screenshots") {
-		t.Fatalf("validate error = %v, stderr = %q, want the folder refused with a way out", err, stderr)
-	}
-	if _, _, err := runRootWithDeps(t, nil, append(args, "--skip-screenshots")...); err != nil {
-		t.Fatalf("validate --skip-screenshots error = %v", err)
+	for name, deliverfile := range map[string]string{"folder that is no locale": "", "missing folder in the Deliverfile": "screenshots_path(\"./missing\")\n"} {
+		t.Run(name, func(t *testing.T) {
+			root := writeMigrateImportMetadata(t, map[string]map[string]string{"en-US": {"description.txt": "English description"}})
+			writeFile(t, filepath.Join(root, "Deliverfile"), deliverfile)
+			if err := os.MkdirAll(filepath.Join(root, "screenshots", "old--shots"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"migrate", "validate", "--fastlane-dir", root, "--output", "json"}
+			if _, stderr, err := runRootWithDeps(t, nil, args...); err == nil || !strings.Contains(shared.JSONRecoveryHint(err), "--skip-screenshots") {
+				t.Fatalf("validate error = %v, stderr = %q, want the folder refused with a way out", err, stderr)
+			}
+			if _, _, err := runRootWithDeps(t, nil, append(args, "--skip-screenshots")...); err != nil {
+				t.Fatalf("validate --skip-screenshots error = %v", err)
+			}
+		})
 	}
 }
