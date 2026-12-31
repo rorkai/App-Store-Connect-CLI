@@ -79,6 +79,9 @@ conditional: a push never overwrites an object that changed after it was
 fetched and fails instead, so pull and retry. Endpoints that ignore
 If-Match and If-None-Match lose this protection.
 
+check reads the store and App Store Connect and reports every signing file that
+no longer works. It changes nothing.
+
 Password rotation supports git and object storage. import re-encrypts an
 existing OpenSSL-encrypted signing repository into any of these stores
 without contacting App Store Connect.
@@ -105,6 +108,8 @@ Examples:
   asc signing sync pull --repo git@github.com:team/certs.git --bundle-id com.example.app \
     --profile-type IOS_APP_STORE --password-file ~/.config/asc/signing-sync-password --output-dir ./signing
 
+  asc signing sync check --repo git@github.com:team/certs.git --password-file ~/.config/asc/signing-sync-password
+
   asc signing sync push --bundle-id com.example.app --profile-type IOS_APP_STORE \
     --storage gitlab-secure-files --gitlab-project 1234 --prefix asc-signing \
     --gitlab-token-file ~/.config/asc/gitlab-token --password-file ~/.config/asc/signing-sync-password
@@ -124,6 +129,7 @@ Examples:
 	},
 		syncPushCommand(d),
 		syncPullCommand(d),
+		syncCheckCommand(d),
 		syncRotatePasswordCommand(d),
 		syncNukeCommand(d),
 		syncImportCommand(d),
@@ -449,7 +455,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			defer func() { _ = store.Cleanup() }()
 
 			var stored signingPushRepository
-			var replacedProfile *asc.Resource[asc.ProfileAttributes]
+			var replacedProfiles []asc.Resource[asc.ProfileAttributes]
 			prepareRepository := onceAfterSuccess(func() error {
 				var err error
 				stored, err = fetchSigningPushRepository(ctx, transport, store, pass)
@@ -560,6 +566,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						if err := prepareRepository(); err != nil {
 							return err
 						}
+						plan.Replaced = stored.withImportedUUIDs(plan.Replaced, bundle)
 						if identity != nil {
 							identityArtifacts, err = prepareSigningIdentityArtifacts(identity, pass, bundle, profType)
 							if err != nil {
@@ -593,7 +600,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 							}
 							ownContextPath = identityArtifacts.BindingPath
 						}
-						replacedProfile = plan.Replaced
+						replacedProfiles = plan.Replaced
 						contexts := stored.identityContexts(plan.Replaced, profilePath, ownContextPath)
 						return checkIdentityContextsKeepCertificate(contexts, bundle, plan.ProfileCertificates)
 					},
@@ -675,7 +682,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if identity != nil {
 				ownContextPath = identityArtifacts.BindingPath
 			}
-			storedContexts, err := rebindIdentityContexts(stored.identityContexts(replacedProfile, profileRelPath, ownContextPath), profile, profileRelPath, profileContent)
+			storedContexts, err := rebindIdentityContexts(stored.identityContexts(replacedProfiles, profileRelPath, ownContextPath), profile, profileRelPath, profileContent)
 			if err != nil {
 				return reportPartial(fmt.Errorf("update stored signing identity: %w", err))
 			}
@@ -727,7 +734,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			}
 
 			if signingLifecycleReplacedProfileID(progress.Lifecycle) != "" {
-				removed, removeErr := removeSupersededProfileArtifacts(store, stored, bundle, profType, replacedProfile, profileRelPath)
+				removed, removeErr := removeSupersededProfileArtifacts(store, stored, bundle, profType, replacedProfiles, profileRelPath)
 				if removeErr != nil {
 					return reportPartial(fmt.Errorf("remove replaced profile artifacts: %w", removeErr))
 				}

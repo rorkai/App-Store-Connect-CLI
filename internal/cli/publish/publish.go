@@ -28,6 +28,7 @@ const (
 	publishPlanStepWaitForBuildProcessing = "wait_for_build_processing"
 	publishPlanStepAnswerExportCompliance = "answer_export_compliance"
 	publishPlanStepEnsureVersion          = "ensure_version"
+	publishPlanStepApplyReleaseSettings   = "apply_release_settings"
 	publishPlanStepApplyMetadata          = "apply_metadata"
 	publishPlanStepAttachBuild            = "attach_build"
 	publishPlanStepSubmitReview           = "submit_review"
@@ -508,6 +509,8 @@ Examples:
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
 				processedBuildResp, waitErr := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+				result.UploadWarnings = shared.UploadWarnings(processedBuildResp, buildResp)
+				shared.PrintUploadWarnings(d.IO.ErrOut, result.UploadWarnings)
 				if !uploaded && processedBuildResp != nil {
 					if err := validatePublishBuildIdentity(processedBuildResp, buildResp.Data.ID); err != nil {
 						return reportPartialFailure(publishFailureStageBuildProcessing, fmt.Errorf("publish testflight: %w", err))
@@ -718,6 +721,7 @@ func newPublishAppStoreCommand(d *shared.Deps) *ffcli.Command {
 	version := fs.String("version", "", "App Store version string (defaults to IPA version; required with --pkg)")
 	buildNumber := fs.String("build-number", "", "CFBundleVersion (auto-extracted from IPA; required with --pkg)")
 	platform := fs.String("platform", "IOS", "Platform: IOS, MAC_OS, TV_OS, VISION_OS (auto-detected from prebuilt artifacts when omitted)")
+	releaseFlags := shared.BindVersionReleaseFlags(fs)
 	metadataDir := fs.String("metadata-dir", "", "Metadata directory with version/<version>/*.json files to apply after ensuring the App Store version")
 	submit := fs.Bool("submit", false, "Submit for review after attaching build")
 	confirm := fs.Bool("confirm", false, "Confirm submission (required with --submit)")
@@ -740,9 +744,17 @@ Workflow:
 1. Build locally with Xcode or upload an IPA or macOS PKG
 2. Wait for build processing (if --wait or --uses-non-exempt-encryption)
 3. Find or create the App Store version
-4. Apply version localization metadata (if --metadata-dir)
-5. Attach the build to the version
-6. Optionally submit for review with --submit --confirm
+4. Set the release type and phased release (if --release-type or --phased-release)
+5. Apply version localization metadata (if --metadata-dir)
+6. Attach the build to the version
+7. Optionally submit for review with --submit --confirm
+
+--release-type sets how the version goes live after approval, and SCHEDULED
+needs --earliest-release-date. --phased-release creates a phased release when
+the version has none. On an existing version only the settings you pass are
+changed, and only when they differ. If App Store Connect does not take them, the
+command stops before the review submission. Without these flags the version
+keeps its release settings.
 
 --uses-non-exempt-encryption answers export compliance for a build that has no
 answer yet, which is a build whose Info.plist does not set
@@ -776,6 +788,7 @@ Examples:
   asc publish appstore --app "123" --pkg MacApp.pkg --version 1.2.3 --build-number 42
   asc publish appstore --app "123" --ipa app.ipa --version 1.2.3 --metadata-dir ./metadata --submit --confirm
   asc publish appstore --app "123" --ipa app.ipa --version 1.2.3 --submit --dry-run
+  asc publish appstore --app "123" --ipa app.ipa --version 1.2.3 --release-type MANUAL --phased-release --submit --confirm
   asc publish appstore --app "123" --ipa app.ipa --version 1.2.3 --uses-non-exempt-encryption false --submit --confirm
   asc publish appstore --app "123" --workspace App.xcworkspace --scheme App --version 1.2.3
   asc publish appstore --app "123" --workspace MacApp.xcworkspace --scheme MacApp --version 1.2.3 --platform MAC_OS --pkg-path .asc/artifacts/MacApp.pkg
@@ -855,6 +868,10 @@ Examples:
 				}
 			}
 			encryptionAnswer, err := publishEncryptionAnswer(d, fs, *encryption)
+			if err != nil {
+				return err
+			}
+			releaseSettings, err := releaseFlags.Settings(d, "publish appstore")
 			if err != nil {
 				return err
 			}
@@ -1017,17 +1034,22 @@ Examples:
 			}
 
 			if *dryRun {
-				result := plannedAppStorePublishResult(mode, versionValue, buildNumberValue, waitForProcessing, encryptionAnswer != nil, *submit, metadataDirValue != "", localBuildMode, localBuildConfig)
+				result := plannedAppStorePublishResult(mode, versionValue, buildNumberValue, waitForProcessing, encryptionAnswer != nil, *submit, metadataDirValue != "", localBuildMode, localBuildConfig, releaseSettings)
 				for i, step := range result.Plan {
 					if run != nil && run.prior.done(step.Name) {
 						result.Plan[i].Status = publishPlanStatusVerify
 						result.Plan[i].Message = "Completed by an earlier run (journal " + run.path + "); re-verified in App Store Connect and skipped if it still holds."
+						if step.Name == publishPlanStepApplyReleaseSettings {
+							result.Plan[i].Message = step.Message + " " + result.Plan[i].Message
+						}
 					}
 				}
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
 
 			uploaded, attached := false, false
+			var uploadWarnings []asc.StateDetail
+			var releaseSettingsResult *asc.AppStoreVersionReleaseSettings
 			defer func() {
 				retErr = appStoreContinuation{
 					appID:       resolvedPublishAppID,
@@ -1036,6 +1058,7 @@ Examples:
 					platform:    normalizedPlatform,
 					metadataDir: d.TypedFlagValue(fs.Lookup("metadata-dir")),
 					submit:      *submit,
+					release:     releaseSettings,
 				}.explain(retErr, localBuildMode, uploaded)
 			}()
 			if run != nil {
@@ -1058,6 +1081,9 @@ Examples:
 				if encryptionAnswer != nil && rerun != "" {
 					rerun += fmt.Sprintf(" --%s %t", publishEncryptionFlag, *encryptionAnswer)
 				}
+				if releaseSettings.Requested() && rerun != "" {
+					rerun += " " + strings.Join(releaseSettings.Args(), " ")
+				}
 				defer func() {
 					if _, refused := errors.AsType[*landedUploadError](retErr); refused {
 						rerun = ""
@@ -1066,6 +1092,9 @@ Examples:
 						return
 					}
 					if _, ok := errors.AsType[*oppositeComplianceAnswerError](retErr); ok {
+						rerun = ""
+					}
+					if _, refused := errors.AsType[*shared.PhasedReleaseRefusedError](retErr); refused {
 						rerun = ""
 					}
 					run.fail(run.current, rerun)
@@ -1079,6 +1108,9 @@ Examples:
 						Attached:     attached,
 						Journal:      run.recordedPath(),
 						Steps:        run.steps,
+
+						ReleaseSettings: releaseSettingsResult,
+						UploadWarnings:  uploadWarnings,
 					}
 					_ = d.PrintOutput(receipt, *output.Output, *output.Pretty)
 				}()
@@ -1162,10 +1194,13 @@ Examples:
 					cancel()
 					requestCtx, cancel = newPublishRequestCtx()
 					defer cancel()
-					buildResp, err = waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+					processedBuildResp, err := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+					uploadWarnings = shared.UploadWarnings(processedBuildResp, buildResp)
+					shared.PrintUploadWarnings(d.IO.ErrOut, uploadWarnings)
 					if err != nil {
 						return fmt.Errorf("publish appstore: %w", err)
 					}
+					buildResp = processedBuildResp
 					cancel()
 					requestCtx, cancel = newPublishRequestCtx()
 					defer cancel()
@@ -1177,7 +1212,7 @@ Examples:
 
 			if encryptionAnswer != nil {
 				run.start(publishPlanStepAnswerExportCompliance)
-				answered, err := answerPublishExportCompliance(requestCtx, d, client, resolvedPublishAppID, buildResp, *encryptionAnswer, *pollInterval, appStoreContinueHint)
+				answered, err := answerPublishExportCompliance(requestCtx, d, client, resolvedPublishAppID, buildResp, *encryptionAnswer, *pollInterval, appStoreContinueHintFor(releaseSettings))
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}
@@ -1187,7 +1222,7 @@ Examples:
 			}
 
 			run.start(publishPlanStepEnsureVersion)
-			versionResp, err := findOrCreatePublishAppStoreVersion(ctx, d, client, resolvedPublishAppID, versionValue, platformValue)
+			versionResp, versionCreated, err := findOrCreatePublishAppStoreVersion(ctx, d, client, resolvedPublishAppID, versionValue, platformValue, releaseSettings)
 			if err != nil {
 				return fmt.Errorf("publish appstore: %w", err)
 			}
@@ -1195,6 +1230,17 @@ Examples:
 				run.journal.VersionID = versionResp.Data.ID
 				sameVersion := run.prior.done(publishPlanStepEnsureVersion) && run.prior.VersionID == versionResp.Data.ID
 				run.finish(publishPlanStepEnsureVersion, sameVersion, fmt.Sprintf("journaled version %s is now %s", run.prior.VersionID, versionResp.Data.ID))
+			}
+
+			if releaseSettings.Requested() {
+				run.start(publishPlanStepApplyReleaseSettings)
+				releaseSettingsResult, err = shared.EnsureVersionReleaseSettings(ctx, d, client, versionResp.Data.ID, versionResp, versionCreated, releaseSettings, false)
+				if err != nil {
+					return fmt.Errorf("publish appstore: %w", err)
+				}
+				if run != nil {
+					run.finish(publishPlanStepApplyReleaseSettings, len(releaseSettingsResult.Changes) == 0, fmt.Sprintf("version %s did not have the requested release settings", versionResp.Data.ID))
+				}
 			}
 
 			if metadataDirValue != "" {
@@ -1227,6 +1273,9 @@ Examples:
 				Uploaded:     uploaded,
 				Attached:     false,
 				Submitted:    false,
+
+				ReleaseSettings: releaseSettingsResult,
+				UploadWarnings:  uploadWarnings,
 			}
 
 			attachLocalPublishResult := func() {
@@ -1363,7 +1412,7 @@ Examples:
 	}
 }
 
-func plannedAppStorePublishResult(mode asc.PublishMode, version, buildNumber string, wait, answerEncryption, submit, applyMetadata, localBuildMode bool, localBuildConfig publishLocalBuildConfig) *asc.AppStorePublishResult {
+func plannedAppStorePublishResult(mode asc.PublishMode, version, buildNumber string, wait, answerEncryption, submit, applyMetadata, localBuildMode bool, localBuildConfig publishLocalBuildConfig, release shared.VersionReleaseSettings) *asc.AppStorePublishResult {
 	result := &asc.AppStorePublishResult{
 		Mode:         mode,
 		DryRun:       true,
@@ -1372,7 +1421,7 @@ func plannedAppStorePublishResult(mode asc.PublishMode, version, buildNumber str
 		Uploaded:     false,
 		Attached:     false,
 		Submitted:    false,
-		Plan:         plannedAppStorePublishSteps(localBuildMode, mode == asc.PublishModePKGUpload || localBuildConfig.PKGPath != "", wait, answerEncryption, submit, applyMetadata),
+		Plan:         plannedAppStorePublishSteps(localBuildMode, mode == asc.PublishModePKGUpload || localBuildConfig.PKGPath != "", wait, answerEncryption, submit, applyMetadata, release),
 	}
 
 	if !localBuildMode {
@@ -1399,8 +1448,8 @@ func plannedAppStorePublishResult(mode asc.PublishMode, version, buildNumber str
 	return result
 }
 
-func plannedAppStorePublishSteps(localBuildMode, pkgArtifact, wait, answerEncryption, submit, applyMetadata bool) []asc.PublishPlanStep {
-	steps := make([]asc.PublishPlanStep, 0, 8)
+func plannedAppStorePublishSteps(localBuildMode, pkgArtifact, wait, answerEncryption, submit, applyMetadata bool, release shared.VersionReleaseSettings) []asc.PublishPlanStep {
+	steps := make([]asc.PublishPlanStep, 0, 9)
 	if localBuildMode {
 		artifactName := "IPA"
 		if pkgArtifact {
@@ -1425,6 +1474,9 @@ func plannedAppStorePublishSteps(localBuildMode, pkgArtifact, wait, answerEncryp
 		steps = append(steps, newPublishPlanStep(publishPlanStepAnswerExportCompliance, "Answer export compliance for the build if it has no answer yet."))
 	}
 	steps = append(steps, newPublishPlanStep(publishPlanStepEnsureVersion, "Find the requested App Store version or create it if missing."))
+	if release.Requested() {
+		steps = append(steps, newPublishPlanStep(publishPlanStepApplyReleaseSettings, "Make sure the App Store version has "+release.String()+", changing only what differs."))
+	}
 	if applyMetadata {
 		steps = append(steps, newPublishPlanStep(publishPlanStepApplyMetadata, "Apply version localization metadata from --metadata-dir."))
 	}

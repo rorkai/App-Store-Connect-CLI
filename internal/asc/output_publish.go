@@ -90,6 +90,14 @@ func appStorePublishResultRows(result *AppStorePublishResult) ([]string, [][]str
 		fmt.Sprintf("%t", result.Attached),
 		fmt.Sprintf("%t", result.Submitted),
 	}}
+	if settings := result.ReleaseSettings; settings != nil {
+		phased := ""
+		if settings.PhasedRelease != nil {
+			phased = string(settings.PhasedRelease.State)
+		}
+		headers = append(headers, "Release Type", "Earliest Release Date", "Phased Release")
+		rows[0] = append(rows[0], settings.ReleaseType, settings.EarliestReleaseDate, phased)
+	}
 	return headers, rows
 }
 

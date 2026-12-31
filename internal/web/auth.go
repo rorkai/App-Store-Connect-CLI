@@ -2237,7 +2237,9 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 	// Reads are retried on transient failures; writes are sent once.
 	return asc.RetryIdempotent(ctx, method, func() ([]byte, error) {
 		body, err := send()
-		if asc.IsTransientTransportError(err) {
+		// A redacted DSA error is marked already. Marked twice, it would still
+		// look retryable after the last attempt.
+		if asc.IsTransientTransportError(err) && !asc.IsRetryable(err) {
 			return nil, &asc.RetryableError{Err: err}
 		}
 		return body, err

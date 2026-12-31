@@ -144,6 +144,9 @@ Examples:
 				return shared.MissingRequiredUsageError("--output")
 			}
 
+			if err := d.RejectBlankFlags(fs, "group", "build-id", "tester"); err != nil {
+				return err
+			}
 			buildFilters := shared.SplitCSV(*buildFilter)
 			testerFilters := shared.SplitCSV(*testerFilter)
 			if len(buildFilters) > 0 && !*includeBuilds {

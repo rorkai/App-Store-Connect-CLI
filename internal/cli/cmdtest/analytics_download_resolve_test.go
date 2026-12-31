@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -51,6 +52,7 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 	var requestsMu sync.Mutex
 	var requests []string
 	var lateSizeMismatch atomic.Bool
+	var onInstances atomic.Pointer[func()]
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requestsMu.Lock()
 		requests = append(requests, req.URL.Path+"?"+req.URL.RawQuery)
@@ -71,6 +73,9 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 				{"type":"analyticsReports","id":"r-discovery","attributes":{"name":"App Store Discovery and Engagement","category":"APP_STORE_ENGAGEMENT"}}
 			],"links":{}}`)
 		case "/v1/analyticsReports/r-discovery/instances?filter%5Bgranularity%5D=WEEKLY&limit=200":
+			if hook := onInstances.Swap(nil); hook != nil {
+				(*hook)()
+			}
 			fmt.Fprint(w, `{"data":[
 				{"type":"analyticsReportInstances","id":"i-late","attributes":{"processingDate":"2026-11-30","granularity":"WEEKLY"}},
 				{"type":"analyticsReportInstances","id":"i-old","attributes":{"processingDate":"2026-11-15","granularity":"WEEKLY"}},
@@ -110,8 +115,37 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed download left output directory: %v", err)
 	}
+	if err := os.Mkdir(destination, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code = runAnalyticsResolve(t, server, args...); code != rootcmd.ExitError || !strings.Contains(stderr, "size mismatch") {
+		t.Fatalf("failed download into an empty directory: code=%d stderr=%q", code, stderr)
+	}
+	if entries, err := os.ReadDir(destination); err != nil || len(entries) != 0 {
+		t.Fatalf("failed download left %v in the empty directory (%v)", entries, err)
+	}
 
 	lateSizeMismatch.Store(false)
+	if runtime.GOOS != "windows" { // Windows cannot rename an open directory.
+		other, moved := t.TempDir(), destination+"-moved"
+		swap := func() {
+			if err := errors.Join(os.Rename(destination, moved), os.Symlink(other, destination)); err != nil {
+				t.Error(err)
+			}
+		}
+		onInstances.Store(&swap)
+		if stdout, stderr, code = runAnalyticsResolve(t, server, args...); code != rootcmd.ExitError || stdout != "" {
+			t.Fatalf("download into a replaced directory: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+		}
+		for _, directory := range []string{other, moved} {
+			if entries, err := os.ReadDir(directory); err != nil || len(entries) != 0 {
+				t.Fatalf("download into a replaced directory left %v in %s (%v)", entries, directory, err)
+			}
+		}
+		if err := errors.Join(os.Remove(destination), os.Rename(moved, destination)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	requestsMu.Lock()
 	requests = nil
 	requestsMu.Unlock()
@@ -205,7 +239,8 @@ func TestAnalyticsDownloadResolveWithoutRequest(t *testing.T) {
 			}))
 			defer server.Close()
 
-			destination := filepath.Join(t.TempDir(), "report")
+			missingParent := filepath.Join(t.TempDir(), "new")
+			destination := filepath.Join(missingParent, "deep", "report")
 			args := append([]string{"analytics", "download", "--app", "123456789", "--report", "App Sessions", "--since", "2026-11-01", "--output-dir", destination}, test.args...)
 			stdout, stderr, code := runAnalyticsResolve(t, server, args...)
 			if code != test.wantCode || stdout != "" || stderr != test.wantErr+"Hint: "+test.wantHint+"\n" {
@@ -214,8 +249,8 @@ func TestAnalyticsDownloadResolveWithoutRequest(t *testing.T) {
 			if wantPosts := int32(len(test.args)); posts.Load() != wantPosts {
 				t.Fatalf("POST count = %d, want %d", posts.Load(), wantPosts)
 			}
-			if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("output directory stat = %v, want not created", err)
+			if _, err := os.Lstat(missingParent); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("output directory parent stat = %v, want not created", err)
 			}
 
 			_, stderr, _ = runAnalyticsResolve(t, server, append([]string{"--error-format", "json"}, args...)...)

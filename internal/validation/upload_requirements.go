@@ -55,6 +55,14 @@ var currentDeploymentTarget = uploadRequirement{
 	iosTargetMajor: 13,
 }
 
+// currentSDK is the SDK rule in force until upcomingUploadRequirement,
+// published at https://developer.apple.com/news/upcoming-requirements/.
+var currentSDK = uploadRequirement{
+	effective:      time.Date(2026, time.April, 28, 0, 0, 0, 0, time.UTC),
+	effectiveLabel: "April 28, 2026",
+	sdkMajor:       26,
+}
+
 func (requirement uploadRequirement) timing(now time.Time) string {
 	if now.Before(requirement.effective) {
 		return "Starting " + requirement.effectiveLabel

@@ -537,7 +537,9 @@ Examples:
 				}
 				discoveredBuildID := strings.TrimSpace(buildResp.Data.ID)
 				fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; waiting for processing...\n", discoveredBuildID)
+				discoveredBuild := buildResp
 				buildResp, err = waitForBuildProcessingFn(d, waitCtx, client, "", discoveredBuildID, *pollInterval)
+				shared.PrintUploadWarnings(d.IO.ErrOut, shared.UploadWarnings(buildResp, discoveredBuild))
 				if err != nil {
 					return fmt.Errorf("xcode export: %w", err)
 				}

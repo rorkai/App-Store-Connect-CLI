@@ -246,7 +246,7 @@ asc analytics download \
 
 #### Download a Complete Report Instance
 
-Use `--all-segments` with `--output-dir` to download each partition of one instance. Give a new directory under an existing parent. Each segment is a tab-delimited `.txt.gz` file. With `--decompress`, the command also saves a `.txt` copy. Use `--segment-id` and `--output` only in single-segment mode.
+Use `--all-segments` with `--output-dir` to download each partition of one instance. Give a new or empty directory; missing parent directories are created. Each segment is a tab-delimited `.txt.gz` file. With `--decompress`, the command also saves a `.txt` copy. Use `--segment-id` and `--output` only in single-segment mode.
 
 ```bash
 asc analytics download \
@@ -256,7 +256,7 @@ asc analytics download \
   --output-dir "./analytics-report"
 ```
 
-The receipt lists the segment IDs, paths, and sizes. The output directory appears only after all segments are saved and any sizes and checksums Apple supplies have been verified. `--all-segments` needs `--output-dir` on a filesystem that supports an atomic no-replace rename; where it is missing, the command fails after the downloads with nothing saved, so choose a local filesystem or download one segment at a time with `--segment-id`.
+The receipt lists the segment IDs, paths, and sizes. The files appear in the output directory only after all segments are saved and any sizes and checksums Apple supplies have been verified. A new `--output-dir` needs a filesystem that supports an atomic no-replace rename; where it is missing, the command fails after the downloads with nothing saved, so choose a local filesystem or download one segment at a time with `--segment-id`.
 
 ### Delete Request
 

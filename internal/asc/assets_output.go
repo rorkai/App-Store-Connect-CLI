@@ -125,6 +125,34 @@ type AppPreviewUploadResult struct {
 	Failures              []AssetUploadFailureItem `json:"failures,omitempty"`
 }
 
+// AppPreviewLocalizationUploadResult represents one localization in a version-scoped preview upload.
+type AppPreviewLocalizationUploadResult struct {
+	Locale                string                   `json:"locale"`
+	VersionLocalizationID string                   `json:"versionLocalizationId"`
+	SetID                 string                   `json:"setId"`
+	PreviewType           string                   `json:"previewType"`
+	DryRun                bool                     `json:"dryRun,omitempty"`
+	Total                 int                      `json:"total,omitempty"`
+	Uploaded              int                      `json:"uploaded,omitempty"`
+	Skipped               int                      `json:"skipped,omitempty"`
+	Failed                int                      `json:"failed,omitempty"`
+	Error                 string                   `json:"error,omitempty"`
+	Results               []AssetUploadResultItem  `json:"results"`
+	Failures              []AssetUploadFailureItem `json:"failures,omitempty"`
+}
+
+// AppPreviewFanoutUploadResult represents an app/version-scoped preview upload fan-out.
+type AppPreviewFanoutUploadResult struct {
+	AppID                string                               `json:"appId"`
+	Version              string                               `json:"version"`
+	VersionID            string                               `json:"versionId"`
+	Platform             string                               `json:"platform"`
+	PreviewType          string                               `json:"previewType"`
+	PreviewFrameTimeCode string                               `json:"previewFrameTimeCode,omitempty"`
+	DryRun               bool                                 `json:"dryRun,omitempty"`
+	Localizations        []AppPreviewLocalizationUploadResult `json:"localizations"`
+}
+
 // CustomProductPageScreenshotUploadResult represents custom product page screenshot upload output.
 type CustomProductPageScreenshotUploadResult struct {
 	CustomProductPageLocalizationID string                  `json:"customProductPageLocalizationId"`
@@ -419,6 +447,46 @@ func appPreviewUploadResultMainRows(result *AppPreviewUploadResult) ([]string, [
 		fmt.Sprintf("%t", result.DryRun),
 	}}
 	return headers, rows
+}
+
+func appPreviewFanoutUploadResultTables(result *AppPreviewFanoutUploadResult, render func([]string, [][]string)) error {
+	render([]string{"App ID", "Version", "Version ID", "Platform", "Preview Type", "Dry Run", "Localizations"}, [][]string{{
+		SanitizeTerminalText(result.AppID),
+		SanitizeTerminalText(result.Version),
+		SanitizeTerminalText(result.VersionID),
+		SanitizeTerminalText(result.Platform),
+		SanitizeTerminalText(result.PreviewType),
+		fmt.Sprintf("%t", result.DryRun),
+		fmt.Sprintf("%d", len(result.Localizations)),
+	}})
+	var languages, files, failures [][]string
+	for _, item := range result.Localizations {
+		locale := SanitizeTerminalText(item.Locale)
+		languages = append(languages, []string{
+			locale,
+			SanitizeTerminalText(item.VersionLocalizationID),
+			SanitizeTerminalText(item.SetID),
+			fmt.Sprintf("%d", item.Total),
+			fmt.Sprintf("%d", item.Uploaded),
+			fmt.Sprintf("%d", item.Skipped),
+			fmt.Sprintf("%d", item.Failed),
+			SanitizeTerminalText(item.Error),
+		})
+		for _, file := range item.Results {
+			files = append(files, []string{locale, SanitizeTerminalText(file.FileName), SanitizeTerminalText(file.AssetID), SanitizeTerminalText(assetUploadItemState(file))})
+		}
+		for _, failure := range item.Failures {
+			failures = append(failures, []string{locale, SanitizeTerminalText(failure.FileName), SanitizeTerminalText(failure.FilePath), SanitizeTerminalText(failure.Error)})
+		}
+	}
+	render([]string{"Locale", "Localization ID", "Set ID", "Files", "Uploaded", "Skipped", "Failed", "Error"}, languages)
+	if len(files) > 0 {
+		render([]string{"Locale", "File Name", "Asset ID", "State"}, files)
+	}
+	if len(failures) > 0 {
+		render([]string{"Locale", "File Name", "File Path", "Error"}, failures)
+	}
+	return nil
 }
 
 func customProductPageScreenshotUploadResultMainRows(result *CustomProductPageScreenshotUploadResult) ([]string, [][]string) {

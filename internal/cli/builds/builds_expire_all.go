@@ -27,7 +27,7 @@ type buildExpireCandidate struct {
 func newBuildsExpireAllCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("builds expire-all", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (required, or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (required, or ASC_APP_ID env)")
 	version := fs.String("version", "", "Only consider builds of this marketing version (CFBundleShortVersionString)")
 	platform := fs.String("platform", "", "Only consider builds of this platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	olderThan := fs.String("older-than", "", "Expire builds older than duration (e.g., 90d, 2w, 30d) or date (YYYY-MM-DD)")
@@ -115,6 +115,12 @@ Examples:
 			}
 
 			client, err := d.Client()
+			if err != nil {
+				return fmt.Errorf("builds expire-all: %w", err)
+			}
+			lookupCtx, lookupCancel := d.Timeout(ctx)
+			resolvedAppID, err = shared.ResolveAppBundleIDSelector(lookupCtx, client, resolvedAppID)
+			lookupCancel()
 			if err != nil {
 				return fmt.Errorf("builds expire-all: %w", err)
 			}

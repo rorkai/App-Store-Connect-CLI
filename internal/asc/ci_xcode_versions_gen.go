@@ -20,9 +20,11 @@ func (c *Client) GetCiXcodeVersions(ctx context.Context, opts ...CiXcodeVersions
 }
 
 // GetCiXcodeVersion sends GET /v1/ciXcodeVersions/{id} (ciXcodeVersions_getInstance).
-func (c *Client) GetCiXcodeVersion(ctx context.Context, xcodeVersionID string) (*CiXcodeVersionResponse, error) {
+func (c *Client) GetCiXcodeVersion(ctx context.Context, xcodeVersionID string, opts ...ViewOption) (*CiXcodeVersionResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[CiXcodeVersionResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/ciXcodeVersions/%s", xcodeVersionID),
+		Path:  fmt.Sprintf("/v1/ciXcodeVersions/%s", xcodeVersionID),
+		Query: buildViewQuery(query),
 	})
 }
 

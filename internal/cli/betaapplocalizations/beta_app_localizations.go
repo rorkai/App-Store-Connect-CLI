@@ -38,7 +38,7 @@ Examples:
 func newBetaAppLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
@@ -80,6 +80,12 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			if strings.TrimSpace(*next) == "" {
+				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("beta-app-localizations list: %w", err)
+				}
+			}
 
 			opts := []asc.BetaAppLocalizationsOption{
 				asc.Limit[asc.BetaAppLocalizationsOption](*limit),
@@ -141,7 +147,7 @@ Examples:
 func newBetaAppLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("create", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	locale := fs.String("locale", "", "Locale (e.g., en-US)")
 	description := fs.String("description", "", "Beta app description")
 	feedbackEmail := fs.String("feedback-email", "", "Feedback email")
@@ -203,6 +209,10 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+			if err != nil {
+				return fmt.Errorf("beta-app-localizations create: %w", err)
+			}
 
 			resp, err := client.CreateBetaAppLocalization(requestCtx, resolvedAppID, attrs)
 			if err != nil {

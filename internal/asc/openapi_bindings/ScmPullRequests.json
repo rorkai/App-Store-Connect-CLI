@@ -2,6 +2,6 @@
   "tag": "ScmPullRequests",
   "file": "scm_pull_requests_gen.go",
   "operations": [
-    {"operation":"scmPullRequests_getInstance","name":"GetScmPullRequest","params":["pullRequestID"]}
+    {"operation":"scmPullRequests_getInstance","name":"GetScmPullRequest","params":["pullRequestID"],"options":"ViewOption","query":"buildViewQuery","single":true}
   ]
 }

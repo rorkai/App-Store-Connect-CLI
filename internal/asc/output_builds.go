@@ -3,6 +3,7 @@ package asc
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -23,6 +24,9 @@ type BuildUploadResult struct {
 	// upload with the same version, build number, and platform, so nothing
 	// was sent.
 	AlreadyUploaded bool `json:"alreadyUploaded,omitempty"`
+	// UploadWarnings lists the warnings App Store Connect attached to the
+	// build upload. They do not stop the build.
+	UploadWarnings []StateDetail `json:"uploadWarnings,omitempty"`
 }
 
 // BuildBetaGroupsUpdateResult represents CLI output for build beta group updates.
@@ -129,6 +133,9 @@ type BuildWaitResult struct {
 	BuildNumber     string                    `json:"buildNumber,omitempty"`
 	ProcessingState string                    `json:"processingState"`
 	Elapsed         string                    `json:"elapsed"`
+	// UploadWarnings lists the warnings App Store Connect attached to the
+	// build upload. They do not stop the build.
+	UploadWarnings []StateDetail `json:"uploadWarnings,omitempty"`
 }
 
 // BuildWaitPendingResult is the builds wait --report-pending receipt for a
@@ -149,6 +156,9 @@ type BuildWaitPendingResult struct {
 	Elapsed         string                  `json:"elapsed"`
 	Timeout         string                  `json:"timeout"`
 	ResumeCommand   string                  `json:"resumeCommand,omitempty"`
+	// UploadWarnings lists the warnings App Store Connect attached to the
+	// build upload so far.
+	UploadWarnings []StateDetail `json:"uploadWarnings,omitempty"`
 }
 
 // BuildWaitPendingUpload describes the newest build upload that matches a
@@ -296,6 +306,13 @@ func buildUploadState(attr BuildUploadAttributes) string {
 	return *attr.State.State
 }
 
+func buildUploadWarnings(attr BuildUploadAttributes) string {
+	if attr.State == nil {
+		return ""
+	}
+	return SanitizeTerminalText(FormatStateDetails(attr.State.Warnings))
+}
+
 func buildUploadTimestamp(attr BuildUploadAttributes) string {
 	if attr.UploadedDate != nil {
 		return *attr.UploadedDate
@@ -318,6 +335,14 @@ func buildUploadsRows(resp *BuildUploadsResponse) ([]string, [][]string) {
 			buildUploadState(item.Attributes),
 			buildUploadTimestamp(item.Attributes),
 		})
+	}
+	if slices.ContainsFunc(resp.Data, func(item Resource[BuildUploadAttributes]) bool {
+		return buildUploadWarnings(item.Attributes) != ""
+	}) {
+		headers = append(headers, "Warnings")
+		for i, item := range resp.Data {
+			rows[i] = append(rows[i], buildUploadWarnings(item.Attributes))
+		}
 	}
 	return headers, rows
 }

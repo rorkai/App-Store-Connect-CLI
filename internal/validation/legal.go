@@ -274,15 +274,16 @@ func MetadataRequestURL(field, s string) string {
 	if end < 0 {
 		return s
 	}
-	escaped := scheme + "://" + rest[:end]
+	var escaped strings.Builder
+	escaped.WriteString(s[:len(scheme)+len("://")+end])
 	for i, part := range strings.Split(rest[end:], "%") {
 		if i > 0 {
-			escaped += "%"
+			escaped.WriteByte('%')
 			if _, err := url.PathUnescape("%" + part[:min(2, len(part))]); err != nil {
-				escaped += "25"
+				escaped.WriteString("25")
 			}
 		}
-		escaped += part
+		escaped.WriteString(part)
 	}
-	return escaped
+	return escaped.String()
 }

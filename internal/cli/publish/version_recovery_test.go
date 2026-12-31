@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
 )
 
@@ -43,7 +44,7 @@ func TestFindOrCreatePublishAppStoreVersionUsesFreshCreateDeadline(t *testing.T)
 	var result *asc.AppStoreVersionResponse
 	var err error
 	synctest.Test(t, func(*testing.T) {
-		result, err = findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS)
+		result, _, err = findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS, shared.VersionReleaseSettings{})
 	})
 	if err != nil || result.Data.ID != "version-1" {
 		t.Fatalf("unexpected version result: result=%+v err=%v", result, err)
@@ -78,7 +79,7 @@ func TestFindOrCreatePublishAppStoreVersionReadsTwiceBeforeReplay(t *testing.T) 
 	}))
 	client := newPublishCommandTestClient(t)
 
-	result, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS)
+	result, _, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS, shared.VersionReleaseSettings{})
 	if err != nil || result.Data.ID != "version-1" {
 		t.Fatalf("unexpected version result: result=%+v err=%v", result, err)
 	}
@@ -115,7 +116,7 @@ func TestFindOrCreatePublishAppStoreVersionReconcilesAmbiguousCreate(t *testing.
 	}))
 	client := newPublishCommandTestClient(t)
 
-	result, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS)
+	result, _, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS, shared.VersionReleaseSettings{})
 	if err != nil || result.Data.ID != "version-1" || reads != 2 || creates != 1 {
 		t.Fatalf("unexpected reconcile result: result=%+v reads=%d creates=%d err=%v", result, reads, creates, err)
 	}
@@ -138,7 +139,7 @@ func TestFindOrCreatePublishAppStoreVersionReturnsNormalizedExistingMatch(t *tes
 	}))
 	client := newPublishCommandTestClient(t)
 
-	result, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, " app-1 ", " 1.2.3 ", asc.Platform(" ios "))
+	result, _, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, " app-1 ", " 1.2.3 ", asc.Platform(" ios "), shared.VersionReleaseSettings{})
 	if err != nil || result.Data.ID != "version-existing" || requests != 1 {
 		t.Fatalf("unexpected existing result: result=%+v requests=%d err=%v", result, requests, err)
 	}
@@ -153,7 +154,7 @@ func TestFindOrCreatePublishAppStoreVersionRejectsMultipleExactMatches(t *testin
 	}))
 	client := newPublishCommandTestClient(t)
 
-	_, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS)
+	_, _, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS, shared.VersionReleaseSettings{})
 	if err == nil || !strings.Contains(err.Error(), `2 app store versions match version "1.2.3" on platform "IOS":`) {
 		t.Fatalf("expected multiple-match error, got %v", err)
 	}
@@ -170,7 +171,7 @@ func TestFindOrCreatePublishAppStoreVersionRejectsSingleIncompleteMatch(t *testi
 	}))
 	client := newPublishCommandTestClient(t)
 
-	_, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS)
+	_, _, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS, shared.VersionReleaseSettings{})
 	if err == nil || !strings.Contains(err.Error(), "sample matches") {
 		t.Fatalf("expected incomplete-page ambiguity, got %v", err)
 	}
@@ -196,7 +197,7 @@ func TestFindOrCreatePublishAppStoreVersionPreservesNonTransientCreateError(t *t
 	}))
 	client := newPublishCommandTestClient(t)
 
-	_, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS)
+	_, _, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS, shared.VersionReleaseSettings{})
 	var apiErr *asc.APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("expected typed 422 error, got %T %v", err, err)
@@ -224,7 +225,7 @@ func TestFindOrCreatePublishAppStoreVersionExplainsRefusedCreate(t *testing.T) {
 	}))
 	client := newPublishCommandTestClient(t)
 
-	_, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS)
+	_, _, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS, shared.VersionReleaseSettings{})
 	if !errors.Is(err, asc.ErrConflict) {
 		t.Fatalf("error = %v, want App Store Connect's 409", err)
 	}
@@ -260,7 +261,7 @@ func TestFindOrCreatePublishAppStoreVersionSkipsDiagnosticsAfterFailedReadBack(t
 	}))
 	client := newPublishCommandTestClient(t)
 
-	_, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS)
+	_, _, err := findOrCreatePublishAppStoreVersion(context.Background(), newPublishTestDeps(), client, "app-1", "1.2.3", asc.PlatformIOS, shared.VersionReleaseSettings{})
 	if !errors.Is(err, asc.ErrConflict) {
 		t.Fatalf("error = %v, want App Store Connect's 409", err)
 	}

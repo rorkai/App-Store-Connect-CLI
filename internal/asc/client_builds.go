@@ -218,6 +218,32 @@ type StateDetail struct {
 	Message     string `json:"-"`
 }
 
+// FormatStateDetails joins state details as "code (text)" entries.
+func FormatStateDetails(details []StateDetail) string {
+	if len(details) == 0 {
+		return ""
+	}
+
+	parts := make([]string, 0, len(details))
+	for _, detail := range details {
+		code := strings.TrimSpace(detail.Code)
+		message := strings.TrimSpace(detail.Description)
+		if message == "" {
+			message = strings.TrimSpace(detail.Message)
+		}
+		switch {
+		case code != "" && message != "":
+			parts = append(parts, fmt.Sprintf("%s (%s)", code, message))
+		case code != "":
+			parts = append(parts, code)
+		case message != "":
+			parts = append(parts, message)
+		}
+	}
+
+	return strings.Join(parts, ", ")
+}
+
 // UnmarshalJSON decodes a state detail and mirrors the human-readable text
 // across Description and Message so either field carries Apple's text.
 func (d *StateDetail) UnmarshalJSON(data []byte) error {

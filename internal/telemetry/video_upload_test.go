@@ -26,6 +26,15 @@ func TestVideoUploadFields(t *testing.T) {
 	ctx, record = WithMediaUploadRecord(t.Context(), "asc video-previews upload")
 	RecordVideoUpload(ctx, 5)
 	RecordVideoUpload(ctx, 1<<20)
+	got = event("asc video-previews upload", 1, "processing")
+	if got.UploadSizeBucket == nil || *got.UploadSizeBucket != "1mb_10mb" {
+		t.Errorf("failure after uploads one by one = %+v, want the size of the last video", got)
+	}
+	MarkVideoUploadsOverlap(ctx)
+	got = event("asc video-previews upload", 1, "processing")
+	if got.UploadPhase == nil || got.UploadSizeBucket != nil {
+		t.Errorf("failure among overlapping uploads = %+v, want a phase and no size", got)
+	}
 	for _, e := range []Event{
 		event("asc video-previews upload", 0, ""),
 		event("asc video-previews upload", 1, "clip.mov"),

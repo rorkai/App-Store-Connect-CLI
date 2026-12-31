@@ -237,7 +237,7 @@ Examples:
 			if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
 				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("builds test-notes create: %w", err)), shared.DiagnosticInvalidInput, "--locale")
 			}
-			if err := validateResolveBuildOptions(d, selectors.resolveOptions()); err != nil {
+			if err := selectors.validateForWrite(fs); err != nil {
 				return fmt.Errorf("builds test-notes create: %w", err)
 			}
 
@@ -306,6 +306,11 @@ Examples:
 			localeValue := strings.TrimSpace(*locale)
 			if err := validateTestNotesLocalizationTarget("builds test-notes update", id, localeValue, selectors); err != nil {
 				return fmt.Errorf("builds test-notes update: %w", err)
+			}
+			if id == "" {
+				if err := selectors.validateForWrite(fs); err != nil {
+					return fmt.Errorf("builds test-notes update: %w", err)
+				}
 			}
 
 			whatsNewValue := strings.TrimSpace(*whatsNew)
@@ -392,6 +397,11 @@ Examples:
 			localeValue := strings.TrimSpace(*locale)
 			if err := validateTestNotesLocalizationTarget("builds test-notes delete", id, localeValue, selectors); err != nil {
 				return fmt.Errorf("builds test-notes delete: %w", err)
+			}
+			if id == "" {
+				if err := selectors.validateForWrite(fs); err != nil {
+					return fmt.Errorf("builds test-notes delete: %w", err)
+				}
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

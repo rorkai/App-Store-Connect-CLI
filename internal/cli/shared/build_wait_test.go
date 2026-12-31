@@ -436,6 +436,21 @@ func TestBuildUploadFailureErrorIncludesRecoveryGuidance(t *testing.T) {
 			codes: []string{"90022", "90023", "90391", "90713"},
 			want:  []string{"required app icons", "CFBundleIconName"},
 		},
+		{
+			name:  "large icon with alpha",
+			codes: []string{"90717"},
+			want:  []string{"large app icon", "alpha channel, rebuild, and upload again"},
+		},
+		{
+			name:  "files readable only by root",
+			codes: []string{"90255"},
+			want:  []string{"readable by users other than root, rebuild, and upload again"},
+		},
+		{
+			name:  "iPad orientations",
+			codes: []string{"90474"},
+			want:  []string{"all four interface orientations", "UISupportedInterfaceOrientations~ipad", "App Clip"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -556,26 +571,57 @@ func TestBuildUploadFailureErrorPreservesDescriptionWhenMessageIsEmpty(t *testin
 	}
 }
 
-func TestBuildUploadFailureErrorDoesNotGuessForMixedCodes(t *testing.T) {
-	state := "FAILED"
-	upload := &asc.BuildUploadResponse{}
-	upload.Data.ID = "upload-1"
-	upload.Data.Attributes.State = &asc.AppMediaAssetState{
-		State: &state,
-		Errors: []asc.StateDetail{
-			{Code: "90189"},
-			{Code: "90022"},
-			{Code: "90023"},
-			{Code: "UNKNOWN"},
+func TestBuildUploadFailureErrorGivesOneStepPerRecognizedProblem(t *testing.T) {
+	const (
+		marketing = "increase the marketing version (CFBundleShortVersionString)"
+		icons     = "add the required app icons and icon metadata (such as CFBundleIconName or CFBundleIconFiles) to every failing bundle"
+		mismatch  = "verify that the artifact's bundle identifier matches the selected app; correct the identifier or select the intended app"
+	)
+	tests := []struct {
+		name    string
+		details []asc.StateDetail
+		want    string
+	}{
+		{
+			name:    "closed version reported twice needs one step",
+			details: []asc.StateDetail{{Code: "90062"}, {Code: "90186"}},
+			want:    marketing + ", rebuild, and upload again",
+		},
+		{
+			name:    "several groups share one rebuild",
+			details: []asc.StateDetail{{Code: "90186"}, {Code: "90022"}, {Code: "90062"}, {Code: "90023"}},
+			want:    marketing + "; " + icons + "; then rebuild and upload again",
+		},
+		{
+			name:    "unknown code is left to Apple's text",
+			details: []asc.StateDetail{{Code: "90022"}, {Code: "UNKNOWN", Description: "Server-provided detail"}},
+			want:    icons + "; fix the other reported errors; then rebuild and upload again",
+		},
+		{
+			name:    "empty detail is not another error",
+			details: []asc.StateDetail{{Code: "90062"}, {}},
+			want:    marketing + ", rebuild, and upload again",
+		},
+		{
+			name:    "bundle identifier mismatch with another problem",
+			details: []asc.StateDetail{{Code: "90055", Description: "The bundle identifier does not match."}, {Code: "90062"}},
+			want:    marketing + "; " + mismatch + "; then rebuild and upload again",
 		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			state := "FAILED"
+			upload := &asc.BuildUploadResponse{}
+			upload.Data.Attributes.State = &asc.AppMediaAssetState{State: &state, Errors: tt.details}
 
-	err := BuildUploadFailureError(upload)
-	if err == nil {
-		t.Fatal("expected failure error")
-	}
-	if strings.Contains(err.Error(), "recovery:") {
-		t.Fatalf("mixed errors must not receive speculative guidance: %v", err)
+			err := BuildUploadFailureError(upload)
+			if err == nil {
+				t.Fatal("expected failure error")
+			}
+			if _, got, _ := strings.Cut(err.Error(), "; recovery: "); got != tt.want {
+				t.Fatalf("recovery = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -1247,7 +1293,7 @@ func TestVerifyBuildUploadAfterCommitIgnoresRetryableLookupErrorsUntilBuildLinks
 
 	var err error
 	synctest.Test(t, func(*testing.T) {
-		_, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 50*time.Millisecond)
+		_, _, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 50*time.Millisecond)
 	})
 	if err != nil {
 		t.Fatalf("VerifyBuildUploadAfterCommit() error: %v", err)
@@ -1283,7 +1329,7 @@ func TestVerifyBuildUploadAfterCommitIgnoresRetryDelayBeyondVerificationBudget(t
 	verifyTimeout := 30 * time.Millisecond
 	var err error
 	synctest.Test(t, func(*testing.T) {
-		_, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, verifyTimeout)
+		_, _, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, verifyTimeout)
 	})
 	if err != nil {
 		t.Fatalf("VerifyBuildUploadAfterCommit() error: %v", err)
@@ -1321,7 +1367,7 @@ func TestVerifyBuildUploadAfterCommitStopsAfterExhaustedBuildUploadNotFound(t *t
 	var elapsed time.Duration
 	synctest.Test(t, func(*testing.T) {
 		started := time.Now()
-		_, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, verifyTimeout)
+		_, _, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, verifyTimeout)
 		elapsed = time.Since(started)
 	})
 	if err != nil {

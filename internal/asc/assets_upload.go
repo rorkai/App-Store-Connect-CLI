@@ -1,6 +1,7 @@
 package asc
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
 	"crypto/sha256"
@@ -166,9 +167,9 @@ func ReadImageDimensionsAndFormat(path string) (ImageDimensions, string, error) 
 	}
 	defer file.Close()
 
-	cfg, format, err := image.DecodeConfig(file)
+	cfg, format, err := decodeImageConfig(file)
 	if err != nil {
-		return ImageDimensions{}, "", fmt.Errorf("decode image dimensions for %q: %w", path, err)
+		return ImageDimensions{}, "", fmt.Errorf("%q: %w", path, err)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return ImageDimensions{}, "", fmt.Errorf("invalid image dimensions %dx%d for %q", cfg.Width, cfg.Height, path)
@@ -229,11 +230,30 @@ func SuggestedImageFileName(path, format string) (string, bool) {
 // source, for callers that must open the file through a trusted root instead
 // of by path.
 func ReadImageFormatFrom(reader io.Reader) (string, error) {
-	_, format, err := image.DecodeConfig(reader)
-	if err != nil {
-		return "", fmt.Errorf("decode image format: %w", err)
+	_, format, err := decodeImageConfig(reader)
+	return format, err
+}
+
+// decodeImageConfig names the actual format of a file that holds neither PNG
+// nor JPEG data.
+func decodeImageConfig(reader io.Reader) (image.Config, string, error) {
+	signature := make([]byte, 12)
+	n, err := io.ReadFull(reader, signature)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return image.Config{}, "", fmt.Errorf("decode image format: %w", err)
 	}
-	return format, nil
+	signature = signature[:n]
+	cfg, format, err := image.DecodeConfig(io.MultiReader(bytes.NewReader(signature), reader))
+	if errors.Is(err, image.ErrFormat) {
+		if actual := sniffImageFormat(signature); actual != "" {
+			return image.Config{}, "", fmt.Errorf("decode image format: %w; the file holds %s data, so export it again as PNG or JPEG", err, strings.ToUpper(actual))
+		}
+		return image.Config{}, "", fmt.Errorf("decode image format: %w; the file does not hold PNG or JPEG data", err)
+	}
+	if err != nil {
+		return image.Config{}, "", fmt.Errorf("decode image format: %w", err)
+	}
+	return cfg, format, nil
 }
 
 func imageFormatForExtension(extension string) (string, bool) {

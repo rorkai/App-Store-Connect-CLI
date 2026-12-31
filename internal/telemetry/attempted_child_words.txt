@@ -74,6 +74,7 @@ categories
 certificates
 challenges
 change-history
+check
 ci-product
 clear-history
 cloudkit
@@ -134,6 +135,7 @@ export-options
 export-to-config
 external-beta-releases
 external-purchase
+extract
 feedback
 file-sizes
 finance
@@ -163,6 +165,7 @@ internal-beta-releases
 invite
 invites
 invocations
+ipa
 ipa-info
 issuer-id
 issues

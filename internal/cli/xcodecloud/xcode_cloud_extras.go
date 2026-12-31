@@ -83,14 +83,20 @@ Examples:
 }
 
 func newXcodeCloudProductsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud products view --id \"PRODUCT_ID\"",
 		ShortHelp:  "View details for a product.",
 		LongHelp: `View details for a product.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints. For a relationship with many resources, Apple may
+include only some of them.
+
 Examples:
   asc xcode-cloud products view --id "PRODUCT_ID"
+  asc xcode-cloud products view --id "PRODUCT_ID" --include app --output json
   asc xcode-cloud products view --id "PRODUCT_ID" --output table`,
 		IDFlag:           "id",
 		IDUsage:          "Product ID",
@@ -100,8 +106,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, ciProductsIncludeValues...),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetCiProduct(ctx, id)
+			return client.GetCiProduct(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }
@@ -643,14 +650,20 @@ func xcodeCloudMacOSVersionsListCommand(d *shared.Deps, name, shortUsage, shortH
 }
 
 func newXcodeCloudMacOSVersionsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud macos-versions view --id \"MACOS_VERSION_ID\"",
 		ShortHelp:  "View details for a macOS version.",
 		LongHelp: `View details for a macOS version.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints. For a relationship with many resources, Apple may
+include only some of them.
+
 Examples:
   asc xcode-cloud macos-versions view --id "MACOS_VERSION_ID"
+  asc xcode-cloud macos-versions view --id "MACOS_VERSION_ID" --include xcodeVersions --output json
   asc xcode-cloud macos-versions view --id "MACOS_VERSION_ID" --output table`,
 		IDFlag:           "id",
 		IDUsage:          "macOS version ID",
@@ -660,8 +673,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, "xcodeVersions"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetCiMacOsVersion(ctx, id)
+			return client.GetCiMacOsVersion(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }
@@ -755,14 +769,20 @@ func xcodeCloudXcodeVersionsListCommand(d *shared.Deps, name, shortUsage, shortH
 }
 
 func newXcodeCloudXcodeVersionsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud xcode-versions view --id \"XCODE_VERSION_ID\"",
 		ShortHelp:  "View details for an Xcode version.",
 		LongHelp: `View details for an Xcode version.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints. For a relationship with many resources, Apple may
+include only some of them.
+
 Examples:
   asc xcode-cloud xcode-versions view --id "XCODE_VERSION_ID"
+  asc xcode-cloud xcode-versions view --id "XCODE_VERSION_ID" --include macOsVersions --output json
   asc xcode-cloud xcode-versions view --id "XCODE_VERSION_ID" --output table`,
 		IDFlag:           "id",
 		IDUsage:          "Xcode version ID",
@@ -772,8 +792,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, "macOsVersions"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetCiXcodeVersion(ctx, id)
+			return client.GetCiXcodeVersion(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }

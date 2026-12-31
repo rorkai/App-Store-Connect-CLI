@@ -25,13 +25,15 @@ func (c *Client) GetAppCategories(ctx context.Context, opts ...AppCategoriesOpti
 }
 
 // GetAppCategory sends GET /v1/appCategories/{id} (appCategories_getInstance).
-func (c *Client) GetAppCategory(ctx context.Context, categoryID string) (*AppCategoryResponse, error) {
+func (c *Client) GetAppCategory(ctx context.Context, categoryID string, opts ...ViewOption) (*AppCategoryResponse, error) {
+	query := applyOptions(opts)
 	categoryID = strings.TrimSpace(categoryID)
 	if categoryID == "" {
 		return nil, fmt.Errorf("categoryID is required")
 	}
 	return getJSON[AppCategoryResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/appCategories/%s", categoryID),
+		Path:  fmt.Sprintf("/v1/appCategories/%s", categoryID),
+		Query: buildViewQuery(query),
 	})
 }
 

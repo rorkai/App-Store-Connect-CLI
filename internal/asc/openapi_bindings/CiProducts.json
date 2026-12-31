@@ -7,7 +7,7 @@
     {"operation":"ciProducts_buildRuns_getToManyRelated","name":"GetCiProductBuildRuns","params":["productID"],"check":"raw","options":"CiBuildRunsOption","query":"buildCiBuildRunsQuery","nextContext":"ciProductBuildRuns"},
     {"operation":"ciProducts_deleteInstance","name":"DeleteCiProduct","params":["productID"],"check":"trim"},
     {"operation":"ciProducts_getCollection","name":"GetCiProducts","options":"CiProductsOption","query":"buildCiProductsQuery","nextContext":"ciProducts"},
-    {"operation":"ciProducts_getInstance","name":"GetCiProduct","params":["productID"],"check":"raw"},
+    {"operation":"ciProducts_getInstance","name":"GetCiProduct","params":["productID"],"check":"raw","options":"ViewOption","query":"buildViewQuery","single":true},
     {"operation":"ciProducts_primaryRepositories_getToManyRelated","name":"GetCiProductPrimaryRepositories","params":["productID"],"check":"raw","options":"CiProductRepositoriesOption","query":"buildCiProductRepositoriesQuery","nextContext":"ciProductPrimaryRepositories"},
     {"operation":"ciProducts_workflows_getToManyRelated","name":"GetCiWorkflows","params":["productID"],"check":"raw","options":"CiWorkflowsOption","query":"buildCiWorkflowsQuery","nextContext":"ciWorkflows"}
   ],

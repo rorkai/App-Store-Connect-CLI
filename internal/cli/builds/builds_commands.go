@@ -87,6 +87,10 @@ a warning on stderr, because it creates the build upload in App Store Connect.
 Presigned URLs and request-header values are redacted from output by default.
 Pass --include-sensitive only when another tool must consume those capabilities.
 
+Check an IPA for known rejections before you upload it with
+asc validate ipa --ipa "path/to/app.ipa" --app "APP_ID". Uploading never runs
+that check for you.
+
 Use --ipa for iOS, tvOS, and visionOS apps. Its platform is detected from the
 top-level app Info.plist when available, with IOS retained as the compatibility
 default for older archives without platform metadata. Use --pkg for macOS apps;
@@ -468,16 +472,24 @@ Examples:
 
 					if *wait {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; waiting for processing...\n", buildResp.Data.ID)
-						if _, err := d.WaitForBuildProcessingWithDetails(waitCtx, client, resolvedAppID, buildResp.Data.ID, *pollInterval); err != nil {
+						processed, err := d.WaitForBuildProcessingWithDetails(waitCtx, client, resolvedAppID, buildResp.Data.ID, *pollInterval)
+						result.UploadWarnings = shared.UploadWarnings(processed, buildResp)
+						shared.PrintUploadWarnings(d.IO.ErrOut, result.UploadWarnings)
+						if err != nil {
 							return waitError(err)
 						}
+					} else {
+						result.UploadWarnings = shared.UploadWarnings(buildResp)
+						shared.PrintUploadWarnings(d.IO.ErrOut, result.UploadWarnings)
 					}
 				} else if *verifyTimeout > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Verifying initial App Store Connect processing for up to %s...\n", verifyTimeout.String())
-					buildID, err := shared.VerifyBuildUploadAfterCommit(ctx, client, resolvedAppID, uploadResp.Data.ID, *pollInterval, *verifyTimeout)
+					buildID, warnings, err := shared.VerifyBuildUploadAfterCommit(ctx, client, resolvedAppID, uploadResp.Data.ID, *pollInterval, *verifyTimeout)
+					shared.PrintUploadWarnings(d.IO.ErrOut, warnings)
 					if err != nil {
 						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 					}
+					result.UploadWarnings = warnings
 					if buildID != "" {
 						result.BuildID = buildID
 					} else {
@@ -1118,7 +1130,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := selectors.validate(); err != nil {
+			if err := selectors.validateForWrite(fs); err != nil {
 				return err
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {

@@ -261,29 +261,18 @@ func normalizedProfileExpiry(value string) string {
 	return parsed.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
-// profileReplacement describes an existing profile that push deletes right
-// before creating its same-name replacement.
+// profileReplacement describes an existing profile that push replaces with a
+// same-name profile.
 type profileReplacement struct {
 	Profile   asc.Resource[asc.ProfileAttributes]
 	Lifecycle *asc.SigningSyncProfileLifecycle
 	// Certificates, when set, are the certificates the replacement keeps,
 	// including other developers' that this push does not publish.
 	Certificates []asc.Resource[asc.CertificateAttributes]
-}
-
-// deleteReplacedProfile deletes the profile being replaced and records the
-// outcome on the lifecycle receipt. A failed request leaves the state unknown
-// because App Store Connect may have applied it.
-func deleteReplacedProfile(ctx context.Context, client *asc.Client, replacement *profileReplacement, progress *signingAssetsProgress) error {
-	if progress != nil {
-		progress.ReplacementAttempted = true
-	}
-	if err := client.DeleteProfile(ctx, replacement.Profile.ID); err != nil {
-		replacement.Lifecycle.ReplacedProfileState = asc.SigningSyncReplacedProfileUnknown
-		return fmt.Errorf("delete replaced profile %s: %w", replacement.Profile.ID, err)
-	}
-	replacement.Lifecycle.ReplacedProfileState = asc.SigningSyncReplacedProfileDeleted
-	return nil
+	// Standby is the usable copy an interrupted replacement left behind.
+	Standby *asc.Resource[asc.ProfileAttributes]
+	// Leftovers are deleted together with the standby.
+	Leftovers []asc.Resource[asc.ProfileAttributes]
 }
 
 // signingLifecycleReplacedProfileID returns the profile ID a lifecycle receipt
@@ -300,7 +289,7 @@ func signingLifecycleReplacedProfileID(lifecycle *asc.SigningSyncProfileLifecycl
 // artifact is selected only by its authenticated profile resource ID, by the
 // target-scoped batch path that embeds that ID, or by the UUID of an imported
 // profile, so artifacts of other profiles are never touched.
-func removeSupersededProfileArtifacts(store *signingpkg.GitStore, stored signingPushRepository, bundleID, profileType string, replaced *asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
+func removeSupersededProfileArtifacts(store *signingpkg.GitStore, stored signingPushRepository, bundleID, profileType string, replaced []asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
 	selected, err := supersededProfileArtifacts(store, stored, bundleID, profileType, replaced, keepPath)
 	if err != nil || len(selected) == 0 {
 		return nil, err
@@ -311,19 +300,16 @@ func removeSupersededProfileArtifacts(store *signingpkg.GitStore, stored signing
 	return selected, nil
 }
 
-func supersededProfileArtifacts(store *signingpkg.GitStore, stored signingPushRepository, bundleID, profileType string, replaced *asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
-	if store == nil || replaced == nil || strings.TrimSpace(replaced.ID) == "" {
+func supersededProfileArtifacts(store *signingpkg.GitStore, stored signingPushRepository, bundleID, profileType string, replaced []asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
+	if store == nil || len(replaced) == 0 {
 		return nil, nil
 	}
-	replacedProfileID := strings.TrimSpace(replaced.ID)
 	files, err := store.ListEncryptedFiles()
 	if err != nil {
 		return nil, err
 	}
 	sort.Strings(files)
 	keep := canonicalSigningPullPath(keepPath)
-	batchPath := canonicalSigningPullPath(signingSyncBatchProfilePath(bundleID, profileType, replacedProfileID))
-	batchLegacyPath := strings.TrimSuffix(batchPath, filepath.Ext(batchPath)) + ".mobileprovision"
 	var selected []string
 	for _, file := range files {
 		canonical := canonicalSigningPullPath(file)
@@ -334,16 +320,29 @@ func supersededProfileArtifacts(store *signingpkg.GitStore, stored signingPushRe
 		if !fetched {
 			continue
 		}
-		switch {
-		case metadata.Kind == signingProfileArtifactKind:
-			if metadata.ProfileResourceID == replacedProfileID && strings.EqualFold(metadata.ProfileType, profileType) {
-				selected = append(selected, file)
-			}
-		case metadata.Version == 0 && (canonical == batchPath || canonical == batchLegacyPath || sameProfileUUID(metadata.importedProfileUUID, replaced.Attributes.UUID)):
+		if slices.ContainsFunc(replaced, func(profile asc.Resource[asc.ProfileAttributes]) bool {
+			return metadata.storesProfile(canonical, bundleID, profileType, profile)
+		}) {
 			selected = append(selected, file)
 		}
 	}
 	return selected, nil
+}
+
+func (stored signingStoredArtifact) storesProfile(canonical, bundleID, profileType string, profile asc.Resource[asc.ProfileAttributes]) bool {
+	profileID := strings.TrimSpace(profile.ID)
+	if profileID == "" {
+		return false
+	}
+	if stored.Kind == signingProfileArtifactKind {
+		return stored.ProfileResourceID == profileID && strings.EqualFold(stored.ProfileType, profileType)
+	}
+	if stored.Version != 0 {
+		return false
+	}
+	batchPath := canonicalSigningPullPath(signingSyncBatchProfilePath(bundleID, profileType, profileID))
+	batchLegacyPath := strings.TrimSuffix(batchPath, filepath.Ext(batchPath)) + ".mobileprovision"
+	return canonical == batchPath || canonical == batchLegacyPath || sameProfileUUID(stored.importedProfileUUID, profile.Attributes.UUID)
 }
 
 func sameProfileUUID(first, second string) bool {

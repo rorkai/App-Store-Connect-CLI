@@ -284,3 +284,21 @@ func TestBuildsRowsWithoutPreReleaseVersion(t *testing.T) {
 		t.Fatalf("expected version 9, got %q", rows[0][1])
 	}
 }
+
+func TestBuildUploadsRowsShowWarningsOnlyWhenPresent(t *testing.T) {
+	resp := &BuildUploadsResponse{Data: []Resource[BuildUploadAttributes]{
+		{ID: "clean"},
+		{ID: "warned", Attributes: BuildUploadAttributes{State: &AppMediaAssetState{
+			Warnings: []StateDetail{{Code: "90000", Description: "Example warning"}},
+		}}},
+	}}
+	headers, rows := buildUploadsRows(resp)
+	if headers[len(headers)-1] != "Warnings" || len(rows[0]) != len(headers) || rows[1][len(headers)-1] != "90000 (Example warning)" {
+		t.Fatalf("expected a warnings column, headers=%v rows=%v", headers, rows)
+	}
+
+	resp.Data = resp.Data[:1]
+	if headers, _ = buildUploadsRows(resp); headers[len(headers)-1] != "Uploaded" {
+		t.Fatalf("expected unchanged columns without warnings, got %v", headers)
+	}
+}

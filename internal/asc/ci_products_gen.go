@@ -59,9 +59,11 @@ func (c *Client) GetCiProducts(ctx context.Context, opts ...CiProductsOption) (*
 }
 
 // GetCiProduct sends GET /v1/ciProducts/{id} (ciProducts_getInstance).
-func (c *Client) GetCiProduct(ctx context.Context, productID string) (*CiProductResponse, error) {
+func (c *Client) GetCiProduct(ctx context.Context, productID string, opts ...ViewOption) (*CiProductResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[CiProductResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/ciProducts/%s", productID),
+		Path:  fmt.Sprintf("/v1/ciProducts/%s", productID),
+		Query: buildViewQuery(query),
 	})
 }
 

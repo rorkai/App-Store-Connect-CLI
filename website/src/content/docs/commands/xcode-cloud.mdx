@@ -87,6 +87,7 @@ Manage Xcode Cloud workflows:
 asc xcode-cloud workflows --app "APP_ID"
 asc xcode-cloud workflows list --app "APP_ID"
 asc xcode-cloud workflows view --id "WORKFLOW_ID"
+asc xcode-cloud workflows view --id "WORKFLOW_ID" --include repository --output json
 asc xcode-cloud workflows repository --id "WORKFLOW_ID"
 asc xcode-cloud workflows create --file ./workflow.json
 asc xcode-cloud workflows update --id "WORKFLOW_ID" --file ./workflow.json
@@ -179,6 +180,7 @@ asc xcode-cloud products list --app "APP_ID"
 asc xcode-cloud products list --product-type APP --include app --app-fields name,bundleId
 asc xcode-cloud products list --fields "name,productType" --output json
 asc xcode-cloud products view --id "PRODUCT_ID"
+asc xcode-cloud products view --id "PRODUCT_ID" --include app --output json
 ```
 
 **Flags (list):**

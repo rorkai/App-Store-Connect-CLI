@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 func TestDSAStatusTransportFailureKeepsIdentifiersPrivate(t *testing.T) {
@@ -51,6 +53,9 @@ func TestDSAStatusTransportFailureKeepsIdentifiersPrivate(t *testing.T) {
 			_, err := client.GetDSAStatus(context.Background(), "private-account")
 			if err == nil || strings.Contains(err.Error(), "private-") || strings.Contains(logs.String(), "private-") {
 				t.Fatalf("DSA request exposed private values: error = %v, logs = %q", err, logs.String())
+			}
+			if asc.IsRetryable(err) {
+				t.Fatalf("error = %#v, want no retry mark after the last attempt", err)
 			}
 			if !strings.Contains(logs.String(), "/sellerInfo") {
 				t.Fatalf("missing safe request path in logs: %q", logs.String())

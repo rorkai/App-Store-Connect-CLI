@@ -54,6 +54,23 @@ type IDGetCommandConfig struct {
 	Fetch          func(context.Context, *asc.Client, string) (any, error)
 }
 
+// IncludeFlag returns an IDGetCommandConfig.Flags that registers --include and
+// stores the chosen relationships, which must be among allowed, in include.
+func IncludeFlag(d *Deps, include *[]string, allowed ...string) func(*flag.FlagSet) func() error {
+	return func(fs *flag.FlagSet) func() error {
+		value := BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(allowed, ", "))
+		return func() (err error) {
+			if err := d.RejectBlankFlags(fs, "include"); err != nil {
+				return err
+			}
+			if *include, err = NormalizeSelection(value.String(), allowed, "--include"); err != nil {
+				return d.UsageErr(err)
+			}
+			return nil
+		}
+	}
+}
+
 // BuildIDGetCommand builds a standard "get by ID" command.
 func BuildIDGetCommand(config IDGetCommandConfig) *ffcli.Command {
 	d := config.Deps

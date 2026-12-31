@@ -85,17 +85,17 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 	}
 
 	outputDir = filepath.Clean(outputDir)
-	root, parent, _, destination, err := openAnalyticsOutputParent(d, outputDir)
+	output, err := openAnalyticsOutput(d, outputDir)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
-	defer parent.Close()
+	defer output.close()
 
 	client, err := d.Client()
 	if err != nil {
 		return err
 	}
+	ctx = shared.WithRateLimitWaits(ctx, d)
 	result := &asc.AnalyticsReportResolvedDownloadResult{AppID: appID, Granularity: granularity, Since: since, OutputDir: outputDir}
 	created, err := resolveAnalyticsDownloadRequest(ctx, d, client, appID, opts.createRequest, result)
 	if err != nil {
@@ -124,46 +124,74 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		return cmp.Or(cmp.Compare(a.Attributes.ProcessingDate, b.Attributes.ProcessingDate), cmp.Compare(a.ID, b.ID)) < 0
 	})
 
-	if err := parent.Mkdir(destination, 0o700); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return analyticsOutputDirExists(outputDir)
-		}
-		return analyticsOutputDirError(fmt.Errorf("create output directory: %w", err))
+	if err := output.create(); err != nil {
+		return err
 	}
-	info, err := parent.Lstat(destination)
-	if err != nil {
-		return analyticsOutputDirError(fmt.Errorf("inspect output directory: %w", err))
-	}
-	defer func() {
-		if resultErr == nil {
-			return
+	saved := output
+	if output.name != "" {
+		if err := output.dir.Mkdir(output.name, 0o700); err != nil {
+			if errors.Is(err, os.ErrExist) {
+				return analyticsOutputDirExists(outputDir)
+			}
+			return analyticsOutputDirError(fmt.Errorf("create output directory: %w", err))
 		}
-		err := checkAnalyticsStagingDirectory(parent, destination, info)
-		if err == nil {
-			err = parent.RemoveAll(destination)
-		}
+		info, err := output.dir.Lstat(output.name)
 		if err != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("remove output directory %q: %w", outputDir, err))
+			return analyticsOutputDirError(fmt.Errorf("inspect output directory: %w", err))
 		}
-	}()
+		defer func() {
+			if resultErr == nil {
+				return
+			}
+			err := checkAnalyticsStagingDirectory(output.dir, output.name, info)
+			if err == nil {
+				err = output.dir.RemoveAll(output.name)
+			}
+			if err != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("remove output directory %q: %w", outputDir, err))
+			}
+		}()
+		if saved, err = output.enter(output.name); err != nil {
+			return err
+		}
+		defer saved.close()
+	} else {
+		defer func() {
+			if resultErr == nil {
+				return
+			}
+			for _, instance := range result.Instances {
+				if instance.OutputDir == "" {
+					continue
+				}
+				if err := output.dir.RemoveAll(filepath.Base(instance.OutputDir)); err != nil {
+					resultErr = errors.Join(resultErr, fmt.Errorf("remove instance directory %q: %w", instance.OutputDir, err))
+				}
+			}
+		}()
+	}
 	result.Instances = make([]asc.AnalyticsReportInstanceDownload, len(instances))
 	segmentSem := make(chan struct{}, analyticsDownloadConcurrency)
 	if err := runAnalyticsDownloads(ctx, len(instances), make(chan struct{}, analyticsDownloadConcurrency), func(ctx context.Context, i int) error {
 		instance := instances[i]
 		name := sanitizeAnalyticsFilenameComponent(instance.Attributes.ProcessingDate + "_" + instance.ID)
-		saved, err := downloadAnalyticsInstanceWithClient(ctx, d, client, result.RequestID, instance.ID, filepath.Join(outputDir, name), opts.decompress, segmentSem)
+		instanceOutput := saved
+		instanceOutput.name = name
+		receipt, err := downloadAnalyticsInstanceInto(ctx, d, client, result.RequestID, instance.ID, filepath.Join(outputDir, name), &instanceOutput, opts.decompress, segmentSem)
 		if err != nil {
 			return fmt.Errorf("instance %q: %w", instance.ID, err)
 		}
 		result.Instances[i] = asc.AnalyticsReportInstanceDownload{
-			InstanceID: instance.ID, ProcessingDate: instance.Attributes.ProcessingDate, OutputDir: saved.OutputDir, Segments: saved.Segments,
+			InstanceID: instance.ID, ProcessingDate: instance.Attributes.ProcessingDate, OutputDir: receipt.OutputDir, Segments: receipt.Segments,
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	if err := checkAnalyticsStagingDirectory(parent, destination, info); err != nil {
-		return err
+	if anchored, err := saved.root.ContainsAnchoredPath(saved.path, saved.dir); err != nil {
+		return analyticsOutputDirError(fmt.Errorf("verify output directory: %w", err))
+	} else if !anchored {
+		return errors.New("output directory changed during download")
 	}
 	if err := d.PrintOutput(result, opts.outputFormat, opts.pretty); err != nil {
 		return errors.Join(errors.New("failed to print receipt"), err)
@@ -172,9 +200,11 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 }
 
 func resolveAnalyticsDownloadRequest(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, create bool, result *asc.AnalyticsReportResolvedDownloadResult) (bool, error) {
-	requestCtx, cancel := d.Timeout(ctx)
-	defer cancel()
-	requests, err := listAnalyticsReportRequestsForReuse(requestCtx, client, appID)
+	requests, err := shared.WaitOutRateLimit(ctx, func() (*asc.AnalyticsReportRequestsResponse, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		return listAnalyticsReportRequestsForReuse(requestCtx, client, appID)
+	})
 	if err != nil {
 		return false, err
 	}
@@ -189,6 +219,8 @@ func resolveAnalyticsDownloadRequest(ctx context.Context, d *shared.Deps, client
 		return false, shared.WithRecoveryTemplate(err, "Create one with asc analytics request --app APP_ID --access-type ONGOING --reuse-existing, or add --create-request. Apple then needs up to 48 hours to produce the first reports.",
 			"APP_ID", strconv.Quote(appID))
 	}
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
 	request, err := createOrReuseAnalyticsReportRequest(requestCtx, d, client, appID, asc.AnalyticsAccessTypeOngoing)
 	if err != nil {
 		return false, err

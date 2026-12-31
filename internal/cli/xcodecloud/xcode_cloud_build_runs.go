@@ -86,14 +86,20 @@ Examples:
 }
 
 func newXcodeCloudBuildRunsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	cmd := shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud build-runs view --id \"BUILD_RUN_ID\"",
 		ShortHelp:  "View details for a build run.",
 		LongHelp: `View details for a build run.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints. For a relationship with many resources, Apple may
+include only some of them.
+
 Examples:
   asc xcode-cloud build-runs view --id "BUILD_RUN_ID"
+  asc xcode-cloud build-runs view --id "BUILD_RUN_ID" --include sourceBranchOrTag --output json
   asc xcode-cloud build-runs view --id "BUILD_RUN_ID" --output table`,
 		IDFlag:           "id",
 		IDUsage:          "Build run ID",
@@ -103,8 +109,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, "builds", "workflow", "product", "sourceBranchOrTag", "destinationBranch", "pullRequest"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetCiBuildRun(ctx, id)
+			return client.GetCiBuildRun(ctx, id, asc.WithCiBuildRunInclude(include...))
 		},
 	})
 	shared.BindFlagAlias(cmd.FlagSet, "run-id", "id")

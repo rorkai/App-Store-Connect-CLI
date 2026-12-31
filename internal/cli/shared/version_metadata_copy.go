@@ -199,9 +199,10 @@ func CopyVersionMetadataFromSource(
 }
 
 // RequireVersionMetadataCopySource refuses a --copy-metadata-from version that
-// does not exist, before the caller creates the version to copy it to.
-func RequireVersionMetadataCopySource(ctx context.Context, client *asc.Client, appID, platform, sourceVersion string) error {
-	_, err := findSourceAppStoreVersion(ctx, client, appID, platform, sourceVersion, "")
+// does not exist, before the caller creates or changes the version to copy it
+// to. destinationVersionID is that version, or empty when it does not exist.
+func RequireVersionMetadataCopySource(ctx context.Context, client *asc.Client, appID, platform, sourceVersion, destinationVersionID string) error {
+	_, err := findSourceAppStoreVersion(ctx, client, appID, platform, sourceVersion, destinationVersionID)
 	return err
 }
 

@@ -191,7 +191,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions prices import: %w", err)
 			}
-			ctx = withRateLimitWaits(ctx, d)
+			ctx = shared.WithRateLimitWaits(ctx, d)
 
 			summary := &subscriptionPriceImportSummary{
 				SubscriptionID:  id,
@@ -204,7 +204,7 @@ Examples:
 				Total:           len(rows),
 			}
 
-			summary.SubscriptionID, err = readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (string, error) {
+			summary.SubscriptionID, err = shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (string, error) {
 				return resolveSubscriptionLookupID(requestCtx, d, client, *appID, summary.SubscriptionID)
 			})
 			if err != nil {
@@ -792,11 +792,11 @@ func fetchSubscriptionPriceImportStateForTerritory(ctx context.Context, d *share
 			if err != nil {
 				return nil, err
 			}
-			return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+			return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 				return client.GetSubscriptionPrices(requestCtx, subscriptionID, asc.NextURL[asc.SubscriptionPricesOption](mergedNext))
 			})
 		}
-		return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 			return client.GetSubscriptionPrices(
 				requestCtx,
 				subscriptionID,

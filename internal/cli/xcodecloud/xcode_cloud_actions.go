@@ -77,14 +77,19 @@ func xcodeCloudActionsListCommand(d *shared.Deps, name, shortUsage, shortHelp, l
 }
 
 func newXcodeCloudActionsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud actions view --id \"ACTION_ID\"",
 		ShortHelp:  "View details for a build action.",
 		LongHelp: `View details for a build action.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints.
+
 Examples:
   asc xcode-cloud actions view --id "ACTION_ID"
+  asc xcode-cloud actions view --id "ACTION_ID" --include buildRun --output json
   asc xcode-cloud actions view --id "ACTION_ID" --output table`,
 		IDFlag:           "id",
 		IDUsage:          "Build action ID",
@@ -94,8 +99,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, "buildRun"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetCiBuildAction(ctx, id)
+			return client.GetCiBuildAction(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }

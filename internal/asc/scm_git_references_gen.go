@@ -17,8 +17,10 @@ type ScmGitReferenceAttributes struct {
 }
 
 // GetScmGitReference sends GET /v1/scmGitReferences/{id} (scmGitReferences_getInstance).
-func (c *Client) GetScmGitReference(ctx context.Context, referenceID string) (*ScmGitReferenceResponse, error) {
+func (c *Client) GetScmGitReference(ctx context.Context, referenceID string, opts ...ViewOption) (*ScmGitReferenceResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[ScmGitReferenceResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/scmGitReferences/%s", strings.TrimSpace(referenceID)),
+		Path:  fmt.Sprintf("/v1/scmGitReferences/%s", strings.TrimSpace(referenceID)),
+		Query: buildViewQuery(query),
 	})
 }

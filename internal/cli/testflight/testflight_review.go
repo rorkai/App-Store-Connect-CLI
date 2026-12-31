@@ -41,7 +41,7 @@ Examples:
 func newTestFlightReviewGetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("view", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	includeSensitive := shared.BindIncludeSensitiveFlag(fs)
 	output := d.BindOutputFlags(fs)
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
@@ -75,6 +75,12 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			if strings.TrimSpace(*next) == "" {
+				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("testflight review view: %w", err)
+				}
+			}
 
 			opts := []asc.BetaAppReviewDetailsOption{
 				asc.WithBetaAppReviewDetailsAppID(resolvedAppID),

@@ -35,6 +35,12 @@ func registerValidationRenderers() {
 		return nil
 	})
 
+	registerDirect(func(v *validation.IPAReport, render func([]string, [][]string)) error {
+		render(ipaValidationSummaryRows(v))
+		render(validationCheckSliceRows(v.Checks))
+		return nil
+	})
+
 	registerDirect(func(v *validation.IAPReport, render func([]string, [][]string)) error {
 		h, r := iapValidationSummaryRows(v)
 		render(h, r)
@@ -167,6 +173,23 @@ func testflightValidationSummaryRows(report *validation.TestFlightReport) ([]str
 		report.AppID,
 		report.BuildID,
 		report.BuildVersion,
+		fmt.Sprintf("%d", report.Summary.Errors),
+		fmt.Sprintf("%d", report.Summary.Warnings),
+		fmt.Sprintf("%d", report.Summary.Infos),
+		fmt.Sprintf("%d", report.Summary.Blocking),
+		formatBool(report.Strict),
+	}}
+	return headers, rows
+}
+
+func ipaValidationSummaryRows(report *validation.IPAReport) ([]string, [][]string) {
+	headers := []string{"Bundle ID", "Version", "Build Number", "Platform", "App ID", "Errors", "Warnings", "Infos", "Blocking", "Strict"}
+	rows := [][]string{{
+		report.BundleID,
+		report.Version,
+		report.BuildNumber,
+		report.Platform,
+		report.AppID,
 		fmt.Sprintf("%d", report.Summary.Errors),
 		fmt.Sprintf("%d", report.Summary.Warnings),
 		fmt.Sprintf("%d", report.Summary.Infos),

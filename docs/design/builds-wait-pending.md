@@ -82,6 +82,8 @@ The JSON shape is an additive receipt type, `asc.BuildWaitPendingResult`:
 - `upload` is the most recently uploaded build upload that matches the
   selector, or absent when none is visible. Its `state` is Apple's
   `BuildUploadState` (`AWAITING_UPLOAD`, `PROCESSING`, `COMPLETE`).
+- `uploadWarnings` lists the warnings seen on the build upload so far, or is
+  absent when there are none.
 - `resumeCommand` re-runs the same wait. In the `processing` phase it switches
   to `--build-id` so a newer upload cannot be picked up instead. It keeps the
   explicitly set root flags (`--profile`, `--strict-auth`, `--report`,
@@ -108,6 +110,13 @@ If the build was never found and the matching build upload is `FAILED`, the
 build will never appear. The timeout then reports the upload failure (with
 Apple's error details and recovery guidance) as an ordinary error with exit 1,
 also under `--report-pending`, instead of claiming the wait is pending.
+
+### Upload ID passed as `--build-id`
+
+An ID that never answered as a build is looked up once as a build upload. While
+that upload has no visible build, a timeout is reported in the `discovery`
+phase with `upload`, or without it when the lookup did not answer in time, and
+`resumeCommand` keeps the given ID.
 
 ## Build upload lookup during discovery
 

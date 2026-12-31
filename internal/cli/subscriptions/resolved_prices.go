@@ -55,7 +55,7 @@ func fetchResolvedSubscriptionPrices(
 		opts = append(opts, asc.WithSubscriptionPricesTerritory(territory))
 	}
 
-	firstPage, err := readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+	firstPage, err := shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 		return client.GetSubscriptionPrices(requestCtx, subscriptionID, opts...)
 	})
 	if err != nil {
@@ -75,7 +75,7 @@ func fetchResolvedSubscriptionPrices(
 		if err != nil {
 			return nil, err
 		}
-		return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 			return client.GetSubscriptionPrices(
 				requestCtx,
 				subscriptionID,

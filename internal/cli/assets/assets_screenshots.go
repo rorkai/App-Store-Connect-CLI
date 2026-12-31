@@ -330,7 +330,7 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 		return zero, invalidDeviceTypeError(err)
 	}
 	apiDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(displayType)
-	files, err := CollectAssetFiles(trimmedPath)
+	files, err := collectScreenshotSetFiles(trimmedPath)
 	if err != nil {
 		return zero, ClassifyMediaInputError(err, "--path")
 	}
@@ -634,7 +634,7 @@ func screenshotUploadAppHint(replace bool) shared.JSONHint {
 	if replace {
 		return screenshotMutationAppHint
 	}
-	return "Pass --app with the numeric App Store Connect app ID or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
+	return "Pass --app with the app ID, bundle ID, or exact app name, or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
 }
 
 // screenshotUploadTargetExample is a complete command for the missing target. It
@@ -893,7 +893,7 @@ func NewAssetsScreenshotsUploadCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("upload", flag.ExitOnError)
 
 	localizationID := shared.BindResourceIDFlag(fs, "version-localization", "appStoreVersionLocalizations", "App Store version localization ID")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env); optional with a version ID unless --replace")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env); optional with a version ID; --replace needs the numeric ID")
 	version := fs.String("version", "", "App Store version ID or numeric version string for app-scoped uploads")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID for app-scoped fan-out uploads")
 	platform := fs.String("platform", "", "Platform for app-scoped uploads: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS for version strings; IDs use their actual platform)")
@@ -1107,6 +1107,12 @@ Examples:
 				return err
 			}
 
+			// Without a locale the upload covers every locale directory in --path.
+			if strings.TrimSpace(*locale) == "" {
+				if err := d.RejectBlankFlags(fs, "locale", "version-localization"); err != nil {
+					return err
+				}
+			}
 			result, err := executeScreenshotUploadCommand(ctx, d, screenshotUploadCommandOptions{
 				VersionLocalizationID: *localizationID,
 				AppID:                 *appID,
@@ -1247,27 +1253,12 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, string(hint), shared.DiagnosticConflictingInput, parameter), hint)
 	}
 
+	var err error
 	if locID == "" {
-		resolvedAppValue := strings.TrimSpace(appSelector.Value)
-		versionIDSelected := versionIDValue != "" || (versionValue != "" && !shared.IsAppStoreVersionString(versionValue))
-		if resolvedAppValue == "" && (opts.Replace || !versionIDSelected) {
-			fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
-			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint(opts.Replace))
+		versionValue, versionIDValue, err = selectMediaVersion(d, strings.TrimSpace(appSelector.Value), versionValue, versionIDValue, opts.Replace, screenshotUploadAppHint(opts.Replace))
+		if err != nil {
+			return nil, err
 		}
-		const versionHint = "With --app, pass either --version VERSION or --version-id VERSION_ID."
-		if versionValue == "" && versionIDValue == "" {
-			fmt.Fprintln(d.IO.ErrOut, "Error: --version or --version-id is required with --app")
-			return nil, d.WithUsageHint(shared.MissingRequiredUsageError(""), versionHint)
-		}
-		if versionValue != "" && versionIDValue != "" {
-			fmt.Fprintln(d.IO.ErrOut, "Error: --version and --version-id are mutually exclusive")
-			return nil, d.WithUsageHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id"), versionHint)
-		}
-	}
-
-	versionValue, versionIDValue, err := normalizeScreenshotVersionSelector(versionValue, versionIDValue)
-	if err != nil {
-		return nil, screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--version")
 	}
 
 	pathValue := strings.TrimSpace(opts.Path)
@@ -1411,20 +1402,11 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
-	resolvedAppID := appFlagValue
-	resolvedVersionID := versionIDValue
-	var resolvedVersion, resolvedPlatform string
-	if !opts.Replace && strings.TrimSpace(appSelector.Value) == "" {
-		resolvedAppID, resolvedVersion, resolvedPlatform, err = screenshotVersionByID(requestCtx, client, versionIDValue, normalizedPlatform)
-	} else {
-		if !opts.Replace {
-			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
-			if err != nil {
-				return nil, err
-			}
-		}
-		resolvedVersionID, resolvedVersion, resolvedPlatform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, nil)
+	replaceAppID := ""
+	if opts.Replace {
+		replaceAppID = appFlagValue
 	}
+	target, err := resolveMediaVersion(requestCtx, client, appSelector, replaceAppID, versionValue, versionIDValue, normalizedPlatform, nil)
 	if err != nil {
 		return nil, screenshotVersionSelectorError(err, opts.Version)
 	}
@@ -1432,10 +1414,10 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	result, err := uploadScreenshotsFanout(ctx, screenshotUploadFanoutConfig{
 		Deps:                  d,
 		Client:                client,
-		AppID:                 resolvedAppID,
-		Version:               resolvedVersion,
-		VersionID:             resolvedVersionID,
-		Platform:              resolvedPlatform,
+		AppID:                 target.AppID,
+		Version:               target.Version,
+		VersionID:             target.ID,
+		Platform:              target.Platform,
 		RootPath:              d.OSPath(pathValue),
 		LocaleAssets:          localeAssets,
 		LocaleAssetsCanonical: true,

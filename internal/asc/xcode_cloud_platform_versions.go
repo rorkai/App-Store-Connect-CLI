@@ -46,9 +46,9 @@ func (r *CiMacOsVersionsResponse) GetData() any {
 
 // CiMacOsVersionResponse is the response from CI macOS version detail endpoints.
 type CiMacOsVersionResponse struct {
-	Data     CiMacOsVersionResource   `json:"data"`
-	Included []CiXcodeVersionResource `json:"included,omitempty"`
-	Links    Links                    `json:"links"`
+	Data     CiMacOsVersionResource `json:"data"`
+	Included json.RawMessage        `json:"included,omitempty"`
+	Links    Links                  `json:"links"`
 }
 
 // CiTestDestinationRuntime describes an available runtime for a test destination.
@@ -106,7 +106,7 @@ func (r *CiXcodeVersionsResponse) GetData() any {
 
 // CiXcodeVersionResponse is the response from CI Xcode version detail endpoints.
 type CiXcodeVersionResponse struct {
-	Data     CiXcodeVersionResource   `json:"data"`
-	Included []CiMacOsVersionResource `json:"included,omitempty"`
-	Links    Links                    `json:"links"`
+	Data     CiXcodeVersionResource `json:"data"`
+	Included json.RawMessage        `json:"included,omitempty"`
+	Links    Links                  `json:"links"`
 }

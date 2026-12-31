@@ -58,7 +58,7 @@ func (tr *versionTrainTransport) RoundTrip(req *http.Request) (*http.Response, e
 			tr.t.Fatalf("build lookup must be scoped to the version train, got %s", req.URL.RawQuery)
 		}
 		return jsonResponse(http.StatusOK, tr.builds(req))
-	case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/builds/") && query.Get("include") != "":
+	case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/builds/") && query.Get("include") != "" && query.Get("include") != "buildUpload":
 		return jsonResponse(http.StatusOK, buildScopeProof(strings.TrimPrefix(req.URL.Path, "/v1/builds/"), tr.platform))
 	case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/builds/") && tr.build != nil:
 		return jsonResponse(http.StatusOK, tr.build(strings.TrimPrefix(req.URL.Path, "/v1/builds/")))
@@ -726,7 +726,7 @@ func TestVersionsAttachBuildWaitStopsOnFailedProcessing(t *testing.T) {
 	}
 	// Failure details are looked up best effort; answer them with nothing.
 	wrapped := roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.URL.Query().Get("include") == "buildUpload" || strings.HasSuffix(req.URL.Path, "/buildUploads") || strings.HasSuffix(req.URL.Path, "/app") {
+		if req.URL.Path == "/v1/builds" && req.URL.Query().Get("include") == "buildUpload" || strings.HasSuffix(req.URL.Path, "/buildUploads") || strings.HasSuffix(req.URL.Path, "/app") {
 			return jsonResponse(http.StatusOK, `{"data":[]}`)
 		}
 		return transport.RoundTrip(req)

@@ -785,6 +785,12 @@ func versionQueryVariants(version string) []string {
 	return variants
 }
 
+// EquivalentAppStoreVersions lists the spellings IsEquivalentAppStoreVersion
+// matches, for a filter that must find any of them.
+func EquivalentAppStoreVersions(version string) []string {
+	return versionQueryVariants(version)
+}
+
 // IsEquivalentAppStoreVersion reports whether two marketing version strings
 // are one of the numeric formats App Store Connect accepts as equivalent.
 func IsEquivalentAppStoreVersion(requested, actual string) bool {

@@ -354,7 +354,7 @@ func (c *subscriptionPricePointLookupCache) prefetch(
 		byTerritory, err := fetchSubscriptionPricePointsByTerritory(ctx, d, client, subscriptionID, groups[i])
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		if isRateLimit(err) {
+		if shared.IsRateLimit(err) {
 			if c.rateLimited == nil {
 				c.rateLimited = make(map[string]error)
 			}
@@ -398,7 +398,7 @@ func fetchSubscriptionPricePointsByTerritory(
 	query.Set("fields[subscriptionPricePoints]", strings.Join(fields, ","))
 	fetchPage := func(nextURL string) (*asc.SubscriptionPricePointsResponse, error) {
 		if nextURL == "" {
-			return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
+			return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
 				return client.GetSubscriptionPricePoints(
 					requestCtx,
 					subscriptionID,
@@ -413,7 +413,7 @@ func fetchSubscriptionPricePointsByTerritory(
 		if err != nil {
 			return nil, err
 		}
-		return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
 			return client.GetSubscriptionPricePoints(
 				requestCtx,
 				subscriptionID,
@@ -562,7 +562,7 @@ func appendUniqueString(values []string, value string) []string {
 
 func fetchSubscriptionPriceImportCurrencies(ctx context.Context, d *shared.Deps, client *asc.Client) (map[string]string, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
-	first, err := readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
+	first, err := shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
 		return client.GetTerritories(requestCtx, asc.WithTerritoriesFields([]string{"currency"}), asc.Limit[asc.TerritoriesOption](200))
 	})
 	if err != nil {
@@ -573,7 +573,7 @@ func fetchSubscriptionPriceImportCurrencies(ctx context.Context, d *shared.Deps,
 		if err != nil {
 			return nil, err
 		}
-		return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
 			return client.GetTerritories(requestCtx, asc.NextURL[asc.TerritoriesOption](canonical))
 		})
 	})

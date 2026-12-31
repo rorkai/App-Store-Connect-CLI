@@ -26,6 +26,7 @@ func FindLandedBuildUpload(ctx context.Context, client *asc.Client, appID, versi
 	uploads, err := client.GetBuildUploads(
 		ctx, appID,
 		asc.WithBuildUploadsCFBundleVersions([]string{buildNumber}),
+		asc.WithBuildUploadsCFBundleShortVersionStrings(EquivalentAppStoreVersions(version)),
 		asc.WithBuildUploadsPlatforms([]string{string(platform)}),
 		asc.WithBuildUploadsStates([]string{"PROCESSING", "COMPLETE"}),
 		asc.WithBuildUploadsSort("-uploadedDate"),

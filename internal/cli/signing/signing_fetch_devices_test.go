@@ -3,6 +3,7 @@ package signing
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -183,5 +184,63 @@ func TestSigningFetchForceForNewDevicesReportsExistingFile(t *testing.T) {
 				t.Fatalf("error = %v, stderr = %q, mutations = %v, want %s named and no change", err, stderr, api.mutations(), existing)
 			}
 		})
+	}
+}
+
+func TestSigningFetchForceForNewDevicesFinishesInterruptedReplacement(t *testing.T) {
+	const profile = `{"type":"profiles","id":%q,"attributes":{"name":%q,"profileType":"IOS_APP_DEVELOPMENT","profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z","profileContent":"cHJvZmlsZQ=="}}`
+	old, copied := fmt.Sprintf(profile, "OLD1", "Team Dev"), fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.Team Dev")
+	both := []string{"cert-1", "cert-other"}
+	api := newLifecycleAPI(t)
+	api.answers = map[string]string{}
+	api.bundleProfiles = `{"data":[` + old + `]}`
+	api.createdProfile = `{"data":` + fmt.Sprintf(profile, "profile-new", "Team Dev") + `}`
+	api.profileDevices["OLD1"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
+	api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
+	api.profileDevices["profile-standby"] = api.devices
+	api.profileCerts = `{"data":[{"type":"certificates","id":"cert-1","attributes":{"certificateType":"IOS_DEVELOPMENT","certificateContent":"Y2VydA==","expirationDate":"2100-01-01T00:00:00Z"}},` +
+		`{"type":"certificates","id":"cert-other","attributes":{"certificateType":"DEVELOPMENT","expirationDate":"2100-01-01T00:00:00Z"}}]}`
+	run := func(mode string) (asc.SigningFetchResult, string, error) {
+		t.Helper()
+		api.events, api.createBodies = nil, nil
+		d, stdout, stderr := newSigningTestDeps()
+		d.Client = func() (*asc.Client, error) { return api.client(), nil }
+		cmd := newSigningFetchCommand(d)
+		cmd.FlagSet.SetOutput(io.Discard)
+		if err := cmd.Parse([]string{"--bundle-id", "com.example.app", "--profile-type", "IOS_APP_DEVELOPMENT", "--certificate-type", "IOS_DEVELOPMENT", "--force-for-new-devices", mode, "--output", filepath.Join(t.TempDir(), "signing"), "--format", "json"}); err != nil {
+			t.Fatal(err)
+		}
+		err := cmd.Run(context.Background())
+		var result asc.SigningFetchResult
+		if decodeErr := json.Unmarshal(stdout.Bytes(), &result); decodeErr != nil || result.ProfileLifecycle == nil {
+			t.Fatalf("receipt = %s, %v (error %v)", stdout, decodeErr, err)
+		}
+		return result, stderr.String(), err
+	}
+
+	api.createStatus = http.StatusConflict
+	result, _, err := run("--confirm")
+	if err == nil || !result.Partial || result.ProfileLifecycle.TemporaryProfileID != "profile-standby" || !slices.Equal(createCertificateIDs(api.standbyBodies[0]), both) {
+		t.Fatalf("result = %+v, lifecycle = %+v, error = %v, want a partial receipt with a copy that has both certificates", result, result.ProfileLifecycle, err)
+	}
+	api.createStatus = http.StatusCreated
+
+	// The copy is all that is left, or an interrupted cleanup left it next to
+	// the current profile.
+	api.answers["/v1/profiles/OLD1"] = `{"data":` + old + `}`
+	api.answers["/v1/profiles/OLD1/bundleId"] = `{"data":{"type":"bundleIds","id":"bundle-1"}}`
+	api.profileDevices["CURRENT1"] = api.devices
+	for _, profiles := range []string{copied, fmt.Sprintf(profile, "CURRENT1", "Team Dev") + "," + copied} {
+		api.bundleProfiles = `{"data":[` + profiles + `]}`
+		result, stderr, err := run("--dry-run")
+		if err != nil || len(api.mutations()) != 0 || result.ProfileLifecycle.TemporaryProfileID != "profile-standby" || !slices.Equal(result.CertificateIDs, []string{"cert-1"}) ||
+			strings.Contains(stderr, "nothing would change") || !strings.Contains(stderr, "delete temporary profile profile-standby") {
+			t.Fatalf("result = %+v, stderr = %q, error = %v, mutations = %v, want the copy reported", result, stderr, err, api.mutations())
+		}
+	}
+
+	api.bundleProfiles = `{"data":[` + copied + `]}`
+	if _, _, err := run("--confirm"); err != nil || len(api.createBodies) != 1 || !slices.Equal(createCertificateIDs(api.createBodies[0]), both) {
+		t.Fatalf("created = %+v, error = %v, want the rerun to keep both certificates", api.createBodies, err)
 	}
 }

@@ -386,6 +386,12 @@ func verifySigningResignProfileTrust(profile *pkcs7.PKCS7, now time.Time) error 
 		signer.Issuer.CommonName != "Apple iPhone Certification Authority" {
 		return fmt.Errorf("profile CMS signer is not an accepted Apple provisioning signer")
 	}
+	return verifySigningProfileChain(profile, now)
+}
+
+// verifySigningProfileChain checks that the signer of a profile chains to a
+// pinned Apple root.
+func verifySigningProfileChain(profile *pkcs7.PKCS7, now time.Time) error {
 	pool := x509.NewCertPool()
 	foundPinnedRoot := false
 	for _, certificate := range profile.Certificates {

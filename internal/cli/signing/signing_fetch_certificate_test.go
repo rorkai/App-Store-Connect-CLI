@@ -8,6 +8,7 @@ import (
 	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	modernpkcs12 "software.sslmate.com/src/go-pkcs12"
 )
 
@@ -399,6 +401,43 @@ func TestSigningFetchMinimumValidityDaysReplacesExpiringCertificate(t *testing.T
 				t.Fatalf("created profile certificate = %q, want cert-new", profileCertificateID)
 			}
 		})
+	}
+}
+
+func TestSigningFetchReadOnlyWritesNoCertificateFiles(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+	t.Setenv(readonly.EnvVar, "1")
+	client := newSigningFetchTestClient(t, func(req *http.Request) *http.Response {
+		if req.URL.Path == "/v1/bundleIds" {
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}]}`)
+		}
+		return signingFetchJSONResponse(http.StatusOK, `{"data":[]}`)
+	})
+	password := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(password, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output := t.TempDir()
+	d, _, _ := newSigningTestDeps()
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	cmd := newSigningFetchCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.Parse([]string{
+		"--bundle-id", "com.example.app",
+		"--profile-type", "IOS_APP_STORE",
+		"--create-missing",
+		"--create-missing-certificate",
+		"--identity-password-file", password,
+		"--output", output,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(context.Background()); !errors.Is(err, readonly.ErrRefused) {
+		t.Fatalf("error = %v, want the read-only refusal", err)
+	}
+	if entries, err := os.ReadDir(output); err != nil || len(entries) != 0 {
+		t.Fatalf("files after the refusal = %v (error %v), want none", entries, err)
 	}
 }
 

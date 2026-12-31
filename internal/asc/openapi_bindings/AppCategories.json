@@ -6,7 +6,7 @@
   ],
   "operations": [
     {"operation":"appCategories_getCollection","name":"GetAppCategories","options":"AppCategoriesOption","query":"buildAppCategoriesQuery","nextContext":"appCategories"},
-    {"operation":"appCategories_getInstance","name":"GetAppCategory","params":["categoryID"],"check":"require"},
+    {"operation":"appCategories_getInstance","name":"GetAppCategory","params":["categoryID"],"check":"require","options":"ViewOption","query":"buildViewQuery","single":true},
     {"operation":"appCategories_parent_getToOneRelated","name":"GetAppCategoryParent","params":["categoryID"],"check":"require","response":"AppCategoryResponse"},
     {"operation":"appCategories_subcategories_getToManyRelated","name":"GetAppCategorySubcategories","params":["categoryID"],"check":"require","options":"AppCategoriesOption","query":"buildAppCategoriesQuery","nextContext":"appCategorySubcategories","response":"AppCategoriesResponse","deviations":[{"problem":"sent query parameters [filter[platforms]] that the operation does not define","reason":"Shares its option type and query builder with GetAppCategories (GET /v1/appCategories), which defines it. asc categories subcategories, the only caller, sets the limit and never a platform."}]}
   ]

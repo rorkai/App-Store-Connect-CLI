@@ -1491,7 +1491,7 @@ asc web push-keys download --key-id KEY_ID --developer-team TEAM_ID --output-dir
 asc web push-keys revoke --key-id KEY_ID --developer-team TEAM_ID --confirm
 ```
 
-`create` and `download` save `AuthKey_<KEY_ID>.p8` with mode 0600 and print a receipt with the key ID, name, and saved path; private bytes are never printed. Both require `--confirm` because they consume Apple's one-time download, and the same platform, recovery-file, and no-retry rules as Sign in with Apple keys apply. `download` refuses a key that is not an APNs key. `revoke` follows the same rules as `sign-in-keys revoke`.
+`create` and `download` save `AuthKey_<KEY_ID>.p8` with mode 0600 and print a receipt with the key ID, name, and saved path; private bytes are never printed. `create` with `--bundle-id` adds the `bundleIds` and `environment` the key is limited to. Both require `--confirm` because they consume Apple's one-time download, and the same platform, recovery-file, and no-retry rules as Sign in with Apple keys apply. `download` refuses a key that is not an APNs key. `revoke` follows the same rules as `sign-in-keys revoke`.
 
 ## Session upkeep
 
