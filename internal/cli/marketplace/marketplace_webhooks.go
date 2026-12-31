@@ -58,8 +58,7 @@ Examples:
 				return nil
 			}
 		},
-		NextPath: "/v1/marketplaceWebhooks",
-		Deps:     d,
+		Deps: d,
 		FetchPage: func(ctx context.Context, client *asc.Client, _ string, limit int, next string) (asc.PaginatedResponse, error) {
 			opts := []asc.MarketplaceWebhooksOption{
 				asc.Limit[asc.MarketplaceWebhooksOption](limit),

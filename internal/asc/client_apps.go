@@ -80,7 +80,7 @@ func (c *Client) GetAppBetaTesterUsagesMetrics(ctx context.Context, appID string
 	query.appID = ""
 	path := fmt.Sprintf("/v1/apps/%s/metrics/betaTesterUsages", appID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("betaTesterUsages: %w", err)
 		}
 		path = query.nextURL

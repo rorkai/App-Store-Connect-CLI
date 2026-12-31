@@ -565,7 +565,8 @@ func checkPathBinding(op *Operation, b *OpBind) error {
 }
 
 // resourcePath builds the path into a variable with resourcePath; a paged
-// read builds it only when no next URL takes its place.
+// read builds it only when no next URL takes its place, which is then checked
+// against the path with ID for each ID.
 func (m *method) resourcePath() {
 	zero := ""
 	if m.result != "error" {
@@ -576,7 +577,7 @@ func (m *method) resourcePath() {
 		m.pre = append(m.pre, "path, err := "+build)
 		return
 	}
-	m.pre = append(m.pre, "var path string\nif query.nextURL == \"\" {\nvar err error\npath, err = "+build+"\n}")
+	m.pre = append(m.pre, "path := "+strconv.Quote(strings.ReplaceAll(pathFormat(m.op.Path), "%s", "ID"))+"\nif query.nextURL == \"\" {\nvar err error\npath, err = "+build+"\n}")
 }
 
 // payload builds the create or update body; the attributes argument is

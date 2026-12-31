@@ -156,7 +156,7 @@ func (c *Client) GetSubscriptionPlanAvailabilitiesForSubscription(ctx context.Co
 
 	path := fmt.Sprintf("/v1/subscriptions/%s/planAvailabilities", subID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionPlanAvailabilities: %w", err)
 		}
 		path = query.nextURL

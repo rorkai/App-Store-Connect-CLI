@@ -45,9 +45,14 @@ func TestNextURLRequestTargetsAreValidatedFirst(t *testing.T) {
 			validated := map[string]token.Pos{}
 			ast.Inspect(fn.Body, func(node ast.Node) bool {
 				call, ok := node.(*ast.CallExpr)
-				if ok && len(call.Args) == 1 {
-					if ident, ok := call.Fun.(*ast.Ident); ok && ident.Name == "validateNextURL" {
-						key := nodeSource(t, fset, call.Args[0])
+				if ok {
+					arg := map[string]int{"validateNextURL": 0, "ValidateNextPage": 1}
+					ident, _ := call.Fun.(*ast.Ident)
+					if ident == nil {
+						return true
+					}
+					if index, ok := arg[ident.Name]; ok {
+						key := nodeSource(t, fset, call.Args[index])
 						if _, seen := validated[key]; !seen {
 							validated[key] = call.Pos()
 						}

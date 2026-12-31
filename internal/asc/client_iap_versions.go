@@ -183,7 +183,7 @@ func (c *Client) getInAppPurchaseVersions(ctx context.Context, iapID string, str
 	}
 	path := fmt.Sprintf("/v2/inAppPurchases/%s/versions", iapID)
 	if q.nextURL != "" {
-		if err := validateNextURL(q.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, q.nextURL, path); err != nil {
 			return nil, fmt.Errorf("in-app-purchase-versions: %w", err)
 		}
 		path = q.nextURL

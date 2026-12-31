@@ -119,7 +119,7 @@ func (c *Client) GetTerritoryAvailabilities(ctx context.Context, availabilityID 
 	path := fmt.Sprintf("/v2/appAvailabilities/%s/territoryAvailabilities", availabilityID)
 	if query.nextURL != "" {
 		// Validate nextURL to prevent credential exfiltration
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("territoryAvailabilities: %w", err)
 		}
 		path = query.nextURL

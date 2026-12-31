@@ -341,7 +341,7 @@ func bundleIDsIncludedArrayPresent(included json.RawMessage) bool {
 func (c *Client) getBundleIDsPage(ctx context.Context, query *bundleIDsQuery) (*BundleIDsResponse, error) {
 	path := bundleIDsRequestPath(query)
 	if strings.TrimSpace(query.nextURL) != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("bundleIds: %w", err)
 		}
 		path = query.nextURL

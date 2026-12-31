@@ -47,7 +47,6 @@ Examples:
 		LimitMax:             alternativeDistributionMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		NextPath:             "/v1/alternativeDistributionPackages/*/versions",
 		Deps:                 d,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetAlternativeDistributionPackageVersions(ctx, id,
@@ -95,7 +94,6 @@ Examples:
 		LimitMax:             alternativeDistributionMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		NextPath:             "/v1/alternativeDistributionPackageVersions/*/deltas",
 		Deps:                 d,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetAlternativeDistributionPackageVersionDeltas(ctx, id,
@@ -123,7 +121,6 @@ Examples:
 		LimitMax:             alternativeDistributionMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		NextPath:             "/v1/alternativeDistributionPackageVersions/*/variants",
 		Deps:                 d,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetAlternativeDistributionPackageVersionVariants(ctx, id,

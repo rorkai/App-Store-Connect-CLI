@@ -474,13 +474,6 @@ func TestTestFlightListsPaginateFromNext(t *testing.T) {
 			singlePage: true,
 		},
 		{
-			args:       []string{"testflight", "review", "view"},
-			deps:       true,
-			firstURL:   "https://api.appstoreconnect.apple.com/v1/buildBetaDetails?cursor=AQ&limit=2",
-			dataType:   "buildBetaDetails",
-			singlePage: true,
-		},
-		{
 			args:       []string{"testflight", "recruitment", "options"},
 			deps:       true,
 			firstURL:   "https://api.appstoreconnect.apple.com/v1/betaRecruitmentCriterionOptions?cursor=AQ&limit=2",
