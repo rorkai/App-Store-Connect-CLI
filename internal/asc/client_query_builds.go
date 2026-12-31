@@ -16,6 +16,7 @@ type buildsQuery struct {
 	preReleasePlatforms  []string
 	preReleaseVersionIDs []string
 	betaReviewStates     []string
+	betaGroupIDs         []string
 	expired              *bool
 	include              []string
 	fields               []string
@@ -154,6 +155,11 @@ func WithBuildsBetaReviewStates(states []string) BuildsOption {
 			q.betaReviewStates = normalized
 		}
 	}
+}
+
+// WithBuildsBetaGroups filters builds by one or more beta group IDs.
+func WithBuildsBetaGroups(groupIDs []string) BuildsOption {
+	return func(q *buildsQuery) { q.betaGroupIDs = normalizeList(groupIDs) }
 }
 
 // WithBuildsPreReleaseVersion filters builds by a single pre-release version ID.

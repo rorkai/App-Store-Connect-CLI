@@ -22,6 +22,7 @@ func newBuildsCountCommand(d *shared.Deps) *ffcli.Command {
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	processingState := fs.String("processing-state", "", "Filter by processing state: VALID, PROCESSING, FAILED, INVALID, or all")
 	betaReviewState := fs.String("beta-review-state", "", "Filter by beta app review state, comma-separated ("+strings.Join(buildsListBetaReviewStates, ", ")+")")
+	groups := bindBuildsGroupFilterFlag(fs)
 	excludeExpired := fs.Bool("exclude-expired", false, "Exclude expired builds")
 	notExpired := fs.Bool("not-expired", false, "Alias for --exclude-expired")
 	output := d.BindOutputFlags(fs)
@@ -47,11 +48,16 @@ Examples:
   asc builds count --app "123456789" --processing-state VALID
   asc builds count --app "123456789" --processing-state all
   asc builds count --app "123456789" --beta-review-state "WAITING_FOR_REVIEW,IN_REVIEW"
+  asc builds count --app "123456789" --group "External Testers"
   asc builds count --app "123456789" --exclude-expired
   asc builds count --app "123456789" --version "2.1.0" --platform IOS --output json`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RejectBlankFlags(fs, "group"); err != nil {
+				return err
+			}
+
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
 				fmt.Fprintf(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)\n\n")
@@ -91,6 +97,11 @@ Examples:
 				return fmt.Errorf("builds count: %w", err)
 			}
 
+			groupIDs, err := resolveBuildsGroupFilter(requestCtx, client, resolvedAppID, groups.String())
+			if err != nil {
+				return fmt.Errorf("builds count: %w", err)
+			}
+
 			// Resolve pre-release version IDs when filtering by marketing version,
 			// matching the same lookup used in builds list.
 			var preReleaseVersionIDs []string
@@ -118,6 +129,9 @@ Examples:
 			}
 			if len(betaReviewStateValues) > 0 {
 				filterOpts = append(filterOpts, asc.WithBuildsBetaReviewStates(betaReviewStateValues))
+			}
+			if len(groupIDs) > 0 {
+				filterOpts = append(filterOpts, asc.WithBuildsBetaGroups(groupIDs))
 			}
 			if *excludeExpired || *notExpired {
 				filterOpts = append(filterOpts, asc.WithBuildsExpired(false))
