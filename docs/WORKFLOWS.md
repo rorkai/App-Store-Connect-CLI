@@ -346,6 +346,9 @@ the same path when resuming.
 The upload step is not executed again because its declared outputs were already
 persisted in the run-state file.
 
+A run that finished successfully cannot be resumed: a step whose `if` was false
+could otherwise run after `after_all`. Start a new run instead.
+
 Notes:
 
 - `VERSION` must be a valid next marketing version for your app. If the latest

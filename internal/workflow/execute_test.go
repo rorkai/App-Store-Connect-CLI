@@ -2162,3 +2162,30 @@ func TestRun_ResumeRestoresSkippedSubWorkflowLikeItRan(t *testing.T) {
 		})
 	}
 }
+
+func TestRun_ResumeOfFinishedRunRunsNothing(t *testing.T) {
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "ledger")
+	def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{"env": {"LEDGER": %q}, "workflows": {"ship": {"steps": [
+		"true",
+		{"if": "WF_TEST_SEND", "run": "echo sent >> \"$LEDGER\""}
+	]}}}`, ledger))
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(dir, "runs")
+	t.Setenv("WF_TEST_SEND", "0")
+	first, err := Run(context.Background(), def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("WF_TEST_SEND", "1")
+	opts.ResumeRunID = first.RunID
+	_, err = Run(context.Background(), def, opts)
+	if !errors.Is(err, ErrResumeRejected) || !strings.Contains(err.Error(), "already finished successfully") {
+		t.Errorf("err = %v, want the finished run refused", err)
+	}
+	if got := readFileOrEmpty(t, ledger); got != "" {
+		t.Errorf("resume ran a step the finished run had skipped: %q", got)
+	}
+}
