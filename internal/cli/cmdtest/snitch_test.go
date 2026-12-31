@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 )
 
 func TestSnitchUsageErrors(t *testing.T) {
@@ -238,6 +240,16 @@ func TestSnitchDryRunNoToken(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "test dry run") {
 		t.Fatalf("expected issue title in dry-run output, got %q", stderr)
+	}
+}
+
+func TestSnitchKeepsHelpTextAfterTerminator(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("GH_TOKEN", "")
+
+	_, stderr, code := runWithDeps(t, nil, "snitch", "--dry-run", "--", "fails with", "--help")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "Title: fails with --help\n") {
+		t.Fatalf("exit code = %d, stderr = %q; want a preview of the literal text", code, stderr)
 	}
 }
 

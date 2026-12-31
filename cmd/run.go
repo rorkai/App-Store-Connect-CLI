@@ -975,14 +975,16 @@ func commandAcceptsPositionalPayload(commandPath []string) bool {
 func requestedHelpArgs(root *ffcli.Command, args []string) ([]string, bool) {
 	command := root
 	commandPath := []string{root.Name}
-	firstPositional, firstEmpty := -1, -1
+	firstPositional := -1
 	var flags, positionals []string
 	for i := 0; i < len(args); {
 		token := args[i]
 		if token == "" {
-			if firstPositional < 0 && firstEmpty < 0 {
-				firstEmpty = i
+			// Flag parsing stops at an empty argument, as at any positional.
+			if firstPositional < 0 {
+				firstPositional = i
 			}
+			positionals = append(positionals, token)
 			i++
 			continue
 		}
@@ -1000,14 +1002,6 @@ func requestedHelpArgs(root *ffcli.Command, args []string) ([]string, bool) {
 			}
 		}
 		if isHelpToken(token) {
-			if firstEmpty >= 0 {
-				// Flag parsing stops at an empty argument, so a help request
-				// after it would run the command.
-				normalized := append([]string(nil), args[:firstEmpty]...)
-				normalized = append(normalized, token)
-				normalized = append(normalized, args[firstEmpty:i]...)
-				return append(normalized, args[i+1:]...), true
-			}
 			if firstPositional < 0 {
 				return args, true
 			}
@@ -1049,6 +1043,7 @@ func markLeadingFlagTerminator(root *ffcli.Command, args []string) []string {
 		findDirectSubcommand(root, "api"),
 		findDirectSubcommand(root, "schema"),
 		findDirectSubcommand(root, "search"),
+		findDirectSubcommand(root, "snitch"),
 	}
 	if workflow := findDirectSubcommand(root, "workflow"); workflow != nil {
 		interspersed = append(interspersed, findDirectSubcommand(workflow, "run"))
