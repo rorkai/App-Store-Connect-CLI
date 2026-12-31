@@ -37,7 +37,7 @@ NATIVE_CHECKS = {
         f"{DARWIN_TEST} -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation|Darwin'",
         f"{DARWIN_TEST} -count=1 ./internal/xcode ./internal/distribution ./internal/cli/notarization",
         f"{DARWIN_TEST} -count=1 ./internal/cli/signing"
-        " -run '^Test((Configure|Validate)Persistent|PersistentSigning|SigningKeychain|RunKeychain|SecurityUtilities|ParseKeychain|(Run|Parse|Validate|Remove|Recover|Verify|With|Install|Write|Classify)SigningRun|SigningRun|ActiveSigningRun|UtilityFailure|ReadCodesignEntitlements|VerifyPackedSigningResignIPAProjects|SigningResign(AppClip|BundleID|Command|Output|Rebase|Invalid|Preflight|Operational))'",
+        " -run '^Test((Configure|Validate)Persistent|PersistentSigning|SigningKeychain|RunKeychain|SecurityUtilities|ParseKeychain|(Run|Parse|Validate|Remove|Recover|Verify|With|Install|Write|Classify)SigningRun|SigningRun|SigningPrivateKeys|ActiveSigningRun|UtilityFailure|ReadCodesignEntitlements|VerifyPackedSigningResignIPAProjects|SigningResign(AppClip|BundleID|Command|Output|Rebase|Invalid|Preflight|Operational))'",
         f"{DARWIN_CFLAGS} {DARWIN_LDFLAGS} go test -race -short -count=1 ./internal/keychainprompt",
         *(
             f"{DARWIN_BUILD} GOARCH={arch} GOOS=darwin MACOSX_DEPLOYMENT_TARGET=13.0 go build '-ldflags=-s -w' -o build/asc_dev_macos_{arch} ."

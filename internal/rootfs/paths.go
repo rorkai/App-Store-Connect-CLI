@@ -437,7 +437,7 @@ func (r Root) CheckDirectoryWritable(name string, perm os.FileMode) error {
 	}
 	defer directory.Close()
 
-	probe, probeName, err := secureopen.CreateTempNoFollowInRoot(directory, ".", ".asc-write-probe-*", perm)
+	probe, probeName, err := r.createStagingFile(directory, ".asc-write-probe-*", perm)
 	if err != nil {
 		return err
 	}

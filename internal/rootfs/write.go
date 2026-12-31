@@ -54,7 +54,7 @@ func (r Root) writeFromPreservingMetadata(
 		r.afterValidationForTest()
 	}
 
-	temporary, temporaryName, err := r.createStagingFile(parent, perm)
+	temporary, temporaryName, err := r.createStagingFile(parent, temporaryFilePattern, perm)
 	if err != nil {
 		return 0, err
 	}

@@ -20,7 +20,7 @@ macos() {
   go test -short -count=1 ./internal/auth -run 'Darwin'
   go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation|Darwin'
   go test -short -count=1 ./internal/xcode ./internal/distribution ./internal/cli/notarization
-  go test -short -count=1 ./internal/cli/signing -run '^Test((Configure|Validate)Persistent|PersistentSigning|SigningKeychain|RunKeychain|SecurityUtilities|ParseKeychain|(Run|Parse|Validate|Remove|Recover|Verify|With|Install|Write|Classify)SigningRun|SigningRun|ActiveSigningRun|UtilityFailure|ReadCodesignEntitlements|VerifyPackedSigningResignIPAProjects|SigningResign(AppClip|BundleID|Command|Output|Rebase|Invalid|Preflight|Operational))'
+  go test -short -count=1 ./internal/cli/signing -run '^Test((Configure|Validate)Persistent|PersistentSigning|SigningKeychain|RunKeychain|SecurityUtilities|ParseKeychain|(Run|Parse|Validate|Remove|Recover|Verify|With|Install|Write|Classify)SigningRun|SigningRun|SigningPrivateKeys|ActiveSigningRun|UtilityFailure|ReadCodesignEntitlements|VerifyPackedSigningResignIPAProjects|SigningResign(AppClip|BundleID|Command|Output|Rebase|Invalid|Preflight|Operational))'
   go test -race -short -count=1 ./internal/keychainprompt
   MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_macos_arm64 .
   MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_macos_amd64 .
