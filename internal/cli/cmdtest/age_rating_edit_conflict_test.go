@@ -81,6 +81,21 @@ func TestAgeRatingEditConflictNamesRejectedFlag(t *testing.T) {
 	}
 }
 
+// App Store Connect names one unanswered question per attempt.
+func TestAgeRatingEditNamesEveryOpenAnswer(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/100000001/appInfos", "fields[appInfos]=state", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/appInfos/info-1/ageRatingDeclaration"), asctest.JSON(http.StatusOK, `{"data":{"type":"ageRatingDeclarations","id":"decl-1","attributes":{"advertising":null,"ageAssurance":false,"alcoholTobaccoOrDrugUseOrReferences":"NONE","contests":null,"datingAndRelationships":false,"gambling":null,"gamblingSimulated":"NONE","gunsOrOtherWeapons":"NONE","healthOrWellnessTopics":false,"horrorOrFearThemes":"NONE","kidsAgeBand":null,"lootBox":false,"matureOrSuggestiveThemes":null,"medicalOrTreatmentInformation":"NONE","messagingAndChat":false,"parentalControls":false,"profanityOrCrudeHumor":"NONE","sexualContentGraphicAndNudity":"NONE","sexualContentOrNudity":"NONE","sharedLocation":false,"socialMedia":null,"socialMediaAgeRestricted":false,"unrestrictedWebAccess":false,"userGeneratedContent":false,"violenceCartoonOrFantasy":"NONE","violenceRealistic":"NONE","violenceRealisticProlongedGraphicOrSadistic":"NONE"}}}`))
+	reg.Register(asctest.PATCH("/v1/ageRatingDeclarations/decl-1"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","title":"The provided entity is missing a required attribute","detail":"Required.","source":{"pointer":"/data/attributes/matureOrSuggestiveThemes"}}]}`))
+
+	_, _, runErr := runRootWithDeps(t, stubClient(t, reg), "age-rating", "edit", "--app", "100000001", "--gambling", "false")
+
+	const want = "This declaration has no answer yet for --advertising, --contests, --mature-suggestive, --social-media. Pass them all"
+	if hinted, ok := errors.AsType[*shared.HintedError](runErr); !ok || !strings.HasPrefix(hinted.Hint, want) {
+		t.Fatalf("hint = %+v, want prefix %q; error %v", hinted, want, runErr)
+	}
+}
+
 func TestAgeRatingEditStateConflictNamesEditableAppInfo(t *testing.T) {
 	const editableHint = "App info APP_INFO_ID is not editable; the app's editable app info is EDITABLE_APP_INFO_ID. Retry with --app-info-id EDITABLE_APP_INFO_ID, or omit --app-info-id to let --app select it."
 	const genericHint = "App Store Connect changes the age rating only while its app info is editable, such as PREPARE_FOR_SUBMISSION. Check app info states with `asc apps info list --app APP_ID` and retry with --app-info-id APP_INFO_ID on an editable one, or create the next version with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM` first."

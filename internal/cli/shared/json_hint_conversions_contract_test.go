@@ -26,7 +26,7 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/ads/endpoints.go:validatePlatformQueryMigration":                                "migrations holds only source literals naming legacy fields",
 	"internal/cli/ads/endpoints.go:withBodyHint":                                                  "spec comes from the source-defined Apple Ads endpoint table and bodyRule holds source text without values from the file",
 	"internal/cli/ads/v5_removal.go:removedAdsV5UsageError":                                       "guidance is a literal or a replacement from the source v5 replacement table",
-	"internal/cli/agerating/age_rating.go:explainAgeRatingEditError":                              "flagName is a value of the source table ageRatingAttributeFlags",
+	"internal/cli/agerating/age_rating.go:explainAgeRatingEditError":                              "flag names come from the source table ageRatingAttributeFlags and the flag lists of --all-none",
 	"internal/cli/analytics/analytics_compare.go:compareDateUsageError":                           "reportDateError hints hold source flag names and formats, plus dates re-rendered from time.Parse as YYYY-MM-DD, never raw input",
 	"internal/cli/analytics/analytics_sales.go:newAnalyticsSalesCommand":                          "normalizer errors are fixed text listing allowed values, and reportDateError hints add only dates re-rendered from time.Parse as YYYY-MM-DD; salesType is a validated enum and the combinations come from the source table",
 	"internal/cli/analytics/analytics_sales_range.go:runSalesReportRange":                         "reportDateError hints hold source flag names and formats, plus dates re-rendered from time.Parse or the clock, never raw input",
