@@ -182,6 +182,10 @@ func fetchAllSubscriptionVersions(ctx context.Context, client *asc.Client, subsc
 	first, err := client.GetSubscriptionVersions(ctx, subscriptionID, asc.Limit[asc.SubscriptionVersionsOption](200))
 	if err == nil {
 		err = asc.PaginateEach(ctx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
+			next, err := asc.ScopedContinuationURL(next, fmt.Sprintf("/v1/subscriptions/%s/versions", subscriptionID))
+			if err != nil {
+				return nil, err
+			}
 			return client.GetSubscriptionVersions(ctx, subscriptionID, asc.NextURL[asc.SubscriptionVersionsOption](next))
 		}, func(page asc.PaginatedResponse) error {
 			resp, ok := page.(*asc.SubscriptionVersionsResponse)
@@ -490,6 +494,10 @@ func LoadReviewSubscriptionGroupVersions(ctx context.Context, client *asc.Client
 		first, err := client.GetSubscriptionGroupVersions(ctx, groupID, asc.Limit[asc.SubscriptionGroupVersionsOption](200))
 		if err == nil {
 			err = asc.PaginateEach(ctx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
+				next, err := asc.ScopedContinuationURL(next, fmt.Sprintf("/v1/subscriptionGroups/%s/versions", groupID))
+				if err != nil {
+					return nil, err
+				}
 				return client.GetSubscriptionGroupVersions(ctx, groupID, asc.NextURL[asc.SubscriptionGroupVersionsOption](next))
 			}, func(page asc.PaginatedResponse) error {
 				versions, ok := page.(*asc.SubscriptionGroupVersionsResponse)

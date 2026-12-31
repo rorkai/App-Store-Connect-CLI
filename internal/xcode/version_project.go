@@ -43,6 +43,9 @@ type versionConfiguration struct {
 	projectLevel    bool
 	buildSettings   serialized.Object
 	baseReferenceID string
+	// scheduledXCConfig names the settings whose xcconfig value the running
+	// edit replaces when it writes its files.
+	scheduledXCConfig map[string]bool
 }
 
 type structuredVersionProject struct {
@@ -642,6 +645,9 @@ func (project *structuredVersionProject) rejectSharedConfigurations(targetName s
 }
 
 func (project *structuredVersionProject) resolveSetting(configuration *versionConfiguration, setting string) (string, string, error) {
+	if value, ok := project.requestedReferences[setting]; ok && configuration.scheduledXCConfig[setting] {
+		return value, project.projectFilePath, nil
+	}
 	value, ok, err := directBuildSetting(configuration.buildSettings, setting)
 	if err != nil {
 		return "", "", err
@@ -1210,15 +1216,18 @@ func (project *structuredVersionProject) setVersion(ctx context.Context, opts Se
 			requestedValues[requested.name] = requested.value
 		}
 	}
+	// One change below can alter other settings and what a target inherits, so
+	// read the values for the receipt first.
+	previousValues := make(map[string]map[string]string, len(requestedValues))
+	for setting := range requestedValues {
+		previousValues[setting] = make(map[string]string, len(selected))
+		for _, configuration := range selected {
+			previousValues[setting][configuration.id], _, _ = project.resolveSetting(configuration, setting)
+		}
+	}
 	for _, requested := range settings {
 		if requested.value == "" {
 			continue
-		}
-		// A project-level change below can alter what a target inherits, so read
-		// the values for the receipt first.
-		previousValues := make(map[string]string, len(selected))
-		for _, configuration := range selected {
-			previousValues[configuration.id], _, _ = project.resolveSetting(configuration, requested.name)
 		}
 		handled := make(map[string]bool)
 		handlingErrors := make(map[string]error)
@@ -1263,6 +1272,10 @@ func (project *structuredVersionProject) setVersion(ctx context.Context, opts Se
 						mutation.configurations = appendVersionConfigurationOnce(mutation.configurations, configuration)
 						xcconfigMutations[pathKey][requested.name] = mutation
 					}
+					if configuration.scheduledXCConfig == nil {
+						configuration.scheduledXCConfig = make(map[string]bool)
+					}
+					configuration.scheduledXCConfig[requested.name] = true
 					continue
 				}
 			}
@@ -1286,7 +1299,7 @@ func (project *structuredVersionProject) setVersion(ctx context.Context, opts Se
 					}
 					configuration.buildSettings[requested.name] = requested.value
 					pbxprojChanged = true
-					changes = append(changes, versionChangeForConfiguration(configuration, requested.name, previousValues[configuration.id], requested.value, project.projectFilePath, project.projectSource))
+					changes = append(changes, versionChangeForConfiguration(configuration, requested.name, previousValues[requested.name][configuration.id], requested.value, project.projectFilePath, project.projectSource))
 				} else {
 					handlingErrors[configuration.id] = resolveErr
 				}

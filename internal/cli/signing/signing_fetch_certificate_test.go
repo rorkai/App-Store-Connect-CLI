@@ -883,6 +883,36 @@ func TestSigningCertificateOutputsFollowOnlyASelectedSymlink(t *testing.T) {
 	if err := byDefault.Prepare(paths, false); !errors.Is(err, rootfs.ErrSymlink) {
 		t.Fatalf("Prepare(default directory) error = %v, want ErrSymlink", err)
 	}
+	// The profile and certificate still go to the default directory.
+	elsewhere := &signingCertificateOutputs{BasePath: link}
+	defer elsewhere.Close()
+	if err := elsewhere.Prepare([]string{filepath.Join(t.TempDir(), "distribution.key")}, false); !errors.Is(err, rootfs.ErrSymlink) {
+		t.Fatalf("Prepare(default directory, key elsewhere) error = %v, want ErrSymlink", err)
+	}
+}
+
+func TestCheckDefaultOutputDirectoryRefusesADirectoryReplacedAfterOpening(t *testing.T) {
+	directory, target := filepath.Join(t.TempDir(), "signing"), t.TempDir()
+	if err := os.Symlink(target, directory); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	root, err := rootfs.New(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := os.Remove(directory); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDefaultOutputDirectory(root, directory); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("removed directory error = %v, want ErrNotExist", err)
+	}
+	if err := os.Mkdir(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDefaultOutputDirectory(root, directory); !errors.Is(err, rootfs.ErrSymlink) {
+		t.Fatalf("replaced directory error = %v, want ErrSymlink", err)
+	}
 }
 
 func TestSigningCertificateOutputsForceReplacesRegularFilesButRefusesSymlinks(t *testing.T) {

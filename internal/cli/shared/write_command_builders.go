@@ -150,7 +150,7 @@ func buildWriteCommand(config WriteCommandConfig, verb string) *ffcli.Command {
 	}
 	app := new(string)
 	if config.AppUsage != "" {
-		app = fs.String("app", "", config.AppUsage)
+		app = BindResourceIDFlag(fs, "app", "apps", config.AppUsage)
 	}
 	values := make([]*string, len(config.Fields))
 	updateFlags := make([]any, len(config.Fields))

@@ -443,7 +443,7 @@ func TestAppInfoSetFromDirPartialFailureReturnsReportedError(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	inputDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(inputDir, "en-US.json"), []byte(`{"description":"English description","whatsNew":"Bug fixes"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(inputDir, "en-US.json"), []byte(`{"description":"English description","whatsNew":"Bug fixes","whats-new":" Bug fixes "}`), 0o644); err != nil {
 		t.Fatalf("write en-US file: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(inputDir, "de-DE.json"), []byte(`{"description":"Deutsche Beschreibung","whatsNew":"Fehlerbehebungen"}`), 0o644); err != nil {
