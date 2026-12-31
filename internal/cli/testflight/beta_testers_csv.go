@@ -37,7 +37,7 @@ type betaTestersCSVRow struct {
 func newBetaTestersExportCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("export", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app IDs or bundle IDs, comma-separated; one app with --group, --build-id, or --include-groups (or ASC_APP_ID env)")
 	outputPath := fs.String("output", "", "Output CSV file path (required)")
 	group := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group name or ID to filter (optional)")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to filter (optional)")

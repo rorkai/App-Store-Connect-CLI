@@ -82,7 +82,7 @@ const betaTesterIncludedRelationshipsWarning = "Warning: included relationships 
 func newBetaTestersListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app IDs or bundle IDs, comma-separated; one app with --group or --build-id (or ASC_APP_ID env)")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to filter")
 	shared.BindFlagAlias(fs, "build", "build-id")
 	group := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group name or ID to filter")

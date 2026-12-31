@@ -586,7 +586,7 @@ func newAnalyticsDownloadCommand(d *shared.Deps) *ffcli.Command {
 	instanceID := shared.BindResourceIDFlag(fs, "instance-id", "analyticsReportInstances", "Analytics report instance ID")
 	segmentID := shared.BindResourceIDFlag(fs, "segment-id", "analyticsReportSegments", "Analytics report segment ID (required if multiple)")
 	output := fs.String("output", "", "Output file path (default: analytics_report_{requestId}_{instanceId}.csv.gz, with a segment-specific suffix when --segment-id is set)")
-	decompress := fs.Bool("decompress", false, "Decompress gzip output to .csv")
+	decompress := fs.Bool("decompress", false, "Also save a decompressed copy: .csv, or .txt with --all-segments or --report")
 	outputFlags := shared.BindMetadataOutputFlags(fs)
 	allSegments := fs.Bool("all-segments", false, "Download every segment of the report instance")
 	outputDir := fs.String("output-dir", "", "New or empty output directory (required with --all-segments or --report)")
