@@ -205,7 +205,7 @@ func TestPricingAvailabilityRemoveFromSaleReportsUnprovenTerritories(t *testing.
 			registerRemoveFromSaleReads(reg, singlePlatformAppStoreVersions, false, territoryAvailabilityBody(true, true))
 			registerRemoveFromSalePatch(reg, "ta-usa", http.StatusOK)
 			registerRemoveFromSalePatch(reg, "ta-fra", http.StatusUnprocessableEntity)
-			reg.Register(asctest.GET("/v2/appAvailabilities/availability-1/territoryAvailabilities"), test.finalRead)
+			reg.Register(asctest.GET("/v2/appAvailabilities/availability-1/territoryAvailabilities", territoryAvailabilitiesFields, "include=territory", "limit=200"), test.finalRead)
 
 			stdout, _, err := runCommand(t, []string{"pricing", "availability", "remove-from-sale", "--app", "app-1", "--confirm", "--output", "json"})
 			if err == nil {
