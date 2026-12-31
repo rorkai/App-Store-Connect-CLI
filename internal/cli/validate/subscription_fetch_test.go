@@ -485,7 +485,7 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 		len(annual.Localizations) != 1 || annual.Localizations[0].Locale != "fr-FR" || len(annual.PlanAvailabilities) != 1 || annual.PlanAvailabilities[0].PlanType != "UPFRONT" {
 		t.Fatalf("unexpected compound annual sub: %+v", annual)
 	}
-	if monthly.ProductID != "pro.monthly" || !monthly.HasImage || len(monthly.ImageChecksums) != 1 || monthly.ImageChecksums[0] != "d8e546f1" || monthly.ReviewScreenshotID != "shot-1" || monthly.IntroductoryOfferCount != 1 || monthly.AvailabilityID != "avail-1" || len(monthly.PlanAvailabilities) != 1 {
+	if monthly.ProductID != "pro.monthly" || !monthly.HasImage || len(monthly.ImageChecksums) != 1 || monthly.ImageChecksums[0] != "d8e546f1" || monthly.ReviewScreenshotID != "shot-1" || monthly.IntroductoryOfferCount != 2 || monthly.AvailabilityID != "avail-1" || len(monthly.PlanAvailabilities) != 1 {
 		t.Fatalf("unexpected compound monthly sub: %+v", monthly)
 	}
 	if len(monthly.GroupLocalizations) != 2 || monthly.GroupLocalizations[0].Locale != "en-US" || monthly.GroupLocalizations[1].Locale != "fr-FR" {
@@ -549,5 +549,31 @@ func TestFetchSubscriptions_KeepsIncludedImageWhenImageListReturnsNotFound(t *te
 	}
 	if len(subs) != 1 || !subs[0].HasImage || subs[0].ImageCheckSkipped || len(subs[0].ImageChecksums) != 0 {
 		t.Fatalf("expected the included image to count without partial checksums, got %+v", subs)
+	}
+}
+
+func TestFetchSubscriptionWinBackOfferCount(t *testing.T) {
+	const next = `"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/sub-1/winBackOffers?cursor=two"}`
+	for _, test := range []struct {
+		name, first  string
+		wantRequests int
+	}{
+		{name: "total", first: `{"data":[{"type":"winBackOffers","id":"offer-1"}],"meta":{"paging":{"total":3,"limit":1}},` + next + `}`, wantRequests: 1},
+		{name: "pages without a total", first: `{"data":[{"type":"winBackOffers","id":"offer-1"},{"type":"winBackOffers","id":"offer-2"}],` + next + `}`, wantRequests: 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requests := 0
+			client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				if req.URL.Query().Get("cursor") == "two" {
+					return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"winBackOffers","id":"offer-3"}],"links":{}}`)
+				}
+				return buildsJSONResponse(http.StatusOK, test.first)
+			}))
+			count, status, err := fetchSubscriptionWinBackOfferCount(context.Background(), client, "sub-1")
+			if err != nil || !status.Verified || count != 3 || requests != test.wantRequests {
+				t.Fatalf("count = %d, status = %+v, error = %v, requests = %d; want 3 offers from %d requests", count, status, err, requests, test.wantRequests)
+			}
+		})
 	}
 }
