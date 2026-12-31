@@ -120,6 +120,49 @@ func TestPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T) {
 	}
 }
 
+func TestAllowMissingAcceptsUnsetPricingAndAvailability(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	for _, test := range []struct {
+		name string
+		path string
+		body string
+		args []string
+		want string
+	}{
+		{
+			name: "app availability",
+			path: "/v1/apps/app-1/appAvailabilityV2",
+			body: appAvailabilityNotConfiguredBody,
+			args: []string{"pricing", "availability", "view", "--app", "app-1"},
+			want: `{"appId":"app-1","configured":false}`,
+		},
+		{
+			name: "in-app purchase availability",
+			path: "/v2/inAppPurchases/9000000001/inAppPurchaseAvailability",
+			body: iapAvailabilityNotConfiguredBody,
+			args: []string{"iap", "pricing", "availability", "view", "--iap-id", "9000000001"},
+			want: `{"iapId":"9000000001","configured":false}`,
+		},
+		{
+			name: "app price",
+			path: "/v1/apps/app-1/appPriceSchedule",
+			body: appPriceScheduleNotConfiguredBody,
+			args: []string{"pricing", "current", "--app", "app-1"},
+			want: `{"appId":"app-1","configured":false}`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := newNotFoundServer(t, test.path, test.body)
+			stdout, stderr, runErr := runPricingAvailabilityView(t, server, append(test.args, "--allow-missing", "--output", "json")...)
+			if runErr != nil || stderr != "" || stdout != test.want+"\n" {
+				t.Fatalf("stdout = %q, stderr = %q, error = %v; want only %s", stdout, stderr, runErr, test.want)
+			}
+		})
+	}
+}
+
 func TestPricingAvailabilityViewUnknownAppStillReturnsNotFound(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

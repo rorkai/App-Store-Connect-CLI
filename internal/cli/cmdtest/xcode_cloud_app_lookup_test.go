@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -149,5 +150,23 @@ func TestXcodeCloudProductsTreatsNumericAppAsIDBeforeExactNameLookup(t *testing.
 	}
 	if callCount := len(reg.Requests()); callCount != 1 {
 		t.Fatalf("expected exactly 1 request, got %d", callCount)
+	}
+}
+
+func TestXcodeCloudWithoutProductSaysHowToSetItUp(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const want = "This app does not use Xcode Cloud yet. Create its first workflow in Xcode; asc and App Store Connect cannot create the first one."
+	for format, wantStderr := range map[string]string{"text": "Hint: " + want, "json": `"hint":"` + want + `"`} {
+		t.Run(format, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/ciProducts", "filter[app]=123456789", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[]}`))
+
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", format, "xcode-cloud", "workflows", "--app", "123456789")
+			if code != cmd.ExitError || !strings.Contains(stderr, wantStderr) {
+				t.Fatalf("exit = %d, stderr = %q; want 1 and %q", code, stderr, wantStderr)
+			}
+		})
 	}
 }

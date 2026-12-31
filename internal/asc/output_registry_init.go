@@ -298,6 +298,7 @@ func registerAllOutputRenderers() {
 	registerRows(appPricePointsRows)
 	registerRows(appPriceScheduleRows)
 	registerRows(appPriceScheduleNotConfiguredRows)
+	registerRows(availabilityNotConfiguredRows)
 	registerRows(appPricesRows)
 	registerRowsWithSingleResourceAdapter(buildsRows)
 	registerRows(buildsCountRows)

@@ -442,6 +442,9 @@ Control which territories can purchase your in-app purchases.
 
 ```bash
 asc iap pricing availability view --iap-id "IAP_ID"
+
+# Exit 0 with "configured": false when nothing is set yet
+asc iap pricing availability view --iap-id "IAP_ID" --allow-missing
 ```
 
 ### Set Availability

@@ -37,6 +37,7 @@ func newIAPAvailabilityGetCommand(d *shared.Deps) *ffcli.Command {
 	appID := addIAPLookupAppFlag(fs)
 	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
 	include := fs.String("include", "", "Include related resources in JSON: availableTerritories")
+	allowMissing := fs.Bool("allow-missing", false, "Return configured=false (exit 0) when the in-app purchase has no availability yet")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -52,7 +53,8 @@ ID from data.id to asc iap pricing availabilities available-territories with
 
 Examples:
   asc iap pricing availability view --iap-id "IAP_ID"
-  asc iap pricing availability view --iap-id "IAP_ID" --include availableTerritories --output json`,
+  asc iap pricing availability view --iap-id "IAP_ID" --include availableTerritories --output json
+  asc iap pricing availability view --iap-id "IAP_ID" --allow-missing`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -82,6 +84,9 @@ Examples:
 			)
 			if err != nil {
 				if asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
+					if *allowMissing {
+						return d.PrintOutput(&asc.AvailabilityNotConfiguredResult{IAPID: iapValue}, *output.Output, *output.Pretty)
+					}
 					appArg := ""
 					if appValue := strings.TrimSpace(d.ResolveAppID(*appID)); appValue != "" {
 						appArg = "--app " + shared.ShellQuoteFlagValueOr(appValue, "APP_ID") + " "
