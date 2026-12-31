@@ -22,6 +22,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	modernpkcs12 "software.sslmate.com/src/go-pkcs12"
 )
 
