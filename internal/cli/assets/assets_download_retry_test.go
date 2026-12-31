@@ -31,6 +31,7 @@ func TestDownloadURLToFileRetries(t *testing.T) {
 		maxDelay     string
 		noRetries    bool
 		noOverwrite  bool
+		empty        bool
 	}{
 		{name: "server error", status: 500, wantAttempts: 2},
 		{name: "delivery forbidden", status: 403, retryAfter: "1", wantAttempts: 2, wantWait: time.Second},
@@ -48,6 +49,8 @@ func TestDownloadURLToFileRetries(t *testing.T) {
 		{name: "cancelled transfer", partial: true, cancel: true, wantAttempts: 1},
 		{name: "retry budget", partial: true, permanent: true, wantAttempts: 4},
 		{name: "not found", status: 404, wantAttempts: 1},
+		{name: "partial content", status: 206, wantAttempts: 1},
+		{name: "empty body", status: 200, empty: true, wantAttempts: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "3")
@@ -103,6 +106,9 @@ func TestDownloadURLToFileRetries(t *testing.T) {
 								}
 								resp.Header.Set("Retry-After", hint)
 								resp.Body = io.NopCloser(strings.NewReader("private-value"))
+								if tc.empty {
+									resp.Body = http.NoBody
+								}
 							}
 						}
 						return resp, nil
