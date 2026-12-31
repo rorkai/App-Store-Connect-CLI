@@ -820,9 +820,19 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "Try:\n  --processing-state\n",
 		},
 		{
-			name: "beta-group maps to group",
-			args: []string{"testflight", "testers", "list", "--app", "1234567890", "--beta-group", "Staff"},
-			want: "Try:\n  --group\n",
+			name: "beta-group maps to the beta group's ID",
+			args: []string{"testflight", "groups", "builds", "list", "--beta-group", "Staff"},
+			want: "Try:\n  --group-id\n",
+		},
+		{
+			name: "beta-group is not a subscription group",
+			args: []string{"subscriptions", "list", "--beta-group", "Staff"},
+			want: "for `asc subscriptions list`\nFor help:",
+		},
+		{
+			name: "status is not the state filter that needs --latest",
+			args: []string{"builds", "info", "--build-id", "build-1", "--status", "VALID"},
+			want: "for `asc builds info`\nFor help:",
 		},
 		{
 			name: "localizations list asc-app-id maps to app",

@@ -50,14 +50,12 @@ var flagSynonyms = map[string][]string{
 	"version":     {"version-id", "app-store-version-id"},
 	"version-id":  {"version", "app-store-version-id", "id"},
 
-	"beta-group":  {"group", "group-id"},
 	"count":       {"limit"},
 	"max":         {"limit"},
 	"max-results": {"limit"},
 	"order":       {"sort"},
 	"page-size":   {"limit"},
 	"per-page":    {"limit"},
-	"status":      {"processing-state"},
 
 	"app-store-version-id": {"version-id"},
 	"in-app-purchase-id":   {"iap-id"},
@@ -95,9 +93,21 @@ var conditionalSynonyms = map[string][]conditionalSynonym{
 	"app-store-version-id": {
 		{target: "version", when: (&lazyregexp.Regexp{Expr: `(?i)\bversion IDs?\b`}).MatchString},
 	},
+	// Subscriptions, Game Center and customer groups also use --group-id.
+	"beta-group": {{target: "group", when: isBetaGroupUsage}, {target: "group-id", when: isBetaGroupUsage}},
+	// builds info takes the filter only with --latest.
+	"status": {{target: "processing-state", when: func(usage string) bool { return !strings.Contains(usage, "for --latest") }}},
 	// Only a `--path` whose help names the artifact, never a metadata directory.
 	"ipa": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bipa\b`}).MatchString}},
 	"pkg": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bpkg\b`}).MatchString}},
+}
+
+var otherGroupUsagePattern = &lazyregexp.Regexp{Expr: `(?i)subscription group|game center|app[ -]group|storekit`}
+
+// isBetaGroupUsage reports whether a group flag takes a TestFlight group. Some
+// of those flags only say "Group ID", so the other kinds are ruled out.
+func isBetaGroupUsage(usage string) bool {
+	return !otherGroupUsagePattern.MatchString(usage)
 }
 
 // pathValuedUsagePattern matches help text that describes a filesystem
