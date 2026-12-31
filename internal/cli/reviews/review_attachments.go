@@ -355,6 +355,7 @@ Examples:
 			if err != nil {
 				return withDeletedReviewAttachments(fmt.Errorf("review attachments-upload: %w", err), reviewAttachmentAfterReplaceHint, detailID, replaced)
 			}
+			_ = source.Close() // Windows keeps an open file from being moved.
 			if *wait {
 				if resp, err = waitForReviewAttachment(ctx, d, client, resp, *timeout); err != nil {
 					return withDeletedReviewAttachments(fmt.Errorf("review attachments-upload: %w", err), "", detailID, replaced)
