@@ -73,6 +73,7 @@ type resourceIDValue struct {
 	target       *string
 	resourceType string
 	list         bool
+	set          bool // a list flag was given once already
 }
 
 // BindResourceIDFlag registers a string flag that accepts a bare App Store
@@ -118,6 +119,9 @@ func (v *resourceIDValue) Set(raw string) error {
 }
 
 func (v *resourceIDValue) setList(raw string) error {
+	if v.set {
+		return fmt.Errorf("specified multiple times; pass one comma-separated list")
+	}
 	values := strings.Split(raw, ",")
 	for i, value := range values {
 		// A comma after ? or # may belong to the link or separate the next ID.
@@ -135,7 +139,7 @@ func (v *resourceIDValue) setList(raw string) error {
 		}
 		values[i] = id
 	}
-	*v.target = strings.Join(values, ",")
+	*v.target, v.set = strings.Join(values, ","), true
 	return nil
 }
 
