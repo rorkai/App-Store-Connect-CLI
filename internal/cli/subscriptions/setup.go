@@ -2,13 +2,14 @@ package subscriptions
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -1648,20 +1649,12 @@ func requireSubscriptionSetupGroupInApp(ctx context.Context, d *shared.Deps, cli
 	if err != nil {
 		return "", err
 	}
-	firstPage, err := client.GetSubscriptionGroups(readCtx, appID, asc.Limit[asc.SubscriptionGroupsOption](200))
+	groupIDs, err := shared.ListSubscriptionGroupIDs(readCtx, client, appID)
 	if err != nil {
 		return "", err
 	}
-	groups, err := asc.PaginateAll(readCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		return client.GetSubscriptionGroups(ctx, appID, asc.NextURL[asc.SubscriptionGroupsOption](nextURL))
-	})
-	if err != nil {
-		return "", err
-	}
-	for _, group := range groups.(*asc.SubscriptionGroupsResponse).Data {
-		if strings.TrimSpace(group.ID) == groupID {
-			return appID, nil
-		}
+	if slices.Contains(groupIDs, groupID) {
+		return appID, nil
 	}
 	const hint = "List the app's groups with asc subscriptions groups list --app APP_ID --paginate and pass one of those IDs, or pass the app that owns the group."
 	return "", shared.WithRecoveryHints(shared.WithDiagnostic(
@@ -1804,104 +1797,40 @@ func findExistingSubscriptionSetupLocalization(ctx context.Context, client *asc.
 }
 
 // findExistingSubscriptionSetupPrice reports whether the requested price exists
-// and, without a start date, is also the one that applies today: a preserved or
-// superseded price with the same price point is not a match.
+// and is the only one in effect for new subscribers, and whether the
+// subscription has any price.
 func findExistingSubscriptionSetupPrice(ctx context.Context, d *shared.Deps, client *asc.Client, subID, pricePointID, territoryID string, attrs asc.SubscriptionPriceCreateAttributes) (bool, bool, error) {
 	pricePointID = strings.TrimSpace(pricePointID)
 	territoryID = strings.ToUpper(strings.TrimSpace(territoryID))
 	if pricePointID == "" {
 		return false, false, nil
 	}
-
-	opts := []asc.SubscriptionPricesOption{
-		asc.Limit[asc.SubscriptionPricesOption](200),
-		asc.WithSubscriptionPricesInclude([]string{"subscriptionPricePoint", "territory"}),
-	}
-	firstPage, err := client.GetSubscriptionPrices(ctx, subID, opts...)
+	index, err := fetchSubscriptionPriceImportStateForPlans(ctx, d, client, subID, attrs.PlanType)
 	if err != nil {
 		return false, false, err
 	}
-	if firstPage == nil {
-		return false, false, fmt.Errorf("missing price collection")
-	}
-
-	found := false
-	hasExistingPrices := false
-	index := &subscriptionPriceImportStateIndex{now: d.Now()}
-	var count priceCollectionCount
-	if err := asc.PaginateEach(
-		ctx,
-		firstPage,
-		func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-			return client.GetSubscriptionPrices(ctx, subID, asc.NextURL[asc.SubscriptionPricesOption](nextURL))
-		},
-		func(page asc.PaginatedResponse) error {
-			resp, ok := page.(*asc.SubscriptionPricesResponse)
-			if !ok {
-				return fmt.Errorf("unexpected subscription prices pagination type %T", page)
-			}
-			if err := checkPriceCollectionPage(&count, resp, "price", asc.ResourceTypeSubscriptionPrices); err != nil {
-				return err
-			}
-			for _, price := range resp.Data {
-				hasExistingPrices = true
-				found = found || subscriptionSetupPriceMatchesTarget(price, pricePointID, territoryID, attrs)
-				index.states = append(index.states, subscriptionPriceImportState{
-					territoryID:          strings.ToUpper(extractSubscriptionPriceRelationshipID(price, "territory")),
-					pricePointID:         extractSubscriptionPriceRelationshipID(price, "subscriptionPricePoint"),
-					startDate:            strings.TrimSpace(price.Attributes.StartDate),
-					preserveCurrentPrice: price.Attributes.Preserved,
-					planType:             price.Attributes.PlanType,
-				})
-			}
-			return nil
-		},
-	); err != nil {
-		return false, false, err
-	}
-	found = found && index.matches(subscriptionPriceImportResolvedRow{
+	target := subscriptionPriceImportResolvedRow{
 		territoryID:  territoryID,
 		pricePointID: pricePointID,
 		startDate:    attrs.StartDate,
 		planType:     attrs.PlanType,
-	})
-	return found, hasExistingPrices, nil
+	}
+	if attrs.StartDate != "" {
+		return index.matches(target), index.hasStates(), nil
+	}
+	today := shared.PricingDate(index.now)
+	var evidence subscriptionPriceCurrentEvidence
+	for _, state := range index.states {
+		start, _ := time.Parse(equalizeDateLayout, state.startDate)
+		if state.territoryID == territoryID && state.planType == attrs.PlanType && !start.After(today) {
+			evidence.observe(state.startDate, state.preserveCurrentPrice, state.pricePointID)
+		}
+	}
+	return !evidence.ambiguous && evidence.undatedUnpreservedPricePointID == pricePointID, index.hasStates(), nil
 }
 
 func mismatchedExistingSubscriptionSetupPriceError(subscriptionID string) error {
-	return newSubscriptionsSetupConflictError("existing subscription %q already has prices but none match the requested price point, territory, start date, and upfront plan type, or the matching price is no longer in effect; use asc subscriptions pricing prices set to add the requested price", subscriptionID)
-}
-
-func subscriptionSetupPriceMatchesTarget(price asc.Resource[asc.SubscriptionPriceAttributes], pricePointID, territoryID string, attrs asc.SubscriptionPriceCreateAttributes) bool {
-	var relationships subscriptionSetupPriceRelationships
-	if len(price.Relationships) > 0 {
-		if err := json.Unmarshal(price.Relationships, &relationships); err != nil {
-			return false
-		}
-	}
-	if relationships.SubscriptionPricePoint == nil || relationships.SubscriptionPricePoint.Data.ID != pricePointID {
-		return false
-	}
-
-	actualTerritory := ""
-	if relationships.Territory != nil {
-		actualTerritory = strings.ToUpper(strings.TrimSpace(relationships.Territory.Data.ID))
-	}
-	if strings.ToUpper(strings.TrimSpace(territoryID)) != actualTerritory {
-		return false
-	}
-	if strings.TrimSpace(price.Attributes.StartDate) != strings.TrimSpace(attrs.StartDate) {
-		return false
-	}
-	if attrs.PlanType != "" && price.Attributes.PlanType != attrs.PlanType {
-		return false
-	}
-	return true
-}
-
-type subscriptionSetupPriceRelationships struct {
-	SubscriptionPricePoint *asc.Relationship `json:"subscriptionPricePoint"`
-	Territory              *asc.Relationship `json:"territory"`
+	return newSubscriptionsSetupConflictError("existing subscription %q already has prices but none match the requested price point, territory, start date, and upfront plan type, or the matching price is no longer in effect or competes with another current price; use asc subscriptions pricing prices set to add the requested price", subscriptionID)
 }
 
 func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.Client, subID string, territories []string, attrs asc.SubscriptionAvailabilityAttributes) (string, bool, bool, error) {

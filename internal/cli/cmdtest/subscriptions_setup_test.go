@@ -1314,6 +1314,24 @@ func TestSubscriptionsSetupStopsBeforeWritingWrongTarget(t *testing.T) {
 			},
 			want: "the matching price is no longer in effect",
 		},
+		{
+			name: "requested price competes with another current one",
+			args: []string{"--price-point-id", "PP_ONE", "--price-territory", "USA"},
+			pages: map[string]string{
+				"/v1/subscriptionGroups/22222222/subscriptions": existing,
+				"/v1/subscriptions/8000000001/prices":           `{"data":[` + price("1", ``, "PP_ONE") + `,` + price("2", ``, "PP_TWO") + `],"links":{}}`,
+			},
+			want: "competes with another current price",
+		},
+		{
+			name: "a price without its territory",
+			args: []string{"--price-point-id", "PP_ONE", "--price-territory", "USA"},
+			pages: map[string]string{
+				"/v1/subscriptionGroups/22222222/subscriptions": existing,
+				"/v1/subscriptions/8000000001/prices":           `{"data":[` + price("1", ``, "PP_ONE") + `,{"type":"subscriptionPrices","id":"unreadable-2","attributes":{"planType":"UPFRONT"}}],"links":{}}`,
+			},
+			want: "unreadable-2",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
