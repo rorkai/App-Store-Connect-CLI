@@ -143,7 +143,10 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 		}
 	}
 	if len(exact) == 1 {
-		return &listedAppStoreVersionError{error: result, row: exact[0]}
+		// A list can lag behind a rename, so read the version itself.
+		if current, err := ResolveOwnedAppStoreVersionByID(ctx, client, appID, exact[0].ID, platform); err == nil && strings.TrimSpace(current.Attributes.VersionString) == version {
+			return &listedAppStoreVersionError{error: result, version: current}
+		}
 	}
 	return result
 }
@@ -153,7 +156,7 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 // string and platform, as can happen right after it was created.
 type listedAppStoreVersionError struct {
 	error
-	row appStoreVersionDiagnosticRow
+	version asc.Resource[asc.AppStoreVersionAttributes]
 }
 
 func (e *listedAppStoreVersionError) Unwrap() error { return e.error }
@@ -165,7 +168,7 @@ func ListedAppStoreVersion(notFound error) (id, state, platform string, ok bool)
 	if !ok {
 		return "", "", "", false
 	}
-	return listed.row.ID, listed.row.State, listed.row.Platform, true
+	return listed.version.ID, asc.ResolveAppStoreVersionState(listed.version.Attributes), string(listed.version.Attributes.Platform), true
 }
 
 // appStoreVersionNotFoundJSONHint is the JSON error's fixed recovery for a
@@ -465,7 +468,7 @@ func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Clien
 	if err := ctx.Err(); err != nil {
 		return appStoreVersionDiagnosticListing{}, err
 	}
-	diagnosticCtx, cancel := context.WithTimeout(ctx, appStoreVersionDiagnosticBudget)
+	diagnosticCtx, cancel := context.WithTimeout(asc.WithNoRedirectReads(ctx), appStoreVersionDiagnosticBudget)
 	defer cancel()
 
 	opts := []asc.AppStoreVersionsOption{asc.Limit[asc.AppStoreVersionsOption](appStoreVersionDiagnosticPageLimit)}
