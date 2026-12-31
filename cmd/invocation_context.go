@@ -182,7 +182,7 @@ func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, c
 		suggestions = []string{command + " BUILD_ID"}
 	}
 	if len(suggestions) == 0 {
-		return "Run " + commandName + " --help to see supported commands."
+		return note + "Run " + commandName + " --help to see supported commands."
 	}
 	return note + "Try " + strings.Join(suggestions, " or ") + "."
 }

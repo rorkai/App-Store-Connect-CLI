@@ -1572,13 +1572,10 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 		},
 		{
 			name: "a nested child named after a generic verb is not offered",
-			args: []string{"iap", "versions", "delete"},
-			wantStderr: "Error: unknown command `asc iap versions delete`\n" +
-				"The App Store Connect API cannot delete an in-app purchase version.\n" +
-				"Try:\n" +
-				"  asc iap versions view --version-id VERSION_ID\n" +
+			args: []string{"subscriptions", "versions", "delete"},
+			wantStderr: "Error: unknown command `asc subscriptions versions delete`\n" +
 				"For help:\n" +
-				"  asc iap versions --help\n",
+				"  asc subscriptions versions --help\n",
 		},
 	}
 
@@ -1772,11 +1769,11 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	"asc localizations update --app APP_ID --type app-info --locale LOCALE --privacy-policy-url URL": "update requires only a selector and one field",
 	// web and iap commands without a documented example: each takes every flag
 	// its own validation requires.
-	"asc web apps tax-category view --app APP_ID":                       "view requires only --app",
-	"asc web iap tax-category view --iap IAP_ID":                        "view requires only --iap",
-	"asc web review threads --app APP_ID":                               "threads requires only --app",
-	"asc web review show --app APP_ID --out DIR":                        "show requires only --app",
-	"asc web review iaps attach --app APP_ID --iap-id IAP_ID --confirm": "attach requires --app, --iap-id and --confirm",
+	"asc web apps tax-category view --app APP_ID":                           "view requires only --app",
+	"asc web iap tax-category view --iap IAP_ID":                            "view requires only --iap",
+	"asc web review threads --app APP_ID":                                   "threads requires only --app",
+	"asc web review show --app APP_ID --out DIR":                            "show requires only --app",
+	"asc web review iaps attach --app APP_ID --iap-id PRODUCT_ID --confirm": "attach requires --app, --iap-id and --confirm",
 	// review_submit.go: --dry-run replaces --confirm; the --dry-run examples pass
 	// --version-id or extra items.
 	"asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --dry-run":    "submit takes --version or --version-id, and --dry-run or --confirm",
