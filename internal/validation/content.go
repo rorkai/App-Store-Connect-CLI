@@ -242,13 +242,13 @@ func endsUppercaseTodoClause(before, locale string) bool {
 	if !strings.HasPrefix(locale, "es") && !strings.HasPrefix(locale, "pt") {
 		return false
 	}
-	if index := strings.LastIndexAny(before, "\n\r\v\f\u0085\u2028\u2029.,:;!?\u00a1\u00bf\uff1a-\u2013\u2014"); index >= 0 {
+	if index := strings.LastIndexAny(before, "\n\r\v\f\u0085\u2028\u2029.,:;!?\u00a1\u00bf\uff1a\u2013\u2014"); index >= 0 {
 		_, size := utf8.DecodeRuneInString(before[index:])
 		before = before[index+size:]
 	}
 	words := strings.Fields(before)
 	return len(words) > 0 && strings.IndexFunc(before, unicode.IsLower) < 0 &&
-		strings.IndexFunc(words[len(words)-1], func(r rune) bool { return !unicode.IsUpper(r) }) < 0
+		strings.IndexFunc(words[len(words)-1], func(r rune) bool { return !unicode.IsUpper(r) && !unicode.IsMark(r) }) < 0
 }
 
 func quoteContentMatches(matches []string) string {

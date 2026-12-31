@@ -97,7 +97,7 @@ func TestContentChecksIgnoreLocalizedAndProductUsesOfPlaceholderPhrases(t *testi
 		},
 		{
 			name:        "Spanish todo before a list",
-			versionLocs: []VersionLocalization{{ID: "loc-1", Locale: "es-MX", Description: "ORGANIZA TODO: tareas y notas. ¡LO TIENES TODO: listas!"}},
+			versionLocs: []VersionLocalization{{ID: "loc-1", Locale: "es-MX", Description: "ORGANIZA TODO: tareas y notas. ¡GUA\u0301RDALO TODO: listas!"}},
 		},
 		{
 			name:        "TODO product name",
@@ -128,6 +128,7 @@ func TestContentChecksKeepExplicitLocalizedMarkerWarnings(t *testing.T) {
 		"TODO: completar la descripción",
 		"Versión 2.0 TODO: completar la traducción",
 		"Versión para iOS TODO: completar la traducción",
+		"Traducción es-ES TODO: completar la descripción",
 		"NOVEDADES_2 TODO: completar la traducción",
 		"NOVEDADES\u2028TODO: completar la traducción",
 	} {
