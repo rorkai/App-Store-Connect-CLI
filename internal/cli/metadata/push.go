@@ -303,7 +303,7 @@ Notes:
 				return shared.NewReportedError(reportedErr)
 			}
 			if opts.ReviewDir == "" {
-				noteExcludedLocalizationFiles(d, result)
+				noteExcludedLocalizationFiles(d, result, opts.AllowDeletes)
 			}
 			return nil
 		},
@@ -312,13 +312,13 @@ Notes:
 
 // noteExcludedLocalizationFiles says that --dir holds localization files the
 // chosen --include left out, because --include replaces the default scope.
-func noteExcludedLocalizationFiles(d *shared.Deps, result PushPlanResult) {
+func noteExcludedLocalizationFiles(d *shared.Deps, result PushPlanResult, allowDeletes bool) {
 	if includesScope(result.Includes, includeLocalizations) {
 		return
 	}
 	var excluded []string
 	for _, dir := range []string{appInfoDirName, filepath.Join(versionDirName, result.Version)} {
-		entries, _ := os.ReadDir(filepath.Join(result.Dir, dir))
+		entries, _ := ReadMetadataDir(result.Dir, dir)
 		if slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
 			return !entry.IsDir() && filepath.Ext(entry.Name()) == ".json"
 		}) {
@@ -328,7 +328,11 @@ func noteExcludedLocalizationFiles(d *shared.Deps, result PushPlanResult) {
 	if len(excluded) == 0 {
 		return
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Note: the files in %s are not part of this push; to push them too, use --include %s,%s.\n", strings.Join(excluded, " and "), includeLocalizations, strings.Join(result.Includes, ","))
+	withoutDeletes := ""
+	if allowDeletes {
+		withoutDeletes = " and without --allow-deletes"
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Note: the files in %s are not part of this push; to see what they would change, run it with --include %s,%s --dry-run%s.\n", strings.Join(excluded, " and "), includeLocalizations, strings.Join(result.Includes, ","), withoutDeletes)
 }
 
 func failedMetadataActionsSummary(actions []ApplyAction) string {
@@ -371,7 +375,7 @@ func firstFailedMetadataActionReason(actions []ApplyAction) string {
 	if first == nil {
 		return ""
 	}
-	reason := strings.Join(strings.Fields(shared.SanitizeTerminal(first.Error)), " ")
+	reason := strings.TrimSpace(shared.SanitizeTerminal(first.Error))
 	reason = strings.TrimPrefix(reason, first.Action+" "+first.Scope+": ")
 	if reason == "" {
 		return ""

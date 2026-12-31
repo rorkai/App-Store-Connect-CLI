@@ -345,7 +345,7 @@ func TestMetadataPushNotesExcludedLocalizationFiles(t *testing.T) {
 	}
 	writeMetadataScopeFile(t, filepath.Join(dir, "version", "1.2.3", "en-US.json"), `{"description":"Text"}`)
 	_, stderr, runErr := runRootCommand(t, args)
-	if runErr != nil || stderr != "Note: the files in version/1.2.3/ are not part of this push; to push them too, use --include localizations,review-information.\n" {
+	if runErr != nil || stderr != "Note: the files in version/1.2.3/ are not part of this push; to see what they would change, run it with --include localizations,review-information --dry-run.\n" {
 		t.Fatalf("err=%v stderr=%q", runErr, stderr)
 	}
 }
