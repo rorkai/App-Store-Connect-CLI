@@ -204,7 +204,7 @@ Examples:
 				return fmt.Errorf("beta-testers list: %w", err)
 			}
 			if strings.TrimSpace(*next) == "" && (strings.TrimSpace(*appID) != "" || strings.TrimSpace(*buildID) == "") {
-				resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
+				resolvedAppID, err = lookupAppIDs(ctx, d, client, resolvedAppID)
 				if err != nil {
 					return fmt.Errorf("beta-testers list: %w", err)
 				}

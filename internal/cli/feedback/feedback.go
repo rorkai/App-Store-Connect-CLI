@@ -33,7 +33,7 @@ type listCommandFlags struct {
 
 func bindListCommandFlags(d *shared.Deps, fs *flag.FlagSet) listCommandFlags {
 	flags := listCommandFlags{
-		appID:              shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID (or ASC_APP_ID env)"),
+		appID:              shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)"),
 		output:             d.BindOutputFlags(fs),
 		includeScreenshots: fs.Bool("include-screenshots", false, "Include screenshot URLs in feedback output"),
 		deviceModel:        fs.String("device-model", "", "Filter by device model(s), comma-separated"),
@@ -120,6 +120,13 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
+
+	if strings.TrimSpace(*flags.next) == "" {
+		resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+		if err != nil {
+			return fmt.Errorf("%s: %w", prefix, err)
+		}
+	}
 
 	opts := []asc.FeedbackOption{
 		asc.WithFeedbackDeviceModels(shared.SplitCSV(*flags.deviceModel)),

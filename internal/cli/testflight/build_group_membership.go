@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const (
@@ -36,7 +37,11 @@ func lookupBuildGroupMembership(
 	if appID == "" {
 		return nil, false, fmt.Errorf("build %q is missing related app ID", buildID)
 	}
-	if expected := strings.TrimSpace(expectedAppID); expected != "" && expected != appID {
+	expected, err := shared.ResolveAppBundleIDSelector(ctx, client, strings.TrimSpace(expectedAppID))
+	if err != nil {
+		return nil, false, err
+	}
+	if expected != "" && expected != appID {
 		return nil, false, fmt.Errorf("build %q belongs to app %q, not requested app %q", buildID, appID, expected)
 	}
 
