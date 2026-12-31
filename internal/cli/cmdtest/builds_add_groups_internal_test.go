@@ -131,8 +131,8 @@ func TestBuildsAddGroupsNotesGroupsWithoutTesters(t *testing.T) {
 			if err != nil || !strings.Contains(stdout, `"groupIds":["group-1"]`) {
 				t.Fatalf("stdout = %q, stderr = %q, err = %v", stdout, stderr, err)
 			}
-			if _, note, _ := strings.Cut(stderr, "to build build-1\n"); !strings.HasSuffix(note, test.wantNote) || (test.wantNote == "" && note != "") {
-				t.Fatalf("note = %q, want %q", note, test.wantNote)
+			if !strings.Contains(stderr, test.wantNote) || strings.Contains(stderr, "has no testers") != (test.wantNote != "") {
+				t.Fatalf("stderr = %q, want note %q", stderr, test.wantNote)
 			}
 		})
 	}

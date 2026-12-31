@@ -302,7 +302,7 @@ func NoteBetaGroupsWithoutTesters(ctx context.Context, d *Deps, client *asc.Clie
 	ctx, cancel := ContextWithTimeoutDuration(ctx, 5*time.Second)
 	defer cancel()
 	for _, group := range groups {
-		if group.PublicLinkEnabled {
+		if group.PublicLinkEnabled || ValidateBetaGroupRequestID(group.ID) != nil {
 			continue
 		}
 		testers, err := client.GetBetaGroupBetaTestersRelationships(ctx, group.ID, asc.Limit[asc.LinkagesOption](1))
