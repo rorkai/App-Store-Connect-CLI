@@ -25,12 +25,19 @@ func TestIAPPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T)
 	for _, test := range []struct {
 		name     string
 		args     []string
+		envApp   string
 		wantHint string
 	}{
 		{
 			name:     "IAP ID only",
 			args:     []string{"iap", "pricing", "availability", "view", "--iap-id", "9000000001", "--output", "json"},
 			wantHint: `asc iap pricing availability set --iap-id 9000000001 --all-territories, or choose territories with --territories "USA"`,
+		},
+		{
+			name:     "default app that the read did not check",
+			args:     []string{"iap", "pricing", "availability", "view", "--iap-id", "9000000001", "--output", "json"},
+			envApp:   "100000001",
+			wantHint: `asc iap pricing availability set --app APP_ID --iap-id 9000000001 --all-territories, or choose territories with --territories "USA"`,
 		},
 		{
 			name:     "explicit app",
@@ -46,7 +53,7 @@ func TestIAPPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T)
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_APP_ID", test.envApp)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {

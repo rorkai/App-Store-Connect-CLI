@@ -191,6 +191,16 @@ func (s AppSelector) ForProductRead(selector string) AppSelector {
 	return s.ForRead(selector)
 }
 
+// SuggestedWriteApp is the --app value of a write that a product read suggests.
+// The write checks the default app and the read of an ID does not, so a default
+// app that was not checked becomes a placeholder for the owning app.
+func (s AppSelector) SuggestedWriteApp(selector string) string {
+	if checked := s.ForProductRead(selector); checked.Value != s.Value {
+		return "APP_ID"
+	}
+	return s.Value
+}
+
 // RequireAppForStableSelector returns a usage error, with its "Error:" line on
 // d's stderr, when a non-numeric selector needs app context.
 func (d *Deps) RequireAppForStableSelector(appID, selector, flagName string) error {

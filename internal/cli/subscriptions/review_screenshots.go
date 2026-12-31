@@ -1,6 +1,7 @@
 package subscriptions
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -87,6 +88,7 @@ Examples:
 			}
 
 			if subID != "" {
+				suggestedApp := cmp.Or(d.TypedFlagValue(fs.Lookup("app")), d.ResolveAppSelector(*appID).SuggestedWriteApp(subID))
 				subID, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, subID)
 				if err != nil {
 					return err
@@ -100,7 +102,7 @@ Examples:
 					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err), "--subscription-id", subscriptionIDNotFoundHint)
 				}
 				if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
-					return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions review-screenshots view", subID)
+					return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions review-screenshots view", suggestedApp, subID)
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -362,9 +364,9 @@ func waitForSubscriptionReviewScreenshotDelivery(ctx context.Context, d *shared.
 	return verifiedResp, nil
 }
 
-func reportSubscriptionReviewScreenshotNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
+func reportSubscriptionReviewScreenshotNotConfigured(d *shared.Deps, commandName, app, subscriptionID string) error {
 	safeID := asc.SanitizeTerminalText(subscriptionID)
-	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no App Store review screenshot yet; upload one with: asc subscriptions review screenshots create --subscription-id %s --file \"./screenshot.png\"\n", safeID, safeID)
+	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no App Store review screenshot yet; upload one with: asc subscriptions review screenshots create %s--subscription-id %s --file \"./screenshot.png\"\n", safeID, subscriptionAppArg(app), safeID)
 	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf("%s: subscription %q has no App Store review screenshot", commandName, subscriptionID),
 		"This subscription has no App Store review screenshot yet. Upload one with asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file SCREENSHOT_PATH.",
