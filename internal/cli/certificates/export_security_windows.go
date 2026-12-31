@@ -343,3 +343,6 @@ func reopenCertificateExportFileForDACL(file *os.File) (windows.Handle, error) {
 func permissionErrorForCertificateExport(label string) error {
 	return fmt.Errorf("%s permissions must be 0600 or more restrictive", label)
 }
+
+// removeInheritedKeyACL leaves the access list that Windows gives a new file.
+func removeInheritedKeyACL(*os.File) error { return nil }

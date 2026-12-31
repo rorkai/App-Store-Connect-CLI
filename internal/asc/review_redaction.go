@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // RedactedValuePlaceholder marks a secret that was withheld from output. It is
@@ -22,8 +23,15 @@ func RedactSecret(value string) string {
 	return RedactedValuePlaceholder
 }
 
+// DemoPasswordInput returns a password given on the command line as it is sent.
+// Spaces can belong to a password; only a line ending left by a file or a shell
+// variable is dropped.
+func DemoPasswordInput(value string) string {
+	return strings.TrimRight(value, "\r\n")
+}
+
 func validateSecretMutationValue(value *string) error {
-	if value != nil && *value == RedactedValuePlaceholder {
+	if value != nil && strings.TrimSpace(*value) == RedactedValuePlaceholder {
 		return fmt.Errorf("demo account password is the redaction placeholder; provide the actual password or omit the field")
 	}
 	return nil

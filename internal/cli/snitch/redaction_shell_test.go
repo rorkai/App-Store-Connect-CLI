@@ -52,6 +52,106 @@ func TestRedactSensitiveTextShellPatterns(t *testing.T) {
 			input: "tool --token very-long-first-secret-value-that-shrinks; tool --token second-secret-value",
 			want:  "tool --token [REDACTED]; tool --token [REDACTED]",
 		},
+		{
+			name:  "token piped to a login command",
+			input: `$ echo -n DEMO_VALUE | asc cloudkit auth login --type user --token-stdin; echo done`,
+			want:  `$ echo -n [REDACTED] | asc cloudkit auth login --type user --token-stdin; echo done`,
+		},
+		{
+			name:  "token piped through a filter across lines",
+			input: "printf '%s' DEMO_VALUE |\n  tr -d '\\n' | asc cloudkit auth login --token-stdin\necho done",
+			want:  "printf '%s' [REDACTED] |\n  tr -d '\\n' | asc cloudkit auth login --token-stdin\necho done",
+		},
+		{
+			name:  "PowerShell string piped to a login command",
+			input: `"DEMO_VALUE" | docker login --username user --password-stdin`,
+			want:  `[REDACTED] | docker login --username user --password-stdin`,
+		},
+		{
+			name:  "secret Xcode Cloud value piped to stdin",
+			input: `echo DEMO_VALUE | asc web xcode-cloud env-vars set --name FLAG --value-stdin --secret`,
+			want:  `echo [REDACTED] | asc web xcode-cloud env-vars set --name FLAG --value-stdin --secret`,
+		},
+		{
+			name:  "token in a here-string",
+			input: `asc cloudkit auth login --token-stdin <<< "DEMO_VALUE" --type user`,
+			want:  `asc cloudkit auth login --token-stdin <<< [REDACTED] --type user`,
+		},
+		{
+			name:  "token from a literal command substitution",
+			input: "echo \"$(printf %s DEMO_VALUE)\" | asc cloudkit auth login --token-stdin",
+			want:  "echo [REDACTED] | asc cloudkit auth login --token-stdin",
+		},
+		{
+			name:  "token in an adjacent here-string",
+			input: "asc cloudkit auth login --token-stdin<<<\"DEMO_VALUE\"",
+			want:  "asc cloudkit auth login --token-stdin<<<[REDACTED]",
+		},
+		{
+			name:  "token in an adjacent here-document",
+			input: "asc cloudkit auth login --token-stdin<<EOF\nDEMO_VALUE\nEOF",
+			want:  "asc cloudkit auth login --token-stdin<<EOF\n[REDACTED]\nEOF",
+		},
+		{
+			name:  "explicit boolean stdin flags",
+			input: "echo DEMO_VALUE | asc web xcode-cloud env-vars set --name FLAG --value-stdin=true --secret=true",
+			want:  "echo [REDACTED] | asc web xcode-cloud env-vars set --name FLAG --value-stdin=true --secret=true",
+		},
+		{
+			name:  "here-documents on a compound command line",
+			input: "cat <<A && asc cloudkit auth login --token-stdin <<'END-INPUT' && echo done\nplain\nA\nDEMO_VALUE\nEND-INPUT\necho \"DEMO_VALUE\" | asc cloudkit auth login --token-stdin\necho done",
+			want:  "cat <<A && asc cloudkit auth login --token-stdin <<'END-INPUT' && echo done\nplain\nA\n[REDACTED]\nEND-INPUT\necho [REDACTED] | asc cloudkit auth login --token-stdin\necho done",
+		},
+		{
+			name:  "here-document before the rest of the pipeline",
+			input: "cat <<EOF |\nDEMO_VALUE\nEOF\nasc cloudkit auth login --token-stdin",
+			want:  "cat <<EOF |\n[REDACTED]\nEOF\nasc cloudkit auth login --token-stdin",
+		},
+		{
+			name:  "grouped commands piped to a login command",
+			input: "{ echo DEMO_VALUE; } | asc cloudkit auth login --token-stdin",
+			want:  "{ echo [REDACTED] | asc cloudkit auth login --token-stdin",
+		},
+		{
+			name:  "token in a process substitution",
+			input: "asc cloudkit auth login --token-stdin < <(echo DEMO_VALUE)",
+			want:  "asc cloudkit auth login --token-stdin < <([REDACTED])",
+		},
+		{
+			name:  "piped token after an apostrophe in prose",
+			input: "It doesn't work:\necho DEMO_VALUE | asc cloudkit auth login --token-stdin",
+			want:  "It doesn't work:\necho [REDACTED] | asc cloudkit auth login --token-stdin",
+		},
+		{
+			name:  "piped token behind a descriptor redirection",
+			input: "printf '%s' DEMO_VALUE 2>&1 | asc cloudkit auth login --token-stdin",
+			want:  "printf '%s' [REDACTED] | asc cloudkit auth login --token-stdin",
+		},
+		{
+			name:  "here-string on a continued line",
+			input: "asc cloudkit auth login --token-stdin <<< \\\n  DEMO_VALUE",
+			want:  "asc cloudkit auth login --token-stdin <<< \\\n  [REDACTED]",
+		},
+		{
+			name:  "quoted here-document with a dollar sign",
+			input: "cat <<'EOF' | asc cloudkit auth login --token-stdin\n$DEMO_VALUE\nEOF",
+			want:  "cat <<'EOF' | asc cloudkit auth login --token-stdin\n[REDACTED]\nEOF",
+		},
+		{
+			name:  "braces in a grouped literal",
+			input: "{ printf '%s' 'DEMO{VALUE}'; } | asc cloudkit auth login --token-stdin",
+			want:  "{ printf '%s' [REDACTED] | asc cloudkit auth login --token-stdin",
+		},
+		{
+			name:  "compound command across lines",
+			input: "for i in 1; do\n  echo DEMO_VALUE\ndone | asc cloudkit auth login --token-stdin\necho done",
+			want:  "for i in 1; do\n  echo [REDACTED] | asc cloudkit auth login --token-stdin\necho done",
+		},
+		{
+			name:  "token in a here-document",
+			input: "cat <<'EOF' | asc cloudkit auth login --token-stdin\nDEMO_VALUE\nEOF\necho done",
+			want:  "cat <<'EOF' | asc cloudkit auth login --token-stdin\n[REDACTED]\nEOF\necho done",
+		},
 	})
 }
 
@@ -115,6 +215,13 @@ func TestRedactSensitiveTextPreservesBenignShellValues(t *testing.T) {
 		`set "STATUS=public value" & echo done`,
 		`set STATUS=opaque status value & echo done`,
 		`$description = ConvertTo-SecureString "public value" -AsPlainText -Force`,
+		`echo "$ACCESS" | asc cloudkit auth login --type user --token-stdin`,
+		`printf '%s' "${ACCESS}" | asc cloudkit auth login --type user --token-stdin`,
+		`echo hello | asc web xcode-cloud env-vars set --name MODE --value-stdin`,
+		`echo hello | asc web xcode-cloud env-vars set --name MODE --value-stdin=false --secret`,
+		"cat <<END-INPUT\npublic\nEND-INPUT\nasc cloudkit auth login --token-stdin < token.txt",
+		`echo "pass --token-stdin" | grep -- --token-stdin`,
+		`echo hello || asc cloudkit auth login --type user --token-stdin`,
 		"asc signing sync --notes @'\npublic head\npublic tail\n'@ --verbose",
 		`AUTOMATION_SESSION_FILE=/tmp/session.txt`,
 		`DB_PASS_FILE=/tmp/database-password tool --db-pass-file /tmp/database-password`,

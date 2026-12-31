@@ -381,7 +381,7 @@ func TestMetadataValidateWarningsKeepReportValid(t *testing.T) {
 		{
 			name:         "implausibly short metadata",
 			appInfo:      `{"name":"X"}`,
-			version:      `{"description":"TBD"}`,
+			version:      `{"description":"Notes"}`,
 			wantWarnings: map[string]string{"name": "shorter than", "description": "shorter than"},
 		},
 	}
@@ -907,5 +907,59 @@ func TestMetadataValidateChecksSettingFiles(t *testing.T) {
 				t.Fatalf("err=%v stdout=%q stderr=%q", runErr, stdout, stderr)
 			}
 		})
+	}
+}
+
+func TestMetadataValidateWarnsAboutUnfinishedContent(t *testing.T) {
+	dir := t.TempDir()
+	for file, body := range map[string]string{
+		"app-info/en-US.json":    `{"name":"Trail Notes","subtitle":"Better than on Android"}`,
+		"version/1.0/en-US.json": `{"description":"Lorem ipsum dolor sit amet","whatsNew":"Sharing is coming soon."}`,
+		"version/1.0/es-ES.json": `{"description":"TODO: completar la descripción"}`,
+		"version/1.0/fr-FR.json": `{"description":"Gardez vos notes et vos tâches au même endroit."}`,
+	} {
+		path := filepath.Join(dir, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+	stdout, _ := captureOutput(t, func() {
+		if err := root.Parse([]string{"metadata", "validate", "--dir", dir, "--output", "json"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		if err := root.Run(context.Background()); err != nil {
+			t.Fatalf("content warnings must not fail the command: %v", err)
+		}
+	})
+
+	var payload struct {
+		Issues []struct {
+			ID, Locale, Version, Field, Severity, Message, Remediation string
+		} `json:"issues"`
+		Valid bool `json:"valid"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("decode %q: %v", stdout, err)
+	}
+	want := map[string]string{
+		"content.other_platforms//en-US/subtitle":        `subtitle mentions another mobile platform or app store ("Android")`,
+		"content.placeholder_text/1.0/en-US/description": `description contains placeholder text ("Lorem ipsum dolor sit amet")`,
+		"content.unfinished_features/1.0/en-US/whatsNew": `what's new describes unfinished or pre-release functionality ("coming soon")`,
+		"content.placeholder_text/1.0/es-ES/description": `description contains placeholder text ("TODO")`,
+	}
+	if !payload.Valid || len(payload.Issues) != len(want) {
+		t.Fatalf("payload = %+v, want a valid report with %d warnings", payload, len(want))
+	}
+	for _, issue := range payload.Issues {
+		key := strings.Join([]string{issue.ID, issue.Version, issue.Locale, issue.Field}, "/")
+		if want[key] != issue.Message || issue.Severity != "warning" || issue.Remediation == "" {
+			t.Fatalf("issue %q = %+v, want warning %q", key, issue, want[key])
+		}
 	}
 }

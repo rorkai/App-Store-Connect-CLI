@@ -3,8 +3,10 @@ package metadata
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -482,6 +484,25 @@ func encodeCanonicalJSON(value any) ([]byte, error) {
 		return nil, err
 	}
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+// ReadMetadataDir lists a directory below the metadata directory rootDir. It
+// refuses one that a symlink places outside rootDir, because the files there
+// can belong to another app. A symlink that stays inside is followed.
+func ReadMetadataDir(rootDir string, elements ...string) ([]os.DirEntry, error) {
+	root, err := rootfs.NewExisting(rootDir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	name := filepath.Join(elements...)
+	if err := root.AllowingInternalSymlinks().CheckParents(filepath.Join(name, "file")); err != nil {
+		if errors.Is(err, rootfs.ErrSymlink) {
+			return nil, fmt.Errorf("%w; metadata is only read inside %s", err, rootDir)
+		}
+		return nil, err
+	}
+	return os.ReadDir(filepath.Join(rootDir, name))
 }
 
 // readFileNoFollow reads a metadata file without the byte order mark some

@@ -113,6 +113,10 @@ func diagnosticSignaturesRows(resp *DiagnosticSignaturesResponse) ([]string, [][
 	headers := []string{"ID", "Type", "Weight", "Insight", "Signature"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
+		weight := ""
+		if item.Attributes.Weight != nil {
+			weight = fmt.Sprintf("%.2f", *item.Attributes.Weight)
+		}
 		insight := ""
 		if item.Attributes.Insight != nil {
 			insight = string(item.Attributes.Insight.Direction)
@@ -120,7 +124,7 @@ func diagnosticSignaturesRows(resp *DiagnosticSignaturesResponse) ([]string, [][
 		rows = append(rows, []string{
 			item.ID,
 			string(item.Attributes.DiagnosticType),
-			fmt.Sprintf("%.2f", item.Attributes.Weight),
+			weight,
 			insight,
 			item.Attributes.Signature,
 		})
