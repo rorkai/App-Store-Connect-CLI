@@ -677,6 +677,10 @@ type credentialMetadataSummary struct {
 	keyType  string
 }
 
+// ErrBearerTokenWithoutKeyID reports a usable bearer token that does not name
+// the API key that signed it.
+var ErrBearerTokenWithoutKeyID = errors.New("the bearer token does not name its API key")
+
 func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthCredentials, error) {
 	if client, ok, err := bearerTokenClient(0); ok {
 		if err != nil {
@@ -684,7 +688,7 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 		}
 		info, _ := client.BearerTokenInfo()
 		if info.KeyID == "" {
-			return ResolvedAuthCredentials{}, errors.New("the bearer token does not name its API key")
+			return ResolvedAuthCredentials{}, ErrBearerTokenWithoutKeyID
 		}
 		return ResolvedAuthCredentials{KeyID: info.KeyID}, nil
 	}
