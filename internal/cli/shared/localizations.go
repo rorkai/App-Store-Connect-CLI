@@ -32,6 +32,9 @@ const (
 	localizationWriteConcurrency = 4
 )
 
+// ErrLocaleNotInferred reports a single .strings file whose name is no locale.
+var ErrLocaleNotInferred = errors.New("cannot infer locale")
+
 type localizationInputError struct {
 	err error
 }
@@ -486,7 +489,7 @@ func ReadLocalizationStrings(inputPath string, locales []string) (map[string]map
 		} else {
 			locale = strings.TrimSuffix(filepath.Base(inputPath), ".strings")
 			if locale == "" || locale == filepath.Base(inputPath) {
-				return nil, newLocalizationInputError(fmt.Errorf("cannot infer locale from %q (use --locale)", inputPath))
+				return nil, newLocalizationInputError(fmt.Errorf("%w from %q (use --locale)", ErrLocaleNotInferred, inputPath))
 			}
 		}
 		locale, err = CanonicalizeAppStoreLocalizationLocale(locale)

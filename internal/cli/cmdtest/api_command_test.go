@@ -128,6 +128,11 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 			wantErr: "api: --include is not an `asc api` flag; pass it as a query parameter: --query include=appInfoLocalizations",
 		},
 		{
+			name:    "include flag of a write",
+			args:    []string{"api", "POST", "/v1/appAssetLibraryPlacementOrderingRequests", "--include", "orderedPlacements", "--body", "{}", "--confirm"},
+			wantErr: "api: --include is not an `asc api` flag; add it to the query of PATH: PATH?include=orderedPlacements",
+		},
+		{
 			name:    "include flag with equals",
 			args:    []string{"api", "GET", "/v1/apps/123/appInfos", "--include=appInfoLocalizations"},
 			wantErr: "api: --include is not an `asc api` flag; pass it as a query parameter: --query include=appInfoLocalizations",

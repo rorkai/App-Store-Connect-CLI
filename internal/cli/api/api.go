@@ -106,6 +106,13 @@ Examples:
 					return ErrUnsupportedInputFlag
 				}
 				if value, ok := includeFlagValue(args); ok && err.Error() == "flag provided but not defined: --include" {
+					// --query is only for GET; a write carries the parameter in PATH.
+					if slices.ContainsFunc(args, isWriteMethod) {
+						return shared.WithJSONRecoveryHint(
+							d.InvalidUsageErrorf("api: --include is not an `asc api` flag; add it to the query of PATH: PATH?include=%s", value),
+							"Pass related resources in the query of PATH: PATH?include=RELATIONSHIP.",
+						)
+					}
 					return shared.WithJSONRecoveryHint(
 						d.InvalidUsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value),
 						"Pass related resources with --query include=RELATIONSHIP.",
@@ -724,6 +731,14 @@ func versionedPath(method, path string) (versioned string, ambiguous bool, err e
 		}
 	}
 	return found, false, nil
+}
+
+func isWriteMethod(arg string) bool {
+	switch strings.ToUpper(arg) {
+	case http.MethodPost, http.MethodPatch, http.MethodDelete:
+		return true
+	}
+	return false
 }
 
 // includeFlagValue returns the value of an --include flag in args. `asc api`
