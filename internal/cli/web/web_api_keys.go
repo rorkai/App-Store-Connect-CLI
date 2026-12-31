@@ -15,11 +15,14 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 	webref "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web/reference"
 )
 
 const webAPIKeyDownloadAttempts = 3
+
+var preparePrivateAPIKeyFileFn = secureopen.PreparePrivateFile
 
 var (
 	newWebAPIKeyClientFn = webcore.NewClient
@@ -474,6 +477,13 @@ Examples:
 			if err := outputRoot.MkdirAll(".", 0o700); err != nil {
 				return fmt.Errorf("prepare API key output directory: %w", err)
 			}
+			// The P8 can be downloaded only once, so the owner-only file that
+			// receives it has to exist before Apple creates the key.
+			stage, err := newPrivateAPIKeyStage(outputRoot)
+			if err != nil {
+				return fmt.Errorf("prepare a private file for the P8 in %q; no key was created: %w", outputRoot.Path(), err)
+			}
+			defer stage.discard()
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 			defer cancel()
@@ -546,12 +556,13 @@ Examples:
 				return downloadFailure
 			}
 
-			if err := writePrivateAPIKey(outputRoot, fileName, p8, true); err != nil {
+			if err := stage.publish(p8, fileName); err != nil {
 				return fmt.Errorf(
-					"API key %q (%s) was created and its one-time P8 was downloaded, but saving %q failed; the P8 cannot be downloaded again: %w",
+					"API key %q (%s) was created and its one-time P8 was downloaded, but saving %q failed; the P8 cannot be downloaded again; look for it in %q: %w",
 					nameValue,
 					created.KeyID,
 					p8Path,
+					filepath.Join(outputRoot.Path(), stage.name),
 					err,
 				)
 			}
@@ -653,6 +664,54 @@ func classifyWebAPIKeyRole(d *shared.Deps, role string) error {
 		}
 	}
 	return fmt.Errorf("--role %s is not a selectable team API key role", role)
+}
+
+// privateAPIKeyStage is an empty owner-only file waiting for a private key.
+type privateAPIKeyStage struct {
+	root *os.Root
+	file *os.File
+	name string
+	keep bool
+}
+
+func newPrivateAPIKeyStage(root rootfs.Root) (*privateAPIKeyStage, error) {
+	name, err := newIndividualAPIKeyStagingName()
+	if err != nil {
+		return nil, err
+	}
+	opened, err := root.OpenRoot()
+	if err != nil {
+		return nil, err
+	}
+	file, err := secureopen.OpenNewPrivateFileNoFollowInRoot(opened, name, 0o600)
+	if err != nil {
+		return nil, errors.Join(err, opened.Close())
+	}
+	stage := &privateAPIKeyStage{root: opened, file: file, name: name}
+	if err := preparePrivateAPIKeyFileFn(file, 0o600); err != nil {
+		stage.discard()
+		return nil, err
+	}
+	return stage, nil
+}
+
+// publish writes key and moves the file to name, replacing its reservation.
+// If that fails, the staged file stays, because it can hold the only copy.
+func (s *privateAPIKeyStage) publish(key []byte, name string) error {
+	s.keep = true
+	_, err := s.file.Write(key)
+	if err = errors.Join(err, s.file.Sync(), s.file.Close()); err != nil {
+		return err
+	}
+	return s.root.Rename(s.name, name)
+}
+
+func (s *privateAPIKeyStage) discard() {
+	_ = s.file.Close()
+	if !s.keep {
+		_ = s.root.Remove(s.name)
+	}
+	_ = s.root.Close()
 }
 
 func removeReservedWebAPIKeyP8(root rootfs.Root, fileName string) error {

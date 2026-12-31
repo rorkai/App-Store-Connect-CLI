@@ -166,7 +166,7 @@ Examples:
 				return fmt.Errorf("prepare individual API key staging path; remote create was not attempted: %w", err)
 			}
 			stagedPath := filepath.Join(outputRoot.Path(), stagedName)
-			if err := writePrivateAPIKey(outputRoot, stagedName, privatePEM, false); err != nil {
+			if err := stageIndividualAPIKey(outputRoot, stagedName, privatePEM); err != nil {
 				return fmt.Errorf("stage individual API key private artifact at %q; remote create was not attempted: %w", stagedPath, err)
 			}
 
@@ -267,9 +267,7 @@ func resolveCreatedIndividualAPIKey(existingIDs map[string]struct{}, keys []webc
 	return candidate, nil
 }
 
-// writePrivateAPIKey writes a private key that only its owner can read, also
-// when the directory passes on wider access. With overwrite it replaces name.
-func writePrivateAPIKey(root rootfs.Root, name string, privatePEM []byte, overwrite bool) (err error) {
+func stageIndividualAPIKey(root rootfs.Root, name string, privatePEM []byte) (err error) {
 	opened, err := root.OpenRoot()
 	if err != nil {
 		return err
@@ -278,8 +276,8 @@ func writePrivateAPIKey(root rootfs.Root, name string, privatePEM []byte, overwr
 		err = errors.Join(err, opened.Close())
 	}()
 	_, err = shared.SafeWriteFileNoSymlinkWithPreparationAndCreatorInRoot(
-		opened, filepath.Join(root.Path(), name), name, 0o600, overwrite,
-		".asc-api-key-private-*.p8", ".asc-api-key-backup-*.p8",
+		opened, filepath.Join(root.Path(), name), name, 0o600, false,
+		".asc-api-key-private-*.p8", "",
 		func(file *os.File) error { return secureopen.PreparePrivateFile(file, 0o600) },
 		secureopen.OpenNewPrivateFileNoFollowInRoot,
 		func(file *os.File) (int64, error) {
