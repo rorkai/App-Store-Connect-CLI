@@ -259,6 +259,10 @@ func TestResolveSessionExplainsFederatedAppleAccount(t *testing.T) {
 			Codes: []string{"-22320"}, ServiceErrors: []string{`-22320: "Federated Authentication is required."`},
 		}
 	}
+	webLoginFn = func(context.Context, webcore.LoginCredentials) (*webcore.AuthSession, error) {
+		fixture.freshAttempts++
+		return nil, errors.New("second sign-in")
+	}
 	_, _, err := resolveSession(context.Background(), d, "user@example.com", "", "")
 	hinted, ok := errors.AsType[*shared.HintedError](err)
 	if !ok || !strings.Contains(hinted.Hint, "identity provider of its organization") || !strings.Contains(err.Error(), "-22320") {
