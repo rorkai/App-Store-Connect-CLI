@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 // newTestFlightReviewCommand returns the testflight review command with subcommands.
@@ -228,17 +230,26 @@ const (
 // waitForBetaReviewSlot waits until no other build of buildID's version is
 // waiting for or in beta app review.
 func waitForBetaReviewSlot(ctx context.Context, d *shared.Deps, client *asc.Client, buildID string, pollInterval, timeout time.Duration) error {
+	// Refuse now what the submission after the wait would be refused for.
+	if err := readonly.Check(ctx, http.MethodPost, "/v1/betaAppReviewSubmissions"); err != nil {
+		return err
+	}
 	waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
 	defer cancel()
 
 	var blocking *asc.Resource[asc.BuildAttributes]
+	var readErr error
 	_, err := asc.PollUntilTolerant(waitCtx, pollInterval, func(ctx context.Context) (struct{}, bool, error) {
 		requestCtx, cancel := d.Timeout(ctx)
 		defer cancel()
 		other, err := shared.FindOtherBuildInBetaReview(requestCtx, client, buildID)
 		if err != nil {
+			if waitCtx.Err() == nil {
+				readErr = err
+			}
 			return struct{}{}, false, err
 		}
+		readErr = nil
 		if other != nil && (blocking == nil || blocking.ID != other.ID) {
 			fmt.Fprintf(d.IO.ErrOut, "Waiting up to %s: %s.\n", timeout, shared.SanitizeTerminal(shared.OtherBuildInBetaReviewSummary(*other)))
 		}
@@ -248,7 +259,13 @@ func waitForBetaReviewSlot(ctx context.Context, d *shared.Deps, client *asc.Clie
 		Tolerate: asc.IsTransientWaitError,
 		Stderr:   d.IO.ErrOut,
 	})
-	if err != nil && blocking != nil && errors.Is(waitCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+	if err == nil || ctx.Err() != nil || !errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	if readErr != nil {
+		return fmt.Errorf("after %s, the last check for another build in beta app review failed: %w", timeout, readErr)
+	}
+	if blocking != nil {
 		return shared.WithDiagnostic(fmt.Errorf("after %s, %s", timeout, shared.SanitizeTerminal(shared.OtherBuildInBetaReviewSummary(*blocking))), shared.DiagnosticStateNotReady, "")
 	}
 	return err

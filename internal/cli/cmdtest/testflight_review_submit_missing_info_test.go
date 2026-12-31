@@ -257,15 +257,15 @@ func TestTestFlightReviewSubmitWaitsForTheOtherBuild(t *testing.T) {
 		t.Run(fmt.Sprintf("freed=%t", freed), func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			registerAddGroupsVersionReviewReads(reg, blocked)
-			timeout := "1m"
+			timeout := "30s"
 			if freed {
-				timeout = "10m"
+				timeout = "2m"
 				registerAddGroupsVersionReviewReads(reg, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds"}}`)
 				reg.Register(asctest.POST("/v1/betaAppReviewSubmissions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"betaAppReviewSubmissions","id":"sub-1","attributes":{"betaReviewState":"WAITING_FOR_REVIEW"}}}`))
 			}
 			client := stubClient(t, reg)
 			synctest.Test(t, func(t *testing.T) {
-				stdout, stderr, err := runRootWithDeps(t, client, "testflight", "review", "submit", "--build-id", "build-1", "--confirm", "--wait", "--poll-interval", "5m", "--timeout", timeout)
+				stdout, stderr, err := runRootWithDeps(t, client, "testflight", "review", "submit", "--build-id", "build-1", "--confirm", "--wait", "--poll-interval", "1m", "--timeout", timeout)
 				if !strings.Contains(stderr, "Waiting up to "+timeout) || strings.Contains(stdout, `"id":"sub-1"`) != freed || (err == nil) != freed {
 					t.Fatalf("stdout=%q stderr=%q err=%v", stdout, stderr, err)
 				}
