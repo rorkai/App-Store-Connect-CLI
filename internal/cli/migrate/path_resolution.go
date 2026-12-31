@@ -23,10 +23,10 @@ type importInputOptions struct {
 	MetadataDir     string
 	ScreenshotsDir  string
 	SkipScreenshots bool
-	// MetadataOnly resolves the metadata directory alone. migrate validate
-	// reads metadata files and binds no screenshot trust flag, so resolving a
-	// screenshots directory it never opens would reject trees that migrate
-	// import accepts.
+	// MetadataOnly requires the metadata directory alone. migrate validate
+	// reads metadata files and binds no screenshot trust flag, so it leaves
+	// ScreenshotsDir empty where resolving that directory fails instead of
+	// rejecting trees that migrate import accepts.
 	MetadataOnly bool
 	// The allow options preserve legacy Fastlane layouts only when the operator
 	// explicitly trusts paths that repository-controlled configuration can
@@ -101,6 +101,12 @@ func resolveImportInputs(opts importInputOptions) (importInputs, []SkippedItem, 
 	metadataDir, skipped, err := validateResolvedDir(metadata, skipped)
 	if err != nil {
 		return importInputs{}, nil, err
+	}
+	if opts.MetadataOnly && !config.SkipScreenshots {
+		resolved, err := resolveImportPath(workDir, opts.FastlaneDir, deliverfilePath, opts.ScreenshotsDir, config.ScreenshotsPath, "screenshots", "screenshots_path", false)
+		if err == nil && ensureDirExists(resolved.path) == nil {
+			screenshots = resolved
+		}
 	}
 	screenshotsDir := screenshots.path
 	if !skipScreenshots {
