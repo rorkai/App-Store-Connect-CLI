@@ -73,6 +73,9 @@ func TestSubmitCancelByIDChecksExplicitApp(t *testing.T) {
 		{"same app", "111", submissionOf(`,"relationships":{"app":{"data":{"type":"apps","id":"111"}}}`), []string{read, cancel}, "", rootcmd.ExitSuccess},
 		{"other app", "111", submissionOf(`,"relationships":{"app":{"data":{"type":"apps","id":"222"}}}`), []string{read}, `belongs to app "222", not "111"`, rootcmd.ExitError},
 		{"app not proven", "111", submissionOf(""), []string{read}, "did not prove its app relationship", rootcmd.ExitError},
+		{"another submission returned", "111", asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"sub-2","attributes":{},"relationships":{"app":{"data":{"type":"apps","id":"111"}}}}}`), []string{read}, `returned reviewSubmissions "sub-2" instead`, rootcmd.ExitError},
+		{"errors beside data", "111", asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{},"relationships":{"app":{"data":{"type":"apps","id":"111"}}}},"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"Unexpected"}]}`), []string{read}, "could not verify the app", rootcmd.ExitError},
+		{"not found", "111", asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`), []string{read}, `no review submission found for ID "sub-1"`, rootcmd.ExitNotFound},
 		{"blank app", " ", nil, nil, "--app must not be empty", rootcmd.ExitUsage},
 	}
 	for _, tt := range tests {
@@ -85,12 +88,9 @@ func TestSubmitCancelByIDChecksExplicitApp(t *testing.T) {
 			if tt.wantErr == "" {
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"canceled":true}}}`), submissionOf(""))
 			}
-			_, stderr, err := runRootWithDeps(t, stubClient(t, reg), "submit", "cancel", "--id", "sub-1", "--app", tt.app, "--confirm")
-			if got := rootcmd.ExitCodeFromError(err); got != tt.wantExit {
-				t.Errorf("exit code = %d, want %d (err=%v)", got, tt.wantExit, err)
-			}
-			if tt.wantErr != "" && (err == nil || !strings.Contains(stderr+err.Error(), tt.wantErr)) {
-				t.Errorf("err = %v, stderr = %q, want %q", err, stderr, tt.wantErr)
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "submit", "cancel", "--id", "sub-1", "--app", tt.app, "--confirm")
+			if code != tt.wantExit || !strings.Contains(stderr, tt.wantErr) {
+				t.Errorf("exit code = %d, stderr = %q, want %d and %q", code, stderr, tt.wantExit, tt.wantErr)
 			}
 			if requests := submitCancelRequests(reg); !slices.Equal(requests, tt.wantRequests) {
 				t.Errorf("requests = %v, want %v", requests, tt.wantRequests)

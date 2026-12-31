@@ -233,12 +233,15 @@ func requireSubmissionOfApp(ctx context.Context, client *asc.Client, submissionI
 	if err != nil {
 		return err
 	}
-	submission, err := client.GetReviewSubmission(ctx, submissionID, asc.WithReviewSubmissionInclude([]string{"app"}))
+	submission, err := client.GetReviewSubmissionStrict(ctx, submissionID, asc.WithReviewSubmissionInclude([]string{"app"}))
 	if asc.IsNotFound(err) {
-		return fmt.Errorf("no review submission found for ID %q", submissionID)
+		return shared.WithDiagnostic(shared.NewErrorWithCause(fmt.Errorf("no review submission found for ID %q", submissionID), err), shared.DiagnosticResourceNotFound, "--id")
 	}
 	if err != nil {
 		return fmt.Errorf("could not verify the app of review submission %q: %w", submissionID, err)
+	}
+	if submission.Data.Type != asc.ResourceTypeReviewSubmissions || strings.TrimSpace(submission.Data.ID) != submissionID {
+		return fmt.Errorf("could not verify the app of review submission %q: App Store Connect returned %s %q instead", submissionID, submission.Data.Type, submission.Data.ID)
 	}
 	return requireSubmissionApp(&submission.Data, appID)
 }
