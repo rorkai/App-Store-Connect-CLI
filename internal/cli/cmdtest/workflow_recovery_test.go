@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -39,6 +40,43 @@ func TestWorkflowRun_ResumeCommandKeepsTheRunsProtectionAndVariables(t *testing.
 	want := "asc --read-only workflow run --file '" + path + "' --env-file '" + envA + "' --env-file '" + envB + "' 'ship' --resume '" + result.RunID + "'"
 	if result.Resume.Command != want {
 		t.Errorf("resume command = %s\nwant             %s", result.Resume.Command, want)
+	}
+}
+
+// TestWorkflowRun_FileFollowsLinkBeforeParentFolder covers --file link/../x: it
+// must run the file the system opens, not one beside the link.
+func TestWorkflowRun_FileFollowsLinkBeforeParentFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows removes link/.. before it follows a link")
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	releases := filepath.Join(dir, "releases")
+	if err := os.MkdirAll(filepath.Join(releases, "v1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(releases, "v1"), filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	writeWorkflowJSON(t, dir, `{"workflows": {"ship": {"steps": ["echo beside-link"]}}}`)
+	writeWorkflowJSON(t, releases, `{"workflows": {"ship": {"steps": ["echo linked"]}}}`)
+
+	stdout, stderr, code := runWithDeps(t, nil, "workflow", "run", "--file", dir+"/current/../.asc/workflow.json", "ship")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if !strings.Contains(stdout, `"echo linked"`) || !strings.Contains(stdout, filepath.Join(releases, ".asc", "runs")) {
+		t.Errorf("ran another workflow file or saved its run elsewhere: %s", stdout)
+	}
+
+	if err := os.RemoveAll(filepath.Join(releases, ".asc")); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _, code = runWithDeps(t, nil, "workflow", "run", "--file", dir+"/current/../.asc/workflow.json", "ship")
+	if code != rootcmd.ExitError || stdout != "" {
+		t.Errorf("a missing workflow was replaced by the one beside the link: exit %d, %s", code, stdout)
 	}
 }
 

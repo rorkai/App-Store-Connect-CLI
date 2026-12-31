@@ -115,7 +115,7 @@ func TestLoadPKCS12IdentityRoundTripAndFingerprintSelection(t *testing.T) {
 	if _, err := selectSigningIdentity(candidates, ""); err == nil || !strings.Contains(err.Error(), "--identity-sha256") {
 		t.Fatalf("multi-identity error = %v", err)
 	}
-	selected, err := selectSigningIdentity(candidates, certificateSHA256(secondCert))
+	selected, err := selectSigningIdentity(candidates, "\t"+certificateSHA256(secondCert)+"\n")
 	if err != nil {
 		t.Fatalf("selectSigningIdentity() error = %v", err)
 	}

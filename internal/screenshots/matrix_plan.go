@@ -289,6 +289,7 @@ func expandMatrix(plan *MatrixPlan, base *Plan, outputBaseDir string) ([]MatrixC
 						Steps:           variant.Steps,
 						RawDir:          filepath.Join(rawDir, locale, device.ID, appearance, variant.ID),
 						FramedDir:       filepath.Join(framedDir, locale, device.ID, appearance, variant.ID),
+						framesRequested: plan.Output.Frame.Enabled,
 					}
 					for _, step := range variant.plan(base).Steps {
 						if step.Action != ActionScreenshot {

@@ -174,6 +174,31 @@ func TestRedactSensitiveTextJSONPatterns(t *testing.T) {
 			input: `response {\"client_secret\":\"super\\\"sensitive\",\"status\":\"failed\"}`,
 			want:  `response {\"client_secret\":\"[REDACTED]\",\"status\":\"failed\"}`,
 		},
+		{
+			name:  "CloudKit token receipt",
+			input: `{"container":"iCloud.com.example.app","token":{"id":"t1","type":"API_TOKEN"},"value":"DEMO_VALUE"}`,
+			want:  `{"container":"iCloud.com.example.app","token":"[REDACTED]","value":"[REDACTED]"}`,
+		},
+		{
+			name:  "escaped CloudKit token receipt",
+			input: `log {\"token\":{\"id\":\"t1\",\"type\":\"API_TOKEN\"},\"value\":\"DEMO_VALUE\"}`,
+			want:  `log {\"token\":\"[REDACTED]\",\"value\":\"[REDACTED]\"}`,
+		},
+		{
+			name:  "Xcode Cloud variable batch",
+			input: `[{"name":"FLAG","value":"DEMO_VALUE","secret":true},{"name":"MODE","value":"fast","secret":false}]`,
+			want:  `[{"name":"FLAG","value":"[REDACTED]","secret":"[REDACTED]"},{"name":"MODE","value":"fast","secret":"[REDACTED]"}]`,
+		},
+		{
+			name:  "CloudKit token receipt table",
+			input: "│ Container │ Token ID │ Name │ Value │\n├───┼───┼───┼───┤\n│ c │ t1 │ Web │ DEMO_VALUE │\n└───┴───┴───┴───┘\n│ Metric │ Value │\n│ Users │ 12 │",
+			want:  "│ Container │ Token ID │ Name │ Value │\n├───┼───┼───┼───┤\n│ c │ t1 │ Web │ [REDACTED] │\n└───┴───┴───┴───┘\n│ Metric │ Value │\n│ Users │ 12 │",
+		},
+		{
+			name:  "CloudKit token receipt in Markdown",
+			input: "| Container | Token ID | Name | Value |\n|:--|:--|:--|:--|\n| c | t1 | Web | DEMO_VALUE |",
+			want:  "| Container | Token ID | Name | Value |\n|:--|:--|:--|:--|\n| c | t1 | Web | [REDACTED] |",
+		},
 	})
 }
 
