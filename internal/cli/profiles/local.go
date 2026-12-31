@@ -514,7 +514,13 @@ Examples:
 			}
 
 			failed := 0
+			var canceled error
 			for _, item := range toDelete {
+				if canceled = ctx.Err(); canceled != nil {
+					result.Skipped++
+					result.SkippedItems = append(result.SkippedItems, localCleanItem{UUID: item.UUID, Name: item.Name, Path: item.Path, Reason: "not deleted because the command was canceled"})
+					continue
+				}
 				if err := deleteLocalProfileFile(item.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 					failed++
 					result.Skipped++
@@ -533,6 +539,9 @@ Examples:
 				func() error { return renderLocalCleanResult(d.IO.Out, result, true) },
 			); err != nil {
 				return err
+			}
+			if canceled != nil {
+				return fmt.Errorf("profiles local clean: stopped after %d of %d deletions: %w", result.Deleted, len(toDelete), canceled)
 			}
 			if failed > 0 {
 				noun := "profile"

@@ -470,15 +470,11 @@ func uploadToS3(ctx context.Context, creds S3Credentials, data io.Reader, payloa
 	return uploadSinglePartToS3(ctx, creds, data, payloadHash, contentLength, contentType)
 }
 
-// NotaryUploadStatusError is an HTTP failure from the storage that receives
+// newNotaryUploadStatusError is an HTTP failure from the storage that receives
 // files to notarize. The commands keep exit code 1 for it.
-type NotaryUploadStatusError struct{ message string }
-
-func (e *NotaryUploadStatusError) Error() string { return e.message }
-
 func newNotaryUploadStatusError(step string, status int, body []byte) error {
 	detail := cmp.Or(strings.TrimSpace(sanitizeErrorBody(body)), http.StatusText(status))
-	return &NotaryUploadStatusError{message: fmt.Sprintf("%s failed with status %d: %s", step, status, detail)}
+	return fmt.Errorf("%s failed with status %d: %s", step, status, detail)
 }
 
 func validateNotarySHA256(value string) (string, error) {

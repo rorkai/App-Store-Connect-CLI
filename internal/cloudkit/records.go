@@ -175,16 +175,33 @@ func ParseFilter(expr string) (Filter, error) {
 
 var errCompoundFilter = errors.New("a filter takes one condition; repeat --filter for conditions that must all hold, use IN for several values of one field, and quote a value that contains AND or OR")
 
-// secondCondition matches text that goes on from a value to a second
-// condition, as in ` AND region == US` or `&&region==US`. IN counts only with a
-// list, so "Jack and Jill in Paris" stays a plain value.
-var secondCondition = &lazyregexp.Regexp{Expr: `^(?:["'\s)]+(?i:AND|OR)\s|["'\s)]*(?:&&|\|\|))[\s(]*(?i:NOT\s+)?[A-Za-z_]\w*(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT_)?IN\s*\[)|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s)`}
+var (
+	// conditionJoiner matches what leads from a value to a second condition, as
+	// in ` AND region == US`, ` AND(region == US)` or `&&region==US`.
+	conditionJoiner = &lazyregexp.Regexp{Expr: `^(?:["'\s)]+(?i:AND|OR)\b|["'\s)]*(?:&&|\|\|))`}
+	// listJoiner matches a closing quote and the comma or semicolon behind it.
+	// Unquoted values such as "text/html; charset=utf-8" may hold one.
+	listJoiner = &lazyregexp.Regexp{Expr: `^["'][\s)]*[,;]`}
+	// nextCondition matches a further condition: an optional NOT or ANY, a field
+	// and an operator, as in `region == US` or `NOT (region == US)`. IN counts
+	// only with a list and Apple's predicate words only in capitals before
+	// a value or in any case before a quoted one, so "Jack and Jill in Paris" stays a plain value.
+	nextCondition = &lazyregexp.Regexp{Expr: `^[\s(!]*(?i:(?:NOT|ANY|ALL|SOME|NONE)[\s(!]+)*["'\x60]?[A-Za-z_][\w.]*["'\x60]?(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT[_\s]+)?IN\s*[\[({])|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_?WITH(?:\[\w+\])?|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)[\s"']|\s+(?:(?:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)\s+\S|(?i:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)(?:\[\w+\])?\s*(?:"[^"]*"|'[^']*'|\{)))`}
+)
 
 // hasSecondCondition looks for a second condition anywhere after a bare value,
 // and only behind a closing quote after a quoted one.
 func hasSecondCondition(raw string, quoted bool) bool {
+	follows := func(joiner *lazyregexp.Regexp, text string) bool {
+		end := joiner.FindStringIndex(text)
+		return end != nil && nextCondition.MatchString(text[end[1]:])
+	}
+	startsQuoted := raw != "" && (raw[0] == '"' || raw[0] == '\'')
 	for i := 1; i < len(raw); i++ {
-		if (!quoted || raw[i] == raw[0]) && secondCondition.MatchString(raw[i:]) {
+		if startsQuoted && raw[i] == raw[0] && follows(listJoiner, raw[i:]) {
+			return true
+		}
+		if (!quoted || raw[i] == raw[0]) && follows(conditionJoiner, raw[i:]) {
 			return true
 		}
 	}
@@ -440,9 +457,12 @@ func planUpsert(scope Scope, backend string, req UpsertRequest, existing map[str
 
 // fieldsUnchanged reports whether every input field's value equals the value
 // the record holds. Fields the file leaves out are not compared, because an
-// update leaves them as they are.
+// update leaves them as they are. An asset file always counts as a change.
 func fieldsUnchanged(input, current map[string]json.RawMessage) bool {
 	for name, raw := range input {
+		if _, isAsset := AssetFilePath(raw); isAsset {
+			return false
+		}
 		want, ok := fieldValue(raw)
 		if !ok {
 			return false
