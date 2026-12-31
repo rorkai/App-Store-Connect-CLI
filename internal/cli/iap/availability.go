@@ -47,9 +47,8 @@ func newIAPAvailabilityGetCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `View in-app purchase availability.
 
 Use --include availableTerritories --output json to see the territories Apple
-includes with the availability. For the complete list, pass the availability
-ID from data.id to asc iap pricing availabilities available-territories with
---paginate.
+includes with the availability. For the complete list, run
+asc iap pricing availabilities available-territories --iap-id "IAP_ID" --paginate.
 
 Examples:
   asc iap pricing availability view --iap-id "IAP_ID"
@@ -83,26 +82,32 @@ Examples:
 				asc.WithIAPAvailabilityInclude(shared.SplitUniqueCSV(*include)),
 			)
 			if err != nil {
-				if asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
-					if *allowMissing {
-						return d.PrintOutput(&asc.AvailabilityNotConfiguredResult{IAPID: iapValue}, *output.Output, *output.Pretty)
-					}
-					appArg := ""
-					if appValue := strings.TrimSpace(d.ResolveAppID(*appID)); appValue != "" {
-						appArg = "--app " + shared.ShellQuoteFlagValueOr(appValue, "APP_ID") + " "
-					}
-					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --all-territories, or choose territories with --territories \"USA\"\n", asc.SanitizeTerminalText(iapValue), appArg, shared.ShellQuoteFlagValueOr(iapValue, "IAP_ID"))
-					return shared.NewNotConfiguredReportedError(
-						fmt.Errorf("iap pricing availability view: in-app purchase %q has no availability configured", iapValue),
-						"This in-app purchase has no availability yet. Create it with asc iap pricing availability set --iap-id IAP_ID --all-territories, or choose territories with --territories USA.",
-					)
+				if *allowMissing && asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
+					return d.PrintOutput(&asc.AvailabilityNotConfiguredResult{IAPID: iapValue}, *output.Output, *output.Pretty)
 				}
-				return shared.WithNotFoundRecovery(fmt.Errorf("iap pricing availability view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
+				return iapAvailabilityReadError(d, "iap pricing availability view", *appID, iapValue, err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// iapAvailabilityReadError explains a failed read of an in-app purchase's
+// availability and names the command that creates a missing one.
+func iapAvailabilityReadError(d *shared.Deps, command, appID, iapValue string, err error) error {
+	if asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
+		appArg := ""
+		if appValue := strings.TrimSpace(d.ResolveAppID(appID)); appValue != "" {
+			appArg = "--app " + shared.ShellQuoteFlagValueOr(appValue, "APP_ID") + " "
+		}
+		fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --all-territories, or choose territories with --territories \"USA\"\n", asc.SanitizeTerminalText(iapValue), appArg, shared.ShellQuoteFlagValueOr(iapValue, "IAP_ID"))
+		return shared.NewNotConfiguredReportedError(
+			fmt.Errorf("%s: in-app purchase %q has no availability configured", command, iapValue),
+			"This in-app purchase has no availability yet. Create it with asc iap pricing availability set --iap-id IAP_ID --all-territories, or choose territories with --territories USA.",
+		)
+	}
+	return shared.WithNotFoundRecovery(fmt.Errorf("%s: failed to fetch: %w", command, err), "--iap-id", iapIDNotFoundHint)
 }
 
 // newIAPAvailabilitySetCommand returns the availability set subcommand.
