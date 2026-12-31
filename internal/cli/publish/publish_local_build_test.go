@@ -1051,7 +1051,7 @@ func TestPublishAppStoreMetadataDirAppliesAfterEnsureVersionBeforeAttach(t *test
 	t.Setenv("ASC_TIMEOUT", "500ms")
 
 	metadataDir := t.TempDir()
-	writePublishVersionMetadataFixture(t, metadataDir, "1.2.3")
+	writePublishVersionMetadataFixture(t, metadataDir)
 	sequence := make([]string, 0, 4)
 
 	resolvePublishAppIDWithLookupFn = func(_ context.Context, _ *asc.Client, appID string) (string, error) {
@@ -1154,7 +1154,7 @@ func TestPublishAppStoreMetadataInputFailureUsesUsageExit(t *testing.T) {
 	stubPublishCommandSeams(t)
 
 	metadataDir := t.TempDir()
-	writePublishVersionMetadataFixture(t, metadataDir, "1.2.3")
+	writePublishVersionMetadataFixture(t, metadataDir)
 	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method != http.MethodGet || req.URL.Path != "/v1/appStoreVersions/version-1/appStoreVersionLocalizations" {
 			t.Fatalf("unexpected input validation request: %s %s", req.Method, req.URL.Path)
@@ -1394,7 +1394,7 @@ func TestPublishAppStoreDryRunPlanIncludesMetadataStepWhenMetadataDirProvided(t 
 
 	ipaPath := writePublishIPA(t, "iPhoneOS")
 	metadataDir := t.TempDir()
-	writePublishVersionMetadataFixture(t, metadataDir, "1.2.3")
+	writePublishVersionMetadataFixture(t, metadataDir)
 
 	stdout, _, runErr := runPublishCommand(t, newPublishAppStoreCommand, []string{
 		"--app", "123456789",
@@ -1471,10 +1471,10 @@ func TestPublishAppStoreWarnsAboutNullMetadataFields(t *testing.T) {
 	}
 }
 
-func writePublishVersionMetadataFixture(t *testing.T, dir, version string) {
+func writePublishVersionMetadataFixture(t *testing.T, dir string) {
 	t.Helper()
 
-	versionDir := filepath.Join(dir, "version", version)
+	versionDir := filepath.Join(dir, "version", "1.2.3")
 	if err := os.MkdirAll(versionDir, 0o755); err != nil {
 		t.Fatalf("create version metadata dir: %v", err)
 	}
@@ -2049,7 +2049,7 @@ func TestPublishTestflightRefreshesRequestContextAroundProcessingWait(t *testing
 func TestPublishAppStoreLocalBuildRefusesMetadataOfAnotherVersion(t *testing.T) {
 	stubPublishCommandSeams(t)
 	metadataDir := t.TempDir()
-	writePublishVersionMetadataFixture(t, metadataDir, "1.2.3")
+	writePublishVersionMetadataFixture(t, metadataDir)
 	stubPublishArchiveAndExport()
 	export := runPublishExportFn
 	runPublishExportFn = func(ctx context.Context, opts localxcode.ExportOptions) (*localxcode.ExportResult, error) {
