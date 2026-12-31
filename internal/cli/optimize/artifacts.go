@@ -64,7 +64,7 @@ func writeSearchPlanArtifacts(directory string, report SearchPlanReport) ([]stri
 		{name: searchPlanNegativeKeywordsArtifact, data: negativeData},
 	}
 	for _, file := range files {
-		if err := root.WriteFile(file.name, file.data, 0o644); err != nil {
+		if err := root.WriteFilePreservingMode(file.name, file.data, 0o644); err != nil {
 			return nil, fmt.Errorf("write optimization artifact %q: %w", filepath.Join(directory, file.name), err)
 		}
 	}

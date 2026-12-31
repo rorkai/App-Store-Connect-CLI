@@ -124,6 +124,19 @@ func TestRankAppIOSHandlesEmptyResults(t *testing.T) {
 	}
 }
 
+func TestRankAppIOSErrorsOnMissingResults(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeBody(t, w, `{"resultCount":1,"results":null}`)
+	}))
+	defer server.Close()
+
+	client := &Client{BaseURL: server.URL, HTTPClient: server.Client()}
+	result, err := client.RankApp(context.Background(), "123", "focus", "us", PublicSearchPlatformIOS)
+	if err == nil {
+		t.Fatalf("RankApp() = %+v, want an error instead of an absent app", result)
+	}
+}
+
 func TestRankAppRejectsUnsupportedPlatform(t *testing.T) {
 	client := &Client{}
 	_, err := client.RankApp(context.Background(), "123", "alpha", "us", PublicSearchPlatform("MAC_OS"))
