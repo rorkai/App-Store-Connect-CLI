@@ -153,7 +153,7 @@ func diagnoseXcodeCloudRun(ctx context.Context, client *asc.Client, runID string
 }
 
 func waitForBuildRunForDoctor(ctx context.Context, client *asc.Client, runID string, pollInterval time.Duration, stderr io.Writer) (*asc.CiBuildRunResponse, error) {
-	lastStatus := "unknown"
+	lastStatus := buildRunStatusUnread
 	run, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.CiBuildRunResponse, bool, error) {
 		resp, err := getCiBuildRun(ctx, client, runID)
 		if err != nil {
@@ -167,7 +167,7 @@ func waitForBuildRunForDoctor(ctx context.Context, client *asc.Client, runID str
 			return nil, fmt.Errorf("canceled waiting for build run %s (last status: %s): %w", runID, lastStatus, err)
 		}
 		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-			return nil, shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", runID, lastStatus, err))
+			return nil, buildRunWaitTimeout(fmt.Errorf("timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", runID, lastStatus, err), lastStatus)
 		}
 		return nil, err
 	}

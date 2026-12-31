@@ -675,6 +675,7 @@ func TestBuildsUploadWaitProcessingFailureIncludesProcessingDetails(t *testing.T
 func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *testing.T) {
 	tests := []struct {
 		name          string
+		args          []string
 		uploadLookup  func() (*http.Response, error)
 		wantContains  string
 		wantNotReady  bool
@@ -688,6 +689,16 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 			wantContains:  `upload upload-1 is committed, but build 42 (1.0.0) was not ready within 30m0s; keep waiting with: asc --strict-auth builds wait --app 123456789 --version 1.0.0 --build-number 42 --platform IOS --since 2026-12-16T10:00:00Z --fail-on-invalid --timeout 30m`,
 			wantNotReady:  true,
 			minimumWaited: 30 * time.Minute,
+		},
+		{
+			name: "processing outlasts --timeout",
+			args: []string{"--timeout", "45m"},
+			uploadLookup: func() (*http.Response, error) {
+				return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"42","platform":"IOS","state":{"state":"PROCESSING"}}}}`)
+			},
+			wantContains:  `was not ready within 45m0s; keep waiting with: `,
+			wantNotReady:  true,
+			minimumWaited: 45 * time.Minute,
 		},
 		{
 			name: "every status request times out before the wait does",
@@ -737,7 +748,7 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 			var runErr error
 			var waited time.Duration
 			captureOutput(t, func() {
-				if err := root.Parse([]string{
+				if err := root.Parse(append([]string{
 					"--strict-auth",
 					"builds", "upload",
 					"--app", "123456789",
@@ -745,7 +756,7 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 					"--version", "1.0.0",
 					"--build-number", "42",
 					"--wait",
-				}); err != nil {
+				}, tt.args...)); err != nil {
 					t.Fatalf("parse error: %v", err)
 				}
 				synctest.Test(t, func(*testing.T) {
@@ -766,6 +777,10 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 			}
 			if notReady := strings.Contains(runErr.Error(), "was not ready within"); notReady != tt.wantNotReady {
 				t.Fatalf("not-ready diagnosis = %v, want %v: %q", notReady, tt.wantNotReady, runErr.Error())
+			}
+			diagnostic, _ := shared.DiagnosticFromError(runErr)
+			if notReady := diagnostic.Code == shared.DiagnosticStateNotReady; notReady != tt.wantNotReady {
+				t.Fatalf("diagnostic = %q, want state_not_ready %v", diagnostic.Code, tt.wantNotReady)
 			}
 		})
 	}
