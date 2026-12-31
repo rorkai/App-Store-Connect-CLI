@@ -865,6 +865,9 @@ func subscriptionPlanAvailabilityTerritories(
 
 		nextURL = strings.TrimSpace(resp.Links.Next)
 		if nextURL == "" {
+			if total := asc.ParsePagingTotal(resp.Meta); len(territoryIDs) < total {
+				return nil, shared.WithDiagnostic(fmt.Errorf("incomplete plan territory collection: received %d of %d", len(territoryIDs), total), shared.DiagnosticRequestFailed, "")
+			}
 			return territoryIDs, nil
 		}
 	}
