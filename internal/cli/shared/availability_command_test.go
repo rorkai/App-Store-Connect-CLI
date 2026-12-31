@@ -193,6 +193,13 @@ func TestAvailabilityListingStatusRequiresRecognizedVersionStates(t *testing.T) 
 			wantStateKnown: true,
 		},
 		{
+			name:           "live legacy state with a blank companion state",
+			attributes:     asc.AppStoreVersionAttributes{AppStoreState: "READY_FOR_SALE", AppVersionState: " "},
+			wantState:      "READY_FOR_SALE",
+			wantLive:       true,
+			wantStateKnown: true,
+		},
+		{
 			name: "known live state with unknown companion state",
 			attributes: asc.AppStoreVersionAttributes{
 				AppStoreState:   "READY_FOR_SALE",

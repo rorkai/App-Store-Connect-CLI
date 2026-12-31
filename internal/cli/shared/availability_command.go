@@ -740,6 +740,7 @@ func availabilityListingState(attributes asc.AppStoreVersionAttributes) string {
 func availabilityListingStatus(attributes asc.AppStoreVersionAttributes) (string, bool, bool) {
 	appStoreState := strings.TrimSpace(attributes.AppStoreState)
 	appVersionState := strings.TrimSpace(attributes.AppVersionState)
+	attributes.AppVersionState = appVersionState // a blank state must not hide a live legacy state
 	state := availabilityListingState(attributes)
 	if appStoreState == "" && appVersionState == "" {
 		return state, false, false
