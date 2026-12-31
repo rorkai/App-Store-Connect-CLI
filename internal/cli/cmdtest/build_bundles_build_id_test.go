@@ -16,18 +16,22 @@ func TestBuildBundleFileSizesFindsBundleOfBuild(t *testing.T) {
 		name, included string
 		args           []string
 		code           int
-		want           []string
+		stdout         string
+		stderr         []string
 	}{
-		{"one bundle", app, nil, cmd.ExitSuccess, []string{`"id":"size-1"`}},
-		{"several bundles", app + "," + clip, nil, cmd.ExitUsage, []string{"bundle-app", "com.example.app.Clip", "APP_CLIP", "--id"}},
-		{"no bundle", "", nil, cmd.ExitError, []string{`lists no build bundle for build "build-1"`}},
-		{"both selectors", app, []string{"--id", "bundle-app"}, cmd.ExitUsage, []string{"--id and --build-id are mutually exclusive"}},
+		{"one bundle", app, nil, cmd.ExitSuccess, `"id":"size-1"`, nil},
+		{"several bundles", app + "," + clip, nil, cmd.ExitUsage, "", []string{"bundle-app", "com.example.app.Clip", "APP_CLIP", "--id"}},
+		{"no bundle", "", nil, cmd.ExitError, "", []string{`lists no build bundle for build "build-1"`}},
+		{"both selectors", app, []string{"--id", "bundle-app"}, cmd.ExitUsage, "", []string{"--id and --build-id are mutually exclusive"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				body := `{"data":{"type":"builds","id":"build-1"},"included":[` + test.included + `],"links":{}}`
 				switch req.URL.Path {
 				case "/v1/builds/build-1":
+					if query := req.URL.Query(); req.Method != http.MethodGet || query.Get("include") != "buildBundles" || query.Get("limit[buildBundles]") != "50" {
+						t.Errorf("bundle lookup = %s %s", req.Method, req.URL)
+					}
 				case "/v1/buildBundles/bundle-app/buildBundleFileSizes":
 					body = `{"data":[{"type":"buildBundleFileSizes","id":"size-1","attributes":{"deviceModel":"iPhone17,1"}}],"links":{}}`
 				default:
@@ -36,17 +40,16 @@ func TestBuildBundleFileSizesFindsBundleOfBuild(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
 			}))
 			args := append([]string{"build-bundles", "file-sizes", "list", "--build-id", "build-1"}, test.args...)
-			stdout, stderr, err := runRootWithDeps(t, client, args...)
-			if code := cmd.ExitCodeFromError(err); code != test.code {
-				t.Fatalf("exit code = %d, want %d; error = %v", code, test.code, err)
+			d, stdout, stderr := newTestDeps(t, client)
+			if code := cmd.RunWithDeps(args, "1.2.3", d); code != test.code {
+				t.Fatalf("exit code = %d, want %d; stderr = %q", code, test.code, stderr)
 			}
-			got := stdout + stderr
-			if err != nil {
-				got += err.Error()
+			if !strings.Contains(stdout.String(), test.stdout) || (test.stdout == "" && stdout.Len() != 0) {
+				t.Fatalf("stdout = %q, want %q", stdout, test.stdout)
 			}
-			for _, want := range test.want {
-				if !strings.Contains(got, want) {
-					t.Fatalf("output %q lacks %q", got, want)
+			for _, want := range test.stderr {
+				if !strings.Contains(stderr.String(), want) {
+					t.Fatalf("stderr = %q, want %q", stderr, want)
 				}
 			}
 		})

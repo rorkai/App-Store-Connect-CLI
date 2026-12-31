@@ -344,6 +344,10 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			resolvedParentID = readBuilderFlag(d, *parentID, config.ResolveApp)
 		}
 		if !config.TopLevel && resolvedParentID == "" && directIDValue == "" && lookupID == "" && strings.TrimSpace(*next) == "" {
+			if config.LookupFlag != "" {
+				fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required (or pass --%s)\n", parentFlagName, config.LookupFlag)
+				return MissingRequiredUsageError("--" + parentFlagName)
+			}
 			return missingBuilderInput(d, config.ResolveApp, parentFlagName)
 		}
 		if err := validate(); err != nil {
