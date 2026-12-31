@@ -1267,6 +1267,9 @@ func waitForReplacementVideo(ctx context.Context, client *asc.Client, item asc.A
 		return item, nil
 	}
 	state, err := waitForAssetDeliveryState(ctx, item.AssetID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
+		if video := tracker.observed(item.AssetID); video != nil && video.State == "FAILED" {
+			return video, nil
+		}
 		resp, err := client.GetAppPreview(ctx, item.AssetID)
 		if err != nil {
 			return nil, err
@@ -1283,7 +1286,7 @@ func waitForReplacementVideo(ctx context.Context, client *asc.Client, item asc.A
 			item.State = state
 		}
 		if state == "" {
-			err = fmt.Errorf("App Store Connect did not report whether the video is processed: %w", err)
+			err = fmt.Errorf("no video state from App Store Connect, so it is not known whether the video is processed: %w", err)
 		}
 		return item, asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("wait for preview %s video processing: %w", item.AssetID, err))
 	}
@@ -1538,6 +1541,9 @@ func runPreviewUpload(ctx context.Context, d *shared.Deps, client *asc.Client, p
 	if failure, ok := errors.AsType[*previewUploadFailure](err); ok {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
 		if keepProcessing && previewCommitted(failure.Item.State) {
+			if finished {
+				timeCode = "" // the poster frames are set
+			}
 			err = previewProcessingHint(err, localizationID, uploadedResults, previewsNotAmongFiles(failure.Left, files[len(uploadedResults):]), timeCode)
 			return result, err
 		}
@@ -1589,9 +1595,9 @@ func previewCommitHint(err error) error {
 }
 
 const (
-	previewProcessingRecovery  shared.JSONHint = "Check the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID. To upload any remaining files, rerun with --skip-existing and without --replace or --confirm, which skips the files already uploaded."
+	previewProcessingRecovery  shared.JSONHint = "Check videoDeliveryState of the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID --output json. To upload any remaining files, rerun with --skip-existing and without --replace or --confirm, which skips the files already uploaded."
 	previewPosterFrameRecovery shared.JSONHint = " That rerun does not set the poster frame of the files it skips. When processing finishes, set it on every preview this run uploaded: " + previewSetFrameCommand
-	previewReplacedRecovery    shared.JSONHint = " The previews this run was replacing are still in the set and can take the slots of the remaining files. When the uploaded ones are ready, delete the old ones before that rerun: " + previewDeleteCommand
+	previewReplacedRecovery    shared.JSONHint = " The previews this run was replacing are still in the set and can take the slots of the remaining files. When videoDeliveryState of the uploaded ones is COMPLETE, delete the old ones before that rerun: " + previewDeleteCommand
 	previewDeleteCommand                       = "asc video-previews delete --id PREVIEW_ID --confirm"
 	previewSetFrameCommand                     = "asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE"
 )
@@ -1753,7 +1759,7 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 		if mode, _ := uploadCtx.Value(previewUploadModeKey{}).(previewUploadMode); len(left) > 0 && !mode.noWait {
 			for i := range results {
 				if results[i], err = waitForReplacementVideo(uploadCtx, client, results[i]); err != nil {
-					return results, explain(err)
+					return results, &previewUploadFailure{FilePath: files[i], Item: results[i], Err: explain(err), Left: left, Kept: true}
 				}
 			}
 		}
@@ -1783,7 +1789,7 @@ func replacedPreviewsLeft(err error, previews []asc.Resource[asc.AppPreviewAttri
 	if len(previews) == 0 {
 		return err
 	}
-	return fmt.Errorf("%w; previews not replaced yet: %s; once the new ones are ready, delete each one that is not among your files with asc video-previews delete --id PREVIEW_ID --confirm", err, previewIDs(previews))
+	return fmt.Errorf("%w; previews not replaced yet: %s; once videoDeliveryState of the new ones is COMPLETE, delete each one that is not among your files with asc video-previews delete --id PREVIEW_ID --confirm", err, previewIDs(previews))
 }
 
 func previewIDs(previews []asc.Resource[asc.AppPreviewAttributes]) string {
@@ -2187,6 +2193,7 @@ func isPreviewNotInCompleteStateError(err error) bool {
 }
 
 func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Client, previewID, timeCode string, initialVideoState *asc.AssetDeliveryState) error {
+	tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker)
 	lastVideoState := initialVideoState
 	legacyCompletePolls := 0
 	var patchedResp *asc.AppPreviewResponse
@@ -2197,6 +2204,7 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 			return nil, err
 		}
 		if video := previewVideoState(resp.Data.Attributes); video != nil {
+			tracker.observe(previewID, resp.Data.Attributes)
 			lastVideoState = video
 			legacyCompletePolls = 0
 			return video, nil
@@ -2255,8 +2263,10 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 }
 
 func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string, patched asc.AppPreviewAttributes) error {
+	tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker)
 	var lastVideoState *asc.AssetDeliveryState
 	settle := func(attrs asc.AppPreviewAttributes) *asc.AssetDeliveryState {
+		tracker.observe(previewID, attrs)
 		if video := previewVideoState(attrs); video != nil {
 			lastVideoState = video
 		} else if asset := attrs.AssetDeliveryState; asset != nil && strings.EqualFold(strings.TrimSpace(asset.State), "FAILED") {

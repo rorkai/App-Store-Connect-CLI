@@ -485,16 +485,18 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 		{name: "refused with errors but no video state", members: []string{"old-1"}, states: []string{"COMPLETE", "ERRORS_ONLY"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "SPEC_MISMATCH"},
 		{name: "video still processing after delivery", members: []string{"old-1"}, states: []string{"VIDEO_PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "not replaced yet: old-1"},
 		{name: "video still processing in a full set with a poster frame", members: []string{"old-1", "old-2"}, states: []string{"VIDEO_PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "not replaced yet: old-1, old-2"},
-		{name: "video state never reported", files: 1, members: []string{"old-1"}, states: []string{"UNREPORTED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "did not report whether the video is processed"},
+		{name: "video state never reported", files: 1, members: []string{"old-1"}, states: []string{"UNREPORTED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not known whether the video is processed"},
 		{name: "video state never reported with a poster frame", files: 1, members: []string{"old-1"}, states: []string{"UNREPORTED"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1"},
+		{name: "video ready while its poster frame is set", files: 1, members: []string{"old-1"}, states: []string{"READY_ONCE"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"new-1"}, wantFrames: 1},
+		{name: "refusal reported once with a poster frame", files: 3, members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED_ONCE"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "SPEC_MISMATCH"},
 		{name: "video state only reported at the reservation", files: 1, members: []string{"old-1"}, states: []string{"STALE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1"},
 		{name: "refused later without a video state", files: 1, members: []string{"old-1"}, states: []string{"LEGACY_FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "delivery failed"},
 		{name: "refused before the next slot with a poster frame", files: 3, members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "SPEC_MISMATCH"},
 		{name: "refused in a full set", members: []string{"old-1", "old-2"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "existing previews already deleted: old-2; previews not replaced yet: old-1"},
-		{name: "first of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"FAILED", "COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2"}, wantErr: "already deleted: old-3; previews still in the set: old-1, old-2", notInErr: "once the new ones"},
+		{name: "first of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"FAILED", "COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2"}, wantErr: "already deleted: old-3; previews still in the set: old-1, old-2", notInErr: "of the new ones is COMPLETE"},
 		{name: "last of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"COMPLETE", "COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}, wantErr: "already deleted: old-3, old-2, old-1"},
 		{name: "last delete refused", files: 1, members: []string{"old-1", "old-2", "old-3"}, states: []string{"COMPLETE"}, flags: []string{"--replace", "--confirm"}, keeps: "old-2", wantMembers: []string{"old-2", "new-1"}, wantErr: "already deleted: old-3, old-1; previews not replaced yet: old-2;"},
-		{name: "first one still processing", members: []string{"old-1"}, states: []string{"PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1; once the new ones are ready, delete each one that is not among your files with asc video-previews delete"},
+		{name: "first one still processing", members: []string{"old-1"}, states: []string{"PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1; once videoDeliveryState of the new ones is COMPLETE, delete each one that is not among your files with asc video-previews delete"},
 		{name: "timeout spares a preview the rerun reuses", members: []string{"old-1", "old-2"}, reuses: "old-2", states: []string{"PROCESSING"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "before that rerun: asc video-previews delete --id old-1 --confirm", notInErr: "delete --id old-2"},
 		{name: "timeout gives up the old copy of a file already uploaded", files: 1, members: []string{"old-1", "old-2", "old-3"}, reuses: "old-1", states: []string{"PROCESSING"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "delete --id old-1 --confirm"},
 		{name: "poster frame set on the one kept when the next slot stays taken", members: []string{"old-1", "old-2"}, keeps: "old-2", states: []string{"COMPLETE"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "not replaced yet: old-1, old-2", wantFrames: 1},
@@ -529,6 +531,14 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 				noVideo := state == "UNREPORTED"
 				if state == "STALE" { // only the reservation reports a video state
 					state, noVideo = "AWAITING_UPLOAD", reads[id] > 0
+				}
+				if state == "READY_ONCE" { // the second read alone says that the video is ready
+					if state, noVideo = "PROCESSING", reads[id] > 2; reads[id] == 2 {
+						state = "COMPLETE"
+					}
+				}
+				if state == "FAILED_ONCE" { // only the first read reports the video state
+					state, noVideo = "FAILED", reads[id] > 1
 				}
 				if state == "LEGACY_FAILED" { // fails later, without a video state
 					if state, noVideo = "PROCESSING", reads[id] > 1; noVideo {
@@ -602,7 +612,7 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 				return jsonHTTPResponse(http.StatusBadRequest, `{}`), nil
 			})
 			installDefaultTransport(t, transport)
-			d, _, _ := newTestDeps(t, stubClient(t, transport))
+			d, stdout, _ := newTestDeps(t, stubClient(t, transport))
 			root := rootcmd.RootCommandWithDeps("1.2.3", d)
 			args := append([]string{"video-previews", "upload", "--version-localization", "LOC_123", "--path", dir, "--device-type", "IPHONE_65", "--output", "json"}, tc.flags...)
 			if err := root.Parse(args); err != nil {
@@ -612,6 +622,9 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 			synctest.Test(t, func(*testing.T) { err = root.Run(context.Background()) })
 			if !slices.Equal(members, tc.wantMembers) || (err != nil) != (tc.wantErr != "") {
 				t.Fatalf("previews %v, error %v; want %v", members, err, tc.wantMembers)
+			}
+			if strings.HasPrefix(tc.name, "video state never reported") && !strings.Contains(stdout.String(), `"failures":[{"fileName":"01.mov"`) {
+				t.Fatalf("receipt = %s, want 01.mov under failures", stdout)
 			}
 			if tc.wantFrames != 0 && frames != tc.wantFrames {
 				t.Fatalf("%d poster frames set, want %d", frames, tc.wantFrames)
