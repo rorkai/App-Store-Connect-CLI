@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -237,7 +238,7 @@ func TestPricingAvailabilityTerritoryAvailabilitiesAppAvailabilityNotFoundHint(t
 func TestPricingAvailabilityTerritoryAvailabilitiesFilters(t *testing.T) {
 	const path = "/v2/appAvailabilities/availability-1/territoryAvailabilities"
 	row := func(territory, attributes string) string {
-		return `{"type":"territoryAvailabilities","id":"ta-` + territory + `","attributes":` + attributes + `,"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
+		return `{"type":"territoryAvailabilities","id":"ta-` + hex.EncodeToString([]byte(territory)) + `","attributes":` + attributes + `,"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
 	}
 	territory := func(id string) string { return `{"type":"territories","id":"` + id + `"}` }
 	const meta = `"meta":{"paging":{"total":4,"limit":200}}`
@@ -246,7 +247,7 @@ func TestPricingAvailabilityTerritoryAvailabilitiesFilters(t *testing.T) {
 		`{"data":[` + row("XKS", `{"available":false}`) + `,` + row("FRA", `{}`) + `],"included":[` + territory("XKS") + `,` + territory("FRA") + `],"links":{},` + meta + `}`,
 	}
 
-	onePage := `{"data":[` + row("CHN", `{"available":false}`) + `,` + row("USA", `{"available":true}`) + `],"included":[` + territory("CHN") + `,` + territory("USA") + `],"links":{},"meta":{"paging":{"total":2,"limit":200}}}`
+	onePage := `{"data":[` + row("CHN", `{"available":false}`) + `,` + row("USA", `{"available":true}`) + `,{"type":"territoryAvailabilities","id":"ta-1","attributes":{"available":false}}],"included":[` + territory("CHN") + `,` + territory("USA") + `],"links":{},"meta":{"paging":{"total":3,"limit":200}}}`
 
 	for _, test := range []struct {
 		name       string

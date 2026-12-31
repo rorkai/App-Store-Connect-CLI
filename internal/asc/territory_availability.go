@@ -46,19 +46,22 @@ func territoryIDFromAvailabilityID(availabilityID string) (string, bool) {
 
 // FilterTerritoryAvailabilities returns resp, which must hold every page, with
 // only the rows keep accepts, their included territories, and a matching total.
-func FilterTerritoryAvailabilities(resp *TerritoryAvailabilitiesResponse, keep func(territoryID string, attributes TerritoryAvailabilityAttributes) bool) (*TerritoryAvailabilitiesResponse, error) {
+func FilterTerritoryAvailabilities(resp *TerritoryAvailabilitiesResponse, keep func(Resource[TerritoryAvailabilityAttributes]) (bool, error)) (*TerritoryAvailabilitiesResponse, error) {
 	kept := map[string]bool{}
 	filtered := *resp
 	filtered.Data = make([]Resource[TerritoryAvailabilityAttributes], 0, len(resp.Data))
 	for _, item := range resp.Data {
-		territoryID, err := TerritoryOfAvailability(item)
+		ok, err := keep(item)
 		if err != nil {
 			return nil, err
 		}
-		if keep(territoryID, item.Attributes) {
-			kept[territoryID] = true
-			filtered.Data = append(filtered.Data, item)
+		if !ok {
+			continue
 		}
+		if territoryID, err := TerritoryOfAvailability(item); err == nil {
+			kept[territoryID] = true
+		}
+		filtered.Data = append(filtered.Data, item)
 	}
 	if len(resp.Included) > 0 {
 		var included []json.RawMessage

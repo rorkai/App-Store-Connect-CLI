@@ -717,13 +717,16 @@ func (f *territoryAvailabilityFilter) fetch(ctx context.Context, client *asc.Cli
 		return nil, err
 	}
 	missing := slices.Clone(f.territories)
-	filtered, err := asc.FilterTerritoryAvailabilities(resp, func(territoryID string, attributes asc.TerritoryAvailabilityAttributes) bool {
-		if len(f.territories) > 0 && !slices.Contains(f.territories, territoryID) {
-			return false
+	filtered, err := asc.FilterTerritoryAvailabilities(resp, func(item asc.Resource[asc.TerritoryAvailabilityAttributes]) (bool, error) {
+		if len(f.territories) > 0 {
+			territoryID, err := asc.TerritoryOfAvailability(item)
+			if err != nil || !slices.Contains(f.territories, territoryID) {
+				return false, err
+			}
+			missing = slices.DeleteFunc(missing, func(id string) bool { return id == territoryID })
 		}
-		missing = slices.DeleteFunc(missing, func(id string) bool { return id == territoryID })
 		// A row without a value for available is neither available nor unavailable.
-		return !f.available.IsSet() || attributes.AvailabilityReported() && attributes.Available == f.available.Value()
+		return !f.available.IsSet() || item.Attributes.AvailabilityReported() && item.Attributes.Available == f.available.Value(), nil
 	})
 	if err != nil {
 		return nil, err
