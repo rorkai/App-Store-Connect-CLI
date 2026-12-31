@@ -1820,7 +1820,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 				} else {
 					pricePoint, err = shared.ResolvePricePointByPrice(tiers, priceValue)
 					if err != nil {
-						if hint := closestSubscriptionPriceHint(tiers, priceValue, id, territoryID); hint != "" {
+						if hint := closestSubscriptionPriceHint(tiers, priceValue, "", id, territoryID); hint != "" {
 							err = &shared.HintedError{Err: err, Hint: hint}
 						}
 					}
@@ -1986,7 +1986,7 @@ func isApprovedInitialPriceConflict(err error) bool {
 	return strings.Contains(strings.ToLower(apiErr.Detail+" "+apiErr.Title+" "+err.Error()), "initial price")
 }
 
-func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, subscriptionID, territoryID string) string {
+func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, appArg, subscriptionID, territoryID string) string {
 	target, err := strconv.ParseFloat(strings.TrimSpace(priceValue), 64)
 	if err != nil || len(tiers) == 0 {
 		return ""
@@ -2015,7 +2015,7 @@ func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, subscrip
 	if above != "" {
 		nearby = append(nearby, above)
 	}
-	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate", subscriptionID, territoryID)
+	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list %s--subscription-id %q --territory %s --paginate", appArg, subscriptionID, territoryID)
 	if len(nearby) > 0 {
 		return fmt.Sprintf("Closest available prices in %s: %s. List all with `%s`.", territoryID, strings.Join(nearby, ", "), listCmd)
 	}
