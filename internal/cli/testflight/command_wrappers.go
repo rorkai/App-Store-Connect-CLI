@@ -369,8 +369,6 @@ func newTestFlightNotificationsCommand(d *shared.Deps) *ffcli.Command {
 			{old: "Send TestFlight beta build notifications", new: "Send TestFlight notifications"},
 			{old: "beta notification", new: "notification"},
 			{old: "Beta notification", new: "Notification"},
-			{old: "Create ", new: "Send "},
-			{old: "create ", new: "send "},
 		},
 	)
 	cmd.UsageFunc = d.DefaultUsageFunc
