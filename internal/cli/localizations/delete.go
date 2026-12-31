@@ -223,7 +223,7 @@ func resolveAppInfoDelete(ctx context.Context, d *shared.Deps, client *asc.Clien
 			return refusePrimaryLocaleDelete(ctx, client, ownerAppID, target)
 		}
 	}
-	return missingUpdateLocale(fmt.Errorf("app info %s has no localization for locale %q", target.AppInfoID, target.Locale), "asc localizations list --app APP_ID --type app-info")
+	return missingUpdateLocale(fmt.Errorf("app info %s has no localization for locale %q", target.AppInfoID, target.Locale), "asc localizations list --app APP_ID --type app-info --app-info APP_INFO_ID")
 }
 
 // refusePrimaryLocaleDelete reads the app of the target's parent. It refuses a
