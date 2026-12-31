@@ -391,7 +391,7 @@ func TestWebReviewReplyTakesAppScopeAndBodyFile(t *testing.T) {
 		var commandErr error
 		_, _ = runWithWebTestDeps(depsStdout, depsStderr, func() { commandErr = command.Exec(context.Background(), nil) })
 		hinted, ok := errors.AsType[*shared.HintedError](commandErr)
-		if !ok || !strings.Contains(hinted.Hint, "canDeveloperAddNote is false. It is true for: thread-2 (REJECTION_REVIEW_SUBMISSION).") {
+		if !ok || !strings.Contains(hinted.Hint, "It is true for thread-2 (REJECTION_REVIEW_SUBMISSION); check") {
 			t.Fatalf("error=%v, want a hint that names thread-2", commandErr)
 		}
 	})
