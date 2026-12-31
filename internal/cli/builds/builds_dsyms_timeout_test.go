@@ -80,3 +80,32 @@ func TestBuildsDsymsCommandGivesEachDownloadFreshTimeout(t *testing.T) {
 		t.Fatalf("second download deadline advanced by %v, want 15ms from a fresh timeout", delta)
 	}
 }
+
+// App Store Connect can report symbols and still offer no download, so both a
+// plain run and a wait must point to the archive instead of only finding none.
+func TestBuildsDsymsPointsToArchiveWhenSymbolsHaveNoDownload(t *testing.T) {
+	const advice = "look in the dSYMs folder of the .xcarchive"
+	for _, wait := range []bool{false, true} {
+		t.Run(fmt.Sprintf("wait=%t", wait), func(t *testing.T) {
+			client := newBuildsWaitTestClient(t, func(req *http.Request) (*http.Response, error) {
+				return buildsWaitJSONResponse(http.StatusOK, `{
+					"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}},
+					"included":[{"type":"buildBundles","id":"bundle-1","attributes":{"bundleId":"com.example.app","includesSymbols":true}}]
+				}`)
+			})
+			d, stderr := newBuildsTestDeps(func() (*asc.Client, error) { return client, nil })
+			args := []string{"--build-id", "build-1", "--output-dir", t.TempDir(), "--output", "json"}
+			if wait {
+				args = append(args, "--wait", "--timeout", "3m", "--poll-interval", "1m")
+			}
+			var err error
+			synctest.Test(t, func(t *testing.T) { err = newBuildsDsymsCommand(d).ParseAndRun(t.Context(), args) })
+			if (err != nil) != wait {
+				t.Fatalf("unexpected result %v", err)
+			}
+			if got := strings.Count(stderr.String(), advice); got != 1 {
+				t.Fatalf("expected the archive advice once, got %d in %q", got, stderr.String())
+			}
+		})
+	}
+}

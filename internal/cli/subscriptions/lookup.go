@@ -26,10 +26,12 @@ func resolveSubscriptionLookupID(ctx context.Context, d *shared.Deps, client *as
 }
 
 func resolveSubscriptionLookupIDWithTimeout(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	lookupCtx, cancel := d.Timeout(ctx)
-	defer cancel()
+	return shared.WaitOutRateLimit(ctx, func() (string, error) {
+		lookupCtx, cancel := d.Timeout(ctx)
+		defer cancel()
 
-	return resolveSubscriptionLookupID(lookupCtx, d, client, appValue, selector)
+		return resolveSubscriptionLookupID(lookupCtx, d, client, appValue, selector)
+	})
 }
 
 // subscriptionAppArg is the --app part of a suggested command, from the value as

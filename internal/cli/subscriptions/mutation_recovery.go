@@ -17,24 +17,28 @@ const (
 
 // runReconciledMutation sends a create once. An ambiguous failure is settled
 // only by readback; it is never replayed, because a stale readback cannot rule
-// out that App Store Connect already accepted it.
+// out that App Store Connect already accepted it. A create rejected by the rate
+// limit was not accepted; a bulk command sends it again once the limit clears.
 func runReconciledMutation(
 	ctx context.Context,
 	d *shared.Deps,
 	readback func(context.Context) (bool, error),
 	mutate func(context.Context) error,
 ) (reconciledMutationStatus, error) {
-	_, status, err := shared.RunReconciledMutationNoReplayWith(
-		ctx,
-		d,
-		func(requestCtx context.Context) (struct{}, error) {
-			return struct{}{}, mutate(requestCtx)
-		},
-		func(readbackCtx context.Context) (struct{}, bool, error) {
-			exists, readErr := readback(readbackCtx)
-			return struct{}{}, exists, readErr
-		},
-	)
+	status, err := shared.WaitOutRateLimit(ctx, func() (shared.ReconciledMutationStatus, error) {
+		_, status, err := shared.RunReconciledMutationNoReplayWith(
+			ctx,
+			d,
+			func(requestCtx context.Context) (struct{}, error) {
+				return struct{}{}, mutate(requestCtx)
+			},
+			func(readbackCtx context.Context) (struct{}, bool, error) {
+				exists, readErr := readback(readbackCtx)
+				return struct{}{}, exists, readErr
+			},
+		)
+		return status, err
+	})
 	if err != nil {
 		return "", err
 	}
