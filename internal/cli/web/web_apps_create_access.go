@@ -139,21 +139,35 @@ func applyAndReadAppCreateAccess(ctx context.Context, d *shared.Deps, client *as
 	}
 
 	access, users, err := readAppCreateAccess(ctx, client, appID)
-	// A new grant can take a moment to appear in the list of users.
-	for attempt := 1; err == nil && attempt < appCreateAccessReadAttempts && len(missingAppCreateUserIDs(userIDs, users)) > 0; attempt++ {
-		if waitForWebAPIKeyRetry(ctx, d, time.Duration(attempt)*time.Second) != nil {
-			break
-		}
-		access, users, err = readAppCreateAccess(ctx, client, appID)
-	}
 	if err != nil {
 		return nil, fmt.Errorf("web apps create failed: re-read app access: %w", err)
 	}
-	return &asc.WebAppCreateResult{
-		ID:     appID,
-		Access: access,
-		Users:  users,
-	}, nil
+	result := &asc.WebAppCreateResult{ID: appID, Access: access, Users: users}
+	// A new grant can take a moment to appear in the list of users.
+	for attempt := 1; attempt < appCreateAccessReadAttempts && len(missingAppCreateUserIDs(userIDs, result.Users)) > 0; attempt++ {
+		if err = waitForWebAPIKeyRetry(ctx, d, time.Duration(attempt)*time.Second); err == nil {
+			access, users, err = readAppCreateAccess(ctx, client, appID)
+		}
+		if err != nil {
+			break
+		}
+		result.Access, result.Users = access, users
+	}
+	missing := missingAppCreateUserIDs(userIDs, result.Users)
+	if len(missing) == 0 {
+		return result, nil
+	}
+	missingErr := fmt.Errorf("web apps create: app %s was created, but App Store Connect does not list it for the requested users: %s", appID, strings.Join(missing, ", "))
+	if err != nil {
+		missingErr = fmt.Errorf("%w; the last check failed: %w", missingErr, err)
+	} else {
+		missingErr = shared.WithDiagnostic(missingErr, shared.DiagnosticStateNotReady, "--user")
+	}
+	return result, shared.WithRecoveryTemplate(
+		missingErr,
+		"The app exists, so do not run the create again. Check each user's apps with asc users visible-apps list --id USER_ID --paginate.",
+		"USER_ID", missing[0], "asc ", shared.NextCommandPrefix()+" ",
+	)
 }
 
 func missingAppCreateUserIDs(requested, listed []string) []string {

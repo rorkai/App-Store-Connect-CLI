@@ -407,10 +407,14 @@ func TestRunAppsCreateLimitedAccessReceiptUsesRereadNotRequest(t *testing.T) {
 	t.Run("grant never listed", func(t *testing.T) {
 		testRunAppsCreateLimitedAccessReread(t, []string{"user-9"}, 3, "does not list it for the requested users: user-1")
 	})
+	t.Run("second read refused", func(t *testing.T) {
+		testRunAppsCreateLimitedAccessReread(t, []string{"user-9", ""}, 2, "requested users: user-1; the last check failed")
+	})
 }
 
 // testRunAppsCreateLimitedAccessReread grants user-1 access while the list of
-// users names each entry of listed in turn, repeating the last one.
+// users names each entry of listed in turn, repeating the last one. An empty
+// entry is a refused read.
 func testRunAppsCreateLimitedAccessReread(t *testing.T, listed []string, wantReads int, wantErr string) {
 	t.Helper()
 	origResolve := resolveAppCreateSessionFn
@@ -455,6 +459,10 @@ func testRunAppsCreateLimitedAccessReread(t *testing.T, listed []string, wantRea
 			w.Header().Set("Content-Type", "application/json")
 			userID := listed[min(reads, len(listed)-1)]
 			reads++
+			if userID == "" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
 			_, _ = w.Write([]byte(`{"data":[{"type":"users","id":"` + userID + `","attributes":{"username":"nine@example.com"}}],"links":{}}`))
 		default:
 			fixture.Respond(w, "unexpected request: %s %s", req.Method, req.URL.Path)
@@ -507,7 +515,11 @@ func testRunAppsCreateLimitedAccessReread(t *testing.T, listed []string, wantRea
 	if receipt.Access != "limited" {
 		t.Fatalf("access = %q, want limited from re-read", receipt.Access)
 	}
-	if want := listed[len(listed)-1]; len(receipt.Users) != 1 || receipt.Users[0] != want {
+	want := listed[len(listed)-1]
+	if want == "" {
+		want = listed[len(listed)-2]
+	}
+	if len(receipt.Users) != 1 || receipt.Users[0] != want {
 		t.Fatalf("users = %v, want [%s] from re-read", receipt.Users, want)
 	}
 }

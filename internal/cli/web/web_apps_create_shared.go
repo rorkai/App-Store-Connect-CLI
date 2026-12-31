@@ -548,18 +548,12 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 	receipt, applyErr := withWebSpinnerValueWith(d, "Applying app access", func() (*asc.WebAppCreateResult, error) {
 		return applyAndReadAppCreateAccess(accessCtx, d, accessClient, strings.TrimSpace(app.Data.ID), access, userIDs)
 	})
-	if applyErr != nil {
+	if receipt == nil {
 		return applyErr
 	}
+	// The receipt names the created app also when its users are unconfirmed.
 	if err := d.PrintOutput(receipt, opts.Output, opts.Pretty); err != nil {
-		return err
+		return errors.Join(applyErr, err)
 	}
-	if missing := missingAppCreateUserIDs(userIDs, receipt.Users); len(missing) > 0 {
-		return shared.WithRecoveryTemplate(
-			fmt.Errorf("web apps create: app %s was created, but App Store Connect does not list it for the requested users: %s", receipt.ID, strings.Join(missing, ", ")),
-			"The app exists, so do not run the create again. Check each user's apps with asc users visible-apps list --id USER_ID.",
-			"USER_ID", missing[0],
-		)
-	}
-	return nil
+	return applyErr
 }
