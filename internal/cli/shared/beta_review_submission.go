@@ -22,6 +22,7 @@ type BuildBetaReviewSubmissionResult struct {
 	Submitted    bool
 	Created      bool
 	SubmissionID string
+	ReviewState  string
 	Message      string
 }
 
@@ -46,11 +47,12 @@ func SubmitBuildBetaReviewIfNeeded(ctx context.Context, client buildBetaReviewSu
 		submissionID := strings.TrimSpace(existingSubmission.Data.ID)
 		result.Submitted = true
 		result.SubmissionID = submissionID
+		result.ReviewState = strings.TrimSpace(existingSubmission.Data.Attributes.BetaReviewState)
 		if submissionID == "" {
-			result.Message = fmt.Sprintf("Build %s already has a beta app review submission", buildID)
+			result.Message = fmt.Sprintf("Build %s already has a beta app review submission%s", buildID, betaReviewStateSuffix(result.ReviewState))
 			return result, nil
 		}
-		result.Message = fmt.Sprintf("Build %s already has beta app review submission %s", buildID, submissionID)
+		result.Message = fmt.Sprintf("Build %s already has beta app review submission %s%s", buildID, submissionID, betaReviewStateSuffix(result.ReviewState))
 		return result, nil
 	}
 	if !asc.IsNotFound(err) {
@@ -67,12 +69,20 @@ func SubmitBuildBetaReviewIfNeeded(ctx context.Context, client buildBetaReviewSu
 	result.Created = true
 	result.Submitted = true
 	result.SubmissionID = submissionID
+	result.ReviewState = strings.TrimSpace(submission.Data.Attributes.BetaReviewState)
 	if submissionID == "" {
-		result.Message = fmt.Sprintf("Submitted build %s for beta app review", buildID)
+		result.Message = fmt.Sprintf("Submitted build %s for beta app review%s", buildID, betaReviewStateSuffix(result.ReviewState))
 		return result, nil
 	}
-	result.Message = fmt.Sprintf("Submitted build %s for beta app review (%s)", buildID, submissionID)
+	result.Message = fmt.Sprintf("Submitted build %s for beta app review (%s)%s", buildID, submissionID, betaReviewStateSuffix(result.ReviewState))
 	return result, nil
+}
+
+func betaReviewStateSuffix(state string) string {
+	if state == "" {
+		return ""
+	}
+	return "; betaReviewState is " + SanitizeTerminal(state)
 }
 
 func checkBetaReviewSubmissionState(buildID, state string) error {

@@ -411,6 +411,7 @@ func TestRun_UnknownInputAndBareGroupWriteJUnitReport(t *testing.T) {
 		{name: "bare group", args: []string{"builds"}, wantCode: ExitSuccess, wantCase: "asc builds"},
 		{name: "unknown child", args: []string{"builds", "lsit"}, wantCode: ExitUsage, wantCase: "asc builds", wantFailure: "unknown command `asc builds lsit`"},
 		{name: "unknown flag", args: []string{"builds", "list", "--ap=PRIVATE_VALUE"}, wantCode: ExitUsage, wantCase: "asc builds list", wantFailure: "unknown flag `--ap` for `asc builds list`"},
+		{name: "misplaced app flag", args: []string{"--app", "PRIVATE_VALUE", "versions", "list"}, wantCode: ExitUsage, wantCase: "asc", wantFailure: "unknown flag `--app` for `asc`"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			resetReportFlags(t)
@@ -1524,11 +1525,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "ads report campaign",
 			args: []string{"ads", "reports", "apps", "search-terms", "--campaign", "DO_NOT_PRINT"},
 			want: []string{"--file", "campaignId", "filters"},
-		},
-		{
-			name: "review details for version app",
-			args: []string{"review", "details-for-version", "--app", "DO_NOT_PRINT", "--version-id", "VER_ID"},
-			want: []string{"asc review details-get --app APP_ID", "--version-id VERSION_ID"},
 		},
 		{
 			name:    "review details get",

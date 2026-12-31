@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,9 @@ type ResolveBuildOptions struct {
 	Latest                bool
 	ProcessingStateValues []string
 	ExcludeExpired        bool
+	// InferPlatform lets a command that only reads leave out Platform with
+	// BuildNumber when the app has one platform. Writes must not set it.
+	InferPlatform bool
 }
 
 const buildNumberRequiresPlatformMessage = "--platform is required with --build-number (IOS, MAC_OS, TV_OS, VISION_OS); find the build's platform with asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion --output json, or pass its data[].id to --build-id"
@@ -34,6 +38,49 @@ func missingBuildNumberPlatform(d *shared.Deps) error {
 		shared.DiagnosticRequiredInputMissing,
 		"--platform",
 	)
+}
+
+// inferBuildPlatform returns the app's only platform, read from its App Store
+// versions, and names it on stderr. An app with several platforms keeps the
+// usage error for a missing --platform, because each can have the build number.
+func inferBuildPlatform(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (string, error) {
+	platforms := []string{}
+	unknown := false
+	firstPage, err := client.GetAppStoreVersions(ctx, appID, asc.Limit[asc.AppStoreVersionsOption](200))
+	if err == nil {
+		err = asc.PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return client.GetAppStoreVersions(ctx, appID, asc.NextURL[asc.AppStoreVersionsOption](nextURL))
+		}, func(page asc.PaginatedResponse) error {
+			versions, ok := page.(*asc.AppStoreVersionsResponse)
+			if !ok {
+				return fmt.Errorf("unexpected app store versions response type: %T", page)
+			}
+			for _, version := range versions.Data {
+				platform, err := shared.NormalizeAppStoreVersionPlatform(string(version.Attributes.Platform))
+				if err != nil {
+					unknown = true
+				} else if !slices.Contains(platforms, platform) {
+					platforms = append(platforms, platform)
+				}
+			}
+			return nil
+		})
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to read the app's platforms; pass --platform to skip this: %w", err)
+	}
+	if unknown {
+		return "", missingBuildNumberPlatform(d)
+	}
+	switch len(platforms) {
+	case 0:
+		return "", missingBuildNumberPlatform(d)
+	case 1:
+		fmt.Fprintf(d.IO.ErrOut, "Using --platform %s, the app's only platform\n", platforms[0])
+		return platforms[0], nil
+	}
+	fmt.Fprintf(d.IO.ErrOut, "The app has several platforms: %s\n", strings.Join(platforms, ", "))
+	return "", missingBuildNumberPlatform(d)
 }
 
 // resolveBuildSelectionMaxPages bounds build-number scans when the provider
@@ -47,6 +94,7 @@ type buildNumberSelectionOptions struct {
 	Platform              string
 	Since                 *time.Time
 	ProcessingStateValues []string
+	InferPlatform         bool
 }
 
 // ResolveBuild finds a build by ID, by app+build-number+platform, or by latest.
@@ -103,6 +151,7 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 		BuildNumber:           buildNumber,
 		Platform:              strings.TrimSpace(opts.Platform),
 		ProcessingStateValues: opts.ProcessingStateValues,
+		InferPlatform:         opts.InferPlatform,
 	}, false)
 }
 
@@ -165,7 +214,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 			"",
 		)
 	}
-	if buildNumber != "" && platform == "" {
+	if buildNumber != "" && platform == "" && !opts.InferPlatform {
 		return missingBuildNumberPlatform(d)
 	}
 	if platform != "" {
@@ -198,17 +247,25 @@ func resolveBuildByNumberSelection(
 	}
 	version := strings.TrimSpace(opts.Version)
 	platform := strings.TrimSpace(opts.Platform)
-	if platform == "" {
+	if platform == "" && !opts.InferPlatform {
 		return nil, missingBuildNumberPlatform(d)
 	}
-	platform, err := shared.NormalizeAppStoreVersionPlatform(platform)
-	if err != nil {
-		return nil, d.UsageErr(err)
+	if platform != "" {
+		normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
+		if err != nil {
+			return nil, d.UsageErr(err)
+		}
+		platform = normalized
 	}
 
 	resolvedAppID, err := shared.ResolveScopedAppID(ctx, client, app)
 	if err != nil {
 		return nil, err
+	}
+	if platform == "" {
+		if platform, err = inferBuildPlatform(ctx, d, client, resolvedAppID); err != nil {
+			return nil, err
+		}
 	}
 
 	buildOpts := []asc.BuildsOption{
@@ -412,14 +469,63 @@ const buildNumberMatchesShown = 5
 // filters excluded the build sees which selector finds it. Lookup failures
 // and an empty result leave notFound unchanged.
 func withBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber string, notFound error) error {
-	resp, err := client.GetBuilds(ctx, appID,
+	matches := listBuildNumberMatches(ctx, client, appID, buildNumber, "")
+	if len(matches) == 0 {
+		return notFound
+	}
+	lines := []string{fmt.Sprintf("Builds with build number %q for app %s (newest first):", buildNumber, appID)}
+	for _, match := range matches {
+		lines = append(lines, asc.SanitizeTerminalText(fmt.Sprintf("  version %s  platform %s  %s  --build-id %s",
+			valueOrDash(match.train.Version), valueOrDash(string(match.train.Platform)), valueOrDash(match.build.Attributes.ProcessingState), match.build.ID)))
+	}
+	lines = append(lines, "Retry with the listed --version and --platform, or pass the listed --build-id.")
+	return shared.WithJSONRecoveryHint(shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound), buildNumberOtherTrainJSONHint)
+}
+
+type buildNumberMatch struct {
+	build asc.Resource[asc.BuildAttributes]
+	train asc.PrereleaseVersionAttributes
+}
+
+// findOtherVersionOfBuildNumber returns the marketing version of the newest
+// build with selector's number and platform that could be attached to its own
+// version, or "" when there is none or one of them has selector's version.
+func findOtherVersionOfBuildNumber(ctx context.Context, client *asc.Client, selector appBuildWaitSelector) string {
+	other := ""
+	for _, match := range listBuildNumberMatches(ctx, client, selector.AppID, selector.BuildNumber, selector.Platform) {
+		version := strings.TrimSpace(match.train.Version)
+		if version == "" {
+			continue
+		}
+		if shared.IsEquivalentAppStoreVersion(selector.Version, version) {
+			return ""
+		}
+		state := strings.ToUpper(strings.TrimSpace(match.build.Attributes.ProcessingState))
+		attachable := state != asc.BuildProcessingStateFailed && state != asc.BuildProcessingStateInvalid && !match.build.Attributes.Expired &&
+			match.build.Attributes.BuildAudienceType != asc.BuildAudienceTypeInternalOnly
+		if other == "" && attachable {
+			other = version
+		}
+	}
+	return other
+}
+
+// listBuildNumberMatches returns the app's newest builds that carry buildNumber
+// with their versions, or nothing when the read fails. An empty platform lists
+// every platform.
+func listBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber, platform string) []buildNumberMatch {
+	opts := []asc.BuildsOption{
 		asc.WithBuildsBuildNumber(buildNumber),
 		asc.WithBuildsInclude([]string{"preReleaseVersion"}),
 		asc.WithBuildsSort("-uploadedDate"),
 		asc.Limit[asc.BuildsOption](buildNumberMatchesShown),
-	)
-	if err != nil || resp == nil || len(resp.Data) == 0 {
-		return notFound
+	}
+	if platform != "" {
+		opts = append(opts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
+	}
+	resp, err := client.GetBuilds(ctx, appID, opts...)
+	if err != nil || resp == nil {
+		return nil
 	}
 	var included []asc.Resource[asc.PrereleaseVersionAttributes]
 	_ = json.Unmarshal(resp.Included, &included)
@@ -429,18 +535,15 @@ func withBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buil
 			trains[item.ID] = item.Attributes
 		}
 	}
-	lines := []string{fmt.Sprintf("Builds with build number %q for app %s (newest first):", buildNumber, appID)}
+	matches := make([]buildNumberMatch, 0, len(resp.Data))
 	for _, build := range resp.Data {
 		var relationships struct {
 			PreReleaseVersion asc.Relationship `json:"preReleaseVersion"`
 		}
 		_ = json.Unmarshal(build.Relationships, &relationships)
-		train := trains[relationships.PreReleaseVersion.Data.ID]
-		lines = append(lines, asc.SanitizeTerminalText(fmt.Sprintf("  version %s  platform %s  %s  --build-id %s",
-			valueOrDash(train.Version), valueOrDash(string(train.Platform)), valueOrDash(build.Attributes.ProcessingState), build.ID)))
+		matches = append(matches, buildNumberMatch{build: build, train: trains[relationships.PreReleaseVersion.Data.ID]})
 	}
-	lines = append(lines, "Retry with the listed --version and --platform, or pass the listed --build-id.")
-	return shared.WithJSONRecoveryHint(shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound), buildNumberOtherTrainJSONHint)
+	return matches
 }
 
 func valueOrDash(value string) string {

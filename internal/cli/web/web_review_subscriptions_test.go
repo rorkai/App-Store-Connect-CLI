@@ -721,6 +721,32 @@ func TestWebReviewSubscriptionsGroupMutationsReportRefreshedState(t *testing.T) 
 	}
 }
 
+// The remove commands change the next-version selection only. A subscription
+// whose review is in progress outside it needs another command.
+func TestWebReviewSubscriptionRemoveNamesTheReviewInProgress(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		command    func(*shared.Deps) *ffcli.Command
+		selector   []string
+		wantReason string
+	}{
+		{"remove", newWebReviewSubscriptionsRemoveCommand, []string{"--subscription-id", "sub-1"}, ""},
+		{"remove-group", newWebReviewSubscriptionsRemoveGroupCommand, []string{"--group-id", "group-1"}, `"reason":"not in the next-version selection; its review is in progress"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.ReplaceAll(premiumGroupBody(t, monthlySubscription("WAITING_FOR_REVIEW", false)), `"isAppStoreReviewInProgress":false`, `"isAppStoreReviewInProgress":true`)
+			stubReviewSubscriptions(t, body, body)
+			stdout, stderr, err := runReviewSubscriptionsCommand(t, tc.command, append([]string{"--app", "app-1", "--confirm", "--output", "json"}, tc.selector...)...)
+			if err != nil || !strings.Contains(stdout, tc.wantReason) {
+				t.Fatalf("err=%v stdout=%s", err, stdout)
+			}
+			if !strings.Contains(stderr, "a review of sub-1 is in progress") || !strings.Contains(stderr, "asc review items list --submission SUBMISSION_ID --include subscriptionVersion") {
+				t.Fatalf("stderr = %q", stderr)
+			}
+		})
+	}
+}
+
 func TestWebReviewSubscriptionPartialStateRecovery(t *testing.T) {
 	for _, tc := range []struct {
 		name            string

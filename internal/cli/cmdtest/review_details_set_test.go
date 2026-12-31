@@ -27,7 +27,7 @@ func TestReviewDetailsSetValidatesWholeFileBeforeRequests(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{`{"notes":"valid","unknown":true}`, "unknown field"},
 		{`{"notes":"a","notes":"b"}`, "duplicate field"},
-		{`{"notes":null}`, "cannot be null"},
+		{`{"notes":null}`, "at least one field with a value"},
 		{`{}`, "at least one field"},
 		{`{"notes":"valid"} {}`, "trailing data"},
 		{`{"notes":"` + strings.Repeat("a", 4191) + `"}`, "notes is 4,191 characters; App Store review notes allow at most 4,000. Remove at least 191 characters"},
@@ -80,9 +80,8 @@ func TestReviewDetailsFileErrorsPrintTextRecoveryHints(t *testing.T) {
 			name: "redacted password placeholder",
 			body: `{"demoAccountPassword":"(redacted)"}`,
 			wantParts: []string{
-				"redacted placeholder",
-				"omit demoAccountPassword",
-				"must reference the secret with @env:NAME or @file:PATH",
+				"at least one field with a value",
+				"hidden password placeholder",
 				"Hint: Use a flat JSON object in --file",
 			},
 		},
@@ -259,6 +258,49 @@ func TestReviewDetailsPlanSetAndRepeat(t *testing.T) {
 	}
 	if current["demoAccountName"] != "reviewer" || current["notes"] != "Updated notes" {
 		t.Fatalf("unexpected state %#v", current)
+	}
+}
+
+func TestReviewDetailsSetTakesPrintedAttributes(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+	detail := func(notes string) string {
+		return `{"data":{"type":"appStoreReviewDetails","id":"d1","attributes":{"contactFirstName":"Dev","contactEmail":"dev@example.com","demoAccountName":null,"demoAccountPassword":"saved-password","demoAccountRequired":false,"notes":"` + notes + `"}}}`
+	}
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/appStoreVersions/v1"), asctest.JSON(200, `{"data":{"id":"v1","type":"appStoreVersions"}}`))
+	for _, notes := range []string{"Old", "Old", "New notes"} {
+		reg.Register(asctest.GET("/v1/appStoreVersions/v1/appStoreReviewDetail"), asctest.JSON(200, detail(notes)))
+	}
+	reg.Register(asctest.PATCH("/v1/appStoreReviewDetails/d1"), asctest.JSON(200, detail("New notes")))
+
+	file := reviewDetailsFile(t, `{"contactFirstName":"Dev","contactEmail":null,"demoAccountName":null,"demoAccountPassword":"(redacted)","demoAccountRequired":false,"notes":"New notes"}`)
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details", "set", "--version-id", "v1", "--file", file, "--output", "json")
+	if err != nil {
+		t.Fatalf("err=%v stderr=%s", err, stderr)
+	}
+	var receipt struct {
+		ReviewDetailID string              `json:"reviewDetailId"`
+		Changes        []map[string]string `json:"changes"`
+		NotesLength    int                 `json:"notesLength"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt.ReviewDetailID != "d1" || receipt.NotesLength != 9 || len(receipt.Changes) != 1 || receipt.Changes[0]["field"] != "notes" {
+		t.Fatalf("stdout=%s", stdout)
+	}
+	for _, line := range []string{
+		"Note: null in --file leaves the saved value unchanged: contactEmail\n",
+		"Note: demoAccountPassword in --file is the hidden placeholder; the saved password stays unchanged\n",
+	} {
+		if !strings.Contains(stderr, line) {
+			t.Fatalf("stderr=%q missing %q", stderr, line)
+		}
+	}
+	for _, request := range reg.Requests() {
+		if request.Method == http.MethodPatch && !strings.Contains(string(request.Body), `"attributes":{"notes":"New notes"}`) {
+			t.Fatalf("body=%s", request.Body)
+		}
 	}
 }
 

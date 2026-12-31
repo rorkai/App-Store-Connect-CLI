@@ -56,13 +56,23 @@ func TestAnalyticsInputValidationReturnsUsageExitCode(t *testing.T) {
 		{
 			name:    "requests app differs from cursor",
 			args:    []string{"analytics", "requests", "--app", "123456789", "--next", "https://api.appstoreconnect.apple.com/v1/apps/6759231657/analyticsReportRequests?limit=1"},
-			wantErr: "analytics requests: the selected app must match the app in --next",
+			wantErr: `analytics requests: --next is a page of "6759231657", not of --app "123456789"; use --app "6759231657" for this page, or pass a links.next URL from the list of "123456789"`,
 		},
 		{
 			name:    "requests environment app differs from cursor",
 			args:    []string{"analytics", "requests", "--next", "https://api.appstoreconnect.apple.com/v1/apps/6759231657/analyticsReportRequests?limit=1"},
 			wantErr: "analytics requests: the selected app must match the app in --next",
 			appEnv:  "123456789",
+		},
+		{
+			name:    "requests request id with next",
+			args:    []string{"analytics", "requests", "--request-id", analyticsUsageExitRequestID, "--next", "https://api.appstoreconnect.apple.com/v1/apps/6759231657/analyticsReportRequests?cursor=AQ"},
+			wantErr: "analytics requests: --next cannot be combined with --request-id",
+		},
+		{
+			name:    "segments list next points at instances",
+			args:    []string{"analytics", "segments", "list", "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReports/REP-1/instances?cursor=AQ"},
+			wantErr: "analytics segments list: --next must be a URL of /v1/analyticsReportInstances/ID/segments",
 		},
 		{
 			name:    "requests invalid request id",
@@ -97,7 +107,7 @@ func TestAnalyticsInputValidationReturnsUsageExitCode(t *testing.T) {
 		{
 			name:    "view request id differs from cursor",
 			args:    []string{"analytics", "view", "--request-id", analyticsUsageExitRequestID, "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReportRequests/22222222-2222-2222-2222-222222222222/reports?cursor=AQ"},
-			wantErr: "analytics view: --request-id must match the report request in --next",
+			wantErr: `analytics view: --next is a page of "22222222-2222-2222-2222-222222222222", not of --request-id "11111111-1111-1111-1111-111111111111"; use --request-id "22222222-2222-2222-2222-222222222222" for this page, or pass a links.next URL from the list of "11111111-1111-1111-1111-111111111111"`,
 		},
 		{
 			name:    "view next points at request list",

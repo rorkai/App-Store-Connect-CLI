@@ -103,7 +103,10 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.DiagnosticSignaturesOption](200))
+				paginateOpts := opts
+				if *limit == 0 {
+					paginateOpts = append(opts, asc.Limit[asc.DiagnosticSignaturesOption](200))
+				}
 				firstPage, err := client.GetDiagnosticSignaturesForBuild(requestCtx, trimmedBuildID, paginateOpts...)
 				if err != nil {
 					return diagnosticsListFetchError(requestCtx, client, trimmedBuildID, err)

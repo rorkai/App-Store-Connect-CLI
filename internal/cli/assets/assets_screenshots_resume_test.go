@@ -1512,6 +1512,75 @@ func checkResumedScreenshotMatch(t *testing.T, orderedIDs []string) {
 	}
 }
 
+// Catches a resume that reports screenshots from a --no-wait run as uploaded
+// although App Store Connect could not process them, or before it processed
+// them, and a receipt that a later resume cannot use once the file is gone.
+func TestResumeAppScreenshotUploadChecksRecordedScreenshots(t *testing.T) {
+	const (
+		complete = `"sourceFileChecksum":"abc","assetDeliveryState":{"state":"COMPLETE"}`
+		failed   = `"assetDeliveryState":{"state":"FAILED","errors":[{"code":"IMAGE_BAD","description":"unreadable"}]}`
+	)
+	for _, tc := range []struct {
+		name, first, second, wantState, wantErr string
+		wantFailed, wantPending                 int
+	}{
+		{name: "processed", first: complete, second: complete, wantState: "COMPLETE"},
+		{name: "failed", first: failed, second: failed, wantErr: "2 of 2 file(s) not uploaded", wantFailed: 2, wantPending: 2},
+		{name: "no state", wantState: "UPLOAD_COMPLETE", wantErr: "not processed yet", wantFailed: 2},
+		{name: "failed after one without a state", second: failed, wantState: "UPLOAD_COMPLETE", wantErr: "1 of 2 file(s) not uploaded", wantFailed: 2, wantPending: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			d := newAssetsUploadTestDeps()
+			var recorded []asc.AssetUploadResultItem
+			for _, id := range []string{"id-1", "id-2"} {
+				recorded = append(recorded, asc.AssetUploadResultItem{FileName: id + ".png", FilePath: filepath.Join(dir, id+".png"), AssetID: id, State: "UPLOAD_COMPLETE"})
+			}
+			artifactPath, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
+				VersionLocalizationID: "LOC_123", DisplayType: "APP_IPHONE_65", SetID: "set-1", RootPath: dir, OrderedIDs: []string{"id-1", "id-2"}, Results: recorded,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				payload, ok := screenshotResumeScopeTestPayload(t, r, []string{"id-1", "id-2"})
+				if r.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
+					payload = `{"data":[{"type":"appScreenshots","id":"id-1","attributes":{` + tc.first + `}},{"type":"appScreenshots","id":"id-2","attributes":{` + tc.second + `}}]}`
+				} else if !ok {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+				}
+				writeAssetsTestJSON(w, http.StatusOK, payload)
+			}))
+
+			result, err := resumeAppScreenshotUpload(withScreenshotNoWait(t.Context(), true), d, client, artifactPath, assetsScreenshotResumeTarget(), nil)
+			if (err != nil) != (tc.wantErr != "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %v, want %q", err, tc.wantErr)
+			}
+			if result.Uploaded != 2-tc.wantPending || result.Failed != tc.wantFailed || tc.wantState != "" && result.Results[0].State != tc.wantState {
+				t.Fatalf("result = %+v", result)
+			}
+			if err == nil {
+				return
+			}
+			artifact, err := loadScreenshotUploadFailureArtifact(d, artifactPath)
+			if err != nil || len(artifact.PendingAssets) != tc.wantPending || len(artifact.PendingFiles) != tc.wantPending || len(artifact.Results) != 2-tc.wantPending {
+				t.Fatalf("artifact = %+v, error = %v, want %d pending", artifact, err, tc.wantPending)
+			}
+			if tc.wantPending != 2 {
+				return
+			}
+			// The next resume must still name both screenshots.
+			for _, item := range recorded {
+				writeAssetsTestPNGWithSize(t, dir, item.FileName, 1242, 2688)
+			}
+			result, err = resumeAppScreenshotUpload(withScreenshotNoWait(t.Context(), true), d, client, artifactPath, assetsScreenshotResumeTarget(), nil)
+			if !errors.Is(err, errScreenshotReceiptCannotDelete) || result.Failed != 2 || !strings.Contains(result.Failures[1].Error, "id-2 failed processing") {
+				t.Fatalf("second resume: result = %+v, error = %v", result, err)
+			}
+		})
+	}
+}
+
 func TestResumeAppScreenshotUploadSkipExistingNoWait(t *testing.T) {
 	t.Run("ignores recorded UPLOAD_COMPLETE screenshot from initial run", func(t *testing.T) {
 		dir := t.TempDir()

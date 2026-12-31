@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -114,6 +115,10 @@ func appendScreenshotUploadFailure(result *asc.AppScreenshotUploadResult, progre
 		return
 	}
 
+	if len(progress.Refused) > 0 {
+		result.Failures = append(result.Failures, progress.Refused...)
+		return
+	}
 	if strings.TrimSpace(progress.FailedFile) != "" {
 		result.Failures = append(result.Failures, asc.AssetUploadFailureItem{
 			FileName: filepath.Base(progress.FailedFile),
@@ -193,6 +198,8 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 		summary = fmt.Sprintf("screenshots upload: %d of %d file(s) not uploaded", result.Pending, result.Total)
 	case len(progress.CleanupFailures) > 0:
 		summary = fmt.Sprintf("screenshots upload: %d remote asset(s) pending cleanup", len(progress.CleanupFailures))
+	case len(progress.Refused) > 0:
+		summary = "screenshots upload: an uploaded screenshot is not processed yet"
 	default:
 		summary = "screenshots upload: retry needed to sync screenshot ordering"
 	}
@@ -577,6 +584,9 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 		}
 	}
 	if uploadErr == nil {
+		uploadErr = settleRecordedScreenshots(uploadCtx, d.IO.ErrOut, client, len(artifact.Results), &result, &progress)
+	}
+	if uploadErr == nil {
 		finalizeAppScreenshotUploadResult(&result)
 		return result, nil
 	}
@@ -615,6 +625,41 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	result.FailureArtifactPath = writtenPath
 	return result, screenshotUploadRetryError(d, result, progress, artifact.Replace, uploadErr)
+}
+
+// settleRecordedScreenshots checks the screenshots among the first recorded
+// results that an earlier run uploaded but did not see processed. FAILED ones
+// move from the results to the pending assets. Others that are not delivered
+// stay in the results, so the next resume checks them again.
+func settleRecordedScreenshots(ctx context.Context, stderr io.Writer, client *asc.Client, recorded int, result *asc.AppScreenshotUploadResult, progress *screenshotUploadProgress) error {
+	var errs []error
+	kept := make([]asc.AssetUploadResultItem, 0, len(result.Results))
+	for i, item := range result.Results {
+		if i >= recorded || item.Skipped || !strings.EqualFold(strings.TrimSpace(item.State), "UPLOAD_COMPLETE") {
+			kept = append(kept, item)
+			continue
+		}
+		state, err := waitForScreenshotDelivery(ctx, stderr, client, item.AssetID, "")
+		if err == nil {
+			item.State = state
+			kept = append(kept, item)
+			continue
+		}
+		errs = append(errs, err)
+		progress.Refused = append(progress.Refused, asc.AssetUploadFailureItem{FileName: item.FileName, FilePath: item.FilePath, Error: err.Error()})
+		if !strings.EqualFold(state, "FAILED") {
+			kept = append(kept, item)
+			if ctx.Err() != nil {
+				kept = append(kept, result.Results[i+1:]...)
+				break
+			}
+			continue
+		}
+		progress.PendingFiles = append(progress.PendingFiles, item.FilePath)
+		progress.PendingAssets = append(progress.PendingAssets, screenshotPendingAsset{AssetID: item.AssetID, FileName: item.FileName, FilePath: item.FilePath, State: "FAILED"})
+	}
+	result.Results = kept
+	return errors.Join(errs...)
 }
 
 func splitSkippedScreenshotResults(results []asc.AssetUploadResultItem) ([]asc.AssetUploadResultItem, []asc.AssetUploadResultItem) {

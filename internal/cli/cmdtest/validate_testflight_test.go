@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,9 @@ type validateTestFlightFixture struct {
 	build            string
 	buildApp         string
 	betaReviewDetail string
+	appLocs          string
 	buildLocs        string
+	buildLocsPage2   string
 }
 
 func newValidateTestFlightClient(t *testing.T, fixture validateTestFlightFixture) *asc.Client {
@@ -51,7 +54,18 @@ func newValidateTestFlightClient(t *testing.T, fixture validateTestFlightFixture
 				return jsonResponse(http.StatusOK, fixture.betaReviewDetail)
 			}
 			return jsonResponse(http.StatusNotFound, notFound)
+		case "/v1/betaAppLocalizations":
+			if got := req.URL.Query().Get("filter[app]"); got != "app-1" {
+				t.Errorf("beta app localizations filter[app] = %q, want app-1", got)
+			}
+			return jsonResponse(http.StatusOK, fixture.appLocs)
 		case "/v1/builds/build-1/betaBuildLocalizations":
+			if req.URL.Query().Get("cursor") == "two" {
+				if fixture.buildLocsPage2 == "" {
+					return jsonResponse(http.StatusForbidden, `{"errors":[{"code":"FORBIDDEN","title":"Forbidden"}]}`)
+				}
+				return jsonResponse(http.StatusOK, fixture.buildLocsPage2)
+			}
 			if fixture.buildLocs != "" {
 				return jsonResponse(http.StatusOK, fixture.buildLocs)
 			}
@@ -75,6 +89,7 @@ func validValidateTestFlightFixture() validateTestFlightFixture {
 		build:            `{"data":{"type":"builds","id":"build-1","attributes":{"version":"1.0","processingState":"VALID","expired":false,"usesNonExemptEncryption":false}}}`,
 		buildApp:         `{"data":{"type":"apps","id":"app-1","attributes":{"primaryLocale":"en-US"}}}`,
 		betaReviewDetail: `{"data":{"type":"betaAppReviewDetails","id":"beta-detail-1","attributes":{"contactFirstName":"A","contactLastName":"B","contactEmail":"a@example.com","contactPhone":"123","demoAccountRequired":false}}}`,
+		appLocs:          `{"data":[{"type":"betaAppLocalizations","id":"bal-1","attributes":{"locale":"en-US","description":"An app","feedbackEmail":"a@example.com"}}]}`,
 		buildLocs:        `{"data":[{"type":"betaBuildLocalizations","id":"bbl-1","attributes":{"locale":"en-US","whatsNew":"Test this build"}}]}`,
 	}
 }
@@ -141,7 +156,36 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 		name      string
 		mutate    func(*validateTestFlightFixture)
 		wantCheck string
+		wantFix   string
 	}{
+		{
+			name:      "no beta app localization",
+			mutate:    func(f *validateTestFlightFixture) { f.appLocs = `{"data":[]}` },
+			wantCheck: "testflight.beta_app_information.missing",
+			wantFix:   `asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
+		},
+		{
+			name: "empty beta app description and feedback email",
+			mutate: func(f *validateTestFlightFixture) {
+				f.appLocs = `{"data":[{"type":"betaAppLocalizations","id":"bal-1","attributes":{"locale":"en-US"}}]}`
+			},
+			wantCheck: "testflight.beta_app_information.missing",
+			wantFix:   `asc testflight app-localizations update --id "bal-1" --description "DESCRIPTION" --feedback-email "EMAIL"`,
+		},
+		{
+			name: "only an empty beta app localization in another locale",
+			mutate: func(f *validateTestFlightFixture) {
+				f.appLocs = `{"data":[{"type":"betaAppLocalizations","id":"bal-1","attributes":{"locale":"de-DE"}}]}`
+			},
+			wantCheck: "testflight.beta_app_information.missing",
+			wantFix:   `asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
+		},
+		{
+			name:      "no beta app localization in the primary locale",
+			mutate:    func(f *validateTestFlightFixture) { f.appLocs = strings.Replace(f.appLocs, "en-US", "de-DE", 1) },
+			wantCheck: "testflight.beta_app_information.missing",
+			wantFix:   `asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
+		},
 		{
 			name:      "beta review details missing",
 			mutate:    func(f *validateTestFlightFixture) { f.betaReviewDetail = "" },
@@ -182,6 +226,97 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 			check, ok := findCheck(report.Checks, test.wantCheck)
 			if !ok || check.Severity != validation.SeverityError {
 				t.Fatalf("expected blocking %s check, got %+v", test.wantCheck, report.Checks)
+			}
+			if test.wantFix != "" && (check.Resolution == nil || !slices.Equal(check.Resolution.Commands, []string{test.wantFix}) || !strings.Contains(check.Remediation, test.wantFix)) {
+				t.Fatalf("check = %+v, want fix %s", check, test.wantFix)
+			}
+		})
+	}
+}
+
+func TestValidateTestFlightDoesNotCheckNotesOfABuildItCannotUse(t *testing.T) {
+	tests := []struct {
+		name      string
+		mutate    func(*validateTestFlightFixture)
+		wantCheck string
+	}{
+		{
+			name:      "build of another app",
+			mutate:    func(f *validateTestFlightFixture) { f.buildApp = `{"data":{"type":"apps","id":"app-2"}}` },
+			wantCheck: "testflight.build.app_mismatch",
+		},
+		{
+			name:      "unknown build",
+			mutate:    func(f *validateTestFlightFixture) { f.build = "" },
+			wantCheck: "testflight.build.missing",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := validValidateTestFlightFixture()
+			// Reading the notes would fail on the second page.
+			fixture.buildLocs = `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/builds/build-1/betaBuildLocalizations?cursor=two"}}`
+			test.mutate(&fixture)
+
+			client := newValidateTestFlightClient(t, fixture)
+			stdout, _, _ := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "testflight", "--app", "app-1", "--build-id", "build-1")
+
+			var report validation.TestFlightReport
+			if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+				t.Fatalf("failed to parse JSON output: %v", err)
+			}
+			if len(report.Checks) != 1 || report.Checks[0].ID != test.wantCheck {
+				t.Fatalf("checks = %+v, want only %s", report.Checks, test.wantCheck)
+			}
+		})
+	}
+}
+
+func TestValidateTestFlightMissingProcessingStateBlocksStrictOnly(t *testing.T) {
+	fixture := validValidateTestFlightFixture()
+	fixture.build = `{"data":{"type":"builds","id":"build-1","attributes":{"version":"1.0","expired":false}}}`
+	client := newValidateTestFlightClient(t, fixture)
+
+	for _, strict := range []bool{false, true} {
+		args := []string{"validate", "testflight", "--app", "app-1", "--build-id", "build-1"}
+		if strict {
+			args = append(args, "--strict")
+		}
+		stdout, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, args...)
+		if (err != nil) != strict {
+			t.Fatalf("strict %v: error = %v", strict, err)
+		}
+		var report validation.TestFlightReport
+		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+			t.Fatalf("failed to parse JSON output: %v", err)
+		}
+		check, ok := findCheck(report.Checks, "testflight.build.processing_state_unverified")
+		if !ok || check.Severity != validation.SeverityWarning {
+			t.Fatalf("strict %v: checks = %+v, want an unverified processing state warning", strict, report.Checks)
+		}
+	}
+}
+
+func TestValidateTestFlightReadsEveryPageOfNotes(t *testing.T) {
+	fixture := validValidateTestFlightFixture()
+	fixture.buildLocs = `{"data":[{"type":"betaBuildLocalizations","id":"bbl-1","attributes":{"locale":"de-DE"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/builds/build-1/betaBuildLocalizations?cursor=two"}}`
+
+	for _, test := range []struct{ name, page2, wantErr string }{
+		{name: "notes on the second page", page2: validValidateTestFlightFixture().buildLocs},
+		{name: "second page fails", wantErr: "failed to fetch beta build localizations: page 2"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture.buildLocsPage2 = test.page2
+			client := newValidateTestFlightClient(t, fixture)
+			_, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "testflight", "--app", "app-1", "--build-id", "build-1", "--strict")
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q", err, test.wantErr)
 			}
 		})
 	}

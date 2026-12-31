@@ -548,6 +548,17 @@ func TestSelectBestAppInfoID_FallsBackToNonReadyForSale(t *testing.T) {
 	}
 }
 
+// Catches an export or import that reads the text of an already replaced record.
+func TestSelectBestAppInfoID_PrefersLiveOverReplaced(t *testing.T) {
+	appInfos := &asc.AppInfosResponse{Data: []asc.Resource[asc.AppInfoAttributes]{
+		{ID: "replaced", Attributes: asc.AppInfoAttributes{"state": "REPLACED_WITH_NEW_INFO"}},
+		{ID: "live", Attributes: asc.AppInfoAttributes{"state": "READY_FOR_DISTRIBUTION"}},
+	}}
+	if got := shared.SelectBestAppInfoID(appInfos); got != "live" {
+		t.Fatalf("expected the live app info, got %q", got)
+	}
+}
+
 func TestSelectBestAppInfoID_EmptyInput(t *testing.T) {
 	if got := shared.SelectBestAppInfoID(nil); got != "" {
 		t.Fatalf("expected empty appInfoID for nil input, got %q", got)

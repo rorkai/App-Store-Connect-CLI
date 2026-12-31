@@ -58,7 +58,7 @@ func redactKubernetesSecretYAMLData(value string) (string, bool) {
 	for line := 0; line < len(r.lines); line++ {
 		content, ending := splitLineEnding(r.lines[line])
 		trimmed := strings.TrimSpace(content)
-		if yamlDocumentBoundary.MatchString(trimmed) {
+		if yamlDocumentBoundary.MatchString(content) {
 			r.resetDocument()
 			continue
 		}
@@ -96,10 +96,13 @@ func (r *k8sYAMLRedactor) handleBlockScalarLine(line int, content, trimmed, endi
 	if r.blockIndent < 0 {
 		return false
 	}
-	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") && indent <= r.blockIndent {
 		return true
 	}
 	if indent > r.blockIndent {
+		if trimmed == redactionMarker || trimmed == privateKeyRedactionMarker {
+			return true
+		}
 		r.lines[line] = content[:indent] + redactionMarker + ending
 		r.changed = true
 		return true
@@ -148,6 +151,8 @@ func (r *k8sYAMLRedactor) handleContainerLine(line int, content, trimmed, ending
 				} else if redactYAMLScalarContinuations(r.lines, line, indent, content, valueStart) {
 					r.changed = true
 				}
+			} else if isEmptyYAMLValue(content[valueStart:]) {
+				r.blockIndent = indent
 			}
 		} else if isYAMLSequenceItemAtIndent(content, indent) {
 			r.lines[line] = content[:indent] + "- " + redactionMarker + ending
@@ -331,7 +336,7 @@ func yamlMappingAnchorHasSecretKind(lines []string, location yamlAnchorLocation,
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		if yamlDocumentBoundary.MatchString(trimmed) || leadingIndent(candidate) <= parentIndent {
+		if yamlDocumentBoundary.MatchString(candidate) || leadingIndent(candidate) <= parentIndent {
 			break
 		}
 		key, valueStart, ok := parseYAMLMappingLine(candidate)
@@ -392,6 +397,9 @@ func redactKubernetesYAMLAnchorDefinition(lines []string, location yamlAnchorLoc
 			nextContent, _ := splitLineEnding(lines[line])
 			trimmed := strings.TrimSpace(nextContent)
 			if trimmed != "" && leadingIndent(nextContent) <= indent {
+				if strings.HasPrefix(trimmed, "#") {
+					continue
+				}
 				break
 			}
 			if trimmed != "" {
@@ -594,7 +602,7 @@ func yamlSecretKindFollows(lines []string, start, secretIndent int, anchorLocati
 	for line := start; line < len(lines); line++ {
 		content, _ := splitLineEnding(lines[line])
 		trimmed := strings.TrimSpace(content)
-		if yamlDocumentBoundary.MatchString(trimmed) {
+		if yamlDocumentBoundary.MatchString(content) {
 			return false
 		}
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
@@ -662,7 +670,7 @@ func redactKubernetesYAMLScalar(content string, valueStart int) (string, bool, b
 	if value == "" || strings.HasPrefix(value, "#") || value == redactionMarker {
 		return content, false, false
 	}
-	blockScalar := strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">")
+	blockScalar := strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">") || isEmptyYAMLValue(value)
 	return content[:valueStart] + redactionMarker, true, blockScalar
 }
 
