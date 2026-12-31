@@ -400,8 +400,8 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 				"review", "details-create", "--version-id", "version-1",
 				"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100",
 			},
-			hint:     "Hint: App 100000001 was selected from ASC_APP_ID or the default app in your asc config; set ASC_APP_ID=200000002 to use the app that owns it, or set ASC_APP_ID= (empty) to use the ID alone.",
-			jsonHint: "Set ASC_APP_ID=OWNER_APP_ID for the app that owns it",
+			hint:     "Hint: App 100000001 was selected from ASC_APP_ID because --app was not passed; pass --app 200000002 to use the app that owns it.",
+			jsonHint: "Pass --app OWNER_APP_ID for the app that owns it",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -487,8 +487,8 @@ func TestReviewDetailsDirectIDsCheckSelectedAppBeforeReadOrWrite(t *testing.T) {
 			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Parameter != "--id" || diagnostic.Code != shared.DiagnosticInvalidInput {
 				t.Fatalf("unexpected diagnostic: %+v", diagnostic)
 			}
-			if !strings.Contains(err.Error()+stderr, `verify review detail "detail-1"`) || !strings.Contains(err.Error()+stderr, "ASC_APP_ID=") {
-				t.Fatalf("err=%v stderr=%q, want scoped recovery guidance", err, stderr)
+			if !strings.Contains(err.Error()+stderr, `verify review detail "detail-1"`) || strings.Contains(err.Error()+stderr, "ASC_APP_ID=") {
+				t.Fatalf("err=%v stderr=%q, want the detail named and no advice to clear ASC_APP_ID", err, stderr)
 			}
 			if stdout != "" {
 				t.Fatalf("expected no output, got %q", stdout)

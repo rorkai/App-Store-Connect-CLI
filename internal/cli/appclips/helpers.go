@@ -270,7 +270,7 @@ func verifyAppClipBelongsToApp(ctx context.Context, client *asc.Client, appID st
 		}
 	}
 
-	return fmt.Errorf("app clip %q does not belong to selected app %q", appClipID, appID)
+	return fmt.Errorf("app clip %q does not belong to selected app %q; pass --app with the app that owns it", appClipID, appID)
 }
 
 func validateAppClipsContinuationURL(nextURL, appID string) (string, error) {

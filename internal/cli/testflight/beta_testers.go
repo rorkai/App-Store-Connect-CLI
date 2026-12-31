@@ -1269,7 +1269,7 @@ func betaTesterBuildOwner(ctx context.Context, d *shared.Deps, client *asc.Clien
 	ownerID := strings.TrimSpace(owner.Data.ID)
 	if appID != "" && ownerID != appID {
 		if !appFromFlag {
-			return "", d.InvalidUsageErrorf("--build-id %q does not belong to app %q from ASC_APP_ID or config", buildID, appID)
+			return "", d.InvalidUsageErrorf("--build-id %q belongs to app %q, not to app %q from ASC_APP_ID or config; pass --app %s to use the app that owns it", buildID, ownerID, appID, ownerID)
 		}
 		return "", d.InvalidUsageErrorf("--build-id %q does not belong to --app %q", buildID, appID)
 	}

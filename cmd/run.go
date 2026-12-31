@@ -778,30 +778,24 @@ func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) 
 	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
 		return err
 	}
-	hint, parameter := mismatch.OwnerAppHint(), "--app"
-	var jsonHint shared.JSONHint = appScopeMismatchJSONHint
-	configured := d.ConfiguredAppScopeHint(mismatch, appFlag)
-	switch {
-	case !appFlag && configured == "":
+	if !appFlag {
 		return err
-	case !appFlag:
-		hint, jsonHint, parameter = configured, configuredAppScopeMismatchWithoutAppFlagJSONHint, ""
-	case !explicit && configured != "":
+	}
+	hint := mismatch.OwnerAppHint()
+	var jsonHint shared.JSONHint = appScopeMismatchJSONHint
+	if configured := d.ConfiguredAppScopeHint(mismatch); !explicit && configured != "" {
 		hint, jsonHint = configured, configuredAppScopeMismatchJSONHint
 	}
 	err = shared.WithRecoveryHints(err, hint, jsonHint)
 	if _, typed := shared.DiagnosticFromError(err); typed {
 		return err
 	}
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--app")
 }
 
 const (
 	appScopeMismatchJSONHint           = "The resource belongs to a different app than the selected one. Pass --app OWNER_APP_ID for the app that owns it (the text error names it), or pass a resource ID from the selected app."
 	configuredAppScopeMismatchJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Pass --app OWNER_APP_ID for the app that owns it (the text error names it)."
-	// configuredAppScopeMismatchWithoutAppFlagJSONHint is for commands that
-	// take their app only from ASC_APP_ID or the config default app.
-	configuredAppScopeMismatchWithoutAppFlagJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Set ASC_APP_ID=OWNER_APP_ID for the app that owns it (the text error names it), or set ASC_APP_ID= (empty) to use the ID alone."
 )
 
 // withAPIOperation adds what `asc api` recorded while it ran to the

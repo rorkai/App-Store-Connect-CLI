@@ -229,12 +229,6 @@ func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, ap
 		return fmt.Errorf("%s: %w", command, err)
 	}
 	if _, err := shared.ResolveOwnedAppStoreVersionByID(ctx, client, resolvedAppID, versionValue, ""); err != nil {
-		if appSelector.Source == shared.AppSelectorFromConfiguration {
-			if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Parameter == "--version-id" {
-				err = fmt.Errorf("%w. For an intentional standalone ID, set ASC_APP_ID=", err)
-				err = shared.WithDiagnostic(err, diagnostic.Code, diagnostic.Parameter)
-			}
-		}
 		err = shared.WithAppStoreVersionIDRecovery(err)
 		return fmt.Errorf("%s: %w", command, err)
 	}
@@ -285,9 +279,6 @@ func verifyReviewDetailsDetailOwner(ctx context.Context, client *asc.Client, app
 	if _, err := shared.ResolveOwnedAppStoreVersionByID(ctx, client, resolvedAppID, versionID, ""); err != nil {
 		if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Parameter == "--version-id" {
 			err = fmt.Errorf("verify review detail %q: %w", detailID, err)
-			if appSelector.Source == shared.AppSelectorFromConfiguration {
-				err = fmt.Errorf("%w. For an intentional standalone ID, set ASC_APP_ID=", err)
-			}
 			err = shared.WithDiagnostic(err, diagnostic.Code, detailFlag)
 		}
 		return fmt.Errorf("%s: %w", command, err)
@@ -320,6 +311,7 @@ func newReviewDetailsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("details-create", flag.ExitOnError)
 
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID (required)")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact name (or ASC_APP_ID): require --version-id to be this app's")
 	contactFirstName := fs.String("contact-first-name", "", "Contact first name (required for new review details)")
 	contactLastName := fs.String("contact-last-name", "", "Contact last name")
 	contactEmail := fs.String("contact-email", "", "Contact email")
@@ -335,11 +327,12 @@ func newReviewDetailsCreateCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "details-create",
-		ShortUsage: "asc review details-create --version-id \"VERSION_ID\" [flags]",
+		ShortUsage: "asc review details-create --version-id \"VERSION_ID\" [--app \"APP_ID\"] [flags]",
 		ShortHelp:  "Create App Store review details for a version.",
 		LongHelp: `Create App Store review details for a version.
 
-When ASC_APP_ID or saved config selects an app, the version must belong to it.
+When --app, ASC_APP_ID, or saved config selects an app, the version must belong
+to it.
 
 New review details need ` + "`--contact-first-name`" + ` and ` + "`--contact-phone`" + `, which App
 Store Connect rejects a new detail without; with ` + "`--if-exists skip`" + ` or ` + "`update`" + ` they
@@ -457,7 +450,7 @@ Any other 409 keeps failing.`,
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			appSelector := d.ResolveAppSelector("")
+			appSelector := d.ResolveAppSelector(*appID)
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, "", versionValue)
 
 			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-create"); err != nil {
@@ -555,7 +548,7 @@ func newReviewDetailsUpdateCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Update App Store review details.
 
 When --app, ASC_APP_ID, or saved config selects an app, the detail or version
-must belong to it. For a standalone --id, set ASC_APP_ID= and omit --app.
+must belong to it; pass --app when ASC_APP_ID or saved config selects another one.
 --id with --version-id is accepted when the detail belongs to that version.
 
 ` + "`--notes`" + ` allow at most 4,000 characters, and +1 phone numbers need 10 digits
