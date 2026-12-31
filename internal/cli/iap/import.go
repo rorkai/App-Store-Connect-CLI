@@ -497,19 +497,16 @@ func resolveIAPImportVersionID(ctx context.Context, d *shared.Deps, client *asc.
 	return id, nil
 }
 
+// findIAPVersionID returns the newest version of an in-app purchase, or "" when
+// it has none. App Store Connect documents no order for the list.
 func findIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string) (string, error) {
 	listCtx, listCancel := d.Timeout(ctx)
-	versions, err := client.GetInAppPurchaseVersions(listCtx, iapID, asc.Limit[asc.IAPVersionsOption](200))
-	listCancel()
+	defer listCancel()
+	id, err := newestIAPVersionID(listCtx, client, iapID)
 	if err != nil {
 		return "", fmt.Errorf("list in-app purchase versions: %w", err)
 	}
-	for _, version := range versions.Data {
-		if id := strings.TrimSpace(version.ID); id != "" {
-			return id, nil
-		}
-	}
-	return "", nil
+	return id, nil
 }
 
 func uploadIAPImportReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, root rootfs.Root, iapID, name string) (string, error) {

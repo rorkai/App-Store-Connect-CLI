@@ -188,7 +188,7 @@ func newMetadataMutationCommand(d *shared.Deps, cfg metadataMutationCommandConfi
 	version := fs.String("version", "", "App version string (for example 1.2.3)")
 	platform := fs.String("platform", "", "Optional platform: IOS, MAC_OS, TV_OS, or VISION_OS")
 	dir := fs.String("dir", "", "Metadata root directory (required)")
-	include := fs.String("include", includeLocalizations, metadataIncludeFlagUsage())
+	include := shared.OnceCSVFlag(fs, "include", includeLocalizations, metadataIncludeFlagUsage())
 	dryRun := fs.Bool("dry-run", false, "Preview changes without mutating App Store Connect")
 	allowDeletes := fs.Bool("allow-deletes", false, "Allow destructive delete operations when applying changes (disables default locale fallback for missing locales)")
 	confirm := fs.Bool("confirm", false, "Confirm mutations (required for deletes, field clears, --review-dir, or asset scopes)")
@@ -441,7 +441,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 	filesSeen := 0
 
 	appInfoDir := filepath.Join(dir, appInfoDirName)
-	appInfoEntries, err := os.ReadDir(appInfoDir)
+	appInfoEntries, err := ReadMetadataDir(dir, appInfoDirName)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", appInfoDir, err)
 	}
@@ -487,7 +487,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 		return localMetadataBundle{}, err
 	}
 	versionDir := filepath.Join(dir, versionDirName, resolvedVersion)
-	versionEntries, err := os.ReadDir(versionDir)
+	versionEntries, err := ReadMetadataDir(dir, versionDirName, resolvedVersion)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", versionDir, err)
 	}

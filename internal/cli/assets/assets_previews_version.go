@@ -28,11 +28,15 @@ const (
 type singleLocaleValue struct {
 	value string
 	set   bool
+	list  bool // the command lists every locale without the flag
 }
 
 func (v *singleLocaleValue) String() string { return v.value }
 
 func (v *singleLocaleValue) Set(value string) error {
+	if v.set && v.list {
+		return errors.New("--locale specified multiple times; it accepts exactly one locale. Omit it to list every localization of the version")
+	}
 	if v.set {
 		return errors.New("--locale specified multiple times; it accepts exactly one locale. To upload several, omit --locale and point --path at a directory with one folder per locale")
 	}

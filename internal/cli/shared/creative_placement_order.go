@@ -66,7 +66,7 @@ func creativePlacementReorderCommand(d *Deps, parentOptions []placementParent, p
 	fs := d.NewFlagSet("placements reorder", flag.ExitOnError)
 	parents := bindPlacementParents(fs, parentOptions)
 	group := fs.String("placement-group", "", "Placement group whose assets will be ordered")
-	ids := fs.String("placement-ids", "", "Placement IDs in desired order, comma-separated")
+	ids := OnceCSVFlag(fs, "placement-ids", "", "Placement IDs in desired order, comma-separated")
 	output := d.BindOutputFlags(fs)
 	exampleGroup := "IPHONE_DUO_PROFILE"
 	return &ffcli.Command{

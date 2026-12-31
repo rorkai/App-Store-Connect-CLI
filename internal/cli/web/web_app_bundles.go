@@ -173,7 +173,7 @@ func newWebAppBundlesCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web app-bundles create", flag.ExitOnError)
 	name := fs.String("name", "", "Bundle name in the primary locale")
 	sku := fs.String("sku", "", "Bundle SKU, unique in your account")
-	apps := fs.String("apps", "", "Comma-separated app IDs, in the order they should appear")
+	apps := shared.OnceCSVFlag(fs, "apps", "", "Comma-separated app IDs, in the order they should appear")
 	priceTier := fs.String("price-tier", "", "Price tier stem (default: the first tier Apple marks compatible with the apps)")
 	confirm := fs.Bool("confirm", false, "Confirm creating the bundle (required)")
 	authFlags := bindWebSessionFlags(fs)
@@ -308,7 +308,7 @@ Examples:
 func newWebAppBundlesAppsSetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web app-bundles apps set", flag.ExitOnError)
 	id := fs.String("id", "", "App bundle ID")
-	apps := fs.String("apps", "", "Comma-separated app IDs, in the order they should appear")
+	apps := shared.OnceCSVFlag(fs, "apps", "", "Comma-separated app IDs, in the order they should appear")
 	confirm := fs.Bool("confirm", false, "Confirm changing the bundle's apps (required)")
 	authFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)

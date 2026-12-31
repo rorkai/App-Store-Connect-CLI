@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -169,6 +170,12 @@ type PaginatedListCommandConfig struct {
 	// app-scoped parents. It preserves whether the app came from a flag or
 	// configuration so scoped resolution can enforce the configured contract.
 	LookupParentSelector func(context.Context, *asc.Client, AppSelector) (string, error)
+	// DirectIDFlag names a flag that takes the ID a lookup would return. It
+	// replaces the parent flag, whose lookup is then skipped. DirectIDUsage and
+	// DirectIDType are its usage text and API resource type.
+	DirectIDFlag  string
+	DirectIDUsage string
+	DirectIDType  string
 
 	LimitMax int
 	// PaginateIgnoresLimit makes --paginate request LimitMax items per page
@@ -181,6 +188,9 @@ type PaginatedListCommandConfig struct {
 
 	// NextConflicts names flags that cannot be combined with --next.
 	NextConflicts []string
+	// NextPath is the path of the listed collection, with * for an ID. When
+	// set, a --next URL of another collection is refused.
+	NextPath string
 	// Flags registers command-specific flags and returns their validation,
 	// which runs after the --limit, --next and parent checks. The returned
 	// function may be nil.
@@ -231,6 +241,12 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 	if !config.TopLevel {
 		parentID = bindBuilderIDFlag(fs, parentFlagName, config.ParentType, parentUsage)
 	}
+	directID := new(string)
+	nextConflicts := slices.Clone(config.NextConflicts)
+	if config.DirectIDFlag != "" {
+		directID = bindBuilderIDFlag(fs, config.DirectIDFlag, config.DirectIDType, config.DirectIDUsage)
+		nextConflicts = append(nextConflicts, config.DirectIDFlag)
+	}
 	limit := fs.Int("limit", 0, LimitFlagUsage(limitMax))
 	next := fs.String("next", "", NextFlagUsage)
 	paginate := fs.Bool("paginate", false, PaginateFlagUsage)
@@ -240,7 +256,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		{Kind: "integerRange", Flags: []string{"--limit"}, Minimum: new(0), Maximum: new(limitMax)},
 		{Kind: "conflicts", WhenNonEmpty: "--next", Flags: []string{"--limit"}},
 	}}
-	for _, name := range config.NextConflicts {
+	for _, name := range nextConflicts {
 		constraints.Rules[1].Flags = append(constraints.Rules[1].Flags, "--"+name)
 	}
 	if !config.TopLevel {
@@ -276,8 +292,20 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 	}
 
 	cmd.Exec = func(ctx context.Context, args []string) error {
-		if err := d.ValidatePaginationFlags(ctx, fs, usageErrorPrefix(), limitMax, config.NextConflicts...); err != nil {
+		if err := d.ValidatePaginationFlags(ctx, fs, usageErrorPrefix(), limitMax, nextConflicts...); err != nil {
 			return err
+		}
+		if err := validateNextPath(d, usageErrorPrefix(), *next, config.NextPath); err != nil {
+			return err
+		}
+		directIDValue := strings.TrimSpace(*directID)
+		if config.DirectIDFlag != "" {
+			if err := d.RejectBlankFlags(fs, config.DirectIDFlag); err != nil {
+				return err
+			}
+			if directIDValue != "" && FlagProvided(fs, parentFlagName) {
+				return WithDiagnostic(d.InvalidUsageErrorf("--%s and --%s are mutually exclusive", parentFlagName, config.DirectIDFlag), DiagnosticConflictingInput, "--"+config.DirectIDFlag)
+			}
 		}
 
 		resolvedParentID := ""
@@ -294,7 +322,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		} else {
 			resolvedParentID = readBuilderFlag(d, *parentID, config.ResolveApp)
 		}
-		if !config.TopLevel && resolvedParentID == "" && strings.TrimSpace(*next) == "" {
+		if !config.TopLevel && resolvedParentID == "" && directIDValue == "" && strings.TrimSpace(*next) == "" {
 			return missingBuilderInput(d, config.ResolveApp, parentFlagName)
 		}
 		if err := validate(); err != nil {
@@ -309,7 +337,9 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		requestCtx, cancel := timeout(ctx)
 		defer cancel()
 
-		if config.LookupParentSelector != nil || config.LookupParent != nil {
+		if directIDValue != "" {
+			resolvedParentID = directIDValue
+		} else if config.LookupParentSelector != nil || config.LookupParent != nil {
 			lookedUpID := ""
 			if strings.TrimSpace(*next) == "" {
 				if config.LookupParentSelector != nil {

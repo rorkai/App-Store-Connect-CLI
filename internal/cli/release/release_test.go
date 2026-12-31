@@ -1185,9 +1185,9 @@ func TestExecuteStage_DryRunDefersAttachWhenVersionWouldBeCreated(t *testing.T) 
 
 	result, err := executeStage(context.Background(), d, runOptions{
 		AppID:          "APP_123",
-		Version:        "9.9.9",
+		Version:        "2.4.0",
 		BuildID:        "BUILD_123",
-		MetadataDir:    "./metadata/version/9.9.9",
+		MetadataDir:    "./metadata/version/2.4.0",
 		Platform:       "IOS",
 		Timeout:        releaseRunTimeout,
 		DryRun:         true,

@@ -377,6 +377,7 @@ func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Clie
 	id := ""
 	action := "skip"
 	existingFrame := ""
+	unusable := false
 	for _, p := range existing {
 		if preview.existingID != "" && p.ID == preview.existingID {
 			if !strings.EqualFold(p.Attributes.SourceFileChecksum, preview.sourceChecksum) {
@@ -384,11 +385,13 @@ func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Clie
 			}
 			id = p.ID
 			existingFrame = p.Attributes.PreviewFrameTimeCode
+			unusable = unusablePreview(p.Attributes)
 			break
 		}
 		if preview.existingID == "" && strings.EqualFold(p.Attributes.SourceFileChecksum, preview.checksum) {
 			id = p.ID
 			existingFrame = p.Attributes.PreviewFrameTimeCode
+			unusable = unusablePreview(p.Attributes)
 			break
 		}
 	}
@@ -418,6 +421,8 @@ func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Clie
 		if err != nil {
 			return id, action, err
 		}
+	} else if unusable || assets.PreviewVideoFailureObserved(trackedBase, id) {
+		return id, action, unusablePreviewError(&preview, id)
 	}
 	return id, action, nil
 }

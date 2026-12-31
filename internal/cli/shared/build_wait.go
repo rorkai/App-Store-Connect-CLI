@@ -642,6 +642,18 @@ func (d *Deps) WaitForBuildProcessingWithDetails(ctx context.Context, client *as
 	return waitForBuildProcessingWithDetailsTo(ctx, d.IO.ErrOut, client, appID, buildID, pollInterval)
 }
 
+// BuildProcessingFailureWithDetails returns the error of
+// WaitForBuildProcessingWithDetails for a build that was already read as FAILED
+// or INVALID, and nil for any other state.
+func BuildProcessingFailureWithDetails(ctx context.Context, client *asc.Client, build *asc.BuildResponse) error {
+	err := asc.BuildProcessingFailure(build)
+	if err == nil {
+		return nil
+	}
+	failure := BuildProcessingFailureContext{BuildID: build.Data.ID, BundleVersion: build.Data.Attributes.Version}
+	return buildStateFailure(EnrichBuildProcessingFailure(ctx, client, failure, err))
+}
+
 func waitForBuildProcessingWithDetailsTo(ctx context.Context, stderr io.Writer, client *asc.Client, appID, buildID string, pollInterval time.Duration) (*asc.BuildResponse, error) {
 	build, err := client.WaitForBuildProcessingTo(ctx, stderr, buildID, pollInterval)
 	if err == nil || !asc.IsBuildProcessingFailure(err) {

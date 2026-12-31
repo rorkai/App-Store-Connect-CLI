@@ -30,6 +30,13 @@ type TerritoryAvailabilityAttributes struct {
 	api apiAttributes
 }
 
+// AvailabilityReported reports whether Apple's answer had a value for
+// available. The schema lets Apple leave it out, which reads as false.
+func (a TerritoryAvailabilityAttributes) AvailabilityReported() bool {
+	value, ok := a.api.original["available"]
+	return ok && string(value) != "null"
+}
+
 // Response types
 type (
 	TerritoriesResponse             = Response[TerritoryAttributes]

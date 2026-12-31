@@ -16,7 +16,7 @@ import (
 
 const (
 	addGroupsInternalGroupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":true}}]}`
-	addGroupsExternalGroupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":false}}]}`
+	addGroupsExternalGroupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":false,"publicLinkEnabled":true}}]}`
 	addGroupsReadyBuildBody     = `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false,"buildAudienceType":"APP_STORE_ELIGIBLE","usesNonExemptEncryption":false}}}`
 	addGroupsReadyDetailBody    = `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"READY_FOR_BETA_TESTING"}}}`
 )
@@ -112,6 +112,7 @@ func TestBuildsAddGroupsExactIDDoesNotFetchUnneededGroupPage(t *testing.T) {
 		groups(`{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":true}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/app-1/betaGroups?cursor=UNNEEDED"}}`).
 		build(http.StatusOK, addGroupsReadyBuildBody).
 		post(http.StatusNoContent, "")
+	registerGroupTester(fixture.reg, "group-1")
 	stdout, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
 	if runErr != nil {
 		t.Fatalf("exact group ID failed: %v (stderr=%q)", runErr, stderr)
@@ -121,6 +122,7 @@ func TestBuildsAddGroupsExactIDDoesNotFetchUnneededGroupPage(t *testing.T) {
 		"GET /v1/apps/app-1/betaGroups",
 		"GET /v1/builds/build-1",
 		"POST /v1/builds/build-1/relationships/betaGroups",
+		"GET /v1/betaGroups/group-1/relationships/betaTesters",
 	}
 	if !reflect.DeepEqual(fixture.requests(), wantRequests) || !strings.Contains(stdout, `"groupIds":["group-1"]`) {
 		t.Fatalf("requests = %v, stdout = %q", fixture.requests(), stdout)
@@ -184,7 +186,7 @@ func TestBuildsAddGroupsDryRunRejectedBuildNeedsNewBuild(t *testing.T) {
 
 func TestBuildsAddGroupsDryRunSkipsInternalAndPlansExternal(t *testing.T) {
 	fixture := newAddGroupsDiagnosticsFixture(t).
-		groups(`{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Internal","isInternalGroup":true}},{"type":"betaGroups","id":"group-external","attributes":{"name":"External","isInternalGroup":false}}]}`).
+		groups(`{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Internal","isInternalGroup":true}},{"type":"betaGroups","id":"group-external","attributes":{"name":"External","isInternalGroup":false,"publicLinkEnabled":true}}]}`).
 		build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`).
 		detail(http.StatusOK, addGroupsReadyDetailBody)
 	fixture.groupInput = "group-internal,group-external"
@@ -384,12 +386,13 @@ func TestBuildsAddGroupsReportsOtherBuildOfVersionInBetaReview(t *testing.T) {
 			want: []string{
 				"Error: builds add-groups: build build-1 cannot be submitted for beta app review: build build-0 (build number 41) of the same version is already waiting for or in beta app review",
 				`Check it with: asc testflight review submissions list --build-id "build-0"; or add the groups now with asc builds add-groups --build-id "build-1" --group "group-1", and submit once that review finishes: asc testflight review submit --build-id "build-1" --confirm`,
+				`Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id "build-0" --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.`,
 			},
 		},
 		{
 			name: "dry run",
 			args: []string{"--dry-run"},
-			want: []string{"A beta app review submission (--submit) would be refused: build build-0 (build number 41) of the same version"},
+			want: []string{"A beta app review submission (--submit) would be refused: build build-0 (build number 41) of the same version", `asc builds expire --build-id "build-0" --confirm`},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -540,7 +543,7 @@ func TestBuildsAddGroupsMissingBetaAppDescriptionNamesLocalizationCommands(t *te
 
 func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 	const (
-		allBuildsGroupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":true,"hasAccessToAllBuilds":true}},{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta","isInternalGroup":false}}]}`
+		allBuildsGroupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":true,"hasAccessToAllBuilds":true}},{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta","isInternalGroup":false,"publicLinkEnabled":true}}]}`
 		// Apple's live response when the request includes an internal group that
 		// has access to all builds.
 		rejectedBody = `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Builds cannot be assigned to this internal group.","detail":"Cannot add internal group to a build."}]}`
@@ -614,6 +617,8 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			fixture.reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(internalPost), testCase.internalResp)
 			if testCase.wantFailure {
 				fixture.build(http.StatusOK, addGroupsReadyBuildBody)
+			} else {
+				registerGroupTester(fixture.reg, "group-1")
 			}
 			fixture.reg.Install()
 
@@ -809,7 +814,7 @@ func TestBuildsAddGroupsPreflightFailsClosedWhenExternalStateUnavailable(t *test
 
 func TestBuildsAddGroupsRejectsUnsafeSelectedProviderIDBeforeMutation(t *testing.T) {
 	fixture := newAddGroupsDiagnosticsFixture(t).
-		groups(`{"data":[{"type":"betaGroups","id":"../foreign","attributes":{"name":"QA","isInternalGroup":false}}]}`).
+		groups(`{"data":[{"type":"betaGroups","id":"../foreign","attributes":{"name":"QA","isInternalGroup":false,"publicLinkEnabled":true}}]}`).
 		build(http.StatusOK, addGroupsReadyBuildBody).
 		detail(http.StatusOK, addGroupsReadyDetailBody)
 	fixture.groupInput = "QA"

@@ -27,7 +27,7 @@ func (p *blockingTaskkillProcess) Wait() error {
 
 func TestConfigureProcessTreeWindows(t *testing.T) {
 	command := exec.Command("cmd", "/c", "exit 0")
-	configureProcessTree(command)
+	ConfigureProcessTree(command)
 	if command.SysProcAttr == nil {
 		t.Fatal("SysProcAttr is nil")
 	}
@@ -60,7 +60,7 @@ func TestConfigureProcessTreeWindowsCancelReturnsPromptly(t *testing.T) {
 
 	command := exec.Command(os.Args[0], "-test.run=TestProcessTreeWindowsBlockingHelper")
 	command.Env = append(os.Environ(), "ASC_TEST_BLOCK_PROCESS=1")
-	configureProcessTree(command)
+	ConfigureProcessTree(command)
 	if err := command.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
 	}

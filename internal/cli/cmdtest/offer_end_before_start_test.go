@@ -83,7 +83,7 @@ func TestEndDateBeforeStartDateFailsBeforeAnyRequest(t *testing.T) {
 			"subscriptions", "offers", "introductory", "create",
 			"--subscription-id", "8000000003", "--territory", "USA", "--dry-run",
 			"--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1",
-			"--start-date", "2027-02-01", "--end-date", "2027-02-01",
+			"--start-date", "2099-02-01", "--end-date", "2099-02-01",
 		)
 		if err != nil {
 			t.Fatalf("run error: %v (stderr=%q)", err, stderr)

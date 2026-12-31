@@ -602,3 +602,21 @@ func csvRecordsToString(records [][]string) string {
 	}
 	return b.String()
 }
+
+func TestTestFlightBetaTestersExport_BuildGroupsComeFromTheBuildsApp(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "1001")
+	const tester = `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"a@example.com"}}]}`
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/build-1/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"2002"}}`))
+	reg.Register(asctest.GET("/v1/apps/2002/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Alpha"}}]}`))
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[builds]=build-1", "limit=200"), asctest.JSON(http.StatusOK, tester))
+	reg.Register(asctest.GET("/v1/betaGroups/g1/betaTesters", "limit=200"), asctest.JSON(http.StatusOK, tester))
+	outPath := filepath.Join(t.TempDir(), "testers.csv")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "export", "--build-id", "build-1", "--include-groups", "--output", outPath)
+	if err != nil || !strings.Contains(stdout, `"appId":"2002"`) {
+		t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
+	}
+	if records := readCSVRecords(t, outPath); len(records) != 2 || records[1][3] != "Alpha" {
+		t.Fatalf("records=%v", records)
+	}
+}

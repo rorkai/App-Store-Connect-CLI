@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -34,12 +35,14 @@ func boundFlagName(fs *flag.FlagSet, value any) string {
 	}
 	var names []string
 	fs.VisitAll(func(f *flag.Flag) {
-		var storage any = f.Value
+		storages := []any{f.Value}
 		if wrapper, ok := f.Value.(wrappingValue); ok {
-			storage = wrapper.storage()
+			storages = append(storages, wrapper.storage())
 		}
-		bound := reflect.ValueOf(storage)
-		if bound.Kind() == reflect.Pointer && bound.Pointer() == target.Pointer() {
+		if slices.ContainsFunc(storages, func(storage any) bool {
+			bound := reflect.ValueOf(storage)
+			return bound.Kind() == reflect.Pointer && bound.Pointer() == target.Pointer()
+		}) {
 			names = append(names, f.Name)
 		}
 	})

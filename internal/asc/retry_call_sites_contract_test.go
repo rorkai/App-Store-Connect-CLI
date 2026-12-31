@@ -20,11 +20,11 @@ import (
 // reason its replay is safe.
 var reviewedRetrySites = map[string]string{
 	"internal/asc/client_core.go:WithRetry":                                                  "exported wrapper over withRetry; its callers are listed here",
-	"internal/asc/client_http.go:doWithHTTPClient":                                           "replays only GET and HEAD; writes go through doMutation, which replays only 429 rejections",
-	"internal/asc/client_http.go:RetryGuardedMutation":                                       "replays only 429 rejections, and each attempt rechecks eligibility",
+	"internal/asc/client_http.go:doWithHTTPClient":                                           "replays only GET and HEAD; writes go through doMutation",
+	"internal/asc/client_http.go:RetryGuardedMutation":                                       "replays only 429 rejections and a 401 for a key accepted before, and each attempt rechecks eligibility",
 	"internal/asc/client_http.go:doAppBuildUploadsRead":                                      "GET",
 	"internal/asc/client_http.go:doIdempotentMutation":                                       "full-replacement writes; its call sites are checked separately",
-	"internal/asc/client_http.go:doMutation":                                                 "callers pass isRateLimitRejection, or IsRetryable from doIdempotentMutation",
+	"internal/asc/client_http.go:doMutation":                                                 "callers pass isRateLimitRejection, or IsRetryable from doIdempotentMutation; a 401 for a key accepted before was not applied",
 	"internal/asc/client_http.go:doStream":                                                   "GET; only error responses are replayed, never a body handed to the caller",
 	"internal/asc/download_retry.go:RetryDownload":                                           "unauthenticated download reads",
 	"internal/asc/read_retry.go:RetryIdempotent":                                             "retries are disabled unless the method is GET or HEAD; its callers are listed here",
@@ -41,6 +41,7 @@ var reviewedRetrySites = map[string]string{
 	"internal/cli/assets/assets_download_helpers.go:downloadURLToFileInRootWithEquivalence":  "RetryDownload of an asset",
 	"internal/cli/assets/assets_previews.go:uploadPreviewFilesWithSetCleanup":                "RetryGuardedMutation; replays recheck preview set emptiness before deleting",
 	"internal/cli/catalog/catalog.go:newCommand":                                             "RetryGuardedMutation around one write per item",
+	"internal/cli/subscriptions/prices_delete_bulk.go:executeSubscriptionPriceBulkDeletes":   "the start date is checked before each attempt and only rejected deletes are replayed",
 	"internal/cli/subscriptions/subscriptions.go:newSubscriptionsPricesAddCommand":           "RetryGuardedMutation; replays recheck existing prices",
 	"internal/cli/subscriptions/mutation_recovery.go:writeSubscriptionPrice":                 "RetryGuardedMutation; replays recheck matches and eligibility",
 }

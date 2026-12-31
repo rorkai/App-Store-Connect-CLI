@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -13,6 +15,8 @@ import (
 const (
 	appCreateAccessFull    = "full"
 	appCreateAccessLimited = "limited"
+
+	appCreateAccessReadAttempts = 3
 )
 
 func normalizeAppCreateAccess(d *shared.Deps, access string, userIDs []string) (string, []string, error) {
@@ -138,11 +142,42 @@ func applyAndReadAppCreateAccess(ctx context.Context, d *shared.Deps, client *as
 	if err != nil {
 		return nil, fmt.Errorf("web apps create failed: re-read app access: %w", err)
 	}
-	return &asc.WebAppCreateResult{
-		ID:     appID,
-		Access: access,
-		Users:  users,
-	}, nil
+	result := &asc.WebAppCreateResult{ID: appID, Access: access, Users: users}
+	// A new grant can take a moment to appear in the list of users.
+	for attempt := 1; attempt < appCreateAccessReadAttempts && len(missingAppCreateUserIDs(userIDs, result.Users)) > 0; attempt++ {
+		if err = waitForWebAPIKeyRetry(ctx, d, time.Duration(attempt)*time.Second); err == nil {
+			access, users, err = readAppCreateAccess(ctx, client, appID)
+		}
+		if err != nil {
+			break
+		}
+		result.Access, result.Users = access, users
+	}
+	missing := missingAppCreateUserIDs(userIDs, result.Users)
+	if len(missing) == 0 {
+		return result, nil
+	}
+	missingErr := fmt.Errorf("web apps create: app %s was created, but App Store Connect does not list it for the requested users: %s", appID, strings.Join(missing, ", "))
+	if err != nil {
+		missingErr = fmt.Errorf("%w; the last check failed: %w", missingErr, err)
+	} else {
+		missingErr = shared.WithDiagnostic(missingErr, shared.DiagnosticStateNotReady, "--user")
+	}
+	return result, shared.WithRecoveryTemplate(
+		missingErr,
+		"The app exists, so do not run the create again. Check each user's apps with asc users visible-apps list --id USER_ID --paginate.",
+		"USER_ID", missing[0], "asc ", shared.NextCommandPrefix()+" ",
+	)
+}
+
+func missingAppCreateUserIDs(requested, listed []string) []string {
+	var missing []string
+	for _, userID := range requested {
+		if !slices.Contains(listed, userID) {
+			missing = append(missing, userID)
+		}
+	}
+	return missing
 }
 
 func rollbackAppCreateVisibleApps(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, userIDs []string) error {

@@ -165,7 +165,7 @@ Examples:
 					},
 				}
 			} else {
-				lookupAppID, err := shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+				lookupAppID, err := shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(*appID))
 				if err != nil {
 					return fmt.Errorf("builds wait: %w", err)
 				}

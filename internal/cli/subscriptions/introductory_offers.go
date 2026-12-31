@@ -351,6 +351,9 @@ Timeouts:
 			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
 				return d.UsageErr(err)
 			}
+			if err := requireFutureIntroductoryOfferEndDate(d, normalizedEndDate); err != nil {
+				return err
+			}
 
 			territoryProvided := shared.FlagProvided(fs, "territory")
 			territoryID := strings.TrimSpace(*territory)
@@ -431,6 +434,9 @@ Timeouts:
 			operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
 			defer operationCancel()
 
+			if useAllTerritories {
+				operationCtx = shared.WithRateLimitWaits(operationCtx, d)
+			}
 			id, err = resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, *appID, id)
 			if err != nil {
 				return err
@@ -547,6 +553,16 @@ func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client
 	return shared.WithRecoveryHints(createErr, hint, recovery)
 }
 
+// requireFutureIntroductoryOfferEndDate refuses an end date that App Store
+// Connect always rejects: today, in US Pacific time, or earlier.
+func requireFutureIntroductoryOfferEndDate(d *shared.Deps, endDate string) error {
+	today := shared.PricingDate(d.Now()).Format(equalizeDateLayout)
+	if endDate == "" || endDate > today {
+		return nil
+	}
+	return shared.WithDiagnostic(d.InvalidUsageErrorf("--end-date must be after today (%s in US Pacific time)", today), shared.DiagnosticInvalidInput, "--end-date")
+}
+
 const introductoryOfferNotFoundHint = "Introductory offer IDs belong to the parent subscription. List valid offer IDs with asc subscriptions offers introductory list --subscription-id SUB_ID --paginate --output json and pass data[].id to --id."
 
 func withIntroductoryOfferNotFoundRecovery(err error) error {
@@ -562,7 +578,7 @@ func newSubscriptionsIntroductoryOffersUpdateCommand(d *shared.Deps) *ffcli.Comm
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name (bulk mode)")
 	appID := addSubscriptionLookupAppFlag(fs)
 	allTerritories := fs.Bool("all-territories", false, "Update introductory offers across all territories for the subscription (requires --subscription-id)")
-	territory := fs.String("territory", "", "Territories to update (comma-separated; alpha-2, alpha-3, or English name; requires --subscription-id)")
+	territory := shared.OnceCSVFlag(fs, "territory", "", "Territories to update (comma-separated; alpha-2, alpha-3, or English name; requires --subscription-id)")
 	endDate := fs.String("end-date", "", "End date (YYYY-MM-DD)")
 	dryRun := fs.Bool("dry-run", false, "Preview bulk updates without modifying offers (requires --subscription-id)")
 	confirm := fs.Bool("confirm", false, "Confirm bulk updates (required with --subscription-id unless --dry-run)")
@@ -606,6 +622,10 @@ Examples:
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
 				return flag.ErrHelp
+			}
+
+			if err := requireFutureIntroductoryOfferEndDate(d, normalizedEndDate); err != nil {
+				return err
 			}
 
 			attrs := asc.SubscriptionIntroductoryOfferUpdateAttributes{
@@ -668,7 +688,7 @@ func newSubscriptionsIntroductoryOffersDeleteCommand(d *shared.Deps) *ffcli.Comm
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name (bulk mode)")
 	appID := addSubscriptionLookupAppFlag(fs)
 	allTerritories := fs.Bool("all-territories", false, "Delete introductory offers across all territories for the subscription (requires --subscription-id)")
-	territory := fs.String("territory", "", "Territories to delete (comma-separated; alpha-2, alpha-3, or English name; requires --subscription-id)")
+	territory := shared.OnceCSVFlag(fs, "territory", "", "Territories to delete (comma-separated; alpha-2, alpha-3, or English name; requires --subscription-id)")
 	dryRun := fs.Bool("dry-run", false, "Preview bulk deletions without deleting offers (requires --subscription-id)")
 	confirm := fs.Bool("confirm", false, "Confirm deletion (required unless --dry-run in bulk mode)")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue deleting offers after an offer fails")

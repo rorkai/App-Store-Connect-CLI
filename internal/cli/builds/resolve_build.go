@@ -187,8 +187,8 @@ func resolveBuildByNumberSelection(
 		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
-	appID := d.ResolveAppID(strings.TrimSpace(opts.AppID))
-	if appID == "" {
+	app := d.ResolveAppSelector(opts.AppID)
+	if app.Value == "" {
 		return nil, d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 
@@ -206,7 +206,7 @@ func resolveBuildByNumberSelection(
 		return nil, d.UsageErr(err)
 	}
 
-	resolvedAppID, err := shared.ResolveAppIDWithLookup(ctx, client, appID)
+	resolvedAppID, err := shared.ResolveScopedAppID(ctx, client, app)
 	if err != nil {
 		return nil, err
 	}

@@ -488,6 +488,16 @@ func (a GameCenterActivityAttributes) MarshalJSON() ([]byte, error) {
 	return a.api.marshal(alias(a))
 }
 
+func (a *GameCenterMatchmakingRuleAttributes) UnmarshalJSON(data []byte) error {
+	type alias GameCenterMatchmakingRuleAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a GameCenterMatchmakingRuleAttributes) MarshalJSON() ([]byte, error) {
+	type alias GameCenterMatchmakingRuleAttributes
+	return a.api.marshal(alias(a))
+}
+
 func (a *GameCenterAppVersionAttributes) UnmarshalJSON(data []byte) error {
 	type alias GameCenterAppVersionAttributes
 	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
@@ -515,5 +525,35 @@ func (a *GameCenterLeaderboardAttributes) UnmarshalJSON(data []byte) error {
 
 func (a GameCenterLeaderboardAttributes) MarshalJSON() ([]byte, error) {
 	type alias GameCenterLeaderboardAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *DeviceAttributes) UnmarshalJSON(data []byte) error {
+	type alias DeviceAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a DeviceAttributes) MarshalJSON() ([]byte, error) {
+	type alias DeviceAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *MerchantIDAttributes) UnmarshalJSON(data []byte) error {
+	type alias MerchantIDAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a MerchantIDAttributes) MarshalJSON() ([]byte, error) {
+	type alias MerchantIDAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *PassTypeIDAttributes) UnmarshalJSON(data []byte) error {
+	type alias PassTypeIDAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a PassTypeIDAttributes) MarshalJSON() ([]byte, error) {
+	type alias PassTypeIDAttributes
 	return a.api.marshal(alias(a))
 }
