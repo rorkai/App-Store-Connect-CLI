@@ -813,13 +813,14 @@ func TestCloudKitLogsReportsTruncationAndSendsFilters(t *testing.T) {
 		Logs       []json.RawMessage `json:"logs"`
 		TotalCount int               `json:"totalCount"`
 		Truncated  bool              `json:"truncated"`
+		NextStart  string            `json:"nextStart"`
 		NextEnd    string            `json:"nextEnd"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
 		t.Fatalf("stdout = %q: %v", stdout, err)
 	}
-	if len(out.Logs) != 2 || out.TotalCount != 2 || !out.Truncated || out.NextEnd != "2026-12-05T15:53:14.808Z" {
-		t.Fatalf("output = %+v, want 2 logs, truncated, nextEnd 2026-12-05T15:53:14.808Z", out)
+	if len(out.Logs) != 2 || out.TotalCount != 2 || !out.Truncated || out.NextStart != "2026-12-05T15:00:00.000Z" || out.NextEnd != "2026-12-05T15:53:14.808Z" {
+		t.Fatalf("output = %+v, want 2 logs, truncated, nextStart 2026-12-05T15:00:00.000Z, nextEnd 2026-12-05T15:53:14.808Z", out)
 	}
 
 	transport, _ = consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
