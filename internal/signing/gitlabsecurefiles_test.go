@@ -425,6 +425,45 @@ func TestGitLabSecureFilesRestoresPreviousArtifactWhenReplacementFails(t *testin
 	}
 }
 
+// GitLab can delete a file although the connection breaks before its answer.
+func TestGitLabSecureFilesRestoresPreviousArtifactWhenTheDeleteAnswerIsLost(t *testing.T) {
+	for _, deleted := range []bool{true, false} {
+		t.Run(fmt.Sprintf("deleted=%t", deleted), func(t *testing.T) {
+			fake := &fakeGitLabServer{files: make(map[string]fakeGitLabSecureFile), nextID: 1}
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodDelete {
+					if deleted {
+						fake.serve(httptest.NewRecorder(), r)
+					}
+					panic(http.ErrAbortHandler)
+				}
+				fake.serve(w, r)
+			}))
+			t.Cleanup(server.Close)
+			remote, source := newGitLabTestStore(t, server), newLocalArtifactStore(t)
+			const relPath = "certs/distribution/serial.cer"
+			if err := source.WriteEncryptedFile(relPath, []byte("certificate-one"), gitLabTestPassword); err != nil {
+				t.Fatal(err)
+			}
+			if err := remote.Publish(context.Background(), source); err != nil {
+				t.Fatal(err)
+			}
+			name := gitLabTestPrefix + "/" + relPath + EncryptedArtifactSuffix
+			original, _ := fake.storedContent(name)
+			if err := source.ReplaceEncryptedFile(relPath, []byte("certificate-two"), gitLabTestPassword); err != nil {
+				t.Fatal(err)
+			}
+			want := map[bool]string{true: "was restored", false: "was left unchanged"}[deleted]
+			if err := remote.Publish(context.Background(), source); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("Publish() error = %v, want %q", err, want)
+			}
+			if stored, _ := fake.storedContent(name); !bytes.Equal(stored, original) {
+				t.Fatal("the previous secure file is gone")
+			}
+		})
+	}
+}
+
 func TestGitLabSecureFilesRestoresPreviousArtifactWhenReplacementIsCanceled(t *testing.T) {
 	fake, server := newFakeGitLabServer(t)
 	remote := newGitLabTestStore(t, server)

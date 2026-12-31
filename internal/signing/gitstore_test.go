@@ -1428,6 +1428,68 @@ func TestGitStoreRejectsOptionLikeRepoURLAndBranch(t *testing.T) {
 	}
 }
 
+func TestGitStorePublishesTheSelectedBranch(t *testing.T) {
+	environment := standaloneTestGitEnvironment(t)
+	for _, test := range []struct {
+		name, branch, published string
+		unchanged               bool
+		wantErr                 string
+	}{
+		{name: "full ref of an existing branch", branch: "refs/heads/main", published: "main"},
+		{name: "new branch without a changed file", branch: "staging", published: "staging", unchanged: true},
+		{name: "new branch with the name of a directory", branch: "certs", published: "certs"},
+		{name: "tag", branch: "v1", wantErr: `"v1" is not a branch`},
+		{name: "commit", branch: "origin/main~0", wantErr: `"origin/main~0" is not a branch`},
+		{name: "other ref", branch: "refs/tags/v1", wantErr: `"refs/tags/v1" is not a branch`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			remoteDir := filepath.Join(t.TempDir(), "remote.git")
+			runTestGitWithEnvironment(t, environment, "init", "--quiet", "--bare", "--initial-branch=main", remoteDir)
+			// A background cleanup of the remote would race with its removal.
+			runTestGitWithEnvironment(t, environment, "--git-dir", remoteDir, "config", "receive.autogc", "false")
+			push := func(branch, path string) error {
+				store := &GitStore{RepoURL: remoteDir, LocalDir: filepath.Join(t.TempDir(), "clone"), Branch: branch}
+				t.Cleanup(func() { _ = store.Cleanup() })
+				if err := store.Clone(context.Background(), true); err != nil {
+					return err
+				}
+				if path != "" {
+					if err := store.WriteEncryptedFile(path, []byte("certificate"), "password"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return store.CommitAndPush(context.Background(), "Update signing assets")
+			}
+			if err := push("main", "certs/one.cer"); err != nil {
+				t.Fatal(err)
+			}
+			runTestGitWithEnvironment(t, environment, "--git-dir", remoteDir, "tag", "v1", "main")
+			path := "certs/two.cer"
+			if test.unchanged {
+				path = ""
+			}
+			err := push(test.branch, path)
+			if test.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+					t.Fatalf("push error = %v, want %q", err, test.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "certs/one.cer.enc"
+			if !test.unchanged {
+				want += "\ncerts/two.cer.enc"
+			}
+			got := runTestGitOutput(t, environment, remoteDir, "ls-tree", "-r", "--name-only", "refs/heads/"+test.published)
+			if strings.TrimSpace(got) != want {
+				t.Fatalf("published files = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestGitStoreCommitsWithoutAGitIdentity(t *testing.T) {
 	environment := standaloneTestGitEnvironment(t)
 	remoteDir := filepath.Join(t.TempDir(), "remote.git")

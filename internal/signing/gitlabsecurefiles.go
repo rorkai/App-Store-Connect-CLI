@@ -276,14 +276,26 @@ func (s *GitLabSecureFilesStore) replace(ctx context.Context, existing gitLabSec
 	if observed, fetched := s.observed[relPath]; !fetched || observed != sha256.Sum256(previous) {
 		return gitLabConflictError(relPath)
 	}
-	if err := s.deleteFile(ctx, existing); err != nil {
-		return err
+	deleteErr := s.deleteFile(ctx, existing)
+	uploadErr := deleteErr
+	if deleteErr == nil {
+		uploadErr = s.upload(ctx, name, ciphertext)
 	}
-	if uploadErr := s.upload(ctx, name, ciphertext); uploadErr != nil {
+	if uploadErr != nil {
 		// Recovery must survive cancellation of the command that deleted
 		// the old file, but still has a bounded lifetime.
 		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRemoteRequestTimeout)
 		defer cancel()
+		if deleteErr != nil {
+			// GitLab may have deleted the file although the request failed.
+			remote, listErr := s.listPrefixedFiles(recoveryCtx)
+			if _, remains := remote[relPath]; remains {
+				return fmt.Errorf("%w; the previous secure file %s was left unchanged", deleteErr, name)
+			}
+			if listErr != nil {
+				uploadErr = fmt.Errorf("%w; whether GitLab deleted %s could not be checked: %s", deleteErr, name, listErr.Error())
+			}
+		}
 		if restoreErr := s.upload(recoveryCtx, name, previous); restoreErr != nil {
 			return fmt.Errorf("%w; restoring the previous secure file %s also failed: %s", uploadErr, name, restoreErr.Error())
 		}
