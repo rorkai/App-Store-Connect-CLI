@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -506,7 +505,7 @@ func localMetadataVersions(dir string) string {
 	entries, _ := ReadMetadataDir(strings.TrimSpace(dir), versionDirName)
 	var versions []string
 	for _, entry := range entries {
-		if isVersionDirEntry(filepath.Join(strings.TrimSpace(dir), versionDirName), entry) {
+		if _, err := ReadMetadataDir(strings.TrimSpace(dir), versionDirName, entry.Name()); err == nil {
 			versions = append(versions, shared.SanitizeTerminal(entry.Name()))
 		}
 	}

@@ -590,7 +590,7 @@ var conflictCodeNextSteps = map[string]map[string]string{
 		"ENTITY_ERROR": certificateLimitNextStep + " To keep using a certificate whose private key you hold, rerun without --create-missing-certificate or with a smaller --minimum-validity-days.",
 	},
 	"asc metadata push":  {nameTakenCode: metadataNameTakenNextStep, newLocaleNameTakenCode: metadataNewLocaleNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
-	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep, newLocaleNameTakenCode: metadataNewLocaleNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
+	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep, newLocaleNameTakenCode: metadataNewLocaleNameTakenNextStep + " With --review-dir, make and approve a new plan before you apply it.", "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
 	"asc iap review-screenshots create": {
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},
