@@ -126,7 +126,8 @@ func TestSearchRanksExpectedCommandFirst(t *testing.T) {
 		{"list beta review submissions status", "asc testflight review submissions list"},
 		{"remove app from app store connect", "asc web apps delete"},
 		{"delete localization", "asc build-localizations delete"},
-		{"delete subscription localization", "asc subscriptions groups versions localizations delete"},
+		{"remove app from the app store", "asc pricing availability remove-from-sale"},
+		{"delete review walkthrough attachment", "asc review attachments-delete"},
 		{"walkthrough video", "asc review attachments-upload"},
 		{"feedback", "asc testflight feedback list"},
 		{"list TestFlight beta review submissions status", "asc testflight review submissions list"},
@@ -234,6 +235,7 @@ func TestSearchDoesNotRankBroaderCommandFirst(t *testing.T) {
 		{"create a subscription version", "asc subscriptions create"},
 		{"create a subscription group version", "asc subscriptions groups create"},
 		{"create a subscription group localization", "asc subscriptions groups create"},
+		{"delete subscription localization", "asc build-localizations delete"},
 	}
 
 	runner := newSearchRunner(t)

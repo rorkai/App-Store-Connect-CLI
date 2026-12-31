@@ -141,7 +141,7 @@ func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []
 	if hint, ok := commandsFamilyHint(commandName, operands, flagSet); ok {
 		safeHint = "Pass the command path as one quoted value. Try asc commands --family 'PATH'."
 		fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
-	} else if reported := reportedStrayOperands(operands); len(reported) == 1 && (isRedundantLeafVerb(commandName, reported[0]) || isListOrViewVerb(reported[0]) && flagSet != nil && flagSet.Lookup("paginate") != nil) {
+	} else if reported := reportedStrayOperands(operands); len(reported) == 1 && isRedundantLeafVerb(commandName, reported[0]) {
 		safeHint = "Remove " + reported[0] + "; " + commandName + " already does that."
 		if hint, ok := withoutStrayVerb(root, args, commandName, reported[0], flagSet); ok {
 			fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
@@ -292,6 +292,9 @@ func isRedundantLeafVerb(commandName, operand string) bool {
 	}
 	leaf := fields[len(fields)-1]
 	verb := strings.ToLower(operand)
+	if commandName == "asc pricing availability territory-availabilities" && isListOrViewVerb(verb) {
+		return true
+	}
 	if verb == leaf {
 		_, isReadVerb := readVerbAliases[verb]
 		return isReadVerb || verb == "list"

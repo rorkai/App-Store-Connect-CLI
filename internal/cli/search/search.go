@@ -717,11 +717,15 @@ func scoreCommandDocsWithVocab(docs []commandDoc, vocabDocs map[string][]int, qu
 // commands that take something away last.
 func commandActionOrder(command string) int {
 	leaf := command[strings.LastIndexByte(command, ' ')+1:]
-	switch verb, _, _ := strings.Cut(leaf, "-"); verb {
-	case "get", "list", "show", "status", "view":
-		return 0
-	case "cancel", "delete", "expire", "remove", "revoke":
-		return 2
+	// Leaves read verb first (remove-groups) or verb last (attachments-delete).
+	words := strings.Split(leaf, "-")
+	for _, verb := range []string{words[0], words[len(words)-1]} {
+		switch verb {
+		case "get", "list", "show", "status", "view":
+			return 0
+		case "cancel", "delete", "expire", "remove", "revoke":
+			return 2
+		}
 	}
 	return 1
 }
@@ -1000,6 +1004,9 @@ func deleteIntent(queryTokens []string) (string, string, bool) {
 	switch {
 	case subject != "":
 		return "asc build-localizations delete", "canonical:localization-delete", true
+	case tokenContainsAny(queryTokens, []string{"store", "appstore"}) && !slices.Contains(queryTokens, "connect"):
+		// Leaving the App Store keeps the App Store Connect record.
+		return "asc pricing availability remove-from-sale", "canonical:app-remove-from-sale", true
 	case slices.Contains(queryTokens, "app") && !slices.Contains(queryTokens, "version"):
 		return "asc web apps delete", "canonical:app-delete", true
 	}
@@ -1012,10 +1019,6 @@ func scopedCanonicalIntent(queryTokens []string) (string, string, bool) {
 	}
 	if target, reason, ok := deleteIntent(queryTokens); ok {
 		return target, reason, true
-	}
-	// App Review takes a walkthrough video as a review attachment.
-	if tokenContains(queryTokens, "walkthrough") || tokenContains(queryTokens, "review") && tokenContains(queryTokens, "recording") {
-		return "asc review attachments-upload", "canonical:review-attachment-upload", true
 	}
 	if tokenContains(queryTokens, "review") && tokenContains(queryTokens, "attachment") {
 		if tokenContainsAny(queryTokens, []string{"delete", "remove"}) {
@@ -1030,6 +1033,11 @@ func scopedCanonicalIntent(queryTokens []string) (string, string, bool) {
 		if tokenContains(queryTokens, "upload") {
 			return "asc review attachments-upload", "canonical:review-attachment-upload", true
 		}
+	}
+	// App Review takes a walkthrough video as a review attachment.
+	if (tokenContains(queryTokens, "walkthrough") || tokenContains(queryTokens, "review") && tokenContains(queryTokens, "recording")) &&
+		!tokenContainsAny(queryTokens, []string{"delete", "remove", "list", "get", "view"}) {
+		return "asc review attachments-upload", "canonical:review-attachment-upload", true
 	}
 	// "App Review Information" is App Store Connect's name for a version's review details.
 	if tokenContains(queryTokens, "review") && tokenContainsAny(queryTokens, []string{"information", "info"}) && !testFlightContext(queryTokens) &&
