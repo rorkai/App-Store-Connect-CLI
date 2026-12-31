@@ -224,14 +224,6 @@ func shouldReportContentMatch(value, locale string, location contentMatch, phras
 	if phrase != "TODO" {
 		return true
 	}
-	if strings.HasPrefix(locale, "es") || strings.HasPrefix(locale, "pt") {
-		clause := value[strings.LastIndexAny(value[:location.start], "\n.,:;!?")+1 : location.start]
-		words := strings.Fields(clause)
-		if len(words) > 0 && strings.IndexFunc(clause, unicode.IsLower) < 0 &&
-			strings.IndexFunc(words[len(words)-1], func(r rune) bool { return !unicode.IsUpper(r) }) < 0 {
-			return false
-		}
-	}
 	end := location.end
 	for end < len(value) {
 		runeValue, size := utf8.DecodeRuneInString(value[end:])
@@ -239,9 +231,24 @@ func shouldReportContentMatch(value, locale string, location contentMatch, phras
 			end += size
 			continue
 		}
-		return runeValue == ':' || runeValue == '\uff1a' || runeValue == '-' || runeValue == '\u2013' || runeValue == '\u2014'
+		return strings.ContainsRune(":\uff1a-\u2013\u2014", runeValue) && !endsUppercaseTodoClause(value[:location.start], locale)
 	}
 	return false
+}
+
+// endsUppercaseTodoClause reports whether TODO after before continues an
+// all-capitals Spanish or Portuguese clause on the same line.
+func endsUppercaseTodoClause(before, locale string) bool {
+	if !strings.HasPrefix(locale, "es") && !strings.HasPrefix(locale, "pt") {
+		return false
+	}
+	if index := strings.LastIndexAny(before, "\n\r\v\f\u0085\u2028\u2029.,:;!?\u00a1\u00bf\uff1a-\u2013\u2014"); index >= 0 {
+		_, size := utf8.DecodeRuneInString(before[index:])
+		before = before[index+size:]
+	}
+	words := strings.Fields(before)
+	return len(words) > 0 && strings.IndexFunc(before, unicode.IsLower) < 0 &&
+		strings.IndexFunc(words[len(words)-1], func(r rune) bool { return !unicode.IsUpper(r) }) < 0
 }
 
 func quoteContentMatches(matches []string) string {
