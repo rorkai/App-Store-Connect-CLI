@@ -93,6 +93,8 @@ Examples:
 	})
 }
 
+const failedCoverageHint = "App Store Connect could not process this file. Check its state and errors with `asc routing-coverage info --id COVERAGE_ID`. If it is still FAILED, delete it with `asc routing-coverage delete --id COVERAGE_ID --confirm`, then upload a corrected file."
+
 func newRoutingCoverageCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("routing-coverage create", flag.ExitOnError)
 
@@ -133,6 +135,9 @@ Examples:
 
 			commitResp, err := uploadPreparedRoutingCoverageFile(ctx, d, client, versionValue, "", prepared)
 			if err != nil {
+				return fmt.Errorf("routing-coverage create: %w", err)
+			}
+			if err := shared.DeliveryFailure("routing coverage", commitResp.Data.ID, commitResp.Data.Attributes.AssetDeliveryState, failedCoverageHint); err != nil {
 				return fmt.Errorf("routing-coverage create: %w", err)
 			}
 
