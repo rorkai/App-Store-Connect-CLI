@@ -89,7 +89,7 @@ func TestLocalizationsAppInfoImpliesType(t *testing.T) {
 				code = cmd.Run(append([]string{"localizations"}, append(test.args, "--output", "json")...), "6.5.3")
 			})
 			if test.want == "" {
-				if code != cmd.ExitUsage || len(requests) != 0 {
+				if code != cmd.ExitUsage || len(requests) != 0 || !strings.Contains(stderr, "--app-info must not be empty") {
 					t.Fatalf("exit=%d requests=%q stderr=%q, want a usage error before any request", code, requests, stderr)
 				}
 			} else if code != cmd.ExitSuccess || !strings.Contains(stdout, `"id":"loc-b"`) || !slices.Contains(requests, test.want) {

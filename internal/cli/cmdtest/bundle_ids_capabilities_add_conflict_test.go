@@ -202,6 +202,17 @@ func TestBundleIDsCapabilitiesBundleIdentifier(t *testing.T) {
 			wantStdout: `"id":"IOS1234567_APPLE_ID_AUTH"`,
 		},
 		{
+			name:    "add keeps empty settings given for Sign in with Apple",
+			args:    []string{"add", "--capability", "SIGN_IN_WITH_APPLE", "--settings", "[]"},
+			matches: iosBundle,
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.POST("/v1/bundleIdCapabilities").JSONBody(`{"data":{"type":"bundleIdCapabilities","attributes":{"capabilityType":"APPLE_ID_AUTH"},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"IOS1234567"}}}}}`),
+					asctest.JSON(http.StatusCreated, `{"data":{"type":"bundleIdCapabilities","id":"IOS1234567_APPLE_ID_AUTH"}}`))
+			},
+			wantCode:   cmd.ExitSuccess,
+			wantStdout: `"id":"IOS1234567_APPLE_ID_AUTH"`,
+		},
+		{
 			name:       "add refuses an identifier several bundle IDs share",
 			args:       []string{"add", "--capability", "ICLOUD"},
 			matches:    iosBundle + "," + macBundle,

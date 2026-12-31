@@ -200,7 +200,7 @@ the API cannot create, even when that capability is already enabled.`,
 			if apiName, ok := capabilityTypeAPINames[capabilityValue]; ok {
 				fmt.Fprintf(d.IO.ErrOut, "Note: App Store Connect calls %s %s.\n", capabilityValue, apiName)
 				capabilityValue = apiName
-				if apiName == "APPLE_ID_AUTH" && len(settingsValue) == 0 {
+				if apiName == "APPLE_ID_AUTH" && !shared.FlagProvided(fs, "settings") {
 					createSettings = primaryAppConsentSettings()
 				}
 			}
