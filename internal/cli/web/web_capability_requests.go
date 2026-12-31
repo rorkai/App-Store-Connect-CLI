@@ -111,16 +111,24 @@ Examples:
 	}
 }
 
+// webCapabilityRequestFilesFlag keeps every --file value as given, because
+// spaces can be part of a file name.
+type webCapabilityRequestFilesFlag []string
+
+func (f *webCapabilityRequestFilesFlag) String() string { return strings.Join(*f, ",") }
+
+func (f *webCapabilityRequestFilesFlag) Set(value string) error {
+	*f = append(*f, value)
+	return nil
+}
+
 func newWebCapabilityRequestsSubmitCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web capability-requests submit", flag.ExitOnError)
 	form := fs.String("form", "", webCapabilityRequestFormUsage)
 	version := fs.String("version", "", "Version of the form the answers were written for, from view")
 	answersFile := fs.String("answers", "", "JSON file with an object of field names to answers (\"-\" for stdin); use {} for a form without questions")
-	var files []string // as given, because spaces can be part of a file name
-	fs.Func("file", "Send the file at PATH as the answer to the file question FIELD, as FIELD=PATH (repeatable)", func(value string) error {
-		files = append(files, value)
-		return nil
-	})
+	var files webCapabilityRequestFilesFlag
+	fs.Var(&files, "file", "Send the file at PATH as the answer to the file question FIELD, as FIELD=PATH (repeatable)")
 	dryRun := fs.Bool("dry-run", false, "Read the form and check the answers without sending them")
 	confirm := fs.Bool("confirm", false, "Confirm sending the request and accepting the form's terms (required unless --dry-run)")
 	authFlags := bindWebSessionFlags(fs)
