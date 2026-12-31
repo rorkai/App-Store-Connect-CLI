@@ -89,9 +89,9 @@ func (s buildSelectorFlags) validate() error {
 }
 
 // validateForWrite is validate for a command that changes the build it selects:
-// a blank --version or --platform must not widen --latest to every build.
+// a blank --version or --platform must not widen --latest or --build-number.
 func (s buildSelectorFlags) validateForWrite(fs *flag.FlagSet) error {
-	if *s.latest {
+	if strings.TrimSpace(*s.buildID) == "" {
 		if err := s.d.RejectBlankFlags(fs, "version", "platform"); err != nil {
 			return err
 		}

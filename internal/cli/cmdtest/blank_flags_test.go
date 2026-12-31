@@ -30,6 +30,7 @@ func TestBlankFlagsThatNarrowAWriteAreRefused(t *testing.T) {
 		{"--tester", []string{"testflight", "config", "export", "--app", "123456789", "--output", "testflight.yaml", "--include-testers", "--tester", ","}},
 		{"--version", []string{"builds", "update", "--app", "123456789", "--latest", "--version", "", "--uses-non-exempt-encryption", "false"}},
 		{"--version", []string{"builds", "expire", "--app", "123456789", "--latest", "--version", "", "--confirm"}},
+		{"--version", []string{"builds", "expire", "--app", "123456789", "--build-number", "42", "--platform", "IOS", "--version", "", "--confirm"}},
 		{"--platform", []string{"builds", "add-groups", "--app", "123456789", "--latest", "--platform", "", "--group", "group-1"}},
 		{"--version", []string{"builds", "remove-groups", "--app", "123456789", "--latest", "--version", "", "--group", "group-1", "--confirm"}},
 		{"--version", []string{"builds", "individual-testers", "add", "--app", "123456789", "--latest", "--version", "", "--tester", "tester-1"}},
