@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"hash/crc32"
 	"io"
@@ -22,6 +23,7 @@ import (
 
 	cmdpkg "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestMediaDownload_ByID_WritesFile(t *testing.T) {
@@ -146,6 +148,24 @@ func TestMediaDownload_ByID_WritesFile(t *testing.T) {
 			}
 			if string(data) != test.assetData {
 				t.Fatalf("unexpected file contents: %q", string(data))
+			}
+		})
+	}
+}
+
+func TestMediaDownloadDirectoryTakesAFormatInOutput(t *testing.T) {
+	for command, sets := range map[string]string{"screenshots": "appScreenshotSets", "video-previews": "appPreviewSets"} {
+		t.Run(command, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-1/"+sets), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
+			args := []string{command, "download", "--version-localization", "loc-1", "--output-dir", t.TempDir(), "--output", "markdown"}
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if err != nil || !strings.HasPrefix(stdout, "|") {
+				t.Fatalf("error = %v, stdout = %q, stderr = %q, want a markdown summary", err, stdout, stderr)
+			}
+			if _, stderr, err = runRootWithDeps(t, nil, append(args, "--format", "json")...); !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, "--output markdown and --format json choose different summary formats") {
+				t.Fatalf("error = %v, stderr = %q, want a usage error for two formats", err, stderr)
 			}
 		})
 	}

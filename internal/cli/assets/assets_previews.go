@@ -466,7 +466,7 @@ func NewAssetsPreviewsDownloadCommand(d *shared.Deps) *ffcli.Command {
 
 	id := shared.BindResourceIDFlag(fs, "id", "appPreviews", "Preview ID to download")
 	localizationID := shared.BindResourceIDFlag(fs, "version-localization", "appStoreVersionLocalizations", "App Store version localization ID (download all previews)")
-	outputPath := fs.String("output", "", "Output file path (required with --id)")
+	outputPath := fs.String("output", "", "Output file path (required with --id); with --output-dir, the summary format: json, table, markdown")
 	outputDir := fs.String("output-dir", "", "Output directory (required with --version-localization)")
 	overwrite := fs.Bool("overwrite", false, "Overwrite existing files")
 	format := shared.BindOutputFlagsWith(fs, "format", "json", "Summary output format: json (default), table, markdown")
@@ -494,7 +494,8 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.RejectOutputFormatAsPath(*outputPath, "--format"); err != nil {
+			outputFile, err := downloadOutputPath(d, fs, *id, *outputPath, *outputDir, format)
+			if err != nil {
 				return err
 			}
 			idValue := strings.TrimSpace(*id)
@@ -508,7 +509,7 @@ Examples:
 				return d.InvalidUsageError("--id and --version-localization are mutually exclusive")
 			}
 
-			outputFile := strings.TrimSpace(*outputPath)
+			outputFile = strings.TrimSpace(outputFile)
 			outputDirValue := strings.TrimSpace(*outputDir)
 			if idValue != "" {
 				if outputFile == "" {

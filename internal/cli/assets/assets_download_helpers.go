@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"flag"
 	"fmt"
 	"hash/crc32"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -891,4 +893,18 @@ func ResolveImageAssetDownloadURL(asset *asc.ImageAsset, fileName string) (strin
 // transfer path, on d.
 func DownloadMediaURL(ctx context.Context, d *shared.Deps, url, outputPath string, overwrite bool) (int64, string, error) {
 	return downloadURLToFile(ctx, d, url, outputPath, overwrite)
+}
+
+// downloadOutputPath returns the file path in --output. With --output-dir there
+// is no single file, so a format name there chooses the format of the summary.
+func downloadOutputPath(d *shared.Deps, fs *flag.FlagSet, id, output, outputDir string, format shared.OutputFlags) (string, error) {
+	name := shared.NormalizeOutputFormat(output)
+	if strings.TrimSpace(id) != "" || strings.TrimSpace(outputDir) == "" || !slices.Contains([]string{"json", "table", "markdown"}, name) {
+		return output, d.RejectOutputFormatAsPath(output, "--format")
+	}
+	if shared.FlagProvided(fs, "format") && shared.NormalizeOutputFormat(*format.Output) != name {
+		return "", d.InvalidUsageErrorf("--output %s and --format %s choose different summary formats; pass only one", name, *format.Output)
+	}
+	*format.Output = name
+	return "", nil
 }
