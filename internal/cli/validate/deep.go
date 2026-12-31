@@ -136,7 +136,7 @@ func buildDeepValidation(ctx context.Context, report validation.Report, client d
 			findings = append(findings, *privacyFinding)
 		}
 
-		subscriptions, subscriptionFinding := collectSubscriptionDeepCheck(ctx, client, report.AppID, report.VersionState)
+		subscriptions, subscriptionFinding := collectSubscriptionDeepCheck(ctx, client, report.AppID, report.VersionState, report.ReadySubscription)
 		deep.Checks = append(deep.Checks, subscriptions)
 		if subscriptionFinding != nil {
 			findings = append(findings, *subscriptionFinding)
@@ -260,7 +260,7 @@ func collectPrivacyDeepCheck(ctx context.Context, client deepWebClient, appID st
 	}
 }
 
-func collectSubscriptionDeepCheck(ctx context.Context, client deepWebClient, appID, versionState string) (validation.DeepCheck, *validation.CheckResult) {
+func collectSubscriptionDeepCheck(ctx context.Context, client deepWebClient, appID, versionState string, publicReady bool) (validation.DeepCheck, *validation.CheckResult) {
 	link := appStoreConnectURL(appID, "appstore/review")
 	normalizedVersionState := strings.ToUpper(strings.TrimSpace(versionState))
 	if normalizedVersionState == "" {
@@ -283,7 +283,7 @@ func collectSubscriptionDeepCheck(ctx context.Context, client deepWebClient, app
 		check := unverifiedWebCheck(validation.DeepCheckSubscriptionAttachment, "First auto-renewable subscription attachment could not be verified through the cached Apple web session", link)
 		return check, unverifiedFinding("deep.subscriptions.first_type_app_version_attachment.unverified", check.Message, "Retry after confirming the cached Apple web session can access subscriptions for this app", "subscription", "", check.Resolution)
 	}
-	if len(subscriptions) == 0 {
+	if len(subscriptions) == 0 && !publicReady {
 		return validation.DeepCheck{
 			ID:      validation.DeepCheckSubscriptionAttachment,
 			Status:  validation.DeepStatusNotApplicable,
@@ -340,6 +340,12 @@ func collectSubscriptionDeepCheck(ctx context.Context, client deepWebClient, app
 		}, nil
 	}
 	if len(ready) == 0 {
+		if publicReady {
+			// The web listing can lag behind the public API, for example with
+			// MISSING_METADATA for a subscription that has everything.
+			check := unverifiedWebCheck(validation.DeepCheckSubscriptionAttachment, "The public API reports a READY_TO_SUBMIT subscription, but the web session does not, so whether the first subscription is attached to this app version could not be verified", link)
+			return check, unverifiedFinding("deep.subscriptions.first_type_app_version_attachment.unverified", check.Message, "Check in App Store Connect that the review submission of this app version also holds the first subscription", "subscription", "", check.Resolution)
+		}
 		if hasUnknownState {
 			check := unverifiedWebCheck(validation.DeepCheckSubscriptionAttachment, "Apple did not return enough subscription identity and state data to verify first-of-type attachment", link)
 			return check, unverifiedFinding("deep.subscriptions.first_type_app_version_attachment.unverified", check.Message, "Inspect subscription readiness and attachment in App Store Connect", "subscription", "", check.Resolution)

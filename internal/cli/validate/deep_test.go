@@ -183,6 +183,20 @@ func testApprovedSubscriptionIsSubsequentSubmission(t *testing.T, state string) 
 	}
 }
 
+func TestBuildDeepValidationDoesNotSkipASubscriptionOnlyThePublicAPICallsReady(t *testing.T) {
+	client := &stubDeepWebClient{
+		privacy:       &webcore.AppDataUsagesPublishState{ID: "publish-1", Published: true, PublishedKnown: true},
+		subscriptions: []webcore.ReviewSubscription{{ID: "sub-1", State: "MISSING_METADATA", SubmitWithNextAppStoreVersionKnown: true}},
+		agreements:    &asc.WebAgreementsStatusResult{Agreements: []asc.WebAgreement{{Status: "active", IsProgramLicenseAgreement: true}}},
+	}
+	report := validation.Validate(validation.Input{AppID: "app-1", VersionState: "PREPARE_FOR_SUBMISSION", Subscriptions: []validation.Subscription{{ID: "sub-1", State: "READY_TO_SUBMIT"}}}, false)
+
+	deep, _ := buildDeepValidation(context.Background(), report, client, validation.DeepSessionCached)
+	if got := deepCheckByID(t, deep, validation.DeepCheckSubscriptionAttachment); got.Status != validation.DeepStatusUnverified {
+		t.Fatalf("subscription check = %#v, want unverified", got)
+	}
+}
+
 func TestBuildDeepValidationProvidesMutationOnlyForOneUnambiguousSubscription(t *testing.T) {
 	client := &stubDeepWebClient{
 		privacy: &webcore.AppDataUsagesPublishState{ID: "publish-1", Published: true, PublishedKnown: true},
