@@ -566,9 +566,9 @@ func TestViewResolvesStableSelectorWithAppFlag(t *testing.T) {
 		{
 			name: "subscription numeric product ID",
 			register: func(reg *asctest.Registry) {
-				reg.Register(asctest.GET("/v1/apps/1/subscriptionGroups", "limit=200"),
+				reg.Register(asctest.GET("/v1/apps/1/subscriptionGroups", "include=subscriptions", "limit[subscriptions]=50", "fields[subscriptions]=productId,name", "limit=200"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Premium"}}]}`))
-				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "filter[productId]=2024", "limit=200"),
+				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "limit=200"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-2024","attributes":{"name":"Annual","productId":"2024"}}]}`))
 				reg.Register(asctest.GET("/v1/subscriptions/sub-2024"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptions","id":"sub-2024"}}`))
 			},
@@ -637,6 +637,37 @@ func TestViewResolvesStableSelectorWithAppFlag(t *testing.T) {
 				t.Fatalf("requests=%d stdout=%q", requests, stdout)
 			}
 		})
+	}
+}
+
+// Catches a second read of the groups, a read of a group whose subscriptions
+// all came with it, and an ID accepted without belonging to the app.
+func TestNumericSubscriptionIDReadsTheGroupsOnce(t *testing.T) {
+	for selector, member := range map[string]bool{"8000000002": true, "8000000003": true, "8000000009": false} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/apps/1/subscriptionGroups", "include=subscriptions", "limit[subscriptions]=50", "fields[subscriptions]=productId,name", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[
+				{"type":"subscriptionGroups","id":"complete","relationships":{"subscriptions":{"meta":{"paging":{"total":2,"limit":50}},"data":[{"type":"subscriptions","id":"8000000001"},{"type":"subscriptions","id":"8000000002"}]}}},
+				{"type":"subscriptionGroups","id":"large","relationships":{"subscriptions":{"meta":{"paging":{"total":51,"limit":50}},"data":[{"type":"subscriptions","id":"8000000004"}]}}}
+			],"included":[
+				{"type":"subscriptions","id":"8000000001","attributes":{"name":"Weekly","productId":"weekly"}},
+				{"type":"subscriptions","id":"8000000002","attributes":{"name":"Monthly","productId":"monthly"}},
+				{"type":"subscriptions","id":"8000000004","attributes":{"name":"Yearly","productId":"yearly"}},
+				{"type":"subscriptions","id":"8000000009","attributes":{"name":"Unlinked","productId":"unlinked"}}
+			]}`))
+		reg.Register(asctest.GET("/v1/subscriptionGroups/large/subscriptions", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"8000000003","attributes":{"name":"Daily","productId":"daily"}},{"type":"subscriptions","id":"8000000004","attributes":{"name":"Yearly","productId":"yearly"}}]}`))
+		if member {
+			reg.Register(asctest.GET("/v1/subscriptions/"+selector+"/introductoryOffers"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+		}
+
+		_, stderr, err := runRootWithDeps(t, stubClient(t, reg), "subscriptions", "offers", "introductory", "list", "--app", "1", "--subscription-id", selector)
+		if member && err != nil {
+			t.Errorf("%s: err=%v stderr=%q", selector, err, stderr)
+		}
+		if !member && (err == nil || !strings.Contains(err.Error()+stderr, `"`+selector+`" is not a member of selected app "1"`)) {
+			t.Errorf("%s: err=%v stderr=%q, want a refusal", selector, err, stderr)
+		}
 	}
 }
 

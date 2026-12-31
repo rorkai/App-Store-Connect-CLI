@@ -2,6 +2,7 @@ package shared
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -434,38 +435,21 @@ func resolveIAPCandidate(ctx context.Context, client iapSelectorClient, appID, s
 }
 
 func resolveSubscriptionCandidate(ctx context.Context, client subscriptionSelectorClient, appID, selector string) (ExactSelectorCandidate, error) {
+	if isNumericSelectorID(selector) {
+		candidates, err := listAppSubscriptionCandidates(ctx, client, appID)
+		if err != nil {
+			return ExactSelectorCandidate{}, fmt.Errorf("resolve subscription by ID: %w", err)
+		}
+		return resolveNumericSubscriptionCandidate(appID, selector, candidates)
+	}
+
 	candidates, err := listSubscriptionCandidates(ctx, client, appID, asc.WithSubscriptionsProductIDs([]string{selector}))
 	if err != nil {
 		return ExactSelectorCandidate{}, fmt.Errorf("resolve subscription by product ID: %w", err)
 	}
 
 	candidate, err := resolveExactProductIDCandidate(selector, "subscription", candidates)
-	if err == nil && looksLikeAppleID(selector) {
-		candidates, err = listSubscriptionCandidates(ctx, client, appID)
-		if err != nil {
-			return ExactSelectorCandidate{}, fmt.Errorf("resolve subscription by ID: %w", err)
-		}
-		return candidate, rejectOtherResourceWithID(selector, "subscription", candidate, candidates)
-	}
 	if err == nil || !errors.Is(err, errSelectorNotFound) {
-		return candidate, err
-	}
-	if isNumericSelectorID(selector) {
-		candidates, err = listSubscriptionCandidates(ctx, client, appID)
-		if err != nil {
-			return ExactSelectorCandidate{}, fmt.Errorf("resolve subscription by ID: %w", err)
-		}
-		candidate, err = resolveExactResourceIDCandidate(selector, "subscription", candidates)
-		if err == nil {
-			return candidate, nil
-		}
-		if !errors.Is(err, errSelectorNotFound) {
-			return candidate, err
-		}
-		candidate, err = resolveExactNameCandidate(selector, "subscription", candidates)
-		if errors.Is(err, errSelectorNotFound) {
-			return ExactSelectorCandidate{}, fmt.Errorf("subscription resource ID %q is not a member of selected app %q: %w", selector, appID, err)
-		}
 		return candidate, err
 	}
 
@@ -490,6 +474,27 @@ func resolveSubscriptionCandidate(ctx context.Context, client subscriptionSelect
 	}
 
 	return resolveExactNameCandidate(selector, "subscription", candidates)
+}
+
+// resolveNumericSubscriptionCandidate matches a numeric selector as a product
+// ID, a resource ID and a name, in that order, among all subscriptions of appID.
+func resolveNumericSubscriptionCandidate(appID, selector string, candidates []ExactSelectorCandidate) (ExactSelectorCandidate, error) {
+	candidate, err := resolveExactProductIDCandidate(selector, "subscription", candidates)
+	if err == nil && looksLikeAppleID(selector) {
+		return candidate, rejectOtherResourceWithID(selector, "subscription", candidate, candidates)
+	}
+	if err == nil || !errors.Is(err, errSelectorNotFound) {
+		return candidate, err
+	}
+	candidate, err = resolveExactResourceIDCandidate(selector, "subscription", candidates)
+	if err == nil || !errors.Is(err, errSelectorNotFound) {
+		return candidate, err
+	}
+	candidate, err = resolveExactNameCandidate(selector, "subscription", candidates)
+	if errors.Is(err, errSelectorNotFound) {
+		return ExactSelectorCandidate{}, fmt.Errorf("subscription resource ID %q is not a member of selected app %q: %w", selector, appID, err)
+	}
+	return candidate, err
 }
 
 func listIAPCandidates(ctx context.Context, client iapSelectorClient, appID string, opts ...asc.IAPOption) ([]ExactSelectorCandidate, error) {
@@ -548,19 +553,109 @@ func listSubscriptionCandidates(ctx context.Context, client subscriptionSelector
 	return candidates, nil
 }
 
-// ListSubscriptionGroupIDs returns the IDs of every subscription group of appID.
-func ListSubscriptionGroupIDs(ctx context.Context, client subscriptionSelectorClient, appID string) ([]string, error) {
-	ctx = asc.WithNoRedirectReads(ctx)
-	firstPage, err := client.GetSubscriptionGroups(ctx, appID, asc.Limit[asc.SubscriptionGroupsOption](200))
+// includedSubscriptionsLimit is Apple's maximum for limit[subscriptions].
+const includedSubscriptionsLimit = 50
+
+// listAppSubscriptionCandidates reads all subscriptions of the app together
+// with its groups. Only a group that came without all of its subscriptions is
+// read on its own.
+func listAppSubscriptionCandidates(ctx context.Context, client subscriptionSelectorClient, appID string) ([]ExactSelectorCandidate, error) {
+	candidates := make([]ExactSelectorCandidate, 0)
+	var incomplete []string
+	seen := make(map[string]struct{})
+	err := eachSubscriptionGroupsPage(ctx, client, appID, func(page *asc.SubscriptionGroupsResponse) error {
+		var included []asc.Resource[asc.SubscriptionAttributes]
+		if len(page.Included) > 0 {
+			if err := json.Unmarshal(page.Included, &included); err != nil {
+				return fmt.Errorf("parse included subscriptions: %w", err)
+			}
+		}
+		for _, group := range page.Data {
+			groupID := strings.TrimSpace(group.ID)
+			if _, ok := seen[groupID]; ok || groupID == "" {
+				continue
+			}
+			seen[groupID] = struct{}{}
+			subscriptions, ok := includedGroupSubscriptions(group.Relationships, included)
+			if !ok {
+				incomplete = append(incomplete, groupID)
+				continue
+			}
+			appendUniqueSelectorCandidates(&candidates, mapSubscriptionCandidates(subscriptions))
+		}
+		return nil
+	},
+		asc.WithSubscriptionGroupsInclude([]string{"subscriptions"}),
+		asc.WithSubscriptionGroupsSubscriptionFields([]string{"productId", "name"}),
+		asc.WithSubscriptionGroupsSubscriptionsLimit(includedSubscriptionsLimit),
+	)
 	if err != nil {
 		return nil, err
 	}
-	if firstPage == nil {
-		return nil, nil
+
+	for _, groupID := range incomplete {
+		groupCandidates, err := listSubscriptionsForGroup(ctx, client, groupID)
+		if err != nil {
+			return nil, err
+		}
+		appendUniqueSelectorCandidates(&candidates, groupCandidates)
 	}
 
-	groupIDs := make([]string, 0, len(firstPage.Data))
-	if err := asc.PaginateEach(
+	return candidates, nil
+}
+
+// includedGroupSubscriptions returns the subscriptions that a group's
+// relationships name, and false unless included holds every one of them.
+func includedGroupSubscriptions(relationships json.RawMessage, included []asc.Resource[asc.SubscriptionAttributes]) ([]asc.Resource[asc.SubscriptionAttributes], bool) {
+	var group asc.SubscriptionGroupRelationships
+	if len(relationships) == 0 || json.Unmarshal(relationships, &group) != nil || group.Subscriptions == nil {
+		return nil, false
+	}
+	linked := group.Subscriptions.Data
+	if total, ok := asc.ParsePagingTotalOK(group.Subscriptions.Meta); !ok || total != len(linked) {
+		return nil, false
+	}
+	subscriptions := make([]asc.Resource[asc.SubscriptionAttributes], 0, len(linked))
+	for _, link := range linked {
+		index := slices.IndexFunc(included, func(resource asc.Resource[asc.SubscriptionAttributes]) bool {
+			return resource.Type == asc.ResourceTypeSubscriptions && resource.ID == link.ID
+		})
+		if index < 0 {
+			return nil, false
+		}
+		subscriptions = append(subscriptions, included[index])
+	}
+	return subscriptions, true
+}
+
+// ListSubscriptionGroupIDs returns the IDs of every subscription group of appID.
+func ListSubscriptionGroupIDs(ctx context.Context, client subscriptionSelectorClient, appID string) ([]string, error) {
+	var groupIDs []string
+	err := eachSubscriptionGroupsPage(ctx, client, appID, func(page *asc.SubscriptionGroupsResponse) error {
+		for _, group := range page.Data {
+			groupID := strings.TrimSpace(group.ID)
+			if groupID == "" || slices.Contains(groupIDs, groupID) {
+				continue
+			}
+			groupIDs = append(groupIDs, groupID)
+		}
+		return nil
+	})
+	return groupIDs, err
+}
+
+func eachSubscriptionGroupsPage(ctx context.Context, client subscriptionSelectorClient, appID string, visit func(*asc.SubscriptionGroupsResponse) error, opts ...asc.SubscriptionGroupsOption) error {
+	ctx = asc.WithNoRedirectReads(ctx)
+	opts = append([]asc.SubscriptionGroupsOption{asc.Limit[asc.SubscriptionGroupsOption](200)}, opts...)
+	firstPage, err := client.GetSubscriptionGroups(ctx, appID, opts...)
+	if err != nil {
+		return err
+	}
+	if firstPage == nil {
+		return nil
+	}
+
+	return asc.PaginateEach(
 		ctx,
 		firstPage,
 		func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -576,20 +671,9 @@ func ListSubscriptionGroupIDs(ctx context.Context, client subscriptionSelectorCl
 			if !ok {
 				return fmt.Errorf("unexpected subscription groups pagination type %T", page)
 			}
-			for _, group := range resp.Data {
-				groupID := strings.TrimSpace(group.ID)
-				if groupID == "" || slices.Contains(groupIDs, groupID) {
-					continue
-				}
-				groupIDs = append(groupIDs, groupID)
-			}
-			return nil
+			return visit(resp)
 		},
-	); err != nil {
-		return nil, err
-	}
-
-	return groupIDs, nil
+	)
 }
 
 func listSubscriptionsForGroup(ctx context.Context, client subscriptionSelectorClient, groupID string, opts ...asc.SubscriptionsOption) ([]ExactSelectorCandidate, error) {
