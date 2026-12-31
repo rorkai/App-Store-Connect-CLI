@@ -191,6 +191,24 @@ func TestCapabilityRequestFormVersionFollowsOnlyWhatAPersonAnswers(t *testing.T)
 	}
 }
 
+func TestCapabilityRequestFormCoversTheTextAroundIt(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	view := func(before, after string) *asc.WebCapabilityRequestForm {
+		fake.page = strings.NewReplacer(`<form class="legacy-form`, before+`<form class="legacy-form`, "</main>", after+"<footer><p>Links</p></footer></main>").Replace(capabilityRequestFixture(t))
+		return fake.view(t)
+	}
+	form := view("<p>Jane Doe agrees to these terms.</p><p>December 30, 2026</p>", "<p>Terms after. Read at 10:01.</p>")
+	if form.Text[0] != "[account] agrees to these terms." || form.Text[len(form.Text)-1] != "Terms after. Read at 10:01." {
+		t.Errorf("text = %q", form.Text)
+	}
+	if again := view("<p>Jane Doe agrees to these terms.</p><p>December 31, 2026</p>", "<p>Terms after. Read at 11:59.</p>"); again.Version != form.Version {
+		t.Error("version changed between two loads")
+	}
+	if changed := view("<p>Jane Doe agrees to these terms.</p><p>December 30, 2026</p>", "<p>Other terms after. Read at 10:01.</p>"); changed.Version == form.Version {
+		t.Error("version did not change with terms after the form")
+	}
+}
+
 func TestSubmitCapabilityRequestSendsTheFormOnceLikeABrowser(t *testing.T) {
 	fake := newCapabilityRequestServer(t)
 	fake.post = func(w http.ResponseWriter, _ *http.Request) {
@@ -242,6 +260,10 @@ func TestSubmitCapabilityRequestSendsNothing(t *testing.T) {
 		{"unanswered conditional question in a dry run", func(s *CapabilityRequestSubmission) {
 			s.DryRun, s.Answers["app_type_other"] = true, []string{""}
 		}, CapabilityRequestInvalid, []string{"app_type_other"}},
+		{"file for a question with a default", func(s *CapabilityRequestSubmission) {
+			s.Files = []CapabilityRequestFile{{Field: "on_store", Name: "a.jpg", Data: []byte("\xff\xd8\xff")}}
+			delete(s.Answers, "on_store")
+		}, CapabilityRequestInvalid, []string{"on_store"}},
 		{"dry run", func(s *CapabilityRequestSubmission) { s.DryRun = true }, CapabilityRequestReady, nil},
 		{"dry run with a file", func(s *CapabilityRequestSubmission) {
 			s.DryRun, s.Files = true, []CapabilityRequestFile{{Field: "screenshot", Name: "Map.JPG", Data: []byte("\xff\xd8\xff\xe0")}}
@@ -261,6 +283,8 @@ func TestSubmitCapabilityRequestSendsNothing(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newCapabilityRequestServer(t)
+			fake.page = strings.Replace(fake.page, `name="on_store" value="no" required`, `name="on_store" value="no" checked`, 1)
+			fake.page = strings.Replace(fake.page, `name="on_store" value="yes" required`, `name="on_store" value="yes"`, 1)
 			result := fake.submit(t, test.change)
 			var fields []string
 			for _, issue := range result.Errors {
@@ -391,6 +415,7 @@ func TestSubmitCapabilityRequestVerdicts(t *testing.T) {
 		{name: "error page with thanks", post: html(http.StatusOK, "<h1>Something went wrong</h1><p>Thank you for contacting us.</p>"), outcome: CapabilityRequestUnknown, message: "Something went wrong"},
 		{name: "confirmation outside the contact section", post: redirect(http.StatusFound, "/account/"), other: thanks, outcome: CapabilityRequestUnknown, message: "did not say what happened"},
 		{name: "sign-in after the redirect", post: redirect(http.StatusSeeOther, "/contact/request/thanks/"), other: redirect(http.StatusFound, "https://idmsa.apple.com/IDMSWebAuth/signin.html"), outcome: CapabilityRequestUnknown, message: "could not be read"},
+		{name: "question about a confirmation", post: html(http.StatusOK, "<p>How do I know my request was received?</p>"), outcome: CapabilityRequestUnknown, message: "How do I know"},
 		{name: "no request", post: html(http.StatusOK, "<p>No request was submitted.</p>"), outcome: CapabilityRequestUnknown, message: "No request"},
 		{name: "marks the form already had", form: marked, post: marked, outcome: CapabilityRequestUnknown, message: "without an error"},
 		{name: "server error", post: html(http.StatusBadGateway, "<h1>Thank you for your submission.</h1>"), outcome: CapabilityRequestUnknown, message: "502"},
@@ -465,6 +490,8 @@ func TestCapabilityRequestFormThatCannotBeSent(t *testing.T) {
 	const submit = `<input type="submit" class="button" id="submit" value="Agree">`
 	for name, test := range map[string]struct{ old, new, want string }{
 		"no button":             {submit, "", "no button"},
+		"disabled button":       {submit, `<input type="submit" value="Agree" disabled>`, "no button"},
+		"editable account":      {`value="Jane Doe" readonly`, `value="Jane Doe"`, "contact_name"},
 		"another address":       {`action="" method="post"`, `action="/contact/other/" method="post"`, "another way"},
 		"another method":        {`action="" method="post"`, `action="" method="get"`, "another way"},
 		"another encoding":      {`enctype="multipart/form-data"`, ``, "another way"},
@@ -480,6 +507,9 @@ func TestCapabilityRequestFormThatCannotBeSent(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fake := newCapabilityRequestServer(t)
 			fake.page = strings.Replace(fake.page, test.old, test.new, 1)
+			if fields := fake.view(t).Fields; slices.ContainsFunc(fields, func(field asc.WebCapabilityRequestField) bool { return field.Name == "contact_name" }) {
+				t.Errorf("fields = %+v, want no account details", fields)
+			}
 			if result := fake.submit(t, nil); result.Outcome != CapabilityRequestInvalid || !strings.Contains(result.Message, test.want) || fake.posts != 0 {
 				t.Errorf("result = %+v, %d POSTs", result, fake.posts)
 			}

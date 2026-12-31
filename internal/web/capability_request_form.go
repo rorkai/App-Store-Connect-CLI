@@ -215,7 +215,7 @@ func (page *capabilityRequestPage) unsupported(document, form *html.Node, base *
 	target, err := base.Parse(strings.TrimSpace(htmlAttr(form, "action")))
 	switch {
 	case len(submits) == 0:
-		return "Apple's page has no button to send this form; see its text for the reason."
+		return "Apple's page has no button that can send this form; see its text for the reason."
 	case otherTarget || err != nil || target.String() != base.String() ||
 		!strings.EqualFold(htmlAttr(form, "method"), "post") || !strings.EqualFold(htmlAttr(form, "enctype"), "multipart/form-data"):
 		return "Apple's page sends this form in another way than asc does; fill it in on Apple's page."
@@ -225,6 +225,18 @@ func (page *capabilityRequestPage) unsupported(document, form *html.Node, base *
 
 	kinds := map[string]string{}
 	for _, control := range page.controls {
+		if slices.Contains(capabilityRequestAccount, control.name) && control.kind != "hidden" {
+			expected := "readonly" // the name and the email address
+			switch control.name {
+			case capabilityRequestTeamField:
+				expected = "select"
+			case capabilityRequestToken:
+				expected = "hidden"
+			}
+			if control.kind != expected {
+				return fmt.Sprintf("Apple's form has %q as an unexpected kind of input; fill it in on Apple's page.", control.name)
+			}
+		}
 		if control.name == "" || control.kind == "hidden" || control.kind == "submit" || slices.Contains(capabilityRequestAccount, control.name) {
 			continue
 		}
@@ -323,12 +335,11 @@ func (page *capabilityRequestPage) collectControls(form *html.Node) {
 		default:
 			continue
 		}
-		if control.kind == "submit" {
-			if label := submitLabel(control); page.form.SubmitLabel == "" {
-				page.form.SubmitLabel = label
-			}
-		} else if _, disabled := htmlAttrValue(node, "disabled"); disabled {
+		if _, disabled := htmlAttrValue(node, "disabled"); disabled {
 			continue
+		}
+		if control.kind == "submit" && page.form.SubmitLabel == "" {
+			page.form.SubmitLabel = submitLabel(control)
 		}
 		page.controls = append(page.controls, control)
 		if control.name == capabilityRequestTeamField {
@@ -363,7 +374,7 @@ func (page *capabilityRequestPage) collectTeams(control capabilityRequestControl
 // isAccountControl reports controls that carry the account and not an answer.
 func isAccountControl(control capabilityRequestControl) bool {
 	return control.kind == "hidden" || control.kind == "readonly" || control.kind == "submit" ||
-		control.name == "" || control.name == capabilityRequestTeamField
+		control.name == "" || slices.Contains(capabilityRequestAccount, control.name)
 }
 
 // capabilityRequestGroup returns the outermost label around a control. Apple

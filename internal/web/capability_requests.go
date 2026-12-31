@@ -83,11 +83,14 @@ func ParseCapabilityRequestAnswers(data []byte) (map[string][]string, error) {
 			}
 			continue
 		}
-		var several []string
-		if err := json.Unmarshal(value, &several); err != nil {
+		var several []*string
+		if err := json.Unmarshal(value, &several); err != nil || slices.Contains(several, nil) {
 			return nil, fmt.Errorf("the answer to %q must be a string or a list of strings", name)
 		}
-		answers[name] = several
+		answers[name] = []string{}
+		for _, one := range several {
+			answers[name] = append(answers[name], *one)
+		}
 	}
 	return answers, nil
 }
@@ -218,7 +221,7 @@ func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answe
 		}
 		values, answered := answers[field.Name]
 		given := filesOf[field.Name]
-		if !answered && !field.Conditional && len(field.Default) > 0 {
+		if !answered && !field.Conditional && len(field.Default) > 0 && len(given) == 0 {
 			continue // the page's own choice, which view shows
 		}
 		empty := len(values) == 0 || (len(values) == 1 && strings.TrimSpace(values[0]) == "")
