@@ -52,6 +52,7 @@ type iapSetupOptions struct {
 
 	Territories               []string
 	AllTerritories            bool
+	ExcludedTerritories       []string
 	AvailableInNewTerritories bool
 	ReviewScreenshot          *iapSetupReviewScreenshot
 }
@@ -181,6 +182,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	refresh := fs.Bool("refresh", false, "Force refresh of the price-point tier cache when resolving --tier or --price")
 	territories := shared.OnceCSVFlag(fs, "territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
 	allTerritories := fs.Bool("all-territories", false, "Make the in-app purchase available in every territory in Apple's current territory catalog (mutually exclusive with --territories)")
+	excludeTerritories := shared.BindExcludeTerritoriesFlag(fs)
 	availableInNewTerritories := fs.Bool("available-in-new-territories", false, "Include new territories automatically when creating availability")
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the in-app purchase")
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
@@ -221,6 +223,7 @@ Examples:
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime" --price "3.99" --base-territory "United States" --start-date "2026-03-01"
   asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --price "0.99" --base-territory "United States" --territories "US,Canada" --available-in-new-territories --review-screenshot "./review.png"
   asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --all-territories --available-in-new-territories
+  asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --all-territories --exclude-territories "CHN"
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime" --review-note "Purchase from Settings > Upgrade"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -259,6 +262,10 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
 				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
 			}
+			excludedTerritories, err := excludeTerritories.Resolve(d, *allTerritories)
+			if err != nil {
+				return err
+			}
 			if *availableInNewTerritories && len(territoryValues) == 0 && !*allTerritories {
 				const hint = `Pass --territories (for example --territories "USA,GBR") or --all-territories, and list valid territory IDs with asc pricing territories list.`
 				return shared.WithDiagnostic(
@@ -287,6 +294,7 @@ Examples:
 
 				Territories:               territoryValues,
 				AllTerritories:            *allTerritories,
+				ExcludedTerritories:       excludedTerritories,
 				AvailableInNewTerritories: *availableInNewTerritories,
 			}
 
@@ -428,6 +436,9 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 		catalogCtx, catalogCancel := d.Timeout(ctx)
 		opts.Territories, err = shared.FetchTerritoryCatalogIDs(catalogCtx, client)
 		catalogCancel()
+		if err == nil {
+			opts.Territories, err = shared.ExcludeTerritoryIDs(opts.Territories, opts.ExcludedTerritories)
+		}
 		if err != nil {
 			return failIAPSetupStep(result, iapSetupStepSetAvailability, err, "failed to read the territory catalog")
 		}
@@ -936,6 +947,9 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 				return failIAPSetupVerification(verification, fmt.Errorf("missing availability territory %q", expected))
 			}
 		}
+		if found := shared.StillAvailableExcluded(opts.ExcludedTerritories, actualSet); len(found) > 0 {
+			return failIAPSetupVerification(verification, fmt.Errorf("still available in excluded territories: %s", strings.Join(found, ", ")))
+		}
 		value := true
 		verification.AvailabilityVerified = &value
 		sort.Strings(actualTerritories)
@@ -1360,6 +1374,9 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			selection := "--territories TERRITORIES"
 			if opts.AllTerritories {
 				selection = "--all-territories"
+				if len(opts.ExcludedTerritories) > 0 {
+					selection += " --exclude-territories " + strings.Join(opts.ExcludedTerritories, ",")
+				}
 			}
 			if opts.AvailableInNewTerritories {
 				selection += " --available-in-new-territories"
@@ -1577,7 +1594,7 @@ func findExistingIAPSetupAvailability(ctx context.Context, client *asc.Client, i
 			return availabilityID, false, nil
 		}
 	}
-	return availabilityID, true, nil
+	return availabilityID, len(shared.StillAvailableExcluded(opts.ExcludedTerritories, actual)) == 0, nil
 }
 
 func classifyIAPSetupReviewScreenshot(resp *asc.InAppPurchaseAppStoreReviewScreenshotResponse, target *iapSetupReviewScreenshot) (iapSetupReviewScreenshotAction, error) {

@@ -63,6 +63,7 @@ type subscriptionsSetupOptions struct {
 	RefreshTierCache          bool
 	Territories               []string
 	AllTerritories            bool
+	ExcludedTerritories       []string
 	AvailableInNewTerritories bool
 	EnableMonthlyCommitment   bool
 	NoVerify                  bool
@@ -194,6 +195,7 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 
 	territories := shared.OnceCSVFlag(fs, "territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names); without it or --all-territories, new availability covers only --price-territory")
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
+	excludeTerritories := shared.BindExcludeTerritoriesFlag(fs)
 	availableInNewTerritories := &bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically when creating availability").value
 	enableMonthlyCommitment := &bindVisitedBoolFlag(fs, lastBool, "enable-monthly-commitment", "Also configure Monthly with 12-Month Commitment availability for ONE_YEAR subscriptions").value
 	noVerify := &bindVisitedBoolFlag(fs, lastBool, "no-verify", "Skip post-create readback verification for faster execution").value
@@ -239,6 +241,7 @@ and group versions, then use their localization commands.
 Examples:
   asc subscriptions setup --app "APP_ID" --group-reference-name "Pro" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --price "2.99" --price-territory "United States" --territories "US,Canada" --review-screenshot "./review.png" --no-verify
   asc subscriptions setup --group-id "GROUP_ID" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --all-territories --available-in-new-territories --no-verify
+  asc subscriptions setup --group-id "GROUP_ID" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --all-territories --exclude-territories "CHN"
   asc subscriptions setup --group-id "GROUP_ID" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --no-verify
   asc subscriptions setup --group-id "GROUP_ID" --reference-name "Pro Yearly" --product-id "com.example.pro.yearly" --subscription-period ONE_YEAR --group-level 1 --review-note "Same paywall structure, design may differ" --no-verify`,
 		FlagSet:   fs,
@@ -280,6 +283,10 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
 				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
 			}
+			excludedTerritories, err := excludeTerritories.Resolve(d, *allTerritories)
+			if err != nil {
+				return err
+			}
 
 			opts := subscriptionsSetupOptions{
 				TypedApp:                  d.TypedFlagValue(fs.Lookup("app")),
@@ -305,6 +312,7 @@ Examples:
 				Price:                     strings.TrimSpace(*price),
 				Territories:               territoryValues,
 				AllTerritories:            *allTerritories,
+				ExcludedTerritories:       excludedTerritories,
 				AvailableInNewTerritories: *availableInNewTerritories,
 				EnableMonthlyCommitment:   *enableMonthlyCommitment,
 				RefreshTierCache:          *refresh,
@@ -481,7 +489,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 	}
 
 	if opts.AllTerritories {
-		opts.Territories, _, err = fetchAllTerritoryIDs(ctx, d, client, false)
+		opts.Territories, _, err = fetchAllTerritoryIDs(ctx, d, client, opts.ExcludedTerritories, false)
 		if err != nil {
 			return failSubscriptionsSetupStep(result, subscriptionsSetupStepSetAvailability, err, "failed to read the territory catalog")
 		}
@@ -744,7 +752,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 			AvailableInNewTerritories: opts.AvailableInNewTerritories,
 		}
 		availabilityCtx, availabilityCancel := d.Timeout(ctx)
-		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
+		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, opts.ExcludedTerritories, availabilityAttrs)
 		availabilityCancel()
 		if err != nil {
 			result.Status = "error"
@@ -997,7 +1005,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				hasExistingAvailability = preflightHasAvailability
 			} else {
 				availabilityCtx, availabilityCancel := d.Timeout(ctx)
-				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
+				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, opts.ExcludedTerritories, availabilityAttrs)
 				availabilityCancel()
 				if err != nil {
 					result.Status = "error"
@@ -1296,6 +1304,11 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 					verification.Status = "failed"
 					return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: fmt.Sprintf("missing availability territory %q", expected)}, fmt.Errorf("missing availability territory %q", expected)
 				}
+			}
+			if found := shared.StillAvailableExcluded(opts.ExcludedTerritories, actualSet); len(found) > 0 {
+				message := "still available in excluded territories: " + strings.Join(found, ", ")
+				verification.Status = "failed"
+				return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, errors.New(message)
 			}
 			value := true
 			verification.AvailabilityVerified = &value
@@ -1839,7 +1852,7 @@ func mismatchedExistingSubscriptionSetupPriceError(subscriptionID string) error 
 	return newSubscriptionsSetupConflictError("existing subscription %q already has prices but none match the requested price point, territory, start date, and upfront plan type, or the matching price is no longer in effect or competes with another current price; use asc subscriptions pricing prices set to add the requested price", subscriptionID)
 }
 
-func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.Client, subID string, territories []string, attrs asc.SubscriptionAvailabilityAttributes) (string, bool, bool, error) {
+func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.Client, subID string, territories, excluded []string, attrs asc.SubscriptionAvailabilityAttributes) (string, bool, bool, error) {
 	resp, err := client.GetSubscriptionAvailabilityForSubscription(ctx, subID)
 	if err != nil {
 		if errors.Is(err, asc.ErrNotFound) {
@@ -1864,13 +1877,16 @@ func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.
 			return availabilityID, false, true, nil
 		}
 	}
-	return availabilityID, true, true, nil
+	return availabilityID, len(shared.StillAvailableExcluded(excluded, actual)) == 0, true, nil
 }
 
 func mismatchedExistingSubscriptionSetupAvailabilityError(subscriptionID string, opts subscriptionsSetupOptions) error {
 	selection := "--territories TERRITORIES"
 	if opts.AllTerritories {
 		selection = "--all-territories"
+		if len(opts.ExcludedTerritories) > 0 {
+			selection += " --exclude-territories " + strings.Join(opts.ExcludedTerritories, ",")
+		}
 	}
 	selection += " --available-in-new-territories"
 	if !opts.AvailableInNewTerritories {
