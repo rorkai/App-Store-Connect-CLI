@@ -124,7 +124,7 @@ const internalGroupRefusalHint shared.JSONHint = "GROUP_ID is an internal group,
 
 const (
 	notOnTeamHint shared.JSONHint = "GROUP_ID is an internal group, and internal groups take only users of your App Store Connect team. No team user has this email address, so add the person to an external group instead."
-	onTeamHint    shared.JSONHint = "GROUP_ID is an internal group. The person is a user of your App Store Connect team, but internal groups take only users who can see this app. Check their access with `asc users list --email EMAIL`."
+	onTeamHint    shared.JSONHint = "GROUP_ID is an internal group. The person is a user of your App Store Connect team, but internal groups take only users who can see this app. `asc users list --email EMAIL` shows whether they see all apps; if not, add --visible-app APP_ID to check this one."
 )
 
 // explainGroupRefusal explains a refused group add. For an internal group it
@@ -164,7 +164,7 @@ func explainGroupRefusal(ctx context.Context, d *shared.Deps, client *asc.Client
 					notOnTeamHint)
 			}
 			return shared.WithRecoveryHints(refusal,
-				fmt.Sprintf("%s is an internal group. %s is a user of your App Store Connect team, but internal groups take only users who can see this app. Check their access with asc users list --email %s.",
+				fmt.Sprintf("%s is an internal group. %s is a user of your App Store Connect team, but internal groups take only users who can see this app. asc users list --email %s shows whether they see all apps; if not, add --visible-app APP_ID to check this one.",
 					strings.Join(internal, ", "), email, shared.ShellQuoteFlagValueOr(email, "EMAIL")),
 				onTeamHint)
 		}

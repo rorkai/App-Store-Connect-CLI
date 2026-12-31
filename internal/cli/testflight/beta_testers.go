@@ -1190,7 +1190,7 @@ Examples:
 						if !asc.IsNotFound(addErr) {
 							addErr = fmt.Errorf("beta-testers invite: failed to add removed tester to --group: %w", addErr)
 							if isHTTPConflict(addErr) {
-								return explainGroupRefusal(ctx, d, client, addErr, "", emailValue, groupIDs)
+								return explainGroupRefusal(ctx, d, client, addErr, testerID, emailValue, groupIDs)
 							}
 							return addErr
 						}
