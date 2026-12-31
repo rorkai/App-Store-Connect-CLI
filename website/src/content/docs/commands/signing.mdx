@@ -290,13 +290,14 @@ asc signing sync check \
 | --- | --- |
 | `ok` | The file works |
 | `expiring` | It expires within `--minimum-validity-days` |
-| `expired` | The certificate or profile expired |
+| `expired` | The certificate or profile expired, or every certificate in the profile did |
+| `untrusted` | The profile is not signed by Apple |
 | `invalid` | App Store Connect marks the profile `INVALID`, or the certificate is not valid yet |
 | `not-found` | App Store Connect does not list it, for example because it was revoked or deleted |
 | `certificate-mismatch` | The profile does not embed the certificate |
 | `bundle-id-mismatch` | The profile does not cover `--bundle-id` |
 
-Any state but `ok` exits 1 after the report. `fixCommands` lists commands that create a replacement; replace the capitalized placeholders in them. None of them deletes or revokes anything. In a store, a file that a working one replaces has `unused` set and does not fail the check.
+Any state but `ok` exits 1 after the report. `fixCommands` lists commands that create a replacement, or that only read when the check cannot tell which one fits; replace the capitalized placeholders in them. None of them deletes or revokes anything. In a store, a file that a working one replaces has `unused` set and does not fail the check.
 
 `notChecked` lists what the check cannot tell. App Store Connect does not give the reason for an invalid profile or a missing certificate, and it does not list Developer ID Installer certificates. If the files and the API key belong to different teams, the command fails and names both teams. `--offline` sends no request to App Store Connect and checks only dates and whether the files match.
 

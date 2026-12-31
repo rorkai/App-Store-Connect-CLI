@@ -3,15 +3,17 @@ package signing
 import (
 	"context"
 	"crypto/x509"
-	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
+	"math/big"
 	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"go.mozilla.org/pkcs7"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/artifacts"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -26,7 +28,8 @@ const (
 const signingCheckStatesHelp = `state is the first problem found, and detail names every one:
   ok                    works
   expiring              expires within --minimum-validity-days
-  expired               the certificate or profile expired
+  expired               the certificate or profile expired, or every certificate in the profile did
+  untrusted             the profile is not signed by Apple
   invalid               App Store Connect marks the profile INVALID, or the certificate is not valid yet
   not-found             App Store Connect does not list it, for example because it was revoked or deleted
   certificate-mismatch  the profile does not embed the certificate`
@@ -39,7 +42,8 @@ to different teams, the command fails and names both teams. --offline sends no
 request and checks only dates and whether the files match.
 
 Any state but ok exits 1 after the report. fixCommands holds commands that
-create a replacement. None of them deletes or revokes anything.`
+create a replacement, or only read when the check cannot tell which one fits.
+None of them deletes or revokes anything.`
 
 func newSigningCheckCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("check", flag.ExitOnError)
@@ -94,11 +98,15 @@ Examples:
 			if err := validateSigningCheckMinimumValidity(d, *minimumValidityDays); err != nil {
 				return err
 			}
-			if _, err := normalizeCertificateFingerprint(*identitySHA256); err != nil {
+			fingerprint, err := normalizeCertificateFingerprint(*identitySHA256)
+			if err != nil {
 				return d.UsageErr(err)
 			}
+			if fingerprint == "" && *identitySHA256 != "" {
+				return d.InvalidUsageError("--identity-sha256 must be a 64-character SHA-256 certificate fingerprint")
+			}
 
-			check := signingCheck{now: d.Now(), bundleID: strings.TrimSpace(*bundleID), minimumValidityDays: *minimumValidityDays, fixProfile: signingCheckFetchCommand}
+			check := signingCheck{now: d.Now(), bundleID: strings.TrimSpace(*bundleID), minimumValidityDays: *minimumValidityDays}
 			if *identityPath != "" {
 				var password []byte
 				if *identityPasswordFile != "" {
@@ -109,7 +117,7 @@ Examples:
 					}
 					defer clear(password)
 				}
-				identity, err := loadPKCS12Identity(*identityPath, string(password), *identitySHA256)
+				identity, err := loadPKCS12Identity(*identityPath, string(password), fingerprint)
 				if err != nil {
 					return fmt.Errorf("signing check: %w", err)
 				}
@@ -124,7 +132,7 @@ Examples:
 				if err != nil {
 					return classifySigningInputError(signingInputDecodeError("--provisioning-profile", fmt.Errorf("signing check: read provisioning profile: %w", err)))
 				}
-				check.addProfile(*profilePath, "", profile)
+				check.addProfile(*profilePath, "", data, profile)
 			}
 			return check.run(ctx, d, "signing check", *offline, asc.SigningCheckResult{}, output)
 		},
@@ -143,7 +151,10 @@ type signingCheckTarget struct {
 	certificate *x509.Certificate
 	profile     *identityMobileProvision
 	expires     time.Time
-	problems    []string
+	// certificateExpires is the latest end of the certificates that the profile
+	// embeds. In a store, only stored certificates count.
+	certificateExpires time.Time
+	problems           []string
 }
 
 // signingCheck collects the signing files of one run and judges them together.
@@ -157,8 +168,11 @@ type signingCheck struct {
 	gaps         []asc.SigningCheckGap
 	// store marks a set of files in which one may replace another.
 	store bool
-	// fixProfile returns the commands that create a working profile.
-	fixProfile func(target *signingCheckTarget, linkedIdentity bool) []string
+	// links maps a stored profile to the certificate of the identity that a
+	// pull restores with it. Without links, the embedded certificates decide.
+	links map[string]string
+	// pushFlags reach the store again. It is empty when asc cannot write to it.
+	pushFlags string
 }
 
 func (check *signingCheck) addIdentity(path string, certificate *x509.Certificate) {
@@ -176,7 +190,7 @@ func (check *signingCheck) addIdentity(path string, certificate *x509.Certificat
 	})
 }
 
-func (check *signingCheck) addProfile(path, profileType string, profile *identityMobileProvision) {
+func (check *signingCheck) addProfile(path, profileType string, data []byte, profile *identityMobileProvision) {
 	target := &signingCheckTarget{
 		SigningCheckTarget: asc.SigningCheckTarget{
 			Kind:        signingCheckKindProfile,
@@ -196,7 +210,28 @@ func (check *signingCheck) addProfile(path, profileType string, profile *identit
 	if target.ProfileType == "" {
 		target.ProfileType = inferSigningCheckProfileType(profile)
 	}
+	if err := verifySigningCheckProfileTrust(data, profile, check.now); err != nil {
+		target.problem(asc.SigningCheckUntrusted, "%v", err)
+	}
 	check.targets = append(check.targets, target)
+}
+
+// verifySigningCheckProfileTrust accepts the signer of iOS and tvOS profiles
+// like resign, and the one of Mac profiles. The chain is checked for the time
+// the profile was made, because it outlives its signer's certificate.
+func verifySigningCheckProfileTrust(data []byte, profile *identityMobileProvision, now time.Time) error {
+	signed, err := pkcs7.Parse(data)
+	if err != nil {
+		return errors.New("the profile is not signed CMS data")
+	}
+	if created := profile.CreationDate; !created.IsZero() && created.Before(now) {
+		now = created
+	}
+	if signer := signed.GetOnlySigner(); signer != nil && signer.Subject.CommonName == "Mac OS X Provisioning Profile Signing" &&
+		slices.Equal(signer.Subject.Organization, []string{"Apple Inc."}) && signer.Issuer.CommonName == "Apple Worldwide Developer Relations Certification Authority" {
+		return verifySigningProfileChain(signed, now)
+	}
+	return signingRunProfileTrustFn(signed, nil, now)
 }
 
 // signingCheckProfileBundleID returns the identifier a profile covers without
@@ -313,10 +348,14 @@ func (check *signingCheck) judgeFiles() {
 
 // judgeExpiring runs last because every other problem matters more.
 func (check *signingCheck) judgeExpiring() {
-	limit := time.Duration(check.minimumValidityDays) * 24 * time.Hour
+	limit := check.now.Add(time.Duration(check.minimumValidityDays) * 24 * time.Hour)
 	for _, target := range check.targets {
-		if target.State == asc.SigningCheckOK && target.expires.Before(check.now.Add(limit)) {
+		switch {
+		case target.State != asc.SigningCheckOK:
+		case target.expires.Before(limit):
 			target.problem(asc.SigningCheckExpiring, "expires in %d day(s), sooner than the %d required", target.DaysRemaining, check.minimumValidityDays)
+		case !target.certificateExpires.IsZero() && target.certificateExpires.Before(limit):
+			target.problem(asc.SigningCheckExpiring, "the last usable certificate that the profile embeds expires at %s, sooner than the %d day(s) required", target.certificateExpires.UTC().Format(time.RFC3339), check.minimumValidityDays)
 		}
 	}
 }
@@ -328,24 +367,52 @@ func (check *signingCheck) judgeCertificateMatch(target *signingCheckTarget) {
 			stored = append(stored, other.certificate)
 		}
 	}
+	latest := check.latestValidEnd(parseSigningCheckCertificates(target.profile.DeveloperCertificates))
+	target.certificateExpires = latest
+	if latest.IsZero() {
+		target.problem(asc.SigningCheckExpired, "the profile embeds no certificate that is valid now")
+	}
 	if len(stored) == 0 && !check.store {
 		return
 	}
-	embedded, valid := false, false
+	var embedded []*x509.Certificate
 	for _, certificate := range stored {
 		if target.embeds(signingCertificateSHA256(certificate)) {
-			embedded = true
-			valid = valid || certificate.NotAfter.After(check.now)
+			embedded = append(embedded, certificate)
 		}
 	}
 	switch {
-	case !embedded && check.store:
+	case len(embedded) == 0 && check.store:
 		target.problem(asc.SigningCheckCertificateMismatch, "the profile embeds none of the stored certificates")
-	case !embedded:
+	case len(embedded) == 0:
 		target.problem(asc.SigningCheckCertificateMismatch, "the profile does not embed the certificate of --identity")
-	case !valid && check.store:
-		target.problem(asc.SigningCheckExpired, "every stored certificate that the profile embeds expired")
+	case check.store && !latest.IsZero():
+		target.certificateExpires = check.latestValidEnd(embedded)
+		if target.certificateExpires.IsZero() {
+			target.problem(asc.SigningCheckExpired, "every stored certificate that the profile embeds expired or is not valid yet")
+		}
 	}
+}
+
+// latestValidEnd returns the latest end of the certificates that are valid now.
+func (check *signingCheck) latestValidEnd(certificates []*x509.Certificate) time.Time {
+	var latest time.Time
+	for _, certificate := range certificates {
+		if !check.now.Before(certificate.NotBefore) && certificate.NotAfter.After(check.now) && certificate.NotAfter.After(latest) {
+			latest = certificate.NotAfter
+		}
+	}
+	return latest
+}
+
+func parseSigningCheckCertificates(contents [][]byte) []*x509.Certificate {
+	var certificates []*x509.Certificate
+	for _, content := range contents {
+		if certificate, err := x509.ParseCertificate(content); err == nil {
+			certificates = append(certificates, certificate)
+		}
+	}
+	return certificates
 }
 
 // judgeAtApple reads the profiles and, unless every target is already
@@ -378,10 +445,14 @@ func (check *signingCheck) judgeAtApple(ctx context.Context, d *shared.Deps, cli
 			if profile.Attributes.ProfileType != "" {
 				target.ProfileType = profile.Attributes.ProfileType
 			}
-			target.AppleState = asc.SigningCheckAppleActive
-			if profile.Attributes.ProfileState == asc.ProfileStateInvalid {
+			switch profile.Attributes.ProfileState {
+			case asc.ProfileStateActive:
+				target.AppleState = asc.SigningCheckAppleActive
+			case asc.ProfileStateInvalid:
 				target.AppleState = asc.SigningCheckAppleInvalid
 				target.problem(asc.SigningCheckInvalid, "App Store Connect reports the profile as INVALID; a changed App ID capability or a revoked certificate can cause this")
+			default:
+				check.gaps = append(check.gaps, asc.SigningCheckGap{Path: target.Path, Reason: "App Store Connect lists the profile without a state asc knows."})
 			}
 		}
 	}
@@ -398,13 +469,11 @@ func (check *signingCheck) judgeAtApple(ctx context.Context, d *shared.Deps, cli
 	}
 	byFingerprint := make(map[string]asc.Resource[asc.CertificateAttributes], len(certificates))
 	teams := make(map[string]struct{})
+	var unreadable []string
 	for _, certificate := range certificates {
-		der, err := base64.StdEncoding.DecodeString(strings.TrimSpace(certificate.Attributes.CertificateContent))
-		if err != nil {
-			continue
-		}
-		parsed, err := x509.ParseCertificate(der)
-		if err != nil {
+		parsed, ok := parseSigningCertificateContent(certificate.Attributes)
+		if !ok {
+			unreadable = append(unreadable, certificate.Attributes.SerialNumber)
 			continue
 		}
 		byFingerprint[signingCertificateSHA256(parsed)] = certificate
@@ -429,12 +498,13 @@ func (check *signingCheck) judgeAtApple(ctx context.Context, d *shared.Deps, cli
 			target.problems = append(target.problems, "the certificate is deactivated, so no new profile can use it")
 		}
 	}
-	return check.judgeMissing(matched, names, teams)
+	return check.judgeMissing(matched, names, teams, unreadable)
 }
 
 // judgeMissing reports the targets App Store Connect did not list. Files of a
 // team the API key does not belong to say nothing about their state.
-func (check *signingCheck) judgeMissing(matched map[*signingCheckTarget]bool, names map[string]string, teams map[string]struct{}) error {
+// unreadable holds the serial numbers of listed certificates without content.
+func (check *signingCheck) judgeMissing(matched map[*signingCheckTarget]bool, names map[string]string, teams map[string]struct{}, unreadable []string) error {
 	keyTeams := strings.Join(sortedSigningCheckKeys(teams), ", ")
 	otherTeam := func(target *signingCheckTarget) bool {
 		_, same := teams[strings.ToUpper(target.TeamID)]
@@ -469,6 +539,10 @@ func (check *signingCheck) judgeMissing(matched map[*signingCheckTarget]bool, na
 				unknown("The App Store Connect API does not list Developer ID Installer certificates.")
 				continue
 			}
+			if slices.ContainsFunc(unreadable, func(serial string) bool { return signingCheckSerialMayMatch(target.certificate, serial) }) {
+				unknown("App Store Connect lists a certificate that may be this one, but not its content.")
+				continue
+			}
 		}
 		if target.profile != nil && target.profile.IsXcodeManaged {
 			unknown("Xcode manages this profile and App Store Connect does not list it, so its state at Apple is unknown.")
@@ -491,16 +565,22 @@ func (check *signingCheck) judgeMissing(matched map[*signingCheckTarget]bool, na
 	return nil
 }
 
+func signingCheckSerialMayMatch(certificate *x509.Certificate, serial string) bool {
+	listed, ok := new(big.Int).SetString(strings.TrimSpace(serial), 16)
+	return !ok || listed.Cmp(certificate.SerialNumber) == 0
+}
+
 // markUnused finds stored files that a working one replaces: a profile whose
-// bundle ID and type another working profile covers, and an identity that no
-// remaining profile embeds.
+// bundle ID and known type another working profile has, and an identity that
+// only such profiles embed. A profile with an identity is replaced only by
+// another one with an identity.
 func (check *signingCheck) markUnused() {
 	if !check.store {
 		return
 	}
-	linked := func(target *signingCheckTarget) bool { return check.linkedIdentity(target) }
+	linked := func(target *signingCheckTarget) bool { return len(check.linkedIdentities(target)) > 0 }
 	for _, target := range check.targets {
-		if target.profile == nil || target.State == asc.SigningCheckOK {
+		if target.profile == nil || target.ProfileType == "" || target.State == asc.SigningCheckOK {
 			continue
 		}
 		target.Unused = slices.ContainsFunc(check.targets, func(other *signingCheckTarget) bool {
@@ -519,19 +599,33 @@ func (check *signingCheck) markUnused() {
 		if _, err := artifacts.InstallerCertificateType(target.certificate); err == nil {
 			continue
 		}
-		target.Unused = !slices.ContainsFunc(check.targets, func(other *signingCheckTarget) bool {
-			return !other.Unused && other.embeds(target.CertificateSHA256)
-		})
+		embedded, inUse := false, false
+		for _, other := range check.targets {
+			if other.embeds(target.CertificateSHA256) {
+				embedded = true
+				inUse = inUse || !other.Unused
+			}
+		}
+		target.Unused = embedded && !inUse
 		if target.Unused {
-			target.problems = append(target.problems, "no stored profile in use embeds this certificate")
+			target.problems = append(target.problems, "every stored profile that embeds this certificate is unused")
 		}
 	}
 }
 
-func (check *signingCheck) linkedIdentity(profile *signingCheckTarget) bool {
-	return slices.ContainsFunc(check.targets, func(other *signingCheckTarget) bool {
-		return other.certificate != nil && profile.embeds(other.CertificateSHA256)
-	})
+// linkedIdentities returns the identities that come with a profile.
+func (check *signingCheck) linkedIdentities(profile *signingCheckTarget) []*signingCheckTarget {
+	var identities []*signingCheckTarget
+	for _, other := range check.targets {
+		switch {
+		case other.certificate == nil:
+		case !check.store:
+			identities = append(identities, other)
+		case check.links == nil && profile.embeds(other.CertificateSHA256), check.links != nil && check.links[profile.Path] == other.CertificateSHA256:
+			identities = append(identities, other)
+		}
+	}
+	return identities
 }
 
 func (check *signingCheck) fixCommands(target *signingCheckTarget) []string {
@@ -539,53 +633,48 @@ func (check *signingCheck) fixCommands(target *signingCheckTarget) []string {
 		return signingCheckCertificateCommands(target)
 	}
 	fix := *target
-	if target.State == asc.SigningCheckBundleIDMismatch {
+	if check.bundleID != "" {
 		fix.BundleID = check.bundleID
 	}
 	if fix.BundleID == "" || strings.Contains(fix.BundleID, "*") || fix.ProfileType == "" {
 		return nil
 	}
-	update := []string{"asc profiles download --id PROFILE_ID --output ./signing-new" + shared.ProvisioningProfileExtension("", fix.ProfileType)}
-	if check.store {
-		update = check.fixProfile(&fix, check.linkedIdentity(target))
+	identities := check.linkedIdentities(target)
+	expiring := target.State == asc.SigningCheckExpiring
+	if check.pushFlags != "" && !expiring {
+		return []string{signingCheckPushCommand(&fix, len(identities) > 0, check.pushFlags)}
 	}
-	switch {
-	case target.State == asc.SigningCheckExpiring, target.State == asc.SigningCheckCertificateMismatch && !check.store:
-		// fetch and push would reuse the active profile, so a new one has to
-		// exist first.
-		if create := check.profileCreateCommands(&fix); create != nil {
-			return append(create, update...)
-		}
-		return nil
-	default:
-		return check.fixProfile(&fix, check.linkedIdentity(target))
+	if len(identities) == 0 && !expiring {
+		return []string{signingCheckFetchCommand(&fix)}
 	}
-}
-
-// profileCreateCommands create a profile for the checked identity, if any. An
-// identity that no longer works needs its own replacement first.
-func (check *signingCheck) profileCreateCommands(target *signingCheckTarget) []string {
+	// fetch and push would reuse an active profile, and fetch may pick another
+	// certificate, so the new profile has to name the one of the identity.
+	bundle := "asc bundle-ids list --identifier " + shared.ShellQuoteFlagValueOr(fix.BundleID, "BUNDLE_ID")
 	certificateID := ""
-	for _, identity := range check.targets {
-		if identity.certificate == nil || check.store && !target.embeds(identity.CertificateSHA256) {
-			continue
+	for _, identity := range identities {
+		if identity.State == asc.SigningCheckOK && identity.AppleState == asc.SigningCheckAppleActive {
+			certificateID = identity.AppleID
 		}
-		if identity.State != asc.SigningCheckOK || identity.AppleState == asc.SigningCheckAppleInactive {
+	}
+	if certificateID == "" {
+		if slices.ContainsFunc(identities, func(identity *signingCheckTarget) bool { return identity.State != asc.SigningCheckOK }) {
+			// The identity needs its own replacement first.
 			return nil
 		}
-		certificateID = identity.AppleID
+		return []string{bundle, "asc certificates list --paginate"}
 	}
-	commands := []string{"asc bundle-ids list --identifier " + shared.ShellQuoteFlagValueOr(target.BundleID, "BUNDLE_ID")}
-	if certificateID == "" {
-		commands = append(commands, "asc certificates list --paginate")
-		certificateID = "CERTIFICATE_ID"
-	}
-	create := "asc profiles create --name " + shared.ShellQuoteFlagValueOr(profileCreateNameForTarget(target.ProfileType, target.BundleID, check.now), "NAME") +
-		" --profile-type " + target.ProfileType + " --bundle BUNDLE_ID_RESOURCE --certificate " + shared.ShellQuoteFlagValueOr(certificateID, "CERTIFICATE_ID")
-	if isDeviceProfileType(target.ProfileType) {
+	commands := []string{bundle}
+	create := "asc profiles create --name " + shared.ShellQuoteFlagValueOr(profileCreateNameForTarget(fix.ProfileType, fix.BundleID, check.now), "NAME") +
+		" --profile-type " + shared.ShellQuoteFlagValueOr(fix.ProfileType, "PROFILE_TYPE") + " --bundle BUNDLE_ID_RESOURCE --certificate " + shared.ShellQuoteFlagValueOr(certificateID, "CERTIFICATE_ID")
+	if isDeviceProfileType(fix.ProfileType) {
+		commands = append(commands, "asc devices list --paginate")
 		create += " --device DEVICE_ID"
 	}
-	return append(commands, create)
+	commands = append(commands, create)
+	if check.pushFlags != "" {
+		return append(commands, signingCheckPushCommand(&fix, true, check.pushFlags))
+	}
+	return append(commands, "asc profiles download --id PROFILE_ID --output ./signing-new"+shared.ProvisioningProfileExtension("", fix.ProfileType))
 }
 
 func signingCheckCertificateCommands(target *signingCheckTarget) []string {
@@ -615,29 +704,27 @@ func signingCheckCertificateType(commonName string) string {
 }
 
 // signingCheckFetchCommand creates a profile only when no active one exists.
-func signingCheckFetchCommand(target *signingCheckTarget, _ bool) []string {
+func signingCheckFetchCommand(target *signingCheckTarget) string {
 	command := "asc signing fetch --bundle-id " + shared.ShellQuoteFlagValueOr(target.BundleID, "BUNDLE_ID") +
-		" --profile-type " + target.ProfileType + " --create-missing"
+		" --profile-type " + shared.ShellQuoteFlagValueOr(target.ProfileType, "PROFILE_TYPE") + " --create-missing"
 	if isDeviceProfileType(target.ProfileType) {
 		command += " --all-devices"
 	}
-	return []string{command + " --output ./signing-new"}
+	return command + " --output ./signing-new"
 }
 
-// signingCheckPushCommand returns fixProfile for a writable store reached with
-// the storage flags of this run.
-func signingCheckPushCommand(storageFlags string) func(*signingCheckTarget, bool) []string {
-	return func(target *signingCheckTarget, linkedIdentity bool) []string {
-		command := "asc signing sync push --bundle-id " + shared.ShellQuoteFlagValueOr(target.BundleID, "BUNDLE_ID") +
-			" --profile-type " + target.ProfileType + " --create-missing"
-		if isDeviceProfileType(target.ProfileType) {
-			command += " --device DEVICE_ID"
-		}
-		if linkedIdentity {
-			command += " --identity IDENTITY_P12 --identity-password-file PASSWORD_FILE"
-		}
-		return []string{command + storageFlags}
+// signingCheckPushCommand creates a profile only when no active one exists and
+// stores it.
+func signingCheckPushCommand(target *signingCheckTarget, linkedIdentity bool, storageFlags string) string {
+	command := "asc signing sync push --bundle-id " + shared.ShellQuoteFlagValueOr(target.BundleID, "BUNDLE_ID") +
+		" --profile-type " + shared.ShellQuoteFlagValueOr(target.ProfileType, "PROFILE_TYPE") + " --create-missing"
+	if isDeviceProfileType(target.ProfileType) {
+		command += " --device DEVICE_ID"
 	}
+	if linkedIdentity {
+		command += " --identity IDENTITY_P12 --identity-password-file PASSWORD_FILE"
+	}
+	return command + storageFlags
 }
 
 func signingCheckStorageFlags(fs *flag.FlagSet) string {

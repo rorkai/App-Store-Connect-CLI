@@ -9,6 +9,8 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"math/big"
@@ -21,6 +23,7 @@ import (
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"go.mozilla.org/pkcs7"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -35,6 +38,14 @@ func signingCheckProfile(t *testing.T, certificate *x509.Certificate, key any, b
 		payload = bytes.Replace(payload, []byte("<key>UUID</key>"), []byte("<key>IsXcodeManaged</key><true/><key>UUID</key>"), 1)
 	}
 	return mustSignedCMS(t, payload, certificate, key)
+}
+
+// trustSigningCheckProfiles accepts the self-signed profiles of a test.
+func trustSigningCheckProfiles(t *testing.T) {
+	t.Helper()
+	previous := signingRunProfileTrustFn
+	signingRunProfileTrustFn = func(*pkcs7.PKCS7, *x509.CertPool, time.Time) error { return nil }
+	t.Cleanup(func() { signingRunProfileTrustFn = previous })
 }
 
 func signingCheckProfileJSON(id, uuid, state string) string {
@@ -80,6 +91,7 @@ func runSigningCheck(t *testing.T, command func(*shared.Deps) *ffcli.Command, pr
 }
 
 func TestSigningCheckFiles(t *testing.T) {
+	trustSigningCheckProfiles(t)
 	key, otherKey := mustECKey(t), mustECKey(t)
 	certificate, other := mustSigningCertificate(t, key, 801), mustSigningCertificate(t, otherKey, 802)
 	dir := t.TempDir()
@@ -95,10 +107,14 @@ func TestSigningCheckFiles(t *testing.T) {
 	writePrivateTestFile(t, mismatch, signingCheckProfile(t, other, otherKey, "com.example.app", "uuid-1", false))
 	writePrivateTestFile(t, managed, signingCheckProfile(t, certificate, key, "com.example.app", "uuid-1", true))
 
+	expired := filepath.Join(dir, "Expired.mobileprovision")
+	writePrivateTestFile(t, expired, mustSignedProfile(t, certificate, key, "TEAM123", "TEAM123.com.example.app", time.Now().Add(-time.Hour)))
+
 	foreign := signingCheckCertificateJSON("cert-foreign", signingCheckCertificateOfTeam(t, otherKey, "OTHER"))
 	active, listed := signingCheckProfileJSON("profile-1", "UUID-1", "ACTIVE"), signingCheckCertificateJSON("cert-1", certificate)
 	otherListed := signingCheckCertificateJSON("cert-2", other)
 	fetch := "asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_ADHOC --create-missing --all-devices --output ./signing-new"
+	download := "asc profiles download --id PROFILE_ID --output ./signing-new.mobileprovision"
 	both := []string{"GET /v1/profiles", "GET /v1/certificates"}
 
 	for _, test := range []struct {
@@ -118,17 +134,25 @@ func TestSigningCheckFiles(t *testing.T) {
 		{name: "a found profile alone needs one request", profiles: active, args: []string{"--provisioning-profile", profile}, want: []string{"profile ok active"}, requests: both[:1]},
 		{
 			name: "invalid profile", profiles: signingCheckProfileJSON("profile-1", "uuid-1", "INVALID"), certificates: listed,
-			want: []string{"identity ok active", "profile invalid invalid"}, requests: both, fix: fetch, wantErr: "1 of 2 signing file(s) need attention",
+			want: []string{"identity ok active", "profile invalid invalid"}, requests: both, fix: download, wantErr: "1 of 2 signing file(s) need attention",
 		},
 		{
 			name: "revoked certificate and deleted profile", profiles: signingCheckProfileJSON("App", "uuid-2", "ACTIVE"), certificates: otherListed,
-			want: []string{"identity not-found not-found", "profile not-found not-found"}, requests: both, fix: fetch, wantErr: "2 of 2 signing file(s) need attention",
+			want: []string{"identity not-found not-found", "profile not-found not-found"}, requests: both, wantErr: "2 of 2 signing file(s) need attention",
 		},
 		{
 			name: "certificate not in the profile", profiles: active, certificates: listed + "," + otherListed,
 			args: []string{"--identity", identity, "--identity-password-file", password, "--provisioning-profile", mismatch},
 			want: []string{"identity ok active", "profile certificate-mismatch active"}, requests: both,
-			fix: "asc profiles download --id PROFILE_ID --output ./signing-new.mobileprovision", wantErr: "1 of 2",
+			fix: download, wantErr: "1 of 2",
+		},
+		{
+			name: "expired and another bundle ID", args: []string{"--provisioning-profile", expired, "--bundle-id", "com.example.widget", "--offline"},
+			want: []string{"profile expired not-checked"}, fix: strings.Replace(fetch, "com.example.app", "com.example.widget", 1), wantErr: "1 of 1",
+		},
+		{
+			name: "certificate listed without its content", profiles: active, certificates: `{"type":"certificates","id":"cert-1","attributes":{"certificateType":"DISTRIBUTION"}}`,
+			want: []string{"identity ok not-checked", "profile ok active"}, requests: both,
 		},
 		{
 			name: "another bundle ID", profiles: active, args: []string{"--provisioning-profile", profile, "--bundle-id", "com.example.widget"},
@@ -136,7 +160,7 @@ func TestSigningCheckFiles(t *testing.T) {
 		},
 		{
 			name: "too little time left", profiles: active, args: []string{"--provisioning-profile", profile, "--minimum-validity-days", "30"},
-			want: []string{"profile expiring active"}, requests: both[:1], fix: "asc profiles download --id PROFILE_ID --output ./signing-new.mobileprovision", wantErr: "1 of 1",
+			want: []string{"profile expiring active"}, requests: both[:1], fix: "asc certificates list --paginate", wantErr: "1 of 1",
 		},
 		{name: "offline", args: []string{"--provisioning-profile", profile, "--offline"}, want: []string{"profile ok not-checked"}},
 		{name: "profile managed by Xcode", certificates: listed, args: []string{"--provisioning-profile", managed}, want: []string{"profile ok not-checked"}, requests: both},
@@ -155,6 +179,9 @@ func TestSigningCheckFiles(t *testing.T) {
 			fix := ""
 			for _, target := range result.Targets {
 				got = append(got, target.Kind+" "+target.State+" "+target.AppleState)
+				if commands := strings.Join(target.FixCommands, "\n"); strings.Contains(commands, "profiles create") && !strings.Contains(commands, "--certificate cert-1") {
+					t.Fatalf("fix commands = %q, want the certificate of --identity", commands)
+				}
 				if target.Kind == "profile" && len(target.FixCommands) > 0 {
 					fix = target.FixCommands[len(target.FixCommands)-1]
 				}
@@ -164,6 +191,94 @@ func TestSigningCheckFiles(t *testing.T) {
 			}
 			if result.OK != (err == nil) {
 				t.Fatalf("ok = %t, error = %v", result.OK, err)
+			}
+		})
+	}
+}
+
+func TestSigningCheckReportsProfileNotSignedByApple(t *testing.T) {
+	key := mustECKey(t)
+	profile := filepath.Join(t.TempDir(), "App.mobileprovision")
+	writePrivateTestFile(t, profile, signingCheckProfile(t, mustSigningCertificate(t, key, 805), key, "com.example.app", "uuid-1", false))
+	result, _, err := runSigningCheck(t, newSigningCheckCommand, signingCheckProfileJSON("profile-1", "uuid-1", "ACTIVE"), "", "--provisioning-profile", profile)
+	if err == nil || len(result.Targets) != 1 || result.Targets[0].State != asc.SigningCheckUntrusted {
+		t.Fatalf("result = %+v, error = %v, want an untrusted profile", result, err)
+	}
+}
+
+func TestSigningCheckRejectsEmptyFingerprint(t *testing.T) {
+	_, requests, err := runSigningCheck(t, newSigningCheckCommand, "", "", "--identity", "missing.p12", "--identity-sha256", ":")
+	if !errors.Is(err, flag.ErrHelp) || len(requests) != 0 {
+		t.Fatalf("error = %v, requests = %v, want a usage error", err, requests)
+	}
+}
+
+func TestSigningCheckProfileCertificateValidity(t *testing.T) {
+	key, now := mustECKey(t), time.Now()
+	for _, test := range []struct {
+		name                string
+		notBefore, notAfter time.Time
+		want                string
+	}{
+		{name: "long enough", notBefore: now.Add(-time.Hour), notAfter: now.AddDate(0, 0, 90), want: asc.SigningCheckOK},
+		{name: "too short", notBefore: now.Add(-time.Hour), notAfter: now.AddDate(0, 0, 5), want: asc.SigningCheckExpiring},
+		{name: "not valid yet", notBefore: now.Add(time.Hour), notAfter: now.AddDate(0, 0, 90), want: asc.SigningCheckExpired},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			certificate := mustSigningCertificateWithValidity(t, key, 806, test.notBefore, test.notAfter)
+			profile := &signingCheckTarget{profile: &identityMobileProvision{ExpirationDate: now.AddDate(0, 0, 90), DeveloperCertificates: [][]byte{certificate.Raw}}}
+			profile.State = asc.SigningCheckOK
+			check := signingCheck{now: now, store: true, minimumValidityDays: 30, certificates: []*x509.Certificate{certificate}, targets: []*signingCheckTarget{profile}}
+			check.judgeFiles()
+			check.judgeExpiring()
+			if profile.State != test.want {
+				t.Fatalf("state = %s (%v), want %s", profile.State, profile.problems, test.want)
+			}
+			// The same profile alone, without a store.
+			profile.State, profile.problems = asc.SigningCheckOK, nil
+			alone := signingCheck{now: now, minimumValidityDays: 30, targets: []*signingCheckTarget{profile}}
+			alone.judgeFiles()
+			alone.judgeExpiring()
+			if profile.State != test.want {
+				t.Fatalf("state without a store = %s (%v), want %s", profile.State, profile.problems, test.want)
+			}
+		})
+	}
+}
+
+func TestSigningCheckMarkUnused(t *testing.T) {
+	certificate := mustSigningCertificate(t, mustECKey(t), 807)
+	profile := func(path, profileType, state string) *signingCheckTarget {
+		embedded := [][]byte{certificate.Raw}
+		if path == "new" {
+			embedded = nil
+		}
+		return &signingCheckTarget{profile: &identityMobileProvision{DeveloperCertificates: embedded}, SigningCheckTarget: asc.SigningCheckTarget{Path: path, BundleID: "com.example.app", ProfileType: profileType, State: state}}
+	}
+	for _, test := range []struct {
+		name, profileType string
+		links             map[string]string
+		wantUnused        bool
+	}{
+		{name: "same type", profileType: "IOS_APP_ADHOC", wantUnused: true},
+		{name: "unknown Mac types", profileType: ""},
+		{name: "only the old profile restores the identity", profileType: "IOS_APP_ADHOC", links: map[string]string{"old": certificateSHA256(certificate)}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			old := profile("old", test.profileType, asc.SigningCheckInvalid)
+			identity := &signingCheckTarget{certificate: certificate, SigningCheckTarget: asc.SigningCheckTarget{CertificateSHA256: certificateSHA256(certificate), State: asc.SigningCheckNotFound}}
+			links := test.links
+			if links == nil {
+				links = map[string]string{}
+			}
+			check := signingCheck{store: true, links: links, targets: []*signingCheckTarget{old, profile("new", test.profileType, asc.SigningCheckOK), identity}}
+			check.markUnused()
+			if old.Unused != test.wantUnused || identity.Unused != test.wantUnused {
+				t.Fatalf("old profile unused = %t, identity unused = %t, want %t", old.Unused, identity.Unused, test.wantUnused)
+			}
+			alone := signingCheck{store: true, links: links, targets: []*signingCheckTarget{identity}}
+			if alone.markUnused(); identity.Unused {
+				t.Fatal("an identity that no stored profile embeds must count")
 			}
 		})
 	}
@@ -191,6 +306,7 @@ func signingCheckCertificateOfTeam(t *testing.T, key *ecdsa.PrivateKey, team str
 }
 
 func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
+	trustSigningCheckProfiles(t)
 	remoteURL, remotePath := newSigningSyncBareRemote(t)
 	store := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "seed"), Branch: "main"}
 	t.Cleanup(func() { _ = store.Cleanup() })
@@ -200,6 +316,21 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 	write := func(path string, content []byte) {
 		t.Helper()
 		if err := store.WriteEncryptedFile(path, content, "repository-password"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const currentUUID, previousUUID, widgetUUID = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	// link stores the binding that makes a pull restore an identity.
+	link := func(certificate *x509.Certificate, key any, bundleID, path string, content []byte) {
+		t.Helper()
+		artifacts, err := prepareSigningIdentityArtifacts(&signingIdentity{PrivateKey: key, Certificate: certificate, CertificateSHA256: certificateSHA256(certificate)}, "repository-password", bundleID, "IOS_APP_ADHOC")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := bindSigningIdentityProfile(artifacts, &asc.ProfileResponse{Data: asc.Resource[asc.ProfileAttributes]{ID: "profile"}}, path, content); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.WriteEncryptedFileWithMetadata(artifacts.BindingPath, artifacts.BindingData, "repository-password", artifacts.BindingMetadata); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -217,9 +348,13 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 	}
 	current, currentKey := addIdentity(811)
 	previous, previousKey := addIdentity(812)
-	write("profiles/adhoc/current.mobileprovision", signingCheckProfile(t, current, currentKey, "com.example.app", "uuid-current", false))
-	write("profiles/adhoc/previous.mobileprovision", signingCheckProfile(t, previous, previousKey, "com.example.app", "uuid-previous", false))
-	write("profiles/adhoc/widget.mobileprovision", signingCheckProfile(t, current, currentKey, "com.example.widget", "uuid-widget", false))
+	currentProfile := signingCheckProfile(t, current, currentKey, "com.example.app", currentUUID, false)
+	widgetProfile := signingCheckProfile(t, current, currentKey, "com.example.widget", widgetUUID, false)
+	write("profiles/adhoc/current.mobileprovision", currentProfile)
+	write("profiles/adhoc/previous.mobileprovision", signingCheckProfile(t, previous, previousKey, "com.example.app", previousUUID, false))
+	write("profiles/adhoc/widget.mobileprovision", widgetProfile)
+	link(current, currentKey, "com.example.app", "profiles/adhoc/current.mobileprovision", currentProfile)
+	link(current, currentKey, "com.example.widget", "profiles/adhoc/widget.mobileprovision", widgetProfile)
 	if err := store.CommitAndPush(context.Background(), "seed signing assets"); err != nil {
 		t.Fatal(err)
 	}
@@ -229,9 +364,9 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 
 	check := func(widgetState string) (map[string]asc.SigningCheckTarget, error) {
 		profiles := strings.Join([]string{
-			signingCheckProfileJSON("profile-current", "uuid-current", "ACTIVE"),
-			signingCheckProfileJSON("profile-previous", "uuid-previous", "INVALID"),
-			signingCheckProfileJSON("profile-widget", "uuid-widget", widgetState),
+			signingCheckProfileJSON("profile-current", currentUUID, "ACTIVE"),
+			signingCheckProfileJSON("profile-previous", previousUUID, "INVALID"),
+			signingCheckProfileJSON("profile-widget", widgetUUID, widgetState),
 		}, ",")
 		result, _, err := runSigningCheck(t, syncCheckCommand, profiles, signingCheckCertificateJSON("cert-1", current), "--repo", remoteURL, "--password-file", password)
 		targets := make(map[string]asc.SigningCheckTarget)

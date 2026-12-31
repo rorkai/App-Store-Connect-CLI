@@ -7,6 +7,7 @@ const (
 	SigningCheckOK                  = "ok"
 	SigningCheckExpiring            = "expiring"
 	SigningCheckExpired             = "expired"
+	SigningCheckUntrusted           = "untrusted"
 	SigningCheckInvalid             = "invalid"
 	SigningCheckNotFound            = "not-found"
 	SigningCheckCertificateMismatch = "certificate-mismatch"

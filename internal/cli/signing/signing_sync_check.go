@@ -55,6 +55,9 @@ Examples:
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)
 			}
+			if err := d.RejectBlankFlags(fs, "password-file", "branch", "gitlab-host", "object-prefix", "object-region", "object-endpoint"); err != nil {
+				return err
+			}
 			repo := strings.TrimSpace(*repoURL)
 			openSSLSource, sourceBranch, err := parseSigningPullSourceFormat(d, providedSigningSyncFlags(fs), *sourceFormat, *storageFlags.storage, repo, *branch)
 			if err != nil {
@@ -81,11 +84,10 @@ Examples:
 			check := &signingCheck{now: d.Now(), minimumValidityDays: *minimumValidityDays, store: true}
 			var result asc.SigningCheckResult
 			if openSSLSource {
-				check.fixProfile = signingCheckFetchCommand
 				result.SourceFormat = signingSyncSourceFormatOpenSSL
 				result.RepoURL, err = check.loadOpenSSLSource(ctx, d, repo, sourceBranch, password)
 			} else {
-				check.fixProfile = signingCheckPushCommand(signingCheckStorageFlags(fs))
+				check.pushFlags = signingCheckStorageFlags(fs)
 				var transport signingSyncTransport
 				transport, err = selection.transport(ctx, d)
 				if err != nil {
@@ -137,6 +139,7 @@ func (check *signingCheck) loadStore(ctx context.Context, d *shared.Deps, transp
 
 func (check *signingCheck) addStoredFiles(files []decryptedSigningFile, password string) error {
 	profileTypes := make(map[string]string)
+	check.links = make(map[string]string)
 	for _, file := range files {
 		switch file.Metadata.Kind {
 		case signingProfileArtifactKind:
@@ -146,7 +149,9 @@ func (check *signingCheck) addStoredFiles(files []decryptedSigningFile, password
 			if err := json.Unmarshal(file.Plaintext, &binding); err != nil {
 				return fmt.Errorf("decode identity context: %w", err)
 			}
-			profileTypes[canonicalSigningPullPath(binding.ProfilePath)] = binding.ProfileType
+			profilePath := canonicalSigningPullPath(binding.ProfilePath)
+			profileTypes[profilePath] = binding.ProfileType
+			check.links[profilePath] = binding.CertificateSHA256
 		}
 	}
 	for _, file := range files {
@@ -169,7 +174,7 @@ func (check *signingCheck) addStoredFiles(files []decryptedSigningFile, password
 			if err != nil {
 				return fmt.Errorf("stored profile %s is invalid: %w", path, err)
 			}
-			check.addProfile(path, profileTypes[path], profile)
+			check.addProfile(path, profileTypes[path], file.Plaintext, profile)
 		}
 	}
 	return nil
@@ -189,7 +194,7 @@ func (check *signingCheck) loadOpenSSLSource(ctx context.Context, d *shared.Deps
 		check.addIdentity(certificate.sourcePath, certificate.cert)
 	}
 	for _, profile := range profiles {
-		check.addProfile(profile.sourcePath, profile.profileType, profile.profile)
+		check.addProfile(profile.sourcePath, profile.profileType, profile.content, profile.profile)
 	}
 	for _, entry := range skipped {
 		check.gaps = append(check.gaps, asc.SigningCheckGap(entry))

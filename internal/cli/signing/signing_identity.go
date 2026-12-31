@@ -312,6 +312,7 @@ type identityMobileProvision struct {
 	TeamIdentifier              []string       `plist:"TeamIdentifier"`
 	ApplicationIdentifierPrefix []string       `plist:"ApplicationIdentifierPrefix"`
 	Platform                    []string       `plist:"Platform"`
+	CreationDate                time.Time      `plist:"CreationDate"`
 	ExpirationDate              time.Time      `plist:"ExpirationDate"`
 	DeveloperCertificates       [][]byte       `plist:"DeveloperCertificates"`
 	Entitlements                map[string]any `plist:"Entitlements"`
