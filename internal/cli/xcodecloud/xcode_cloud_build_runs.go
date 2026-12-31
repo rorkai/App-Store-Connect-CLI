@@ -177,7 +177,11 @@ func xcodeCloudBuildRunsList(ctx context.Context, d *shared.Deps, command string
 			}
 		}
 		if selected > 1 {
-			return d.InvalidUsageError("--workflow-id, --product-id, and --app are mutually exclusive")
+			conflicting := "--product-id"
+			if shared.FlagProvided(flags.fs, "app") {
+				conflicting = "--app"
+			}
+			return shared.WithDiagnostic(d.InvalidUsageError("--workflow-id, --product-id, and --app are mutually exclusive"), shared.DiagnosticConflictingInput, conflicting)
 		}
 		if err := d.RejectBlankFlags(flags.fs, "product-id", "app"); err != nil {
 			return err

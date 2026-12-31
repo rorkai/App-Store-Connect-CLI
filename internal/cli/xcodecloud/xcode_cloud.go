@@ -2,6 +2,7 @@ package xcodecloud
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -29,6 +30,9 @@ func resolveXcodeCloudProductID(ctx context.Context, client *asc.Client, appSele
 	if err != nil {
 		return "", err
 	}
+	if appID == "" {
+		return "", shared.WithDiagnostic(shared.NewValidationError(errors.New("--app does not name an app")), shared.DiagnosticInvalidInput, "--app")
+	}
 	product, err := client.ResolveCiProductForApp(ctx, appID)
 	if err != nil {
 		return "", classifyXcodeCloudLookupError(err)
@@ -44,7 +48,10 @@ func getProductWorkflow(ctx context.Context, client *asc.Client, workflowID, pro
 		return nil, shared.WithNotFoundRecovery(fmt.Errorf("failed to get workflow: %w", err), "--workflow-id", hint)
 	}
 	workflow := &resp.Data
-	if workflow.Relationships == nil || workflow.Relationships.Product == nil || workflow.Relationships.Product.Data.ID == "" {
+	if workflow.Type != asc.ResourceTypeCiWorkflows || workflow.ID != workflowID {
+		return nil, fmt.Errorf("workflow lookup did not return the requested workflow %q", workflowID)
+	}
+	if workflow.Relationships == nil || workflow.Relationships.Product == nil || workflow.Relationships.Product.Data.Type != "ciProducts" || workflow.Relationships.Product.Data.ID == "" {
 		return nil, fmt.Errorf("cannot check that workflow %q belongs to app %q: the response does not name the workflow's product", workflowID, app)
 	}
 	if workflow.Relationships.Product.Data.ID != productID {

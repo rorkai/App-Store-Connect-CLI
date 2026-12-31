@@ -298,7 +298,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 				return err
 			}
 			if directIDValue != "" && FlagProvided(fs, parentFlagName) {
-				return d.InvalidUsageErrorf("--%s and --%s are mutually exclusive", parentFlagName, config.DirectIDFlag)
+				return WithDiagnostic(d.InvalidUsageErrorf("--%s and --%s are mutually exclusive", parentFlagName, config.DirectIDFlag), DiagnosticConflictingInput, "--"+config.DirectIDFlag)
 			}
 		}
 

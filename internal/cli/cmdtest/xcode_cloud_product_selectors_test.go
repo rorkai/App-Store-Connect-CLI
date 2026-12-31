@@ -15,6 +15,7 @@ func TestXcodeCloudRunChecksWorkflowIDBelongsToApp(t *testing.T) {
 	}{
 		{"own workflow", `{"product":{"data":{"type":"ciProducts","id":"product-1"}}}`, ""},
 		{"workflow of another app", `{"product":{"data":{"type":"ciProducts","id":"other"}}}`, `workflow "wf-1" does not belong to app "123456789"`},
+		{"product of another type", `{"product":{"data":{"type":"apps","id":"product-1"}}}`, "does not name the workflow's product"},
 		{"response without the product", `{}`, "does not name the workflow's product"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -41,13 +42,13 @@ func TestXcodeCloudRunChecksWorkflowIDBelongsToApp(t *testing.T) {
 func TestXcodeCloudListsAcceptProductAndAppSelectors(t *testing.T) {
 	const runs, workflows = "/v1/ciProducts/product-1/buildRuns", "/v1/ciProducts/product-1/workflows"
 	for _, test := range []struct {
-		name, collection string
-		args             []string
-		lookup           bool
+		name, collection, resource string
+		args                       []string
+		lookup                     bool
 	}{
-		{"workflows by product", workflows, []string{"workflows", "list", "--product-id", "product-1"}, false},
-		{"runs by product", runs, []string{"build-runs", "list", "--product-id", "product-1"}, false},
-		{"runs by app", runs, []string{"build-runs", "list", "--app", "123456789"}, true},
+		{"workflows by product", workflows, "ciWorkflows", []string{"workflows", "list", "--product-id", "product-1"}, false},
+		{"runs by product", runs, "ciBuildRuns", []string{"build-runs", "list", "--product-id", "product-1"}, false},
+		{"runs by app", runs, "ciBuildRuns", []string{"build-runs", "list", "--app", "123456789"}, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			// A configured app must not replace the product the caller named.
@@ -58,9 +59,9 @@ func TestXcodeCloudListsAcceptProductAndAppSelectors(t *testing.T) {
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"ciProducts","id":"product-1"}]}`))
 			}
 			reg.Register(asctest.GET(test.collection, "limit=200"),
-				asctest.JSON(http.StatusOK, `{"data":[{"type":"x","id":"first"}],"links":{"next":"`+asc.BaseURL+test.collection+`?cursor=next"}}`))
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"`+test.resource+`","id":"first"}],"links":{"next":"`+asc.BaseURL+test.collection+`?cursor=next"}}`))
 			reg.Register(asctest.GET(test.collection, "cursor=next"),
-				asctest.JSON(http.StatusOK, `{"data":[{"type":"x","id":"second"}]}`))
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"`+test.resource+`","id":"second"}]}`))
 			args := append(append([]string{"xcode-cloud"}, test.args...), "--paginate")
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
 			if code != 0 || !strings.Contains(stdout, `"id":"first"`) || !strings.Contains(stdout, `"id":"second"`) {
@@ -72,17 +73,20 @@ func TestXcodeCloudListsAcceptProductAndAppSelectors(t *testing.T) {
 
 func TestXcodeCloudListSelectorsRejectBlankAndConflictingValues(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "999")
-	for _, args := range [][]string{
-		{"workflows", "list", "--product-id", ""},
-		{"workflows", "list", "--product-id", "product-1", "--app", "123456789"},
-		{"build-runs", "list", "--product-id", ""},
-		{"build-runs", "list", "--workflow-id", ""},
-		{"build-runs", "list", "--workflow-id", "wf-1", "--app", "123456789"},
+	for _, test := range []struct {
+		wantErr string
+		args    []string
+	}{
+		{"--product-id must not be empty", []string{"workflows", "list", "--product-id", ""}},
+		{"--app and --product-id are mutually exclusive", []string{"workflows", "list", "--product-id", "product-1", "--app", "123456789"}},
+		{"--product-id must not be empty", []string{"build-runs", "list", "--product-id", ""}},
+		{"--workflow-id is required", []string{"build-runs", "list", "--workflow-id", ""}},
+		{"--workflow-id, --product-id, and --app are mutually exclusive", []string{"build-runs", "list", "--workflow-id", "wf-1", "--app", "123456789"}},
 	} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
+		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"xcode-cloud"}, args...)...)
-			if code != 2 || stdout != "" || len(reg.Requests()) != 0 {
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"xcode-cloud"}, test.args...)...)
+			if code != 2 || !strings.Contains(stderr, test.wantErr) || stdout != "" || len(reg.Requests()) != 0 {
 				t.Fatalf("code=%d stdout=%q stderr=%q requests=%d, want a usage error before any request", code, stdout, stderr, len(reg.Requests()))
 			}
 		})

@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"errors"
 	"flag"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,6 +14,8 @@ import (
 // that the bare invocation tells callers how to obtain a workflow ID instead of
 // dead-ending on the bare required-flag message.
 func TestXcodeCloudBuildRunsListMissingWorkflowIDPointsAtDiscoveryCommand(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	for _, args := range [][]string{
 		{"xcode-cloud", "build-runs"},
 		{"xcode-cloud", "build-runs", "list"},
