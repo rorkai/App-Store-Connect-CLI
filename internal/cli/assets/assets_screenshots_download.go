@@ -506,7 +506,7 @@ func renderScreenshotDownloadResult(w io.Writer, result *screenshotDownloadResul
 
 	render := asc.RenderTableTo
 	if markdown {
-		render = asc.RenderMarkdownTo
+		render = asc.MarkdownTables()
 	}
 
 	targetHeaders, target := []string{"Version Localization"}, []string{result.VersionLocalizationID}

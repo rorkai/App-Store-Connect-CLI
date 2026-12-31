@@ -2067,9 +2067,10 @@ func printSubscriptionsSetupResult(d *shared.Deps, result *subscriptionsSetupRes
 			return nil
 		},
 		func() error {
-			asc.RenderMarkdownTo(d.IO.Out, headers, rows)
+			render := asc.MarkdownTables()
+			render(d.IO.Out, headers, rows)
 			if len(diagnosticRows) > 0 {
-				asc.RenderMarkdownTo(d.IO.Out, diagnosticHeaders, diagnosticRows)
+				render(d.IO.Out, diagnosticHeaders, diagnosticRows)
 			}
 			return nil
 		},

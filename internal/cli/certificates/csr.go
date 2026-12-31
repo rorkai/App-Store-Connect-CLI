@@ -283,7 +283,7 @@ func renderCSRGenerateResult(w io.Writer, result *csrGenerateResult, markdown bo
 
 	render := asc.RenderTableTo
 	if markdown {
-		render = asc.RenderMarkdownTo
+		render = asc.MarkdownTables()
 	}
 
 	render(w,

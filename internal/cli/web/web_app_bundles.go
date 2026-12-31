@@ -162,7 +162,7 @@ Examples:
 				*output.Output,
 				*output.Pretty,
 				func() error { return renderAppBundleDetail(d.IO.Out, result, asc.RenderTableTo) },
-				func() error { return renderAppBundleDetail(d.IO.Out, result, asc.RenderMarkdownTo) },
+				func() error { return renderAppBundleDetail(d.IO.Out, result, asc.MarkdownTables()) },
 			)
 		},
 	}
@@ -236,7 +236,7 @@ Examples:
 				*output.Output,
 				*output.Pretty,
 				func() error { return renderAppBundleDetail(d.IO.Out, result, asc.RenderTableTo) },
-				func() error { return renderAppBundleDetail(d.IO.Out, result, asc.RenderMarkdownTo) },
+				func() error { return renderAppBundleDetail(d.IO.Out, result, asc.MarkdownTables()) },
 			)
 		},
 	}

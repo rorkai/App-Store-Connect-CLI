@@ -783,7 +783,7 @@ func renderLocalListResult(w io.Writer, result *localListResult, markdown bool) 
 
 	renderTo := asc.RenderTableTo
 	if markdown {
-		renderTo = asc.RenderMarkdownTo
+		renderTo = asc.MarkdownTables()
 	}
 	render := func(headers []string, rows [][]string) { renderTo(w, headers, rows) }
 
@@ -828,7 +828,7 @@ func renderLocalCleanResult(w io.Writer, result *localCleanResult, markdown bool
 
 	renderTo := asc.RenderTableTo
 	if markdown {
-		renderTo = asc.RenderMarkdownTo
+		renderTo = asc.MarkdownTables()
 	}
 	render := func(headers []string, rows [][]string) { renderTo(w, headers, rows) }
 

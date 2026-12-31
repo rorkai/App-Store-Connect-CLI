@@ -897,6 +897,9 @@ func TestParseTestResultSummaryBoundsFailureMessage(t *testing.T) {
 	if len(got.Failures) != 1 || len(got.Failures[0].Message) != maxTestFailureMessage {
 		t.Fatalf("failure message length = %d, want %d", len(got.Failures[0].Message), maxTestFailureMessage)
 	}
+	if !strings.HasSuffix(got.Failures[0].Message, "x [truncated]") {
+		t.Fatalf("shortened failure message is not marked: %q", got.Failures[0].Message[maxTestFailureMessage-20:])
+	}
 }
 
 func TestParseTestMessagesStayValidUTF8AtByteCap(t *testing.T) {

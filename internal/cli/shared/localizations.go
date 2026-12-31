@@ -1150,7 +1150,7 @@ func renderLocalizationUploadResultTo(w io.Writer, result *asc.LocalizationUploa
 	}
 	renderTo := asc.RenderTableTo
 	if markdown {
-		renderTo = asc.RenderMarkdownTo
+		renderTo = asc.MarkdownTables()
 	}
 	render := func(headers []string, rows [][]string) { renderTo(w, headers, rows) }
 	render(

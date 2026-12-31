@@ -66,6 +66,20 @@ func RenderMarkdownTo(w io.Writer, headers []string, rows [][]string) {
 	_ = WriteMarkdownTo(w, headers, rows)
 }
 
+// MarkdownTables returns a RenderMarkdownTo for several tables in a row. It
+// writes a blank line before every table after the first, because Markdown
+// reads tables without one as a single table.
+func MarkdownTables() func(w io.Writer, headers []string, rows [][]string) {
+	first := true
+	return func(w io.Writer, headers []string, rows [][]string) {
+		if !first {
+			_, _ = io.WriteString(w, "\n")
+		}
+		first = false
+		RenderMarkdownTo(w, headers, rows)
+	}
+}
+
 // WriteMarkdownTo is RenderMarkdownTo that reports write failures.
 func WriteMarkdownTo(w io.Writer, headers []string, rows [][]string) error {
 	return renderMarkdown(w, headers, rows)

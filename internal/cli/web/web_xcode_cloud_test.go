@@ -1447,3 +1447,15 @@ func captureOutput(t *testing.T, fn func()) string {
 
 	return stderr
 }
+
+func TestCIWorkflowDetailRemovesControlCharacters(t *testing.T) {
+	for _, render := range []func(*shared.Deps, *webcore.CIWorkflowUsage) error{renderCIWorkflowDetailTable, renderCIWorkflowDetailMarkdown} {
+		d, stdout, _ := newWebTestDeps()
+		if err := render(d, &webcore.CIWorkflowUsage{WorkflowID: "wf-1", WorkflowName: "Release\x1b[2J\rFake"}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsAny(stdout.String(), "\x1b\r") {
+			t.Fatalf("stdout contains control characters: %q", stdout.String())
+		}
+	}
+}

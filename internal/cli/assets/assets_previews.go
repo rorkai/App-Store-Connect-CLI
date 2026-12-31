@@ -810,7 +810,7 @@ func renderPreviewDownloadResult(w io.Writer, result *previewDownloadResult, mar
 
 	render := asc.RenderTableTo
 	if markdown {
-		render = asc.RenderMarkdownTo
+		render = asc.MarkdownTables()
 	}
 
 	render(w,
