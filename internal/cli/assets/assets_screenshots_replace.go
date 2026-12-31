@@ -114,6 +114,22 @@ func verifyScreenshotLocalizationApp(ctx context.Context, client *asc.Client, ap
 	return err
 }
 
+// verifySelectedLocalizationApp checks an --app given next to
+// --version-localization: the localization must belong to that app.
+func verifySelectedLocalizationApp(ctx context.Context, d *shared.Deps, client *asc.Client, app, localizationID string) error {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	appID, err := shared.ResolveAppIDWithLookup(requestCtx, client, app)
+	if err != nil {
+		return err
+	}
+	err = verifyScreenshotLocalizationApp(requestCtx, client, appID, localizationID)
+	if _, ok := errors.AsType[*shared.AppScopeMismatchError](err); ok {
+		return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--version-localization")
+	}
+	return err
+}
+
 var errScreenshotInventoryChanged = errors.New("screenshot membership changed while reading the replacement set")
 
 func verifiedReplacementSet[T any](ctx context.Context, cfg screenshotUploadConfig[T]) (asc.Resource[asc.AppScreenshotSetAttributes], error) {

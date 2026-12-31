@@ -86,6 +86,9 @@ func TestExecuteScreenshotListCommandIncludesPaginatedScreenshotSetsAndScreensho
 	if err != nil {
 		t.Fatalf("executeScreenshotListCommand() error: %v", err)
 	}
+	if result.ScreenshotCount != 3 {
+		t.Fatalf("screenshotCount = %d, want 3", result.ScreenshotCount)
+	}
 	if len(result.Sets) != 2 {
 		t.Fatalf("screenshot sets = %d, want 2", len(result.Sets))
 	}

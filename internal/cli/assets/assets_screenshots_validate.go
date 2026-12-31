@@ -89,6 +89,8 @@ Examples:
 				return screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--device-type")
 			}
 
+			warnSupersededDisplayType(d, displayType)
+
 			if shared.FlagProvided(fs, "expect") && (*expect < 1 || *expect > appScreenshotSetMaxScreenshots) {
 				return d.InvalidUsageErrorf("--expect must be between 1 and %d", appScreenshotSetMaxScreenshots)
 			}
@@ -272,6 +274,7 @@ func checkScreenshotFiles(result *screenshotValidateResult, paths []string, apiD
 	seenPixelDigests := make(map[screenshotPixelDigest][]string, len(paths))
 	for index := range outcomes {
 		outcome := &outcomes[index]
+		firstIssue := len(result.Issues)
 		for _, issue := range outcome.issues {
 			appendScreenshotValidateIssue(result, issue)
 		}
@@ -297,6 +300,9 @@ func checkScreenshotFiles(result *screenshotValidateResult, paths []string, apiD
 
 		if !hasError {
 			result.ReadyFiles++
+		}
+		for _, issue := range result.Issues[firstIssue:] {
+			outcome.fileResult.Messages = append(outcome.fileResult.Messages, issue.Message)
 		}
 		result.Files = append(result.Files, outcome.fileResult)
 	}
