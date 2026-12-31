@@ -193,7 +193,7 @@ func TestMetadataCategoriesApplyFailsWhenReadBackDiffers(t *testing.T) {
 	stdout, stderr, runErr := runRootCommand(t, []string{
 		"metadata", "apply", "--app", "100000001", "--version", "1.2.3", "--dir", dir, "--include", "categories", "--output", "json",
 	})
-	if runErr == nil || runErr.Error() != "metadata apply: categories update failed" {
+	if runErr == nil || !strings.HasPrefix(runErr.Error(), "metadata apply: categories update failed: read back differs: primaryCategory=") {
 		t.Fatalf("err = %v, want the categories update failure summary\nstdout=%s", runErr, stdout)
 	}
 	if len(patches) == 0 {

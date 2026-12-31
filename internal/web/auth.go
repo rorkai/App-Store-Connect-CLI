@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -486,12 +487,16 @@ func setCookieLogSummary(resp *http.Response) string {
 }
 
 func sanitizeWebAuthDiagnosticValue(value string) string {
+	return sanitizeWebDiagnosticText(value, webAuthDiagnosticValueMaxBytes)
+}
+
+func sanitizeWebDiagnosticText(value string, maxBytes int) string {
 	value = strings.TrimSpace(asc.SanitizeTerminalText(value))
-	if len(value) <= webAuthDiagnosticValueMaxBytes {
+	if len(value) <= maxBytes {
 		return value
 	}
 
-	prefixLimit := webAuthDiagnosticValueMaxBytes - len(webAuthDiagnosticMarker)
+	prefixLimit := maxBytes - len(webAuthDiagnosticMarker)
 	for prefixLimit > 0 && !utf8.ValidString(value[:prefixLimit]) {
 		prefixLimit--
 	}
@@ -589,6 +594,10 @@ type sessionProviderInfo struct {
 	ProviderID       int64  `json:"providerId"`
 	PublicProviderID string `json:"publicProviderId"`
 	Name             string `json:"name"`
+}
+
+func (p sessionProviderInfo) named() bool {
+	return p.ProviderID != 0 || strings.TrimSpace(p.PublicProviderID) != ""
 }
 
 type sessionInfo struct {
@@ -1583,6 +1592,9 @@ func getSessionInfoAt(ctx context.Context, client *http.Client, endpoint string)
 	var result sessionInfo
 	if err := json.Unmarshal(respBody, &result); err != nil {
 		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to decode session info: %w", err)}
+	}
+	if strings.TrimSpace(result.User.EmailAddress) == "" && !result.Provider.named() && !slices.ContainsFunc(result.AvailableProviders, sessionProviderInfo.named) {
+		return nil, &UnreadableResponseError{Err: errors.New("session info names no account or provider")}
 	}
 	return &result, nil
 }

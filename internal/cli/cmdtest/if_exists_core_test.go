@@ -872,7 +872,7 @@ func TestVersionsCreateDefaultIfExistsFailPreservesSuccessfulOutput(t *testing.T
 			if runErr != nil {
 				t.Fatalf("run error: %v", runErr)
 			}
-			const want = `{"id":"version-created","versionString":"2.0.0","platform":"IOS","state":"PREPARE_FOR_SUBMISSION"}` + "\n"
+			const want = `{"id":"version-created","versionString":"2.0.0","platform":"IOS","state":"PREPARE_FOR_SUBMISSION","data":{"type":"appStoreVersions","id":"version-created"}}` + "\n"
 			if stdout != want {
 				t.Fatalf("stdout = %q, want legacy output %q", stdout, want)
 			}
@@ -961,14 +961,17 @@ func TestVersionsCreateSendsBuildRelationship(t *testing.T) {
 		if req.Method == http.MethodPost && req.Path == "/v1/appStoreVersions" {
 			return jsonResponse(http.StatusCreated, `{"data":{"type":"appStoreVersions","id":"version-created","attributes":{"versionString":"2.0.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}}`)
 		}
+		if req.Method == http.MethodGet && req.Path == "/v1/builds/build-1" {
+			return jsonResponse(http.StatusOK, buildScopeProofWithScope("build-1", "app-1", "train-1", "2.0.0", "IOS", "35"))
+		}
 		t.Fatalf("unexpected request %s %s", req.Method, req.Path)
 		return nil, nil
 	})
 	if runErr != nil {
 		t.Fatalf("run error: %v", runErr)
 	}
-	if len(seen) != 1 {
-		t.Fatalf("requests = %+v, want only the POST", seen)
+	if len(seen) != 2 {
+		t.Fatalf("requests = %+v, want the POST and the build read for the receipt", seen)
 	}
 	var body asc.AppStoreVersionCreateRequest
 	if err := json.Unmarshal([]byte(seen[0].Body), &body); err != nil {
@@ -981,8 +984,8 @@ func TestVersionsCreateSendsBuildRelationship(t *testing.T) {
 	if relationships.Build == nil || relationships.Build.Data.Type != asc.ResourceTypeBuilds || relationships.Build.Data.ID != "build-1" {
 		t.Fatalf("POST body = %s, want build relationship for build-1", seen[0].Body)
 	}
-	if !strings.Contains(stdout, `"buildId":"build-1"`) {
-		t.Fatalf("stdout = %q, want buildId in the receipt", stdout)
+	if !strings.Contains(stdout, `"buildId":"build-1","buildVersion":"2.0.0","buildNumber":"35"`) {
+		t.Fatalf("stdout = %q, want the build and its number in the receipt", stdout)
 	}
 }
 
@@ -1003,6 +1006,9 @@ func TestVersionsCreateIfExistsUpdateAttachesBuild(t *testing.T) {
 				t.Fatalf("PATCH body = %s, want build-1", req.Body)
 			}
 			return jsonResponse(http.StatusNoContent, "")
+		case req.Method == http.MethodGet && req.Path == "/v1/builds/build-1":
+			// The build is attached by now, so a failed read must not fail the command.
+			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
 		default:
 			t.Fatalf("unexpected request %s %s", req.Method, req.Path)
 			return nil, nil
@@ -1011,8 +1017,8 @@ func TestVersionsCreateIfExistsUpdateAttachesBuild(t *testing.T) {
 	if runErr != nil {
 		t.Fatalf("run error: %v", runErr)
 	}
-	if len(seen) != 3 {
-		t.Fatalf("requests = %+v, want POST, GET, PATCH", seen)
+	if len(seen) != 4 {
+		t.Fatalf("requests = %+v, want POST, GET, PATCH, GET build", seen)
 	}
 	var result struct {
 		ID            string `json:"id"`

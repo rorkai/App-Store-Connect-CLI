@@ -617,12 +617,10 @@ func TestIAPVersionImagesCreateRunsV2UploadLifecycle(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-	pngBytes, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+	imagePath := filepath.Join(t.TempDir(), "promotion.png")
+	writeOpaquePNG(t, imagePath, 1024, 1024)
+	pngBytes, err := os.ReadFile(imagePath)
 	if err != nil {
-		t.Fatal(err)
-	}
-	imagePath := filepath.Join(t.TempDir(), "review.png")
-	if err := os.WriteFile(imagePath, pngBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -637,9 +635,9 @@ func TestIAPVersionImagesCreateRunsV2UploadLifecycle(t *testing.T) {
 			if req.Method != http.MethodPost || req.URL.Path != "/v2/inAppPurchaseImages" {
 				t.Fatalf("unexpected reservation request: %s %s", req.Method, req.URL)
 			}
-			assertJSONDocument(t, req.Body, fmt.Sprintf(`{"data":{"type":"inAppPurchaseImages","attributes":{"fileSize":%d,"fileName":"review.png"},"relationships":{"version":{"data":{"type":"inAppPurchaseVersions","id":"version-1"}}}}}`, len(pngBytes)))
+			assertJSONDocument(t, req.Body, fmt.Sprintf(`{"data":{"type":"inAppPurchaseImages","attributes":{"fileSize":%d,"fileName":"promotion.png"},"relationships":{"version":{"data":{"type":"inAppPurchaseVersions","id":"version-1"}}}}}`, len(pngBytes)))
 			status = http.StatusCreated
-			body = `{"data":{"type":"inAppPurchaseImages","id":"image-1","attributes":{"fileName":"review.png","fileSize":` + strconv.Itoa(len(pngBytes)) + `,"uploadOperations":[{"method":"PUT","url":"` + server.URL + `/upload/image-1","offset":0,"length":` + strconv.Itoa(len(pngBytes)) + `}]}}}`
+			body = `{"data":{"type":"inAppPurchaseImages","id":"image-1","attributes":{"fileName":"promotion.png","fileSize":` + strconv.Itoa(len(pngBytes)) + `,"uploadOperations":[{"method":"PUT","url":"` + server.URL + `/upload/image-1","offset":0,"length":` + strconv.Itoa(len(pngBytes)) + `}]}}}`
 		case 2:
 			if req.Method != http.MethodPut || req.URL.Path != "/upload/image-1" {
 				t.Fatalf("unexpected upload request: %s %s", req.Method, req.URL)
@@ -662,7 +660,7 @@ func TestIAPVersionImagesCreateRunsV2UploadLifecycle(t *testing.T) {
 			if req.Method != http.MethodGet || req.URL.Path != "/v2/inAppPurchaseImages/image-1" {
 				t.Fatalf("unexpected final fetch: %s %s", req.Method, req.URL)
 			}
-			body = `{"data":{"type":"inAppPurchaseImages","id":"image-1","attributes":{"fileName":"review.png","fileSize":` + strconv.Itoa(len(pngBytes)) + `,"assetDeliveryState":{"state":"COMPLETE"}}}}`
+			body = `{"data":{"type":"inAppPurchaseImages","id":"image-1","attributes":{"fileName":"promotion.png","fileSize":` + strconv.Itoa(len(pngBytes)) + `,"assetDeliveryState":{"state":"COMPLETE"}}}}`
 		default:
 			t.Fatalf("unexpected extra request: %s %s", req.Method, req.URL)
 		}

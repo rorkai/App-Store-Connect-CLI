@@ -92,11 +92,11 @@ func TestVersionsCreateCopyMetadataSkipsSourceLocalesMissingOnDestination(t *tes
 			asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-source","attributes":{"platform":"IOS","versionString":"2.3.2","appVersionState":"READY_FOR_SALE"}}]}`))
 	}
 	reg.Register(asctest.GET("/v1/appStoreVersions/ver-source/appStoreVersionLocalizations", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"src-en","attributes":{"locale":"en-US","description":"English description"}},{"type":"appStoreVersionLocalizations","id":"src-fr","attributes":{"locale":"fr-FR","description":"Description FR"}}]}`))
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"src-en","attributes":{"locale":"en-US","description":"English description","whatsNew":"Old news"}},{"type":"appStoreVersionLocalizations","id":"src-fr","attributes":{"locale":"fr-FR","description":"Description FR"}}]}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/ver-new/appStoreVersionLocalizations", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"dst-en","attributes":{"locale":"en-US"}}]}`))
-	reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/dst-en").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"dst-en","attributes":{"description":"English description"}}}`),
-		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"dst-en","attributes":{"locale":"en-US","description":"English description"}}}`))
+	reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/dst-en").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"dst-en","attributes":{"description":"English description","whatsNew":"Old news"}}}`),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"dst-en","attributes":{"locale":"en-US","description":"English description","whatsNew":"Old news"}}}`))
 
 	stdout, stderr, err := runCommand(t, []string{
 		"versions", "create",
@@ -104,7 +104,6 @@ func TestVersionsCreateCopyMetadataSkipsSourceLocalesMissingOnDestination(t *tes
 		"--version", "2.4.0",
 		"--platform", "IOS",
 		"--copy-metadata-from", "2.3.2",
-		"--copy-fields", "description",
 	})
 	if err != nil {
 		t.Fatalf("run error: %v", err)
@@ -112,6 +111,9 @@ func TestVersionsCreateCopyMetadataSkipsSourceLocalesMissingOnDestination(t *tes
 
 	if !strings.Contains(stderr, "Warning: skipped source locales not enabled on destination: fr-FR") {
 		t.Fatalf("expected skip warning in stderr, got %q", stderr)
+	}
+	if want := `Note: What's New was copied from 2.3.2 (en-US); to write the text for 2.4.0: asc localizations update --app "app-1" --version "ver-new" --locale LOCALE --whats-new TEXT` + "\n"; !strings.Contains(stderr, want) {
+		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 	if !strings.Contains(stdout, `"copiedLocales":1`) {
 		t.Fatalf("expected copied locale count in output, got %q", stdout)

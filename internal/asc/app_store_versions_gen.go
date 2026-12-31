@@ -174,6 +174,22 @@ func (c *Client) GetAppStoreVersionLocalizations(ctx context.Context, versionID 
 	})
 }
 
+// GetAppStoreVersionLocalizationsRelationships sends GET /v1/appStoreVersions/{id}/relationships/appStoreVersionLocalizations (appStoreVersions_appStoreVersionLocalizations_getToManyRelationship).
+func (c *Client) GetAppStoreVersionLocalizationsRelationships(ctx context.Context, versionID string, opts ...LinkagesOption) (*LinkagesResponse, error) {
+	query := applyOptions(opts)
+	versionID = strings.TrimSpace(versionID)
+	if query.nextURL == "" && versionID == "" {
+		return nil, fmt.Errorf("versionID is required")
+	}
+	return getJSON[LinkagesResponse](ctx, c, readRequest{
+		Path:        fmt.Sprintf("/v1/appStoreVersions/%s/relationships/appStoreVersionLocalizations", versionID),
+		Query:       buildLinkagesQuery(query),
+		Next:        query.nextURL,
+		NextContext: "appStoreVersionLocalizationsRelationships",
+		ParseErr:    "failed to parse appStoreVersionLocalizations relationship response",
+	})
+}
+
 // GetAppStoreVersionPhasedRelease sends GET /v1/appStoreVersions/{id}/appStoreVersionPhasedRelease (appStoreVersions_appStoreVersionPhasedRelease_getToOneRelated).
 func (c *Client) GetAppStoreVersionPhasedRelease(ctx context.Context, versionID string) (*AppStoreVersionPhasedReleaseResponse, error) {
 	return getJSON[AppStoreVersionPhasedReleaseResponse](ctx, c, readRequest{

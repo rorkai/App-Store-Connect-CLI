@@ -175,7 +175,11 @@ func registerSingleLinkageRows[T any](extract func(*T) ResourceData) {
 		panicNilHelperFunction("linkage extractor", t)
 	}
 	registerRows(func(v *T) ([]string, [][]string) {
-		return linkagesRows(&LinkagesResponse{Data: []ResourceData{extract(ptrOrZero(v))}})
+		linkage := extract(ptrOrZero(v))
+		if linkage == (ResourceData{}) {
+			return linkagesRows(&LinkagesResponse{})
+		}
+		return linkagesRows(&LinkagesResponse{Data: []ResourceData{linkage}})
 	})
 }
 

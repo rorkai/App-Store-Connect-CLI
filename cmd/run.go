@@ -511,8 +511,16 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	// flag it belongs to instead of dropping it silently or reporting only the
 	// missing flag.
 	if operands := strayPositionalOperands(analysis, commandName); len(operands) > 0 {
-		diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, root, args, commandName, operands, analysis.command.FlagSet)
-		strayErr := shared.WithDiagnostic(strayPositionalError(operands), shared.DiagnosticInvalidInput, "")
+		var strayErr error
+		if emptyFlag, taken := flagThatTookAFlag(analysis.command.FlagSet, args); emptyFlag != "" {
+			err := fmt.Errorf("%s has no value: the next word was %s; is a shell variable empty?", emptyFlag, taken)
+			fmt.Fprintf(d.IO.ErrOut, "Error: %s\nFor help:\n  %s --help\n", err, commandName)
+			diagnosticHint = "Pass a value after " + emptyFlag + "."
+			strayErr = shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, emptyFlag)
+		} else {
+			diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, root, args, commandName, operands, analysis.command.FlagSet)
+			strayErr = shared.WithDiagnostic(strayPositionalError(operands), shared.DiagnosticInvalidInput, "")
+		}
 		diagnosticErr = strayErr
 		if err := writeUsageJUnitReport(commandName, strayErr); err != nil {
 			diagnosticErr = err
@@ -977,6 +985,11 @@ func requestedHelpArgs(root *ffcli.Command, args []string) ([]string, bool) {
 	for i := 0; i < len(args); {
 		token := args[i]
 		if token == "" {
+			// Flag parsing stops at an empty argument, as at any positional.
+			if firstPositional < 0 {
+				firstPositional = i
+			}
+			positionals = append(positionals, token)
 			i++
 			continue
 		}
@@ -1027,7 +1040,7 @@ func requestedHelpArgs(root *ffcli.Command, args []string) ([]string, bool) {
 }
 
 // markLeadingFlagTerminator preserves a terminator that the flag set would
-// otherwise remove before Exec, for the root commands that read flags after
+// otherwise remove before Exec, for the commands that read flags after
 // their positional arguments. A terminator after the first positional is
 // already retained because flag parsing stops at that positional.
 func markLeadingFlagTerminator(root *ffcli.Command, args []string) []string {
@@ -1035,6 +1048,10 @@ func markLeadingFlagTerminator(root *ffcli.Command, args []string) []string {
 		findDirectSubcommand(root, "api"),
 		findDirectSubcommand(root, "schema"),
 		findDirectSubcommand(root, "search"),
+		findDirectSubcommand(root, "snitch"),
+	}
+	if workflow := findDirectSubcommand(root, "workflow"); workflow != nil {
+		interspersed = append(interspersed, findDirectSubcommand(workflow, "run"))
 	}
 	command := root
 	for i := 0; command != nil && i < len(args); {
@@ -1486,7 +1503,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc apps list", "app"}:                                                        appsListLookupHint,
 	{"asc apps list", "id"}:                                                         appsListLookupHint,
 	{"asc apps list", "app-id"}:                                                     appsListLookupHint,
-	{"asc builds upload", "timeout"}:                                                "asc builds upload has no --timeout. ASC_UPLOAD_TIMEOUT bounds the file transfer; --wait and --test-notes wait up to 30m, or ASC_TIMEOUT when it is longer. --verify-timeout only watches briefly for post-commit failures. To wait longer for processing, run asc builds wait --app APP_ID --build-number NUMBER --platform PLATFORM --timeout DURATION.",
 	{"asc builds wait", "include"}:                                                  "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups.",
 	{"asc reviews response view", "review-id"}:                                      "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID.",
 	{"asc reviews ratings", "territory"}:                                            "Select a storefront with a two-letter country code, for example --country us.",

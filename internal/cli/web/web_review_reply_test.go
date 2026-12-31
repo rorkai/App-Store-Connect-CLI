@@ -377,6 +377,25 @@ func TestWebReviewReplyTakesAppScopeAndBodyFile(t *testing.T) {
 		}
 	})
 
+	// Catches a refusal that leaves the caller guessing which thread to answer.
+	t.Run("refused thread names the threads that take replies", func(t *testing.T) {
+		stubWebReviewDraftSequence(t, []webReviewDraftHTTPResponse{
+			{method: http.MethodGet, path: threadsPath, status: http.StatusOK, body: `{"data":[{"id":"thread-1","type":"resolutionCenterThreads","attributes":{"canDeveloperAddNote":false}},{"id":"thread-2","type":"resolutionCenterThreads","attributes":{"threadType":"REJECTION_REVIEW_SUBMISSION","canDeveloperAddNote":true}}]}`},
+			{method: http.MethodPost, path: "/iris/v1/resolutionCenterDraftMessages", status: http.StatusConflict, body: `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID"}]}`},
+		})
+		d, depsStdout, depsStderr := newWebTestDeps()
+		command := newWebReviewReplyCommand(d)
+		if err := command.FlagSet.Parse([]string{"--app", "app-1", "--thread-id", "thread-1", "--message", "Reply body", "--confirm", "--output", "json"}); err != nil {
+			t.Fatal(err)
+		}
+		var commandErr error
+		_, _ = runWithWebTestDeps(depsStdout, depsStderr, func() { commandErr = command.Exec(context.Background(), nil) })
+		hinted, ok := errors.AsType[*shared.HintedError](commandErr)
+		if !ok || !strings.Contains(hinted.Hint, "It is true for thread-2 (REJECTION_REVIEW_SUBMISSION); check") {
+			t.Fatalf("error=%v, want a hint that names thread-2", commandErr)
+		}
+	})
+
 	t.Run("thread outside the app is refused before any write", func(t *testing.T) {
 		requested := stubWebReviewDraftSequence(t, []webReviewDraftHTTPResponse{
 			{method: http.MethodGet, path: threadsPath, status: http.StatusOK, body: `{"data":[{"id":"thread-9","type":"resolutionCenterThreads"}]}`},

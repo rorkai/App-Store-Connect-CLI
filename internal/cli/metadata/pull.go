@@ -286,11 +286,11 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("metadata pull: read %s: %w", scope.name, err)
 				}
-				data, err := encodeMetadataSettingFile(scope, values)
+				plan, err := pulledMetadataSettingPlan(dirValue, scope, values)
 				if err != nil {
 					return fmt.Errorf("metadata pull: %w", err)
 				}
-				plans = append(plans, WritePlan{Path: filepath.Join(dirValue, scope.fileName), Contents: data})
+				plans = append(plans, plan)
 			} else if len(settingScopes) > 1 {
 				settingCtx, cancelSettings := context.WithCancel(ctx)
 				defer cancelSettings()
@@ -331,11 +331,11 @@ Examples:
 					return canceledErr
 				}
 				for index, scope := range settingScopes {
-					data, err := encodeMetadataSettingFile(scope, settingValues[index])
+					plan, err := pulledMetadataSettingPlan(dirValue, scope, settingValues[index])
 					if err != nil {
 						return fmt.Errorf("metadata pull: %w", err)
 					}
-					plans = append(plans, WritePlan{Path: filepath.Join(dirValue, scope.fileName), Contents: data})
+					plans = append(plans, plan)
 				}
 			}
 			var assetFiles []storeassets.ExportFile
@@ -460,7 +460,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 			if err != nil {
 				return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: failed to inspect %s: %w", plan.Path, err), "--dir", "")
 			}
-			if sameJSONValues(existing, plan.Contents) {
+			if sameJSONValues(existing, plan.Contents) || sameJSONValues(existing, plan.earlierContents) {
 				continue
 			}
 		}
@@ -676,7 +676,13 @@ func fetchAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *asc.
 	if !ok {
 		return nil, fmt.Errorf("unexpected pagination response type")
 	}
-	return completeMetadataLocalizations("app-info", typed.Data, expectedTotal)
+	return completeMetadataLocalizations(ctx, d, "app-info", typed.Data, expectedTotal,
+		func(requestCtx context.Context) (*asc.LinkagesResponse, error) {
+			return client.GetAppInfoLocalizationsRelationships(requestCtx, appInfoID, asc.Limit[asc.LinkagesOption](200))
+		},
+		client.GetAppInfoLocalization,
+		func(attrs asc.AppInfoLocalizationAttributes) string { return attrs.Locale },
+	)
 }
 
 func fetchVersionLocalizations(ctx context.Context, d *shared.Deps, client *asc.Client, versionID string) ([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], error) {
@@ -712,19 +718,13 @@ func fetchVersionLocalizations(ctx context.Context, d *shared.Deps, client *asc.
 	if !ok {
 		return nil, fmt.Errorf("unexpected pagination response type")
 	}
-	return completeMetadataLocalizations("version", typed.Data, expectedTotal)
-}
-
-func completeMetadataLocalizations[T any](scope string, items []asc.Resource[T], expectedTotal int) ([]asc.Resource[T], error) {
-	ids := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		ids[item.ID] = struct{}{}
-	}
-	if len(ids) < expectedTotal {
-		incomplete := fmt.Errorf("incomplete %s localizations: received %d of %d", scope, len(ids), expectedTotal)
-		return nil, shared.WithDiagnostic(shared.WithRecoveryHints(incomplete, metadataIncompleteListHint, metadataIncompleteListHint), shared.DiagnosticRequestFailed, "")
-	}
-	return items, nil
+	return completeMetadataLocalizations(ctx, d, "version", typed.Data, expectedTotal,
+		func(requestCtx context.Context) (*asc.LinkagesResponse, error) {
+			return client.GetAppStoreVersionLocalizationsRelationships(requestCtx, versionID, asc.Limit[asc.LinkagesOption](200))
+		},
+		client.GetAppStoreVersionLocalization,
+		func(attrs asc.AppStoreVersionLocalizationAttributes) string { return attrs.Locale },
+	)
 }
 
 func printPullResultTable(d *shared.Deps, result PullResult) error {

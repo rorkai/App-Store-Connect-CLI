@@ -41,6 +41,16 @@ func WithRecoveryHints(err error, textHint string, jsonHint JSONHint) error {
 	return WithJSONRecoveryHint(&HintedError{Err: err, Hint: textHint}, jsonHint)
 }
 
+// WithDeleteRefusalHint adds hint when App Store Connect answers a delete with
+// "You cannot delete the ...", which names no reason and no other way.
+func WithDeleteRefusalHint(err error, hint JSONHint) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || !strings.Contains(strings.ToLower(apiErr.Detail), "you cannot delete the ") {
+		return err
+	}
+	return WithRecoveryHints(err, string(hint), hint)
+}
+
 // WithRecoveryTemplate adds hint to the JSON envelope as written, with its
 // placeholders, and to the text error with each placeholder replaced by its
 // value. replacements alternates placeholder and value, as in

@@ -48,11 +48,21 @@ type AppStoreVersionDetailResult struct {
 	Downloadable *bool                               `json:"downloadable,omitempty"`
 	BuildID      string                              `json:"buildId,omitempty"`
 	BuildVersion string                              `json:"buildVersion,omitempty"`
+	BuildNumber  string                              `json:"buildNumber,omitempty"`
 	SubmissionID string                              `json:"submissionId,omitempty"`
 	MetadataCopy *AppStoreVersionMetadataCopySummary `json:"metadataCopy,omitempty"`
-	// IdempotentWriteReceipt is populated by versions create; view and
-	// update leave it empty so their output is unchanged.
+	// Copyright, ReleaseType, ReviewType and EarliestReleaseDate are the values
+	// App Store Connect returned, not the requested ones.
+	Copyright           string `json:"copyright,omitempty"`
+	ReleaseType         string `json:"releaseType,omitempty"`
+	ReviewType          string `json:"reviewType,omitempty"`
+	EarliestReleaseDate string `json:"earliestReleaseDate,omitempty"`
+	// IdempotentWriteReceipt is populated by versions create; update leaves it
+	// empty so its output is unchanged.
 	IdempotentWriteReceipt
+	// Data names the version as an API response does, for scripts that read
+	// data.id after a write.
+	Data ResourceData `json:"data"`
 }
 
 // AppStoreVersionMetadataCopySummary represents metadata carry-forward details during version creation.
@@ -69,13 +79,23 @@ type AppStoreVersionMetadataCopySummary struct {
 	CopiedLocaleNames   []string `json:"copiedLocaleNames,omitempty"`
 	FailedLocales       []string `json:"failedLocales,omitempty"`
 	NotAttemptedLocales []string `json:"notAttemptedLocales,omitempty"`
+
+	// WhatsNewLocales are the locales whose What's New was copied. They are
+	// for the caller's note, not part of the receipt.
+	WhatsNewLocales []string `json:"-"`
 }
 
 // AppStoreVersionAttachBuildResult represents CLI output for build attachment.
 type AppStoreVersionAttachBuildResult struct {
 	VersionID string `json:"versionId"`
 	BuildID   string `json:"buildId"`
-	Attached  bool   `json:"attached"`
+	// BuildVersion and BuildNumber name the attached build. They are empty when
+	// the build could not be read after the attach.
+	BuildVersion string `json:"buildVersion,omitempty"`
+	BuildNumber  string `json:"buildNumber,omitempty"`
+	Attached     bool   `json:"attached"`
+	// Data names the version, as in AppStoreVersionDetailResult.
+	Data ResourceData `json:"data"`
 }
 
 // AppStoreVersionReleaseRequestResult represents CLI output for release requests.
@@ -273,6 +293,18 @@ func appStoreVersionSubmissionCancelRows(result *AppStoreVersionSubmissionCancel
 func appStoreVersionDetailRows(result *AppStoreVersionDetailResult) ([]string, [][]string) {
 	headers := []string{"Version ID", "Version", "Platform", "State", "Build ID", "Build Version", "Submission ID"}
 	row := []string{result.ID, result.VersionString, displayPlatform(result.Platform), result.State, result.BuildID, result.BuildVersion, result.SubmissionID}
+	for _, column := range [][2]string{
+		{"Build Number", result.BuildNumber},
+		{"Release Type", result.ReleaseType},
+		{"Earliest Release Date", result.EarliestReleaseDate},
+		{"Review Type", result.ReviewType},
+		{"Copyright", compactWhitespace(result.Copyright)},
+	} {
+		if column[1] != "" {
+			headers = append(headers, column[0])
+			row = append(row, column[1])
+		}
+	}
 	if result.Action != "" {
 		headers = append(headers, "Already Exists", "Action")
 		row = append(row, fmt.Sprintf("%t", result.AlreadyExists), result.Action)
@@ -342,8 +374,8 @@ func appStoreVersionPhasedReleaseDeleteResultRows(result *AppStoreVersionPhasedR
 }
 
 func appStoreVersionAttachBuildRows(result *AppStoreVersionAttachBuildResult) ([]string, [][]string) {
-	headers := []string{"Version ID", "Build ID", "Attached"}
-	rows := [][]string{{result.VersionID, result.BuildID, fmt.Sprintf("%t", result.Attached)}}
+	headers := []string{"Version ID", "Build ID", "Build Version", "Build Number", "Attached"}
+	rows := [][]string{{result.VersionID, result.BuildID, result.BuildVersion, result.BuildNumber, fmt.Sprintf("%t", result.Attached)}}
 	return headers, rows
 }
 

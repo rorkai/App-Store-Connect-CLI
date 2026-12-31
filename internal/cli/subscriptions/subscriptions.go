@@ -640,7 +640,10 @@ Examples:
   asc subscriptions create --group-id "GROUP_ID" --reference-name "Monthly" --product-id "com.example.sub.monthly"
   asc subscriptions create --group-id "GROUP_ID" --reference-name "Monthly" --product-id "com.example.sub.monthly" --subscription-period ONE_MONTH
   asc subscriptions create --group-id "GROUP_ID" --reference-name "Family" --product-id "com.example.sub.family" --family-sharable
-  asc subscriptions create --group-id "GROUP_ID" --reference-name "Yearly" --product-id "com.example.sub.yearly" --group-level 1 --review-note "Same paywall structure, design may differ"`,
+  asc subscriptions create --group-id "GROUP_ID" --reference-name "Yearly" --product-id "com.example.sub.yearly" --group-level 1 --review-note "Same paywall structure, design may differ"
+
+To create it with its group, localizations, price, availability, and review
+screenshot in one step, use asc subscriptions setup.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -698,6 +701,9 @@ Examples:
 			resp, err := client.CreateSubscription(requestCtx, group, attrs)
 			if err != nil {
 				return fmt.Errorf("subscriptions create: failed to create: %w", err)
+			}
+			if strings.EqualFold(strings.TrimSpace(resp.Data.Attributes.State), "MISSING_METADATA") {
+				fmt.Fprintln(d.IO.ErrOut, "Note: the subscription is MISSING_METADATA. To see what it still needs: asc validate subscriptions --app APP_ID")
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -977,7 +983,8 @@ Examples:
 		IDUsage: "Subscription ID",
 		IDType:  "subscriptions",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteSubscription(ctx, id)
+			return shared.WithDeleteRefusalHint(client.DeleteSubscription(ctx, id),
+				"Look at its state and versions with asc subscriptions view --id SUB_ID and asc subscriptions versions list --subscription-id SUB_ID. To stop selling an approved subscription instead, see asc web subscriptions availability remove-from-sale --help.")
 		},
 		Result: func(id string) any {
 			return &asc.DeleteResult{ID: id, Deleted: true}
@@ -1704,6 +1711,10 @@ Examples:
   asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France" --force
   asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID" --territory "Norway" --plan-type MONTHLY --start-date "2026-03-01"
 
+To price many territories, use asc subscriptions pricing prices import with a
+CSV file, asc subscriptions pricing equalize with one base price, or
+asc subscriptions pricing derive with another subscription's prices.
+
 By default, an identical existing price is returned without sending another
 write. Use --force with --territory to rebuild and atomically re-save the full
 equalized price matrix when repairing Apple's MISSING_METADATA state.
@@ -1820,7 +1831,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 				} else {
 					pricePoint, err = shared.ResolvePricePointByPrice(tiers, priceValue)
 					if err != nil {
-						if hint := closestSubscriptionPriceHint(tiers, priceValue, id, territoryID); hint != "" {
+						if hint := closestSubscriptionPriceHint(tiers, priceValue, "", id, territoryID); hint != "" {
 							err = &shared.HintedError{Err: err, Hint: hint}
 						}
 					}
@@ -1986,7 +1997,7 @@ func isApprovedInitialPriceConflict(err error) bool {
 	return strings.Contains(strings.ToLower(apiErr.Detail+" "+apiErr.Title+" "+err.Error()), "initial price")
 }
 
-func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, subscriptionID, territoryID string) string {
+func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, appArg, subscriptionID, territoryID string) string {
 	target, err := strconv.ParseFloat(strings.TrimSpace(priceValue), 64)
 	if err != nil || len(tiers) == 0 {
 		return ""
@@ -2015,7 +2026,7 @@ func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, subscrip
 	if above != "" {
 		nearby = append(nearby, above)
 	}
-	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate", subscriptionID, territoryID)
+	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list %s--subscription-id %q --territory %s --paginate", appArg, subscriptionID, territoryID)
 	if len(nearby) > 0 {
 		return fmt.Sprintf("Closest available prices in %s: %s. List all with `%s`.", territoryID, strings.Join(nearby, ", "), listCmd)
 	}
@@ -2307,6 +2318,7 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 	territories := shared.OnceCSVFlag(fs, "territories", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
 	lastBool := &lastVisitedBoolFlag{}
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
+	excludeTerritories := shared.BindExcludeTerritoriesFlag(fs)
 	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically; without this flag, the subscription's current setting is kept")
 	availableInNew := &availableInNewFlag.value
 	billingMode := fs.String("billing-mode", string(subscriptionBillingModeUpfront), "Billing mode: upfront or monthly-commitment")
@@ -2323,7 +2335,9 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 Pass --subscription-id (App Store Connect sets availability by subscription rather than availability ID; for plan-level availability see "asc subscriptions pricing plan-availability set").
 
 --all-territories selects every territory in Apple's current territory catalog
-instead of a --territories list.
+instead of a --territories list, and --exclude-territories leaves some of them
+out. The selection is the complete new list, not an addition: the subscription
+becomes unavailable in every territory that is not in it.
 
 Without --available-in-new-territories, the command keeps the setting the
 subscription has now, or leaves it off when the subscription has no availability
@@ -2332,6 +2346,7 @@ yet. Pass --available-in-new-territories=false to turn it off.
 Examples:
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --all-territories --available-in-new-territories
+  asc subscriptions pricing availability edit --subscription-id "SUB_ID" --all-territories --exclude-territories "CHN"
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --billing-mode monthly-commitment --territories "Norway,Germany" --confirm
 
 Confirmation is required when --billing-mode monthly-commitment is selected.`,
@@ -2350,6 +2365,10 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 			if (strings.TrimSpace(*territories) != "" || shared.FlagProvided(fs, "territories")) && *allTerritories {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
 				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
+			}
+			excludedByCaller, err := excludeTerritories.Resolve(d, *allTerritories)
+			if err != nil {
+				return err
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
@@ -2388,7 +2407,7 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 			}
 
 			if *allTerritories {
-				territoryIDs, _, err = fetchAllTerritoryIDs(ctx, d, client, normalizedBillingMode == subscriptionBillingModeMonthlyCommitment)
+				territoryIDs, _, err = fetchAllTerritoryIDs(ctx, d, client, excludedByCaller, normalizedBillingMode == subscriptionBillingModeMonthlyCommitment)
 				if err != nil {
 					return fmt.Errorf("subscriptions pricing availability edit: %w", err)
 				}

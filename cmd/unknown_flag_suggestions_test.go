@@ -635,6 +635,13 @@ func TestRun_FilterExpressionNamesTheMappedFlags(t *testing.T) {
 		{args: []string{"versions", "list", "--filter", "app=1234567890,platform=IOS"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --app 1234567890 --platform IOS"},
 		{args: []string{"versions", "list", "--app", "1234567890", "--filter", "versionString=8.0.18"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --app 1234567890 --version 8.0.18"},
 		{args: []string{"versions", "list", "--filter", "appStoreState=READY_FOR_SALE"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --state READY_FOR_SALE"},
+		{args: []string{"builds", "list", "--filter", "app=1234567890", "--paginate", "false"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --app 1234567890 --paginate=false"},
+		// A command that may write, or a run the caller limited with a root
+		// flag, is never spelled out: only the mapped flags are named.
+		{args: []string{"review", "submit", "--filter", "app=1234567890", "--version", "1.2.3", "--build-number", "45", "--confirm", "false"}, command: "asc review submit", flag: "--filter", wantTry: "--app 1234567890"},
+		{args: []string{"testflight", "groups", "create", "--filter", "app=1234567890", "--name", "Beta"}, command: "asc testflight groups create", flag: "--filter", wantTry: "--app 1234567890"},
+		{args: []string{"--read-only", "builds", "list", "--filter", "app=1234567890"}, command: "asc builds list", flag: "--filter", wantTry: "--app 1234567890"},
+		{args: []string{"--profile", "staging", "builds", "list", "--filter", "app=1234567890"}, command: "asc builds list", flag: "--filter", wantTry: "--app 1234567890"},
 		// A key with no exact flag, a piece without a key, a repeated key, a
 		// value holding another expression, or a missing value: no value is
 		// guessed, so the mapped flags are named with placeholders.
@@ -793,11 +800,6 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			name: "metadata pull output-dir maps to dir",
 			args: []string{"metadata", "pull", "--app", "1234567890", "--version", "1.0", "--output-dir", "./metadata"},
 			want: "  --dir\n",
-		},
-		{
-			name: "builds upload timeout names the transfer and wait deadlines",
-			args: []string{"builds", "upload", "--app", "1234567890", "--ipa", "app.ipa", "--timeout", "10m"},
-			want: "asc builds upload has no --timeout. ASC_UPLOAD_TIMEOUT bounds the file transfer; --wait and --test-notes wait up to 30m, or ASC_TIMEOUT when it is longer. --verify-timeout only watches briefly for post-commit failures. To wait longer for processing, run asc builds wait --app APP_ID --build-number NUMBER --platform PLATFORM --timeout DURATION.\nFor help:",
 		},
 		{
 			name: "page size maps to limit",
