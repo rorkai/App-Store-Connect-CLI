@@ -57,3 +57,21 @@ func TestWorkflowRun_EmptyResumeStartsNothing(t *testing.T) {
 		t.Errorf("a step ran: %v", err)
 	}
 }
+
+func TestWorkflowRunRefusesFlagsAfterTheTerminator(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	path := writeWorkflowJSON(t, dir, `{"workflows": {"beta": {"steps": ["touch '`+marker+`'"]}}}`)
+
+	_, stderr, code := runWithDeps(t, nil, "workflow", "run", "--dry-run", "--file", path, "--", "beta", "--dry-run=false")
+	if code != rootcmd.ExitUsage || !strings.Contains(stderr, `"--dry-run=false" comes after --`) {
+		t.Fatalf("exit code = %d, stderr = %q; want the flag after -- refused", code, stderr)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("the workflow ran despite --dry-run: %v", err)
+	}
+
+	if _, stderr, code := runWithDeps(t, nil, "workflow", "run", "--dry-run", "--file", path, "--", "beta", "KEY:value"); code != rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d, stderr = %q; want the dry run to pass", code, stderr)
+	}
+}

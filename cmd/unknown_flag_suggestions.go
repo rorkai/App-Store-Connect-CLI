@@ -487,7 +487,9 @@ func guidanceFlagNames(rule removedFlagRule) []string {
 // of the same name (ambiguousFilterKeyNote) never carries a value, and its note
 // is returned for the caller to print unless the filter already names the
 // flag the note points to. The command's own flags the caller passed around
-// the filter stay in place, unless a filter key already names them.
+// the filter stay in place, unless a filter key already names them. A command
+// that can write is not spelled out (filterSuggestionNeedsCaller): only the
+// mapped flags are named, so a copied suggestion never confirms anything.
 func filterSuggestion(analysis invocationAnalysis, commandName string, args []string) (string, string, []string, bool) {
 	command := analysis.command
 	if command == nil || command.FlagSet == nil {
@@ -530,9 +532,14 @@ func filterSuggestion(analysis invocationAnalysis, commandName string, args []st
 
 	var suggestion, safeSuggestion strings.Builder
 	var notes []string
-	suggestion.WriteString(commandName)
-	safeSuggestion.WriteString(commandName)
-	writeCallerFlags(&suggestion, &safeSuggestion, command.FlagSet, args[:index], flags)
+	// Copying a whole command would run it, so only a command that is safe to
+	// run as suggested is spelled out.
+	complete := !filterSuggestionNeedsCaller(command.FlagSet, args)
+	if complete {
+		suggestion.WriteString(commandName)
+		safeSuggestion.WriteString(commandName)
+		writeCallerFlags(&suggestion, &safeSuggestion, command.FlagSet, args[:index], flags)
+	}
 	for i, name := range flags {
 		value := values[i]
 		note, meant, ambiguous := ambiguousFilterKeyNote(command.FlagSet, name)
@@ -545,8 +552,21 @@ func filterSuggestion(analysis invocationAnalysis, commandName string, args []st
 		suggestion.WriteString(" --" + name + " " + value)
 		safeSuggestion.WriteString(" --" + name + " " + filterFlagPlaceholder(name))
 	}
-	writeCallerFlags(&suggestion, &safeSuggestion, command.FlagSet, args[index:], flags)
-	return suggestion.String(), safeSuggestion.String(), notes, true
+	if complete {
+		writeCallerFlags(&suggestion, &safeSuggestion, command.FlagSet, args[index:], flags)
+	}
+	return strings.TrimSpace(suggestion.String()), strings.TrimSpace(safeSuggestion.String()), notes, true
+}
+
+// filterSuggestionNeedsCaller reports whether a filter suggestion may name only
+// the mapped flags: the command takes a confirmation or a dry run, or the
+// caller limited the run with a root flag the suggestion would leave out.
+func filterSuggestionNeedsCaller(flags *flag.FlagSet, args []string) bool {
+	if flags.Lookup("confirm") != nil || flags.Lookup("dry-run") != nil {
+		return true
+	}
+	passed := passedFlagNames(args)
+	return slices.Contains(passed, "read-only") || slices.Contains(passed, rootProfileFlagName)
 }
 
 // writeCallerFlags appends the flags in args that the command defines, except
@@ -575,6 +595,11 @@ func writeCallerFlags(suggestion, safeSuggestion *strings.Builder, flags *flag.F
 					continue
 				}
 				name += "=" + value
+			} else if i < len(args) {
+				if _, err := strconv.ParseBool(args[i]); err == nil {
+					name += "=" + args[i]
+					i++
+				}
 			}
 			suggestion.WriteString(" --" + name)
 			safeSuggestion.WriteString(" --" + name)

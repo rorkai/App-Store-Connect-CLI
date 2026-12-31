@@ -249,7 +249,7 @@ func trailingSnitchFlag(token string, fs *flag.FlagSet) string {
 	}
 
 	name, _, _ := strings.Cut(token[len(prefix):], "=")
-	if fs.Lookup(name) != nil {
+	if fs.Lookup(name) != nil || name == "help" || name == "h" {
 		return prefix + name
 	}
 	return ""

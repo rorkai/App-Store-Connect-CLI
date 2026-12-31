@@ -32,6 +32,12 @@ func TestSnitchUsageErrors(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "RejectsHelpAfterDescription",
+			args:    []string{"snitch", "crash report", "--unknown", "--help"},
+			wantErr: "flags must appear before the description; move --help before the description",
+			deps:    true,
+		},
+		{
 			name:    "FlushSuggestsFileForPositionalPath",
 			args:    []string{"snitch", "flush", "/tmp/snitch.log"},
 			wantErr: "Error: unexpected argument \"/tmp/snitch.log\"\nDid you mean: asc snitch flush --file /tmp/snitch.log\n",
