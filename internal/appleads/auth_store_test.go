@@ -818,11 +818,11 @@ func TestListCredentialsReportsConfigThatStopsCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	useAdsKeychain(t, "work")
-	if _, _, err := GetCredentialsWithSource("work"); err == nil {
-		t.Fatal("commands resolved credentials, want the config error")
+	if _, _, err := GetCredentialsWithSource("work"); !errors.Is(err, config.ErrParse) {
+		t.Fatalf("commands returned %v, want the config error", err)
 	}
-	if listed, err := ListCredentials(); err == nil {
-		t.Fatalf("listed %+v, want the config error that commands return", listed)
+	if listed, err := ListCredentials(); !errors.Is(err, config.ErrParse) {
+		t.Fatalf("listed %+v, error %v, want the config error that commands return", listed, err)
 	}
 }
 

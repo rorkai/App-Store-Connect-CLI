@@ -246,8 +246,8 @@ func TestPaginateAllPlatformChangeHistoryRejectsNullResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient() error: %v", err)
 	}
-	if raw, err := client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil); err == nil {
-		t.Fatalf("PaginateAll() = %s, want an error", raw)
+	if raw, err := client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil); err == nil || !strings.Contains(err.Error(), "response is null") {
+		t.Fatalf("PaginateAll() = %s, error %v, want the null response refused", raw, err)
 	}
 }
 
