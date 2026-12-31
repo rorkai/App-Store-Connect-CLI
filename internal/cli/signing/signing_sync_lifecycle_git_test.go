@@ -468,4 +468,13 @@ func TestRunSigningSyncBatchPlansALeftoverCopyWithoutWrites(t *testing.T) {
 	if got := mutationEvents(events); len(got) != 0 {
 		t.Fatalf("mutations = %v, want none before every target is planned", got)
 	}
+	reads := 0
+	for _, event := range events {
+		if event == "GET /v1/devices" {
+			reads++
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("device lists read = %d, want one for all targets", reads)
+	}
 }

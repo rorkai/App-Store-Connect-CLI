@@ -1105,11 +1105,14 @@ func findCertificates(ctx context.Context, client *asc.Client, profileType, cert
 }
 
 type signingAssetsOptions struct {
-	BundleIDResourceID       string
-	BundleIdentifier         string
-	ProfileType              string
-	CertificateType          string
-	DeviceIDs                []string
+	BundleIDResourceID string
+	BundleIdentifier   string
+	ProfileType        string
+	CertificateType    string
+	DeviceIDs          []string
+	// DevicesListed says that DeviceIDs come from the enabled device list, not
+	// from the user, so they need no check.
+	DevicesListed            bool
 	CreateMissing            bool
 	CreateMissingCertificate bool
 	CertificateCreate        signingCertificateCreateRequest
@@ -1203,7 +1206,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		}
 		if len(options.DeviceIDs) > 0 {
 			ids := uniqueSortedSigningSyncStrings(options.DeviceIDs)
-			if options.ForceForNewDevices {
+			if options.ForceForNewDevices && !options.DevicesListed {
 				if err := checkProfileDeviceIDs(ctx, client, options.ProfileType, ids); err != nil {
 					return nil, err
 				}
