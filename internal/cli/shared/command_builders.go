@@ -191,6 +191,9 @@ type PaginatedListCommandConfig struct {
 	// NextPath is the path of the listed collection, with * for an ID. When
 	// set, a --next URL of another collection is refused.
 	NextPath string
+	// NotFoundHint names the command that lists valid parent IDs. When set, a
+	// 404 for the first page names the parent flag and this command.
+	NotFoundHint JSONHint
 	// Flags registers command-specific flags and returns their validation,
 	// which runs after the --limit, --next and parent checks. The returned
 	// function may be nil.
@@ -291,6 +294,14 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		return errorPrefix
 	}
 
+	fetchError := func(err error) error {
+		err = fmt.Errorf("%s: %w", fetchErrorPrefix, err)
+		if config.NotFoundHint != "" && strings.TrimSpace(*next) == "" {
+			err = WithNotFoundRecovery(err, "--"+parentFlagName, config.NotFoundHint)
+		}
+		return err
+	}
+
 	cmd.Exec = func(ctx context.Context, args []string) error {
 		if err := d.ValidatePaginationFlags(ctx, fs, usageErrorPrefix(), limitMax, nextConflicts...); err != nil {
 			return err
@@ -374,7 +385,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			if config.NoSpinner {
 				firstPage, err := fetchFirst(requestCtx)
 				if err != nil {
-					return fmt.Errorf("%s: %w", fetchErrorPrefix, err)
+					return fetchError(err)
 				}
 				resp, err = asc.PaginateAll(requestCtx, firstPage, fetchNext)
 				if err != nil {
@@ -392,7 +403,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 
 		resp, err := config.FetchPage(requestCtx, client, resolvedParentID, *limit, *next)
 		if err != nil {
-			return fmt.Errorf("%s: %w", fetchErrorPrefix, err)
+			return fetchError(err)
 		}
 
 		return d.PrintOutput(resp, *output.Output, *output.Pretty)

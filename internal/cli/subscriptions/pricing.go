@@ -43,6 +43,9 @@ type subscriptionPriceSummary struct {
 	ProceedsYear2      *subMoney `json:"proceedsYear2,omitempty"`
 	// priceErr is why a subscription with a price has no CurrentPrice.
 	priceErr error
+	// startsOn is set when CurrentPrice is a scheduled price that is not in
+	// effect yet.
+	startsOn string
 }
 
 type subMoney struct {
@@ -165,9 +168,13 @@ func buildSubscriptionsPricingSummaryCommand(d *shared.Deps,
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing: %w", err)
 			}
-			for _, summary := range summaries {
+			for i, summary := range summaries {
 				if summary.priceErr != nil {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: subscription %s has a current price that is not shown: %v\n", summary.ID, summary.priceErr)
+				}
+				if summary.startsOn != "" && summary.CurrentPrice != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Note: subscription %s has no current price in %s; %s %s starts on %s.\n", summary.ID, territoryFilter, summary.CurrentPrice.Amount, summary.CurrentPrice.Currency, summary.startsOn)
+					summaries[i].CurrentPrice, summaries[i].Proceeds, summaries[i].ProceedsYear2 = nil, nil, nil
 				}
 			}
 
@@ -391,6 +398,7 @@ func resolveSubscriptionPriceSummaryForStartDate(
 	if value.unreadablePriceID != "" {
 		summary.priceErr = &shared.UnreadablePricesError{IDs: []string{value.unreadablePriceID}}
 	}
+	summary.startsOn = value.startsOn
 	if value.CustomerPrice != "" {
 		summary.CurrentPrice = &subMoney{Amount: value.CustomerPrice, Currency: currency}
 	}
@@ -410,6 +418,8 @@ type subscriptionPricePointValue struct {
 	ProceedsYear2 string
 	// unreadablePriceID names a price whose price point or amount is missing.
 	unreadablePriceID string
+	// startsOn is set for a price that is not in effect yet.
+	startsOn string
 }
 
 type subscriptionPriceCandidate struct {
@@ -471,6 +481,7 @@ func selectCurrentSubscriptionPriceValue(
 	case bestUndated != nil:
 		return bestUndated.value, bestUndated.value.unreadablePriceID == ""
 	case bestFuture != nil:
+		bestFuture.value.startsOn = bestFuture.startAt.Format("2006-01-02")
 		return bestFuture.value, bestFuture.value.unreadablePriceID == ""
 	default:
 		return subscriptionPricePointValue{}, false
