@@ -1,6 +1,7 @@
 package builds
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -62,7 +63,21 @@ type buildsWaitTimeout struct {
 	output        shared.OutputFlags
 	selector      appBuildWaitSelector
 	sinceValue    string
-	observed      buildWaitObservation
+	// typedAppID is the app of --app next to --build-id.
+	typedAppID string
+	observed   buildWaitObservation
+}
+
+// requireOwner refuses a build outside the app of --app next to --build-id.
+func (t *buildsWaitTimeout) requireOwner(ctx context.Context, client *asc.Client, buildID string) error {
+	err := requireBuildOfApp(ctx, client, t.typedAppID, buildID)
+	if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+		return t.processingTimeout(buildID)
+	}
+	if err != nil {
+		return fmt.Errorf("builds wait: %w", err)
+	}
+	return nil
 }
 
 // discoveryTimeout reports a wait that never found a build for its selector.
@@ -112,7 +127,7 @@ func (t *buildsWaitTimeout) uploadTimeout(uploadID string) error {
 		result.BuildNumber = result.Upload.BuildNumber
 		state = describeBuildWaitPendingUpload(result.Upload)
 	}
-	return t.finish(prefix, state, result, []buildsWaitResumeFlag{{name: "build-id", value: uploadID}})
+	return t.finish(prefix, state, result, appendOptionalResumeFlag([]buildsWaitResumeFlag{{name: "build-id", value: uploadID}}, "app", t.typedAppID))
 }
 
 // processingTimeout reports a wait whose build had not finished processing.
@@ -141,7 +156,7 @@ func (t *buildsWaitTimeout) processingTimeout(buildID string) error {
 		)
 	}
 
-	return t.finish(prefix, state, result, []buildsWaitResumeFlag{{name: "build-id", value: result.BuildID}})
+	return t.finish(prefix, state, result, appendOptionalResumeFlag([]buildsWaitResumeFlag{{name: "build-id", value: result.BuildID}}, "app", t.typedAppID))
 }
 
 func (t *buildsWaitTimeout) newResult(phase string) *asc.BuildWaitPendingResult {

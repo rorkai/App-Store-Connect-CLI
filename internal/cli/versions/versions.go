@@ -488,7 +488,7 @@ equivalent to --include appStoreVersionSubmission.`,
 					return fmt.Errorf("versions view: %w", err)
 				}
 				if _, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, typedAppID, trimmedID, ""); err != nil {
-					return fmt.Errorf("versions view: %w", err)
+					return fmt.Errorf("versions view: %w", shared.WithAppStoreVersionIDRecovery(err))
 				}
 			}
 

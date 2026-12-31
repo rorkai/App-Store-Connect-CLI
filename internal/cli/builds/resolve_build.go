@@ -168,11 +168,15 @@ func requireBuildOfApp(ctx context.Context, client *asc.Client, app, buildID str
 	if err != nil {
 		return err
 	}
-	owner, err := client.GetBuildAppRelationship(ctx, buildID)
+	owner, err := client.GetBuildAppRelationship(asc.WithNoRedirectReads(ctx), buildID)
 	if err != nil {
 		return fmt.Errorf("read the app of build %s: %w", buildID, err)
 	}
-	if ownerID := strings.TrimSpace(owner.Data.ID); ownerID != appID {
+	ownerID := strings.TrimSpace(owner.Data.ID)
+	if owner.Data.Type != asc.ResourceTypeApps || ownerID == "" {
+		return fmt.Errorf("build %q returned no owning app", buildID)
+	}
+	if ownerID != appID {
 		return shared.WithDiagnostic(shared.NewValidationError(&shared.AppScopeMismatchError{
 			Err:        fmt.Errorf("build %q belongs to app %q, not %q", buildID, ownerID, appID),
 			OwnerAppID: ownerID, SelectedAppID: appID,

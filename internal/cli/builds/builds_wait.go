@@ -162,17 +162,16 @@ Examples:
 				sinceValue: sinceValue,
 				observed:   buildWaitObservation{readVersion: true},
 			}
-			var typedAppID string
 			ownerChecked := buildValue == ""
 			if buildValue != "" {
-				typedAppID, err = shared.ResolveAppIDWithExactLookup(requestCtx, client, *appID)
+				timedOut.typedAppID, err = shared.ResolveAppIDWithExactLookup(requestCtx, client, *appID)
 				if err != nil {
 					return fmt.Errorf("builds wait: %w", err)
 				}
-				err = requireBuildOfApp(requestCtx, client, typedAppID, buildValue)
+				err = timedOut.requireOwner(requestCtx, client, buildValue)
 				// An upload ID has no build to check until the wait finds it.
 				if err != nil && !asc.IsNotFound(err) {
-					return fmt.Errorf("builds wait: %w", err)
+					return err
 				}
 				ownerChecked = err == nil
 				buildResp = &asc.BuildResponse{
@@ -222,6 +221,10 @@ Examples:
 				}
 				if err == nil {
 					waitBuildID = uploaded.Data.ID
+					if err := timedOut.requireOwner(requestCtx, client, waitBuildID); err != nil {
+						return err
+					}
+					ownerChecked = true
 					timedOut.observed.sawBuild(uploaded)
 					buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
 				}
@@ -239,8 +242,8 @@ Examples:
 			}
 
 			if !ownerChecked {
-				if err := requireBuildOfApp(requestCtx, client, typedAppID, waitBuildID); err != nil {
-					return fmt.Errorf("builds wait: %w", err)
+				if err := timedOut.requireOwner(requestCtx, client, waitBuildID); err != nil {
+					return err
 				}
 			}
 
