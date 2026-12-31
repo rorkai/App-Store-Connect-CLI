@@ -14,7 +14,7 @@ var (
 	yamlCredentialFlowStart   = lazyMustCompile(`(?im)^([ \t]*(?:-[ \t]+)?` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*)([\[{])`)
 	yamlExplicitCredentialKey = lazyMustCompile(`(?i)^[ \t]*(?:-[ \t]+)?\?[ \t]+` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*(?:#[^\r\n]*)?$`)
 	yamlBlockScalarIndicator  = lazyMustCompile(`^[|>](?:[+-]?[1-9]?|[1-9][+-]?)$`)
-	yamlCredentialAlias       = lazyMustCompile(`(?im)^[ \t]*(?:-[ \t]+)?` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*\*([a-z0-9_-]+)[ \t]*(?:#[^\r\n]*)?$`)
+	yamlCredentialAlias       = lazyMustCompile(`(?im)(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*\*([a-z0-9_-]+)`)
 	yamlDocumentBoundary      = lazyMustCompile(`^(?:---|\.\.\.)(?:[ \t]|$)`)
 	yamlValueAlias            = lazyMustCompile(`\*([a-zA-Z0-9_-]+)\b`)
 	yamlAnchor                = lazyMustCompile(`&([a-zA-Z0-9_-]+)\b`)
@@ -508,6 +508,12 @@ func redactYAMLCredentialAliases(value string) (string, bool) {
 	for _, match := range yamlCredentialAlias.FindAllStringSubmatch(value, -1) {
 		aliases[match[1]] = struct{}{}
 	}
+	return redactYAMLAnchorValues(value, aliases)
+}
+
+// redactYAMLAnchorValues redacts the value behind each anchor that a
+// credential's alias names.
+func redactYAMLAnchorValues(value string, aliases map[string]struct{}) (string, bool) {
 	if len(aliases) == 0 {
 		return value, false
 	}
@@ -559,8 +565,10 @@ func redactYAMLValueBlock(lines []string, line int, prefix, inlineValue string, 
 }
 
 func yamlAnchorValueIndent(prefix string) (int, bool) {
-	if colon := strings.LastIndexByte(prefix, ':'); colon >= 0 && strings.TrimSpace(prefix[colon+1:]) == "" {
-		return yamlKeyIndent(prefix), true
+	if colon := strings.LastIndexByte(prefix, ':'); colon >= 0 {
+		if rest, _ := trimYAMLNodeProperties(prefix[colon+1:]); strings.TrimSpace(rest) == "" {
+			return yamlKeyIndent(prefix), true
+		}
 	}
 	if strings.TrimSpace(prefix) == "-" {
 		return leadingIndent(prefix), true

@@ -938,6 +938,36 @@ status: failed`,
 			input: "client-key-data: b3BhcXVlLXByaXZhdGUta2V5\nclient-certificate-data: public-certificate",
 			want:  "client-key-data: [REDACTED]\nclient-certificate-data: public-certificate",
 		},
+		{
+			name:  "aliased value of a named credential",
+			input: "source: &shared DEMO_VALUE\nother: &mode fast\nenv:\n  - name: API_TOKEN\n    value: *shared\n  - name: MODE\n    value: *mode",
+			want:  "source: &shared [REDACTED]\nother: &mode fast\nenv:\n  - name: API_TOKEN\n    value: [REDACTED]\n  - name: MODE\n    value: *mode",
+		},
+		{
+			name:  "aliased value of a named credential in a flow mapping",
+			input: "source: !!str &shared DEMO_VALUE\nenv:\n  - {name: API_TOKEN, value: *shared}",
+			want:  "source: !!str &shared [REDACTED]\nenv:\n  - {name: API_TOKEN, value: [REDACTED]}",
+		},
+		{
+			name:  "aliased credentials in a flow mapping",
+			input: "a: &a DEMO_VALUE\nb: &b DEMO_VALUE\nenv: {API_TOKEN: *a, PASSWORD: *b}",
+			want:  "a: &a [REDACTED]\nb: &b [REDACTED]\nenv: {API_TOKEN: [REDACTED], PASSWORD: [REDACTED]}",
+		},
+		{
+			name:  "value of a named credential on the next line",
+			input: "- name: API_TOKEN\n  value:\n    DEMO_VALUE\n  other: plain",
+			want:  "- name: API_TOKEN\n  value: [REDACTED]\n  other: plain",
+		},
+		{
+			name:  "Kubernetes Secret block scalar that starts with a number sign",
+			input: "kind: Secret\nstringData:\n  config: |\n    #DEMO_VALUE\n  # comment\nstatus: failed",
+			want:  "kind: Secret\nstringData:\n  config: [REDACTED]\n    [REDACTED]\n  # comment\nstatus: failed",
+		},
+		{
+			name:  "Kubernetes Secret value on the next line",
+			input: "kind: Secret\nstringData:\n  config:\n    DEMO_VALUE\n  tagged: !!str\n    DEMO_VALUE\nstatus: failed",
+			want:  "kind: Secret\nstringData:\n  config:\n    [REDACTED]\n  tagged: [REDACTED]\n    [REDACTED]\nstatus: failed",
+		},
 	})
 }
 

@@ -29,9 +29,11 @@ func redactSensitiveYAMLNameValuePairs(value string) (string, bool) {
 
 func redactSensitiveYAMLNameValueDocument(lines []string) (string, bool) {
 	scalarAnchors := collectYAMLScalarAnchors(lines)
-	blockChanged := redactSensitiveYAMLBlockNameValuePairs(lines, scalarAnchors)
+	valueAliases := make(map[string]struct{})
+	blockChanged := redactSensitiveYAMLBlockNameValuePairs(lines, scalarAnchors, valueAliases)
 	redacted := strings.Join(lines, "")
-	redacted, flowChanged := redactSensitiveYAMLFlowNameValuePairs(redacted, scalarAnchors)
+	redacted, flowChanged := redactSensitiveYAMLFlowNameValuePairs(redacted, scalarAnchors, valueAliases)
+	redacted, _ = redactYAMLAnchorValues(redacted, valueAliases)
 	return redacted, blockChanged || flowChanged
 }
 
@@ -57,7 +59,9 @@ func collectYAMLScalarAnchors(lines []string) map[string]string {
 	return anchors
 }
 
-func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[string]string) bool {
+// redactSensitiveYAMLBlockNameValuePairs redacts the values of credentials and
+// adds the anchors that they alias to valueAliases.
+func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[string]string, valueAliases map[string]struct{}) bool {
 	changed := false
 	for line := 0; line < len(lines); line++ {
 		content, _ := splitLineEnding(lines[line])
@@ -86,8 +90,20 @@ func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[st
 				continue
 			}
 			scalar := kubernetesYAMLScalar(valueContent[candidateValueStart:])
-			if scalar == "" || scalar == redactionMarker || scalar == privateKeyRedactionMarker {
+			if scalar == redactionMarker || scalar == privateKeyRedactionMarker {
 				continue
+			}
+			if next := nextYAMLContentLine(lines, candidate+1); scalar == "" {
+				if next == len(lines) || leadingIndent(lines[next]) <= mappingIndent {
+					continue
+				}
+				redactYAMLScalarContinuations(lines, candidate, mappingIndent, "|", 0)
+				lines[candidate] = strings.TrimRight(valueContent[:candidateValueStart], " \t") + " " + redactionMarker + ending
+				changed = true
+				continue
+			}
+			if alias, ok := strings.CutPrefix(scalar, "*"); ok {
+				valueAliases[alias] = struct{}{}
 			}
 			redactYAMLScalarContinuations(lines, candidate, mappingIndent, valueContent, candidateValueStart)
 			lines[candidate] = valueContent[:candidateValueStart] + redactionMarker + ending
@@ -97,9 +113,9 @@ func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[st
 	return changed
 }
 
-func redactSensitiveYAMLFlowNameValuePairs(value string, scalarAnchors map[string]string) (string, bool) {
+func redactSensitiveYAMLFlowNameValuePairs(value string, scalarAnchors map[string]string, valueAliases map[string]struct{}) (string, bool) {
 	return redactEachObject(value, nextYAMLFlowObjectStart, findYAMLFlowEnd, false, func(object string) (string, bool) {
-		return redactSensitiveYAMLFlowNameValueObject(object, scalarAnchors)
+		return redactSensitiveYAMLFlowNameValueObject(object, scalarAnchors, valueAliases)
 	})
 }
 
@@ -129,7 +145,7 @@ func nextYAMLFlowObjectStart(value string, start int) int {
 	return -1
 }
 
-func redactSensitiveYAMLFlowNameValueObject(object string, scalarAnchors map[string]string) (string, bool) {
+func redactSensitiveYAMLFlowNameValueObject(object string, scalarAnchors map[string]string, valueAliases map[string]struct{}) (string, bool) {
 	if len(object) < 2 || object[0] != '{' || object[len(object)-1] != '}' {
 		return object, false
 	}
@@ -145,6 +161,9 @@ func redactSensitiveYAMLFlowNameValueObject(object string, scalarAnchors map[str
 		property := properties[index]
 		if !strings.EqualFold(property.key, "value") || property.value == "" {
 			continue
+		}
+		if alias, ok := strings.CutPrefix(property.value, "*"); ok {
+			valueAliases[alias] = struct{}{}
 		}
 		start, end := unquotedYAMLFlowValue(object, property.start, property.end)
 		if object[start:end] != redactionMarker {
