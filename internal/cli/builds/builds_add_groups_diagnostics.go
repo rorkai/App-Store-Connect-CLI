@@ -81,17 +81,6 @@ func reportBuildBetaGroupAssignmentFailure(
 		"Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying.")
 }
 
-// rejectsInternalGroup reports whether Apple's 422 names an internal group, as
-// it does when the request includes an internal group with access to all builds.
-func rejectsInternalGroup(apiErr *asc.APIError) bool {
-	for _, text := range append([]string{apiErr.Title, apiErr.Detail}, apiErr.AllDetails...) {
-		if strings.Contains(strings.ToLower(text), "internal group") {
-			return true
-		}
-	}
-	return false
-}
-
 func reportBuildBetaGroupAssignmentDryRun(
 	ctx context.Context,
 	d *shared.Deps,
@@ -146,11 +135,13 @@ func readBuildBetaGroupStateDiagnostics(
 	defer cancel()
 
 	lines := make([]string, 0, 4)
+	encryptionUnanswered := false
 	if build, err := client.GetBuild(diagnosticCtx, buildID); err == nil && build != nil {
 		if summary := formatCurrentBuildState(build.Data.Attributes); summary != "" {
 			lines = append(lines, summary)
 		}
 		lines = append(lines, buildStateGuidance(buildID, build.Data.Attributes)...)
+		encryptionUnanswered = build.Data.Attributes.UsesNonExemptEncryption == nil
 	}
 
 	if includesExternal {
@@ -164,6 +155,17 @@ func readBuildBetaGroupStateDiagnostics(
 						lines = append(lines, "A beta app review submission (--submit) would be refused: "+shared.OtherBuildInBetaReviewSummary(*other), shared.ExpireOtherBuildInBetaReviewAdvice(other.ID))
 					}
 				}
+			}
+		}
+	} else if encryptionUnanswered {
+		detail, err := client.GetBuildBuildBetaDetail(diagnosticCtx, buildID)
+		if err != nil || detail == nil {
+			return lines
+		}
+		if state := strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.InternalBuildState)); state != "" {
+			lines = append(lines, "Current internal beta state: internalBuildState="+state)
+			if state == "MISSING_EXPORT_COMPLIANCE" {
+				lines = append(lines, externalBetaStateGuidance(buildID, state)...)
 			}
 		}
 	}

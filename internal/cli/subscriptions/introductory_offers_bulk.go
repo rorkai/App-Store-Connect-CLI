@@ -596,8 +596,16 @@ func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *share
 		return nil, fmt.Errorf("failed to fetch subscription availability territories: %w", err)
 	}
 
+	var count priceCollectionCount
+	if err := checkPriceCollectionPage(&count, firstPage, "availability territory", asc.ResourceTypeTerritories); err != nil {
+		return nil, err
+	}
 	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		return fetchPage(asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
+		page, err := fetchPage(asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
+		if err != nil {
+			return nil, err
+		}
+		return page, checkPriceCollectionPage(&count, page, "availability territory", asc.ResourceTypeTerritories)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("paginate subscription availability territories: %w", err)

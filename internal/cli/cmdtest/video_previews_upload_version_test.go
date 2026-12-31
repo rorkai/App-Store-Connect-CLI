@@ -38,7 +38,7 @@ func (f *previewVersionFake) RoundTrip(req *http.Request) (*http.Response, error
 		f.requests = append(f.requests, req.Method+" "+path)
 	}
 	preview := func(id, state string) string {
-		return fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"fileName":"old.mov","assetDeliveryState":{"state":%q}}}`, id, state)
+		return fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"fileName":"old.mov","assetDeliveryState":{"state":%q},"videoDeliveryState":{"state":%q}}}`, id, state, state)
 	}
 	list := func(item func(string) string) (*http.Response, error) {
 		var items []string

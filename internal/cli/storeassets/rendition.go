@@ -98,11 +98,8 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 // unusablePreview reports a preview that App Store Connect rejected or that was
 // never fully uploaded, so it does not stand in for the local file.
 func unusablePreview(attrs asc.AppPreviewAttributes) bool {
-	if video := attrs.VideoDeliveryState; video != nil && video.State != nil && strings.EqualFold(*video.State, "FAILED") {
-		return true
-	}
 	delivery := attrs.AssetDeliveryState
-	return delivery != nil && (strings.EqualFold(delivery.State, "FAILED") || strings.EqualFold(delivery.State, "AWAITING_UPLOAD"))
+	return assets.IsFailedPreview(attrs) || (delivery != nil && strings.EqualFold(delivery.State, "AWAITING_UPLOAD"))
 }
 
 func unusablePreviewError(preview *PreviewLayout, id string) error {
@@ -137,6 +134,9 @@ func (p *ImportPlan) checkPreviewMatches(ctx, trackedBase context.Context, clien
 		found := false
 		for _, item := range items {
 			if item.ID == preview.existingID && strings.EqualFold(item.Attributes.SourceFileChecksum, preview.sourceChecksum) {
+				if unusablePreview(item.Attributes) {
+					return unusablePreviewError(preview, item.ID)
+				}
 				found = true
 				break
 			}

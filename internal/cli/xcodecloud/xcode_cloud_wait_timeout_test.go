@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -43,6 +44,23 @@ func TestXcodeCloudWaitsKeepContextCause(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestXcodeCloudWaitTimeoutWithoutAStatusIsNotCalledNotReady(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	synctest.Test(t, func(t *testing.T) {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded })
+		reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"ciBuildRuns","id":"run-1"}}`))
+		client := newDoctorLogTestClient(t, reg)
+		d := shared.DefaultDeps()
+		d.IO.ErrOut = &bytes.Buffer{}
+		d.Client = func() (*asc.Client, error) { return client, nil }
+		err := newXcodeCloudStatusCommand(d).ParseAndRun(t.Context(), []string{"--run-id", "run-1", "--wait", "--poll-interval", "40s", "--timeout", "1m"})
+		if diagnostic, ok := shared.DiagnosticFromError(err); ok || !errors.Is(err, shared.ErrTimeoutFlagDeadline) {
+			t.Fatalf("error = %v, diagnostic = %q, want an unclassified --timeout deadline", err, diagnostic.Code)
+		}
+	})
 }
 
 func TestXcodeCloudStatusRecovery(t *testing.T) {

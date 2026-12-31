@@ -44,8 +44,9 @@ func planOfferCodeForAllTerritories(
 		return prices, nil, nil
 	}
 
-	pricePointID, err := shared.WaitOutRateLimit(ctx, func() (string, error) {
-		return findPricePoint(ctx, d, client, subscriptionID, priceTerritory, price)
+	base, err := shared.WaitOutRateLimit(ctx, func() (equalization, error) {
+		id, customerPrice, err := findPricePoint(ctx, d, client, subscriptionID, priceTerritory, price)
+		return equalization{Price: customerPrice, PricePointID: id}, err
 	})
 	if err != nil {
 		if _, ok := shared.DiagnosticFromError(err); ok {
@@ -54,7 +55,7 @@ func planOfferCodeForAllTerritories(
 		return nil, nil, fmt.Errorf("%s: %w", offerCodesCreateCommandName, err)
 	}
 	equalizations, err := shared.WaitOutRateLimit(ctx, func() ([]equalization, error) {
-		return fetchEqualizations(ctx, d, client, pricePointID, priceTerritory)
+		return fetchEqualizations(ctx, d, client, base.PricePointID, priceTerritory)
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", offerCodesCreateCommandName, err)
@@ -63,7 +64,7 @@ func planOfferCodeForAllTerritories(
 	for _, equal := range equalizations {
 		byTerritory[strings.ToUpper(equal.Territory)] = equal
 	}
-	byTerritory[priceTerritory] = equalization{Price: price, PricePointID: pricePointID}
+	byTerritory[priceTerritory] = base
 
 	var missing []string
 	for _, territory := range territories {

@@ -2859,6 +2859,36 @@ func TestWebPrivacyApplyTrackingDeleteRefusal(t *testing.T) {
 	}
 }
 
+func TestWebPrivacyApplyDoesNotPromiseARerunAfterABrokerRefusal(t *testing.T) {
+	fixture := handlertest.New(t)
+	stubPrivacyWebSession(t, func(req *http.Request) (*http.Response, error) {
+		if resp, ok := privacyCatalogRoundTrip(req); ok {
+			return resp, nil
+		}
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/iris/v1/apps/"+privacyTestAppID+"/dataUsages":
+			return privacyJSONResponse(req, `{"data":[]}`), nil
+		case req.Method == http.MethodPost && req.URL.Path == "/iris/v1/appDataUsages":
+			return nil, &webcore.BrokerError{Status: http.StatusForbidden, Message: "Use the other command."}
+		default:
+			return fixture.Response("unexpected request: %s %s", req.Method, req.URL.Path), nil
+		}
+	})
+	d, depsStdout, depsStderr := newWebTestDeps()
+	cmd := newWebPrivacyApplyCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--app", privacyTestAppID, "--file", writePrivacyDeclarationForTest(t), "--output", "json"}); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
+		if err := cmd.Exec(context.Background(), nil); err == nil {
+			t.Fatal("a refused change must fail")
+		}
+	})
+	if !strings.Contains(stderr, "a rerun gets the same answer") || !strings.Contains(stderr, "Use the other command.") || strings.Contains(stderr, "converges") {
+		t.Fatalf("stderr = %q", stderr)
+	}
+}
+
 func TestWebPrivacyApplyOmitsRemainingChangesWhenTheRecheckFails(t *testing.T) {
 	fixture := handlertest.New(t)
 	listCount := 0

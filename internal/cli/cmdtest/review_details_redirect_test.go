@@ -180,8 +180,8 @@ func TestReviewDetailsSelectedReadsRefuseRedirects(t *testing.T) {
 				}
 			}
 			code := cmd.RunWithDeps(test.args, "1.2.3", deps)
-			if test.appChanges && (appLookups != 1 || !strings.Contains(stderr.String(), "belongs to app")) {
-				t.Fatalf("app lookups=%d stderr=%q, want one lookup and ownership refusal", appLookups, stderr)
+			if test.appChanges && (appLookups == 0 || !strings.Contains(stderr.String(), "belongs to app")) {
+				t.Fatalf("app lookups=%d stderr=%q, want the first selection kept and an ownership refusal", appLookups, stderr)
 			}
 			mu.Lock()
 			defer mu.Unlock()

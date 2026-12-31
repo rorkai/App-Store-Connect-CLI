@@ -451,15 +451,28 @@ func TestSubscriptionsOfferCodesCreateAllTerritoriesNamesTerritoriesWithoutPrice
 	t.Run("dry run", func(t *testing.T) {
 		reg := offerCodeAllTerritoriesRegistry(t, "USA", "ITA", "XKS")
 		registerOfferCodeEqualPrices(reg)
-		stdout, _, err := runCommand(t, offerCodeAllTerritoriesArgs("PAY_AS_YOU_GO", "--price", "4.79", "--price-territory", "ITA", "--dry-run"))
+		stdout, _, err := runCommand(t, offerCodeAllTerritoriesArgs("PAY_AS_YOU_GO", "--price", "4.794", "--price-territory", "ITA", "--dry-run"))
 		if err != nil {
 			t.Fatalf("dry run error: %v", err)
 		}
 		want := `{"subscriptionId":"8000000001","name":"Spring","offerMode":"PAY_AS_YOU_GO","dryRun":true,"allTerritories":true,"total":2,"prices":[{"territory":"ITA","customerPrice":"4.79","pricePointId":"pp-it"},{"territory":"USA","customerPrice":"4.99","pricePointId":"pp-us"}],"missingTerritories":["XKS"]}`
-		if strings.TrimSpace(stdout) != want {
-			t.Fatalf("dry run = %s, want %s", stdout, want)
-		}
+		assertJSONDocumentEqual(t, []byte(stdout), []byte(want))
 	})
+}
+
+func TestSubscriptionsOfferCodesCreateAllTerritoriesRefusesIncompleteAvailability(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"availability-1"}}`))
+	reg.Register(asctest.GET("/v1/subscriptionAvailabilities/availability-1/availableTerritories", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"ITA"}],"links":{},"meta":{"paging":{"total":3,"limit":200}}}`))
+	_, _, err := runCommand(t, offerCodeAllTerritoriesArgs("FREE_TRIAL"))
+	if err == nil || !strings.Contains(err.Error(), "received 2 of 3") {
+		t.Fatalf("error = %v, want a refusal before the write", err)
+	}
 }
 
 func TestSubscriptionsOfferCodesCreateRefusesConflictingPriceSelectors(t *testing.T) {
@@ -478,6 +491,37 @@ func TestSubscriptionsOfferCodesCreateRefusesConflictingPriceSelectors(t *testin
 		_, stderr, err := runCommand(t, offerCodeAllTerritoriesArgs(test.mode, test.extra...))
 		if err == nil || !strings.Contains(stderr, test.wantErr) {
 			t.Errorf("%v: stderr %q, error %v; want %q", test.extra, stderr, err, test.wantErr)
+		}
+	}
+}
+
+func TestSubscriptionsOfferCodePricesTableShowsTerritoryAndPrice(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptionOfferCodes/code-1/prices", "include=territory,subscriptionPricePoint", "filter[territory]=USA,DEU"),
+		asctest.JSON(http.StatusOK, `{"data":[
+			{"type":"subscriptionOfferCodePrices","id":"price-us","relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-us"}}}},
+			{"type":"subscriptionOfferCodePrices","id":"price-de","relationships":{"territory":{"data":{"type":"territories","id":"DEU"}}}}
+		],"included":[
+			{"type":"territories","id":"USA","attributes":{"currency":"USD"}},
+			{"type":"territories","id":"DEU","attributes":{"currency":"EUR"}},
+			{"type":"subscriptionPricePoints","id":"pp-us","attributes":{"customerPrice":"39.99"}}
+		],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptionOfferCodes/code-1/prices"}}`))
+
+	stdout, stderr, err := runCommand(t, []string{
+		"subscriptions", "offers", "offer-codes", "prices",
+		"--offer-code-id", "code-1", "--territory", "US,Germany", "--output", "markdown",
+	})
+	if err != nil || stderr != "" {
+		t.Fatalf("run error: %v, stderr %q", err, stderr)
+	}
+	rows := strings.Join(strings.Fields(stdout), " ")
+	for _, want := range []string{"| price-us | USA | pp-us | 39.99 | USD |", "| price-de | DEU | | | EUR |"} {
+		if !strings.Contains(rows, want) {
+			t.Fatalf("expected row %q in %q", want, stdout)
 		}
 	}
 }

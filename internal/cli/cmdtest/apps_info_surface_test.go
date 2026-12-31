@@ -59,6 +59,27 @@ func TestAppsInfoViewIncludeFailsWhenAppInfoIsAmbiguous(t *testing.T) {
 	}
 }
 
+func TestAppsInfoListReadsEveryPage(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/100000001/appInfos", "include=primaryCategory"), asctest.JSON(http.StatusOK,
+		`{"data":[{"type":"appInfos","id":"info-old"}],"included":[{"type":"appCategories","id":"GAMES"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/100000001/appInfos?cursor=next"}}`))
+	reg.Register(asctest.GET("/v1/apps/100000001/appInfos", "cursor=next"), asctest.JSON(http.StatusOK,
+		`{"data":[{"type":"appInfos","id":"info-current"}],"included":[{"type":"appCategories","id":"SPORTS"}],"links":{}}`))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "apps", "info", "list", "--app", "100000001", "--include", "primaryCategory", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error: %v, stderr %q", err, stderr)
+	}
+	for _, want := range []string{"info-old", "info-current", "GAMES", "SPORTS"} {
+		if !strings.Contains(stdout, want) {
+			t.Fatalf("stdout=%q, want %s from both pages", stdout, want)
+		}
+	}
+	if strings.Contains(stdout, "cursor=next") {
+		t.Fatalf("stdout=%q, want no link to a page that was already read", stdout)
+	}
+}
+
 func TestAppsInfoRelationshipsViewIncludesEveryCategory(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/apps/100000001/appInfos"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"READY_FOR_DISTRIBUTION"}}]}`))

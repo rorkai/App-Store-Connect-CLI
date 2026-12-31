@@ -262,6 +262,52 @@ func TestVideoPreviewsListReadsEveryPreviewSetPage(t *testing.T) {
 	}
 }
 
+// Catches a preview list or download that leaves out the previews after the
+// first page of a set or of its order, when the included relationship says that
+// there are more, and an empty set listed as null.
+func TestVideoPreviewsReadEveryPageOfASet(t *testing.T) {
+	const api = "https://api.appstoreconnect.apple.com"
+	const others = `{"type":"appPreviews","id":"preview-2","attributes":{"fileName":"two.mov"}},{"type":"appPreviews","id":"preview-3","attributes":{"fileName":"zero.mov"}}`
+	const first = `{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"one.mov"}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		more := req.URL.Query().Get("cursor") == "two"
+		switch path := req.URL.Path; {
+		case path == "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"},"relationships":{"appPreviews":{"data":[{"type":"appPreviews","id":"preview-1"}],"meta":{"paging":{"limit":1,"nextCursor":"two"}}}}},{"type":"appPreviewSets","id":"set-2","attributes":{"previewType":"IPHONE_67"}}],"included":[`+first+`]}`)
+		case path == "/v1/appPreviewSets/set-1/appPreviews" && more:
+			writeScreenshotsListJSON(t, w, `{"data":[`+others+`]}`)
+		case path == "/v1/appPreviewSets/set-1/appPreviews":
+			writeScreenshotsListJSON(t, w, `{"data":[`+first+`],"links":{"next":"`+api+path+`?cursor=two"}}`)
+		case path == "/v1/appPreviewSets/set-1/relationships/appPreviews" && more:
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviews","id":"preview-3"},{"type":"appPreviews","id":"preview-2"}]}`)
+		case path == "/v1/appPreviewSets/set-1/relationships/appPreviews":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviews","id":"preview-1"}],"links":{"next":"`+api+path+`?cursor=two"}}`)
+		case strings.HasPrefix(path, "/v1/appPreviewSets/set-2/"):
+			writeScreenshotsListJSON(t, w, `{"data":[]}`)
+		case strings.HasPrefix(path, "/v1/appPreviews/"): // the video is not ready
+			writeScreenshotsListJSON(t, w, `{"data":{"type":"appPreviews","id":"`+strings.TrimPrefix(path, "/v1/appPreviews/")+`"}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			http.Error(w, "unexpected request", http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	for _, args := range [][]string{
+		{"video-previews", "list", "--version-localization", "loc-1", "--output", "json"},
+		{"video-previews", "download", "--version-localization", "loc-1", "--output-dir", t.TempDir(), "--format", "json"},
+	} {
+		stdout, stderr, _ := runRootWithDeps(t, stubServerClient(t, server), args...)
+		one, two, three := strings.Index(stdout, `"preview-1"`), strings.Index(stdout, `"preview-2"`), strings.Index(stdout, `"preview-3"`)
+		if one < 0 || three < one || two < three {
+			t.Errorf("%s: want previews 1, 3 and 2 in this order, stdout %q, stderr %q", args[1], stdout, stderr)
+		}
+		if args[1] == "list" && !strings.Contains(stdout, `"previews":[]`) {
+			t.Errorf("empty set is not listed as an empty array: %s", stdout)
+		}
+	}
+}
+
 func TestVideoPreviewsListReadsAWholeVersion(t *testing.T) {
 	client := screenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
 		switch req.URL.Path {

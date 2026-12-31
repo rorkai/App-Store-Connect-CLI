@@ -79,7 +79,7 @@ func generateManualExportOptions(ctx context.Context, archivePath, teamID, metho
 		return generateMacManualExportOptions(ctx, archivePath, teamID)
 	}
 	if platform != "IOS" && platform != "TV_OS" {
-		return manualExportOptions{}, inputErrorf("--signing-style", "manual signing export options generation only supports iOS, tvOS, and App Store macOS archives; archive platform is %s", platform)
+		return manualExportOptions{}, inputErrorf("--signing-style", "manual signing export options generation only supports iOS, tvOS, and App Store macOS archives; archive platform is %s; %s", platform, manualExportOptionsAdvice(method))
 	}
 	var generated legacyexportoptions.ExportOptions
 	var bundleIDs []string

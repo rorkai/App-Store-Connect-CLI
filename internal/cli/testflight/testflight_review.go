@@ -110,7 +110,7 @@ func newTestFlightReviewUpdateCommand(d *shared.Deps) *ffcli.Command {
 	contactFirstName := fs.String("contact-first-name", "", "Contact first name")
 	contactLastName := fs.String("contact-last-name", "", "Contact last name")
 	contactEmail := fs.String("contact-email", "", "Contact email")
-	contactPhone := fs.String("contact-phone", "", "Contact phone")
+	contactPhone := fs.String("contact-phone", "", "Contact phone with a plus sign and country code, for example +1 408 555 0100")
 	demoAccountName := fs.String("demo-account-name", "", "Demo account name")
 	demoAccountPassword := fs.String("demo-account-password", "", "Demo account password")
 	demoAccountRequired := fs.Bool("demo-account-required", false, "Demo account required")
@@ -152,6 +152,10 @@ Examples:
 				return d.UpdateFlagRequired(fs, contactFirstName, contactLastName, contactEmail, contactPhone, demoAccountName, demoAccountPassword, demoAccountRequired, notes)
 			}
 
+			if err := d.RejectValueReferences(fs, shared.ReviewDetailTextFlags...); err != nil {
+				return err
+			}
+
 			attrs := asc.BetaAppReviewDetailUpdateAttributes{}
 			if visited["contact-first-name"] {
 				value := strings.TrimSpace(*contactFirstName)
@@ -174,7 +178,7 @@ Examples:
 				attrs.DemoAccountName = &value
 			}
 			if visited["demo-account-password"] {
-				value := strings.TrimSpace(*demoAccountPassword)
+				value := asc.DemoPasswordInput(*demoAccountPassword)
 				if err := asc.ValidateSecretMutationValue(&value); err != nil {
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
 					return shared.WithDiagnostic(shared.NewReportedUsageError(shared.UsageErrorInvalidValue, err.Error()), shared.DiagnosticInvalidInput, "--demo-account-password")
@@ -554,6 +558,9 @@ Examples:
 			details, err := client.GetBuildBetaDetails(requestCtx, opts...)
 			if err != nil {
 				return fmt.Errorf("testflight beta-details view: failed to fetch: %w", err)
+			}
+			if strings.TrimSpace(*next) == "" && len(details.Data) == 1 {
+				shared.NoteApprovedBuildNotReleased(d.IO.ErrOut, trimmedBuildID, details.Data[0].Attributes)
 			}
 
 			return d.PrintOutput(details, *output.Output, *output.Pretty)

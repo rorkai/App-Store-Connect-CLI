@@ -478,7 +478,15 @@ func registerAllOutputRenderers() {
 		}
 		return nil
 	})
-	registerRows(buildExpireAllResultRows)
+	registerDirect(func(v *BuildExpireAllResult, render func([]string, [][]string)) error {
+		h, r := buildExpireAllResultRows(v)
+		render(h, r)
+		if len(v.Failures) > 0 {
+			fh, fr := buildExpireAllFailureRows(v.Failures)
+			render(fh, fr)
+		}
+		return nil
+	})
 	registerRows(appScreenshotListResultRows)
 	registerRows(screenshotPlanValidationRows)
 	registerDirect(matrixResultTables)
@@ -581,6 +589,7 @@ func registerAllOutputRenderers() {
 	registerRows(appClipHeaderImageUploadResultRows)
 	registerRows(assetDeleteResultRows)
 	registerRows(screenshotDeleteResultRows)
+	registerRows(screenshotsDeleteResultRows)
 	registerRows(appClipAdvancedExperienceRemoveResultRows)
 	registerRows(testNotesSaveResultRows)
 	registerDirect(func(v *TestFlightPublishResult, render func([]string, [][]string)) error {

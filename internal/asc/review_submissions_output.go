@@ -50,7 +50,19 @@ func reviewSubmissionItemCount(rel *ReviewSubmissionRelationships) string {
 	if rel == nil || rel.Items == nil {
 		return ""
 	}
+	if total, ok := ParsePagingTotalOK(rel.Items.Meta); ok {
+		return strconv.Itoa(total)
+	}
+	if rel.Items.Data == nil {
+		return ""
+	}
 	return strconv.Itoa(len(rel.Items.Data))
+}
+
+// HasTarget reports whether the relationships name the reviewed resource.
+func (r *ReviewSubmissionItemRelationships) HasTarget() bool {
+	_, id := reviewSubmissionItemTarget(r)
+	return id != ""
 }
 
 func reviewSubmissionItemTarget(rel *ReviewSubmissionItemRelationships) (string, string) {

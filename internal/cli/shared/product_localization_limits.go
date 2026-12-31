@@ -35,7 +35,7 @@ func ProductLocalizationDescriptionTooLong(description string) bool {
 // ValidateProductLocalizationDescription rejects an overlong --description.
 func ValidateProductLocalizationDescription(d *Deps, description string) error {
 	if ProductLocalizationDescriptionTooLong(description) {
-		return WithMaxLengthDiagnostic(d.InvalidUsageErrorf("--description must be at most %d characters", ProductLocalizationDescriptionMaxLength), "--description", ProductLocalizationDescriptionMaxLength)
+		return WithMaxLengthDiagnostic(d.InvalidUsageErrorf("--description must be at most %d characters (got %d)", ProductLocalizationDescriptionMaxLength, ProductLocalizationLength(strings.TrimSpace(description))), "--description", ProductLocalizationDescriptionMaxLength)
 	}
 	return nil
 }
@@ -44,7 +44,7 @@ func ValidateProductLocalizationDescription(d *Deps, description string) error {
 // description in one locale's import values.
 func ValidateProductLocalizationDescriptionImportValues(values map[string]string) error {
 	if ProductLocalizationDescriptionTooLong(values["description"]) {
-		return fmt.Errorf("field \"description\" must be at most %d characters", ProductLocalizationDescriptionMaxLength)
+		return fmt.Errorf("field \"description\" must be at most %d characters (got %d)", ProductLocalizationDescriptionMaxLength, ProductLocalizationLength(strings.TrimSpace(values["description"])))
 	}
 	return nil
 }

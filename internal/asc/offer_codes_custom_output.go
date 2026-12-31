@@ -27,14 +27,24 @@ func offerCodeCustomCodesRows(resp *SubscriptionOfferCodeCustomCodesResponse) ([
 }
 
 func offerCodePricesRows(resp *SubscriptionOfferCodePricesResponse) ([]string, [][]string, error) {
-	headers := []string{"ID", "Territory", "Price Point"}
+	included, err := subscriptionPriceIncludedAttributes(resp.Included)
+	if err != nil {
+		return nil, nil, err
+	}
+	headers := []string{"ID", "Territory", "Price Point", "Customer Price", "Currency"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
 		territoryID, pricePointID, err := offerCodePriceRelationshipIDs(item.Relationships)
 		if err != nil {
 			return nil, nil, err
 		}
-		rows = append(rows, []string{SanitizeTerminalText(item.ID), SanitizeTerminalText(territoryID), SanitizeTerminalText(pricePointID)})
+		rows = append(rows, []string{
+			SanitizeTerminalText(item.ID),
+			SanitizeTerminalText(territoryID),
+			SanitizeTerminalText(pricePointID),
+			SanitizeTerminalText(includedAttributeValue(included, ResourceTypeSubscriptionPricePoints, pricePointID, "customerPrice")),
+			SanitizeTerminalText(includedAttributeValue(included, ResourceTypeTerritories, territoryID, "currency")),
+		})
 	}
 	return headers, rows, nil
 }

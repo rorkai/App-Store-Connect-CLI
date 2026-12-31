@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -277,6 +276,13 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if profType == "" {
 				return d.RequiredFlagError("--profile-type", "--profile-type is required")
 			}
+			profType, err := normalizeSigningPullProfileType(profType)
+			if err != nil {
+				return d.UsageErr(err)
+			}
+			if err := d.RejectBlankFlags(fs, "certificate-type"); err != nil {
+				return err
+			}
 			repo := strings.TrimSpace(*repoURL)
 			storageSelection, err := parseSigningSyncStorage(d, fs, storageFlags, repo, *branch)
 			if err != nil {
@@ -537,6 +543,13 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						}
 						profileExtension := shared.ProvisioningProfileExtension("", profType)
 						profilePath := filepath.Join("profiles", profileDirectoryName(profType), safeFileName(plan.ProfileName, "profile")+profileExtension)
+						profilePath, err := resolveCompatibleSigningProfilePath(store, profilePath)
+						if err != nil {
+							return err
+						}
+						if err := stored.checkImportedProfile(profilePath, bundle, profType); err != nil {
+							return err
+						}
 						superseded, err := supersededProfileArtifacts(store, stored, bundle, profType, plan.Replaced, profilePath)
 						if err != nil {
 							return err
@@ -558,6 +571,11 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						return nil
 					},
 					BeforeCreate: func(plan profileCreatePlan) error {
+						for _, certificate := range plan.Certificates {
+							if _, err := decodeBase64Content("certificate", certificate.Attributes.CertificateContent); err != nil {
+								return err
+							}
+						}
 						if identity != nil {
 							if err := preflightIdentityForProfileCreate(identity, plan, pass, d.Now()); err != nil {
 								return err
@@ -577,6 +595,9 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						preferredProfilePath := filepath.Join("profiles", profileDirectoryName(profType), safeFileName(plan.ProfileName, "profile")+profileExtension)
 						profilePath, err := resolveCompatibleSigningProfilePath(store, preferredProfilePath)
 						if err != nil {
+							return err
+						}
+						if err := stored.checkImportedProfile(profilePath, bundle, profType); err != nil {
 							return err
 						}
 						plannedPaths := signingAssetRepositoryPathsForProfile(plan.Certificates, profType, profilePath, identityArtifacts)
@@ -640,9 +661,9 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if err := prepareRepository(); err != nil {
 				return reportPartial(err)
 			}
-			profileContent, err := base64.StdEncoding.DecodeString(strings.TrimSpace(profile.Data.Attributes.ProfileContent))
+			profileContent, err := decodeBase64Content("profile", profile.Data.Attributes.ProfileContent)
 			if err != nil {
-				return reportPartial(fmt.Errorf("decode profile: %w", err))
+				return reportPartial(err)
 			}
 			profileDir := profileDirectoryName(profType)
 			profileExtension := shared.ProvisioningProfileExtension(string(profile.Data.Attributes.Platform), profType)
@@ -650,6 +671,9 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			profileRelPath, err = resolveCompatibleSigningProfilePath(store, profileRelPath)
 			if err != nil {
 				return reportPartial(fmt.Errorf("resolve profile repository path: %w", err))
+			}
+			if err := stored.checkImportedProfile(profileRelPath, bundle, profType); err != nil {
+				return reportPartial(err)
 			}
 			profileMetadata, err := signingProfileArtifactMetadata(profile, bundle, profType)
 			if err != nil {
@@ -692,9 +716,9 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 
 			certDir := certDirectoryName(profType)
 			for _, cert := range certs.Data {
-				certContent, err := base64.StdEncoding.DecodeString(strings.TrimSpace(cert.Attributes.CertificateContent))
+				certContent, err := decodeBase64Content("certificate", cert.Attributes.CertificateContent)
 				if err != nil {
-					return reportPartial(fmt.Errorf("decode cert: %w", err))
+					return reportPartial(err)
 				}
 				relPath := filepath.Join("certs", certDir, safeFileName(cert.Attributes.SerialNumber, cert.ID)+".cer")
 				if err := store.WriteEncryptedFile(relPath, certContent, pass); err != nil {

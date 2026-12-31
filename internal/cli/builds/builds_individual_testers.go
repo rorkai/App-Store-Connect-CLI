@@ -37,7 +37,7 @@ Examples:
 func newBuildsIndividualTestersListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("individual-testers list", flag.ExitOnError)
 
-	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
+	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{reads: true})
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)

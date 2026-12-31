@@ -373,6 +373,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions offer-codes create: %w", err)
 			}
+			if *allTerritories {
+				ctx = shared.WithRateLimitWaits(ctx, d)
+			}
 
 			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
@@ -582,7 +585,7 @@ Examples:
 
 // newSubscriptionsOfferCodesPricesCommand returns the offer code prices subcommand.
 func newSubscriptionsOfferCodesPricesCommand(d *shared.Deps) *ffcli.Command {
-	var selectedPricePointFields []string
+	var selectedPricePointFields, selectedTerritories []string
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Deps:        d,
 		FlagSetName: "offer-codes prices",
@@ -591,18 +594,26 @@ func newSubscriptionsOfferCodesPricesCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:   "List prices for an offer code.",
 		LongHelp: `List prices for an offer code.
 
+Each price names its territory and price point; free offers have no price point.
+The customer price and currency are in the included price points and territories.
+
 Examples:
-  asc subscriptions offer-codes prices --offer-code-id "OFFER_CODE_ID"`,
+  asc subscriptions offer-codes prices --offer-code-id "OFFER_CODE_ID" --paginate
+  asc subscriptions offer-codes prices --offer-code-id "OFFER_CODE_ID" --territory USA,GBR --output table`,
 		ParentFlag:           "offer-code-id",
 		ParentUsage:          "Offer code ID",
 		ParentType:           "subscriptionOfferCodes",
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		NextConflicts:        []string{"limit", "price-point-fields"},
+		NextConflicts:        []string{"limit", "price-point-fields", "territory"},
 		Flags: func(fs *flag.FlagSet) func() error {
+			territory := fs.String("territory", "", "Filter by territories (comma-separated; alpha-2, alpha-3, or English name, e.g. USA,GB)")
 			pricePointFields := fs.String("price-point-fields", "", "Included subscription price point fields (comma-separated)")
 			return func() error {
 				var err error
+				if selectedTerritories, err = normalizeOptionalTerritoryFilter(fs, *territory); err != nil {
+					return d.UsageErr(err)
+				}
 				selectedPricePointFields, err = normalizeSparseFieldsFlag(d, fs, fs.Lookup("next").Value.String(), "price-point-fields", *pricePointFields, subscriptionPricePointFieldsList())
 				return err
 			}
@@ -614,7 +625,8 @@ Examples:
 			return client.GetSubscriptionOfferCodePrices(ctx, id,
 				asc.Limit[asc.SubscriptionOfferCodePricesOption](limit),
 				asc.WithSubscriptionOfferCodePricesPricePointFields(selectedPricePointFields),
-				asc.WithSubscriptionOfferCodePricesInclude(includeRelationshipForFields(selectedPricePointFields, "subscriptionPricePoint")),
+				asc.WithSubscriptionOfferCodePricesTerritoryFilter(selectedTerritories),
+				asc.WithSubscriptionOfferCodePricesInclude([]string{"territory", "subscriptionPricePoint"}),
 			)
 		},
 	})

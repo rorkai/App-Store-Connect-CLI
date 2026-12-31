@@ -624,8 +624,8 @@ func (r backgroundAssetSubmitResolver) latestCompleteVersion(ctx context.Context
 		return nil, nil
 	}
 	sort.Slice(complete, func(i, j int) bool {
-		if complete[i].Attributes.CreatedDate != complete[j].Attributes.CreatedDate {
-			return complete[i].Attributes.CreatedDate > complete[j].Attributes.CreatedDate
+		if order := shared.CompareRFC3339DateStrings(complete[i].Attributes.CreatedDate, complete[j].Attributes.CreatedDate); order != 0 {
+			return order > 0
 		}
 		return complete[i].Attributes.Version > complete[j].Attributes.Version
 	})

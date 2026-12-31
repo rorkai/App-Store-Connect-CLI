@@ -39,11 +39,26 @@ func planBetaTesterImportGroups(resolver *betaGroupResolver, rows []betaTestersC
 	if err := collectMissingBetaGroups(resolver, []string{defaultGroup}, createMissing, missing); err != nil {
 		return nil, nil, err
 	}
+	planned := ""
+	for _, name := range missing {
+		planned = name
+	}
 	hasEligibleRows := false
 	for i := range rows {
 		row := &rows[i]
 		if row.failure != "" {
 			continue
+		}
+		if found := resolver.semicolonGroupsIn(row.groupList, planned); len(found) > 0 {
+			// A selector that matches several groups still aborts the import below.
+			if err := collectMissingBetaGroups(resolver, row.groups, true, make(map[string]string)); err == nil {
+				row.failure = fmt.Sprintf("the groups value %q can mean several groups or %s; write the IDs of the groups you mean", row.groupList, strings.Join(found, " or "))
+				if !continueOnError {
+					rows = rows[:i+1]
+					break
+				}
+				continue
+			}
 		}
 		if row.wholeGroup != "" {
 			if _, err := resolver.Resolve(row.wholeGroup); !errors.Is(err, errBetaGroupNotFound) {

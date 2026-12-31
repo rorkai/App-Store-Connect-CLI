@@ -121,10 +121,10 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 		},
 		{
 			name: "camelCase command path alias points at its command help",
-			args: []string{"appInfo"},
-			wantStderr: "Error: unknown command `asc appInfo`\n" +
+			args: []string{"reviewSubmissions"},
+			wantStderr: "Error: unknown command `asc reviewSubmissions`\n" +
 				"Try:\n" +
-				"  asc apps info --help\n" +
+				"  asc review submissions --help\n" +
 				"For help:\n" +
 				"  asc --help\n",
 		},
@@ -690,6 +690,72 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc",
 			want: []string{
 				"asc review details-get --app APP_ID",
+			},
+		},
+		{
+			args:  []string{"me"},
+			group: "asc",
+			want: []string{
+				"asc auth status",
+				"asc auth doctor",
+			},
+		},
+		{
+			args:  []string{"api-keys"},
+			group: "asc",
+			want: []string{
+				"asc web api-keys list",
+				"asc auth status",
+			},
+		},
+		{
+			args:  []string{"download"},
+			group: "asc",
+			want: []string{
+				"asc search --output json download",
+			},
+		},
+		{
+			args:  []string{"group"},
+			group: "asc",
+			want: []string{
+				"asc testflight groups list --app APP_ID",
+				"asc subscriptions groups list --app APP_ID",
+			},
+		},
+		{
+			args:  []string{"builds", "release"},
+			group: "asc builds",
+			want: []string{
+				"asc builds add-groups --build-id BUILD_ID --group GROUP_ID --dry-run",
+				"asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --dry-run",
+			},
+		},
+		{
+			args:  []string{"iap", "delete-localization"},
+			group: "asc iap",
+			want: []string{
+				"asc iap versions list --iap-id IAP_ID",
+				"asc iap versions localizations list --version-id VERSION_ID",
+				"asc iap versions localizations delete --localization-id LOCALIZATION_ID --confirm",
+			},
+		},
+		{
+			args:  []string{"iap", "publish"},
+			group: "asc iap",
+			want: []string{
+				"asc review submissions-create --app APP_ID --platform IOS",
+				"asc iap versions submit --version-id IAP_VERSION_ID --submission SUBMISSION_ID --confirm",
+				"asc review submissions-submit --id SUBMISSION_ID --confirm",
+			},
+		},
+		{
+			args:  []string{"review", "reply"},
+			group: "asc review",
+			want: []string{
+				"asc web review threads --app APP_ID",
+				"asc web review reply --app APP_ID --thread-id THREAD_ID --message MESSAGE --confirm",
+				"asc reviews list --app APP_ID --only-unresponded",
 			},
 		},
 		{
@@ -1575,6 +1641,18 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// documented example.
 	"asc asset-library videos rename --id VIDEO_ID --name NAME":                       "rename requires --id and --name",
 	"asc asset-library videos set-poster-frame --id VIDEO_ID --time-code 00:00:05:00": "set-poster-frame requires --id and --time-code",
+	// localizations.go: update requires a selector and one field; no example sets
+	// --privacy-policy-url alone.
+	"asc localizations update --app APP_ID --type app-info --locale LOCALE --privacy-policy-url URL": "update requires only a selector and one field",
+	// web and iap commands without a documented example: each takes every flag
+	// its own validation requires.
+	"asc web apps tax-category view --app APP_ID": "view requires only --app",
+	"asc web iap tax-category view --iap IAP_ID":  "view requires only --iap",
+	"asc web review threads --app APP_ID":         "threads requires only --app",
+	// review_submit.go: --dry-run replaces --confirm; the --dry-run examples pass
+	// --version-id or extra items.
+	"asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --dry-run":    "submit takes --version or --version-id, and --dry-run or --confirm",
+	"asc iap versions localizations delete --localization-id LOCALIZATION_ID --confirm": "delete requires --localization-id and --confirm",
 }
 
 // A curated suggestion must carry every flag some documented example of the

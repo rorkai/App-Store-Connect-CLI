@@ -111,11 +111,15 @@ Examples:
 			newFlushCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
+			terminated := len(args) > 0 && args[0] == shared.FlagTerminatorSentinel
+			if terminated {
+				args = args[1:]
+			}
 			if len(args) == 0 {
 				return d.MissingUsageError("description is required")
 			}
 
-			description, err := descriptionFromArgs(d, args, fs)
+			description, err := descriptionFromArgs(d, args, fs, terminated)
 			if err != nil {
 				return err
 			}
@@ -208,7 +212,9 @@ Examples:
 	}
 }
 
-func descriptionFromArgs(d *shared.Deps, args []string, fs *flag.FlagSet) (string, error) {
+// descriptionFromArgs joins the report text. terminated reports that a -- came
+// before it, so a help token in it is text and not a misplaced help request.
+func descriptionFromArgs(d *shared.Deps, args []string, fs *flag.FlagSet, terminated bool) (string, error) {
 	parts := make([]string, 0, len(args))
 	for i, raw := range args {
 		part := strings.TrimSpace(raw)
@@ -217,7 +223,7 @@ func descriptionFromArgs(d *shared.Deps, args []string, fs *flag.FlagSet) (strin
 		}
 
 		if i > 0 {
-			if misplacedFlag := trailingSnitchFlag(part, fs); misplacedFlag != "" {
+			if misplacedFlag := trailingSnitchFlag(part, fs, terminated); misplacedFlag != "" {
 				return "", d.UsageErrorf(
 					"flags must appear before the description; move %s before the description or quote it if it is part of the report text",
 					misplacedFlag,
@@ -236,7 +242,7 @@ func descriptionFromArgs(d *shared.Deps, args []string, fs *flag.FlagSet) (strin
 	return description, nil
 }
 
-func trailingSnitchFlag(token string, fs *flag.FlagSet) string {
+func trailingSnitchFlag(token string, fs *flag.FlagSet, terminated bool) string {
 	if token == "" || token == "--" {
 		return ""
 	}
@@ -249,7 +255,7 @@ func trailingSnitchFlag(token string, fs *flag.FlagSet) string {
 	}
 
 	name, _, _ := strings.Cut(token[len(prefix):], "=")
-	if fs.Lookup(name) != nil {
+	if fs.Lookup(name) != nil || !terminated && (name == "help" || name == "h") {
 		return prefix + name
 	}
 	return ""

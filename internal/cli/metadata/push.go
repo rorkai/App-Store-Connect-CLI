@@ -441,7 +441,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 	filesSeen := 0
 
 	appInfoDir := filepath.Join(dir, appInfoDirName)
-	appInfoEntries, err := os.ReadDir(appInfoDir)
+	appInfoEntries, err := ReadMetadataDir(dir, appInfoDirName)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", appInfoDir, err)
 	}
@@ -487,7 +487,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 		return localMetadataBundle{}, err
 	}
 	versionDir := filepath.Join(dir, versionDirName, resolvedVersion)
-	versionEntries, err := os.ReadDir(versionDir)
+	versionEntries, err := ReadMetadataDir(dir, versionDirName, resolvedVersion)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", versionDir, err)
 	}
@@ -2608,7 +2608,7 @@ func printPushPlanTable(d *shared.Deps, result PushPlanResult) error {
 	}
 	if len(result.Actions) > 0 {
 		fmt.Fprintln(d.IO.Out)
-		asc.RenderTableTo(d.IO.Out, []string{"scope", "locale", "version", "action", "status", "localizationId", "error"}, buildApplyActionRows(result.Actions))
+		asc.RenderTableTo(d.IO.Out, applyActionHeaders, buildApplyActionRows(result.Actions))
 	}
 	return nil
 }
@@ -2646,7 +2646,7 @@ func printPushPlanMarkdown(d *shared.Deps, result PushPlanResult) error {
 	}
 	if len(result.Actions) > 0 {
 		fmt.Fprintln(d.IO.Out)
-		asc.RenderMarkdownTo(d.IO.Out, []string{"scope", "locale", "version", "action", "status", "localizationId", "error"}, buildApplyActionRows(result.Actions))
+		asc.RenderMarkdownTo(d.IO.Out, applyActionHeaders, buildApplyActionRows(result.Actions))
 	}
 	return nil
 }
@@ -2705,6 +2705,8 @@ func buildAPICallRows(calls []PlanAPICall) [][]string {
 	}
 	return rows
 }
+
+var applyActionHeaders = []string{"scope", "locale", "version", "action", "status", "localizationId", "error"}
 
 func buildApplyActionRows(actions []ApplyAction) [][]string {
 	rows := make([][]string, 0, len(actions))
