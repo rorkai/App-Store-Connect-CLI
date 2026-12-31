@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"fmt"
-	"io"
 	"slices"
 	"strings"
 
@@ -1248,6 +1246,8 @@ func enclosingGroupSuggestions(root *ffcli.Command, commandName, token string) [
 	return nil
 }
 
+const oneArgumentAdvice = "Pass the words separately. In zsh, $VAR stays one argument: use an array, or ${=VAR} when no value has a space."
+
 // oneArgumentCommand recognizes a command and its words passed as one argument
 // (`asc "apps list"`, or `asc $CMD` in zsh, which does not split $CMD) and
 // returns the command's path. Flags and values are left out: they may be secret
@@ -1267,10 +1267,4 @@ func oneArgumentCommand(root *ffcli.Command, commandName, token string) (string,
 		path += " " + child.Name
 	}
 	return path, true
-}
-
-func printOneArgumentCommand(stderr io.Writer, analysis invocationAnalysis, commandName, path string) string {
-	const advice = "Pass the words separately; zsh does not split $VAR, so use ${=VAR} or an array."
-	fmt.Fprintf(stderr, "Error: %s; asc got these words as one argument\n%s\nFor help:\n  %s --help\n", unknownCommandError(analysis, commandName), advice, path)
-	return "The command and its words were passed as one argument. " + advice + " Run " + path + " --help for its flags."
 }
