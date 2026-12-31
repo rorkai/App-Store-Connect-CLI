@@ -9,8 +9,9 @@ import (
 )
 
 // DeliveryFailure reports a file that App Store Connect accepted but marked
-// FAILED in its answer. It returns nil for any other state.
-func DeliveryFailure(kind, id string, delivery *asc.AppMediaAssetState, hint JSONHint) error {
+// FAILED in its answer. It returns nil for any other state. The hint and its
+// replacements work as in WithRecoveryTemplate.
+func DeliveryFailure(kind, id string, delivery *asc.AppMediaAssetState, hint JSONHint, replacements ...string) error {
 	if delivery == nil || delivery.State == nil || !strings.EqualFold(strings.TrimSpace(*delivery.State), "FAILED") {
 		return nil
 	}
@@ -18,6 +19,6 @@ func DeliveryFailure(kind, id string, delivery *asc.AppMediaAssetState, hint JSO
 	if details := asc.FormatStateDetails(delivery.Errors); details != "" {
 		message += ": " + details
 	}
-	err := WithDiagnostic(errors.New(asc.SanitizeTerminalText(message)), DiagnosticRequestFailed, "")
-	return WithRecoveryHints(err, string(hint), hint)
+	err := WithDiagnostic(NewValidationError(errors.New(asc.SanitizeTerminalText(message))), DiagnosticFileInvalidFormat, "--file")
+	return WithRecoveryTemplate(err, hint, replacements...)
 }
