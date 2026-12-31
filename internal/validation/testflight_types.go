@@ -8,6 +8,9 @@ type TestFlightInput struct {
 	BuildID    string
 	Build      *Build
 	BuildAppID string
+	// InternalBuildState is the build's TestFlight state for internal testers,
+	// empty when App Store Connect returned none, or nil when it was not read.
+	InternalBuildState *string
 
 	BetaReviewDetails      *BetaReviewDetails
 	BetaBuildLocalizations []BetaBuildLocalization

@@ -16,6 +16,9 @@ func ValidateTestFlight(input TestFlightInput, strict bool) TestFlightReport {
 	// Without a build of this app there are no notes to check, and a repair
 	// command would edit the other app's build.
 	if input.Build != nil && len(appMismatch) == 0 {
+		if input.InternalBuildState != nil {
+			checks = append(checks, testflightInternalStateChecks(input.Build, *input.InternalBuildState)...)
+		}
 		checks = append(checks, betaWhatsNewChecks(input.Build, input.AppPrimaryLocale, input.BetaBuildLocalizations)...)
 	}
 	attachFixCommands(input.AppID, "", checks)
@@ -68,6 +71,42 @@ func testflightBuildChecks(buildID string, build *Build) []CheckResult {
 		})
 	}
 	return checks
+}
+
+// testflightInternalStateChecks reports a processed build that TestFlight does
+// not offer to testers. A state it does not know only warns.
+func testflightInternalStateChecks(build *Build, internalState string) []CheckResult {
+	state := strings.ToUpper(strings.TrimSpace(internalState))
+	check := CheckResult{
+		ID:           "testflight.build.internal_state",
+		Severity:     SeverityError,
+		Field:        "internalBuildState",
+		ResourceType: "build",
+		ResourceID:   strings.TrimSpace(build.ID),
+		Message:      "the build's TestFlight state is " + state,
+	}
+	switch state {
+	case "READY_FOR_BETA_TESTING", "IN_BETA_TESTING":
+		return nil
+	case "MISSING_EXPORT_COMPLIANCE":
+		if build.UsesNonExemptEncryption == nil || *build.UsesNonExemptEncryption {
+			return buildEncryptionChecks(build)
+		}
+		check.Severity = SeverityWarning
+		check.Remediation = "The build already says that it uses no non-exempt encryption; wait a few minutes, then validate again"
+	case "PROCESSING_EXCEPTION":
+		check.Remediation = "Choose another build or upload a new one, because App Store Connect failed to process this one"
+	case "EXPIRED":
+		check.Remediation = "Choose a build that has not expired or upload a new one"
+	case "":
+		check.Severity = SeverityWarning
+		check.Message = "App Store Connect returned no TestFlight state for the build"
+		check.Remediation = "Check the build in TestFlight, then validate again"
+	default:
+		check.Severity = SeverityWarning
+		check.Remediation = "Wait until TestFlight offers the build to testers, then validate again"
+	}
+	return []CheckResult{check}
 }
 
 func testflightBuildAppChecks(appID string, buildAppID string, build *Build) []CheckResult {

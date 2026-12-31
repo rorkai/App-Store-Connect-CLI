@@ -18,6 +18,7 @@ type validateTestFlightFixture struct {
 	app              string
 	build            string
 	buildApp         string
+	betaDetail       string
 	betaReviewDetail string
 	appLocs          string
 	buildLocs        string
@@ -49,6 +50,8 @@ func newValidateTestFlightClient(t *testing.T, fixture validateTestFlightFixture
 			return jsonResponse(http.StatusNotFound, notFound)
 		case "/v1/builds/build-1/app":
 			return jsonResponse(http.StatusOK, fixture.buildApp)
+		case "/v1/builds/build-1/buildBetaDetail":
+			return jsonResponse(http.StatusOK, fixture.betaDetail)
 		case "/v1/apps/app-1/betaAppReviewDetail":
 			if fixture.betaReviewDetail != "" {
 				return jsonResponse(http.StatusOK, fixture.betaReviewDetail)
@@ -88,6 +91,7 @@ func validValidateTestFlightFixture() validateTestFlightFixture {
 		app:              `{"data":{"type":"apps","id":"app-1","attributes":{"primaryLocale":"en-US"}}}`,
 		build:            `{"data":{"type":"builds","id":"build-1","attributes":{"version":"1.0","processingState":"VALID","expired":false,"usesNonExemptEncryption":false}}}`,
 		buildApp:         `{"data":{"type":"apps","id":"app-1","attributes":{"primaryLocale":"en-US"}}}`,
+		betaDetail:       `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"internalBuildState":"READY_FOR_BETA_TESTING"}}}`,
 		betaReviewDetail: `{"data":{"type":"betaAppReviewDetails","id":"beta-detail-1","attributes":{"contactFirstName":"A","contactLastName":"B","contactEmail":"a@example.com","contactPhone":"123","demoAccountRequired":false}}}`,
 		appLocs:          `{"data":[{"type":"betaAppLocalizations","id":"bal-1","attributes":{"locale":"en-US","description":"An app","feedbackEmail":"a@example.com"}}]}`,
 		buildLocs:        `{"data":[{"type":"betaBuildLocalizations","id":"bbl-1","attributes":{"locale":"en-US","whatsNew":"Test this build"}}]}`,
@@ -197,6 +201,21 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 				f.buildLocs = `{"data":[{"type":"betaBuildLocalizations","id":"bbl-1","attributes":{"locale":"en-US","whatsNew":""}}]}`
 			},
 			wantCheck: "testflight.whats_new.missing",
+		},
+		{
+			name: "export compliance unanswered",
+			mutate: func(f *validateTestFlightFixture) {
+				f.build = strings.Replace(f.build, `,"usesNonExemptEncryption":false`, "", 1)
+				f.betaDetail = strings.Replace(f.betaDetail, "READY_FOR_BETA_TESTING", "MISSING_EXPORT_COMPLIANCE", 1)
+			},
+			wantCheck: "build.encryption.missing",
+		},
+		{
+			name: "TestFlight processing failed",
+			mutate: func(f *validateTestFlightFixture) {
+				f.betaDetail = strings.Replace(f.betaDetail, "READY_FOR_BETA_TESTING", "PROCESSING_EXCEPTION", 1)
+			},
+			wantCheck: "testflight.build.internal_state",
 		},
 		{
 			name:      "build app mismatch",
