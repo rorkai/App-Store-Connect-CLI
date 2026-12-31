@@ -107,3 +107,55 @@ func TestResolvePreviewMatchRejectsFailedPreview(t *testing.T) {
 		t.Fatalf("err = %v, want the failed preview and its delete command", err)
 	}
 }
+
+// Catches a preview App Store Connect rejects after preflight being reported
+// as skipped when its poster frame needs no update.
+func TestUnchangedPreviewRejectedAfterPreflightFails(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		failedRead int
+	}{{"before any write", 1}, {"before the receipt", 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads := 0
+			client := importTestClient(t, exportRoundTripper(func(*http.Request) (*http.Response, error) {
+				reads++
+				state := "PROCESSING"
+				if reads == tc.failedRead {
+					state = "FAILED"
+				}
+				return importTestResponse(http.StatusOK, `{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"sourceFileChecksum":"a","videoDeliveryState":{"state":"`+state+`"}}}]}`), nil
+			}))
+			ctx := assets.WithPreviewVideoStateTracking(context.Background())
+			preview := PreviewLayout{Locale: "en-US", DeviceType: "IPHONE_65", FileName: "one.mov", existingID: "VIDEO", sourceChecksum: "a"}
+			plan := &ImportPlan{deps: testDeps(), previewGroups: map[string]*previewGroup{"en-US/IPHONE_65": {SetID: "SET"}}, Previews: []PreviewLayout{preview}}
+			err := plan.checkPreviewMatches(ctx, ctx, client)
+			if tc.failedRead == 2 {
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _, err = uploadPreview(ctx, ctx, plan.deps, client, "SET", preview)
+			}
+			if err == nil || !strings.Contains(err.Error(), "was rejected") {
+				t.Fatalf("err = %v, want the rejected preview", err)
+			}
+		})
+	}
+}
+
+// Catches an older export's sidecar, which cannot say which of two videos it
+// belongs to, setting the poster frame of both.
+func TestReadPreviewsRefusesPosterFrameOfTwoVideos(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "app_previews", "en-US", "iphone_65")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"demo.mov", "demo.mp4", "demo.poster_frame.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("00:00:01:00"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := ReadPreviews(root); err == nil || !strings.Contains(err.Error(), "demo.mov.poster_frame.txt") {
+		t.Fatalf("err = %v, want the sidecar name for one video", err)
+	}
+}
