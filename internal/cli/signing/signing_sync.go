@@ -537,6 +537,10 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						}
 						profileExtension := shared.ProvisioningProfileExtension("", profType)
 						profilePath := filepath.Join("profiles", profileDirectoryName(profType), safeFileName(plan.ProfileName, "profile")+profileExtension)
+						profilePath, err := resolveCompatibleSigningProfilePath(store, profilePath)
+						if err != nil {
+							return err
+						}
 						if err := stored.checkImportedProfile(profilePath, bundle, profType); err != nil {
 							return err
 						}

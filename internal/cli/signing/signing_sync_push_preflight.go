@@ -30,6 +30,7 @@ type signingStoredArtifact struct {
 	importedBundleID    string
 	importedProfileType string
 	importedTeamID      string
+	importedMacProfile  bool
 }
 
 // fetchSigningPushRepository fetches the encrypted store and authenticates
@@ -59,6 +60,7 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 				digest := sha256.Sum256(plaintext)
 				artifact.importedProfileSHA = hex.EncodeToString(digest[:])
 				artifact.importedProfileType = inferSigningCheckProfileType(profile)
+				artifact.importedMacProfile = signingPullProfilePlatformMatches(profile, "MAC_")
 				if len(profile.TeamIdentifier) > 0 {
 					artifact.importedTeamID = strings.TrimSpace(profile.TeamIdentifier[0])
 				}
@@ -104,11 +106,14 @@ func (stored signingPushRepository) checkImportedProfile(profilePath, bundleID, 
 		if artifact.importedProfileUUID == "" || canonicalSigningPullPath(file) != canonicalSigningPullPath(profilePath) {
 			continue
 		}
-		if artifact.importedBundleID != "" && !strings.EqualFold(artifact.importedBundleID, bundleID) {
+		if artifact.importedBundleID != "" && artifact.importedBundleID != bundleID {
 			return fmt.Errorf("the signing repository stores a profile of %s at %s; use a profile with another name for %s", artifact.importedBundleID, file, bundleID)
 		}
 		if artifact.importedProfileType != "" && !strings.EqualFold(artifact.importedProfileType, profileType) {
 			return fmt.Errorf("the signing repository stores a %s profile at %s; use a %s profile with another name", artifact.importedProfileType, file, profileType)
+		}
+		if artifact.importedMacProfile && !strings.HasPrefix(profileType, "MAC_") {
+			return fmt.Errorf("the signing repository stores a Mac profile at %s; use a %s profile with another name", file, profileType)
 		}
 	}
 	return nil
