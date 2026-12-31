@@ -44,6 +44,7 @@ func TestRunMediaDownloadFailuresKeepTheirCause(t *testing.T) {
 						w.Header().Set("Content-Length", "100")
 					}
 					w.WriteHeader(test.mediaStatus)
+					_, _ = w.Write([]byte("media"))
 					return
 				}
 				attributes := test.attributes
