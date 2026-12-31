@@ -250,16 +250,18 @@ func IsLiveAppStoreVersionState(state string) bool {
 // versionUsesNextAppInfo reports whether a version has not shipped yet, so its
 // metadata lives on the app's non-live app info. That app info is shared by
 // every platform, so its state follows whichever platform moved last
-// (WAITING_FOR_REVIEW, IN_REVIEW, REJECTED, ...) rather than this version.
+// (WAITING_FOR_REVIEW, IN_REVIEW, REJECTED, ...) rather than this version. Only
+// known unreleased states count: any other version may be an old one, and its
+// edits must not reach the next version's app info.
 func versionUsesNextAppInfo(versionState string) bool {
-	if IsLiveAppStoreVersionState(versionState) {
-		return false
-	}
 	switch strings.ToUpper(strings.TrimSpace(versionState)) {
-	case "", "PREORDER_READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE", "DEVELOPER_REMOVED_FROM_SALE":
-		return false
-	default:
+	case "ACCEPTED", "DEVELOPER_REJECTED", "IN_REVIEW", "INVALID_BINARY", "METADATA_REJECTED",
+		"PENDING_APPLE_RELEASE", "PENDING_CONTRACT", "PENDING_DEVELOPER_RELEASE", "PREPARE_FOR_SUBMISSION",
+		"PROCESSING_FOR_APP_STORE", "PROCESSING_FOR_DISTRIBUTION", "READY_FOR_REVIEW", "REJECTED",
+		"WAITING_FOR_EXPORT_COMPLIANCE", "WAITING_FOR_REVIEW":
 		return true
+	default:
+		return false
 	}
 }
 
