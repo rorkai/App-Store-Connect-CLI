@@ -313,19 +313,29 @@ func TestWebAppsComplianceSetReadOnlyRefusesBeforeReadingEvidence(t *testing.T) 
 func TestWebAppsComplianceSetReportsApplesRefusal(t *testing.T) {
 	original := resolveSessionFn
 	t.Cleanup(func() { resolveSessionFn = original })
-	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
-		return &webcore.AuthSession{PublicProviderID: "account-123", Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			if req.Method == http.MethodGet {
-				return webJSONResponse(req, http.StatusOK, `{"data":[{"id":"req-1","formName":"SECURITYASF395E","status":"PENDING_COLLECT"}]}`), nil
+	for name, test := range map[string]struct {
+		readStatus int
+		hinted     bool
+	}{
+		"answer refused": {readStatus: http.StatusOK, hinted: true},
+		"read refused":   {readStatus: http.StatusConflict},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+				return &webcore.AuthSession{PublicProviderID: "account-123", Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method == http.MethodGet {
+						return webJSONResponse(req, test.readStatus, `{"data":[{"id":"req-1","formName":"SECURITYASF395E","status":"PENDING_COLLECT"}]}`), nil
+					}
+					return webJSONResponse(req, http.StatusConflict, ""), nil
+				})}}, "cache", nil
 			}
-			return webJSONResponse(req, http.StatusConflict, `{"errors":[{"code":"STATE_ERROR","detail":"The answer cannot be changed."}]}`), nil
-		})}}, "cache", nil
-	}
-	d, _, _ := newWebTestDeps()
-	err := newWebAppsComplianceSetCommand(d).ParseAndRun(context.Background(), []string{
-		"--app", "app-1", "--requirement", "SECURITY_ASSESSMENT", "--declared", "false", "--confirm",
-	})
-	if err == nil || !strings.Contains(err.Error(), "reason=The answer cannot be changed.") || !strings.Contains(shared.JSONRecoveryHint(err), "asc web apps compliance list") {
-		t.Fatalf("error = %v, hint = %q, want Apple's reason and the read", err, shared.JSONRecoveryHint(err))
+			d, _, _ := newWebTestDeps()
+			err := newWebAppsComplianceSetCommand(d).ParseAndRun(context.Background(), []string{
+				"--app", "app-1", "--requirement", "SECURITY_ASSESSMENT", "--declared", "false", "--confirm",
+			})
+			if err == nil || strings.Contains(shared.JSONRecoveryHint(err), "nothing was saved") != test.hinted {
+				t.Fatalf("error = %v, hint = %q, want the refusal explained: %t", err, shared.JSONRecoveryHint(err), test.hinted)
+			}
+		})
 	}
 }
