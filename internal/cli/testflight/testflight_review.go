@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -955,7 +956,7 @@ Examples:
 
 // newTestFlightMetricsTestersCommand fetches beta tester usage metrics.
 func newTestFlightMetricsTestersCommand(d *shared.Deps) *ffcli.Command {
-	var periodValue string
+	var periodValue, collectionPath string
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "testers",
 		ShortUsage: "asc testflight metrics testers --group GROUP_ID [flags]",
@@ -970,6 +971,7 @@ Examples:
 		ParentUsage:   "Beta group ID",
 		ParentType:    "betaGroups",
 		NextConflicts: []string{"period"},
+		NextPath:      "/v1/betaGroups/*/metrics/betaTesterUsages",
 		Flags: func(fs *flag.FlagSet) func() error {
 			period := fs.String("period", "", "Reporting period: "+strings.Join(betaTesterUsagePeriodList(), ", "))
 			return func() error {
@@ -986,6 +988,19 @@ Examples:
 			}
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
+			if collectionPath == "" {
+				collectionPath = fmt.Sprintf("/v1/betaGroups/%s/metrics/betaTesterUsages", url.PathEscape(groupID))
+				if groupID == "" {
+					if parsed, err := url.Parse(strings.TrimSpace(next)); err == nil {
+						collectionPath = parsed.EscapedPath()
+					}
+				}
+			}
+			ctx = asc.WithNoRedirectReads(ctx)
+			next, err := client.ValidateNoRedirectReadContinuation(ctx, next, collectionPath)
+			if err != nil {
+				return nil, err
+			}
 			return client.GetBetaGroupTesterUsages(ctx, groupID,
 				asc.WithBetaTesterUsagesPeriod(periodValue),
 				asc.WithBetaTesterUsagesGroupBy("betaTesters"),

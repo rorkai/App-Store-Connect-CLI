@@ -122,8 +122,13 @@ func UpsertTestNotes(ctx context.Context, client *asc.Client, buildID string, no
 	var cause error
 	for _, item := range notes {
 		_, err := UpsertBetaBuildLocalization(ctx, client, buildID, item.Locale, item.Notes, opts)
-		lostAnswer := asc.IsUnansweredWrite(err) || asc.IsUnreadableWriteResponse(err)
-		if err == nil || (lostAnswer && testNotesSaved(ctx, client, buildID, item)) {
+		_, notesWrite := errors.AsType[*testNotesWriteError](err)
+		lostAnswer := notesWrite && (asc.IsUnansweredWrite(err) || asc.IsUnreadableWriteResponse(err))
+		confirmed := lostAnswer && testNotesSaved(ctx, client, buildID, item)
+		if confirmed && opts.NotesWritten != nil {
+			opts.NotesWritten()
+		}
+		if err == nil || confirmed {
 			saved = append(saved, item.Locale)
 			continue
 		}
