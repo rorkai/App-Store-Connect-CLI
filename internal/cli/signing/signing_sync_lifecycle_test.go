@@ -542,6 +542,16 @@ func TestSigningSyncPushLifecycleFlagValidation(t *testing.T) {
 			want: "--device is required for development profiles with --create-missing",
 		},
 		{
+			name: "unknown profile type",
+			args: []string{"--profile-type", "IOS_APP_STORE_TYPO"},
+			want: "--profile-type must be a supported App Store Connect profile type",
+		},
+		{
+			name: "certificate types without a value",
+			args: []string{"--profile-type", "IOS_APP_STORE", "--certificate-type", ","},
+			want: "--certificate-type must not be empty",
+		},
+		{
 			name: "negative minimum validity",
 			args: []string{"--profile-type", "IOS_APP_STORE", "--minimum-validity-days", "-1"},
 			want: "--minimum-validity-days must be between 0 and 3650",

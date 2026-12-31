@@ -178,7 +178,7 @@ Examples:
 				attrs.DemoAccountName = &value
 			}
 			if visited["demo-account-password"] {
-				value := strings.TrimSpace(*demoAccountPassword)
+				value := asc.DemoPasswordInput(*demoAccountPassword)
 				if err := asc.ValidateSecretMutationValue(&value); err != nil {
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
 					return shared.WithDiagnostic(shared.NewReportedUsageError(shared.UsageErrorInvalidValue, err.Error()), shared.DiagnosticInvalidInput, "--demo-account-password")
