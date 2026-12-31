@@ -22,11 +22,13 @@ func appStoreReviewDetailRows(resp *AppStoreReviewDetailResponse) ([]string, [][
 
 // ReviewDetailsResult reports a file-driven review detail plan or set.
 type ReviewDetailsResult struct {
-	VersionID string                `json:"versionId"`
-	Action    string                `json:"action"`
-	Status    string                `json:"status"`
-	Changes   []ReviewDetailsChange `json:"changes"`
-	Error     string                `json:"error,omitempty"`
+	VersionID      string                `json:"versionId"`
+	ReviewDetailID string                `json:"reviewDetailId,omitempty"`
+	Action         string                `json:"action"`
+	Status         string                `json:"status"`
+	Changes        []ReviewDetailsChange `json:"changes"`
+	NotesLength    *int                  `json:"notesLength,omitempty"`
+	Error          string                `json:"error,omitempty"`
 }
 
 // ReviewDetailsChange describes a managed field with secrets already redacted.

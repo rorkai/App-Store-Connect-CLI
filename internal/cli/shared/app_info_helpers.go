@@ -15,8 +15,20 @@ func SelectBestAppInfoID(appInfos *asc.AppInfosResponse) string {
 
 	const target = "PREPARE_FOR_SUBMISSION"
 
-	var firstNonLive string
+	// Records that a later release replaced are only a last resort.
+	current := make(map[string]bool)
+	for _, candidate := range asc.CurrentAppInfoCandidates(asc.AppInfoCandidates(appInfos.Data)) {
+		current[candidate.ID] = true
+	}
+
+	var firstNonLive, firstCurrent string
 	for _, info := range appInfos.Data {
+		if len(current) > 0 && !current[strings.TrimSpace(info.ID)] {
+			continue
+		}
+		if firstCurrent == "" {
+			firstCurrent = info.ID
+		}
 		state := strings.ToUpper(appInfoAttrString(info.Attributes, "state"))
 		appStoreState := strings.ToUpper(appInfoAttrString(info.Attributes, "appStoreState"))
 
@@ -30,7 +42,7 @@ func SelectBestAppInfoID(appInfos *asc.AppInfosResponse) string {
 	if firstNonLive != "" {
 		return firstNonLive
 	}
-	return appInfos.Data[0].ID
+	return firstCurrent
 }
 
 // isNonLiveAppInfoState reports whether either state indicates a non-live app info.

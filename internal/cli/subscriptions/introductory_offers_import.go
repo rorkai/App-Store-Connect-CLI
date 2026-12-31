@@ -159,7 +159,8 @@ Examples:
 				return fmt.Errorf("subscriptions introductory-offers import: %w", err)
 			}
 
-			summary.SubscriptionID, err = shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (string, error) {
+			ctx = shared.WithRateLimitWaits(ctx, d)
+			summary.SubscriptionID, err = shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (string, error) {
 				return resolveSubscriptionLookupID(requestCtx, d, client, *appID, summary.SubscriptionID)
 			})
 			if err != nil {
@@ -542,11 +543,11 @@ func fetchSubscriptionIntroductoryOfferImportState(ctx context.Context, d *share
 			if err != nil {
 				return nil, err
 			}
-			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
+			return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
 				return client.GetSubscriptionIntroductoryOffers(requestCtx, subscriptionID, asc.NextURL[asc.SubscriptionIntroductoryOffersOption](mergedNext))
 			})
 		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
 			return client.GetSubscriptionIntroductoryOffers(
 				requestCtx,
 				subscriptionID,

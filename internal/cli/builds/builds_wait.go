@@ -247,6 +247,8 @@ type appBuildWaitSelector struct {
 	// ProcessingStates narrows the lookup; nil matches every processing state.
 	ProcessingStates []string
 	ExcludeExpired   bool
+	// OnMiss runs after every discovery poll without a match.
+	OnMiss func(context.Context)
 }
 
 // buildWaitObservation is the latest state a wait has seen, kept so a wait
@@ -261,6 +263,9 @@ type buildWaitObservation struct {
 	// discovered is set when a list showed the build, so a 404 for its ID
 	// means that App Store Connect does not show it there yet.
 	discovered bool
+	// needsID is set when a list showed the build and the caller goes on to read
+	// it by ID, so the wait continues until App Store Connect shows it there.
+	needsID bool
 	// warnings are the last upload warnings read with the build. A later read
 	// may come without its upload.
 	warnings []asc.StateDetail
@@ -328,6 +333,9 @@ func waitForBuildDiscovery(
 			"Waiting for build discovery... (%s elapsed)\n",
 			d.Now().Sub(started).Round(time.Second),
 		)
+		if selector.OnMiss != nil {
+			selector.OnMiss(ctx)
+		}
 		return nil, false, nil
 	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 }
@@ -438,6 +446,10 @@ func waitForBuildProcessingState(
 	buildResp, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
 		buildResp, err := read(ctx)
 		if err != nil {
+			if observed != nil && observed.needsID && asc.IsMissingResourceOfType(err, "builds") {
+				fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s... (not readable by ID yet, %s elapsed)\n", buildID, d.Now().Sub(started).Round(time.Second))
+				return nil, false, nil
+			}
 			if observed != nil && observed.discovered && shared.IsBuildWaitNotVisibleYet(err) {
 				done, stateErr := finalBuildState(observed.build, failOnInvalid)
 				if !done && stateErr == nil {

@@ -18,6 +18,7 @@ const (
 	appStoreDemoPasswordSentinel   = "asc-red-sentinel-appstore-demo-pw-9f31c7"
 	testFlightDemoPasswordSentinel = "asc-red-sentinel-testflight-demo-pw-4b82ad"
 	redactedDemoPasswordText       = "(redacted)"
+	hiddenDemoPasswordNoteText     = `Note: demoAccountPassword is hidden; "(redacted)" is not the password.`
 	includeSensitiveWarningText    = "Warning: --include-sensitive prints secrets"
 )
 
@@ -88,6 +89,9 @@ func TestReviewDetailsGetRedactsDemoAccountPasswordInEveryFormat(t *testing.T) {
 					t.Fatalf("expected %q placeholder in output, got %q", redactedDemoPasswordText, stdout)
 				}
 			}
+			if printed := strings.Contains(stdout, redactedDemoPasswordText); printed != strings.Contains(stderr, hiddenDemoPasswordNoteText) {
+				t.Fatalf("placeholder printed = %t, stderr = %q", printed, stderr)
+			}
 		})
 	}
 }
@@ -118,8 +122,8 @@ func TestReviewDetailsGetIncludesDemoAccountPasswordWithIncludeSensitive(t *test
 	if payload.Data.Attributes.DemoAccountPassword != appStoreDemoPasswordSentinel {
 		t.Fatalf("expected real password with --include-sensitive, got %q", payload.Data.Attributes.DemoAccountPassword)
 	}
-	if !strings.Contains(stderr, includeSensitiveWarningText) {
-		t.Fatalf("expected plaintext-secret warning on stderr, got %q", stderr)
+	if !strings.Contains(stderr, includeSensitiveWarningText) || strings.Contains(stderr, hiddenDemoPasswordNoteText) {
+		t.Fatalf("expected only the plaintext-secret warning on stderr, got %q", stderr)
 	}
 }
 
@@ -229,6 +233,9 @@ func TestIncludedReviewDetailsRedactDemoAccountPasswordByDefault(t *testing.T) {
 			assertNoSentinel(t, "stderr", appStoreDemoPasswordSentinel, stderr)
 			if !strings.Contains(stdout, redactedDemoPasswordText) {
 				t.Fatalf("expected redaction placeholder, got %q", stdout)
+			}
+			if strings.Count(stderr, hiddenDemoPasswordNoteText) != 1 {
+				t.Fatalf("expected one hidden password note, got %q", stderr)
 			}
 		})
 	}
@@ -358,4 +365,30 @@ func stubTransport(t *testing.T, fn roundTripFunc) {
 		http.DefaultTransport = original
 	})
 	http.DefaultTransport = fn
+}
+
+func TestReviewEditsSendTheDemoPasswordWithItsSpaces(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	for _, tc := range []struct {
+		request asctest.Matcher
+		args    []string
+		status  int
+		body    string
+	}{
+		{asctest.PATCH("/v1/betaAppReviewDetails/detail-1"), []string{"testflight", "review", "edit", "--id", "detail-1"}, http.StatusOK, betaAppReviewDetailJSON()},
+		{asctest.PATCH("/v1/appStoreReviewDetails/detail-1"), []string{"review", "details-update", "--id", "detail-1"}, http.StatusOK, appStoreReviewDetailJSON()},
+		{asctest.POST("/v1/appStoreReviewDetails"), []string{"review", "details-create", "--version-id", "version-1", "--contact-first-name", "Dev", "--contact-last-name", "Support", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100"}, http.StatusCreated, appStoreReviewDetailJSON()},
+	} {
+		t.Run(strings.Join(tc.args[:2], " "), func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(tc.request, asctest.JSON(tc.status, tc.body))
+			_, stderr, err := runRootWithDeps(t, stubClient(t, reg), append(tc.args, "--demo-account-password", " pass word \n")...)
+			if err != nil {
+				t.Fatalf("stderr=%s err=%v", stderr, err)
+			}
+			if body := string(reg.Requests()[0].Body); !strings.Contains(body, `"demoAccountPassword":" pass word "`) {
+				t.Fatalf("body=%s", body)
+			}
+		})
+	}
 }
