@@ -449,7 +449,7 @@ func TestBuildUploadFailureErrorIncludesRecoveryGuidance(t *testing.T) {
 		{
 			name:  "iPad orientations",
 			codes: []string{"90474"},
-			want:  []string{"all four interface orientations", "UISupportedInterfaceOrientations", "App Clip"},
+			want:  []string{"all four interface orientations", "UISupportedInterfaceOrientations~ipad", "App Clip"},
 		},
 	}
 
@@ -596,6 +596,11 @@ func TestBuildUploadFailureErrorGivesOneStepPerRecognizedProblem(t *testing.T) {
 			name:    "unknown code is left to Apple's text",
 			details: []asc.StateDetail{{Code: "90022"}, {Code: "UNKNOWN", Description: "Server-provided detail"}},
 			want:    icons + "; fix the other reported errors; then rebuild and upload again",
+		},
+		{
+			name:    "empty detail is not another error",
+			details: []asc.StateDetail{{Code: "90062"}, {}},
+			want:    marketing + ", rebuild, and upload again",
 		},
 		{
 			name:    "bundle identifier mismatch with another problem",

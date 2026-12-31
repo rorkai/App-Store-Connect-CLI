@@ -469,6 +469,9 @@ func buildUploadRecoveryGuidance(details []asc.StateDetail) string {
 	}
 
 	for _, detail := range details {
+		if buildUploadStateDetails([]asc.StateDetail{detail}) == "" {
+			continue
+		}
 		code := strings.TrimSpace(detail.Code)
 		switch code {
 		case "90062", "90186", "90478":
@@ -497,7 +500,7 @@ func buildUploadRecoveryGuidance(details []asc.StateDetail) string {
 		case "90255":
 			add("make every file in the app readable by users other than root")
 		case "90474":
-			add("list all four interface orientations for iPad under UISupportedInterfaceOrientations in the Info.plist of every bundle named in the error, such as the app or its App Clip")
+			add("list all four interface orientations for iPad under UISupportedInterfaceOrientations~ipad, or UISupportedInterfaceOrientations if that key is absent, in the Info.plist of every bundle named in the error, such as the app or its App Clip")
 		default:
 			unrecognized = true
 		}
