@@ -4,6 +4,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -106,17 +107,7 @@ Examples:
 					return ErrUnsupportedInputFlag
 				}
 				if value, ok := includeFlagValue(args); ok && err.Error() == "flag provided but not defined: --include" {
-					// --query is only for GET; a write carries the parameter in PATH.
-					if slices.ContainsFunc(args, isWriteMethod) {
-						return shared.WithJSONRecoveryHint(
-							d.InvalidUsageErrorf("api: --include is not an `asc api` flag; add it to the query of PATH: PATH?include=%s", value),
-							"Pass related resources in the query of PATH: PATH?include=RELATIONSHIP.",
-						)
-					}
-					return shared.WithJSONRecoveryHint(
-						d.InvalidUsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value),
-						"Pass related resources with --query include=RELATIONSHIP.",
-					)
+					return includeFlagError(d, fs, args, method, value)
 				}
 				if err.Error() == "flag provided but not defined: --fields" {
 					return shared.WithJSONRecoveryHint(d.UsageError(SparseFieldsFlagHint), SparseFieldsFlagHint)
@@ -733,12 +724,62 @@ func versionedPath(method, path string) (versioned string, ambiguous bool, err e
 	return found, false, nil
 }
 
-func isWriteMethod(arg string) bool {
-	switch strings.ToUpper(arg) {
-	case http.MethodPost, http.MethodPatch, http.MethodDelete:
-		return true
+// includeFlagError answers an --include flag with the syntax that the request
+// accepts. --query is only for GET; a write carries the parameter in PATH.
+func includeFlagError(d *shared.Deps, fs *flag.FlagSet, args []string, methodFlag *string, value string) error {
+	// Read the other arguments, so that a --method after --include counts.
+	positional, err := shared.ParseInterspersedFlags(fs, withoutIncludeFlag(args))
+	if err != nil {
+		positional = nil
 	}
-	return false
+	method, path := cmp.Or(strings.ToUpper(strings.TrimSpace(*methodFlag)), http.MethodGet), ""
+	if len(positional) > 0 && isMethodName(positional[0]) {
+		method, positional = strings.ToUpper(strings.TrimSpace(positional[0])), positional[1:]
+	}
+	if len(positional) > 0 {
+		path = positional[0]
+		if target, err := url.Parse(path); err == nil {
+			path = target.Path
+		}
+		if versioned, _, err := versionedPath(method, path); err == nil && versioned != "" {
+			path = versioned
+		}
+	}
+	endpoint, indexed, err := schema.MatchOperation(method, path)
+	if err == nil && indexed && !slices.ContainsFunc(endpoint.Parameters, func(param schema.Parameter) bool {
+		return param.In == "query" && param.Name == "include"
+	}) {
+		return shared.WithJSONRecoveryHint(
+			d.InvalidUsageErrorf("api: --include is not an `asc api` flag, and %s %s has no include parameter; leave it out", endpoint.Method, endpoint.Path),
+			"This operation has no include parameter. Leave out --include.",
+		)
+	}
+	if method != http.MethodGet {
+		return shared.WithJSONRecoveryHint(
+			d.InvalidUsageErrorf("api: --include is not an `asc api` flag; add it to the query of PATH: PATH?include=%s", value),
+			"Pass related resources in the query of PATH: PATH?include=RELATIONSHIP.",
+		)
+	}
+	return shared.WithJSONRecoveryHint(
+		d.InvalidUsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value),
+		"Pass related resources with --query include=RELATIONSHIP.",
+	)
+}
+
+// withoutIncludeFlag returns args without --include flags and their values.
+func withoutIncludeFlag(args []string) []string {
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--":
+			return append(rest, args[i:]...)
+		case args[i] == "--include" || args[i] == "-include":
+			i++
+		case !strings.HasPrefix(args[i], "--include=") && !strings.HasPrefix(args[i], "-include="):
+			rest = append(rest, args[i])
+		}
+	}
+	return rest
 }
 
 // includeFlagValue returns the value of an --include flag in args. `asc api`
