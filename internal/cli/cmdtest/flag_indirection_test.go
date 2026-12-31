@@ -259,6 +259,8 @@ func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"inAppPurchaseLocalizations","id":"loc-en","attributes":{"locale":"en-US","name":"Gems"}}],"links":{}}`)
 		case "POST /inApps/v1/messaging/performanceTest":
 			return jsonResponse(http.StatusOK, `{"config":{"totalRequests":1},"requestId":"request-1"}`)
+		case "POST /groups/v1/transactions/123/seats":
+			return jsonResponse(http.StatusInternalServerError, `{}`)
 		case "GET /inApps/v1/messaging/performanceTest/result/request-1":
 			return jsonResponse(http.StatusUnauthorized, "")
 		default:
@@ -276,6 +278,7 @@ func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
 		printed int
 	}{
 		{"publish testflight", "--test-notes", []string{"publish", "testflight", "--app", "app-1", "--ipa", "app.ipa", "--group", "External", "--locale", "en-US"}, 1},
+		{"storekit groups seats claim", "--request-id", []string{"storekit", "groups", "seats", "claim", "--original-transaction-id", "123", "--environment", "sandbox", "--confirm"}, 1},
 		{"localizations create", "--description", []string{"localizations", "create", "--version", "ver-1", "--locale", "en-US"}, 1},
 		{"iap versions localizations create", "--description", []string{"iap", "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", "Gems"}, 2},
 		{"storekit performance start", "--bundle-id", []string{"storekit", "retention-messaging", "performance", "start", "--original-transaction-id", "2000000000000000", "--environment", "sandbox", "--wait"}, 1},

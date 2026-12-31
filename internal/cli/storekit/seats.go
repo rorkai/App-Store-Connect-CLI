@@ -44,14 +44,36 @@ Examples:
 				return err
 			}
 			raw, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
+				// A key problem stops the request before anything is claimed.
+				if err := c.Validate(); err != nil {
+					return nil, err
+				}
 				raw, err := c.ClaimSeat(ctx, *id, request)
-				return raw, unknownClaimError(request.RequestIdentifier, err)
+				if err == nil {
+					err = requireSeatClaimID(raw)
+				}
+				return raw, unknownClaimError(d.TypedFlagValue(fs.Lookup("request-id")), err)
 			})
 			if err != nil {
 				return err
 			}
 			return printServerResponse(d, raw, serverReadFlags{common: flags.common, output: flags.output}, seatClaimTable)
 		})
+}
+
+func requireSeatClaimID(raw json.RawMessage) error {
+	var response struct {
+		SeatClaimID string `json:"seatClaimId"`
+	}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &response); err != nil {
+			return fmt.Errorf("decode StoreKit response: %w", err)
+		}
+	}
+	if response.SeatClaimID == "" {
+		return errors.New("StoreKit response has no seatClaimId")
+	}
+	return nil
 }
 
 // unknownClaimError names the request ID when the seat may be claimed although
