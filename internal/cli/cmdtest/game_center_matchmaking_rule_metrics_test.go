@@ -148,9 +148,7 @@ func TestGameCenterMatchmakingRuleMetricsBuildDocumentedQueries(t *testing.T) {
 			if stderr != "" {
 				t.Fatalf("stderr = %q, want empty", stderr)
 			}
-			if stdout != response+"\n" {
-				t.Fatalf("stdout = %q, want Apple's response %q", stdout, response)
-			}
+			assertJSONDocumentEqual(t, []byte(stdout), []byte(response))
 		})
 	}
 }
