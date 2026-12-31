@@ -553,6 +553,7 @@ func TestDefaultCachedAppleIDDoesNotReplaceTheLastUsedAccount(t *testing.T) {
 			t.Setenv(webSessionBackendEnv, "auto")
 			t.Setenv(webSessionCacheDirEnv, t.TempDir())
 			withArraySessionKeyring(t)
+			withStubbedSessionSharedLockRoot(t, t.TempDir())
 			now := time.Now()
 			for _, account := range []struct {
 				email   string
