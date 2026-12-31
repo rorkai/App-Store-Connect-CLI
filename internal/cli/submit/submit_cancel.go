@@ -112,8 +112,10 @@ Examples:
 					resolvedAppID = d.ResolveAppID(*appID)
 				}
 
+				lookupErr := ownerErr
 				if resolvedAppID != "" {
 					submission, findErr := findReviewSubmissionForVersion(requestCtx, client, resolvedAppID, resolvedVersionID, platform)
+					lookupErr = findErr
 					if findErr != nil {
 						fmt.Fprintf(d.IO.ErrOut, "Warning: modern review submission lookup failed: %v (falling back to legacy)\n", findErr)
 					} else if submission != nil {
@@ -185,6 +187,9 @@ Examples:
 					if asc.IsNotFound(err) {
 						if finished != nil {
 							return fmt.Errorf("submit cancel: version %q has no active submission to cancel: %w", resolvedVersionID, shared.NewReviewSubmissionFinishedError(finished.ID, finished.Attributes.SubmissionState))
+						}
+						if lookupErr != nil && !asc.IsNotFound(lookupErr) {
+							return fmt.Errorf("submit cancel: could not tell whether version %q has an active submission: %w", resolvedVersionID, lookupErr)
 						}
 						return submissionNotFoundError(err, "--version-id", "submit cancel: no active submission found for version %q (tried modern and legacy APIs)", resolvedVersionID)
 					}

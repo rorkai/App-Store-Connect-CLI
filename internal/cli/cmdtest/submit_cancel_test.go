@@ -432,6 +432,20 @@ func TestSubmitCancelByVersionIDModernLookupErrorFallsBackToLegacy(t *testing.T)
 	}
 }
 
+// A failed read of the version must not be reported as a missing submission.
+func TestSubmitCancelByVersionIDKeepsFailedLookup(t *testing.T) {
+	setupSubmitCancelAuth(t)
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons"}]}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "submit", "cancel", "--version-id", "version-1", "--confirm")
+	if code != rootcmd.ExitAuth || !strings.Contains(stderr, "could not tell whether version") {
+		t.Fatalf("exit code = %d, stderr = %q, want the failed read", code, stderr)
+	}
+}
+
 func TestSubmitCancelByVersionIDMissingLegacySubmissionReturnsClearError(t *testing.T) {
 	setupSubmitCancelAuth(t)
 
