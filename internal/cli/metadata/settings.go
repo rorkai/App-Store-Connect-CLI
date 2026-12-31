@@ -53,8 +53,6 @@ const (
 	metadataSecretsUnread
 )
 
-const metadataRedactedValue = "<redacted>"
-
 // metadataSecretReferenceSuffix keys the @env:/@file: reference of a secret
 // field in the local values, so the plan and its approval bind the reference
 // without exposing the resolved secret.
@@ -72,6 +70,9 @@ type metadataSettingScope struct {
 	fileName     string
 	fields       []metadataSettingField
 	needsAppInfo bool
+	// skipUnset, when set, receives the fields whose value is null or the
+	// placeholder of a hidden secret, and leaves them out instead of refusing them.
+	skipUnset func(field metadataSettingField, hidden bool)
 	// requiredOnCreate names the fields App Store Connect demands when the
 	// resource does not exist yet.
 	requiredOnCreate []string
@@ -217,6 +218,13 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		if field.nullUnset && isJSONNull(rawValue) {
 			continue
 		}
+		if scope.skipUnset != nil {
+			hidden := field.secretEnv != "" && isRedactedJSONString(rawValue)
+			if hidden || isJSONNull(rawValue) {
+				scope.skipUnset(field, hidden)
+				continue
+			}
+		}
 		value, err := decodeMetadataSettingValue(d, dir, field, rawValue, secrets)
 		if errors.Is(err, errMetadataSecretUnread) {
 			values[field.name+metadataSecretReferenceSuffix] = value
@@ -330,6 +338,11 @@ func rejectReplacedMetadataSetting(scope metadataSettingScope, local, changed ma
 		return nil
 	}
 	return fmt.Errorf("%s cannot be combined with %s; keep only %s, with the value you want", field.name, field.replacedBy, field.replacedBy)
+}
+
+func isRedactedJSONString(raw json.RawMessage) bool {
+	var value string
+	return json.Unmarshal(raw, &value) == nil && asc.IsRedactedValue(value)
 }
 
 func (scope metadataSettingScope) field(name string) (metadataSettingField, bool) {
@@ -453,8 +466,8 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 		}
 		resolved = shared.IndirectFileText(data)
 	default:
-		if value == asc.RedactedValuePlaceholder {
-			return "", fmt.Errorf("%s contains the redacted placeholder %q and must reference the secret with @env:NAME or @file:PATH instead of storing it in the file (or omit %s to leave it unchanged)", field.name, asc.RedactedValuePlaceholder, field.name)
+		if asc.IsRedactedValue(value) {
+			return "", fmt.Errorf("%s contains the redacted placeholder %q and must reference the secret with @env:NAME or @file:PATH instead of storing it in the file (or omit %s to leave it unchanged)", field.name, value, field.name)
 		}
 		return "", fmt.Errorf("%s must reference the secret with @env:NAME or @file:PATH instead of storing it in the file (or omit %s to leave it unchanged)", field.name, field.name)
 	}
@@ -528,7 +541,7 @@ func buildMetadataSettingPlan(scope metadataSettingScope, local, remote map[stri
 		}
 		item := PlanItem{Key: scope.name + ":" + field.name, Scope: scope.name, Field: field.name, To: value}
 		if field.secretEnv != "" {
-			item.To = metadataRedactedValue + " " + local[field.name+metadataSecretReferenceSuffix]
+			item.To = asc.RedactedPlanValue + " " + local[field.name+metadataSecretReferenceSuffix]
 		}
 		remoteValue, remoteOK := remote[field.name]
 		switch {
@@ -602,7 +615,7 @@ func verifyMetadataSetting(ctx context.Context, d *shared.Deps, client *asc.Clie
 
 func redactMetadataSetting(field metadataSettingField, value string) string {
 	if field.secretEnv != "" {
-		return metadataRedactedValue
+		return asc.RedactedPlanValue
 	}
 	return value
 }

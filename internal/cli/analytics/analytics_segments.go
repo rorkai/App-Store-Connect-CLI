@@ -79,6 +79,7 @@ Examples:
 		ParentFlag:           "instance-id",
 		ParentUsage:          "Analytics report instance ID",
 		ParentType:           "analyticsReportInstances",
+		NextPath:             "/v1/analyticsReportInstances/*/segments",
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {

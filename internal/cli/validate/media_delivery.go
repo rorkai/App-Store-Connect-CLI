@@ -270,8 +270,13 @@ func screenshotDeliveryState(state *asc.AssetDeliveryState) (string, []string) {
 // previewDeliveryState prefers videoDeliveryState, because the deprecated
 // assetDeliveryState covers the upload but not video processing.
 func previewDeliveryState(attributes asc.AppPreviewAttributes) (string, []string) {
-	if video := attributes.VideoDeliveryState; video != nil && video.State != nil {
-		return *video.State, stateDetailTexts(video.Errors)
+	if video := attributes.VideoDeliveryState; video != nil {
+		if video.State != nil {
+			return *video.State, stateDetailTexts(video.Errors)
+		}
+		if len(video.Errors) > 0 {
+			return "FAILED", stateDetailTexts(video.Errors)
+		}
 	}
 	return screenshotDeliveryState(attributes.AssetDeliveryState)
 }

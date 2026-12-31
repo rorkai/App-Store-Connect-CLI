@@ -129,7 +129,7 @@ func TestProductPagesPreviewSetsUploadRequests(t *testing.T) {
 				case req.Method == http.MethodPatch && req.URL.Path == "/v1/appPreviews/preview-1":
 					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"uploaded":true}}}`), nil
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviews/preview-1":
-					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`), nil
 				default:
 					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
 					return nil, nil

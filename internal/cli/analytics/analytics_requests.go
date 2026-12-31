@@ -135,7 +135,7 @@ Examples:
 			if len(args) > 0 {
 				return flag.ErrHelp
 			}
-			if err := d.ValidatePaginationFlags(ctx, fs, "analytics requests", analyticsMaxLimit); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "analytics requests", analyticsMaxLimit, "request-id"); err != nil {
 				return err
 			}
 			resolvedAppID := d.ResolveAppID(*appID)
@@ -207,7 +207,10 @@ Examples:
 				}
 
 				if *paginate {
-					paginateOpts := append(opts, asc.Limit[asc.AnalyticsReportRequestsOption](200))
+					paginateOpts := opts
+					if *limit == 0 {
+						paginateOpts = append(opts, asc.Limit[asc.AnalyticsReportRequestsOption](analyticsMaxLimit))
+					}
 					paginated, err := d.PaginateWithSpinner(
 						requestCtx,
 						func(ctx context.Context) (asc.PaginatedResponse, error) {

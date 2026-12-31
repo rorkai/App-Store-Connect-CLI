@@ -99,7 +99,7 @@ func TestSubscriptionsSetupComparesReviewNoteAndGroupLevelWithApple(t *testing.T
 			name:         "existing subscription has a different group level",
 			flags:        []string{"--group-level", "3", "--no-verify"},
 			existing:     appleValues,
-			wantErr:      "has a different group level",
+			wantErr:      "has a different group level (2, not 3); change it with `asc subscriptions update --id sub-1 --group-level 3`",
 			wantExit:     rootcmd.ExitConflict,
 			wantFailStep: "create_subscription",
 		},

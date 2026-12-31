@@ -20,6 +20,9 @@ const (
 	// resolutionCenterStateErrorCode answers POST /resolutionCenterMessages when
 	// the thread does not take a developer message in its current state.
 	resolutionCenterStateErrorCode = "STATE_ERROR"
+	// resolutionCenterRelationshipCode answers POST /resolutionCenterDraftMessages
+	// for a thread it does not take a draft on.
+	resolutionCenterRelationshipCode = "ENTITY_ERROR.RELATIONSHIP.INVALID"
 )
 
 // webReviewDefiniteRefusal returns Apple's API error when err is a 4xx other
@@ -46,10 +49,14 @@ func reviewDraftRecovery(threadID, draftID string) string {
 // webReviewReplyDraftCreateError explains a refused draft create. When the
 // thread already has a draft it reads that draft, best effort, so the caller
 // learns which draft blocks the reply and how to remove it.
-func webReviewReplyDraftCreateError(ctx context.Context, client *webcore.Client, threadID string, err error) error {
+func webReviewReplyDraftCreateError(ctx context.Context, client *webcore.Client, threadID string, appThreads []webcore.ResolutionCenterThread, err error) error {
 	apiErr, ok := webReviewDefiniteRefusal(err)
 	if !ok || apiErr.Status != http.StatusConflict || !slices.Contains(apiErr.AllCodes(), resolutionCenterDraftExistsCode) {
-		return webReviewMutationError(err, "web review reply")
+		refusal := webReviewMutationError(err, "web review reply")
+		if ok && apiErr.Status == http.StatusConflict && slices.Contains(apiErr.AllCodes(), resolutionCenterRelationshipCode) {
+			return shared.WithRecoveryHints(refusal, replyThreadHint(threadID, appThreads), replyThreadJSONHint)
+		}
+		return refusal
 	}
 	const limit = "App Store Connect keeps one unsent draft per thread. "
 	existing, readErr := client.GetResolutionCenterDraftMessage(ctx, threadID, false)
@@ -62,6 +69,27 @@ func webReviewReplyDraftCreateError(ctx context.Context, client *webcore.Client,
 		created = " (created " + date + ")"
 	}
 	return shared.WithRecoveryHints(fmt.Errorf("web review reply failed: thread %q already has unsent draft %q%s; nothing was sent: %w", threadID, draftID, created, err), limit+reviewDraftRecovery(threadID, draftID), limit+keepReviewDraft+optionalDraftDelete)
+}
+
+const replyThreadJSONHint = "This thread may not take replies. Read canDeveloperAddNote of the app's threads with `asc web review threads --app APP_ID --output json` and pick the conversation you mean to answer among those where it is true."
+
+// replyThreadHint names the app's other threads that take replies when the
+// refused one says that it takes none.
+func replyThreadHint(threadID string, appThreads []webcore.ResolutionCenterThread) string {
+	refused := false
+	var open []string
+	for _, thread := range appThreads {
+		switch {
+		case thread.ID == threadID:
+			refused = !thread.CanDeveloperAddNote
+		case thread.CanDeveloperAddNote:
+			open = append(open, strings.TrimSpace(fmt.Sprintf("%s (%s)", thread.ID, strings.TrimSpace(thread.ThreadType+" "+thread.CreatedDate))))
+		}
+	}
+	if !refused || len(open) == 0 {
+		return replyThreadJSONHint
+	}
+	return shared.SanitizeTerminal("This thread may not take replies: `asc web review threads` shows canDeveloperAddNote false for it. It is true for " + strings.Join(open, ", ") + "; check that it is the conversation you mean to answer before you reply there.")
 }
 
 const (

@@ -98,7 +98,7 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 					return conflict("preview commit conflict"), nil
 				case (req.Method == http.MethodPatch || req.Method == http.MethodGet) && strings.HasPrefix(req.URL.Path, "/v1/appPreviews/preview-"):
 					id := strings.TrimPrefix(req.URL.Path, "/v1/appPreviews/")
-					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appPreviews","id":%q,"attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`, id)), nil
+					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appPreviews","id":%q,"attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`, id)), nil
 				case req.Method == http.MethodDelete:
 					deletions = append(deletions, req.URL.Path)
 					switch req.URL.Path {
@@ -235,7 +235,7 @@ func TestCustomPagePreviewsSyncReplacesEveryPageOfTheSet(t *testing.T) {
 		case "PUT /new-1":
 			return statusJSONResponse(`{}`), nil
 		case "PATCH /v1/appPreviews/new-1", "GET /v1/appPreviews/new-1":
-			return statusJSONResponse(`{"data":{"type":"appPreviews","id":"new-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+			return statusJSONResponse(`{"data":{"type":"appPreviews","id":"new-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		case "DELETE /v1/appPreviews/old-1", "DELETE /v1/appPreviews/old-2":
 			deleted = append(deleted, filepath.Base(req.URL.Path))
 			return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody, Header: http.Header{}}, nil
