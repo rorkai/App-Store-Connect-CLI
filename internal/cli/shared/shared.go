@@ -1147,7 +1147,12 @@ func profileNotFoundMessage(profile string, names []string) string {
 }
 
 func allowsEnvFallbackForStoredError(err error) bool {
-	return errors.Is(err, config.ErrNotFound) || errors.Is(err, auth.ErrDefaultCredentialsNotFound)
+	if errors.Is(err, config.ErrNotFound) || errors.Is(err, auth.ErrDefaultCredentialsNotFound) {
+		return true
+	}
+	// Without a home directory there is no global config, so a complete
+	// environment key is the only choice.
+	return errors.Is(err, config.ErrNoHomeDirectory) && HasCompleteEnvironmentCredentials()
 }
 
 // bearerTokenClient returns a client for ASC_BEARER_TOKEN, a token signed by
