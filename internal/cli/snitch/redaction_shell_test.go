@@ -52,6 +52,36 @@ func TestRedactSensitiveTextShellPatterns(t *testing.T) {
 			input: "tool --token very-long-first-secret-value-that-shrinks; tool --token second-secret-value",
 			want:  "tool --token [REDACTED]; tool --token [REDACTED]",
 		},
+		{
+			name:  "token piped to a login command",
+			input: `$ echo -n DEMO_VALUE | asc cloudkit auth login --type user --token-stdin; echo done`,
+			want:  `$ echo -n [REDACTED] | asc cloudkit auth login --type user --token-stdin; echo done`,
+		},
+		{
+			name:  "token piped through a filter across lines",
+			input: "printf '%s' DEMO_VALUE |\n  tr -d '\\n' | asc cloudkit auth login --token-stdin\necho done",
+			want:  "printf '%s' [REDACTED] |\n  tr -d '\\n' | asc cloudkit auth login --token-stdin\necho done",
+		},
+		{
+			name:  "PowerShell string piped to a login command",
+			input: `"DEMO_VALUE" | docker login --username user --password-stdin`,
+			want:  `[REDACTED] | docker login --username user --password-stdin`,
+		},
+		{
+			name:  "secret Xcode Cloud value piped to stdin",
+			input: `echo DEMO_VALUE | asc web xcode-cloud env-vars set --name FLAG --value-stdin --secret`,
+			want:  `echo [REDACTED] | asc web xcode-cloud env-vars set --name FLAG --value-stdin --secret`,
+		},
+		{
+			name:  "token in a here-string",
+			input: `asc cloudkit auth login --token-stdin <<< "DEMO_VALUE" --type user`,
+			want:  `asc cloudkit auth login --token-stdin <<< [REDACTED] --type user`,
+		},
+		{
+			name:  "token in a here-document",
+			input: "cat <<'EOF' | asc cloudkit auth login --token-stdin\nDEMO_VALUE\nEOF\necho done",
+			want:  "cat <<'EOF' | asc cloudkit auth login --token-stdin\n[REDACTED]\nEOF\necho done",
+		},
 	})
 }
 
@@ -115,6 +145,11 @@ func TestRedactSensitiveTextPreservesBenignShellValues(t *testing.T) {
 		`set "STATUS=public value" & echo done`,
 		`set STATUS=opaque status value & echo done`,
 		`$description = ConvertTo-SecureString "public value" -AsPlainText -Force`,
+		`echo "$ACCESS" | asc cloudkit auth login --type user --token-stdin`,
+		`printf '%s' "${ACCESS}" | asc cloudkit auth login --type user --token-stdin`,
+		`echo hello | asc web xcode-cloud env-vars set --name MODE --value-stdin`,
+		`echo "pass --token-stdin" | grep -- --token-stdin`,
+		`echo hello || asc cloudkit auth login --type user --token-stdin`,
 		"asc signing sync --notes @'\npublic head\npublic tail\n'@ --verbose",
 		`AUTOMATION_SESSION_FILE=/tmp/session.txt`,
 		`DB_PASS_FILE=/tmp/database-password tool --db-pass-file /tmp/database-password`,
