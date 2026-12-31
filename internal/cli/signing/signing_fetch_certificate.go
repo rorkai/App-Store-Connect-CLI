@@ -358,11 +358,12 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 			closeOnError()
 			return fmt.Errorf("resolve output path %s: %w", path, err)
 		}
+		private := root.WithPrivateNewFiles()
 		prepared = append(prepared, signingCertificateOutput{
 			original:  path,
 			canonical: canonical,
 			rooted:    rooted,
-			root:      root.WithPrivateNewFiles(),
+			root:      &private,
 		})
 	}
 	outputs.prepared = true

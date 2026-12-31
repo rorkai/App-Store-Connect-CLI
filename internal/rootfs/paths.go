@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
 // ContainsPath reports whether path resolves within the directory identity
