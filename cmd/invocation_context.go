@@ -406,7 +406,8 @@ func laterUnknownFlags(command *ffcli.Command, args []string, first int) []strin
 			continue
 		}
 		name, _, _ := strings.Cut(args[i], "=")
-		if longFlagPattern.MatchString(name) && !isHelpToken(args[i]) && name != firstName && !slices.Contains(unknown, name) {
+		// --profile belongs to asc itself and is accepted after the command.
+		if longFlagPattern.MatchString(name) && name != "--"+rootProfileFlagName && !isHelpToken(args[i]) && name != firstName && !slices.Contains(unknown, name) {
 			unknown = append(unknown, name)
 		}
 		i++

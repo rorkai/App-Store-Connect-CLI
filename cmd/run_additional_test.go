@@ -1609,8 +1609,8 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		},
 		{
 			name: "several unknown flags",
-			args: []string{"versions", "list", "--foo", "DO_NOT_PRINT", "--limit", "5", "--bar=DO_NOT_PRINT", "--foo", "x"},
-			want: []string{"unknown flag `--foo` for `asc versions list`; also unknown: `--bar`\n"},
+			args: []string{"versions", "list", "--foo", "DO_NOT_PRINT", "--limit", "5", "--bar=DO_NOT_PRINT", "--foo", "x", "--profile", "work"},
+			text: []string{"unknown flag `--foo` for `asc versions list`; also unknown: `--bar`\n"},
 		},
 		{
 			name: "screenshots validate version localization",
