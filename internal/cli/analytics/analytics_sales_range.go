@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"bufio"
 	"compress/flate"
 	"compress/gzip"
 	"context"
@@ -265,7 +266,20 @@ func saveSalesRangeReport(ctx context.Context, d *shared.Deps, client *asc.Clien
 		params.ReportDate = report.ReportDate
 		size, err := shared.WaitOutRateLimit(ctx, func() (int64, error) {
 			return d.DownloadReport(ctx, func(requestCtx context.Context) (*asc.ReportDownload, error) {
-				return client.GetSalesReport(requestCtx, params)
+				download, err := client.GetSalesReport(requestCtx, params)
+				if err != nil {
+					return nil, err
+				}
+				body := bufio.NewReader(download.Body)
+				if _, err := body.Peek(1); errors.Is(err, io.EOF) {
+					_ = download.Body.Close()
+					return nil, shared.WithDiagnostic(shared.NewValidationError(errors.New("App Store Connect sent an empty report; no file was saved")), shared.DiagnosticFileInvalidFormat, "")
+				}
+				download.Body = struct {
+					io.Reader
+					io.Closer
+				}{body, download.Body}
+				return download, nil
 			}, func(reader io.Reader) (int64, error) {
 				size, err := root.CreateNewFrom(compressed, reader, 0o600)
 				return size, salesReportRangeDirError(err)
@@ -278,7 +292,7 @@ func saveSalesRangeReport(ctx context.Context, d *shared.Deps, client *asc.Clien
 		report.FilePath, report.FileSize = filepath.Join(opts.outputDir, compressed), size
 	}
 	if opts.decompress && report.DecompressedPath == "" {
-		size, err := decompressSalesRangeFile(root, compressed, decompressed)
+		size, err := decompressSalesRangeFile(ctx, root, compressed, decompressed)
 		if err != nil {
 			return err
 		}
@@ -288,17 +302,17 @@ func saveSalesRangeReport(ctx context.Context, d *shared.Deps, client *asc.Clien
 	return nil
 }
 
-func decompressSalesRangeFile(root rootfs.Root, compressed, decompressed string) (int64, error) {
+func decompressSalesRangeFile(ctx context.Context, root rootfs.Root, compressed, decompressed string) (int64, error) {
 	source, err := root.OpenFile(compressed)
 	if err != nil {
 		return 0, salesReportRangeDirError(err)
 	}
 	defer source.Close()
 	size := int64(0)
-	reader, err := gzip.NewReader(source)
+	reader, err := gzip.NewReader(shared.ContextReader(ctx, source))
 	if err == nil {
 		defer reader.Close()
-		size, err = root.CreateNewFrom(decompressed, reader, 0o600)
+		size, err = root.WithBeforePublish(ctx.Err).CreateNewFrom(decompressed, reader, 0o600)
 	}
 	if err == nil {
 		return size, nil

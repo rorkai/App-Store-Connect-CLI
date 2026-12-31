@@ -174,6 +174,13 @@ func TestAnalyticsSalesRangeStopsAndResumes(t *testing.T) {
 		t.Fatalf("unrelated 404: code=%d statuses=%v stderr=%q", code, statuses, stderr)
 	}
 
+	// An empty answer is not a report, and saving it would block the next run.
+	fake.answers["2026-11-21"] = func(w http.ResponseWriter) { w.WriteHeader(http.StatusOK) }
+	if _, statuses, stderr, code = fake.run(t, args...); code == cmd.ExitSuccess || statuses["2026-11-21"] != "missing" || !strings.Contains(stderr, "empty report") {
+		t.Fatalf("empty report: code=%d statuses=%v stderr=%q", code, statuses, stderr)
+	}
+	assertSalesRangeFiles(t, dir, "sales_report_2026-11-19_SALES.tsv.gz")
+
 	delete(fake.answers, "2026-11-21")
 	saved := filepath.Join(dir, "sales_report_2026-11-19_SALES.tsv.gz")
 	before, err := os.Stat(saved)
@@ -327,16 +334,33 @@ func TestAnalyticsSalesRangeKeepsLocalFilesConsistent(t *testing.T) {
 	}
 	d, stdout, _ := newTestDeps(t, nil)
 	args = append([]string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--decompress"}, args...)
-	root := cmd.RootCommandForArgs("1.2.3", d, args)
-	if err := root.Parse(args); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
+	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := root.Run(ctx); !errors.Is(err, context.Canceled) || !strings.Contains(stdout.String(), `"status":"missing"`) {
-		t.Fatalf("canceled run: err=%v stdout=%q", err, stdout)
+	for _, ctx := range []context.Context{canceled, canceledWhileWriting{t.Context(), dir}} {
+		stdout.Reset()
+		root := cmd.RootCommandForArgs("1.2.3", d, args)
+		if err := root.Parse(args); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.Run(ctx); !errors.Is(err, context.Canceled) || !strings.Contains(stdout.String(), `"status":"missing"`) {
+			t.Fatalf("canceled run: err=%v stdout=%q", err, stdout)
+		}
+		assertSalesRangeFiles(t, dir, "sales_report_2026-11-20_SALES.tsv.gz")
 	}
-	assertSalesRangeFiles(t, dir, "sales_report_2026-11-20_SALES.tsv.gz")
+}
+
+// canceledWhileWriting is canceled once dir holds a second file, which is the
+// unfinished decompressed copy.
+type canceledWhileWriting struct {
+	context.Context
+	dir string
+}
+
+func (c canceledWhileWriting) Err() error {
+	if entries, err := os.ReadDir(c.dir); err != nil || len(entries) > 1 {
+		return context.Canceled
+	}
+	return nil
 }
 
 func TestAnalyticsSalesRangeValidation(t *testing.T) {
