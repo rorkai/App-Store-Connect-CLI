@@ -1062,6 +1062,7 @@ func TestDoctorTempFilesWarns(t *testing.T) {
 func TestDoctorFixRemovesOnlyAbandonedTempKeys(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Chdir(t.TempDir())
 	temporary := t.TempDir()
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(name, temporary)
@@ -1069,19 +1070,25 @@ func TestDoctorFixRemovesOnlyAbandonedTempKeys(t *testing.T) {
 	inUse := filepath.Join(temporary, "asc-key-1.p8")
 	abandoned := filepath.Join(temporary, "asc-key-2.p8")
 	configured := filepath.Join(temporary, "asc-key-3.p8")
+	repoLocal := filepath.Join(temporary, "asc-key-4.p8")
 	named := filepath.Join(temporary, "asc-key-production.p8")
 	if err := config.SaveAt(os.Getenv("ASC_CONFIG_PATH"), &config.Config{
 		Keys: []config.Credential{{Name: "work", KeyID: "KEY", IssuerID: "ISSUER", PrivateKeyPath: configured}},
 	}); err != nil {
 		t.Fatalf("SaveAt() error: %v", err)
 	}
-	for _, path := range []string{inUse, abandoned, configured, named} {
+	if err := config.SaveAt(filepath.Join(".asc", "config.json"), &config.Config{
+		Keys: []config.Credential{{Name: "repo", KeyID: "KEY", IssuerID: "ISSUER", PrivateKeyPath: repoLocal}},
+	}); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+	for _, path := range []string{inUse, abandoned, configured, repoLocal, named} {
 		if err := os.WriteFile(path, []byte("key"), 0o600); err != nil {
 			t.Fatalf("WriteFile() error: %v", err)
 		}
 	}
 	old := time.Now().Add(-48 * time.Hour)
-	for _, path := range []string{abandoned, configured, named} {
+	for _, path := range []string{abandoned, configured, repoLocal, named} {
 		if err := os.Chtimes(path, old, old); err != nil {
 			t.Fatalf("Chtimes() error: %v", err)
 		}
@@ -1091,7 +1098,7 @@ func TestDoctorFixRemovesOnlyAbandonedTempKeys(t *testing.T) {
 	if !sectionHasStatus(section, DoctorOK, "Removed 1 orphaned temp key file") {
 		t.Errorf("checks = %#v, want one removed file", section.Checks)
 	}
-	for _, path := range []string{inUse, configured, named} {
+	for _, path := range []string{inUse, configured, repoLocal, named} {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("key file: %v, want it kept", err)
 		}

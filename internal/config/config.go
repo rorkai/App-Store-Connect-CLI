@@ -354,6 +354,17 @@ func LocalPath() (string, error) {
 	return filepath.Join(baseDir, configDirName, configFileName), nil
 }
 
+// ActiveLocalPath returns the repo-local config file found by the upward search,
+// which Path returns unless ASC_CONFIG_PATH is set. Without such a file the
+// error is ErrNotFound.
+func ActiveLocalPath() (string, error) {
+	path, err := findLocalConfigPath()
+	if err == nil && path == "" {
+		err = ErrNotFound
+	}
+	return path, err
+}
+
 func resolvePath() (string, error) {
 	if path, ok, err := OverridePath(); ok || err != nil {
 		return path, err
