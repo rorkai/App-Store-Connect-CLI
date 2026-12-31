@@ -126,6 +126,8 @@ type AppStorePublishResult struct {
 	Uploaded     bool        `json:"uploaded"`
 	Attached     bool        `json:"attached"`
 	Submitted    bool        `json:"submitted"`
+	// ReleaseSettings is set when the run was asked for release settings.
+	ReleaseSettings *AppStoreVersionReleaseSettings `json:"releaseSettings,omitempty"`
 	// ReviewItems lists every item the review submission sent to App Review.
 	ReviewItems []ReviewSubmissionReceiptItem `json:"reviewItems,omitempty"`
 	Plan        []PublishPlanStep             `json:"plan,omitempty"`
@@ -141,6 +143,22 @@ type AppStorePublishResult struct {
 	// UploadWarnings lists the warnings App Store Connect attached to the
 	// build upload. They do not stop the build.
 	UploadWarnings []StateDetail `json:"uploadWarnings,omitempty"`
+}
+
+// AppStoreVersionReleaseSettings reports the release settings a command was
+// asked to give a version. Changes names the ones it changed, or would change
+// in a dry run: releaseType, earliestReleaseDate, phasedRelease.
+type AppStoreVersionReleaseSettings struct {
+	ReleaseType         string                               `json:"releaseType,omitempty"`
+	EarliestReleaseDate string                               `json:"earliestReleaseDate,omitempty"`
+	PhasedRelease       *AppStoreVersionPhasedReleaseReceipt `json:"phasedRelease,omitempty"`
+	Changes             []string                             `json:"changes"`
+}
+
+// AppStoreVersionPhasedReleaseReceipt names the phased release of a version.
+type AppStoreVersionPhasedReleaseReceipt struct {
+	ID    string             `json:"id"`
+	State PhasedReleaseState `json:"state,omitempty"`
 }
 
 // AppStorePublishStepReceipt reports one step of a resumable publish run.

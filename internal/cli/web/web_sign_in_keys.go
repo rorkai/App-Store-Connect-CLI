@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -284,6 +285,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 				return shared.WithDiagnostic(d.InvalidUsageError("--bundle-id must be an opaque Bundle ID resource ID"), shared.DiagnosticInvalidInput, "--bundle-id")
 			}
 		}
+		keyBundleIDs := slices.Compact(slices.Sorted(slices.Values(*bundleIDs)))
 		if err := d.RejectBlankFlags(fs, "environment"); err != nil {
 			return err
 		}
@@ -376,7 +378,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		}
 		client := newDeveloperPortalClient(session, portalFlags)
 		if create {
-			key, createErr := kind.create(requestCtx, client, developerKeyRequest{name: name, bundleID: bundleID, bundleIDs: *bundleIDs, environment: environment})
+			key, createErr := kind.create(requestCtx, client, developerKeyRequest{name: name, bundleID: bundleID, bundleIDs: keyBundleIDs, environment: environment})
 			if createErr != nil {
 				_, notCreated := errors.AsType[*webcore.DeveloperKeyNotCreatedError](createErr)
 				if _, refused := errors.AsType[*webcore.DeveloperPortalResultError](createErr); notCreated && refused {
@@ -449,7 +451,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 			return fmt.Errorf("key %s saved at %s but directory durability could not be confirmed; preserve this file and do not retry the one-time download: %w", keyID, filepath.Join(root.Path(), fileName), err)
 		}
 		persistDeveloperPortalSessionWith(d, session)
-		return d.PrintOutput(&asc.WebSignInKeyReceipt{KeyID: keyID, Name: name, BundleID: bundleID, P8Path: filepath.Join(root.Path(), fileName)}, *output.Output, *output.Pretty)
+		return d.PrintOutput(&asc.WebSignInKeyReceipt{KeyID: keyID, Name: name, BundleID: bundleID, BundleIDs: keyBundleIDs, Environment: environment, P8Path: filepath.Join(root.Path(), fileName)}, *output.Output, *output.Pretty)
 	}}
 }
 

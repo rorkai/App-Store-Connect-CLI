@@ -33,6 +33,8 @@ type invocationAnalysis struct {
 	unknownToken string
 	unknownIndex int
 	unknownFlag  bool
+	// afterEmpty is set when an empty argument comes before unknownToken.
+	afterEmpty bool
 }
 
 type commandPathRecoveryRule struct {
@@ -60,11 +62,12 @@ func commonCommandPathRecoveryError(invalid string) error {
 
 func analyzeInvocation(root *ffcli.Command, args []string) invocationAnalysis {
 	current := root
-	sawFlag := false
+	sawFlag, sawEmpty := false, false
 
 	for i := 0; i < len(args); {
 		token := args[i]
 		if token == "" {
+			sawEmpty = true
 			i++
 			continue
 		}
@@ -122,6 +125,7 @@ func analyzeInvocation(root *ffcli.Command, args []string) invocationAnalysis {
 				command:      current,
 				shape:        telemetry.InvocationShapeUnknownChild,
 				unknownToken: token,
+				afterEmpty:   sawEmpty,
 			}
 		}
 		return invocationAnalysis{command: current, shape: telemetry.InvocationShapeLeaf}
@@ -352,11 +356,11 @@ func flagLookupName(token string) (string, bool) {
 }
 
 func unknownCommandError(analysis invocationAnalysis, commandName string) error {
-	return fmt.Errorf(
-		"unknown command `%s %s`",
-		commandName,
-		shared.SanitizeTerminal(analysis.unknownToken),
-	)
+	token := shared.SanitizeTerminal(analysis.unknownToken)
+	if analysis.afterEmpty {
+		return fmt.Errorf("unknown command `%s %s`; remove the empty argument \"\" before `%s`", commandName, token, token)
+	}
+	return fmt.Errorf("unknown command `%s %s`", commandName, token)
 }
 
 func unknownFlagName(analysis invocationAnalysis) string {

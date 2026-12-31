@@ -204,7 +204,7 @@ Examples:
 				return fmt.Errorf("beta-testers list: %w", err)
 			}
 			if strings.TrimSpace(*next) == "" && (strings.TrimSpace(*appID) != "" || strings.TrimSpace(*buildID) == "") {
-				resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
+				resolvedAppID, err = lookupAppIDs(ctx, d, client, resolvedAppID)
 				if err != nil {
 					return fmt.Errorf("beta-testers list: %w", err)
 				}
@@ -360,6 +360,7 @@ func rejectBetaTestersNextFlagConflicts(d *shared.Deps, fs *flag.FlagSet, next, 
 
 // newBetaTestersGetCommand returns the beta testers get subcommand built on d.
 func newBetaTestersGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Deps:       d,
 		Name:       "view",
@@ -367,15 +368,21 @@ func newBetaTestersGetCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "View a TestFlight beta tester by ID.",
 		LongHelp: `View a TestFlight beta tester by ID.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints. For a relationship with many resources, Apple may
+include only some of them.
+
 Examples:
   asc testflight beta-testers view --id "TESTER_ID"
+  asc testflight beta-testers view --id "TESTER_ID" --include betaGroups --output json
 
 See also: asc testflight beta-testers beta-groups list --id "TESTER_ID" for the tester's group membership.`,
 		IDUsage:     "Beta tester ID",
 		IDType:      "betaTesters",
 		ErrorPrefix: "beta-testers view",
+		Flags:       shared.IncludeFlag(d, &include, betaTesterIncludeValues...),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetBetaTester(ctx, id)
+			return client.GetBetaTester(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }

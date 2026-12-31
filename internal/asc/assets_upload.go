@@ -1,6 +1,7 @@
 package asc
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
 	"crypto/sha256"
@@ -229,7 +230,19 @@ func SuggestedImageFileName(path, format string) (string, bool) {
 // source, for callers that must open the file through a trusted root instead
 // of by path.
 func ReadImageFormatFrom(reader io.Reader) (string, error) {
-	_, format, err := image.DecodeConfig(reader)
+	signature := make([]byte, 12)
+	n, err := io.ReadFull(reader, signature)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("decode image format: %w", err)
+	}
+	signature = signature[:n]
+	_, format, err := image.DecodeConfig(io.MultiReader(bytes.NewReader(signature), reader))
+	if errors.Is(err, image.ErrFormat) {
+		if actual := sniffImageFormat(signature); actual != "" {
+			return "", fmt.Errorf("decode image format: %w; the file holds %s data, so export it again as PNG or JPEG", err, strings.ToUpper(actual))
+		}
+		return "", fmt.Errorf("decode image format: %w; the file does not hold PNG or JPEG data", err)
+	}
 	if err != nil {
 		return "", fmt.Errorf("decode image format: %w", err)
 	}

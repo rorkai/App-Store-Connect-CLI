@@ -397,6 +397,9 @@ func TestAnalyticsDownloadValidationErrors(t *testing.T) {
 
 func TestAnalyticsDownloadOutputDirDiagnosticsAndHints(t *testing.T) {
 	existingDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(existingDir, "keep.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	instance := []string{"analytics", "download", "--request-id", "11111111-1111-1111-1111-111111111111", "--instance-id", "inst-1"}
 	for _, tc := range []struct {
 		name      string
@@ -407,7 +410,6 @@ func TestAnalyticsDownloadOutputDirDiagnosticsAndHints(t *testing.T) {
 	}{
 		{name: "existing output-dir", args: append(instance, "--all-segments", "--output-dir", existingDir), wantHints: []string{"--output-dir"}},
 		{name: "existing output-dir in report mode", args: []string{"analytics", "download", "--app", "123456789", "--report", "App Sessions Standard", "--since", "2026-11-01", "--output-dir", existingDir}, wantHints: []string{"--output-dir"}, forbid: "--segment-id"},
-		{name: "missing parent output-dir", args: append(instance, "--all-segments", "--output-dir", filepath.Join(t.TempDir(), "missing", "out")), wantHints: []string{"--output-dir"}},
 		{name: "output-dir requires all-segments", args: append(instance, "--output-dir", filepath.Join(t.TempDir(), "out")), wantCode: shared.DiagnosticConflictingInput, wantHints: []string{"--all-segments", "--segment-id"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -155,6 +156,7 @@ type buildsWaitPendingJSON struct {
 	Elapsed         string                       `json:"elapsed"`
 	Timeout         string                       `json:"timeout"`
 	ResumeCommand   string                       `json:"resumeCommand"`
+	UploadWarnings  []asc.StateDetail            `json:"uploadWarnings"`
 }
 
 // buildsWaitFakeClock reads a fixed start until the fake API answers its first
@@ -651,5 +653,125 @@ func TestBuildsWaitReportPendingFailedUploadIsAFailure(t *testing.T) {
 	}
 	if strings.Contains(stderr, "resume with:") {
 		t.Fatalf("a failed upload must not suggest resuming, got %q", stderr)
+	}
+}
+
+// What a wait already learned about its build or upload must survive the 404s
+// and the deadline that end it.
+func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
+	const missingBuild = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-99'"}]}`
+	const directUpload = `{"data":{"type":"buildUploads","id":"build-99","attributes":{"cfBundleVersion":"99","state":{"state":"FAILED","errors":[{"code":"90189","description":"Redundant Binary Upload."}]}}}}`
+	listed := func(state string) string {
+		return strings.Replace(buildsWaitPendingBuildsProcessing, "PROCESSING", state, 1)
+	}
+	const warnings = `"warnings":[{"code":"90000","description":"Example warning"}]`
+	const warningLine = "Warning: App Store Connect reported 90000 (Example warning)\n"
+	warned := func(got buildsWaitPendingJSON) bool {
+		return len(got.UploadWarnings) == 1 && got.UploadWarnings[0].Code == "90000"
+	}
+	byID := []string{"--build-id", "build-99"}
+	byApp := []string{"--app", "123456789", "--latest"}
+
+	for _, test := range []struct {
+		name     string
+		selector []string
+		list     string
+		// builds answers the reads by ID in order; the last one repeats.
+		builds []string
+		// upload answers the upload lookup after the deadline has passed.
+		upload     string
+		wantCode   int
+		wantStderr string
+		check      func(buildsWaitPendingJSON) bool
+	}{
+		{
+			name: "listed build that cannot be read", selector: byApp, list: listed("PROCESSING"), builds: []string{missingBuild},
+			wantCode: cmd.ExitPending,
+			check: func(got buildsWaitPendingJSON) bool {
+				return got.Phase == "processing" && got.BuildID == "build-99" && got.BuildNumber == "99" && got.ProcessingState == "PROCESSING"
+			},
+		},
+		{
+			name: "listed build that failed", selector: byApp, list: listed("FAILED"), builds: []string{missingBuild},
+			wantCode: cmd.ExitError, wantStderr: "build processing failed with state FAILED",
+		},
+		{
+			name: "known build that disappears is not an upload", selector: byID, builds: []string{buildsWaitPendingBuildProcessing, missingBuild},
+			wantCode: cmd.ExitNotFound, wantStderr: "There is no resource of type 'builds'",
+		},
+		{
+			name: "upload lookup without an answer in time", selector: byID, builds: []string{missingBuild}, upload: `{"errors":[{"status":"503","code":"UNAVAILABLE","title":"Unavailable"}]}`,
+			wantCode: cmd.ExitPending,
+			check: func(got buildsWaitPendingJSON) bool {
+				return got.Phase == "discovery" && got.BuildID == "" && got.Upload == nil && strings.Contains(got.ResumeCommand, "--build-id build-99")
+			},
+		},
+		{
+			name: "warning of a build that still processes", selector: byID,
+			builds:   []string{strings.TrimSuffix(buildsWaitPendingBuildProcessing, "}") + `,"included":[{"type":"buildUploads","id":"upload-1","attributes":{"state":{` + warnings + `}}}]}`},
+			wantCode: cmd.ExitPending, wantStderr: warningLine, check: warned,
+		},
+		{
+			name: "warning of an upload without a build", selector: byID, builds: []string{missingBuild},
+			upload:   `{"data":{"type":"buildUploads","id":"build-99","attributes":{"cfBundleVersion":"99","state":{"state":"PROCESSING",` + warnings + `}}}}`,
+			wantCode: cmd.ExitPending, wantStderr: warningLine, check: warned,
+		},
+		{
+			name: "upload that failed as the time ran out", selector: byID, builds: []string{missingBuild}, upload: directUpload,
+			wantCode: cmd.ExitError, wantStderr: "Redundant Binary Upload.",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupBuildsWaitPendingTest(t)
+			builds := test.builds
+			answer := func(body string) (*http.Response, error) {
+				status := http.StatusOK
+				switch {
+				case strings.Contains(body, `"status":"404"`):
+					status = http.StatusNotFound
+				case strings.Contains(body, `"status":"503"`):
+					status = http.StatusServiceUnavailable
+				}
+				return jsonHTTPResponse(status, body), nil
+			}
+			rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.URL.Path == "/v1/builds" && test.list != "":
+					return answer(test.list)
+				case req.URL.Path == "/v1/builds/build-99":
+					body := builds[0]
+					if len(builds) > 1 {
+						builds = builds[1:]
+					}
+					return answer(body)
+				case req.URL.Path == "/v1/buildUploads/build-99" && test.upload != "":
+					<-req.Context().Done()
+					return answer(test.upload)
+				case strings.HasPrefix(req.URL.Path, "/v1/builds/build-99/"):
+					// Failure details are best effort.
+					return answer(missingBuild)
+				}
+				t.Errorf("unexpected %s %s", req.Method, req.URL)
+				return answer(missingBuild)
+			})
+
+			args := append([]string{"builds", "wait"}, test.selector...)
+			stdout, stderr, code := runBuildsWaitPending(t, rt, append(args, "--timeout", "200ms", "--poll-interval", "20ms", "--report-pending", "--output", "json"))
+			if code != test.wantCode {
+				t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, test.wantCode, stdout, stderr)
+			}
+			if !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+			if test.check == nil {
+				if stdout != "" {
+					t.Fatalf("stdout = %q, want no pending result", stdout)
+				}
+				return
+			}
+			if got := parseBuildsWaitPending(t, stdout); !test.check(got) {
+				t.Fatalf("pending result = %+v", got)
+			}
+		})
 	}
 }

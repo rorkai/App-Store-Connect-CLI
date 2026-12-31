@@ -87,6 +87,10 @@ a warning on stderr, because it creates the build upload in App Store Connect.
 Presigned URLs and request-header values are redacted from output by default.
 Pass --include-sensitive only when another tool must consume those capabilities.
 
+Check an IPA for known rejections before you upload it with
+asc validate ipa --ipa "path/to/app.ipa" --app "APP_ID". Uploading never runs
+that check for you.
+
 Use --ipa for iOS, tvOS, and visionOS apps. Its platform is detected from the
 top-level app Info.plist when available, with IOS retained as the compatibility
 default for older archives without platform metadata. Use --pkg for macOS apps;
@@ -469,10 +473,14 @@ Examples:
 					if *wait {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; waiting for processing...\n", buildResp.Data.ID)
 						processed, err := d.WaitForBuildProcessingWithDetails(waitCtx, client, resolvedAppID, buildResp.Data.ID, *pollInterval)
+						result.UploadWarnings = shared.UploadWarnings(processed, buildResp)
+						shared.PrintUploadWarnings(d.IO.ErrOut, result.UploadWarnings)
 						if err != nil {
 							return waitError(err)
 						}
-						result.UploadWarnings = shared.UploadWarnings(processed)
+					} else {
+						result.UploadWarnings = shared.UploadWarnings(buildResp)
+						shared.PrintUploadWarnings(d.IO.ErrOut, result.UploadWarnings)
 					}
 				} else if *verifyTimeout > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Verifying initial App Store Connect processing for up to %s...\n", verifyTimeout.String())

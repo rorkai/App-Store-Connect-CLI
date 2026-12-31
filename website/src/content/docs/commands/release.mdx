@@ -26,10 +26,11 @@ Run a deterministic pre-submit staging pipeline:
 
 1. Verify `--build-id` exists, belongs to `--app`, and matches `--platform`
 2. Ensure or create the version
-3. Apply metadata/localizations or copy from another version
-4. Reconcile routing app coverage when `--routing-coverage-file` is set
-5. Attach a selected build
-6. Run readiness checks
+3. Set the release type and phased release when `--release-type` or `--phased-release` is set
+4. Apply metadata/localizations or copy from another version
+5. Reconcile routing app coverage when `--routing-coverage-file` is set
+6. Attach a selected build
+7. Run readiness checks
 
 Stops before creating a review submission.
 
@@ -55,6 +56,9 @@ asc release stage \
 * `--app` - App Store Connect app ID (or `ASC_APP_ID`)
 * `--version` - App Store version string
 * `--build-id` - Build ID to attach
+* `--release-type` - Release type to set on the version: `MANUAL`, `AFTER_APPROVAL`, `SCHEDULED`
+* `--earliest-release-date` - Earliest release date, required with `SCHEDULED`; a full hour in the future
+* `--phased-release` - Create a phased release if the version has none
 * `--metadata-dir` - Metadata directory to apply
 * `--allow-deletes` - Allow destructive delete operations when applying `--metadata-dir` (disables the default locale fallback for missing locales)
 * `--routing-coverage-file` - Routing app coverage GeoJSON file to reconcile before build attachment and readiness (deprecated by Apple; prints a warning)

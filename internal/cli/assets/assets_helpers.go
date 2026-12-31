@@ -126,6 +126,10 @@ func collectAssetFiles(path string) ([]string, error) {
 	if len(files) == 0 {
 		return nil, markMediaInput(fmt.Errorf("no files found in %q", path), shared.DiagnosticFileNotFound)
 	}
+	return validateAssetFiles(files)
+}
+
+func validateAssetFiles(files []string) ([]string, error) {
 	for _, filePath := range files {
 		if err := asc.ValidateImageFile(filePath); err != nil {
 			return nil, markMediaInput(err, shared.DiagnosticFileInvalidFormat)

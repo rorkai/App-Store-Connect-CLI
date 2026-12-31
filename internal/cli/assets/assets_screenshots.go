@@ -330,7 +330,7 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 		return zero, invalidDeviceTypeError(err)
 	}
 	apiDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(displayType)
-	files, err := CollectAssetFiles(trimmedPath)
+	files, err := collectScreenshotSetFiles(trimmedPath)
 	if err != nil {
 		return zero, ClassifyMediaInputError(err, "--path")
 	}
@@ -1247,27 +1247,12 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, string(hint), shared.DiagnosticConflictingInput, parameter), hint)
 	}
 
+	var err error
 	if locID == "" {
-		resolvedAppValue := strings.TrimSpace(appSelector.Value)
-		versionIDSelected := versionIDValue != "" || (versionValue != "" && !shared.IsAppStoreVersionString(versionValue))
-		if resolvedAppValue == "" && (opts.Replace || !versionIDSelected) {
-			fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
-			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint(opts.Replace))
+		versionValue, versionIDValue, err = selectMediaVersion(d, strings.TrimSpace(appSelector.Value), versionValue, versionIDValue, opts.Replace, screenshotUploadAppHint(opts.Replace))
+		if err != nil {
+			return nil, err
 		}
-		const versionHint = "With --app, pass either --version VERSION or --version-id VERSION_ID."
-		if versionValue == "" && versionIDValue == "" {
-			fmt.Fprintln(d.IO.ErrOut, "Error: --version or --version-id is required with --app")
-			return nil, d.WithUsageHint(shared.MissingRequiredUsageError(""), versionHint)
-		}
-		if versionValue != "" && versionIDValue != "" {
-			fmt.Fprintln(d.IO.ErrOut, "Error: --version and --version-id are mutually exclusive")
-			return nil, d.WithUsageHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id"), versionHint)
-		}
-	}
-
-	versionValue, versionIDValue, err := normalizeScreenshotVersionSelector(versionValue, versionIDValue)
-	if err != nil {
-		return nil, screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--version")
 	}
 
 	pathValue := strings.TrimSpace(opts.Path)
@@ -1411,20 +1396,11 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
-	resolvedAppID := appFlagValue
-	resolvedVersionID := versionIDValue
-	var resolvedVersion, resolvedPlatform string
-	if !opts.Replace && strings.TrimSpace(appSelector.Value) == "" {
-		resolvedAppID, resolvedVersion, resolvedPlatform, err = screenshotVersionByID(requestCtx, client, versionIDValue, normalizedPlatform)
-	} else {
-		if !opts.Replace {
-			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
-			if err != nil {
-				return nil, err
-			}
-		}
-		resolvedVersionID, resolvedVersion, resolvedPlatform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, nil)
+	replaceAppID := ""
+	if opts.Replace {
+		replaceAppID = appFlagValue
 	}
+	target, err := resolveMediaVersion(requestCtx, client, appSelector, replaceAppID, versionValue, versionIDValue, normalizedPlatform, nil)
 	if err != nil {
 		return nil, screenshotVersionSelectorError(err, opts.Version)
 	}
@@ -1432,10 +1408,10 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	result, err := uploadScreenshotsFanout(ctx, screenshotUploadFanoutConfig{
 		Deps:                  d,
 		Client:                client,
-		AppID:                 resolvedAppID,
-		Version:               resolvedVersion,
-		VersionID:             resolvedVersionID,
-		Platform:              resolvedPlatform,
+		AppID:                 target.AppID,
+		Version:               target.Version,
+		VersionID:             target.ID,
+		Platform:              target.Platform,
 		RootPath:              d.OSPath(pathValue),
 		LocaleAssets:          localeAssets,
 		LocaleAssetsCanonical: true,

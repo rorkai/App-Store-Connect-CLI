@@ -53,8 +53,8 @@ func TestPublishTestFlightUploadOnlyIPAWaitsThenStopsBeforeDistribution(t *testi
 	stdout, stderr := capturePublishDepsOutput(t, d, func() error {
 		return cmd.Exec(context.Background(), nil)
 	})
-	if strings.TrimSpace(stderr) != "" {
-		t.Fatalf("expected no stderr output, got %q", stderr)
+	if stderr != "Warning: App Store Connect reported 90000 (Example warning)\n" {
+		t.Fatalf("expected only the upload warning on stderr, got %q", stderr)
 	}
 	if *uploadCalls != 1 {
 		t.Fatalf("expected exactly one upload, got %d", *uploadCalls)

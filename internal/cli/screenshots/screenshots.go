@@ -24,6 +24,7 @@ Local workflow:
   asc screenshots run --plan .asc/screenshots.json
   asc screenshots matrix --plan .asc/screenshots-matrix.json
   asc screenshots capture --bundle-id "com.example.app" --name home
+  asc screenshots extract --xcresult ./Test.xcresult --output-dir ./screenshots/raw
   asc screenshots frame --input ./screenshots/raw/home.png --device iphone-air
   asc screenshots review-generate --framed-dir ./screenshots/framed
   asc screenshots review-open --output-dir ./screenshots/review
@@ -43,6 +44,7 @@ App Store workflow:
   asc screenshots upload --version-localization "VERSION_LOCALIZATION_ID" --path "./screenshots/iphone" --device-type "IPHONE_65"
   asc screenshots upload --app "123456789" --version "1.2.3" --path "./screenshots" --device-type "IPHONE_65"
   asc screenshots upload --version-localization "VERSION_LOCALIZATION_ID" --path "./screenshots/ipad" --device-type "IPAD_PRO_3GEN_129"
+  asc screenshots download --app "123456789" --version "1.2.3" --output-dir "./screenshots/downloaded"
   asc screenshots download --version-localization "VERSION_LOCALIZATION_ID" --output-dir "./screenshots/downloaded"
   asc screenshots reorder --set-id "SET_ID" --ids "THIRD_ID,FIRST_ID,SECOND_ID"
   asc screenshots delete --id "SCREENSHOT_ID" --confirm
@@ -55,6 +57,7 @@ default; use --all only when you need the full matrix.`,
 		shots.NewShotsValidatePlanCommand(d),
 		shots.NewShotsMatrixCommand(d),
 		shots.NewShotsCaptureCommand(d),
+		shots.NewShotsExtractCommand(d),
 		shots.NewShotsFrameCommand(d),
 		shots.NewShotsFramesListDevicesCommand(d),
 		shots.NewShotsReviewGenerateCommand(d),

@@ -44,6 +44,37 @@ asc screenshots capture --bundle-id "com.example.app" --name home
 * `--provider` - Capture provider (axe or macos)
 * `--udid` - Simulator UDID or "booted"
 
+### Extract Screenshots from UI Tests
+
+If your UI tests already take screenshots, take them out of the result bundle
+instead of capturing them again:
+
+```bash
+asc screenshots extract --xcresult ./Test.xcresult --output-dir ./shots \
+  --locale-map "English=en-US" --locale-map "Turkish=tr"
+```
+
+The test must attach each screenshot with a name and
+`lifetime = .keepAlways`. Screenshots Xcode takes on its own and attachments
+associated with a test failure are left out. When a test ran more than once,
+only its last attempt with a screenshot is used.
+
+`--locale-map` names the App Store locale of a test plan configuration. The
+files go to `shots/tr/iPhone 17 Pro/01-home.png`, a layout that
+`asc screenshots upload --path ./shots` reads for every locale in one run:
+
+```bash
+asc screenshots validate --path ./shots --device-type "IPHONE_61" --fan-out
+asc screenshots upload --app "123456789" --version "1.2.3" \
+  --path ./shots --device-type "IPHONE_61" --dry-run
+```
+
+Without `--locale-map` the first folder has the name of the configuration, and
+you upload one folder at a time with `--locale`. Existing files are never
+overwritten. `--test-id` and `--name-pattern` select fewer screenshots.
+
+This command runs only on macOS with Xcode installed.
+
 ### Frame Screenshots
 
 Add device frames, backgrounds, and title overlays to raw screenshots:
@@ -586,9 +617,38 @@ the receipt keeps each file's `assetId`, `placementId` and `state`, with
 Download existing screenshots from App Store Connect:
 
 ```bash
+# Every language of a version
+asc screenshots download --app "123456789" --version "1.2.3" \
+  --output-dir "./screenshots/downloaded"
+
+# Some languages and device types
+asc screenshots download --app "123456789" --version "1.2.3" \
+  --locale "en-US,de-DE" --device-type "IPHONE_65" \
+  --output-dir "./screenshots/downloaded"
+
+# One localization
 asc screenshots download --version-localization "LOC_ID" \
   --output-dir "./screenshots/downloaded"
 ```
+
+A version download saves files as `DEVICE_TYPE/LOCALE/01_name.png`, numbered in
+the order of the screenshot set. Pass a device folder to `screenshots upload` to
+put the same screenshots on another version:
+
+```bash
+asc screenshots upload --app "123456789" --version "1.2.4" \
+  --path "./screenshots/downloaded/APP_IPHONE_65" \
+  --device-type "IPHONE_65" --dry-run
+```
+
+Start with an empty directory. Files left from an earlier download are not
+removed, and an upload would include them. Without `--overwrite`, a file that
+already exists is reported as a failure. With it, every file is downloaded again.
+
+The receipt has one entry per file, with its `locale`. Asset Library placements
+whose image is in none of the localization's screenshot sets are not downloaded;
+the receipt lists them in `skippedPlacements`. If the placements of a
+localization could not be read, its locale is listed in `placementsNotChecked`.
 
 ### Reorder Screenshots
 

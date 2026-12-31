@@ -164,7 +164,12 @@ func readBundleInfoFromInfoPlist(file *zip.File) (IPABundleInfo, error) {
 	if err := decoder.Decode(&info); err != nil {
 		return IPABundleInfo{}, fmt.Errorf("decode Info.plist: %w", err)
 	}
+	return IPABundleInfoFromPlist(info)
+}
 
+// IPABundleInfoFromPlist reads app metadata from a decoded Info.plist. Platform
+// is empty when the plist names none.
+func IPABundleInfoFromPlist(info map[string]any) (IPABundleInfo, error) {
 	platform, err := detectIPAPlatform(info)
 	if err != nil {
 		return IPABundleInfo{}, err

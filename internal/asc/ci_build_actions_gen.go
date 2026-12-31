@@ -27,9 +27,11 @@ func (c *Client) GetCiBuildActionBuildRun(ctx context.Context, buildActionID str
 }
 
 // GetCiBuildAction sends GET /v1/ciBuildActions/{id} (ciBuildActions_getInstance).
-func (c *Client) GetCiBuildAction(ctx context.Context, buildActionID string) (*CiBuildActionResponse, error) {
+func (c *Client) GetCiBuildAction(ctx context.Context, buildActionID string, opts ...ViewOption) (*CiBuildActionResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[CiBuildActionResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/ciBuildActions/%s", buildActionID),
+		Path:  fmt.Sprintf("/v1/ciBuildActions/%s", buildActionID),
+		Query: buildViewQuery(query),
 	})
 }
 

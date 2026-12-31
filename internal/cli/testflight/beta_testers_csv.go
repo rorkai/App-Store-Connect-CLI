@@ -106,7 +106,7 @@ Examples:
 				return fmt.Errorf("beta-testers export: %w", err)
 			}
 			if strings.TrimSpace(*appID) != "" || strings.TrimSpace(*buildID) == "" || *includeGroups {
-				resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
+				resolvedAppID, err = lookupAppIDs(ctx, d, client, resolvedAppID)
 				if err != nil {
 					return fmt.Errorf("beta-testers export: %w", err)
 				}

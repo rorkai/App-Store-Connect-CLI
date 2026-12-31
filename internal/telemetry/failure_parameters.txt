@@ -130,6 +130,7 @@
 --blocks-json
 --body
 --body-file
+--boot
 --branch
 --brand
 --bucket
@@ -579,6 +580,7 @@
 --local
 --local-build-number-floor
 --locale
+--locale-map
 --locales
 --localization-fields
 --localization-id
@@ -629,6 +631,7 @@
 --multi-seat-status
 --multiplier
 --name
+--name-pattern
 --negative-keyword
 --network
 --new-password-file
@@ -659,6 +662,7 @@
 --offer-eligibility
 --offer-id
 --offer-mode
+--offline
 --offset
 --older-than
 --one-time-code-id
@@ -713,6 +717,7 @@
 --period
 --period-count
 --periods
+--phased-release
 --phased-release-fields
 --pkg
 --pkg-path
@@ -1066,6 +1071,7 @@
 --territory-availability
 --territory-fields
 --territory-limit
+--test-id
 --test-iterations
 --test-notes
 --test-plan

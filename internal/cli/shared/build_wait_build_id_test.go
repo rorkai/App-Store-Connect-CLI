@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 // buildUploadLinkedOnlyWithIncludeResponse mirrors App Store Connect, which
@@ -33,7 +36,7 @@ func buildUploadLinkedOnlyWithIncludeResponse(req *http.Request, buildID string)
 				"cfBundleShortVersionString": "1.2.3",
 				"cfBundleVersion": "42",
 				"platform": "IOS",
-				"state": {"state": "COMPLETE"}
+				"state": {"state": "COMPLETE", "warnings": [{"code": "90000", "description": "Example warning"}]}
 			},
 			"relationships": {
 				"build": {"data": {"type": "builds", "id": %q}}
@@ -61,6 +64,9 @@ func TestWaitForBuildByNumberOrUploadFailureRequestsLinkedBuildInclude(t *testin
 	}
 	if buildResp == nil || buildResp.Data.ID != "build-123" {
 		t.Fatalf("expected linked build build-123, got %+v", buildResp)
+	}
+	if warnings := UploadWarnings(buildResp); len(warnings) != 1 || warnings[0].Code != "90000" {
+		t.Fatalf("expected the warning of the upload that was already read, got %+v", warnings)
 	}
 }
 
@@ -94,7 +100,12 @@ func TestVerifyBuildUploadAfterCommitReturnsEmptyBuildIDWhenWindowEndsUnlinked(t
 		return buildWaitJSONResponse(`{"data":{"type":"buildUploads","id":"upload-current","attributes":{"state":{"state":"PROCESSING","warnings":[{"code":"90000","description":"Example warning"}]}}}}`)
 	})
 
-	buildID, warnings, err := VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 20*time.Millisecond)
+	var buildID string
+	var warnings []asc.StateDetail
+	var err error
+	synctest.Test(t, func(*testing.T) {
+		buildID, warnings, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 20*time.Millisecond)
+	})
 	if err != nil {
 		t.Fatalf("VerifyBuildUploadAfterCommit() error: %v", err)
 	}

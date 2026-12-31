@@ -28,6 +28,8 @@ Apple code signing has four separate pieces:
 | Replace an expired synced profile with a same-name profile | `asc signing sync push --renew-expired ...` |
 | Recreate a development or ad hoc profile after the device list changes | `asc signing sync push --force-for-new-devices ...` |
 | Delete every profile of one type, revoke its certificates, and remove their encrypted files | `asc signing sync nuke --confirm` |
+| Check whether an identity and a profile still work, without changing anything | `asc signing check --identity ... --provisioning-profile ...` |
+| Check every file of an encrypted store | `asc signing sync check` |
 | Plan profiles for every target in an iOS archive and an exact device set | `asc signing reconcile plan` |
 | Apply an approved reconciliation plan | `asc signing reconcile apply --confirm` |
 | Re-sign an existing IPA | `asc signing resign` |
@@ -264,6 +266,40 @@ asc signing fetch \
 ```
 
 `--dry-run` prints the plan and exits without deleting, creating, or writing anything. `--confirm` and `--dry-run` require `--delete-stale-profiles`, and `--delete-stale-profiles` requires one of them; each rule is a usage error (exit 2) checked before any request. Every page of profiles is read before the first deletion. The JSON receipt's `staleProfiles` lists `planned`, `deleted` (only profiles Apple confirmed deleted), and `failed` with each error. If any deletion fails, the command stops before fetching or creating anything. The receipt is printed even when a later step of the fetch fails, because deletions cannot be undone. With `--match-extensions`, every matched bundle ID is planned before any deletion, each entry in `results` (or `failures`) carries its own `staleProfiles`, and a failed deletion for any target stops the whole run before anything is fetched or created.
+
+### Check files without changing anything
+
+A stored profile can stop working although the file looks fine: App Store Connect marks it `INVALID` after a capability changes or its certificate is revoked. `asc signing check` compares local files with App Store Connect. It writes nothing and uses no keychain:
+
+```bash
+asc signing check \
+  --identity ./signing/App.p12 \
+  --identity-password-file ./secrets/p12-password \
+  --provisioning-profile ./signing/App.mobileprovision \
+  --bundle-id com.example.app \
+  --minimum-validity-days 30
+
+asc signing sync check \
+  --repo git@github.com:team/signing.git \
+  --password-file ~/.config/asc/signing-sync-password
+```
+
+`asc signing sync check` checks a whole [encrypted store](#share-a-usable-signing-identity) and takes the storage options of `sync pull`. The report has one entry in `targets` for each identity and profile:
+
+| `state` | Meaning |
+| --- | --- |
+| `ok` | The file works |
+| `expiring` | It expires within `--minimum-validity-days` |
+| `expired` | The certificate or profile expired, or every certificate in the profile did |
+| `untrusted` | The profile is not signed by Apple |
+| `invalid` | App Store Connect marks the profile `INVALID`, or the certificate is not valid yet |
+| `not-found` | App Store Connect does not list it, for example because it was revoked or deleted |
+| `certificate-mismatch` | The profile does not embed the certificate |
+| `bundle-id-mismatch` | The profile does not cover `--bundle-id` |
+
+Any state but `ok` exits 1 after the report. `fixCommands` lists commands that create a replacement, or that only read when the check cannot tell which one fits; replace the capitalized placeholders in them. None of them deletes or revokes anything. In a store, a file that a working one replaces has `unused` set and does not fail the check.
+
+`notChecked` lists what the check cannot tell. App Store Connect does not give the reason for an invalid profile or a missing certificate, and it does not list Developer ID Installer certificates. If the files and the API key belong to different teams, the command fails and names both teams. `--offline` sends no request to App Store Connect and checks only dates and whether the files match.
 
 ### Common profile types
 
@@ -722,6 +758,13 @@ successor with the active, unexpired certificates, and removes the superseded
 encrypted profile. An active profile is reused unchanged. With neither an
 active nor an expired profile, push reports the usual missing-profile error
 unless `--create-missing` is also set.
+
+A Developer ID profile (`MAC_APP_DIRECT` or `MAC_CATALYST_APP_DIRECT`) is
+[valid for 18 years](https://developer.apple.com/support/developer-id/),
+whatever the expiry of its certificate. It outlives the certificate, so
+`--renew-expired` leaves it alone. When none of its certificates is active and
+unexpired, pass `--create-missing` to create a new profile with a current one.
+The old profile stays in App Store Connect.
 
 `push --force-for-new-devices` compares the devices of a development or ad hoc
 profile with `--device`, or with every enabled device of that profile type. An

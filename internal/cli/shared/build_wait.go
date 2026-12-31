@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -57,7 +58,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 		if uploadID != "" {
 			upload, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID)
 			if err != nil {
-				if !shouldIgnoreBuildWaitLookupError(err) {
+				if !IsBuildWaitNotVisibleYet(err) {
 					return nil, false, err
 				}
 			} else {
@@ -73,11 +74,11 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 					// lookups that legitimately have not materialized yet.
 					build, err := client.GetBuild(ctx, buildID)
 					if err != nil {
-						if !shouldIgnoreBuildWaitLookupError(err) {
+						if !IsBuildWaitNotVisibleYet(err) {
 							return nil, false, err
 						}
 					} else {
-						return build, true, nil
+						return includeUpload(build, upload), true, nil
 					}
 				}
 			}
@@ -108,6 +109,43 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 // include=build is requested, so plain reads never reveal the created build.
 func getBuildUploadWithLinkedBuild(ctx context.Context, client *asc.Client, uploadID string) (*asc.BuildUploadResponse, error) {
 	return client.GetBuildUpload(ctx, uploadID, asc.WithBuildUploadInclude([]string{"build"}))
+}
+
+// WaitForBuildOfUpload waits until App Store Connect exposes the build created
+// from uploadID and returns it. It fails when the upload does not exist or
+// failed. observe receives every upload state it reads.
+func WaitForBuildOfUpload(ctx context.Context, stderr io.Writer, client *asc.Client, uploadID string, pollInterval time.Duration, observe func(*asc.BuildUploadResponse)) (*asc.BuildResponse, error) {
+	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
+		upload, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID)
+		if err != nil {
+			return nil, false, err
+		}
+		observe(upload)
+		if err := BuildUploadFailureError(upload); err != nil {
+			return nil, false, err
+		}
+		buildID, err := buildIDForUpload(upload)
+		if err != nil || buildID == "" {
+			return nil, false, err
+		}
+		build, err := client.GetBuild(ctx, buildID)
+		if err != nil {
+			if IsBuildWaitNotVisibleYet(err) {
+				return nil, false, nil
+			}
+			return nil, false, err
+		}
+		return includeUpload(build, upload), true, nil
+	}, asc.PollOptions{Tolerate: isTransientBuildWaitError, Stderr: stderr})
+}
+
+// includeUpload adds an upload that was already read to its build, as if the
+// build had been read with it, so UploadWarnings needs no further request.
+func includeUpload(build *asc.BuildResponse, upload *asc.BuildUploadResponse) *asc.BuildResponse {
+	if included, err := json.Marshal([]any{upload.Data}); err == nil {
+		build.Included = included
+	}
+	return build
 }
 
 // BuildUploadWaitSelector identifies the build uploads a build wait reports on
@@ -248,7 +286,7 @@ func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID
 			// Transient lookup errors stay ignorable for the whole verification
 			// window: expiry of the bounded window itself is reported by the
 			// poll context, not by this predicate.
-			if shouldIgnoreBuildWaitLookupError(err) || asc.IsRetryDelayExceeded(err) || asc.IsTransientWaitError(callerCtx, err) {
+			if IsBuildWaitNotVisibleYet(err) || asc.IsRetryDelayExceeded(err) || asc.IsTransientWaitError(callerCtx, err) {
 				return nil, false, nil
 			}
 			return nil, false, err
@@ -460,79 +498,79 @@ func buildStateFailure(err error) error {
 
 var usageDescriptionKeyPattern = &lazyregexp.Regexp{Expr: `\b[A-Za-z0-9_]+UsageDescription\b`}
 
+// buildUploadRecoveryGuidance gives one step per recognised group of errors.
+// Codes without a known step keep Apple's own text only.
 func buildUploadRecoveryGuidance(details []asc.StateDetail) string {
-	if recovery, ok := buildUploadVersionRecoveryGuidance(details); ok {
-		return recovery
+	var steps []string
+	var privacyDetails []asc.StateDetail
+	mismatch, unrecognized := false, false
+	add := func(step string) {
+		if !slices.Contains(steps, step) {
+			steps = append(steps, step)
+		}
 	}
 
-	switch {
-	case allStateDetailCodesIn(details, "90062", "90186", "90478"):
-		return "increase the marketing version (CFBundleShortVersionString), rebuild, and upload again"
-	case allStateDetailCodesIn(details, "90189"):
-		return "increase the build number (CFBundleVersion), rebuild, and upload again"
-	case allStateDetailCodesIn(details, "90683"):
-		keys := missingUsageDescriptionKeys(details)
-		if len(keys) > 0 {
-			return fmt.Sprintf("add the missing privacy purpose strings to Info.plist (%s), rebuild, and upload again", strings.Join(keys, ", "))
+	for _, detail := range details {
+		if asc.FormatStateDetails([]asc.StateDetail{detail}) == "" {
+			continue
 		}
-		return "add the missing privacy purpose strings to Info.plist, rebuild, and upload again"
-	case allStateDetailCodesIn(details, "90725"):
-		return "rebuild with a currently supported SDK and toolchain, then upload again"
-	case allStateDetailCodesIn(details, "90771"):
-		return "add BGTaskSchedulerPermittedIdentifiers to Info.plist with every scheduled background task identifier, rebuild, and upload again"
-	case allStateDetailCodesIn(details, "90022", "90023", "90391", "90713"):
-		return "add the required app icons and icon metadata (such as CFBundleIconName or CFBundleIconFiles) to every failing bundle, rebuild, and upload again"
-	default:
+		code := strings.TrimSpace(detail.Code)
+		switch code {
+		case "90062", "90186", "90478":
+			add("increase the marketing version (CFBundleShortVersionString)")
+		case "90189":
+			add("increase the build number (CFBundleVersion)")
+		case "90054", "90055":
+			switch one := []asc.StateDetail{detail}; {
+			case code == "90054" && stateDetailTextContains(one, "cfbundleversion"):
+				add("format CFBundleVersion as a period-separated list of at most three non-negative integers")
+			case stateDetailTextContains(one, "bundle identifier"):
+				mismatch = true
+			default:
+				unrecognized = true
+			}
+		case "90683":
+			privacyDetails = append(privacyDetails, detail)
+		case "90725":
+			add("use a currently supported SDK and toolchain")
+		case "90771":
+			add("add BGTaskSchedulerPermittedIdentifiers to Info.plist with every scheduled background task identifier")
+		case "90022", "90023", "90391", "90713":
+			add("add the required app icons and icon metadata (such as CFBundleIconName or CFBundleIconFiles) to every failing bundle")
+		case "90717":
+			add("replace the large app icon with one that has no transparency or alpha channel")
+		case "90255":
+			add("make every file in the app readable by users other than root")
+		case "90474":
+			add("list all four interface orientations for iPad under UISupportedInterfaceOrientations~ipad, or UISupportedInterfaceOrientations if that key is absent, in the Info.plist of every bundle named in the error, such as the app or its App Clip")
+		default:
+			unrecognized = true
+		}
+	}
+	if len(privacyDetails) > 0 {
+		step := "add the missing privacy purpose strings to Info.plist"
+		if keys := missingUsageDescriptionKeys(privacyDetails); len(keys) > 0 {
+			step += " (" + strings.Join(keys, ", ") + ")"
+		}
+		add(step)
+	}
+	if mismatch {
+		const verify = "verify that the artifact's bundle identifier matches the selected app; "
+		if len(steps) == 0 && !unrecognized {
+			return verify + "rebuild with the correct identifier or select the intended app"
+		}
+		add(verify + "correct the identifier or select the intended app")
+	}
+	if len(steps) == 0 {
 		return ""
 	}
-}
-
-func buildUploadVersionRecoveryGuidance(details []asc.StateDetail) (string, bool) {
-	if !allStateDetailCodesIn(details, "90054", "90055") {
-		return "", false
+	if unrecognized {
+		add("fix the other reported errors")
 	}
-
-	invalidBuildNumber := false
-	bundleIdentifierMismatch := false
-	for _, detail := range details {
-		switch {
-		case strings.TrimSpace(detail.Code) == "90054" && stateDetailTextContains([]asc.StateDetail{detail}, "cfbundleversion"):
-			invalidBuildNumber = true
-		case stateDetailTextContains([]asc.StateDetail{detail}, "bundle identifier"):
-			bundleIdentifierMismatch = true
-		default:
-			return "", false
-		}
+	if len(steps) == 1 {
+		return steps[0] + ", rebuild, and upload again"
 	}
-
-	recoveries := make([]string, 0, 2)
-	if invalidBuildNumber {
-		recoveries = append(recoveries, "format CFBundleVersion as a period-separated list of at most three non-negative integers, rebuild, and upload again")
-	}
-	if bundleIdentifierMismatch {
-		recoveries = append(recoveries, "verify that the artifact's bundle identifier matches the selected app; rebuild with the correct identifier or select the intended app")
-	}
-	return strings.Join(recoveries, "; "), len(recoveries) > 0
-}
-
-// allStateDetailCodesIn reports whether every received error belongs to one
-// known code family. Codes in a family are alternatives and need not all occur.
-func allStateDetailCodesIn(details []asc.StateDetail, allowed ...string) bool {
-	if len(details) == 0 {
-		return false
-	}
-
-	allowedCodes := make(map[string]struct{}, len(allowed))
-	for _, code := range allowed {
-		allowedCodes[code] = struct{}{}
-	}
-	for _, detail := range details {
-		code := strings.TrimSpace(detail.Code)
-		if _, ok := allowedCodes[code]; !ok {
-			return false
-		}
-	}
-	return true
+	return strings.Join(steps, "; ") + "; then rebuild and upload again"
 }
 
 func stateDetailTextContains(details []asc.StateDetail, fragment string) bool {
@@ -582,8 +620,7 @@ type BuildProcessingFailureContext struct {
 // WaitForBuildProcessingWithDetails waits for a build to finish processing
 // like asc.Client.WaitForBuildProcessing, with its transient-error notices on
 // d's stderr, and appends the App Store Connect processing details of the
-// originating upload when the build ends FAILED or INVALID. Warnings of the
-// upload go to d's stderr. appID may be
+// originating upload when the build ends FAILED or INVALID. appID may be
 // empty; it is then resolved from the build. The state error is returned
 // unchanged when no details can be resolved.
 func (d *Deps) WaitForBuildProcessingWithDetails(ctx context.Context, client *asc.Client, appID, buildID string, pollInterval time.Duration) (*asc.BuildResponse, error) {
@@ -592,7 +629,6 @@ func (d *Deps) WaitForBuildProcessingWithDetails(ctx context.Context, client *as
 
 func waitForBuildProcessingWithDetailsTo(ctx context.Context, stderr io.Writer, client *asc.Client, appID, buildID string, pollInterval time.Duration) (*asc.BuildResponse, error) {
 	build, err := client.WaitForBuildProcessingTo(ctx, stderr, buildID, pollInterval)
-	PrintUploadWarnings(stderr, UploadWarnings(build))
 	if err == nil || !asc.IsBuildProcessingFailure(err) {
 		return build, err
 	}
@@ -605,9 +641,18 @@ func waitForBuildProcessingWithDetailsTo(ctx context.Context, stderr io.Writer, 
 }
 
 // UploadWarnings returns the warnings App Store Connect attached to the upload
-// included with a build. They are informational, so an include that cannot be
-// read counts as none.
-func UploadWarnings(build *asc.BuildResponse) []asc.StateDetail {
+// included with a build, from the first of builds that has any. They are
+// informational, so an include that cannot be read counts as none.
+func UploadWarnings(builds ...*asc.BuildResponse) []asc.StateDetail {
+	for _, build := range builds {
+		if warnings := includedUploadWarnings(build); len(warnings) > 0 {
+			return warnings
+		}
+	}
+	return nil
+}
+
+func includedUploadWarnings(build *asc.BuildResponse) []asc.StateDetail {
 	if build == nil || len(build.Included) == 0 {
 		return nil
 	}
@@ -930,7 +975,10 @@ func joinDiagnosticDetails(values []string) string {
 	return strings.Join(xcode.UniqueDiagnosticDetails(values), "; ")
 }
 
-func shouldIgnoreBuildWaitLookupError(err error) bool {
+// IsBuildWaitNotVisibleYet reports whether err is App Store Connect's 404 for a
+// resource it does not show, rather than a 404 that outlasted the client's
+// retries.
+func IsBuildWaitNotVisibleYet(err error) bool {
 	return asc.IsNotFound(err) && !isTerminalBuildWaitNotFound(err)
 }
 

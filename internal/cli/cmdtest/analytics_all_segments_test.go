@@ -147,14 +147,37 @@ func TestAnalyticsDownloadAllSegments(t *testing.T) {
 		t.Fatalf("conflict made API requests: got %d requests, want 8", count)
 	}
 
-	missingParent := filepath.Join(parent, "missing")
-	stdout, stderr, code = runWithDeps(t, client, append(slices.Clone(base), "--output-dir", filepath.Join(missingParent, "report"))...)
-	wantMissing := fmt.Sprintf("Error: analytics download: parent directory of --output-dir does not exist: %q\n", missingParent)
-	if code != rootcmd.ExitError || stdout != "" || stderr != wantMissing {
-		t.Fatalf("missing parent: code=%d stdout=%q stderr=%q, want %q", code, stdout, stderr, wantMissing)
+	stdout, stderr, code = runWithDeps(t, client, append(slices.Clone(base), "--output-dir", filepath.Join(parent, "missing", "report"))...)
+	if code != 0 || stderr != "" {
+		t.Fatalf("missing parent: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-	if count := requests.Load(); count != 8 {
-		t.Fatalf("missing parent made API requests: got %d requests, want 8", count)
+
+	empty := filepath.Join(parent, "empty")
+	if err := os.Mkdir(empty, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	intoEmpty := append(slices.Clone(base), "--output-dir", empty, "--decompress")
+	badChecksum.Store(true)
+	if _, stderr, code = runWithDeps(t, client, intoEmpty...); code != rootcmd.ExitError || !strings.Contains(stderr, "checksum") {
+		t.Fatalf("partial download into an empty directory: code=%d stderr=%q", code, stderr)
+	}
+	if entries, err := os.ReadDir(empty); err != nil || len(entries) != 0 {
+		t.Fatalf("failed download left %v in the empty directory (%v)", entries, err)
+	}
+	badChecksum.Store(false)
+	if _, stderr, code = runWithDeps(t, client, intoEmpty...); code != 0 || stderr != "" {
+		t.Fatalf("empty directory: code=%d stderr=%q", code, stderr)
+	}
+	var names []string
+	entries, err := os.ReadDir(empty)
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	if want := []string{"segment-001.txt", "segment-001.txt.gz", "segment-002.txt", "segment-002.txt.gz"}; err != nil || !slices.Equal(names, want) {
+		t.Fatalf("empty directory holds %v (%v), want %v", names, err, want)
+	}
+	if got, err := os.ReadFile(filepath.Join(empty, "segment-002.txt")); err != nil || string(got) != report {
+		t.Fatalf("saved report = %q (%v), want %q", got, err, report)
 	}
 
 	stdout, stderr, code = runWithDeps(t, client, append(base, "--output-dir", filepath.Join(parent, "table"), "--output-format", "table")...)

@@ -26,9 +26,11 @@ func (c *Client) GetCiMacOsVersions(ctx context.Context, opts ...CiMacOsVersions
 }
 
 // GetCiMacOsVersion sends GET /v1/ciMacOsVersions/{id} (ciMacOsVersions_getInstance).
-func (c *Client) GetCiMacOsVersion(ctx context.Context, macOsVersionID string) (*CiMacOsVersionResponse, error) {
+func (c *Client) GetCiMacOsVersion(ctx context.Context, macOsVersionID string, opts ...ViewOption) (*CiMacOsVersionResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[CiMacOsVersionResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/ciMacOsVersions/%s", macOsVersionID),
+		Path:  fmt.Sprintf("/v1/ciMacOsVersions/%s", macOsVersionID),
+		Query: buildViewQuery(query),
 	})
 }
 

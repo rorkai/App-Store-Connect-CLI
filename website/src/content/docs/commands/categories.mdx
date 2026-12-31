@@ -15,6 +15,10 @@ Category commands manage App Store categories for your app, including primary an
 
 List available App Store categories.
 
+<ParamField path="--platform" type="string">
+  Filter by platform: `IOS`, `MAC_OS`, `TV_OS`, `VISION_OS` (comma-separated)
+</ParamField>
+
 <ParamField path="--limit" type="integer" default="200">
   Maximum results per page (1-200)
 </ParamField>
@@ -35,6 +39,7 @@ List available App Store categories.
 
 ```bash
 asc categories list
+asc categories list --platform MAC_OS
 asc categories list --output table
 asc categories list --paginate
 asc categories list --next "<links.next>"
@@ -42,8 +47,8 @@ asc categories list --paginate --next "<links.next>"
 ```
 
 Use `--next` with the `links.next` URL from a previous response to resume from
-that page. Do not combine `--next` with `--limit`; the cursor already carries
-the page size.
+that page. Do not combine `--next` with `--limit` or `--platform`; the URL already
+carries the page size and the filter.
 
 **Response:**
 
@@ -89,10 +94,15 @@ View a specific category.
   Category ID (e.g., GAMES)
 </ParamField>
 
+<ParamField path="--include" type="string">
+  Include related resources in JSON output, comma-separated: `subcategories`, `parent`
+</ParamField>
+
 **Examples:**
 
 ```bash
 asc categories view --category-id "GAMES"
+asc categories view --category-id "GAMES" --include subcategories --output json
 ```
 
 ***

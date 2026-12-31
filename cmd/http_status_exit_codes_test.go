@@ -33,10 +33,17 @@ func TestExitCodeFromError_WebAPIStatus(t *testing.T) {
 	}
 }
 
-func TestExitCodeFromError_StoreKitAPIStatusRemainsGeneric(t *testing.T) {
-	err := fmt.Errorf("storekit command failed: %w", &storekit.APIError{StatusCode: http.StatusInternalServerError})
-	if got := ExitCodeFromError(err); got != ExitError {
-		t.Fatalf("ExitCodeFromError() = %d, want %d", got, ExitError)
+func TestExitCodeFromError_StoreKitAPIStatus(t *testing.T) {
+	for status, want := range map[int]int{
+		http.StatusUnauthorized:        ExitAuth,
+		http.StatusForbidden:           ExitError,
+		http.StatusNotFound:            ExitError,
+		http.StatusInternalServerError: ExitError,
+	} {
+		err := fmt.Errorf("storekit command failed: %w", &storekit.APIError{StatusCode: status})
+		if got := ExitCodeFromError(err); got != want {
+			t.Errorf("ExitCodeFromError(HTTP %d) = %d, want %d", status, got, want)
+		}
 	}
 }
 

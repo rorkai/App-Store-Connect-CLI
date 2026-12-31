@@ -24,22 +24,10 @@ import (
 func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []string, error) {
 	files, skipped, hasSubdirs, err := collectScreenshotPaths(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			const hint = "Check that --path exists and points to the intended file or directory." + screenshotValidateHint
-			err = shared.WithRecoveryHints(err, hint, hint)
-		}
-		return nil, nil, err
+		return nil, nil, withMissingScreenshotPathHint(err)
 	}
 	if len(files) == 0 {
-		var hint shared.JSONHint = "The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot."
-		if hasSubdirs {
-			hint = "Single-locale uploads do not scan subdirectories. Point --path directly at the folder containing the PNG or JPEG screenshots."
-		} else if len(skipped) > 0 {
-			hint = "Use screenshots with a .png, .jpg or .jpeg extension in the --path directory."
-		}
-		err := markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound)
-		hint += screenshotValidateHint
-		return nil, nil, shared.WithRecoveryHints(err, string(hint), hint)
+		return nil, nil, emptyScreenshotPathError(path, skipped, hasSubdirs)
 	}
 
 	files, err = limitScreenshotUploadFiles(files, maxScreenshots, path)
@@ -52,6 +40,38 @@ func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []
 		}
 	}
 	return files, skipped, nil
+}
+
+// collectScreenshotSetFiles returns the files at path for a product page or
+// experiment screenshot set. Every file must be a screenshot.
+func collectScreenshotSetFiles(path string) ([]string, error) {
+	files, hasSubdirs, err := collectAssetPaths(path)
+	if err != nil {
+		return nil, withMissingScreenshotPathHint(err)
+	}
+	if len(files) == 0 {
+		return nil, emptyScreenshotPathError(path, nil, hasSubdirs)
+	}
+	return validateAssetFiles(files)
+}
+
+func withMissingScreenshotPathHint(err error) error {
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	const hint = "Check that --path exists and points to the intended file or directory." + screenshotValidateHint
+	return shared.WithRecoveryHints(err, hint, hint)
+}
+
+func emptyScreenshotPathError(path string, skipped []string, hasSubdirs bool) error {
+	var hint shared.JSONHint = "The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot."
+	if hasSubdirs {
+		hint = "Single-locale uploads do not scan subdirectories. Point --path directly at the folder containing the PNG or JPEG screenshots."
+	} else if len(skipped) > 0 {
+		hint = "Use screenshots with a .png, .jpg or .jpeg extension in the --path directory."
+	}
+	hint += screenshotValidateHint
+	return shared.WithRecoveryHints(markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound), string(hint), hint)
 }
 
 // collectScreenshotPaths lists the screenshot files at path. A file path is
@@ -255,34 +275,9 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	}
 
 	ctx = asc.WithNoRedirectReads(ctx)
-	requestCtx, cancel := cfg.RequestContext(ctx)
-	localizationsResp, err := cfg.Client.GetAppStoreVersionLocalizations(requestCtx, cfg.VersionID, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
-	cancel()
+	localizationIDsByLocale, err := uploadLocalizationIDs(ctx, cfg.Client, cfg.RequestContext, cfg.VersionID, localeAssets, cfg.SingleLocale)
 	if err != nil {
-		return zero, fmt.Errorf("fetch version localizations: %w", err)
-	}
-
-	localizationIDsByLocale := make(map[string]string, len(localizationsResp.Data))
-	for _, item := range localizationsResp.Data {
-		localeKey := normalizeFanoutLocaleKey(item.Attributes.Locale)
-		if localeKey == "" {
-			continue
-		}
-		localizationIDsByLocale[localeKey] = strings.TrimSpace(item.ID)
-	}
-
-	missingLocales := make([]string, 0)
-	for _, item := range localeAssets {
-		if localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)] == "" {
-			missingLocales = append(missingLocales, item.Locale)
-		}
-	}
-	if cfg.SingleLocale && len(missingLocales) == 1 {
-		return zero, shared.WithDiagnostic(shared.NewValidationError(screenshotVersionLocalizationLocaleError(cfg.VersionID, missingLocales[0], localizationsResp.Data)), shared.DiagnosticResourceNotFound, "--locale")
-	}
-	if len(missingLocales) > 0 {
-		sort.Strings(missingLocales)
-		return zero, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("no matching App Store version localizations found for locales: %s", strings.Join(missingLocales, ", "))), shared.DiagnosticResourceNotFound, "--path")
+		return zero, err
 	}
 
 	localeDeps := withLockedScreenshotErrOut(cfg.Deps)
@@ -394,18 +389,60 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		}
 		result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, slot.result))
 	}
-	if len(failures) == 1 {
-		return result, failures[0]
+	return result, localeUploadFailure(localeDeps, "screenshots upload", failures)
+}
+
+// uploadLocalizationIDs returns the version localization ID of every locale to
+// upload, by normalized locale. A locale the version does not have is an error.
+func uploadLocalizationIDs(ctx context.Context, client *asc.Client, requestContext asc.RequestContextFunc, versionID string, localeAssets []screenshotLocaleAssetFiles, singleLocale bool) (map[string]string, error) {
+	requestCtx, cancel := requestContext(ctx)
+	localizationsResp, err := client.GetAppStoreVersionLocalizations(requestCtx, versionID, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("fetch version localizations: %w", err)
 	}
 
-	// The root prints one failure and nothing once any is already on stderr,
-	// so with several, the ones not yet printed are written here.
-	for _, failure := range failures {
-		if !shared.IsPrintedToStderr(failure) {
-			fmt.Fprint(localeDeps.IO.ErrOut, errfmt.FormatStderr(fmt.Errorf("screenshots upload: %w", failure)))
+	localizationIDsByLocale := make(map[string]string, len(localizationsResp.Data))
+	for _, item := range localizationsResp.Data {
+		localeKey := normalizeFanoutLocaleKey(item.Attributes.Locale)
+		if localeKey == "" {
+			continue
+		}
+		localizationIDsByLocale[localeKey] = strings.TrimSpace(item.ID)
+	}
+
+	missingLocales := make([]string, 0)
+	for _, item := range localeAssets {
+		if localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)] == "" {
+			missingLocales = append(missingLocales, item.Locale)
 		}
 	}
-	return result, shared.NewStderrReportedError(errors.Join(failures...))
+	if singleLocale && len(missingLocales) == 1 {
+		return nil, shared.WithDiagnostic(shared.NewValidationError(screenshotVersionLocalizationLocaleError(versionID, missingLocales[0], localizationsResp.Data)), shared.DiagnosticResourceNotFound, "--locale")
+	}
+	if len(missingLocales) > 0 {
+		sort.Strings(missingLocales)
+		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("no matching App Store version localizations found for locales: %s", strings.Join(missingLocales, ", "))), shared.DiagnosticResourceNotFound, "--path")
+	}
+	return localizationIDsByLocale, nil
+}
+
+// localeUploadFailure returns the error of a multi-locale upload. The root
+// prints one failure and nothing once any is already on stderr, so with
+// several, the ones not yet printed are written here.
+func localeUploadFailure(d *shared.Deps, command string, failures []error) error {
+	switch len(failures) {
+	case 0:
+		return nil
+	case 1:
+		return failures[0]
+	}
+	for _, failure := range failures {
+		if !shared.IsPrintedToStderr(failure) {
+			fmt.Fprint(d.IO.ErrOut, errfmt.FormatStderr(fmt.Errorf("%s: %w", command, failure)))
+		}
+	}
+	return shared.NewStderrReportedError(errors.Join(failures...))
 }
 
 const defaultScreenshotFanoutConcurrency = 4
@@ -506,6 +543,17 @@ func screenshotLocaleLayoutError(err error) error {
 }
 
 func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreenshots int) ([]screenshotLocaleAssetFiles, error) {
+	return collectLocaleDirectories(rootPath, "screenshots",
+		func(path string) (bool, error) { return directoryContainsMatchingScreenshotFiles(path, displayType) },
+		func(path string) ([]string, error) {
+			return collectLocaleAssetFilesRecursiveWithLimit(path, displayType, maxScreenshots)
+		})
+}
+
+// collectLocaleDirectories collects the files of every locale directory in
+// rootPath. A directory not named after a known locale is skipped unless
+// hasMedia finds files to upload in it.
+func collectLocaleDirectories(rootPath, media string, hasMedia func(string) (bool, error), collect func(string) ([]string, error)) ([]screenshotLocaleAssetFiles, error) {
 	info, err := os.Lstat(rootPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -544,7 +592,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 			continue
 		}
 
-		locale, skip, nameErr, err := screenshotFanoutDirectoryLocale(entryPath, displayType)
+		locale, skip, nameErr, err := fanoutDirectoryLocale(entryPath, hasMedia)
 		if err != nil {
 			return nil, err
 		}
@@ -552,9 +600,9 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 			continue
 		}
 		if nameErr != nil {
-			return nil, screenshotLocaleLayoutError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload screenshots in %q to one locale, add --locale LOCALE", entry.Name(), nameErr, entryPath))
+			return nil, screenshotLocaleLayoutError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload %s in %q to one locale, add --locale LOCALE", entry.Name(), nameErr, media, entryPath))
 		}
-		files, err := collectLocaleAssetFilesRecursiveWithLimit(entryPath, displayType, maxScreenshots)
+		files, err := collect(entryPath)
 		if err != nil {
 			return nil, fmt.Errorf("locale %s: %w", locale, err)
 		}
@@ -568,7 +616,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 	}
 
 	if len(results) == 0 {
-		return nil, screenshotLocaleLayoutError(fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the screenshots in this directory to one locale, add --locale LOCALE", rootPath))
+		return nil, screenshotLocaleLayoutError(fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the %s in this directory to one locale, add --locale LOCALE", rootPath, media))
 	}
 
 	sort.Slice(results, func(i, j int) bool {
@@ -581,11 +629,15 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 // after. A directory that is not named after a known locale is skipped unless it
 // holds screenshots for displayType; nameErr says its name is not a locale.
 func screenshotFanoutDirectoryLocale(path, displayType string) (locale string, skip bool, nameErr, err error) {
+	return fanoutDirectoryLocale(path, func(path string) (bool, error) { return directoryContainsMatchingScreenshotFiles(path, displayType) })
+}
+
+func fanoutDirectoryLocale(path string, hasMedia func(string) (bool, error)) (locale string, skip bool, nameErr, err error) {
 	locale, nameErr = shared.CanonicalizeAppStoreLocalizationLocale(filepath.Base(path))
 	if nameErr == nil && isKnownAppStoreLocalizationLocale(locale) {
 		return locale, false, nil, nil
 	}
-	hasMatchingFiles, err := directoryContainsMatchingScreenshotFiles(path, displayType)
+	hasMatchingFiles, err := hasMedia(path)
 	return locale, !hasMatchingFiles, nameErr, err
 }
 

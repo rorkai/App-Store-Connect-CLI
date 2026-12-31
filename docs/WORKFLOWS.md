@@ -6,6 +6,21 @@ Use the high-level workflow surfaces deliberately:
 - `asc publish testflight`: canonical high-level TestFlight publish path
 - `asc workflow`: user-defined orchestration for repo-specific pipelines
 
+`asc publish appstore` and `asc release stage` can set how the version goes live
+before it is submitted. Both create a missing version with these settings, change
+an existing one only where it differs, and check the settings again when a run
+resumes:
+
+```bash
+asc publish appstore --app "APP_ID" --ipa app.ipa --version "1.2.3" --release-type MANUAL --phased-release --submit --dry-run
+asc publish appstore --app "APP_ID" --ipa app.ipa --version "1.2.3" --release-type MANUAL --phased-release --submit --confirm
+asc release stage --app "APP_ID" --version "1.2.3" --build-id "BUILD_ID" --copy-metadata-from "1.2.2" --release-type SCHEDULED --earliest-release-date "2027-02-01T08:00:00+00:00" --confirm
+```
+
+If App Store Connect refuses a setting, the command stops before the review
+submission. The earliest release date must be a full hour in
+the future. Without these flags the version keeps the release settings it has.
+
 To include store assets in a canonical metadata round-trip, select the asset scopes explicitly:
 
 ```bash

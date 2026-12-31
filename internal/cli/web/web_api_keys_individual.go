@@ -152,6 +152,11 @@ Examples:
 				}
 			}
 
+			// Read-only mode refuses the create request, so refuse before a
+			// private key is written for it.
+			if err := webcore.CheckIndividualAPIKeyCreateAllowed(ctx); err != nil {
+				return fmt.Errorf("web api-keys create-individual failed: %w", err)
+			}
 			privatePEM, publicPEM, err := generateIndividualAPIKeyMaterial()
 			if err != nil {
 				return fmt.Errorf("generate individual API key material; remote create was not attempted: %w", err)

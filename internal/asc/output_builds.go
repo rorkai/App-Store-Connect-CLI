@@ -156,6 +156,9 @@ type BuildWaitPendingResult struct {
 	Elapsed         string                  `json:"elapsed"`
 	Timeout         string                  `json:"timeout"`
 	ResumeCommand   string                  `json:"resumeCommand,omitempty"`
+	// UploadWarnings lists the warnings App Store Connect attached to the
+	// build upload so far.
+	UploadWarnings []StateDetail `json:"uploadWarnings,omitempty"`
 }
 
 // BuildWaitPendingUpload describes the newest build upload that matches a

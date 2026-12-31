@@ -50,12 +50,15 @@ func findPublishAppStoreVersion(parent context.Context, d *shared.Deps, client *
 	}
 }
 
-func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version string, platform asc.Platform) (*asc.AppStoreVersionResponse, error) {
+// findOrCreatePublishAppStoreVersion returns the version and whether it was
+// missing. A new version is created with the release type and date of settings;
+// an existing one is returned as it is.
+func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version string, platform asc.Platform, settings shared.VersionReleaseSettings) (*asc.AppStoreVersionResponse, bool, error) {
 	appID = strings.TrimSpace(appID)
 	version = strings.TrimSpace(version)
 	platformValue := strings.ToUpper(strings.TrimSpace(string(platform)))
 	if appID == "" || version == "" || platformValue == "" {
-		return nil, fmt.Errorf("app ID, version, and platform are %w", inputerror.ErrRequired)
+		return nil, false, fmt.Errorf("app ID, version, and platform are %w", inputerror.ErrRequired)
 	}
 
 	readVersion := func(parent context.Context) (*asc.AppStoreVersionResponse, bool, error) {
@@ -63,7 +66,7 @@ func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, cli
 	}
 
 	if existing, found, err := readVersion(ctx); err != nil || found {
-		return existing, err
+		return existing, false, err
 	}
 
 	readBackFailed := false
@@ -72,8 +75,10 @@ func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, cli
 		d,
 		func(requestCtx context.Context) (*asc.AppStoreVersionResponse, error) {
 			return client.CreateAppStoreVersion(requestCtx, appID, asc.AppStoreVersionCreateAttributes{
-				Platform:      asc.Platform(platformValue),
-				VersionString: version,
+				Platform:            asc.Platform(platformValue),
+				VersionString:       version,
+				ReleaseType:         settings.ReleaseType,
+				EarliestReleaseDate: settings.EarliestReleaseDate,
 			})
 		},
 		func(readbackCtx context.Context) (*asc.AppStoreVersionResponse, bool, error) {
@@ -88,7 +93,7 @@ func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, cli
 		if !readBackFailed {
 			err = shared.WithAppStoreVersionCreateConflictInspectDiagnostics(ctx, client, appID, version, platformValue, err)
 		}
-		return nil, err
+		return nil, false, err
 	}
-	return created, nil
+	return created, true, nil
 }

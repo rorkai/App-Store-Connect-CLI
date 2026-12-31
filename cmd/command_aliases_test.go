@@ -146,7 +146,7 @@ func TestRunResolvesGuessedCommands(t *testing.T) {
 		{name: "spaced boolean after an alias", args: []string{"builds", "build-beta-detail", "get", "--pretty", "false"}, wantCode: ExitUsage, wantFirst: "Error: --build-id or --app is required (or set ASC_APP_ID)"},
 		{name: "group flags with a spaced boolean", args: []string{"builds", "--paginate", "true"}, wantCode: ExitUsage, wantFirst: "Error: --app is required (or set ASC_APP_ID)"},
 		{name: "help inside an aliased path never runs the command", args: []string{"subscriptions", "--help", "introductory-offers", "delete", "--id", "OFFER_ID"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION", wantUsage: "asc subscriptions <subcommand>"},
-		{name: "empty argument inside an aliased path never runs the command", args: []string{"subscriptions", "", "introductory-offers", "delete", "--id", "OFFER_ID"}, wantCode: ExitUsage, wantFirst: "Error: unknown command `asc subscriptions introductory-offers`"},
+		{name: "empty argument inside an aliased path never runs the command", args: []string{"subscriptions", "", "introductory-offers", "delete", "--id", "OFFER_ID"}, wantCode: ExitUsage, wantFirst: "Error: unknown command `asc subscriptions introductory-offers`; remove the empty argument \"\" before `introductory-offers`"},
 		{name: "help names a leaf", args: []string{"help", "builds", "list"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION", wantUsage: "asc builds list [flags]"},
 		{name: "help follows aliases across top-level commands", args: []string{"help", "testflight", "groups", "builds", "add"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION", wantUsage: "asc builds add-groups"},
 	}

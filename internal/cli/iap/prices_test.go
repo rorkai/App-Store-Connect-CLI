@@ -141,9 +141,9 @@ func TestParseManualSchedulePricePointValues_DecodesLegacyPricePointIDs(t *testi
 		}
 	]`)
 
-	values, currency, err := parseManualSchedulePricePointValues(raw, "USA")
+	values, currency, err := parseSchedulePricePointValues(raw, "USA")
 	if err != nil {
-		t.Fatalf("parseManualSchedulePricePointValues returned error: %v", err)
+		t.Fatalf("parseSchedulePricePointValues returned error: %v", err)
 	}
 	if currency != "USD" {
 		t.Fatalf("expected currency USD, got %q", currency)

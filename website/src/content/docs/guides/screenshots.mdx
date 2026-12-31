@@ -158,6 +158,15 @@ asc screenshots list \
 
 ### Download Screenshots
 
+Download the screenshots of every language of a version, in folders that
+`asc screenshots upload` can read back:
+
+```bash
+asc screenshots download \
+  --app "123456789" --version "1.2.3" \
+  --output-dir "./downloaded-screenshots"
+```
+
 Download all screenshots for a localization:
 
 ```bash

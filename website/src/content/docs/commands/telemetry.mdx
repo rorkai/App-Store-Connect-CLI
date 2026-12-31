@@ -245,7 +245,8 @@ Both fields are `null` on other commands.
   Selecting the app and writing test notes are outside these steps.
 - `upload_size_bucket` gives the size range of the video that failed or of
   a single successful upload. It is `null` for successful batches, failures
-  outside those steps, and unknown sizes. The ranges are `lt_1mb`, `1mb_10mb`, `10mb_50mb`,
+  outside those steps, failures while several previews of a version are uploaded
+  in one run, and unknown sizes. The ranges are `lt_1mb`, `1mb_10mb`, `10mb_50mb`,
   `50mb_100mb`, `100mb_250mb`, and `gte_250mb`. Each boundary is in MiB and
   belongs to the larger range.
 

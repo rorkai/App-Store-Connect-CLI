@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -1064,6 +1066,10 @@ type signingAssetsProgress struct {
 
 var errNoMatchingProfileCertificates = errors.New("profile has no matching associated certificates")
 
+// errProfileCertificatesUnusable marks a profile whose certificates have the
+// requested type but are all inactive or expired.
+var errProfileCertificatesUnusable = fmt.Errorf("%w", errNoMatchingProfileCertificates)
+
 func resolveSigningAssets(ctx context.Context, client *asc.Client, options signingAssetsOptions) (*asc.ProfileResponse, *asc.CertificatesResponse, bool, error) {
 	certificateType, err := resolveSigningCertificateTypes(options.ProfileType, options.CertificateType)
 	if err != nil {
@@ -1158,6 +1164,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 	if !options.CreateMissing && replacement == nil {
 		if certificateMatchErr != nil {
+			if isDirectDistributionProfile(options.ProfileType) && errors.Is(certificateMatchErr, errProfileCertificatesUnusable) {
+				certificateMatchErr = fmt.Errorf("%w; a Developer ID profile outlives its certificate, so use --create-missing to create a new profile with a current certificate", certificateMatchErr)
+			}
 			if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 {
 				return nil, nil, false, fmt.Errorf("%w; certificates must stay valid for at least %d more days (--minimum-validity-days)", certificateMatchErr, days)
 			}
@@ -1253,6 +1262,11 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				"--minimum-validity-days %d is at least the %d-day lifetime of a new %s certificate; lower it",
 				int(options.MinimumCertificateValidity/(24*time.Hour)), int(lifetime/(24*time.Hour)), primaryType,
 			)
+		}
+		// Read-only mode refuses the request, so refuse before a private key is
+		// written for a certificate that cannot exist.
+		if err := readonly.Check(ctx, http.MethodPost, "/v1/certificates"); err != nil {
+			return nil, nil, false, fmt.Errorf("create certificate: %w", err)
 		}
 		if options.BeforeCertificateCreate != nil {
 			plan := profileCreatePlan{ProfileName: profileName}
@@ -1731,7 +1745,7 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 
 	usable := usableProfileCertificates(all, clock(), requireExpiry)
 	if len(usable) == 0 {
-		return nil, fmt.Errorf("profile %s has no active, unexpired associated certificates: %w", profileID, errNoMatchingProfileCertificates)
+		return nil, fmt.Errorf("profile %s has no active, unexpired associated certificates: %w", profileID, errProfileCertificatesUnusable)
 	}
 	return &asc.CertificatesResponse{Data: usable, Links: links}, nil
 }

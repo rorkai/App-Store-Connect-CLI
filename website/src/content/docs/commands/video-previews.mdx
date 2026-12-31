@@ -42,6 +42,60 @@ asc video-previews upload --version-localization "LOC_ID" \
 
 Pass `--time-code` to set the poster frame as part of the upload instead of running `asc video-previews set-poster-frame` afterwards. It takes `HH:MM:SS:FF`, where `FF` is a frame number, applies to every uploaded file, and leaves files skipped by `--skip-existing` unchanged. Apple ignores the time code on the create request, so the command sets it after Apple finishes processing each video, which can take minutes and counts against `ASC_UPLOAD_TIMEOUT`, and checks that Apple reports the requested value. If processing fails or does not finish in time, or Apple rejects or does not keep the value, the command exits non-zero with an entry in `failures`, but nothing is rolled back: every delivered preview stays in the set and in `results`. Retry the frame with `asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00"`. `--asset-library` does not support `--time-code`.
 
+### Upload Every Language of a Version
+
+Pass `--app` with `--version` (or `--version-id`) and a `--path` that holds one
+folder per locale:
+
+```text
+previews/
+  en-US/01-intro.mp4
+  en-US/02-search.mp4
+  de-DE/01-intro.mp4
+```
+
+```bash
+# See what would be uploaded, skipped or deleted in every language
+asc video-previews upload --app "123456789" --version "1.2.3" \
+  --path "./previews" --device-type "IPHONE_67" --dry-run
+
+# Upload the files App Store Connect does not have yet
+asc video-previews upload --app "123456789" --version "1.2.3" \
+  --path "./previews" --device-type "IPHONE_67" --skip-existing
+
+# One locale; --path points at its files
+asc video-previews upload --app "123456789" --version "1.2.3" --locale "en-US" \
+  --path "./previews/en-US" --device-type "IPHONE_67"
+```
+
+Several device types share video sizes, so `asc` does not sort videos by device.
+Put the videos for `--device-type` directly in each locale folder; a video in a
+deeper folder is an error. With one folder per device type, such as
+`./previews/iphone/en-US`, pass `--path ./previews/iphone`.
+
+The command first reads every language and stops before any change if one of them
+cannot be uploaded, for example because its set is full. It then uploads the files
+of all languages before it waits for App Store Connect to process them. In a full
+set, `--replace` still waits for a new preview before it deletes the next old one.
+
+A failure in one language does not stop the others. The receipt has `appId`,
+`version`, `versionId`, `platform`, `previewType`, and one `localizations` entry
+per language with its counts, `results`, `failures` and `error`. The command exits
+non-zero if any language failed. `failed` counts files that were not uploaded, or
+that failed in processing or setting the poster frame; other problems, such as an
+order that could not be set, are only in `error`.
+
+After a failure, rerun with `--skip-existing` to upload only the missing files.
+After a failed `--replace`, rerun only the failed languages, one at a time, with
+`--locale` and `--path` set to that language's folder, unless the error of that
+language gives other advice.
+
+`ASC_UPLOAD_TIMEOUT` covers the uploads and the processing of one language. The
+time a language waits for the others does not count.
+
+`--replace` needs `--confirm` and the numeric app
+ID, and `--asset-library` works only with `--version-localization`.
+
 ### Video File Requirements
 
 **Format:**

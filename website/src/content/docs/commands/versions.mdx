@@ -31,6 +31,10 @@ List app store versions for an app.
   Filter by state: `PREPARE_FOR_SUBMISSION`, `WAITING_FOR_REVIEW`, `IN_REVIEW`, `PENDING_DEVELOPER_RELEASE`, `READY_FOR_SALE` (comma-separated)
 </ParamField>
 
+<ParamField path="--fields" type="string">
+  Version fields to return, comma-separated, such as `versionString,appVersionState`
+</ParamField>
+
 <ParamField path="--limit" type="integer">
   Maximum results per page (1-200)
 </ParamField>
@@ -49,6 +53,7 @@ List app store versions for an app.
 asc versions list --app "123456789"
 asc versions list --app "123456789" --version "1.0.0"
 asc versions list --app "123456789" --platform IOS --state READY_FOR_REVIEW
+asc versions list --app "123456789" --fields "versionString,appVersionState" --output json
 asc versions list --app "123456789" --paginate
 ```
 

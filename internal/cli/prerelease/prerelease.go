@@ -37,7 +37,7 @@ Examples:
 func newPreReleaseVersionsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pre-release-versions list", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID)")
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	version := fs.String("version", "", "Filter by version string")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
@@ -82,6 +82,12 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			if nextValue == "" {
+				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("pre-release-versions list: %w", err)
+				}
+			}
 
 			opts := []asc.PreReleaseVersionsOption{
 				asc.WithPreReleaseVersionsAppID(resolvedAppID),
@@ -127,6 +133,7 @@ Examples:
 
 // newPreReleaseVersionsGetCommand returns the pre-release versions get subcommand built on d.
 func newPreReleaseVersionsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Deps:        d,
 		FlagSetName: "pre-release-versions view",
@@ -135,12 +142,18 @@ func newPreReleaseVersionsGetCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:   "View a TestFlight pre-release version by ID.",
 		LongHelp: `View a TestFlight pre-release version by ID.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints. For a relationship with many resources, Apple may
+include only some of them.
+
 Examples:
-  asc pre-release-versions view --id "PR_ID"`,
+  asc pre-release-versions view --id "PR_ID"
+  asc pre-release-versions view --id "PR_ID" --include app --output json`,
 		IDUsage: "Pre-release version ID",
 		IDType:  "preReleaseVersions",
+		Flags:   shared.IncludeFlag(d, &include, "builds", "app"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetPreReleaseVersion(ctx, id)
+			return client.GetPreReleaseVersion(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }

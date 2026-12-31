@@ -91,6 +91,10 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			wantExit, wantType := ExitError, "request_failed"
+			if test.status == http.StatusUnauthorized {
+				wantExit, wantType = ExitAuth, "authentication_required"
+			}
 			wantHost := "api.storekit.apple.com"
 			if test.environment == "sandbox" {
 				wantHost = "api.storekit-sandbox.apple.com"
@@ -123,7 +127,7 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 					idFlag = "--original-transaction-id"
 				}
 				args = append(args, idFlag, transaction, "--environment", test.environment)
-				if code := RunWithDeps(args, "test-version", d); code != ExitError || requests.Load() != 1 {
+				if code := RunWithDeps(args, "test-version", d); code != wantExit || requests.Load() != 1 {
 					t.Fatalf("exit = %d, requests = %d, stderr = %q", code, requests.Load(), stderr.String())
 				}
 				return stdout.String(), stderr.String()
@@ -154,7 +158,43 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 			if len(test.wantHint) == 0 {
 				private = append(private, "--environment")
 			}
-			checkCatalogRunnerHint(t, stdout, jsonErr, ExitError, test.status, "request_failed", test.wantHint, private)
+			checkCatalogRunnerHint(t, stdout, jsonErr, wantExit, test.status, wantType, test.wantHint, private)
 		})
+	}
+}
+
+func TestRunStoreKitAuthStatusValidateWithOneRefusedKeyExitsAuth(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "storekit-key.p8")
+	writeRunTestECDSAPEM(t, keyPath)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(dir, "config.json"))
+	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_STOREKIT_PROFILE", "")
+	t.Setenv("ASC_STOREKIT_KEY_ID", "FIXTURE_KEY")
+	t.Setenv("ASC_STOREKIT_ISSUER_ID", "FIXTURE_ISSUER")
+	t.Setenv("ASC_STOREKIT_PRIVATE_KEY_PATH", keyPath)
+	t.Setenv("ASC_STOREKIT_PRIVATE_KEY", "")
+	t.Setenv("ASC_STOREKIT_PRIVATE_KEY_B64", "")
+	t.Setenv("ASC_STOREKIT_BUNDLE_ID", "com.fixture.app")
+	t.Setenv("ASC_STOREKIT_ENVIRONMENT", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	for status, wantExit := range map[int]int{http.StatusUnauthorized: ExitAuth, http.StatusForbidden: ExitError} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+		}))
+		t.Cleanup(server.Close)
+		target, err := url.Parse(server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := shared.DefaultDeps()
+		d.HTTPTransport = func() http.RoundTripper { return &rewriteHostTransport{target: target} }
+		var stdout, stderr bytes.Buffer
+		d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+		code := RunWithDeps([]string{"storekit", "auth", "status", "--validate", "--environment", "sandbox"}, "test-version", d)
+		if code != wantExit || !strings.Contains(stderr.String(), "Error: storekit auth status: validation failed for 1 credential(s)") {
+			t.Errorf("HTTP %d: exit = %d, want %d, stderr = %q", status, code, wantExit, stderr.String())
+		}
 	}
 }

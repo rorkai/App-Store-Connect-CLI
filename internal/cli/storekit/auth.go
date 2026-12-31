@@ -221,6 +221,7 @@ Examples:
 				}
 				result.Environment = string(target)
 				failures := 0
+				var lastErr error
 				for _, credential := range credentials {
 					client, clientErr := storekitapi.NewClient(credential.Credentials, target, storekitapi.WithTransport(d.HTTPTransport()))
 					if clientErr == nil {
@@ -230,11 +231,17 @@ Examples:
 					}
 					if clientErr != nil {
 						failures++
+						lastErr = clientErr
 						fmt.Fprintf(d.IO.ErrOut, "StoreKit profile %q validation failed: %v\n", credential.Name, clientErr)
 					}
 				}
 				if failures > 0 {
-					return shared.NewReportedError(fmt.Errorf("storekit auth status: validation failed for %d credential(s)", failures))
+					failed := fmt.Errorf("storekit auth status: validation failed for %d credential(s)", failures)
+					// Only one credential was checked, so its refusal is the result.
+					if apiErr, ok := errors.AsType[*storekitapi.APIError](lastErr); ok && apiErr.StoreKitKeyRefused() && len(credentials) == 1 {
+						failed = shared.NewErrorWithCause(failed, lastErr)
+					}
+					return shared.NewReportedError(failed)
 				}
 			}
 			tableRows := make([][]string, 0, len(rows))

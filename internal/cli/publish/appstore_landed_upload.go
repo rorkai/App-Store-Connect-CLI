@@ -15,7 +15,11 @@ const (
 	appStoreSubmitTemplate   = "asc review submit --app APP_ID --version VERSION --build-number BUILD_NUMBER --platform PLATFORM --wait --confirm"
 	appStoreMetadataTemplate = "asc metadata push --app APP_ID --version VERSION --platform PLATFORM --dir METADATA_DIR --dry-run"
 
-	appStoreStepsJSONHint = "Make sure the version exists with " + appStoreCreateTemplate + ", then attach the build with " + appStoreAttachTemplate + ", or submit it with " + appStoreSubmitTemplate + ". If the metadata was not applied yet, do that before you submit; preview it with " + appStoreMetadataTemplate + ", which also shows app info changes when the folder has them."
+	appStoreReleaseTypeTemplate  = "asc versions create --app APP_ID --version VERSION --platform PLATFORM --if-exists update --release-type RELEASE_TYPE"
+	appStorePhasedViewTemplate   = "asc versions phased-release view --version-id VERSION_ID"
+	appStorePhasedCreateTemplate = "asc versions phased-release create --version-id VERSION_ID"
+
+	appStoreStepsJSONHintTail = ", then attach the build with " + appStoreAttachTemplate + ", or submit it with " + appStoreSubmitTemplate + ". If the metadata was not applied yet, do that before you submit; preview it with " + appStoreMetadataTemplate + ", which also shows app info changes when the folder has them."
 )
 
 // appStoreContinuation is the publish appstore run whose build App Store
@@ -27,6 +31,7 @@ type appStoreContinuation struct {
 	platform    string
 	metadataDir string
 	submit      bool
+	release     shared.VersionReleaseSettings
 }
 
 // explain adds the commands that finish the publish to err when running it
@@ -36,9 +41,13 @@ func (c appStoreContinuation) explain(err error, localBuild, localBuildUploaded 
 	if err == nil || errors.Is(err, flag.ErrHelp) {
 		return err
 	}
+	if _, refused := errors.AsType[*shared.PhasedReleaseRefusedError](err); refused {
+		// Its own hint says when to go on without a phased release.
+		c.release.PhasedRelease = false
+	}
 	if refused, ok := errors.AsType[*landedUploadError](err); ok {
 		c.version, c.buildNumber = refused.version, refused.buildNumber
-		return shared.WithRecoveryHints(err, landedUploadLead+c.steps(), landedUploadLead+appStoreStepsJSONHint)
+		return shared.WithRecoveryHints(err, landedUploadLead+c.steps(), landedUploadLead+c.jsonSteps())
 	}
 	if !localBuild || asc.IsBuildProcessingFailure(err) {
 		return err
@@ -53,9 +62,9 @@ func (c appStoreContinuation) explain(err error, localBuild, localBuildUploaded 
 		return err
 	}
 	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
-		return withUploadedBuildSteps(err, c.steps(), appStoreStepsJSONHint)
+		return withUploadedBuildSteps(err, c.steps(), c.jsonSteps())
 	}
-	return shared.WithRecoveryHints(err, committedUploadLead+c.steps(), committedUploadLead+appStoreStepsJSONHint)
+	return shared.WithRecoveryHints(err, committedUploadLead+c.steps(), committedUploadLead+c.jsonSteps())
 }
 
 // withUploadedBuildSteps adds steps to an err with a next step of its own,
@@ -74,16 +83,42 @@ func withUploadedBuildSteps(err error, steps string, jsonSteps shared.JSONHint) 
 	return shared.WithRecoveryHints(err, hinted.Hint+" "+uploadedBuildLead+steps, jsonHint)
 }
 
+func (c appStoreContinuation) releaseTypeTemplate() shared.JSONHint {
+	var template shared.JSONHint = appStoreReleaseTypeTemplate
+	if c.release.EarliestReleaseDate != "" {
+		template += " --earliest-release-date DATE"
+	}
+	return template
+}
+
+func (c appStoreContinuation) jsonSteps() shared.JSONHint {
+	var create shared.JSONHint = appStoreCreateTemplate
+	if c.release.ReleaseType != "" {
+		create = c.releaseTypeTemplate()
+	}
+	steps := "Make sure the version exists with " + create + appStoreStepsJSONHintTail
+	if c.release.PhasedRelease {
+		steps += " Before the last step, read the phased release with " + appStorePhasedViewTemplate + ", with the version ID the first command returns. If there is none, create it with " + appStorePhasedCreateTemplate + "."
+	}
+	return steps
+}
+
 func (c appStoreContinuation) steps() string {
 	render := func(template string, args ...string) string {
 		return "`" + renderPublishCommand(template, args) + "`"
 	}
 	create := render(appStoreCreateTemplate, "versions", "create", "--app", c.appID, "--version", c.version, "--platform", c.platform, "--if-exists", "skip")
+	if c.release.ReleaseType != "" {
+		create = render(string(c.releaseTypeTemplate()), append([]string{"versions", "create", "--app", c.appID, "--version", c.version, "--platform", c.platform, "--if-exists", "update"}, c.release.VersionArgs()...)...)
+	}
 	finish := render(appStoreAttachTemplate, "versions", "attach-build", "--app", c.appID, "--version", c.version, "--build-number", c.buildNumber, "--platform", c.platform, "--wait")
 	if c.submit {
 		finish = render(appStoreSubmitTemplate, "review", "submit", "--app", c.appID, "--version", c.version, "--build-number", c.buildNumber, "--platform", c.platform, "--wait", "--confirm")
 	}
 	steps := "Continue with " + create + ", then " + finish + "."
+	if c.release.PhasedRelease {
+		steps += " Before the last step, read the phased release with " + render(appStorePhasedViewTemplate, "versions", "phased-release", "view", "--version-id", "VERSION_ID") + ", with the version ID the first command returns. If there is none, create it with " + render(appStorePhasedCreateTemplate, "versions", "phased-release", "create", "--version-id", "VERSION_ID") + "."
+	}
 	if c.metadataDir != "" {
 		steps += " If the metadata was not applied yet, do that before the last step; preview it with " + render(appStoreMetadataTemplate, "metadata", "push", "--app", c.appID, "--version", c.version, "--platform", c.platform, "--dir", c.metadataDir, "--dry-run") + ", which also shows app info changes when the folder has them."
 	}

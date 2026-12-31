@@ -329,6 +329,7 @@ func registerAllOutputRenderers() {
 	registerRows(statusUntilResultRows)
 	registerRows(statusAllAppsReportRows)
 	registerRows(xcodeJUnitResultRows)
+	registerRows(screenshotsExtractResultRows)
 	registerRows(xcodeTestDestinationsRows)
 	registerRowsWithSingleResourceAdapter(buildUploadFilesRows)
 	registerSingleToListRowsAdapter[*BuildUploadFileResponse](buildUploadFilesRows)
@@ -529,6 +530,7 @@ func registerAllOutputRenderers() {
 		}
 		return nil
 	})
+	registerDirect(appPreviewFanoutUploadResultTables)
 	registerDirect(func(v *CustomProductPageScreenshotUploadResult, render func([]string, [][]string)) error {
 		h, r := customProductPageScreenshotUploadResultMainRows(v)
 		render(h, r)
@@ -741,6 +743,7 @@ func registerAllOutputRenderers() {
 	registerDirectTo(signingSyncTables)
 	registerRows(signingSyncNukeRows)
 	registerRows(signingSyncImportRows)
+	registerDirect(signingCheckTables)
 	registerRows(signingKeychainInstallRows)
 	registerRows(signingKeychainActionRows)
 	registerRows(signingKeychainListRows)

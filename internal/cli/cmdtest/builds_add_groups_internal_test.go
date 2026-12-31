@@ -156,6 +156,21 @@ func TestBuildsAddGroupsSkipInternalWithOnlyInternalGroupsIsNoOp(t *testing.T) {
 	}
 }
 
+func TestBuildsAddGroupsTriesTrailingCommaNameFirst(t *testing.T) {
+	for _, test := range []struct{ groups, want string }{
+		{`{"type":"betaGroups","id":"group-2","attributes":{"name":"QA"}},{"type":"betaGroups","id":"group-3","attributes":{"name":"QA,"}}`, `"groupIds":["group-3"]`},
+		{`{"type":"betaGroups","id":"group-2","attributes":{"name":"QA"}}`, `"groupIds":["group-2"]`},
+	} {
+		reg := asctest.NewRegistry(t)
+		registerAddGroupsLookups(reg, `{"data":[`+test.groups+`]}`)
+		registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_TESTING")
+		stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "builds", "add-groups", "--build-id", "build-1", "--group", "QA,", "--dry-run", "--output", "json")
+		if err != nil || !strings.Contains(stdout, test.want) {
+			t.Fatalf("stdout = %q, stderr = %q, err = %v, want %s", stdout, stderr, err, test.want)
+		}
+	}
+}
+
 func TestBuildsRemoveGroupsResolvesNames(t *testing.T) {
 	const groupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External Testers"}},{"type":"betaGroups","id":"group-2","attributes":{"name":"QA"}},{"type":"betaGroups","id":"group-3","attributes":{"name":"QA,"}}]}`
 

@@ -622,6 +622,7 @@ var selfLinkIDFlagExclusions = map[string]string{
 	"asc performance download --diagnostic-id":                  "diagnosticSignatures has no single-resource path",
 	"asc webhooks deliveries redeliver --delivery-id":           "webhookDeliveries has no single-resource path",
 	"asc screenshots review-approve --id":                       "local review manifest screenshot name",
+	"asc screenshots extract --test-id":                         "Xcode test identifier",
 	"asc game-center achievements submit --scoped-player-id":    "Game Center player identifier",
 	"asc game-center leaderboards submit --scoped-player-id":    "Game Center player identifier",
 	"asc subscriptions offers win-back create --offer-id":       "offerId attribute, not a resource ID",
