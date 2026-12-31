@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -13,6 +15,8 @@ import (
 const (
 	appCreateAccessFull    = "full"
 	appCreateAccessLimited = "limited"
+
+	appCreateAccessReadAttempts = 3
 )
 
 func normalizeAppCreateAccess(d *shared.Deps, access string, userIDs []string) (string, []string, error) {
@@ -135,6 +139,13 @@ func applyAndReadAppCreateAccess(ctx context.Context, d *shared.Deps, client *as
 	}
 
 	access, users, err := readAppCreateAccess(ctx, client, appID)
+	// A new grant can take a moment to appear in the list of users.
+	for attempt := 1; err == nil && attempt < appCreateAccessReadAttempts && len(missingAppCreateUserIDs(userIDs, users)) > 0; attempt++ {
+		if waitForWebAPIKeyRetry(ctx, d, time.Duration(attempt)*time.Second) != nil {
+			break
+		}
+		access, users, err = readAppCreateAccess(ctx, client, appID)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("web apps create failed: re-read app access: %w", err)
 	}
@@ -143,6 +154,16 @@ func applyAndReadAppCreateAccess(ctx context.Context, d *shared.Deps, client *as
 		Access: access,
 		Users:  users,
 	}, nil
+}
+
+func missingAppCreateUserIDs(requested, listed []string) []string {
+	var missing []string
+	for _, userID := range requested {
+		if !slices.Contains(listed, userID) {
+			missing = append(missing, userID)
+		}
+	}
+	return missing
 }
 
 func rollbackAppCreateVisibleApps(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, userIDs []string) error {

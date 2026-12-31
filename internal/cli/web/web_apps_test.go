@@ -65,6 +65,15 @@ func TestFormatAppNameWithSuffixCountsCharacters(t *testing.T) {
 	}
 }
 
+func TestAutoRenameCandidateKeepsNumberOnLongSuffix(t *testing.T) {
+	const suffix = "abcdefghijklmnopqrstuvwxyzabcd"
+	for attempt, want := range []string{suffix, "abcdefghijklmnopqrstuvwxyzab-2", "abcdefghijklmnopqrstuvwxyzab-3"} {
+		if got := autoRenameCandidate("Taken", suffix, attempt); got != want {
+			t.Errorf("attempt %d = %q, want %q", attempt, got, want)
+		}
+	}
+}
+
 func TestRunAppsCreateAutoRenamePreservesUnicode(t *testing.T) {
 	guardAppCreatePreflightHTTP(t)
 	stubBundleIDPreflight(t)

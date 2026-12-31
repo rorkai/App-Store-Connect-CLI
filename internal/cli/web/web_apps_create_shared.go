@@ -551,5 +551,15 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 	if applyErr != nil {
 		return applyErr
 	}
-	return d.PrintOutput(receipt, opts.Output, opts.Pretty)
+	if err := d.PrintOutput(receipt, opts.Output, opts.Pretty); err != nil {
+		return err
+	}
+	if missing := missingAppCreateUserIDs(userIDs, receipt.Users); len(missing) > 0 {
+		return shared.WithRecoveryTemplate(
+			fmt.Errorf("web apps create: app %s was created, but App Store Connect does not list it for the requested users: %s", receipt.ID, strings.Join(missing, ", ")),
+			"The app exists, so do not run the create again. Check each user's apps with asc users visible-apps list --id USER_ID.",
+			"USER_ID", missing[0],
+		)
+	}
+	return nil
 }
