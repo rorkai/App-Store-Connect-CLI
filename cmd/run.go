@@ -483,8 +483,16 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	if shouldRenderConciseUnknownChild(root, analysis, commandName) {
 		failureType = "unknown_command"
 		suggestFrom := analysis
-		suggestions := unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
-		if len(suggestions) == 0 {
+		var suggestions []string
+		call, safeCall, oneArgument := "", "", false
+		if len(strings.Fields(analysis.unknownToken)) > 1 {
+			catalogRoot := &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
+			call, safeCall, oneArgument = oneArgumentCommand(catalogRoot, analysis, commandName, args)
+		}
+		if !oneArgument {
+			suggestions = unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
+		}
+		if len(suggestions) == 0 && !oneArgument {
 			// The root holds only top-level names, so naming a nested command
 			// (`asc diagnostics`) or an enclosing group's (`asc signing
 			// certificates`) needs every command built.
@@ -496,7 +504,11 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				suggestions = enclosingGroupSuggestions(catalogRoot, commandName, analysis.unknownToken)
 			}
 		}
-		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName, suggestions)
+		if oneArgument {
+			diagnosticHint = printOneArgumentCommand(d.IO.ErrOut, analysis, commandName, call, safeCall)
+		} else {
+			diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName, suggestions)
+		}
 		diagnosticErr = unknownCommandError(analysis, commandName)
 		if err := writeUsageJUnitReport(commandName, diagnosticErr); err != nil {
 			diagnosticErr = err

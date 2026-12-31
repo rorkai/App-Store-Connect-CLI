@@ -125,6 +125,7 @@ func analyzeInvocation(root *ffcli.Command, args []string) invocationAnalysis {
 				command:      current,
 				shape:        telemetry.InvocationShapeUnknownChild,
 				unknownToken: token,
+				unknownIndex: i,
 				afterEmpty:   sawEmpty,
 			}
 		}
