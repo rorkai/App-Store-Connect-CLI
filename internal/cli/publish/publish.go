@@ -657,13 +657,31 @@ Examples:
 				SkipInternalWithAllBuilds: uploaded,
 				Notify:                    *notify && result.NotificationRecovery == nil,
 			}
-			var addResult *shared.AddBuildBetaGroupsResult
-			if uploaded {
-				addResult, err = addUploadedBuildBetaGroupsFn(requestCtx, d, client, buildResp.Data.ID, groupsToAssign, addOptions)
-			} else if *wait {
-				addResult, err = addBuildBetaGroupsWithPropagation(requestCtx, d, client, buildResp.Data.ID, groupsToAssign, addOptions, "TestFlight build")
-			} else {
-				addResult, err = shared.AddBuildBetaGroups(requestCtx, client, buildResp.Data.ID, groupsToAssign, addOptions)
+			addGroups := func(groups []shared.ResolvedBetaGroup) (*shared.AddBuildBetaGroupsResult, error) {
+				if uploaded {
+					return addUploadedBuildBetaGroupsFn(requestCtx, d, client, buildResp.Data.ID, groups, addOptions)
+				} else if *wait {
+					return addBuildBetaGroupsWithPropagation(requestCtx, d, client, buildResp.Data.ID, groups, addOptions, "TestFlight build")
+				}
+				return shared.AddBuildBetaGroups(requestCtx, client, buildResp.Data.ID, groups, addOptions)
+			}
+			addResult, err := addGroups(groupsToAssign)
+			if !uploaded && shared.IsInternalGroupRefusal(err) {
+				// Apple refuses the whole request when it includes an internal
+				// group that gets the build by itself, so add only the others.
+				plan := shared.PlanBuildBetaGroupAssignment(groupsToAssign, shared.AddBuildBetaGroupsOptions{SkipInternalWithAllBuilds: true})
+				if covered := plan.SkippedInternalAllBuildsGroups; len(covered) > 0 {
+					if addOptions.Notify && len(plan.GroupsToAdd) == 0 {
+						addOptions.Notify = false
+						result.NotificationRecovery = publishNotificationRecovery(buildResp.Data.ID)
+					}
+					if addResult, err = addGroups(plan.GroupsToAdd); err == nil {
+						for _, group := range covered {
+							result.AlreadyCoveredGroupIDs = append(result.AlreadyCoveredGroupIDs, group.ID)
+							shared.NoteInternalGroupCovered(d.IO.ErrOut, group)
+						}
+					}
+				}
 			}
 			if err != nil {
 				failureStage := publishFailureStageBetaDistribution
