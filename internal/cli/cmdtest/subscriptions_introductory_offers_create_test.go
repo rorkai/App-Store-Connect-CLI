@@ -972,9 +972,7 @@ func TestSubscriptionsIntroductoryOffersCreateSeveralTerritories(t *testing.T) {
 		t.Fatalf("run error: %v, stderr %q", err, stderr)
 	}
 	want := `{"subscriptionId":"8000000001","territories":["USA","CAN","DEU"],"allTerritories":false,"dryRun":false,"continueOnError":true,"total":3,"created":2,"skipped":1,"failed":0,"skips":[{"territory":"USA","reason":"an existing introductory offer in this territory blocks the new one"}]}`
-	if strings.TrimSpace(stdout) != want {
-		t.Fatalf("receipt = %s, want %s", stdout, want)
-	}
+	assertJSONDocumentEqual(t, []byte(stdout), []byte(want))
 
 	_, stderr, err = runCommand(t, append(args, "--offer-mode", "PAY_AS_YOU_GO", "--price-point", "pp-1"))
 	if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitUsage || !strings.Contains(stderr, "asc subscriptions offers introductory import") {
@@ -1007,7 +1005,20 @@ func TestSubscriptionsIntroductoryOffersSummary(t *testing.T) {
 		`{"status":"scheduled","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1,"startDate":"2999-01-01","offerCount":1,"territories":["DEU"]},` +
 		`{"status":"ended","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1,"endDate":"2020-01-01","offerCount":1,"territories":["JPN"]}],` +
 		`"saleTerritories":5,"territoriesWithoutOffer":["FRA","JPN"]}`
-	if strings.TrimSpace(stdout) != want {
-		t.Fatalf("summary = %s, want %s", stdout, want)
+	assertJSONDocumentEqual(t, []byte(stdout), []byte(want))
+}
+
+func TestSubscriptionsIntroductoryOffersCreateChecksMonthlyPlanTerritories(t *testing.T) {
+	setupAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/planAvailabilities"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPlanAvailabilities","id":"plan-1","attributes":{"planType":"MONTHLY"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/subscriptionPlanAvailabilities/plan-1/relationships/availableTerritories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"NOR"}],"links":{}}`))
+	_, _, err := runCommand(t, []string{
+		"subscriptions", "offers", "introductory", "create", "--subscription-id", "8000000001", "--territory", "NOR,SGP",
+		"--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1", "--target-subscription-plan-type", "MONTHLY",
+	})
+	if err == nil || !strings.Contains(err.Error(), "the MONTHLY plan is not available in SGP; no offer was created") {
+		t.Fatalf("error = %v, want a refusal that names SGP", err)
 	}
 }

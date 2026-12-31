@@ -348,11 +348,18 @@ func createSubscriptionIntroductoryOffersInTerritories(
 	ctx = asc.WithBulkMutatingRequestLimit(ctx)
 
 	availabilityID, territories := "", selected
-	if len(selected) == 0 {
-		var err error
-		availabilityID, territories, err = introductoryOfferCreateTerritories(ctx, d, client, typedApp, subscriptionID, attrs.TargetSubscriptionPlanType)
+	if len(selected) == 0 || attrs.TargetSubscriptionPlanType == asc.SubscriptionPlanTypeMonthly {
+		id, available, err := introductoryOfferCreateTerritories(ctx, d, client, typedApp, subscriptionID, attrs.TargetSubscriptionPlanType)
 		if err != nil {
 			return err
+		}
+		if len(selected) == 0 {
+			availabilityID, territories = id, available
+		} else if missing := slices.DeleteFunc(slices.Clone(selected), func(territory string) bool { return slices.Contains(available, territory) }); len(missing) > 0 {
+			return shared.WithDiagnostic(
+				shared.NewValidationError(fmt.Errorf("subscriptions introductory-offers create: the MONTHLY plan is not available in %s; no offer was created", strings.Join(missing, ", "))),
+				shared.DiagnosticInvalidInput, "--territory",
+			)
 		}
 	}
 

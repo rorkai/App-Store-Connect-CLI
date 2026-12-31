@@ -45,6 +45,9 @@ Examples:
 			if id == "" {
 				return d.RequiredFlag("--subscription-id")
 			}
+			if err := d.RequireAppForStableSelector(d.ResolveAppID(*appID), id, "--subscription-id"); err != nil {
+				return err
+			}
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("%s: %w", introductoryOffersSummaryCommandName, err)
@@ -119,7 +122,9 @@ func summarizeIntroductoryOffers(subscriptionID string, offers []asc.Resource[as
 		group := &summary.Offers[index]
 		group.OfferCount++
 		territory := introductoryOfferTerritoryID(offer)
-		if territory != "" && !slices.Contains(group.Territories, territory) {
+		if territory == "" {
+			group.OffersWithoutTerritory++
+		} else if !slices.Contains(group.Territories, territory) {
 			group.Territories = append(group.Territories, territory)
 		}
 		if group.Status == "ended" {

@@ -391,7 +391,7 @@ Timeouts:
 					shared.DiagnosticInvalidInput, "--territory",
 				)
 			}
-			if len(selectedTerritories) > 1 && (mode != asc.SubscriptionOfferModeFreeTrial || strings.TrimSpace(*pricePoint) != "") {
+			if len(selectedTerritories) > 1 && (mode != asc.SubscriptionOfferModeFreeTrial || shared.FlagProvided(fs, "price-point")) {
 				return shared.WithDiagnostic(
 					d.UsageError("--territory takes several territories only for --offer-mode FREE_TRIAL without --price-point, because a price point belongs to one territory; use asc subscriptions offers introductory import with a price_point_id in each row"),
 					shared.DiagnosticConflictingInput, "--territory",

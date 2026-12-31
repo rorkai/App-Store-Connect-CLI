@@ -17,7 +17,8 @@ type SubscriptionIntroductoryOffersSummary struct {
 }
 
 // SubscriptionIntroductoryOfferGroup is the same offer in one or more
-// territories. Status is current, scheduled, or ended.
+// territories. Status is current, scheduled, or ended. OffersWithoutTerritory
+// counts offers whose territory Apple did not name.
 type SubscriptionIntroductoryOfferGroup struct {
 	Status                     string                    `json:"status"`
 	OfferMode                  SubscriptionOfferMode     `json:"offerMode"`
@@ -27,12 +28,17 @@ type SubscriptionIntroductoryOfferGroup struct {
 	StartDate                  string                    `json:"startDate,omitempty"`
 	EndDate                    string                    `json:"endDate,omitempty"`
 	OfferCount                 int                       `json:"offerCount"`
+	OffersWithoutTerritory     int                       `json:"offersWithoutTerritory,omitempty"`
 	Territories                []string                  `json:"territories"`
 }
 
 func renderSubscriptionIntroductoryOffersSummary(summary *SubscriptionIntroductoryOffersSummary, render func([]string, [][]string)) error {
 	rows := make([][]string, 0, len(summary.Offers))
 	for _, group := range summary.Offers {
+		territories := introductoryOfferTerritoriesCell(group.Territories)
+		if group.OffersWithoutTerritory > 0 {
+			territories += fmt.Sprintf(" + %d unknown", group.OffersWithoutTerritory)
+		}
 		rows = append(rows, []string{
 			group.Status,
 			SanitizeTerminalText(string(group.OfferMode)),
@@ -41,15 +47,16 @@ func renderSubscriptionIntroductoryOffersSummary(summary *SubscriptionIntroducto
 			SanitizeTerminalText(string(group.TargetSubscriptionPlanType)),
 			SanitizeTerminalText(group.StartDate),
 			SanitizeTerminalText(group.EndDate),
-			introductoryOfferTerritoriesCell(group.Territories),
+			territories,
 		})
 	}
 	render([]string{"Status", "Mode", "Duration", "Periods", "Plan Type", "Start Date", "End Date", "Territories"}, rows)
-	if summary.SaleTerritories != nil && summary.TerritoriesWithoutOffer != nil {
-		render([]string{"Sale Territories", "Without Offer"}, [][]string{{
-			fmt.Sprintf("%d", *summary.SaleTerritories),
-			introductoryOfferTerritoriesCell(*summary.TerritoriesWithoutOffer),
-		}})
+	if summary.SaleTerritories != nil {
+		without := "unknown"
+		if summary.TerritoriesWithoutOffer != nil {
+			without = introductoryOfferTerritoriesCell(*summary.TerritoriesWithoutOffer)
+		}
+		render([]string{"Sale Territories", "Without Offer"}, [][]string{{fmt.Sprintf("%d", *summary.SaleTerritories), without}})
 	}
 	return nil
 }
