@@ -302,7 +302,7 @@ func TestReviewsRespondBatchChecksReviewsListedWithoutResponseData(t *testing.T)
 	for _, selector := range [][]string{{"--skip-existing"}, {"--response-state", "unresponded"}} {
 		t.Run(selector[0], func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/apps/app-1/customerReviews"), asctest.JSON(http.StatusOK, `{"data":[
+			reg.Register(asctest.GET("/v1/apps/app-1/customerReviews", "include=response", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[
 				{"type":"customerReviews","id":"answered","relationships":{"response":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/customerReviews/answered/response"}}}},
 				{"type":"customerReviews","id":"unanswered","relationships":{"response":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/customerReviews/unanswered/response"}}}},
 				{"type":"customerReviews","id":"unclear"}
