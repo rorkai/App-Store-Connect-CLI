@@ -55,10 +55,25 @@ func DefaultCachedAppleIDWithSource() (string, CachedSessionSource, error) {
 	case 0:
 		return "", source, ErrNoCachedSession
 	case 1:
+		// A last-used account whose cookies have expired is not in the list, but
+		// another account must not take its place unasked.
+		if last := lastFileAppleID(selection); last != "" && !strings.EqualFold(last, appleIDs[0]) {
+			return "", source, &AmbiguousCachedSessionError{AppleIDs: []string{last, appleIDs[0]}}
+		}
 		return appleIDs[0], source, nil
 	default:
 		return "", source, &AmbiguousCachedSessionError{AppleIDs: appleIDs}
 	}
+}
+
+// lastFileAppleID returns the account the file cache used last, if that cache
+// is in use and still holds its entry.
+func lastFileAppleID(selection backendSelection) string {
+	if selection.backend != sessionBackendFile {
+		return ""
+	}
+	sess, _, _, _ := readLastSessionFromFileIgnoringErrorsWithKey()
+	return strings.TrimSpace(sess.UserEmail)
 }
 
 func cachedSessionAppleIDs(sessions []persistedSession) []string {
