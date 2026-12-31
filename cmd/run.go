@@ -511,8 +511,16 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	// flag it belongs to instead of dropping it silently or reporting only the
 	// missing flag.
 	if operands := strayPositionalOperands(analysis, commandName); len(operands) > 0 {
-		diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, root, args, commandName, operands, analysis.command.FlagSet)
-		strayErr := shared.WithDiagnostic(strayPositionalError(operands), shared.DiagnosticInvalidInput, "")
+		var strayErr error
+		if emptyFlag, taken := flagThatTookAFlag(analysis.command.FlagSet); emptyFlag != "" {
+			err := fmt.Errorf("%s has no value: the next word was %s; is a shell variable empty?", emptyFlag, taken)
+			fmt.Fprintf(d.IO.ErrOut, "Error: %s\nFor help:\n  %s --help\n", err, commandName)
+			diagnosticHint = "Pass a value after " + emptyFlag + "."
+			strayErr = shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, emptyFlag)
+		} else {
+			diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, root, args, commandName, operands, analysis.command.FlagSet)
+			strayErr = shared.WithDiagnostic(strayPositionalError(operands), shared.DiagnosticInvalidInput, "")
+		}
 		diagnosticErr = strayErr
 		if err := writeUsageJUnitReport(commandName, strayErr); err != nil {
 			diagnosticErr = err
