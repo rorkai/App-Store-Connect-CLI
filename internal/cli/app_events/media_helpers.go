@@ -122,8 +122,11 @@ func appEventDeliveryFailedError(kind, id string, details []asc.StateDetail, del
 // whose poster frame was not. App Store Connect does not accept another time
 // code for a processed clip.
 func appEventPosterFrameFailedError(clipID string, details []asc.StateDetail) error {
-	err := fmt.Errorf("video clip %s was delivered, but its poster frame failed: %s; check it with asc app-events video-clips view --clip-id %q, and if the frame is still FAILED, delete the clip with %s %q --confirm and upload it again with another --time-code", clipID, formatAppEventStateErrors(details), clipID, appEventVideoClipDeleteCommand, clipID)
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "--time-code")
+	err := fmt.Errorf("video clip %s was delivered, but its poster frame failed: %s; check it with asc app-events video-clips view --clip-id %q --output json, and if the frame is still FAILED, delete the clip with %s %q --confirm and upload it again with another --time-code", clipID, formatAppEventStateErrors(details), clipID, appEventVideoClipDeleteCommand, clipID)
+	return shared.WithJSONRecoveryHint(
+		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "--time-code"),
+		"The video clip was uploaded and stays attached, but its poster frame failed. Find it with asc app-events video-clips list --localization-id LOCALIZATION_ID and check previewFrameImage with asc app-events video-clips view --clip-id CLIP_ID --output json. If the frame is still FAILED, delete the clip with asc app-events video-clips delete --clip-id CLIP_ID --confirm before you upload it again with another --time-code.",
+	)
 }
 
 func formatAppEventStateErrors(details []asc.StateDetail) string {

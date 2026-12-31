@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,6 +70,7 @@ func TestAppEventVideoClipsCreateRefusesTimeCodePastTheEnd(t *testing.T) {
 func TestAppEventVideoClipsCreateTimeCodeRequestWiring(t *testing.T) {
 	tests := []struct {
 		name     string
+		global   []string
 		flags    []string
 		wantCode any
 		frame    string
@@ -81,6 +83,11 @@ func TestAppEventVideoClipsCreateTimeCodeRequestWiring(t *testing.T) {
 			name: "failed frame", flags: []string{"--time-code", "00:00:05:00"}, wantCode: "00:00:05:00",
 			frame:   `,"previewFrameImage":{"state":{"state":"FAILED","errors":[{"code":"FRAME_ERROR","description":"No frame there."}]}}`,
 			wantErr: "video clip clip-1 was delivered, but its poster frame failed: FRAME_ERROR: No frame there.",
+		},
+		{
+			name: "failed frame in the JSON error", flags: []string{"--time-code", "00:00:05:00"}, global: []string{"--error-format", "json"}, wantCode: "00:00:05:00",
+			frame:   `,"previewFrameImage":{"state":{"state":"FAILED"}}`,
+			wantErr: "stays attached, but its poster frame failed",
 		},
 	}
 
@@ -125,13 +132,13 @@ func TestAppEventVideoClipsCreateTimeCodeRequestWiring(t *testing.T) {
 				}
 			}))
 
-			args := append([]string{
+			args := append(slices.Concat(test.global, []string{
 				"app-events", "video-clips", "create",
 				"--localization-id", "LOC_1",
 				"--path", clipPath,
 				"--asset-type", "EVENT_CARD",
 				"--output", "json",
-			}, test.flags...)
+			}), test.flags...)
 			exitCode := rootcmd.ExitError
 			_, stderr := captureOutput(t, func() {
 				exitCode = rootcmd.Run(args, "1.2.3")
