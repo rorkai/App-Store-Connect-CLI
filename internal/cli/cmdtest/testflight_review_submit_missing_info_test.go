@@ -109,7 +109,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
 			notAdded:     []string{"loc-2"},
-			wantJSONHint: "app-localizations update --id LOCALIZATION_ID --description DESCRIPTION. Take the localization of the app's primaryLocale (asc apps view --id APP_ID) when its description is blank. Then run asc testflight review submit",
+			wantJSONHint: "app-localizations update --id LOCALIZATION_ID --description DESCRIPTION. Take the localization of the app's primaryLocale (asc apps view --id APP_ID --output json) when its description is blank, and otherwise each localization with a blank one. Then run asc testflight review submit",
 		},
 		{
 			name:          "beta app localization in the primary locale on a later page",
