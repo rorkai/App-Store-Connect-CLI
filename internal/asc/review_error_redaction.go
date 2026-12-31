@@ -1,7 +1,6 @@
 package asc
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -22,7 +21,7 @@ func withSubmittedSecrets(ctx context.Context, body []byte) context.Context {
 			} `json:"attributes"`
 		} `json:"data"`
 	}
-	if !bytes.Contains(body, []byte("ecret")) && !bytes.Contains(body, []byte("assword")) || json.Unmarshal(body, &payload) != nil {
+	if json.Unmarshal(body, &payload) != nil {
 		return ctx
 	}
 	var secrets []string

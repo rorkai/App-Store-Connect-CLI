@@ -100,7 +100,7 @@ func TestReviewDetailWritesRedactSubmittedPasswordFromAPIError(t *testing.T) {
 			return err
 		}},
 		{"raw update of app store review detail", func(c *Client) error {
-			_, err := c.RawRequest(context.Background(), http.MethodPatch, "/v1/appStoreReviewDetails/detail-1", []byte(`{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"demoAccountPassword":"`+password+`"}}}`))
+			_, err := c.RawRequest(context.Background(), http.MethodPatch, "/v1/appStoreReviewDetails/detail-1", []byte(`{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"demoAccountPassw\u006frd":"`+password+`"}}}`))
 			return err
 		}},
 		{"update webhook", func(c *Client) error {
