@@ -246,6 +246,7 @@ func webXcodeCloudUsageDaysCommand(d *shared.Deps) *ffcli.Command {
 
 Show daily Xcode Cloud compute usage for one or more products with per-workflow breakdown.
 The first product ID drives the daily/workflow tables; all product IDs are shown in the scope comparison table.
+JSON output holds one product, so it takes one product ID.
 Defaults to the last 30 days.
 
 
@@ -266,6 +267,9 @@ Examples:
 				return d.RequiredFlag("--product-ids")
 			}
 			primaryProductID := requestedProductIDs[0]
+			if len(requestedProductIDs) > 1 && shared.NormalizeOutputFormat(*output.Output) == "json" {
+				return d.InvalidUsageError("--product-ids takes one product ID with --output json; run the command once for each product, or compare them with --output table")
+			}
 			if err := validateDateFlag("--start", *start); err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err)
 				return shared.HelpErrorFor(err)
@@ -1102,16 +1106,6 @@ func buildCIUsageScopeRows(
 	overallCurrent := overall.Info.Current
 	overallPrevious := overall.Info.Previous
 
-	absoluteTotal := planTotal
-	if absoluteTotal <= 0 {
-		absoluteTotal = overallCurrent.Used
-		for _, scope := range scopes {
-			if scope.Current.Used > absoluteTotal {
-				absoluteTotal = scope.Current.Used
-			}
-		}
-	}
-
 	rows := make([][]string, 0, len(scopes)+1)
 	for _, scope := range scopes {
 		rows = append(rows, []string{
@@ -1120,7 +1114,7 @@ func buildCIUsageScopeRows(
 			fmt.Sprintf("%d", scope.Current.Builds),
 			fmt.Sprintf("%d", scope.Previous.Used),
 			fmt.Sprintf("%d", scope.Previous.Builds),
-			formatUsageBarWithValues(scope.Current.Used, absoluteTotal),
+			formatUsageBarWithValues(scope.Current.Used, planTotal),
 		})
 	}
 	if hasOverall {
@@ -1130,7 +1124,7 @@ func buildCIUsageScopeRows(
 			fmt.Sprintf("%d", overallCurrent.Builds),
 			fmt.Sprintf("%d", overallPrevious.Used),
 			fmt.Sprintf("%d", overallPrevious.Builds),
-			formatUsageBarWithValues(overallCurrent.Used, absoluteTotal),
+			formatUsageBarWithValues(overallCurrent.Used, planTotal),
 		})
 	}
 	return rows

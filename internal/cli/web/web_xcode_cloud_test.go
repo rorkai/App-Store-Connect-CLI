@@ -481,6 +481,7 @@ func TestWebXcodeCloudUsageDaysProductIDsValidation(t *testing.T) {
 		if err := cmd.FlagSet.Parse([]string{
 			"--apple-id", "user@example.com",
 			"--product-ids", "prod-1,prod-2,prod-3",
+			"--output", "table",
 		}); err != nil {
 			t.Fatalf("parse error: %v", err)
 		}
@@ -531,6 +532,20 @@ func TestWebXcodeCloudUsageDaysProductIDsValidation(t *testing.T) {
 			t.Fatalf("unexpected stderr: %q", stderr)
 		}
 	})
+}
+
+func TestWebXcodeCloudUsageDaysRefusesSeveralProductsInJSON(t *testing.T) {
+	d, _, stderr := newWebTestDeps()
+	cmd := webXcodeCloudUsageDaysCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--product-ids", "prod-1,prod-2", "--output", "json"}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	if err := cmd.Exec(context.Background(), nil); !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected ErrHelp, got %v", err)
+	}
+	if !strings.Contains(stderr.String(), "Error: --product-ids takes one product ID with --output json") {
+		t.Fatalf("unexpected stderr: %q", stderr)
+	}
 }
 
 func TestWebXcodeCloudUsageDaysFlagSet(t *testing.T) {
@@ -1052,6 +1067,9 @@ func TestWebXcodeCloudUsageDaysOutputBehavior(t *testing.T) {
 				t.Fatalf("exec error: %v", err)
 			}
 		})
+		if !strings.Contains(stdout, "n/a") || strings.Contains(stdout, "(5/5m)") {
+			t.Fatalf("expected no plan percentage without the plan, got %q", stdout)
+		}
 		if !strings.Contains(stdout, "Overall usage unavailable") {
 			t.Fatalf("expected fallback note when overall fails, got %q", stdout)
 		}
