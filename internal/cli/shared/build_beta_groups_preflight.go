@@ -300,9 +300,9 @@ func OtherBuildInBetaReviewSummary(other asc.Resource[asc.BuildAttributes]) stri
 	return label + " of the same version is already waiting for or in beta app review, and App Store Connect accepts no other submission for that version while that review is open"
 }
 
-// ExpireOtherBuildInBetaReviewAdvice names the only other way past a build in
-// beta app review. FindOtherBuildInBetaReview skips expired builds; that
-// App Store Connect does too has not been checked live, hence "should".
+// ExpireOtherBuildInBetaReviewAdvice offers to expire a build in beta app
+// review that nobody needs any more. Apple does not document that this unblocks
+// the next submission, and the text has to say so because expiring is permanent.
 func ExpireOtherBuildInBetaReviewAdvice(otherBuildID string) string {
 	return strings.Replace(string(expireOtherBuildInBetaReviewJSONHint), "OTHER_BUILD_ID", fmt.Sprintf("%q", strings.TrimSpace(otherBuildID)), 1)
 }

@@ -54,8 +54,8 @@ type betaReviewReadinessClient interface {
 // submission instead, since the build's processing is not the cause. For
 // ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW it names the build of the same
 // version whose review is still open; the API has no way to withdraw that
-// submission (only GET and POST on /v1/betaAppReviewSubmissions), so waiting or
-// expiring that build are the ways on. A build
+// submission (only GET and POST on /v1/betaAppReviewSubmissions), so the
+// advice is to wait. A build
 // TestFlight App Review rejected (externalBuildState BETA_REJECTED) is refused
 // with ENTITY_UNPROCESSABLE.BUILD_STATE_NOT_INTERNAL_TESTING; Apple's build
 // status reference says a rejected build "can no longer be used in TestFlight"
@@ -95,7 +95,7 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 const (
 	betaReviewNoWithdrawal = "The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish."
 
-	expireOtherBuildInBetaReviewJSONHint JSONHint = "If the other build is no longer needed, expiring it should free the review slot: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it."
+	expireOtherBuildInBetaReviewJSONHint JSONHint = "Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission."
 
 	anotherBuildInBetaReviewJSONHint JSONHint = "Another build of the same version is already waiting for or in beta app review. " + betaReviewNoWithdrawal + " Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm. " + expireOtherBuildInBetaReviewJSONHint
 

@@ -143,9 +143,9 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				"The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish.",
 				`Check its review state with: asc testflight review submissions list --build-id "build-0"`,
 				`Once it is reviewed, run again: asc testflight review submit --build-id "build-1" --confirm`,
-				`If the other build is no longer needed, expiring it should free the review slot: asc builds expire --build-id "build-0" --confirm. This is permanent, and testers of that build lose it.`,
+				`Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id "build-0" --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.`,
 			},
-			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm. If the other build is no longer needed, expiring it should free the review slot: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it.",
+			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm. Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.",
 		},
 		{
 			name:          "build rejected by TestFlight App Review",
