@@ -2,7 +2,7 @@ package iap
 
 import (
 	"context"
-	"fmt"
+	"flag"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -21,7 +21,7 @@ func newIAPAvailabilitiesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap pricing availabilities view --id "AVAILABILITY_ID"
-  asc iap pricing availabilities available-territories --iap-id "IAP_ID"
+  asc iap pricing availabilities available-territories --iap-id "IAP_ID" --paginate
   asc iap pricing availabilities available-territories --id "AVAILABILITY_ID" --paginate`,
 	},
 		newIAPAvailabilitiesGetCommand(d),
@@ -51,10 +51,10 @@ Examples:
 	})
 }
 
-const availableTerritoriesLimitMax = 200
-
 // newIAPAvailabilitiesAvailableTerritoriesCommand returns the available territories subcommand.
 func newIAPAvailabilitiesAvailableTerritoriesCommand(d *shared.Deps) *ffcli.Command {
+	const errorPrefix = "iap availabilities available-territories"
+	var appID *string
 	cmd := shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Deps:        d,
 		FlagSetName: "pricing availabilities available-territories",
@@ -67,19 +67,48 @@ Pass --iap-id for the current availability of an in-app purchase, or --id for
 one availability.
 
 Examples:
-  asc iap pricing availabilities available-territories --iap-id "IAP_ID"
-  asc iap pricing availabilities available-territories --app "APP_ID" --iap-id "com.example.lifetime"
+  asc iap pricing availabilities available-territories --iap-id "IAP_ID" --paginate
+  asc iap pricing availabilities available-territories --app "APP_ID" --iap-id "com.example.lifetime" --paginate
   asc iap pricing availabilities available-territories --id "AVAILABILITY_ID"
   asc iap pricing availabilities available-territories --id "AVAILABILITY_ID" --paginate`,
-		ParentFlag:           "id",
-		ParentUsage:          "Availability ID",
-		ParentType:           "inAppPurchaseAvailabilities",
+		ParentFlag:  "iap-id",
+		ParentUsage: "In-app purchase ID, product ID, or exact current name",
+		ParentType:  "inAppPurchases",
+		LookupParent: func(ctx context.Context, client *asc.Client, iapValue string) (string, error) {
+			iapValue, err := resolveIAPLookupID(ctx, d, client, *appID, iapValue)
+			if err != nil {
+				return "", err
+			}
+			availability, err := client.GetInAppPurchaseAvailability(ctx, iapValue)
+			if err != nil {
+				return "", iapAvailabilityReadError(d, errorPrefix, *appID, iapValue, err)
+			}
+			return availability.Data.ID, nil
+		},
+		DirectIDFlag:         "id",
+		DirectIDUsage:        "Availability ID",
+		DirectIDType:         "inAppPurchaseAvailabilities",
+		DirectIDWithNext:     true,
+		NextConflicts:        []string{"iap-id", "app"},
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		ErrorPrefix:          "iap availabilities available-territories",
+		ErrorPrefix:          errorPrefix,
+		Flags: func(fs *flag.FlagSet) func() error {
+			appID = addIAPLookupAppFlag(fs)
+			return func() error {
+				iapValue := strings.TrimSpace(fs.Lookup("iap-id").Value.String())
+				if iapValue == "" {
+					if shared.FlagProvided(fs, "app") {
+						return d.UsageError("--app requires --iap-id")
+					}
+					return nil
+				}
+				return d.RequireAppForStableSelector(d.ResolveAppID(*appID), iapValue, "--iap-id")
+			}
+		},
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			if limit == 0 && strings.TrimSpace(next) == "" {
-				limit = availableTerritoriesLimitMax
+				limit = 200
 			}
 			return client.GetInAppPurchaseAvailabilityAvailableTerritories(ctx, id,
 				asc.Limit[asc.IAPAvailabilityTerritoriesOption](limit),
@@ -88,53 +117,5 @@ Examples:
 		},
 	})
 	shared.BindFlagAlias(cmd.FlagSet, "availability", "id")
-	appID := addIAPLookupAppFlag(cmd.FlagSet)
-	iapID := shared.BindResourceIDFlag(cmd.FlagSet, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
-
-	listByID := cmd.Exec
-	cmd.Exec = func(ctx context.Context, args []string) error {
-		fs := cmd.FlagSet
-		if err := d.ValidatePaginationFlags(ctx, fs, "iap pricing availabilities available-territories", availableTerritoriesLimitMax, "iap-id", "app"); err != nil {
-			return err
-		}
-		if err := d.RejectBlankFlags(fs, "iap-id"); err != nil {
-			return err
-		}
-		availabilityID := strings.TrimSpace(fs.Lookup("id").Value.String())
-		iapValue := strings.TrimSpace(*iapID)
-		switch {
-		case availabilityID != "" && iapValue != "":
-			return d.InvalidUsageError("--id and --iap-id are mutually exclusive")
-		case iapValue == "" && shared.FlagProvided(fs, "app"):
-			return d.UsageError("--app requires --iap-id")
-		case iapValue == "" && availabilityID == "" && strings.TrimSpace(fs.Lookup("next").Value.String()) == "":
-			return d.RequiredFlagError("--id", "--iap-id or --id is required")
-		case iapValue == "":
-			return listByID(ctx, args)
-		}
-
-		client, err := d.Client()
-		if err != nil {
-			return fmt.Errorf("iap availabilities available-territories: %w", err)
-		}
-		iapValue, err = resolveIAPLookupIDWithTimeout(ctx, d, client, *appID, iapValue)
-		if err != nil {
-			return err
-		}
-		requestCtx, cancel := d.Timeout(ctx)
-		defer cancel()
-		availability, err := client.GetInAppPurchaseAvailability(requestCtx, iapValue)
-		if err != nil {
-			var hint shared.JSONHint = iapIDNotFoundHint
-			if asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
-				hint = "This in-app purchase has no availability yet. Create it with asc iap pricing availability set --iap-id IAP_ID --all-territories, or choose territories with --territories USA."
-			}
-			return shared.WithNotFoundRecovery(fmt.Errorf("iap availabilities available-territories: %w", err), "--iap-id", hint)
-		}
-		if err := fs.Set("id", availability.Data.ID); err != nil {
-			return fmt.Errorf("iap availabilities available-territories: %w", err)
-		}
-		return listByID(ctx, args)
-	}
 	return cmd
 }

@@ -56,6 +56,7 @@ func TestPricingScheduleManualPricesByApp(t *testing.T) {
 }
 
 func TestIAPAvailableTerritoriesByIAP(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/inAppPurchaseAvailability"), asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchaseAvailabilities","id":"avail-1"}}`))
 	reg.Register(asctest.GET("/v1/inAppPurchaseAvailabilities/avail-1/availableTerritories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`))

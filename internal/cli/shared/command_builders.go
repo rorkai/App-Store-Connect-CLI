@@ -176,6 +176,9 @@ type PaginatedListCommandConfig struct {
 	DirectIDFlag  string
 	DirectIDUsage string
 	DirectIDType  string
+	// DirectIDWithNext keeps the direct ID allowed next to --next, for a flag
+	// that was the parent flag before the lookup existed.
+	DirectIDWithNext bool
 
 	LimitMax int
 	// PaginateIgnoresLimit makes --paginate request LimitMax items per page
@@ -245,7 +248,9 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 	nextConflicts := slices.Clone(config.NextConflicts)
 	if config.DirectIDFlag != "" {
 		directID = bindBuilderIDFlag(fs, config.DirectIDFlag, config.DirectIDType, config.DirectIDUsage)
-		nextConflicts = append(nextConflicts, config.DirectIDFlag)
+		if !config.DirectIDWithNext {
+			nextConflicts = append(nextConflicts, config.DirectIDFlag)
+		}
 	}
 	limit := fs.Int("limit", 0, LimitFlagUsage(limitMax))
 	next := fs.String("next", "", NextFlagUsage)
@@ -263,7 +268,11 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		if config.ResolveApp {
 			constraints.DynamicRules = []string{"appIdFallback"}
 		} else {
-			constraints.Rules = append(constraints.Rules, ConstraintRule{Kind: "anyOf", Flags: []string{"--" + parentFlagName, "--next"}})
+			parents := []string{"--" + parentFlagName}
+			if config.DirectIDFlag != "" {
+				parents = append(parents, "--"+config.DirectIDFlag)
+			}
+			constraints.Rules = append(constraints.Rules, ConstraintRule{Kind: "anyOf", Flags: append(parents, "--next")})
 		}
 	}
 	SetCommandConstraints(fs, constraints)
@@ -323,6 +332,9 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			resolvedParentID = readBuilderFlag(d, *parentID, config.ResolveApp)
 		}
 		if !config.TopLevel && resolvedParentID == "" && directIDValue == "" && strings.TrimSpace(*next) == "" {
+			if config.DirectIDFlag != "" && !config.ResolveApp {
+				return d.RequiredFlagError("--"+parentFlagName, fmt.Sprintf("--%s or --%s is required", parentFlagName, config.DirectIDFlag))
+			}
 			return missingBuilderInput(d, config.ResolveApp, parentFlagName)
 		}
 		if err := validate(); err != nil {
