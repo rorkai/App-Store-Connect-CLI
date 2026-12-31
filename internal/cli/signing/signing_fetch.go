@@ -385,6 +385,14 @@ Examples:
 			createdFlag := false
 			progress := &signingAssetsProgress{}
 			var dryRunPlan profileCreatePlan
+			// A dry run does not create a missing output folder; --confirm does.
+			warnExistingOutput := func(profileName, profileID string, certificates []asc.Resource[asc.CertificateAttributes]) {
+				for _, path := range signingOutputPaths(outputDir, profileName, profileID, profType, certificates) {
+					if _, err := os.Lstat(path); err == nil {
+						fmt.Fprintf(d.IO.ErrOut, "Warning: with --confirm, the command stops before changing anything: output file already exists: %s\n", path)
+					}
+				}
+			}
 
 			if *createMissingCertificate {
 				if err := prepareOutputDir(); err != nil {
@@ -449,12 +457,7 @@ Examples:
 							}
 						}
 						if *dryRun {
-							// --confirm creates a missing output folder.
-							for _, path := range signingOutputPaths(outputDir, plan.ProfileName, "", profType, plan.Certificates) {
-								if _, err := os.Lstat(path); err == nil {
-									fmt.Fprintf(d.IO.ErrOut, "Warning: with --confirm, the command stops before changing anything: output file already exists: %s\n", path)
-								}
-							}
+							warnExistingOutput(plan.ProfileName, "", plan.Certificates)
 							dryRunPlan = plan
 							return errSigningFetchDryRun
 						}
@@ -478,6 +481,7 @@ Examples:
 				if err == nil {
 					result.ProfileID = profile.Data.ID
 					result.CertificateIDs = extractIDs(certs.Data)
+					warnExistingOutput(profile.Data.Attributes.Name, profile.Data.ID, certs.Data)
 				}
 				if count := len(dryRunPlan.Replaced); count > 0 && strings.HasPrefix(dryRunPlan.Replaced[count-1].Attributes.Name, standbyProfilePrefix) {
 					leftover := dryRunPlan.Replaced[count-1]

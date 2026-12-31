@@ -165,10 +165,13 @@ func TestSigningFetchForceForNewDevicesReportsExistingFile(t *testing.T) {
 	for _, test := range []struct {
 		name, mode    string
 		missingFolder bool
+		current       bool
 	}{
 		{name: "dry run", mode: "--dry-run"},
 		{name: "confirmed", mode: "--confirm"},
 		{name: "dry run without the folder", mode: "--dry-run", missingFolder: true},
+		{name: "dry run of a current profile", mode: "--dry-run", current: true},
+		{name: "confirmed with a current profile", mode: "--confirm", current: true},
 	} {
 		mode := test.mode
 		t.Run(test.name, func(t *testing.T) {
@@ -177,6 +180,9 @@ func TestSigningFetchForceForNewDevicesReportsExistingFile(t *testing.T) {
 			api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
 			api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
 			api.profileCerts = strings.Replace(api.profileCerts, `"attributes":{`, `"attributes":{"certificateContent":"Y2VydA==",`, 1)
+			if test.current {
+				api.devices = api.profileDevices["profile-old"]
+			}
 			outDir := t.TempDir()
 			existing := profileOutputPath(outDir, "Team Dev", "", "IOS_APP_DEVELOPMENT")
 			if test.missingFolder {
