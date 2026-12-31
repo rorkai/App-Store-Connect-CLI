@@ -513,7 +513,7 @@ Examples:
 
 			trimmedScheduleID := strings.TrimSpace(*scheduleID)
 			if trimmedScheduleID != "" && strings.TrimSpace(*appID) != "" {
-				return d.InvalidUsageError("--app and --schedule are mutually exclusive")
+				return shared.WithDiagnostic(d.InvalidUsageError("--app and --schedule are mutually exclusive"), shared.DiagnosticConflictingInput, "--app")
 			}
 			resolvedAppID := ""
 			if trimmedScheduleID == "" && strings.TrimSpace(*next) == "" {
@@ -533,11 +533,10 @@ Examples:
 			if resolvedAppID != "" {
 				schedule, err := client.GetAppPriceSchedule(requestCtx, resolvedAppID)
 				if err != nil {
-					hint := shared.JSONHint("Check the app ID with asc apps list --output json.")
 					if isAppPriceScheduleNotConfigured(err) {
-						hint = appPriceScheduleMissingHint
+						err = shared.WithNotFoundRecovery(err, "--app", appPriceScheduleMissingHint)
 					}
-					return fmt.Errorf("%s: %w", cmdPath, shared.WithNotFoundRecovery(err, "--app", hint))
+					return fmt.Errorf("%s: %w", cmdPath, err)
 				}
 				if trimmedScheduleID = strings.TrimSpace(schedule.Data.ID); trimmedScheduleID == "" {
 					return fmt.Errorf("%s: price schedule response for app %q has no ID", cmdPath, resolvedAppID)

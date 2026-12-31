@@ -99,7 +99,7 @@ Examples:
 				iapValue := strings.TrimSpace(fs.Lookup("iap-id").Value.String())
 				if iapValue == "" {
 					if shared.FlagProvided(fs, "app") {
-						return d.UsageError("--app requires --iap-id")
+						return shared.WithDiagnostic(d.InvalidUsageError("--app requires --iap-id"), shared.DiagnosticConflictingInput, "--app")
 					}
 					return nil
 				}
