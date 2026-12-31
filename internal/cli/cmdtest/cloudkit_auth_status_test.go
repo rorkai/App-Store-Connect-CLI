@@ -102,6 +102,7 @@ func TestCloudKitAuthStatusReportsEveryCredentialAndExits3OnARejection(t *testin
 }
 
 func TestCloudKitAuthStatusChecksTheContainerInTheGivenTeam(t *testing.T) {
+	settings := strings.Replace(consoleContainerPath, "TEAM123", "TEAM456", 1) + "/environments/DEVELOPMENT/settings"
 	isolateCloudKitEnv(t)
 	seedConsoleSession(t)
 	t.Setenv("ASC_WEB_APPLE_ID", consoleTestAppleID)
@@ -111,13 +112,16 @@ func TestCloudKitAuthStatusChecksTheContainerInTheGivenTeam(t *testing.T) {
 			return http.StatusNoContent, ""
 		case "GET /users/current/teams":
 			return http.StatusOK, `{"teams":[{"teamId":"TEAM123"},{"teamId":"TEAM456"}]}`
-		case "GET " + consoleContainerPath + "/environments/DEVELOPMENT/settings":
+		case "GET " + settings:
 			return http.StatusOK, `{}`
 		}
 		t.Errorf("unexpected request %s %s", c.method, c.path)
 		return http.StatusNotFound, `{}`
 	}}
-	stdout, stderr, code := runCloudKitRecords(t, fake, "cloudkit", "auth", "status", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--output", "json")
+	stdout, stderr, code := runCloudKitRecords(t, fake, "cloudkit", "auth", "status", "--container", "iCloud.com.example.app", "--team-id", "TEAM456", "--output", "json")
+	if !slices.ContainsFunc(fake.calls, func(c ckCall) bool { return c.path == settings }) {
+		t.Fatalf("calls = %+v, want a settings request for TEAM456", fake.calls)
+	}
 	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `"accepted":true`) || strings.Contains(stdout, `"error"`) {
 		t.Fatalf("exit %d, stdout %s, stderr %q, want the session accepted for the container", code, stdout, stderr)
 	}

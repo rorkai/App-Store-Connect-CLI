@@ -869,16 +869,31 @@ func TestCloudKitLogsPaginateFailsWhenAPageCannotAdvance(t *testing.T) {
 	}
 }
 
-// --end cannot move past entries that share the window's only millisecond.
-func TestCloudKitLogsSuggestsALargerLimitWhenNoPageCanFollow(t *testing.T) {
-	isolateCloudKitEnv(t)
-	seedConsoleSession(t)
+// --end cannot move past entries that share the window's only millisecond, also
+// when --end is more precise than the window that is sent.
+func TestCloudKitLogsAdviceWhenNoPageCanFollow(t *testing.T) {
 	const at = "2026-12-05T15:00:00.000Z"
-	transport, _ := consoleFake(t, map[string][]string{consoleLogsRoute: {`{"logs":[` + consoleLogEntry("r1", at) + `],"totalCount":1}`}}, nil)
-	_, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
-		"--environment", "production", "--start", at, "--end", "2026-12-05T15:00:00.001Z", "--limit", "1", "--output", "table")
-	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "larger --limit") || strings.Contains(stderr, "--end") {
-		t.Fatalf("exit code = %d, stderr = %q, want advice to raise --limit", code, stderr)
+	for _, tc := range []struct {
+		limit, count int
+		end, want    string
+	}{
+		{limit: 1, count: 1, end: "2026-12-05T15:00:00.0015Z", want: "larger --limit"},
+		{limit: 1000, count: 1000, end: "2026-12-05T15:00:00.001Z", want: "narrow the logs with filters"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			seedConsoleSession(t)
+			entries := make([]string, tc.count)
+			for i := range entries {
+				entries[i] = consoleLogEntry(fmt.Sprintf("r%d", i), at)
+			}
+			transport, _ := consoleFake(t, map[string][]string{consoleLogsRoute: {`{"logs":[` + strings.Join(entries, ",") + `]}`}}, nil)
+			_, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+				"--environment", "production", "--start", at, "--end", tc.end, "--limit", fmt.Sprint(tc.limit), "--output", "table")
+			if code != rootcmd.ExitSuccess || !strings.Contains(stderr, tc.want) || strings.Contains(stderr, "--end") {
+				t.Fatalf("exit code = %d, stderr = %q, want %q and no --end", code, stderr, tc.want)
+			}
+		})
 	}
 }
 
