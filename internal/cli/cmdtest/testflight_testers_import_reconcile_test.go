@@ -714,3 +714,18 @@ func TestTestersImportAmbiguousGroupStillAbortsNextToASemicolonGroup(t *testing.
 		t.Fatalf("stdout=%s err=%v", stdout, err)
 	}
 }
+
+func TestTestersExportWritesTheIDOfAGroupNamedLikeAnotherGroupsID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "testers.csv")
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"g2"}},{"type":"betaGroups","id":"g2","attributes":{"name":"Beta"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/a1/betaGroups"}}`))
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"one@example.com"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`))
+	reg.Register(asctest.GET("/v1/betaGroups/g1/betaTesters", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaTesters","id":"t1"}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaGroups/g1/betaTesters"}}`))
+	reg.Register(asctest.GET("/v1/betaGroups/g2/betaTesters", "limit=200"), asctest.JSON(200, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaGroups/g2/betaTesters"}}`))
+	if _, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "export", "--app", "a1", "--include-groups", "--output", path); err != nil {
+		t.Fatalf("export: stderr=%s err=%v", stderr, err)
+	}
+	if records := readCSVRecords(t, path); records[1][3] != "g1" {
+		t.Fatalf("exported groups=%v, want the group's ID g1", records)
+	}
+}
