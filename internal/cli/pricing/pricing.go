@@ -431,8 +431,11 @@ func newPricingScheduleCreateCommand(d *shared.Deps) *ffcli.Command {
 		Deps:        d,
 		FlagSetName: "pricing schedule create",
 		CommandName: "create",
-		ShortUsage:  "asc pricing schedule create [flags]",
-		ShortHelp:   "Create an app price schedule.",
+		ReadSchedule: func(ctx context.Context, client *asc.Client, appID string) (*asc.AppPriceScheduleResponse, shared.PPPScheduleSnapshot, error) {
+			return readAppPriceScheduleSnapshot(ctx, d, client, appID)
+		},
+		ShortUsage: "asc pricing schedule create [flags]",
+		ShortHelp:  "Create an app price schedule.",
 		LongHelp: `Create an app price schedule.
 
 This replaces the app's whole price schedule: App Store Connect drops existing

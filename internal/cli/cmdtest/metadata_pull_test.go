@@ -289,7 +289,7 @@ func TestMetadataPullExistingFiles(t *testing.T) {
 			name:       "different values are kept",
 			existing:   `{"name":"Local edit"}`,
 			wantErr:    true,
-			wantStderr: "Error: refusing to overwrite 1 file that differs from App Store Connect: APPINFO\nHint: Push local edits first with `asc metadata push`, or rerun with --force to replace them with the App Store Connect values.\n",
+			wantStderr: "Error: refusing to overwrite 1 file that differs from App Store Connect: APPINFO (name, subtitle)\nHint: Compare first with `asc metadata push --dry-run --version 1.2.3` and the same --app, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values.\n",
 			wantFile:   `{"name":"Local edit"}`,
 		},
 		{
@@ -346,8 +346,8 @@ func TestMetadataPullExistingFiles(t *testing.T) {
 				if !errors.As(runErr, &hinted) {
 					t.Fatalf("expected HintedError, got %T (%v)", runErr, runErr)
 				}
-				if gotHint := shared.JSONRecoveryHint(runErr); gotHint != hinted.Hint {
-					t.Fatalf("JSONRecoveryHint() = %q, want %q", gotHint, hinted.Hint)
+				if gotHint := shared.JSONRecoveryHint(runErr); !strings.HasPrefix(gotHint, "Compare first with asc metadata push --dry-run") || strings.Contains(gotHint, "1.2.3") {
+					t.Fatalf("JSONRecoveryHint() = %q, want a dry run first and no entered values", gotHint)
 				}
 				got := "Error: " + runErr.Error() + "\nHint: " + hinted.Hint + "\n"
 				if want := strings.ReplaceAll(test.wantStderr, "APPINFO", existingPath); got != want {

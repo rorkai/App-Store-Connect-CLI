@@ -144,15 +144,20 @@ func newEULACreateCommand(d *shared.Deps) *ffcli.Command {
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
 	agreementText := fs.String("agreement-text", "", "Agreement text")
 	territories := shared.BindOnceCSVFlag(fs, "territory", "Territory inputs, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
+	allTerritories := fs.Bool("all-territories", false, "Use every current App Store territory")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "create",
-		ShortUsage: "asc eula create --app \"APP_ID\" --agreement-text \"Terms\" --territory \"US,Canada\"",
+		ShortUsage: "asc eula create --app \"APP_ID\" --agreement-text \"Terms\" (--territory \"US,Canada\" | --all-territories)",
 		ShortHelp:  "Create an EULA for an app.",
 		LongHelp: `Create an End User License Agreement (EULA).
 
+The agreement applies only in the given territories; elsewhere Apple's standard
+agreement stays in place.
+
 Examples:
+  asc eula create --app "APP_ID" --agreement-text "Terms..." --all-territories
   asc eula create --app "APP_ID" --agreement-text "Terms..." --territory "US,Canada"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -171,8 +176,11 @@ Examples:
 			if err != nil {
 				return d.UsageErr(shared.TerritoryFlagError("--territory", err))
 			}
-			if len(territoryIDs) == 0 {
-				return d.RequiredFlag("--territory")
+			if *allTerritories && shared.FlagProvided(fs, "territory") {
+				return allTerritoriesConflict(d)
+			}
+			if len(territoryIDs) == 0 && !*allTerritories {
+				return d.RequiredFlagError("--territory", "--territory is required (or --all-territories)")
 			}
 
 			client, err := d.Client()
@@ -182,6 +190,13 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			if *allTerritories {
+				territoryIDs, err = shared.FetchTerritoryCatalogIDs(requestCtx, client)
+				if err != nil {
+					return fmt.Errorf("eula create: %w", err)
+				}
+			}
 
 			resp, err := client.CreateEndUserLicenseAgreement(requestCtx, appValue, agreementValue, territoryIDs)
 			if err != nil {
@@ -193,6 +208,10 @@ Examples:
 	}
 }
 
+func allTerritoriesConflict(d *shared.Deps) error {
+	return shared.WithDiagnostic(d.UsageError("--territory and --all-territories are mutually exclusive"), shared.DiagnosticConflictingInput, "--all-territories")
+}
+
 // newEULAUpdateCommand returns the eula update subcommand built on d.
 func newEULAUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("update", flag.ExitOnError)
@@ -201,17 +220,19 @@ func newEULAUpdateCommand(d *shared.Deps) *ffcli.Command {
 	agreementText := fs.String("agreement-text", "", "Agreement text")
 	territories := shared.BindOnceCSVFlag(fs, "territory", "Territory inputs, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
 	shared.ReplacingListFlags(fs, "territory")
+	allTerritories := fs.Bool("all-territories", false, "Use every current App Store territory")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "update",
-		ShortUsage: "asc eula update --id \"EULA_ID\" [--agreement-text \"Terms\"] [--territory \"US,Canada\"]",
+		ShortUsage: "asc eula update --id \"EULA_ID\" [--agreement-text \"Terms\"] [--territory \"US,Canada\" | --all-territories]",
 		ShortHelp:  "Update an EULA.",
 		LongHelp: `Update an End User License Agreement (EULA).
 
 Examples:
   asc eula update --id "EULA_ID" --agreement-text "Updated terms"
-  asc eula update --id "EULA_ID" --territory "US,Canada"`,
+  asc eula update --id "EULA_ID" --territory "US,Canada"
+  asc eula update --id "EULA_ID" --all-territories`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -230,8 +251,11 @@ Examples:
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			if agreementValue == nil && len(territoryIDs) == 0 {
-				return d.UpdateFlagRequired(fs, agreementText, territories)
+			if *allTerritories && shared.FlagProvided(fs, "territory") {
+				return allTerritoriesConflict(d)
+			}
+			if agreementValue == nil && len(territoryIDs) == 0 && !*allTerritories {
+				return d.UpdateFlagRequired(fs, agreementText, territories, allTerritories)
 			}
 
 			client, err := d.Client()
@@ -241,6 +265,13 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			if *allTerritories {
+				territoryIDs, err = shared.FetchTerritoryCatalogIDs(requestCtx, client)
+				if err != nil {
+					return fmt.Errorf("eula update: %w", err)
+				}
+			}
 
 			resp, err := client.UpdateEndUserLicenseAgreement(requestCtx, idValue, agreementValue, territoryIDs)
 			if err != nil {

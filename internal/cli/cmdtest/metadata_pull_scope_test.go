@@ -77,3 +77,34 @@ func TestMetadataPullPreviewOnlyRefusesForeignLocaleContinuation(t *testing.T) {
 		t.Fatalf("scope refusal created output path %q: %v", outputDir, err)
 	}
 }
+
+// A new version has a localization without texts. Pull writes no version file
+// for it and says so, and validate accepts that directory as push does.
+func TestMetadataPullAndValidateVersionWithoutTexts(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	dir := t.TempDir()
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[versionString]=1.0", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/apps/123456789/appInfos"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"appinfo-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`))
+	reg.Register(asctest.GET("/v1/appInfos/appinfo-1/appInfoLocalizations", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"info-1","attributes":{"locale":"en-US","name":"App Name"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}],"links":{}}`))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "metadata", "pull", "--app", "123456789", "--version", "1.0", "--dir", dir, "--output", "json")
+	want := "Note: version 1.0 has no texts yet, so no version file was written; add them in " + filepath.Join(dir, "version", "1.0", "en-US.json") + ".\n"
+	if err != nil || stderr != want || !strings.Contains(stdout, `"fileCount":1`) {
+		t.Fatalf("pull err=%v stderr=%q stdout=%s", err, stderr, stdout)
+	}
+
+	stdout, stderr, err = runRootWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "metadata", "validate", "--dir", dir, "--version", "1.0", "--output", "json")
+	if err != nil || stderr != "Note: "+dir+" has no version directory, so no version texts were checked.\n" || !strings.Contains(stdout, `"valid":true`) {
+		t.Fatalf("validate err=%v stderr=%q stdout=%s", err, stderr, stdout)
+	}
+	if _, stderr, err = runRootWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "metadata", "validate", "--dir", dir, "--version", "1.0/IOS"); err == nil || !strings.Contains(stderr, `invalid version "1.0/IOS"`) {
+		t.Fatalf("validate with a malformed version: err=%v stderr=%q", err, stderr)
+	}
+}

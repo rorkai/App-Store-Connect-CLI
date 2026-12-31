@@ -395,7 +395,7 @@ func TestListsCheckParentBeforeFilters(t *testing.T) {
 		{args: []string{"product-pages", "custom-pages", "localizations", "list", "--include", "BOGUS_VALUE"}, wantErr: "--custom-page-version-id is required"},
 		{args: []string{"product-pages", "experiments", "list", "--state", "BOGUS_VALUE"}, wantErr: "--version-id is required for v1 experiments; for v2 experiments pass --v2 --app APP_ID"},
 		{args: []string{"product-pages", "experiments", "treatments", "localizations", "list", "--include", "BOGUS_VALUE"}, wantErr: "--treatment-id is required"},
-		{args: []string{"review", "attachments-list", "--detail-fields", "BOGUS_VALUE"}, wantErr: "--review-detail is required"},
+		{args: []string{"review", "attachments-list", "--detail-fields", "BOGUS_VALUE"}, wantErr: "--review-detail is required; or pass --version-id, or --app with --version"},
 		{args: []string{"review", "items", "list", "--app-event-fields", "BOGUS_VALUE"}, wantErr: "--submission is required"},
 		{args: []string{"review", "items-list", "--app-event-fields", "BOGUS_VALUE"}, wantErr: "--submission is required"},
 		{args: []string{"review", "submissions", "list", "--actor-fields", "BOGUS_VALUE"}, wantErr: "--app or --global is required (or set ASC_APP_ID)"},

@@ -368,6 +368,133 @@ func TestSubscriptionsOfferCodesListMarkdownOutput(t *testing.T) {
 	}
 }
 
+func offerCodeAllTerritoriesRegistry(t *testing.T, territories ...string) *asctest.Registry {
+	t.Helper()
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	data := make([]string, 0, len(territories))
+	for _, territory := range territories {
+		data = append(data, `{"type":"territories","id":"`+territory+`"}`)
+	}
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"availability-1"}}`))
+	reg.Register(asctest.GET("/v1/subscriptionAvailabilities/availability-1/availableTerritories", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[`+strings.Join(data, ",")+`],"links":{}}`))
+	return reg
+}
+
+func registerOfferCodeEqualPrices(reg *asctest.Registry) {
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "filter[territory]=ITA", "limit=8000"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-it","attributes":{"customerPrice":"4.79"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/subscriptionPricePoints/pp-it/equalizations", "include=territory", "fields[subscriptionPricePoints]=customerPrice,territory", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[
+			{"type":"subscriptionPricePoints","id":"pp-us","attributes":{"customerPrice":"4.99"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},
+			{"type":"subscriptionPricePoints","id":"pp-jp","attributes":{"customerPrice":"800"},"relationships":{"territory":{"data":{"type":"territories","id":"JPN"}}}}
+		],"links":{}}`))
+}
+
+func offerCodeAllTerritoriesArgs(mode string, extra ...string) []string {
+	return append([]string{
+		"subscriptions", "offers", "offer-codes", "create",
+		"--subscription-id", "8000000001", "--name", "Spring",
+		"--offer-eligibility", "STACK_WITH_INTRO_OFFERS", "--customer-eligibilities", "NEW",
+		"--offer-duration", "ONE_MONTH", "--offer-mode", mode, "--number-of-periods", "1",
+		"--all-territories", "--output", "json",
+	}, extra...)
+}
+
+func TestSubscriptionsOfferCodesCreateAllTerritories(t *testing.T) {
+	tests := []struct {
+		name     string
+		mode     string
+		extra    []string
+		included string
+	}{
+		{
+			name: "free trial", mode: "FREE_TRIAL",
+			included: `[{"type":"subscriptionOfferCodePrices","id":"${local-price-1}","relationships":{"territory":{"data":{"type":"territories","id":"ITA"}}}},
+				{"type":"subscriptionOfferCodePrices","id":"${local-price-2}","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}]`,
+		},
+		{
+			name: "paid", mode: "PAY_AS_YOU_GO", extra: []string{"--price", "4.79", "--price-territory", "Italy"},
+			included: `[{"type":"subscriptionOfferCodePrices","id":"${local-price-1}","relationships":{"territory":{"data":{"type":"territories","id":"ITA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-it"}}}},
+				{"type":"subscriptionOfferCodePrices","id":"${local-price-2}","relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-us"}}}}]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reg := offerCodeAllTerritoriesRegistry(t, "USA", "ITA")
+			if len(test.extra) > 0 {
+				registerOfferCodeEqualPrices(reg)
+			}
+			reg.Register(asctest.POST("/v1/subscriptionOfferCodes").JSONBody(`{"data":{"type":"subscriptionOfferCodes","attributes":{"name":"Spring","offerEligibility":"STACK_WITH_INTRO_OFFERS","customerEligibilities":["NEW"],"duration":"ONE_MONTH","offerMode":"`+test.mode+`","numberOfPeriods":1},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"prices":{"data":[{"type":"subscriptionOfferCodePrices","id":"${local-price-1}"},{"type":"subscriptionOfferCodePrices","id":"${local-price-2}"}]}}},"included":`+test.included+`}`),
+				asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodes","id":"offer-1","attributes":{"name":"Spring"}}}`))
+			stdout, stderr, err := runCommand(t, offerCodeAllTerritoriesArgs(test.mode, test.extra...))
+			if err != nil || stderr != "" || !strings.Contains(stdout, "offer-1") {
+				t.Fatalf("stdout %q, stderr %q, error %v", stdout, stderr, err)
+			}
+		})
+	}
+}
+
+func TestSubscriptionsOfferCodesCreateAllTerritoriesNamesTerritoriesWithoutPrice(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		reg := offerCodeAllTerritoriesRegistry(t, "USA", "ITA", "XKS")
+		registerOfferCodeEqualPrices(reg)
+		_, _, err := runCommand(t, offerCodeAllTerritoriesArgs("PAY_AS_YOU_GO", "--price", "4.79", "--price-territory", "ITA"))
+		if err == nil || !strings.Contains(err.Error(), "nothing was created, because Apple lists no equal price for XKS") {
+			t.Fatalf("expected the missing territory in the error, got %v", err)
+		}
+	})
+	t.Run("dry run", func(t *testing.T) {
+		reg := offerCodeAllTerritoriesRegistry(t, "USA", "ITA", "XKS")
+		registerOfferCodeEqualPrices(reg)
+		stdout, _, err := runCommand(t, offerCodeAllTerritoriesArgs("PAY_AS_YOU_GO", "--price", "4.794", "--price-territory", "ITA", "--dry-run"))
+		if err != nil {
+			t.Fatalf("dry run error: %v", err)
+		}
+		want := `{"subscriptionId":"8000000001","name":"Spring","offerMode":"PAY_AS_YOU_GO","dryRun":true,"allTerritories":true,"total":2,"prices":[{"territory":"ITA","customerPrice":"4.79","pricePointId":"pp-it"},{"territory":"USA","customerPrice":"4.99","pricePointId":"pp-us"}],"missingTerritories":["XKS"]}`
+		assertJSONDocumentEqual(t, []byte(stdout), []byte(want))
+	})
+}
+
+func TestSubscriptionsOfferCodesCreateAllTerritoriesRefusesIncompleteAvailability(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"availability-1"}}`))
+	reg.Register(asctest.GET("/v1/subscriptionAvailabilities/availability-1/availableTerritories", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"ITA"}],"links":{},"meta":{"paging":{"total":3,"limit":200}}}`))
+	_, _, err := runCommand(t, offerCodeAllTerritoriesArgs("FREE_TRIAL"))
+	if err == nil || !strings.Contains(err.Error(), "received 2 of 3") {
+		t.Fatalf("error = %v, want a refusal before the write", err)
+	}
+}
+
+func TestSubscriptionsOfferCodesCreateRefusesConflictingPriceSelectors(t *testing.T) {
+	asctest.NewRegistry(t).Install()
+	for _, test := range []struct {
+		mode    string
+		extra   []string
+		wantErr string
+	}{
+		{"FREE_TRIAL", []string{"--prices", "US"}, "--prices and --all-territories are mutually exclusive"},
+		{"FREE_TRIAL", []string{"--price", "1.99"}, "--price cannot be used with --offer-mode FREE_TRIAL"},
+		{"PAY_UP_FRONT", nil, "--price is required with --all-territories when --offer-mode is PAY_UP_FRONT"},
+		{"PAY_UP_FRONT", []string{"--price", "1.99"}, "--price-territory is required with --price"},
+		{"PAY_UP_FRONT", []string{"--price", "1.99", "--price-territory", "US", "--all-territories=false"}, "--price requires --all-territories"},
+	} {
+		_, stderr, err := runCommand(t, offerCodeAllTerritoriesArgs(test.mode, test.extra...))
+		if err == nil || !strings.Contains(stderr, test.wantErr) {
+			t.Errorf("%v: stderr %q, error %v; want %q", test.extra, stderr, err, test.wantErr)
+		}
+	}
+}
+
 func TestSubscriptionsOfferCodePricesTableShowsTerritoryAndPrice(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

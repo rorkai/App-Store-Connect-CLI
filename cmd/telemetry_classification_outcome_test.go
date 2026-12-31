@@ -580,7 +580,7 @@ func TestRunTelemetryClassificationStatePreflightErrors(t *testing.T) {
 				t.Fatalf("exit code = %d, want %d", code, ExitError)
 			}
 		})
-		if stdout != "" || !strings.Contains(stderr, "Error: refusing to overwrite") || !strings.Contains(stderr, "Hint: Push local edits first with `asc metadata push`") {
+		if stdout != "" || !strings.Contains(stderr, "Error: refusing to overwrite") || !strings.Contains(stderr, "Hint: Compare first with `asc metadata push --dry-run --version 1.2.3") {
 			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
 		}
 		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "")

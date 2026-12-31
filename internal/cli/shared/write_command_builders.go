@@ -38,6 +38,11 @@ type WriteCommandConfig struct {
 	// registered, and Send receives an empty ID.
 	TopLevel bool
 
+	// AppUsage adds an --app flag. When it is given, ResolveInApp checks that
+	// the ID belongs to that app and returns the ID to send.
+	AppUsage     string
+	ResolveInApp func(ctx context.Context, client *asc.Client, app, id string) (string, error)
+
 	// Fields are the request's flags, checked in this order after the ID.
 	Fields []AttributeFlag
 
@@ -143,6 +148,10 @@ func buildWriteCommand(config WriteCommandConfig, verb string) *ffcli.Command {
 		id = bindBuilderIDFlag(fs, idFlagName, config.IDType, config.IDUsage)
 		required.Flags = append(required.Flags, "--"+idFlagName)
 	}
+	app := new(string)
+	if config.AppUsage != "" {
+		app = fs.String("app", "", config.AppUsage)
+	}
 	values := make([]*string, len(config.Fields))
 	updateFlags := make([]any, len(config.Fields))
 	for i, field := range config.Fields {
@@ -219,6 +228,12 @@ func buildWriteCommand(config WriteCommandConfig, verb string) *ffcli.Command {
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("%s: %w", errorPrefix, err)
+			}
+			if appValue := strings.TrimSpace(*app); appValue != "" {
+				idValue, err = config.ResolveInApp(ctx, client, appValue, idValue)
+				if err != nil {
+					return fmt.Errorf("%s: %w", errorPrefix, err)
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

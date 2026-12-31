@@ -247,6 +247,10 @@ func verifyReviewDetailsDetailOwner(ctx context.Context, client *asc.Client, app
 	if appSelector.Value == "" && wantVersionID == "" {
 		return nil
 	}
+	detailFlag := "--id"
+	if strings.HasPrefix(command, "review attachments-") {
+		detailFlag = "--review-detail"
+	}
 	resolvedAppID := ""
 	if appSelector.Value != "" {
 		var err error
@@ -272,8 +276,8 @@ func verifyReviewDetailsDetailOwner(ctx context.Context, client *asc.Client, app
 		return fmt.Errorf("%s: %w", command, err)
 	}
 	if wantVersionID != "" && versionID != wantVersionID {
-		mismatch := shared.NewValidationError(fmt.Errorf("review detail %q belongs to version %q, not %q; pass only one of --id and --version-id", detailID, versionID, wantVersionID))
-		return fmt.Errorf("%s: %w", command, shared.WithDiagnostic(mismatch, shared.DiagnosticInvalidInput, "--id"))
+		mismatch := shared.NewValidationError(fmt.Errorf("review detail %q belongs to version %q, not %q; the two must belong together", detailID, versionID, wantVersionID))
+		return fmt.Errorf("%s: %w", command, shared.WithDiagnostic(mismatch, shared.DiagnosticInvalidInput, detailFlag))
 	}
 	if resolvedAppID == "" {
 		return nil
@@ -284,7 +288,7 @@ func verifyReviewDetailsDetailOwner(ctx context.Context, client *asc.Client, app
 			if appSelector.Source == shared.AppSelectorFromConfiguration {
 				err = fmt.Errorf("%w. For an intentional standalone ID, set ASC_APP_ID=", err)
 			}
-			err = shared.WithDiagnostic(err, diagnostic.Code, "--id")
+			err = shared.WithDiagnostic(err, diagnostic.Code, detailFlag)
 		}
 		return fmt.Errorf("%s: %w", command, err)
 	}
