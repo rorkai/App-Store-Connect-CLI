@@ -84,7 +84,7 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 			requests := tc.requests
 			if tc.args == nil {
 				args = append(args, "--group", "External", "--notify")
-				requests = append([]publishRequest{{http.MethodGet, "/v1/apps/app-1/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`}}, requests...)
+				requests = append([]publishRequest{{http.MethodGet, "/v1/apps/app-1/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false,"publicLinkEnabled":true}}]}`}}, requests...)
 			}
 			args = append(args, tc.args...)
 			if tc.local {

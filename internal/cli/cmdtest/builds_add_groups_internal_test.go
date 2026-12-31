@@ -26,6 +26,11 @@ func registerAddGroupsLookups(reg *asctest.Registry, groupsBody string) {
 	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, groupsBody))
 }
 
+// registerGroupTester stubs the read of one tester after a build was assigned.
+func registerGroupTester(reg *asctest.Registry, groupID string) {
+	reg.Register(asctest.GET("/v1/betaGroups/"+groupID+"/relationships/betaTesters", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1"}]}`))
+}
+
 func TestBuildsAddGroupsInternalGroupAddsGroup(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -35,6 +40,7 @@ func TestBuildsAddGroupsInternalGroupAddsGroup(t *testing.T) {
 	registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Friends & Family","isInternalGroup":true}}]}`)
 	reg.Register(asctest.GET("/v1/builds/build-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`))
+	registerGroupTester(reg, "group-internal")
 	registerAddGroupsPost(reg, "group-internal")
 
 	stdout, stderr, err := runCommand(t, []string{"builds", "add-groups", "--build-id", "build-1", "--group", "group-internal"})
@@ -47,6 +53,7 @@ func TestBuildsAddGroupsInternalGroupAddsGroup(t *testing.T) {
 		"GET /v1/apps/app-1/betaGroups",
 		"GET /v1/builds/build-1",
 		"POST /v1/builds/build-1/relationships/betaGroups",
+		"GET /v1/betaGroups/group-internal/relationships/betaTesters",
 	)
 	if !strings.Contains(stdout, `"groupIds":["group-internal"]`) {
 		t.Fatalf("expected internal group in output, got %q", stdout)
@@ -62,7 +69,8 @@ func TestBuildsAddGroupsAddsMixedInternalAndExternalGroups(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Friends & Family","isInternalGroup":true}},{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false}}]}`)
+	registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Friends & Family","isInternalGroup":true}},{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false,"publicLinkEnabled":true}}]}`)
+	registerGroupTester(reg, "group-internal")
 	registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_TESTING")
 	reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-internal"},{"type":"betaGroups","id":"group-external"}]}`),
 		asctest.JSON(http.StatusNoContent, ""))
@@ -82,6 +90,7 @@ func TestBuildsAddGroupsAddsMixedInternalAndExternalGroups(t *testing.T) {
 		"GET /v1/builds/build-1",
 		"GET /v1/builds/build-1/buildBetaDetail",
 		"POST /v1/builds/build-1/relationships/betaGroups",
+		"GET /v1/betaGroups/group-internal/relationships/betaTesters",
 	)
 	if !strings.Contains(stdout, `"groupIds":["group-internal","group-external"]`) {
 		t.Fatalf("expected both groups in output, got %q", stdout)
@@ -91,13 +100,51 @@ func TestBuildsAddGroupsAddsMixedInternalAndExternalGroups(t *testing.T) {
 	}
 }
 
+func TestBuildsAddGroupsNotesGroupsWithoutTesters(t *testing.T) {
+	const addTester = "asc testflight testers add --app \"app-1\" --email EMAIL --group \"group-1\""
+	for _, test := range []struct {
+		name, attributes string
+		status           int
+		testers          string
+		wantNote         string
+	}{
+		{name: "external without testers", attributes: `"name":"QA"`, status: http.StatusOK, testers: `{"data":[]}`, wantNote: `Note: group "QA" has no testers, so nobody can install the build through it. Add one with ` + addTester + "\n"},
+		{name: "internal without testers", attributes: `"name":"QA","isInternalGroup":true`, status: http.StatusOK, testers: `{"data":[]}`, wantNote: addTester + " (only members of your App Store Connect team can join an internal group)\n"},
+		{name: "external with a tester", attributes: `"name":"QA"`, status: http.StatusOK, testers: `{"data":[{"type":"betaTesters","id":"tester-1"}]}`},
+		{name: "testers unreadable", attributes: `"name":"QA"`, status: http.StatusForbidden, testers: `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`},
+		{name: "public link", attributes: `"name":"QA","publicLinkEnabled":true`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{`+test.attributes+`}}]}`)
+			if strings.Contains(test.attributes, "isInternalGroup") {
+				reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`))
+			} else {
+				registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_TESTING")
+			}
+			registerAddGroupsPost(reg, "group-1")
+			if test.status != 0 {
+				reg.Register(asctest.GET("/v1/betaGroups/group-1/relationships/betaTesters", "limit=1"), asctest.JSON(test.status, test.testers))
+			}
+
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--output", "json")
+			if err != nil || !strings.Contains(stdout, `"groupIds":["group-1"]`) {
+				t.Fatalf("stdout = %q, stderr = %q, err = %v", stdout, stderr, err)
+			}
+			if _, note, _ := strings.Cut(stderr, "to build build-1\n"); !strings.HasSuffix(note, test.wantNote) || (test.wantNote == "" && note != "") {
+				t.Fatalf("note = %q, want %q", note, test.wantNote)
+			}
+		})
+	}
+}
+
 func TestBuildsAddGroupsSkipInternalAddsOnlyExternalGroups(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Friends & Family","isInternalGroup":true}},{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false}}]}`)
+	registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Friends & Family","isInternalGroup":true}},{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false,"publicLinkEnabled":true}}]}`)
 	registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_TESTING")
 	registerAddGroupsPost(reg, "group-external")
 

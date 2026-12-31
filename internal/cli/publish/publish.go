@@ -692,6 +692,7 @@ Examples:
 				}
 				return reportPartialFailure(publishFailureStageNotification, errors.New(result.NotificationRecovery.Message))
 			}
+			shared.NoteBetaGroupsWithoutTesters(requestCtx, d, client, resolvedPublishAppID, resolvedGroups)
 			populateBuildVersion()
 			attachTestFlightLocalPublishResult(result, localBuildResult)
 
