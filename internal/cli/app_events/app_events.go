@@ -23,7 +23,7 @@ func NewAppEventsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-events list --app "APP_ID"
   asc app-events view --event-id "EVENT_ID"
-  asc app-events create --app "APP_ID" --name "Summer Challenge" --event-type CHALLENGE --publish-start "2026-05-25T00:00:00Z" --start "2026-06-01T00:00:00Z" --end "2026-06-30T23:59:59Z" --territories all
+  asc app-events create --app "APP_ID" --name "Summer Challenge" --event-type CHALLENGE --publish-start "YYYY-05-25T00:00:00Z" --start "YYYY-06-01T00:00:00Z" --end "YYYY-06-30T23:59:59Z" --territories all
   asc app-events update --event-id "EVENT_ID" --priority HIGH
   asc app-events delete --event-id "EVENT_ID" --confirm
   asc app-events links --event-id "EVENT_ID"`,
@@ -187,7 +187,7 @@ func newAppEventsCreateCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events create --app "APP_ID" --name "Summer Challenge"
-  asc app-events create --app "APP_ID" --name "Summer Challenge" --event-type CHALLENGE --publish-start "2026-05-25T00:00:00Z" --start "2026-06-01T00:00:00Z" --end "2026-06-30T23:59:59Z" --territories all
+  asc app-events create --app "APP_ID" --name "Summer Challenge" --event-type CHALLENGE --publish-start "YYYY-05-25T00:00:00Z" --start "YYYY-06-01T00:00:00Z" --end "YYYY-06-30T23:59:59Z" --territories all
   asc app-events create --app "APP_ID" --name "Launch Party" --event-type PREMIERE --priority HIGH --purpose ATTRACT_NEW_USERS
   asc app-events create --app "APP_ID" --name "Retro Challenge" --event-type LIVE_EVENT --priority HIGH --purpose APPROPRIATE_FOR_ALL_USERS`,
 		FlagSet:   fs,

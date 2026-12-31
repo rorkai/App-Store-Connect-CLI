@@ -65,7 +65,7 @@ Examples:
   asc subscriptions prices delete --price-id "PRICE_ID" --confirm
   asc subscriptions prices delete --subscription-id "SUB_ID" --all-territories --dry-run
   asc subscriptions prices delete --subscription-id "SUB_ID" --all-territories --confirm
-  asc subscriptions prices delete --subscription-id "SUB_ID" --territory "USA,GBR" --start-date "2027-01-15" --confirm`,
+  asc subscriptions prices delete --subscription-id "SUB_ID" --territory "USA,GBR" --start-date "YYYY-MM-DD" --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {

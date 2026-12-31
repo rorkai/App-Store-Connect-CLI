@@ -208,7 +208,7 @@ Create a new app store version.
 asc versions create --app "123456789" --version "2.0.0"
 asc versions create --app "123456789" --version "2.0.0" --platform IOS
 asc versions create --app "123456789" --version "2.0.0" --copyright "2026 My Company" --release-type MANUAL
-asc versions create --app "123456789" --version "2.0.0" --release-type SCHEDULED --earliest-release-date "2026-02-01T08:00:00+00:00"
+asc versions create --app "123456789" --version "2.0.0" --release-type SCHEDULED --earliest-release-date "YYYY-MM-DDT08:00:00+00:00"
 asc versions create --app "123456789" --version "2.0.0" --review-type NOTARIZATION
 asc versions create --app "123456789" --version "2.0.0" --build-id "BUILD_ID"
 ```
@@ -268,7 +268,7 @@ Update an app store version.
 asc versions update --version-id "VERSION_ID" --copyright "2026 My Company"
 asc versions update --version-id "VERSION_ID" --release-type MANUAL
 asc versions update --version-id "VERSION_ID" --review-type NOTARIZATION
-asc versions update --version-id "VERSION_ID" --release-type SCHEDULED --earliest-release-date "2026-02-01T08:00:00+00:00"
+asc versions update --version-id "VERSION_ID" --release-type SCHEDULED --earliest-release-date "YYYY-MM-DDT08:00:00+00:00"
 asc versions update --version-id "VERSION_ID" --version "1.0.1"
 asc versions update --version-id "VERSION_ID" --downloadable true
 asc versions update --version-id "VERSION_ID" --downloadable false --confirm
@@ -493,7 +493,7 @@ asc versions list --app "123456789" --state READY_FOR_SALE --paginate
 ### Update version release type
 
 ```bash
-asc versions update --version-id "VERSION_ID" --release-type SCHEDULED --earliest-release-date "2026-03-01T08:00:00+00:00"
+asc versions update --version-id "VERSION_ID" --release-type SCHEDULED --earliest-release-date "YYYY-MM-DDT08:00:00+00:00"
 ```
 
 ### Release a pending version

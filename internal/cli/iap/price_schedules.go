@@ -23,7 +23,7 @@ func newIAPPriceSchedulesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap pricing schedules view --iap-id "IAP_ID"
-  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --prices "PRICE_POINT_ID:2024-03-01"
+  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --prices "PRICE_POINT_ID:YYYY-MM-DD"
   asc iap pricing schedules manual-prices --schedule-id "SCHEDULE_ID"`,
 	},
 		newIAPPriceSchedulesGetCommand(d),

@@ -642,9 +642,9 @@ func newSubscriptionsIntroductoryOffersUpdateCommand(d *shared.Deps) *ffcli.Comm
 A bulk update skips offers whose end date has passed and lists them as skipped.
 
 Examples:
-  asc subscriptions introductory-offers update --id "OFFER_ID" --end-date "2026-02-01"
-  asc subscriptions introductory-offers update --subscription-id "SUB_ID" --all-territories --end-date "2026-06-01" --confirm
-  asc subscriptions introductory-offers update --subscription-id "SUB_ID" --territory USA,GBR --end-date "2026-06-01" --dry-run`,
+  asc subscriptions introductory-offers update --id "OFFER_ID" --end-date "YYYY-MM-DD"
+  asc subscriptions introductory-offers update --subscription-id "SUB_ID" --all-territories --end-date "YYYY-MM-DD" --confirm
+  asc subscriptions introductory-offers update --subscription-id "SUB_ID" --territory USA,GBR --end-date "YYYY-MM-DD" --dry-run`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {

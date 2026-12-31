@@ -548,7 +548,7 @@ Examples:
   asc versions create --app "123456789" --version "2.0.0"
   asc versions create --app "123456789" --version "2.0.0" --platform IOS
   asc versions create --app "123456789" --version "2.0.0" --copyright "2026 My Company" --release-type MANUAL
-  asc versions create --app "123456789" --version "2.0.0" --release-type SCHEDULED --earliest-release-date "2026-02-01T08:00:00+00:00"
+  asc versions create --app "123456789" --version "2.0.0" --release-type SCHEDULED --earliest-release-date "YYYY-MM-DDT08:00:00+00:00"
   asc versions create --app "123456789" --version "2.0.0" --review-type NOTARIZATION
   asc versions create --app "123456789" --version "2.0.0" --build-id "BUILD_ID"
   asc versions create --app "123456789" --version "2.4.0" --platform IOS --copy-metadata-from "2.3.2"
@@ -1004,7 +1004,7 @@ Examples:
   asc versions update --app "APP_ID" --version-id "VERSION_ID" --copyright "2026 My Company"
   asc versions update --version-id "VERSION_ID" --release-type MANUAL
   asc versions update --version-id "VERSION_ID" --review-type NOTARIZATION
-  asc versions update --version-id "VERSION_ID" --release-type SCHEDULED --earliest-release-date "2026-02-01T08:00:00+00:00"
+  asc versions update --version-id "VERSION_ID" --release-type SCHEDULED --earliest-release-date "YYYY-MM-DDT08:00:00+00:00"
   asc versions update --version-id "VERSION_ID" --version "1.0.1"
   asc versions update --version-id "VERSION_ID" --downloadable true
   asc versions update --version-id "VERSION_ID" --downloadable false --confirm`,

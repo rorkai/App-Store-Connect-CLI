@@ -829,7 +829,7 @@ Examples:
   asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available true --available-in-new-territories true
   asc pricing availability create --app "123456789" --all-territories --available true --available-in-new-territories true
   asc pricing availability create --app "123456789" --all-territories --exclude-territories "CHN" --available true --available-in-new-territories true
-  asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available true --available-in-new-territories true --release-date "2026-12-01" --pre-order-enabled true
+  asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available true --available-in-new-territories true --release-date "YYYY-MM-DD" --pre-order-enabled true
   asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available false --available-in-new-territories false
   asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available true --available-in-new-territories true --if-exists skip
 

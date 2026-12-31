@@ -24,8 +24,8 @@ func NewPreOrdersCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc pre-orders view --app "123456789"
   asc pre-orders list --availability "AVAILABILITY_ID"
-  asc pre-orders enable --app "123456789" --territory "US,France" --release-date "2026-06-01"
-  asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --pre-order-enabled true --release-date "2026-03-01"
+  asc pre-orders enable --app "123456789" --territory "US,France" --release-date "YYYY-MM-DD"
+  asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --pre-order-enabled true --release-date "YYYY-MM-DD"
   asc pre-orders disable --territory-availability "TERRITORY_AVAILABILITY_ID"
   asc pre-orders end --territory-availability "TA_1,TA_2" --confirm`,
 		UsageFunc: d.DefaultUsageFunc,
@@ -133,7 +133,7 @@ func newPreOrdersEnableCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "enable",
-		ShortUsage: "asc pre-orders enable --app \"APP_ID\" --territory \"US,France\" --release-date \"2026-06-01\"",
+		ShortUsage: "asc pre-orders enable --app \"APP_ID\" --territory \"US,France\" --release-date \"YYYY-MM-DD\"",
 		ShortHelp:  "Enable pre-orders for territories.",
 		LongHelp: `Enable pre-orders for territories.
 
@@ -141,8 +141,8 @@ Enables pre-orders on the specified territories by setting preOrderEnabled=true,
 available=true, and the given release date on each territory availability.
 
 Examples:
-  asc pre-orders enable --app "123456789" --territory "United States" --release-date "2026-06-01"
-  asc pre-orders enable --app "123456789" --territory "US,France,DEU" --release-date "2026-06-01"`,
+  asc pre-orders enable --app "123456789" --territory "United States" --release-date "YYYY-MM-DD"
+  asc pre-orders enable --app "123456789" --territory "US,France,DEU" --release-date "YYYY-MM-DD"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -355,7 +355,7 @@ App Store Connect refuses --pre-order-enabled true for a territory without a
 release date, so pass --release-date with it.
 
 Examples:
-  asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --pre-order-enabled true --release-date "2026-03-01"
+  asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --pre-order-enabled true --release-date "YYYY-MM-DD"
   asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --pre-order-enabled false
   asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --available true`,
 		FlagSet:   fs,

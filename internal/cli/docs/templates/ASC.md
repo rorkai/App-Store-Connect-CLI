@@ -47,12 +47,12 @@ Do not memorize flags. Always use `--help` for the current interface.
 | List builds | `asc builds list --app "APP_ID"` |
 | List TestFlight groups | `asc testflight groups list --app "APP_ID"` |
 | List internal TestFlight groups | `asc testflight groups list --app "APP_ID" --internal` |
-| Stage a release (pre-submit) | `asc release stage --app "APP_ID" --version "VERSION" --build-id "BUILD_ID" --copy-metadata-from "PREVIOUS_VERSION" --dry-run` |
+| Preview staging a release (apply with `--confirm` instead of `--dry-run`) | `asc release stage --app "APP_ID" --version "VERSION" --build-id "BUILD_ID" --copy-metadata-from "PREVIOUS_VERSION" --dry-run` |
 | Publish to App Store (canonical) | `asc publish appstore --app "APP_ID" --ipa "./App.ipa" --version "VERSION" --submit --confirm` |
 | Review status | `asc review status --app "APP_ID"` |
 | Review blockers | `asc review doctor --app "APP_ID"` |
 | Submission readiness (canonical) | `asc validate --app "APP_ID" --version "VERSION"` |
-| Apply metadata | `asc metadata apply --app "APP_ID" --version "VERSION" --dir "./metadata" --dry-run` |
+| Preview metadata changes (apply without `--dry-run`) | `asc metadata apply --app "APP_ID" --version "VERSION" --dir "./metadata" --dry-run` |
 | Weekly insights summary | `asc insights weekly --app "APP_ID" --source analytics --week "YYYY-MM-DD"` |
 | Download localizations | `asc localizations download --version "VERSION_ID" --path "./localizations"` |
 
@@ -78,7 +78,7 @@ asc release stage --app "APP_ID" --version "1.0.0" --build-id "BUILD_ID" --copy-
 ### Publish to the App Store (canonical upload + submit flow)
 
 ```bash
-# Optionally stage metadata/build prep without submitting yet
+# Optionally preview staging the metadata and build (apply with --confirm instead of --dry-run)
 asc release stage --app "APP_ID" --version "1.0.0" --build-id "BUILD_ID" --copy-metadata-from "0.9.0" --dry-run
 
 # Upload, attach, and submit from an IPA
@@ -115,8 +115,9 @@ asc builds add-groups --build-id "BUILD_ID" --group "GROUP_ID" --submit --confir
 ### Migrate Metadata (Fastlane)
 
 ```bash
-asc migrate validate --fastlane-dir ./metadata
-asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir ./metadata --confirm
+asc migrate validate --fastlane-dir ./fastlane
+asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir ./fastlane --dry-run
+asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm
 asc migrate export --app "APP_ID" --version-id "VERSION_ID" --output-dir ./exported-metadata
 ```
 

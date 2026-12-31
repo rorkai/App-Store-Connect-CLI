@@ -146,7 +146,7 @@ Header aliases:
 Examples:
   asc subscriptions prices import --subscription-id "SUB_ID" --input "./prices.csv" --dry-run
   asc subscriptions prices import --subscription-id "SUB_ID" --input "./prices.csv" --confirm
-  asc subscriptions prices import --subscription-id "SUB_ID" --input "./prices.csv" --start-date "2026-03-01" --confirm
+  asc subscriptions prices import --subscription-id "SUB_ID" --input "./prices.csv" --start-date "YYYY-MM-DD" --confirm
   asc subscriptions prices import --subscription-id "SUB_ID" --input "./prices.csv" --preserved --confirm
   asc subscriptions prices import --subscription-id "SUB_ID" --input "./prices.csv" --plan-type MONTHLY --confirm`,
 		FlagSet:   fs,

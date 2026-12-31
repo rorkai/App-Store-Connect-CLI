@@ -118,9 +118,9 @@ asc app-events create \
   --app "123456789" \
   --name "Summer Challenge" \
   --event-type CHALLENGE \
-  --publish-start "2026-05-25T00:00:00Z" \
-  --start "2026-06-01T00:00:00Z" \
-  --end "2026-06-30T23:59:59Z" \
+  --publish-start "YYYY-05-25T00:00:00Z" \
+  --start "YYYY-06-01T00:00:00Z" \
+  --end "YYYY-06-30T23:59:59Z" \
   --territories all
 
 # Create high-priority premiere
@@ -130,9 +130,9 @@ asc app-events create \
   --event-type PREMIERE \
   --priority HIGH \
   --purpose ATTRACT_NEW_USERS \
-  --publish-start "2026-07-25T00:00:00Z" \
-  --start "2026-08-01T00:00:00Z" \
-  --end "2026-08-15T00:00:00Z" \
+  --publish-start "YYYY-07-25T00:00:00Z" \
+  --start "YYYY-08-01T00:00:00Z" \
+  --end "YYYY-08-15T00:00:00Z" \
   --territories "USA,CAN,GBR"
 
 # Create live event with deep link
@@ -140,9 +140,9 @@ asc app-events create \
   --app "123456789" \
   --name "Championship Finals" \
   --event-type LIVE_EVENT \
-  --publish-start "2026-07-08T18:00:00Z" \
-  --start "2026-07-15T18:00:00Z" \
-  --end "2026-07-15T21:00:00Z" \
+  --publish-start "YYYY-07-08T18:00:00Z" \
+  --start "YYYY-07-15T18:00:00Z" \
+  --end "YYYY-07-15T21:00:00Z" \
   --territories all \
   --deep-link "myapp://event/championship" \
   --priority HIGH
@@ -426,9 +426,9 @@ EVENT_RESPONSE=$(asc app-events create \
   --app "$APP_ID" \
   --name "Summer Championship" \
   --event-type COMPETITION \
-  --publish-start "2026-05-25T00:00:00Z" \
-  --start "2026-06-01T00:00:00Z" \
-  --end "2026-06-30T23:59:59Z" \
+  --publish-start "YYYY-05-25T00:00:00Z" \
+  --start "YYYY-06-01T00:00:00Z" \
+  --end "YYYY-06-30T23:59:59Z" \
   --priority HIGH \
   --purpose ATTRACT_NEW_USERS \
   --territories "USA,CAN,GBR" \
@@ -476,9 +476,9 @@ asc app-events create \
   --app "$APP_ID" \
   --name "Spring Festival" \
   --event-type NEW_SEASON \
-  --publish-start "2026-03-13T00:00:00Z" \
-  --start "2026-03-20T00:00:00Z" \
-  --end "2026-04-19T23:59:59Z" \
+  --publish-start "YYYY-03-13T00:00:00Z" \
+  --start "YYYY-03-20T00:00:00Z" \
+  --end "YYYY-04-19T23:59:59Z" \
   --territories all \
   --priority HIGH
 
@@ -487,9 +487,9 @@ asc app-events create \
   --app "$APP_ID" \
   --name "Summer Games" \
   --event-type COMPETITION \
-  --publish-start "2026-06-14T00:00:00Z" \
-  --start "2026-06-21T00:00:00Z" \
-  --end "2026-07-20T23:59:59Z" \
+  --publish-start "YYYY-06-14T00:00:00Z" \
+  --start "YYYY-06-21T00:00:00Z" \
+  --end "YYYY-07-20T23:59:59Z" \
   --territories all \
   --priority HIGH
 
@@ -498,9 +498,9 @@ asc app-events create \
   --app "$APP_ID" \
   --name "Autumn Challenge" \
   --event-type CHALLENGE \
-  --publish-start "2026-09-15T00:00:00Z" \
-  --start "2026-09-22T00:00:00Z" \
-  --end "2026-10-21T23:59:59Z" \
+  --publish-start "YYYY-09-15T00:00:00Z" \
+  --start "YYYY-09-22T00:00:00Z" \
+  --end "YYYY-10-21T23:59:59Z" \
   --territories all \
   --priority HIGH
 
@@ -509,9 +509,9 @@ asc app-events create \
   --app "$APP_ID" \
   --name "Winter Wonderland" \
   --event-type SPECIAL_EVENT \
-  --publish-start "2026-12-14T00:00:00Z" \
-  --start "2026-12-21T00:00:00Z" \
-  --end "2027-01-20T23:59:59Z" \
+  --publish-start "YYYY-12-14T00:00:00Z" \
+  --start "YYYY-12-21T00:00:00Z" \
+  --end "YYYY-12-31T23:59:59Z" \
   --territories all \
   --priority HIGH
 ```

@@ -1710,7 +1710,7 @@ Examples:
   asc subscriptions prices add --subscription-id "SUB_ID" --tier 5 --territory "US"
   asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France" --force
-  asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID" --territory "Norway" --plan-type MONTHLY --start-date "2026-03-01"
+  asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID" --territory "Norway" --plan-type MONTHLY --start-date "YYYY-MM-DD"
 
 To price many territories, use asc subscriptions pricing prices import with a
 CSV file, asc subscriptions pricing equalize with one base price, or
