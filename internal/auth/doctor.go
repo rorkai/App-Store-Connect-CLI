@@ -62,6 +62,9 @@ type DoctorOptions struct {
 	Fix        bool
 	Profile    string
 	StrictAuth bool
+	// SelectionError is the reason every API command refuses the selected
+	// credentials, such as a profile combined with a bearer token.
+	SelectionError error
 }
 
 func Doctor(options DoctorOptions) DoctorReport {
@@ -188,6 +191,8 @@ func inspectStorage(options DoctorOptions) DoctorSection {
 				check.Message = fmt.Sprintf("Config file permissions fixed to 0600 (%s)", configPath)
 				check.FixApplied = true
 				check.Recommendation = ""
+			} else {
+				check = failedPermissionFix(configPath, err)
 			}
 		}
 		checks = append(checks, check)
@@ -338,8 +343,8 @@ func inspectPrivateKeys(options DoctorOptions) DoctorSection {
 			continue
 		}
 
-		path := strings.TrimSpace(cred.PrivateKeyPath)
-		if path == "" {
+		path := cred.PrivateKeyPath
+		if strings.TrimSpace(path) == "" {
 			checks = append(checks, DoctorCheck{
 				Status:  DoctorFail,
 				Message: fmt.Sprintf("%s - missing private key path", cred.Name),
@@ -411,7 +416,9 @@ func inspectPrivateKeyPath(path string, options DoctorOptions) DoctorCheck {
 			check.Recommendation = "Run: asc auth doctor --fix --confirm"
 		}
 		if options.Fix {
-			if changed, err := FixPrivateKeyFilePermissions(path); err == nil && changed {
+			if changed, err := FixPrivateKeyFilePermissions(path); err != nil {
+				check = failedPermissionFix(path, err)
+			} else if changed {
 				check.Status = DoctorOK
 				check.Message = fmt.Sprintf("%s - permissions fixed to 0600", path)
 				check.FixApplied = true
@@ -431,6 +438,19 @@ func inspectPrivateKeyPath(path string, options DoctorOptions) DoctorCheck {
 		check.Message = fmt.Sprintf("%s - valid ECDSA key, %s", path, strings.TrimPrefix(check.Message, path+" - "))
 	}
 
+	return check
+}
+
+// failedPermissionFix reports a repair that --fix was asked for and could not
+// make, with the commands that repair the file.
+func failedPermissionFix(path string, err error) DoctorCheck {
+	check := DoctorCheck{
+		Status:  DoctorFail,
+		Message: fmt.Sprintf("%s - permissions could not be fixed to 0600: %v", path, err),
+	}
+	if fix, fixErr := PrivateKeyFileFixFor(path); fixErr == nil && len(fix.Commands) > 0 {
+		check.Recommendation = "Run: " + strings.Join(fix.Commands, " && ")
+	}
 	return check
 }
 
@@ -461,6 +481,12 @@ func inspectEnvironment(options DoctorOptions) DoctorSection {
 				Message: message,
 			})
 		}
+	}
+	if options.SelectionError != nil {
+		checks = append(checks, DoctorCheck{
+			Status:  DoctorFail,
+			Message: options.SelectionError.Error(),
+		})
 	}
 	var credCache doctorCredentialCache
 	if selectedProfileCheck := inspectSelectedProfile(options, &credCache); selectedProfileCheck != nil {
