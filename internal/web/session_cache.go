@@ -391,7 +391,7 @@ func validatePersistedSessionReadOnly(ctx context.Context, sess persistedSession
 	if loaded == 0 {
 		return nil, nil, false, nil
 	}
-	client := newWebHTTPClient(newSessionCookieTrackingJarWithCached(jar, &sess), transport)
+	client := newWebHTTPClient(jar, transport)
 	info, err := sessionInfoFetcher(ctx, client)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -690,8 +690,8 @@ func resumePersistedSessionWithKeychainFallback(
 		return resumed, origin, ok, err
 	}
 	fallbackResumed, fallbackResumedOK, fallbackResumeErr := resumeFromPersistedSession(ctx, fallback)
-	if fallbackResumeErr != nil && err == nil {
-		return fallbackResumed, sessionEntryOriginKeychain, false, fallbackResumeErr
+	if err == nil && !errors.Is(fallbackResumeErr, ErrCachedSessionExpired) {
+		err = fallbackResumeErr
 	}
 	if fallbackResumeErr != nil || !fallbackResumedOK || fallbackResumed == nil {
 		return resumed, origin, ok, err
