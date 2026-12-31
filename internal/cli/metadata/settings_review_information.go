@@ -72,7 +72,7 @@ func reviewInformationValues(attrs asc.AppStoreReviewDetailAttributes) map[strin
 			values[name] = value
 		}
 	}
-	if strings.TrimSpace(attrs.DemoAccountPassword) != "" {
+	if attrs.DemoAccountPassword != "" {
 		values["demoAccountPassword"] = attrs.DemoAccountPassword
 	}
 	return values

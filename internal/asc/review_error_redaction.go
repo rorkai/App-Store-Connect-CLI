@@ -27,7 +27,8 @@ func withSubmittedSecrets(ctx context.Context, body []byte) context.Context {
 	var secrets []string
 	for _, value := range []any{payload.Data.Attributes.DemoAccountPassword, payload.Data.Attributes.Secret} {
 		if secret, _ := value.(string); secret != "" {
-			secrets = append(secrets, secret, SanitizeTerminalText(secret))
+			// An error message trims its details, so a password may appear without its outer spaces.
+			secrets = append(secrets, secret, SanitizeTerminalText(secret), strings.TrimSpace(secret))
 		}
 	}
 	if len(secrets) == 0 {

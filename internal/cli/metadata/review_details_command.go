@@ -107,13 +107,13 @@ Examples:
 					nullFields = append(nullFields, field.name)
 				}
 			}
-			detailID := ""
+			detailID, savedNotes := "", ""
 			scope.fetch = func(ctx context.Context, d *shared.Deps, client *asc.Client, target metadataSettingTarget) (map[string]string, error) {
 				resp, err := fetchReviewDetail(ctx, d, client, target.versionID)
 				if err != nil || resp == nil {
 					return nil, err
 				}
-				detailID = resp.Data.ID
+				detailID, savedNotes = resp.Data.ID, resp.Data.Attributes.Notes
 				return reviewInformationValues(resp.Data.Attributes), nil
 			}
 			local, err := readMetadataSettingFile(d, filepath.Dir(path), scope, "--file", "--file does not exist:")
@@ -193,7 +193,7 @@ Examples:
 			}
 			result.ReviewDetailID = detailID
 			if apply && applyErr == nil {
-				length := utf8.RuneCountInString(desired["notes"])
+				length := validation.ReviewNotesLength(savedNotes)
 				result.NotesLength = &length
 			}
 			if err := d.PrintOutput(&result, *output.Output, *output.Pretty); err != nil {

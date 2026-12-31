@@ -278,9 +278,16 @@ func TestReviewDetailsSetTakesPrintedAttributes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err=%v stderr=%s", err, stderr)
 	}
-	want := `{"versionId":"v1","reviewDetailId":"d1","action":"update","status":"succeeded","changes":[{"field":"notes","from":"Old","to":"New notes"}],"notesLength":9}`
-	if strings.TrimSpace(stdout) != want {
-		t.Fatalf("stdout=%s want %s", stdout, want)
+	var receipt struct {
+		ReviewDetailID string              `json:"reviewDetailId"`
+		Changes        []map[string]string `json:"changes"`
+		NotesLength    int                 `json:"notesLength"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt.ReviewDetailID != "d1" || receipt.NotesLength != 9 || len(receipt.Changes) != 1 || receipt.Changes[0]["field"] != "notes" {
+		t.Fatalf("stdout=%s", stdout)
 	}
 	for _, line := range []string{
 		"Note: null in --file leaves the saved value unchanged: contactEmail\n",

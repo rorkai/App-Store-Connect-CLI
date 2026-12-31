@@ -69,6 +69,18 @@ func assertSubmittedPasswordRedacted(t *testing.T, err error) {
 	}
 }
 
+// Catches a password with outer spaces that survives in the retry message,
+// which trims the error detail before it is redacted.
+func TestReviewDetailWritesRedactPasswordWithOuterSpaces(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	password := submittedPasswordErrorSentinel + " "
+	client := newTestClient(t, nil, jsonResponse(http.StatusTooManyRequests, `{"errors":[{"code":"RATE_LIMIT_EXCEEDED","title":"Rejected","detail":"bad `+password+`"}]}`))
+	_, err := client.UpdateAppStoreReviewDetail(context.Background(), "detail-1", AppStoreReviewDetailUpdateAttributes{DemoAccountPassword: &password})
+	if err == nil || strings.Contains(err.Error(), submittedPasswordErrorSentinel) {
+		t.Fatalf("error=%v, want the password redacted", err)
+	}
+}
+
 func TestReviewDetailWritesRedactSubmittedPasswordFromAPIError(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "1")
 	t.Setenv("ASC_BASE_DELAY", "1ms")
