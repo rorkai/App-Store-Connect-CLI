@@ -183,8 +183,8 @@ func TestSigningFetchRejectsDeviceWithoutCreateMissing(t *testing.T) {
 	stdout := depsStdout.String()
 	stderr := depsStderr.String()
 
-	if runErr == nil || runErr.Error() != deviceWithoutCreateMissingError {
-		t.Fatalf("error = %v, want %q", runErr, deviceWithoutCreateMissingError)
+	if runErr == nil || runErr.Error() != fetchDeviceUnusedError {
+		t.Fatalf("error = %v, want %q", runErr, fetchDeviceUnusedError)
 	}
 	if !errors.Is(runErr, flag.ErrHelp) {
 		t.Fatalf("error = %v, want usage error", runErr)
@@ -195,7 +195,7 @@ func TestSigningFetchRejectsDeviceWithoutCreateMissing(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}
-	if stderr != "Error: "+deviceWithoutCreateMissingError+"\n" {
+	if stderr != "Error: "+fetchDeviceUnusedError+"\n" {
 		t.Fatalf("stderr = %q", stderr)
 	}
 	if strings.Contains(stderr, "Warning:") || strings.Contains(stderr, "deprecated") {

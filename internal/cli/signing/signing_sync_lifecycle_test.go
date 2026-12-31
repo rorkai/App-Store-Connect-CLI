@@ -35,6 +35,8 @@ type lifecycleAPI struct {
 	standbyState    string
 	keepStandby     bool
 	answers         map[string]string // extra GET answers by path
+	vanishing       string            // profile that is deleted after it was read once
+	vanished        bool
 	unexpectedCalls int
 }
 
@@ -55,6 +57,12 @@ func newLifecycleAPI(t *testing.T) *lifecycleAPI {
 func (api *lifecycleAPI) client() *asc.Client {
 	return newSigningFetchTestClient(api.t, func(req *http.Request) *http.Response {
 		api.events = append(api.events, req.Method+" "+req.URL.Path)
+		if api.vanishing != "" && req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/profiles/"+api.vanishing) {
+			if api.vanished {
+				return signingFetchJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"not found"}]}`)
+			}
+			api.vanished = true
+		}
 		if body, ok := api.answers[req.URL.Path]; ok && req.Method == http.MethodGet {
 			return signingFetchJSONResponse(http.StatusOK, body)
 		}
@@ -807,6 +815,50 @@ func TestResolveSigningAssetsDistrustsALeftoverCopy(t *testing.T) {
 			wantMutations: []string{},
 		},
 		{
+			name: "names a profile of another app and has other devices",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.ForceForNewDevices = true
+				api.bundleProfiles = `{"data":[` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OTHER1.n.Dev", "ACTIVE") + `]}`
+				api.answers["/v1/profiles/OTHER1"] = `{"data":` + fmt.Sprintf(profile, "OTHER1", "Other", "ACTIVE") + `}`
+				api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
+			},
+			wantErr:       `profile profile-standby ("asc-standby-OTHER1.n.Dev") was not replaced`,
+			wantStderr:    "were left alone",
+			wantMutations: []string{},
+		},
+		{
+			name: "names a profile that is deleted during the check",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.RenewExpired = true
+				api.bundleProfiles = `{"data":[` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.Dev", "ACTIVE") + `]}`
+				api.answers["/v1/profiles/OLD1"] = `{"data":` + fmt.Sprintf(profile, "OLD1", "Dev", "ACTIVE") + `}`
+				api.vanishing = "OLD1"
+			},
+			wantMutations: []string{"DELETE /v1/profiles/OLD1", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"},
+		},
+		{
+			name: "names a profile whose bundle ID alone is not found",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.RenewExpired = true
+				api.bundleProfiles = `{"data":[` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.Dev", "ACTIVE") + `]}`
+				api.answers["/v1/profiles/OLD1"] = `{"data":` + fmt.Sprintf(profile, "OLD1", "Dev", "ACTIVE") + `}`
+				api.vanishing = "OLD1/bundleId"
+				api.vanished = true
+			},
+			wantErr:       "could not be checked",
+			wantMutations: []string{},
+		},
+		{
+			name: "cannot be checked next to a current profile",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.RenewExpired = true
+				api.bundleProfiles = `{"data":[` + fmt.Sprintf(profile, "CURRENT1", "QA", "ACTIVE") + `,` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.QA", "ACTIVE") + `]}`
+				api.answers["/v1/profiles/OLD1"] = `{"data":`
+			},
+			wantStderr:    "the second replaces the first, but the first could not be checked",
+			wantMutations: []string{},
+		},
+		{
 			name: "is all that is left and cannot be checked",
 			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
 				options.ForceForNewDevices = true
@@ -818,11 +870,12 @@ func TestResolveSigningAssetsDistrustsALeftoverCopy(t *testing.T) {
 			wantMutations: []string{},
 		},
 		{
-			name: "names a profile with another name, listed second",
+			name: "names a profile with another name that expires before the current one",
 			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
 				options.RenewExpired = true
 				old, current := fmt.Sprintf(profile, "OLD1", "Development", "ACTIVE"), fmt.Sprintf(profile, "CURRENT1", "QA", "ACTIVE")
-				api.bundleProfiles = `{"data":[` + current + `,` + old + `,` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.QA", "ACTIVE") + `]}`
+				current = strings.Replace(current, "2100", "2101", 1)
+				api.bundleProfiles = `{"data":[` + old + `,` + current + `,` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.QA", "ACTIVE") + `]}`
 				api.answers["/v1/profiles/OLD1"] = `{"data":` + old + `}`
 				api.answers["/v1/profiles/OLD1/bundleId"] = `{"data":{"type":"bundleIds","id":"bundle-1"}}`
 			},
@@ -830,10 +883,11 @@ func TestResolveSigningAssetsDistrustsALeftoverCopy(t *testing.T) {
 			wantMutations: []string{},
 		},
 		{
-			name: "names a profile with another name, listed first",
+			name: "names a profile with another name that expires after the current one",
 			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
 				options.RenewExpired = true
 				old, current := fmt.Sprintf(profile, "OLD1", "Development", "ACTIVE"), fmt.Sprintf(profile, "CURRENT1", "QA", "ACTIVE")
+				old = strings.Replace(old, "2100", "2101", 1)
 				api.bundleProfiles = `{"data":[` + old + `,` + current + `,` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.QA", "ACTIVE") + `]}`
 				api.answers["/v1/profiles/OLD1"] = `{"data":` + old + `}`
 				api.answers["/v1/profiles/OLD1/bundleId"] = `{"data":{"type":"bundleIds","id":"bundle-1"}}`

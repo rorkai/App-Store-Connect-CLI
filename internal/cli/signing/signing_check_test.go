@@ -390,6 +390,9 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 	if old := targets["profiles/adhoc/previous.mobileprovision"]; err == nil || old.Unused || len(old.FixCommands) != 0 {
 		t.Fatalf("replaced profile without a certificate file = %+v, error = %v, want it counted because pull still reads it", old, err)
 	}
+	if old := targets["identities/distribution/"+certificateSHA256(previous)+".p12"]; old.State != asc.SigningCheckNotFound || len(old.FixCommands) != 0 {
+		t.Fatalf("identity of the replaced profile = %+v, want no command, because a new certificate does not repair the pull", old)
+	}
 	write("certs/distribution/previous.cer", previous.Raw)
 	commit()
 	head := gitOutput(t, remotePath, "rev-parse", "main")
@@ -426,5 +429,13 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 	targets, err = check("ACTIVE")
 	if got := targets["profiles/adhoc/other.mobileprovision"]; err == nil || !strings.Contains(err.Error(), "1 of 6 ") || got.State != asc.SigningCheckOtherTeam || len(got.FixCommands) != 0 {
 		t.Errorf("profile of another team = %+v, error = %v, want %s and no fix command", got, err, asc.SigningCheckOtherTeam)
+	}
+
+	strayKey := mustECKey(t)
+	write("profiles/adhoc/stray.mobileprovision", signingCheckProfile(t, mustSigningCertificate(t, strayKey, 813), strayKey, "com.example.app", "44444444-4444-4444-8444-444444444444", false))
+	commit()
+	targets, err = check("ACTIVE")
+	if got := targets["profiles/adhoc/stray.mobileprovision"]; err == nil || !strings.Contains(err.Error(), "2 of 7 ") || got.State != asc.SigningCheckCertificateMismatch || got.Unused {
+		t.Errorf("replaced profile that embeds no stored certificate = %+v, error = %v, want it counted because pull still reads it", got, err)
 	}
 }
