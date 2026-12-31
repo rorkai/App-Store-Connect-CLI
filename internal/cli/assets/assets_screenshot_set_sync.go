@@ -143,6 +143,9 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 		if err != nil {
 			return finish(err)
 		}
+		if err := unclearScreenshotTwin(current, checksums); err != nil {
+			return finish(syncRecovery(err))
+		}
 		if !sameReplacementInventory(existing, current) || !sameAssetIDOrder(order, currentOrder) {
 			return finish(syncRecovery(screenshotStateConflict(errors.New("screenshot set changed before incremental deletion; preview a fresh sync"))))
 		}
