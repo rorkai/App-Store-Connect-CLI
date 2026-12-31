@@ -147,7 +147,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 			if err := prepareRepository(); err != nil {
 				return err
 			}
-			plan.Replaced = stored.withImportedUUIDs(plan.Replaced, bundleID)
+			plan.Replaced = stored.withImportedUUIDs(plan, bundleID, options.ProfileType)
 			plannedPaths := []string{signingSyncBatchProfilePath(bundleID, options.ProfileType, "new")}
 			for _, certificate := range plan.Certificates {
 				certificateContent, err := decodeBase64Content("certificate", certificate.Attributes.CertificateContent)

@@ -23,9 +23,12 @@ type signingStoredArtifact struct {
 	signingpkg.EncryptedFileMetadata
 	// importedProfileUUID identifies a stored profile without metadata.
 	importedProfileUUID string
-	// importedProfileName and importedBundleID are read from the same content.
+	// The others are read from the same content. The type is empty for a Mac
+	// profile, whose content does not tell it.
 	importedProfileName string
 	importedBundleID    string
+	importedProfileType string
+	importedTeamID      string
 }
 
 // fetchSigningPushRepository fetches the encrypted store and authenticates
@@ -52,6 +55,10 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 		if metadata.Version == 0 && strings.HasPrefix(canonicalSigningPullPath(file), "profiles/") {
 			if profile, err := parseIdentityMobileProvision(plaintext); err == nil {
 				artifact.importedProfileUUID, artifact.importedProfileName = profile.UUID, profile.Name
+				artifact.importedProfileType = inferSigningCheckProfileType(profile)
+				if len(profile.TeamIdentifier) > 0 {
+					artifact.importedTeamID = strings.TrimSpace(profile.TeamIdentifier[0])
+				}
 				if bundleID, err := signingPullProfileBundleID(profile); err == nil {
 					artifact.importedBundleID = bundleID
 				}
@@ -128,9 +135,14 @@ func publishSigningPush(ctx context.Context, transport signingSyncTransport, sto
 
 // withImportedUUIDs fills in the UUID of a replaced profile that App Store
 // Connect no longer has. An imported profile has no resource ID, so its stored
-// copy is found by its name and bundle ID, unless different profiles match.
-func (stored signingPushRepository) withImportedUUIDs(replaced []asc.Resource[asc.ProfileAttributes], bundleID string) []asc.Resource[asc.ProfileAttributes] {
-	replaced = slices.Clone(replaced)
+// copy is found by its name, bundle ID, profile type, and team, unless
+// different profiles match. A copy whose type or team is unknown stays.
+func (stored signingPushRepository) withImportedUUIDs(plan profileCreatePlan, bundleID, profileType string) []asc.Resource[asc.ProfileAttributes] {
+	replaced := slices.Clone(plan.Replaced)
+	teamID := profilePlanTeamID(plan)
+	if teamID == "" {
+		return replaced
+	}
 	for index := range replaced {
 		attributes := &replaced[index].Attributes
 		if attributes.UUID != "" || attributes.Name == "" {
@@ -138,7 +150,8 @@ func (stored signingPushRepository) withImportedUUIDs(replaced []asc.Resource[as
 		}
 		uuids := make(map[string]struct{})
 		for _, artifact := range stored {
-			if artifact.importedProfileName == attributes.Name && artifact.importedBundleID == bundleID {
+			if artifact.importedProfileName == attributes.Name && artifact.importedBundleID == bundleID &&
+				strings.EqualFold(artifact.importedProfileType, profileType) && strings.EqualFold(artifact.importedTeamID, teamID) {
 				uuids[artifact.importedProfileUUID] = struct{}{}
 			}
 		}
@@ -149,6 +162,24 @@ func (stored signingPushRepository) withImportedUUIDs(replaced []asc.Resource[as
 		}
 	}
 	return replaced
+}
+
+// profilePlanTeamID returns the team of the certificates of a planned profile,
+// or nothing if they do not agree on one.
+func profilePlanTeamID(plan profileCreatePlan) string {
+	teamID := ""
+	for _, resource := range plan.ProfileCertificates {
+		certificate, ok := parseSigningCertificateContent(resource.Attributes)
+		if !ok {
+			continue
+		}
+		team := certificateTeamID(certificate)
+		if teamID != "" && !strings.EqualFold(team, teamID) {
+			return ""
+		}
+		teamID = team
+	}
+	return teamID
 }
 
 // identityContexts returns the stored contexts that point at a profile this push
