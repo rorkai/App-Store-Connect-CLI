@@ -201,6 +201,10 @@ func formatAssetErrors(errors []asc.ErrorDetail) string {
 		if message == "" {
 			message = item.Description
 		}
+		if message == item.Code && message != "" {
+			parts = append(parts, message+" (Apple gave no reason)")
+			continue
+		}
 		if item.Code != "" && message != "" {
 			parts = append(parts, fmt.Sprintf("%s: %s", item.Code, message))
 			continue

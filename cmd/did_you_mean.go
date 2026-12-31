@@ -45,7 +45,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		},
 		"app-privacy": {"asc web privacy pull --app APP_ID"},
 		"privacy":     {"asc web privacy pull --app APP_ID"},
-		"beta":        {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
+		"beta":        {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID", "asc testflight review submissions list --app APP_ID"},
 		"feedback":    {"asc testflight feedback list --app APP_ID"},
 		"crashes":     {"asc testflight crashes list --app APP_ID --output json", "asc testflight crashes log --submission-id SUBMISSION_ID"},
 		"assets": {
@@ -58,7 +58,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc subscriptions offers promotional list --subscription-id SUBSCRIPTION_ID",
 			"asc iap offer-codes list --iap-id IAP_ID",
 		},
-
 		"app-info-localizations": {
 			"asc localizations list --app APP_ID --type app-info",
 			"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE",
@@ -70,10 +69,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"app-store-version-localizations": {
 			"asc localizations list --version VERSION_ID",
 			"asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION",
+			"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID",
 		},
 		"app-store-version-localization": {
 			"asc localizations list --version VERSION_ID",
 			"asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION",
+			"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID",
 		},
 		"app-store-versions":   {"asc versions list --app APP_ID", "asc versions view --version-id VERSION_ID"},
 		"app-store-version":    {"asc versions list --app APP_ID", "asc versions view --version-id VERSION_ID"},
@@ -142,6 +143,19 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"tax-category":      {"asc web apps tax-category view --app APP_ID", "asc web iap tax-category view --iap IAP_ID"},
 		"teams":             {"asc users list", "asc web teams list"},
 		"trends":            {"asc analytics sales --vendor VENDOR_NUMBER --type SALES --subtype SUMMARY --frequency DAILY"},
+
+		"app-data-usages":           {"asc web privacy pull --app APP_ID"},
+		"app-datausages":            {"asc web privacy pull --app APP_ID"},
+		"app-privacy-declarations":  {"asc web privacy pull --app APP_ID"},
+		"privacy-declarations":      {"asc web privacy pull --app APP_ID"},
+		"appavailabilities":         {"asc pricing availability view --app APP_ID", "asc pricing availability territory-availabilities --app APP_ID"},
+		"appstore-versions":         {"asc versions list --app APP_ID", "asc versions view --version-id VERSION_ID"},
+		"compliance":                {"asc web apps compliance list --app APP_ID", "asc encryption declarations list --app APP_ID", "asc age-rating view --app APP_ID"},
+		"integrations":              {"asc web api-keys list"},
+		"keys":                      {"asc web api-keys list", "asc auth status"},
+		"dsa":                       {"asc web business dsa status --output json"},
+		"trader":                    {"asc web business dsa status --output json"},
+		"review-submission-details": {"asc review details-get --app APP_ID"},
 	},
 	"asc ads": {
 		"keywords": {
@@ -250,6 +264,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"review":           {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
 		"submit":           {"asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --confirm"},
 		"territories":      {"asc pricing availability territory-availabilities --app APP_ID"},
+
+		"privacy-data-usages": {"asc web privacy pull --app APP_ID"},
 	},
 	"asc apps info": {
 		"set": {
@@ -304,8 +320,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"status":              {"asc builds info --app APP_ID --latest", "asc builds wait --app APP_ID --latest"},
 		"bundles":             {"asc build-bundles list --build-id BUILD_ID", "asc builds info --build-id BUILD_ID"},
 		"build-bundles":       {"asc build-bundles list --build-id BUILD_ID", "asc builds info --build-id BUILD_ID"},
-		"localizations":       {"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
-		"build-localizations": {"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
+		"localizations":       {"asc builds test-notes list --build-id BUILD_ID", "asc build-localizations list --build-id BUILD_ID"},
+		"build-localizations": {"asc builds test-notes list --build-id BUILD_ID", "asc build-localizations list --build-id BUILD_ID"},
 		"notes":               {"asc builds test-notes list --build-id BUILD_ID", "asc builds test-notes view --build-id BUILD_ID --locale en-US"},
 		"release-notes":       {"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
 		"whats-new":           {"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
@@ -351,6 +367,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"next-number":    {"asc builds next-build-number --app APP_ID"},
 		"release":        {"asc builds add-groups --build-id BUILD_ID --group GROUP_ID --dry-run", "asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --dry-run"},
 		"set-encryption": {"asc builds info --build-id BUILD_ID", "asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=TRUE_OR_FALSE"},
+		"file-sizes":     {"asc build-bundles list --build-id BUILD_ID", "asc build-bundles file-sizes list --id BUILD_BUNDLE_ID --paginate"},
+		"size":           {"asc build-bundles list --build-id BUILD_ID", "asc build-bundles file-sizes list --id BUILD_BUNDLE_ID --paginate"},
 	},
 	"asc builds uploads": {
 		"create": {"asc builds upload --app APP_ID --ipa IPA_PATH"},
@@ -580,7 +598,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"state":              {"asc review status --app APP_ID", "asc review doctor --app APP_ID"},
 		"check":              {"asc review status --app APP_ID", "asc review doctor --app APP_ID"},
 		"list":               {"asc review history --app APP_ID", "asc review submissions list --app APP_ID"},
-		"attachments":        {"asc review attachments-list --review-detail DETAIL_ID", "asc review attachments-get --id ATTACHMENT_ID"},
+		"attachments":        {"asc review attachments-list --review-detail DETAIL_ID", "asc review attachments-get --id ATTACHMENT_ID", "asc review attachments-upload --review-detail DETAIL_ID --file FILE_PATH"},
 		"details-show":       {"asc review details-get --app APP_ID"},
 		"withdraw":           {"asc review submissions-cancel --id SUBMISSION_ID --confirm", "asc review submissions list --app APP_ID"},
 		"cancel-submission":  {"asc review submissions-cancel --id SUBMISSION_ID --confirm", "asc review submissions list --app APP_ID"},
@@ -601,6 +619,19 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"resolution": {"asc web review show --app APP_ID --apple-id EMAIL"},
 		"reply":      {"asc web review threads --app APP_ID", "asc web review reply --app APP_ID --thread-id THREAD_ID --message MESSAGE --confirm", "asc reviews list --app APP_ID --only-unresponded"},
 		"show":       {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
+
+		"details-plan":           {"asc review details plan --version-id VERSION_ID --file FILE_PATH"},
+		"details-set":            {"asc review details plan --version-id VERSION_ID --file FILE_PATH", "asc review details set --version-id VERSION_ID --file FILE_PATH"},
+		"details-view":           {"asc review details-get --app APP_ID", "asc review details-for-version --version-id VERSION_ID"},
+		"submissions-items-list": {"asc review items list --submission SUBMISSION_ID"},
+		"attach":                 {"asc review details-get --app APP_ID", "asc review attachments-upload --review-detail DETAIL_ID --file FILE_PATH"},
+		"attachments-add":        {"asc review details-get --app APP_ID", "asc review attachments-upload --review-detail DETAIL_ID --file FILE_PATH"},
+		"attachments-create":     {"asc review details-get --app APP_ID", "asc review attachments-upload --review-detail DETAIL_ID --file FILE_PATH"},
+		"upload-attachment":      {"asc review details-get --app APP_ID", "asc review attachments-upload --review-detail DETAIL_ID --file FILE_PATH"},
+		"details-info":           {"asc review details-get --app APP_ID"},
+		"details-list":           {"asc review details-get --app APP_ID"},
+		"submissions-show":       {"asc review submissions-get --id SUBMISSION_ID"},
+		"submissions-view":       {"asc review submissions-get --id SUBMISSION_ID"},
 	},
 	"asc review details": {
 		"apply": {"asc review details set --version-id VERSION_ID --file FILE_PATH", "asc review details plan --version-id VERSION_ID --file FILE_PATH"},
@@ -671,6 +702,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"screenshot":        {"asc subscriptions review screenshots view --subscription-id SUBSCRIPTION_ID", "asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
 		"territories":       {"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID"},
 		"submit-for-review": {"asc review submissions-create --app APP_ID --platform IOS", "asc review items add --submission SUBMISSION_ID --item-type subscriptionVersions --item-id SUBSCRIPTION_VERSION_ID", "asc review submissions-submit --id SUBMISSION_ID --confirm"},
+
+		"remove-from-sale": {"asc subscriptions pricing plan-availability show --subscription-id SUBSCRIPTION_ID", "asc web subscriptions availability remove-from-sale --subscription-id SUBSCRIPTION_ID --confirm"},
 	},
 	"asc subscriptions groups": {
 		"add":           {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
@@ -708,7 +741,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"set-price":   {"asc subscriptions pricing prices set --subscription-id SUBSCRIPTION_ID --price PRICE --territory TERRITORY", "asc subscriptions pricing equalize --subscription-id SUBSCRIPTION_ID --base-price PRICE --dry-run"},
 		"get":         {"asc subscriptions pricing summary --app APP_ID", "asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID"},
 		"schedule":    {"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID"},
-		"schedules":   {"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID"},
+		"schedules":   {"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID", "asc subscriptions pricing prices set --subscription-id SUBSCRIPTION_ID --price PRICE --territory TERRITORY", "asc subscriptions pricing equalize --subscription-id SUBSCRIPTION_ID --base-price PRICE --dry-run"},
 		"territories": {"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID"},
 	},
 	"asc subscriptions pricing availability": {
@@ -781,6 +814,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"list":   {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID", "asc builds list --app APP_ID"},
 		"notes":  {"asc builds test-notes list --build-id BUILD_ID", "asc builds test-notes update --build-id BUILD_ID --locale LOCALE --whats-new TEXT", "asc builds test-notes create --build-id BUILD_ID --locale LOCALE --whats-new TEXT"},
 		"status": {"asc testflight review submissions list --app APP_ID", "asc builds info --app APP_ID --latest --include buildBetaDetail"},
+
+		"review-submissions": {"asc testflight review submissions list --app APP_ID"},
 	},
 	"asc testflight app-localizations": {
 		"edit": {"asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION", "asc testflight app-localizations list --app APP_ID"},
@@ -800,6 +835,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"add-to-group":      {"asc testflight testers add-groups --id TESTER_ID --group GROUP_ID"},
 		"remove-from-group": {"asc testflight testers remove-groups --id TESTER_ID --group GROUP_ID --confirm"},
 		"resend":            {"asc testflight testers invite --app APP_ID --email EMAIL"},
+		"reinvite":          {"asc testflight testers invite --app APP_ID --email EMAIL"},
+		"resend-invitation": {"asc testflight testers invite --app APP_ID --email EMAIL"},
+		"resend-invite":     {"asc testflight testers invite --app APP_ID --email EMAIL"},
 	},
 	"asc testflight review": {
 		"update":  {"asc testflight review edit --id DETAIL_ID --notes TEXT", "asc testflight review view --app APP_ID"},
@@ -833,6 +871,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"list-testers":       {"asc testflight groups testers list --group-id GROUP_ID"},
 		"users":              {"asc testflight groups testers list --group-id GROUP_ID"},
 		"members":            {"asc testflight groups testers list --group-id GROUP_ID"},
+
+		"beta-testers": {"asc testflight groups testers list --group-id GROUP_ID"},
 	},
 	"asc versions": {
 		"latest":              {"asc versions list --app APP_ID --latest", "asc versions view --version-id VERSION_ID"},
@@ -867,6 +907,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"developer-reject":    {"asc review status --app APP_ID --version-id VERSION_ID", "asc submit cancel --app APP_ID --version-id VERSION_ID --confirm"},
 		"pause":               {"asc versions phased-release view --version-id VERSION_ID", "asc versions phased-release update --id PHASED_ID --state PAUSED"},
 		"resume":              {"asc versions phased-release view --version-id VERSION_ID", "asc versions phased-release update --id PHASED_ID --state ACTIVE"},
+
+		"assign-builds": {"asc versions view --version-id VERSION_ID --include-build", "asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID"},
+		"availability":  {"asc pricing availability view --app APP_ID", "asc pricing availability edit --app APP_ID --territory TERRITORIES --available true"},
+		"countries":     {"asc pricing availability view --app APP_ID", "asc pricing availability edit --app APP_ID --territory TERRITORIES --available true"},
+		"territories":   {"asc pricing availability view --app APP_ID", "asc pricing availability edit --app APP_ID --territory TERRITORIES --available true"},
 	},
 	"asc versions phased-release": {
 		"start":    {"asc versions phased-release create --version-id VERSION_ID --state ACTIVE"},
@@ -908,6 +953,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc web privacy": {
 		"view": {"asc web privacy pull --app APP_ID"},
+
+		"list": {"asc web privacy pull --app APP_ID"},
+		"show": {"asc web privacy pull --app APP_ID"},
+		"push": {"asc web privacy plan --app APP_ID --file FILE_PATH", "asc web privacy apply --app APP_ID --file FILE_PATH", "asc web privacy publish --app APP_ID --confirm"},
 	},
 	"asc web sandbox": {
 		"list": {"asc sandbox list"},
@@ -929,6 +978,33 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc xcode-cloud scm git-references": {
 		"list": {"asc xcode-cloud scm repositories git-references --repo-id REPO_ID"},
+	},
+	"asc account": {
+		"list": {"asc account status"},
+		"show": {"asc account status"},
+		"view": {"asc account status"},
+	},
+	"asc testflight review submissions": {
+		"cancel":   {"asc testflight review submissions list --build-id BUILD_ID"},
+		"delete":   {"asc testflight review submissions list --build-id BUILD_ID"},
+		"withdraw": {"asc testflight review submissions list --build-id BUILD_ID"},
+	},
+	"asc web review": {
+		"submissions": {"asc web review list --app APP_ID --apple-id EMAIL"},
+	},
+	"asc web subscriptions availability": {
+		"list": {"asc subscriptions pricing plan-availability show --subscription-id SUBSCRIPTION_ID"},
+		"show": {"asc subscriptions pricing plan-availability show --subscription-id SUBSCRIPTION_ID"},
+		"view": {"asc subscriptions pricing plan-availability show --subscription-id SUBSCRIPTION_ID"},
+	},
+	"asc builds beta-app-review-submission": {
+		"create": {"asc testflight review submissions list --build-id BUILD_ID", "asc testflight review submit --build-id BUILD_ID --confirm"},
+	},
+	"asc subscriptions offers offer-codes": {
+		"batches": {"asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID"},
+	},
+	"asc subscriptions offers offer-codes one-time-codes": {
+		"values": {"asc subscriptions offers offer-codes values --batch-id BATCH_ID"},
 	},
 }
 
@@ -1037,6 +1113,18 @@ func synonymKeys(token string) []string {
 	return keys
 }
 
+// betaReviewNoWithdrawalNote answers a guess at withdrawing a beta review.
+const betaReviewNoWithdrawalNote = "The App Store Connect API cannot withdraw a beta app review submission; wait for that review to finish."
+
+// unknownChildNotes explains guesses at something no command can do.
+var unknownChildNotes = map[string]map[string]string{
+	"asc testflight review submissions": {
+		"cancel":   betaReviewNoWithdrawalNote,
+		"delete":   betaReviewNoWithdrawalNote,
+		"withdraw": betaReviewNoWithdrawalNote,
+	},
+}
+
 // curatedChildSynonyms looks a guess up in unknownChildSynonyms under each of
 // its synonymKeys spellings.
 func curatedChildSynonyms(commandName, token string) ([]string, bool) {
@@ -1138,6 +1226,11 @@ func enclosingGroupSuggestions(root *ffcli.Command, commandName, token string) [
 		return nil
 	}
 	path := strings.Fields(commandName)[1:]
+	// App Review commands and customer reviews differ by one letter.
+	if sibling := map[string]string{"asc review": "reviews", "asc reviews": "review"}[commandName]; sibling != "" &&
+		slices.Contains(visibleSubcommandNames(resolveCommandPath(root, []string{sibling})), name) {
+		return []string{"asc " + sibling + " " + name + " --help"}
+	}
 	for depth := len(path) - 1; depth >= 0; depth-- {
 		if path[depth] == name {
 			continue

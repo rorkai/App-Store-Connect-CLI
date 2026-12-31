@@ -318,8 +318,8 @@ func newBuildLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 		Deps:       d,
 		Name:       "delete",
 		ShortUsage: "asc build-localizations delete [flags]",
-		ShortHelp:  "Delete a localization by ID.",
-		LongHelp: `Delete a localization by ID.
+		ShortHelp:  "Delete an App Store version localization by ID.",
+		LongHelp: `Delete an App Store version localization by ID.
 
 Examples:
   asc build-localizations delete --id "LOCALIZATION_ID" --confirm`,

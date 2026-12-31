@@ -1124,6 +1124,8 @@ func newBetaTestersInviteCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Invite a TestFlight beta tester.",
 		LongHelp: `Invite a TestFlight beta tester.
 
+Run it again to send the invitation again.
+
 Examples:
   asc testflight beta-testers invite --app "APP_ID" --email "tester@example.com"
   asc testflight beta-testers invite --app "APP_ID" --email "tester@example.com" --group "Beta"`,

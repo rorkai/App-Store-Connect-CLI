@@ -131,7 +131,7 @@ func NewCatalogWithDeps(version string, d *shared.Deps) *Catalog {
 	catalog.factories = []factory{
 		commandFactory("auth", "Manage authentication for the App Store Connect API.", func() *ffcli.Command { return auth.NewAuthCommand(d) }),
 		commandFactory("doctor", "Diagnose authentication configuration issues.", func() *ffcli.Command { return auth.NewAuthDoctorCommand(d) }),
-		commandFactory("web", "Apple web-session workflows, including finance report downloads.", func() *ffcli.Command {
+		commandFactory("web", "Apple web-session workflows: App Privacy, creating and deleting apps, agreements, App Review messages, and finance reports.", func() *ffcli.Command {
 			return web.NewWebCommand(d)
 		}),
 		commandFactory("account", "Inspect account-level health and access signals.", func() *ffcli.Command {

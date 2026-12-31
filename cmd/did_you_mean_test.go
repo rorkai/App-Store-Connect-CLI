@@ -339,6 +339,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 	tests := []struct {
 		args  []string
 		group string
+		note  string
 		want  []string
 	}{
 		{
@@ -467,6 +468,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want: []string{
 				"asc localizations list --version VERSION_ID",
 				"asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION",
+				"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID",
 			},
 		},
 		{
@@ -482,7 +484,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"beta"},
 			group: "asc",
-			want:  []string{"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
+			want:  []string{"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID", "asc testflight review submissions list --app APP_ID"},
 		},
 		{
 			args:  []string{"feedback", "--help"},
@@ -675,7 +677,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"review", "attachments"},
 			group: "asc review",
-			want:  []string{"asc review attachments-list --review-detail DETAIL_ID", "asc review attachments-get --id ATTACHMENT_ID"},
+			want:  []string{"asc review attachments-list --review-detail DETAIL_ID", "asc review attachments-get --id ATTACHMENT_ID", "asc review attachments-upload --review-detail DETAIL_ID --file FILE_PATH"},
 		},
 		{
 			args:  []string{"web", "business", "status"},
@@ -1001,6 +1003,97 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc",
 			want:  []string{"asc auth status", "asc auth login --name NAME --key-id KEY_ID --issuer-id ISSUER_ID --private-key KEY_PATH", "asc auth init"},
 		},
+		{
+			args:  []string{"app-privacy-declarations"},
+			group: "asc",
+			want: []string{
+				"asc web privacy pull --app APP_ID",
+			},
+		},
+		{
+			args:  []string{"compliance"},
+			group: "asc",
+			want: []string{
+				"asc web apps compliance list --app APP_ID",
+				"asc encryption declarations list --app APP_ID",
+				"asc age-rating view --app APP_ID",
+			},
+		},
+		{
+			args:  []string{"keys"},
+			group: "asc",
+			want: []string{
+				"asc web api-keys list",
+				"asc auth status",
+			},
+		},
+		{
+			args:  []string{"trader"},
+			group: "asc",
+			want: []string{
+				"asc web business dsa status --output json",
+			},
+		},
+		{
+			args:  []string{"review", "attachments-create"},
+			group: "asc review",
+			want: []string{
+				"asc review details-get --app APP_ID",
+				"asc review attachments-upload --review-detail DETAIL_ID --file FILE_PATH",
+			},
+		},
+		{
+			args:  []string{"review", "submissions-view"},
+			group: "asc review",
+			want: []string{
+				"asc review submissions-get --id SUBMISSION_ID",
+			},
+		},
+		{
+			args:  []string{"reviews", "details-for-version"},
+			group: "asc reviews",
+			want: []string{
+				"asc review details-for-version --help",
+			},
+		},
+		{
+			args:  []string{"review", "digest"},
+			group: "asc review",
+			want: []string{
+				"asc reviews digest --help",
+			},
+		},
+		{
+			args:  []string{"subscriptions", "remove-from-sale"},
+			group: "asc subscriptions",
+			want: []string{
+				"asc subscriptions pricing plan-availability show --subscription-id SUBSCRIPTION_ID",
+				"asc web subscriptions availability remove-from-sale --subscription-id SUBSCRIPTION_ID --confirm",
+			},
+		},
+		{
+			args:  []string{"versions", "assign-build"},
+			group: "asc versions",
+			want: []string{
+				"asc versions view --version-id VERSION_ID --include-build",
+				"asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID",
+			},
+		},
+		{
+			args:  []string{"web", "privacy", "push"},
+			group: "asc web privacy",
+			want: []string{
+				"asc web privacy plan --app APP_ID --file FILE_PATH",
+				"asc web privacy apply --app APP_ID --file FILE_PATH",
+				"asc web privacy publish --app APP_ID --confirm",
+			},
+		},
+		{
+			args:  []string{"testflight", "review", "submissions", "cancel"},
+			group: "asc testflight review submissions",
+			note:  "The App Store Connect API cannot withdraw a beta app review submission; wait for that review to finish.\n",
+			want:  []string{"asc testflight review submissions list --build-id BUILD_ID"},
+		},
 	}
 
 	for _, test := range tests {
@@ -1012,7 +1105,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			})
 
 			guess := test.args[len(strings.Fields(test.group))-1]
-			want := "Error: unknown command `" + test.group + " " + guess + "`\nTry:\n"
+			want := "Error: unknown command `" + test.group + " " + guess + "`\n" + test.note + "Try:\n"
 			for _, suggestion := range test.want {
 				want += "  " + suggestion + "\n"
 			}
@@ -1124,6 +1217,13 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc xcode-cloud",
 		"asc xcode-cloud build-runs",
 		"asc xcode-cloud scm git-references",
+		"asc account",
+		"asc builds beta-app-review-submission",
+		"asc subscriptions offers offer-codes",
+		"asc subscriptions offers offer-codes one-time-codes",
+		"asc testflight review submissions",
+		"asc web review",
+		"asc web subscriptions availability",
 	}
 
 	if len(unknownChildSynonyms) != len(wantGroups) {

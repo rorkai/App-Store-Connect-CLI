@@ -65,6 +65,9 @@ func NewAppsCommand(d *shared.Deps) *ffcli.Command {
 Creating an app record runs through a web session, not this command group:
   asc web apps create --name "My App" --bundle-id "com.example.app" --sku "MYAPP123"
 
+Deleting an app also runs through a web session; check it first:
+  asc web apps delete --app "APP_ID" --dry-run
+
 Examples:
   asc apps
   asc apps list --bundle-id "com.example.app"
@@ -270,6 +273,8 @@ func newAppsUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 Notification URLs must use HTTPS without credentials or fragments. Each supplied
 URL is configured for version V2. Omitted endpoints and other fields stay unchanged.
+
+To change the app's name, use asc apps rename.
 
 Examples:
   asc apps update --id "APP_ID" --bundle-id "com.example.app"

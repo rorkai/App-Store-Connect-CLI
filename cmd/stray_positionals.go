@@ -141,11 +141,19 @@ func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []
 	if hint, ok := commandsFamilyHint(commandName, operands, flagSet); ok {
 		safeHint = "Pass the command path as one quoted value. Try asc commands --family 'PATH'."
 		fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
-	} else if reported := reportedStrayOperands(operands); len(reported) == 1 && isRedundantLeafVerb(commandName, reported[0]) {
+	} else if reported := reportedStrayOperands(operands); len(reported) == 1 && (isRedundantLeafVerb(commandName, reported[0]) || isListOrViewVerb(reported[0]) && flagSet != nil && flagSet.Lookup("paginate") != nil) {
 		safeHint = "Remove " + reported[0] + "; " + commandName + " already does that."
 		if hint, ok := withoutStrayVerb(root, args, commandName, reported[0], flagSet); ok {
 			fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
 		}
+	} else if commandName == "asc version" {
+		// version prints asc's own version; App Store versions are `asc versions`.
+		hint := "asc versions --help"
+		if reported[0] == "validate" {
+			hint = "asc validate --app APP_ID --version-id VERSION_ID"
+		}
+		safeHint = "Try " + hint + "."
+		fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
 	} else if len(reported) == 1 {
 		if name, ok := strayOperandFlagName(commandName, reported[0], flagSet); ok {
 			safeHint = "Pass the value by flag. Try " + commandName + " --" + name + " VALUE."
@@ -195,6 +203,9 @@ var strayOperandValueFlags = map[string]string{
 func strayOperandFlagName(commandName, operand string, flagSet *flag.FlagSet) (string, bool) {
 	if isPathLikeOperand(operand) {
 		return strayOperandPathFlagName(flagSet)
+	}
+	if isListOrViewVerb(operand) {
+		return "", false
 	}
 	if name, ok := shared.PrimaryIDFlagName(flagSet); ok {
 		return name, true
@@ -286,6 +297,14 @@ func isRedundantLeafVerb(commandName, operand string) bool {
 		return isReadVerb || verb == "list"
 	}
 	return slices.Contains(readVerbAliases[verb], leaf)
+}
+
+func isListOrViewVerb(operand string) bool {
+	switch strings.ToLower(operand) {
+	case "get", "list", "show", "view":
+		return true
+	}
+	return false
 }
 
 // withoutStrayVerb renders the caller's invocation without the redundant verb.

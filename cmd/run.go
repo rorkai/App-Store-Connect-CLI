@@ -1463,18 +1463,19 @@ const (
 	iapPricingScheduleManualPrices    = "asc iap pricing schedules manual-prices"
 	iapPricingScheduleAutomaticPrices = "asc iap pricing schedules automatic-prices"
 
-	appsListLookupHint         = "Look up an app by its numeric ID with asc apps view --id APP_ID. To filter by bundle identifier, use asc apps list --bundle-id BUNDLE_ID."
-	offerCodeIDHint            = "Pass --offer-code-id OFFER_CODE_ID. Find offer code IDs for a subscription with asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID."
-	metadataVersionIDHint      = "Pass --version VERSION (the marketing version string matching version/<VERSION> under --dir, for example 1.2.3), not a version ID. Look up versionString with asc versions view --version-id VERSION_ID --output json."
-	localizationsUpdateFiles   = "asc localizations update sets fields via flags directly. To upload localization files, use asc localizations upload --version VERSION_ID --path FILE_OR_DIR, or sync canonical metadata files with asc metadata push --app APP_ID --version VERSION --dir ./metadata."
-	phasedReleaseVersionIDHint = "Find the App Store version ID with asc versions list --app APP_ID, then run asc versions phased-release view --version-id VERSION_ID."
-	xcodeCloudWorkflowsProduct = "List workflows for a product with asc xcode-cloud products workflows --id PRODUCT_ID."
-	xcodeCloudBuildRunsProduct = "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
-	xcodeCloudBuildRunsApp     = "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
-	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
-	adsNegativeCampaignHint    = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}]}. For negative keywords in the campaign's ad groups, use operator IS_NOT_NULL.`
-	appInfoListIDHint          = "asc apps info list lists the app infos of an app: pass --app APP_ID. To view one app info by its ID, run asc apps info view --info-id APP_INFO_ID."
-	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
+	appsListLookupHint          = "Look up an app by its numeric ID with asc apps view --id APP_ID. To filter by bundle identifier, use asc apps list --bundle-id BUNDLE_ID."
+	offerCodeIDHint             = "Pass --offer-code-id OFFER_CODE_ID. Find offer code IDs for a subscription with asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID."
+	metadataVersionIDHint       = "Pass --version VERSION (the marketing version string matching version/<VERSION> under --dir, for example 1.2.3), not a version ID. Look up versionString with asc versions view --version-id VERSION_ID --output json."
+	localizationsUpdateFiles    = "asc localizations update sets fields via flags directly. To upload localization files, use asc localizations upload --version VERSION_ID --path FILE_OR_DIR, or sync canonical metadata files with asc metadata push --app APP_ID --version VERSION --dir ./metadata."
+	appInfoPrivacyPolicyURLHint = "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push."
+	phasedReleaseVersionIDHint  = "Find the App Store version ID with asc versions list --app APP_ID, then run asc versions phased-release view --version-id VERSION_ID."
+	xcodeCloudWorkflowsProduct  = "List workflows for a product with asc xcode-cloud products workflows --id PRODUCT_ID."
+	xcodeCloudBuildRunsProduct  = "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
+	xcodeCloudBuildRunsApp      = "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	adsFindCampaignHint         = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
+	adsNegativeCampaignHint     = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}]}. For negative keywords in the campaign's ad groups, use operator IS_NOT_NULL.`
+	appInfoListIDHint           = "asc apps info list lists the app infos of an app: pass --app APP_ID. To view one app info by its ID, run asc apps info view --info-id APP_INFO_ID."
+	rootAppFlagFallbackHint     = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
 
 	profilesBundleHint            = "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	testFlightReviewBuildHint     = "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
@@ -1536,7 +1537,7 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc versions phased-release view", "app"}:                                     phasedReleaseVersionIDHint,
 	{"asc versions phased-release view", "id"}:                                      phasedReleaseVersionIDHint,
 	{"asc versions update", "platform"}:                                             "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform.",
-	{"asc apps info edit", "privacy-policy-url"}:                                    "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push.",
+	{"asc apps info edit", "privacy-policy-url"}:                                    appInfoPrivacyPolicyURLHint,
 	{"asc xcode-cloud workflows", "product-id"}:                                     xcodeCloudWorkflowsProduct,
 	{"asc xcode-cloud workflows", "product"}:                                        xcodeCloudWorkflowsProduct,
 	{"asc xcode-cloud workflows list", "product-id"}:                                xcodeCloudWorkflowsProduct,
@@ -1600,6 +1601,13 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc asset-library placements list", "localization-id"}:               "Name the kind of localization: --version-localization-id, --custom-page-localization-id, --event-localization-id, or --treatment-localization-id.",
 	{iapPricingScheduleManualPrices, "territory"}:                          iapPriceScheduleTerritoryHint,
 	{iapPricingScheduleAutomaticPrices, "territory"}:                       iapPriceScheduleTerritoryHint,
+
+	{"asc apps info edit", "privacy-url"}:  appInfoPrivacyPolicyURLHint,
+	{"asc apps info edit", "subtitle"}:     "Subtitles belong to app-info localizations, not version localizations. Update them with asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE.",
+	{"asc web privacy pull", "output-dir"}: "Save the declaration to one file with --out FILE_PATH.",
+	{"asc apps update", "name"}:            "App names belong to app-info localizations. Run asc apps rename --app APP_ID --locale LOCALE --name NAME.",
+	{"asc review details", "app"}:          "To read review details, run asc review details-get --app APP_ID. plan and set also need --version-id VERSION_ID and --file FILE_PATH.",
+	{"asc versions update", "build-id"}:    "Attach a build with asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID.",
 }
 
 func targetedUnknownFlagHint(commandName, flagName string) string {

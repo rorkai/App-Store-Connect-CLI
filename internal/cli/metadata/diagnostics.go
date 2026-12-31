@@ -105,12 +105,12 @@ func metadataUsageHintError(d *shared.Deps, parameter string, err error, hint sh
 func metadataLocaleFileError(d *shared.Deps, scope, fileName string, cause error) error {
 	message := fmt.Sprintf("invalid %s localization file %q: %v", scope, fileName, cause)
 	err := d.InvalidUsageError(message)
-	d.PrintHint(metadataLocaleFilenameHint)
 	var jsonHint shared.JSONHint = metadataLocaleFilenameHint
 	var localeErr *metadataLocaleError
 	if errors.As(cause, &localeErr) && len(localeErr.candidates) > 0 {
 		jsonHint = "Rename the file to one of these locales: " + shared.JSONHint(strings.Join(localeErr.candidates, ", ")) + ". " + jsonHint
 	}
+	d.PrintHint(string(jsonHint))
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(err, jsonHint),
 		shared.DiagnosticInvalidInput,
