@@ -60,7 +60,7 @@ func rejectNextOfAnotherParent(stderr io.Writer, fs *flag.FlagSet, next, command
 		if resourceType == "apps" {
 			value = appSelfLinkID(value)
 		}
-		if mismatch != nil || pageID == "" || value == "" || value == pageID || !comparableResourceIDs(resourceType, value, pageID) {
+		if mismatch != nil || pageID == "" || value == "" || strings.EqualFold(value, pageID) || !comparableResourceIDs(resourceType, value, pageID) {
 			return
 		}
 		mismatch = WithDiagnostic(
