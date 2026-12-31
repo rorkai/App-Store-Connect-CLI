@@ -1808,6 +1808,10 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 				}
 			}
 
+			if *refresh && pricePoint != "" {
+				fmt.Fprintln(d.IO.ErrOut, "Note: --refresh has no effect with --price-point; it reloads the prices that --tier and --price are looked up in.")
+			}
+
 			ctx = asc.WithNoRedirectReads(ctx)
 			client, err := d.Client()
 			if err != nil {

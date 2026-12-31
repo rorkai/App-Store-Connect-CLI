@@ -107,6 +107,10 @@ Examples:
 			}
 			selectedIncludes = appendIncludeForFields(selectedIncludes, selectedSubscriptionFields, "subscription")
 			selectedIncludes = appendIncludeForFields(selectedIncludes, selectedPricePointFields, "subscriptionPricePoint")
+			if format := shared.NormalizeOutputFormat(*output.Output); (format == "table" || format == "markdown") && strings.TrimSpace(*next) == "" && !slices.Contains(selectedIncludes, "territory") {
+				// The table has a Territory column.
+				selectedIncludes = append(selectedIncludes, "territory")
+			}
 
 			client, err := d.Client()
 			if err != nil {

@@ -3,6 +3,7 @@ package asc
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -587,9 +588,18 @@ func subscriptionPricePointsRows(resp *SubscriptionPricePointsResponse) ([]strin
 func subscriptionIntroductoryOffersRows(resp *SubscriptionIntroductoryOffersResponse) ([]string, [][]string) {
 	headers := []string{"ID", "Duration", "Mode", "Periods", "Start Date", "End Date", "Target Plan Type"}
 	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
+	territories := make([]string, len(resp.Data))
+	for i, item := range resp.Data {
 		attrs := item.Attributes
 		rows = append(rows, []string{item.ID, string(attrs.Duration), string(attrs.OfferMode), formatInt(attrs.NumberOfPeriods), attrs.StartDate, attrs.EndDate, string(attrs.TargetSubscriptionPlanType)})
+		territories[i], _, _ = offerCodePriceRelationshipIDs(item.Relationships)
+	}
+	// Apple names the territory only when it is included.
+	if strings.Join(territories, "") != "" {
+		headers = slices.Insert(headers, 1, "Territory")
+		for i := range rows {
+			rows[i] = slices.Insert(rows[i], 1, territories[i])
+		}
 	}
 	return headers, rows
 }
