@@ -238,7 +238,7 @@ func TestPublishAppStoreSubmitUsesModernReviewSubmissionFlow(t *testing.T) {
 }
 
 func TestPublishAppStoreSubmitAlreadySubmittedSkipsPreflightAndBuildAttachment(t *testing.T) {
-	runPublishAppStoreAlreadySubmitted(t, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42"}}}`, func(t *testing.T, stdout, stderr string, runErr error) {
+	runPublishAppStoreAlreadySubmitted(t, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42"}}}`, "", func(t *testing.T, stdout, stderr string, runErr error) {
 		if runErr != nil {
 			t.Fatalf("run error: %v", runErr)
 		}
@@ -263,25 +263,36 @@ func TestPublishAppStoreSubmitAlreadySubmittedSkipsPreflightAndBuildAttachment(t
 }
 
 func TestPublishAppStoreSubmitAlreadySubmittedWithOtherBuildFails(t *testing.T) {
-	runPublishAppStoreAlreadySubmitted(t, `{"data":{"type":"builds","id":"build-41","attributes":{"version":"41"}}}`, func(t *testing.T, stdout, stderr string, runErr error) {
-		if runErr == nil {
-			t.Fatalf("expected an error when the submitted version carries another build, stdout=%s", stdout)
-		}
-		if strings.Contains(stdout, `"submitted":true`) {
-			t.Fatalf("did not expect a submitted receipt, got %s", stdout)
-		}
-		want := `version version-1 is already submitted (submission legacy-sub-1) with build "build-41", not "build-42"`
-		if !strings.Contains(runErr.Error(), want) {
-			t.Fatalf("expected error %q, got %v", want, runErr)
-		}
-		wantHint := `asc review submit --app "app-1" --version-id "version-1" --build-id "build-42" --confirm`
-		if hint := errorHint(runErr); !strings.Contains(hint, wantHint) {
-			t.Fatalf("expected resume hint %q, got %q", wantHint, hint)
-		}
-	})
+	tests := []struct {
+		name      string
+		openState string
+		wantHint  string
+	}{
+		{name: "in review", openState: "IN_REVIEW", wantHint: `asc review submit --app "app-1" --version-id "version-1" --build-id "build-42" --wait --replace-in-review --confirm`},
+		{name: "not replaceable", openState: "UNRESOLVED_ISSUES", wantHint: `asc review submit --app "app-1" --version-id "version-1" --build-id "build-42" --confirm`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			runPublishAppStoreAlreadySubmitted(t, `{"data":{"type":"builds","id":"build-41","attributes":{"version":"41"}}}`, tt.openState, func(t *testing.T, stdout, stderr string, runErr error) {
+				if runErr == nil {
+					t.Fatalf("expected an error when the submitted version carries another build, stdout=%s", stdout)
+				}
+				if strings.Contains(stdout, `"submitted":true`) {
+					t.Fatalf("did not expect a submitted receipt, got %s", stdout)
+				}
+				want := `version version-1 is already submitted (submission legacy-sub-1) with build "build-41", not "build-42"`
+				if !strings.Contains(runErr.Error(), want) {
+					t.Fatalf("expected error %q, got %v", want, runErr)
+				}
+				if hint := errorHint(runErr); !strings.Contains(hint, tt.wantHint) {
+					t.Fatalf("expected hint %q, got %q", tt.wantHint, hint)
+				}
+			})
+		})
+	}
 }
 
-func runPublishAppStoreAlreadySubmitted(t *testing.T, versionBuildBody string, check func(t *testing.T, stdout, stderr string, runErr error)) {
+func runPublishAppStoreAlreadySubmitted(t *testing.T, versionBuildBody, openState string, check func(t *testing.T, stdout, stderr string, runErr error)) {
 	t.Helper()
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -344,8 +355,12 @@ func runPublishAppStoreAlreadySubmitted(t *testing.T, versionBuildBody string, c
 			t.Fatalf("did not expect subscription preflight when version is already submitted")
 			return nil, nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions":
-			t.Fatalf("did not expect review submission reuse lookup when version is already submitted")
-			return nil, nil
+			if openState == "" {
+				t.Fatalf("did not expect review submission reuse lookup when version is already submitted")
+			}
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"platform":"IOS","state":"`+openState+`"},"relationships":{"appStoreVersionForReview":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/self"}}`)
+		case openState != "" && req.Method == http.MethodGet && req.URL.Path == "/v1/reviewSubmissions/review-sub-1/items":
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","attributes":{"state":"READY_FOR_REVIEW"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/self"}}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/reviewSubmissions":
 			t.Fatalf("did not expect new review submission creation when version is already submitted")
 			return nil, nil

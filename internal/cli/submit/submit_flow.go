@@ -320,7 +320,7 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 				return result, attachmentErr
 			}
 			if !attachment.AlreadyAttached {
-				return result, submittedWithOtherBuildError(openSubmission, versionID, attachment.CurrentBuildID, attachment.BuildID)
+				return result, submittedWithOtherBuildError(openSubmission, appID, versionID, attachment.CurrentBuildID, attachment.BuildID)
 			}
 			result.BuildAttachment = &attachment
 		}
@@ -995,8 +995,8 @@ func SubmissionHoldingVersion(ctx context.Context, client *asc.Client, err error
 // submittedWithOtherBuildError stops a submit whose version is already waiting
 // for or in review with another build. App Store Connect does not change the
 // build of a submitted version, so that submission has to be canceled first.
-func submittedWithOtherBuildError(submission openReviewSubmission, versionID, currentBuildID, buildID string) error {
-	return shared.WithRecoveryHints(shared.WithDiagnostic(
+func submittedWithOtherBuildError(submission openReviewSubmission, appID, versionID, currentBuildID, buildID string) error {
+	return withReplaceInReviewHint(shared.WithDiagnostic(
 		&submittedWithOtherBuild{err: fmt.Errorf(
 			"submit review: version %s is already in review submission %s (%s) with build %q, not %q; no new submission was created",
 			strings.TrimSpace(versionID),
@@ -1007,12 +1007,25 @@ func submittedWithOtherBuildError(submission openReviewSubmission, versionID, cu
 		), holder: VersionHolder{ID: submission.id, State: submission.state}},
 		shared.DiagnosticResourceConflict,
 		"",
-	), fmt.Sprintf(
-		"To submit build %q instead, cancel the submission with `asc submit cancel --id %q --confirm`, wait until `asc submit status --id %q` no longer shows CANCELING, then rerun.",
-		buildID,
-		submission.id,
-		submission.id,
-	), "Find the submission with asc review submissions-list --app APP_ID --platform PLATFORM --state WAITING_FOR_REVIEW,IN_REVIEW --include appStoreVersionForReview --paginate. To replace its build, cancel it with asc submit cancel --id SUBMISSION_ID --confirm, wait until asc submit status --id SUBMISSION_ID no longer shows CANCELING, then rerun the submit.")
+	), submission.id, appID, strings.TrimSpace(versionID), buildID)
+}
+
+// ExplainReplaceableSubmission names the command that replaces the build in
+// review when err refuses a submit because a review submission waiting for or
+// in review holds versionID. Any other err is returned unchanged.
+func ExplainReplaceableSubmission(ctx context.Context, client *asc.Client, err error, appID, platform, versionID, buildID string) error {
+	holder, lookupErr := SubmissionHoldingVersion(ctx, client, err, appID, platform, versionID)
+	if lookupErr != nil || !holder.Replaceable() {
+		return err
+	}
+	return withReplaceInReviewHint(err, holder.ID, appID, versionID, buildID)
+}
+
+func withReplaceInReviewHint(err error, submissionID, appID, versionID, buildID string) error {
+	return shared.WithRecoveryHints(err, fmt.Sprintf(
+		"To submit build %q instead, first list what is in review with `asc review items list --submission %q`. If that is only this version, run `asc review submit --app %q --version-id %q --build-id %q --wait --replace-in-review --confirm`. It takes the build now in review out of review by canceling that submission, waits for the cancel, then submits build %q.",
+		buildID, submissionID, appID, versionID, buildID, buildID,
+	), "To submit the requested build instead, first list what is in review with asc review items list --submission SUBMISSION_ID. If that is only this version, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --wait --replace-in-review --confirm. It takes the build now in review out of review by canceling that submission, waits for the cancel, then submits the requested build. Find the submission with asc review submissions-list --app APP_ID --platform PLATFORM --state WAITING_FOR_REVIEW,IN_REVIEW --include appStoreVersionForReview --paginate.")
 }
 
 // reviewSubmissionHoldsActiveVersion reports whether submissionID has an item
