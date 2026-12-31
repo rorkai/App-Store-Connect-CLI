@@ -755,9 +755,9 @@ every target before it replaces any profile, and it cannot create a
 certificate in the same run.
 
 `push --renew-expired` applies only when no active profile of `--profile-type`
-exists. It deletes the most recently expired profile, creates a same-name
-successor with the active, unexpired certificates, and removes the superseded
-encrypted profile. An active profile is reused unchanged. With neither an
+exists. It replaces the most recently expired profile with a same-name
+successor that uses the active, unexpired certificates, and removes the
+superseded encrypted profile. An active profile is reused unchanged. With neither an
 active nor an expired profile, push reports the usual missing-profile error
 unless `--create-missing` is also set.
 
@@ -770,14 +770,30 @@ The old profile stays in App Store Connect.
 
 `push --force-for-new-devices` compares the devices of a development or ad hoc
 profile with `--device`, or with every enabled device of that profile type. An
-unchanged set leaves the profile alone. A different set deletes the profile
-and recreates it with the same name and certificates, including those of other
+unchanged set leaves the profile alone. A different set replaces the profile
+with one that has the same name and certificates, including those of other
 developers when `--identity` selects yours. A stored identity stays bound to the
 new profile. Other profile types exit 2. `--include-mac-in-profiles` adds enabled Apple silicon Macs to
 `IOS_APP_DEVELOPMENT` and `IOS_APP_ADHOC` device sets; App Store Connect has no
 separate Mac-inclusion attribute on profiles, so the option works through the
 device list, requires `--force-for-new-devices`, and cannot be combined with
 `--device`.
+
+App Store Connect accepts a profile name only once, so the old profile has to
+be deleted before its same-name replacement exists. Push first creates a copy of
+the replacement under a temporary name, `asc-standby-...`, and deletes it at the
+end. If the copy cannot be created or cannot sign, the old profile stays. If a
+later step fails, the copy can still sign, and the error and the receipt name
+it. Run the same command again to finish: it creates the profile under its
+original name, deletes the copy, and updates the repository. An original name
+too long to be kept in the temporary one is replaced with a default name. Until
+then, a push or fetch without these options uses the copy. If the devices or
+certificates changed in between, or the copy became invalid, the old profile
+stays and the error says how to delete the copy.
+
+If the final Git push of a `--targets-file` push fails after a profile was
+replaced, the next push adds the new profile but leaves the file of the deleted
+one in the repository.
 
 ```bash
 asc signing sync push \
@@ -791,7 +807,8 @@ asc signing sync push \
 The push receipt adds a `profileLifecycle` object (per target in multi-target
 JSON) with `action` (`unchanged`, `renewed`, or `devices-refreshed`), the new
 and replaced profile IDs, `replacedProfileState`, `devicesAdded`, and
-`devicesRemoved`.
+`devicesRemoved`. `temporaryProfileId` and `temporaryProfileName` appear only
+while a temporary copy is, or may be, still in App Store Connect.
 
 `sync nuke` deletes every profile of `--profile-type`, revokes every
 certificate of `--certificate-type` (inferred from the profile type when

@@ -162,6 +162,137 @@ func TestSigningSyncDeviceRefreshKeepsTeamCertificatesAndStoredIdentity(t *testi
 	}
 }
 
+// A replacement can stop after the old profile is gone. The next run has to
+// leave App Store Connect and the repository as an uninterrupted one would.
+func TestSigningSyncPushFinishesAnInterruptedReplacement(t *testing.T) {
+	alice := mustSigningCertificate(t, testSigningRSAKey(t, 1), 1)
+	bob := mustSigningCertificate(t, testSigningRSAKey(t, 2), 2)
+	p12, err := normalizeSigningIdentity(&signingIdentity{PrivateKey: testSigningRSAKey(t, 1), Certificate: alice}, "identity-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	identityPath, identityPasswordPath := filepath.Join(dir, "alice.p12"), filepath.Join(dir, "password")
+	writePrivateTestFile(t, identityPath, p12)
+	writePrivateTestFile(t, identityPasswordPath, []byte("identity-password"))
+	t.Setenv(signingSyncPasswordEnvVar, "repository-password")
+
+	batch := func(client *asc.Client, remoteURL string, force bool) error {
+		_, err := runSigningSyncBatch(context.Background(), testSigningDeps(), client, signingSyncBatchOptions{
+			RepoURL: remoteURL, Password: "repository-password", ProfileType: "IOS_APP_DEVELOPMENT", BundleIDs: []string{"com.example.app"}, ForceForNewDevices: force,
+		})
+		return err
+	}
+	single := func(client *asc.Client, remoteURL string, force bool) error {
+		if force {
+			return runLifecyclePush(t, client, remoteURL, "IOS_APP_DEVELOPMENT", "--force-for-new-devices")
+		}
+		return runLifecyclePush(t, client, remoteURL, "IOS_APP_DEVELOPMENT", "--identity", identityPath, "--identity-password-file", identityPasswordPath)
+	}
+	for _, test := range []struct {
+		name       string
+		push       func(client *asc.Client, remoteURL string, force bool) error
+		loseAnswer bool
+		failDelete bool
+		wantBound  bool
+	}{
+		{name: "deletion failed, old profile still there", push: single, failDelete: true, wantBound: true},
+		{name: "create failed", push: single, wantBound: true},
+		{name: "create answer lost", push: single, loseAnswer: true, wantBound: true},
+		{name: "targets file, create failed", push: batch},
+		{name: "targets file, create answer lost", push: batch, loseAnswer: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			remoteURL, remotePath := newSigningSyncBareRemote(t)
+			state := developmentTeamState(t, alice, bob)
+			state.id = "PROFILEOLD"
+			var events []string
+			client := lifecycleStateAPI(t, state, []string{"device-1", "device-2"}, &events)
+			if err := test.push(client, remoteURL, false); err != nil {
+				t.Fatalf("seed push: %v", err)
+			}
+			state.failCreate, state.loseAnswer, state.failDelete = !test.failDelete, test.loseAnswer, test.failDelete
+			if err := test.push(client, remoteURL, true); err == nil || !strings.Contains(err.Error(), "temporary profile profile-copy") {
+				t.Fatalf("interrupted push error = %v, want the copy named", err)
+			}
+			if err := test.push(client, remoteURL, true); err != nil {
+				t.Fatalf("second push: %v", err)
+			}
+			if state.id != "profile-new" || state.name != "Dev" || state.standbyName != "" {
+				t.Fatalf("App Store Connect has %q named %q and copy %q, want only profile-new named Dev", state.id, state.name, state.standbyName)
+			}
+			checkout := filepath.Join(t.TempDir(), "checkout")
+			runGitCommand(t, filepath.Dir(checkout), "clone", remotePath, checkout)
+			store := &signingpkg.GitStore{LocalDir: checkout}
+			files, err := store.ListEncryptedFiles()
+			if err != nil {
+				t.Fatal(err)
+			}
+			pulled, err := decryptAndValidateSigningFiles(testSigningDeps(), store, files, "repository-password")
+			if err != nil {
+				t.Fatalf("pull rejects the repository: %v", err)
+			}
+			var profiles []string
+			bound := false
+			for _, file := range pulled {
+				if file.Metadata.Kind == signingProfileArtifactKind {
+					profiles = append(profiles, file.Metadata.ProfileResourceID)
+				}
+				bound = bound || file.Metadata.Kind == "identity-context" && file.Metadata.ProfileResourceID == "profile-new"
+			}
+			if !reflect.DeepEqual(profiles, []string{"profile-new"}) || bound != test.wantBound {
+				t.Fatalf("stored profiles = %v, identity bound = %t, want only profile-new and %t", profiles, bound, test.wantBound)
+			}
+		})
+	}
+}
+
+func TestFetchSigningPushRepositoryMatchesImportedProfilesExactly(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		imported map[string]map[string]any // entitlements by UUID
+		want     string
+	}{
+		{"mac profile", map[string]map[string]any{"uuid-1": {"com.apple.application-identifier": "TEAM123.com.example.app"}}, "uuid-1"},
+		{"longer bundle ID", map[string]map[string]any{"uuid-1": {"application-identifier": "TEAM123.other.com.example.app"}}, ""},
+		{"two profiles", map[string]map[string]any{
+			"uuid-1": {"application-identifier": "TEAM123.com.example.app"}, "uuid-2": {"application-identifier": "TEAM123.com.example.app"},
+		}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			remoteURL, _ := newSigningSyncBareRemote(t)
+			seed := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "seed"), Branch: "main"}
+			if err := seed.Clone(context.Background(), true); err != nil {
+				t.Fatal(err)
+			}
+			certificate := mustSigningCertificate(t, testSigningRSAKey(t, 1), 1)
+			for uuid, entitlements := range test.imported {
+				content, err := plist.Marshal(map[string]any{
+					"UUID": uuid, "Name": "Dev", "ApplicationIdentifierPrefix": []string{"TEAM123"}, "Entitlements": entitlements,
+				}, plist.XMLFormat)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := seed.WriteEncryptedFile(filepath.Join("profiles", "development", uuid+".mobileprovision"), mustSignedCMS(t, content, certificate, testSigningRSAKey(t, 1)), "password"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := seed.CommitAndPush(context.Background(), "imported profiles"); err != nil {
+				t.Fatal(err)
+			}
+			store := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "push"), Branch: "main"}
+			stored, err := fetchSigningPushRepository(context.Background(), signingSyncGitTransport{repoURL: remoteURL, branch: "main", stderr: io.Discard}, store, "password")
+			if err != nil {
+				t.Fatal(err)
+			}
+			replaced := stored.withImportedUUIDs([]asc.Resource[asc.ProfileAttributes]{{ID: "OLD1", Attributes: asc.ProfileAttributes{Name: "Dev"}}}, "com.example.app")
+			if got := replaced[0].Attributes.UUID; got != test.want {
+				t.Fatalf("UUID = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestSigningSyncDeviceRefreshRefusesToOrphanStoredIdentity(t *testing.T) {
 	alice := mustSigningCertificate(t, testSigningRSAKey(t, 1), 1)
 	bob := mustSigningCertificate(t, testSigningRSAKey(t, 2), 2)
