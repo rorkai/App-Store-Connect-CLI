@@ -151,7 +151,7 @@ Examples:
 func newAgeRatingEditCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("age-rating edit", flag.ExitOnError)
 
-	id := shared.BindResourceIDFlag(fs, "id", "ageRatingDeclarations", "Age rating declaration ID (optional; cannot be combined with scope selectors)")
+	id := shared.BindResourceIDFlag(fs, "id", "ageRatingDeclarations", "Age rating declaration ID (optional; with an app, app info, or version selected, it must be the declaration of that selection)")
 	appID := fs.String("app", "", "App ID (required unless --id, --app-info-id, or --version-id is provided)")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info-id", "appInfos", "App info ID (optional)")
 	shared.BindFlagAlias(fs, "app-info", "app-info-id")
