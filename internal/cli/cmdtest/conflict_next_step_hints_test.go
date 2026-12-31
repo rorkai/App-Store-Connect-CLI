@@ -446,7 +446,7 @@ func TestConflictHintOnSubscriptionVersionImagesUploadUnmodifiable(t *testing.T)
 	if code != cmd.ExitConflict {
 		t.Fatalf("exit code = %d, want %d (stderr=%q)", code, cmd.ExitConflict, stderr)
 	}
-	want := "Hint: This subscription version can no longer be edited. List all versions with `asc subscriptions versions list --subscription-id SUBSCRIPTION_ID` and go by their state."
+	want := "Hint: This subscription version can no longer be edited. List all versions with `asc subscriptions versions list --subscription-id SUBSCRIPTION_ID --paginate` and go by their state."
 	if !strings.Contains(stderr, want) {
 		t.Fatalf("stderr = %q, missing %q", stderr, want)
 	}

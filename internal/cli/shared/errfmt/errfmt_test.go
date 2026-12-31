@@ -643,7 +643,7 @@ func TestConflictNextSteps_UnmodifiableVersionPointsAtANewVersion(t *testing.T) 
 	}{
 		{
 			"STATE_ERROR.IAP_VERSION_UNMODIFIABLE", "asc iap versions",
-			[]string{"asc iap versions list --iap-id IAP_ID", "asc iap versions create --iap-id IAP_ID", "asc review items list --submission SUBMISSION_ID --include inAppPurchaseVersion", "asc review items remove --id ITEM_ID --confirm"},
+			[]string{"asc iap versions list --iap-id IAP_ID", "asc iap versions create --iap-id IAP_ID", "asc review items list --submission SUBMISSION_ID --include inAppPurchaseVersion", "asc review items remove --id ID --confirm"},
 			[]string{"localizations create", "localizations update", "localizations delete", "images create", "images update", "images delete"},
 		},
 		{

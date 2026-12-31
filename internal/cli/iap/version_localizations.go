@@ -149,7 +149,7 @@ Examples:
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
 			if err != nil {
 				if strings.EqualFold(strings.TrimSpace(*ifExists), string(shared.IfExistsUpdate)) {
-					fmt.Fprintln(d.IO.ErrOut, "To change an existing localization, use `asc iap versions localizations update --localization-id LOCALIZATION_ID`.")
+					fmt.Fprintln(d.IO.ErrOut, "To change an existing localization, use `asc iap versions localizations update --localization-id LOCALIZATION_ID` with --name or --description.")
 				}
 				return err
 			}

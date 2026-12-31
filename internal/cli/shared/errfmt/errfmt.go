@@ -557,7 +557,7 @@ const (
 
 var (
 	subscriptionVersionUnmodifiableNextStep      = versionUnmodifiableNextStep("subscription", "asc subscriptions versions", "--subscription-id SUBSCRIPTION_ID", "subscriptionVersion", "It may become editable once that item is removed.")
-	iapVersionUnmodifiableNextStep               = versionUnmodifiableNextStep("in-app purchase", "asc iap versions", "--iap-id IAP_ID", "inAppPurchaseVersion", "Remove that item with `asc review items remove --id ITEM_ID --confirm`, edit the version, then add it again.")
+	iapVersionUnmodifiableNextStep               = versionUnmodifiableNextStep("in-app purchase", "asc iap versions", "--iap-id IAP_ID", "inAppPurchaseVersion", "Match the version by Item ID, remove that item by its own ID with `asc review items remove --id ID --confirm`, edit the version, then add it again.")
 	subscriptionGroupVersionUnmodifiableNextStep = versionUnmodifiableNextStep("subscription group", "asc subscriptions groups versions", "--group-id GROUP_ID", "subscriptionGroupVersion", "It may become editable once that item is removed.")
 )
 
@@ -566,9 +566,9 @@ var (
 // time, so creating another is right only when none is. That removing the review
 // item unlocks the version is proven for in-app purchases only.
 func versionUnmodifiableNextStep(product, versions, owner, item, removeItem string) string {
-	return "This " + product + " version can no longer be edited. List all versions with `" + versions + " list " + owner + "` and go by their state. " +
+	return "This " + product + " version can no longer be edited. List all versions with `" + versions + " list " + owner + " --paginate` and go by their state. " +
 		"PREPARE_FOR_SUBMISSION: edit that version. " +
-		"READY_FOR_REVIEW: it is in a review submission; find it with `asc review submissions-list --app APP_ID` and `asc review items list --submission SUBMISSION_ID --include " + item + "`. " + removeItem + " " +
+		"READY_FOR_REVIEW: it is in a review submission; find it with `asc review submissions-list --app APP_ID --paginate` and `asc review items list --submission SUBMISSION_ID --include " + item + " --paginate`. " + removeItem + " " +
 		"WAITING_FOR_REVIEW or IN_REVIEW: wait for the review. " +
 		"If none is in progress, create the next version with `" + versions + " create " + owner + "`."
 }
