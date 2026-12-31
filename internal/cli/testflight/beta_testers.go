@@ -83,9 +83,9 @@ func newBetaTestersListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app IDs or bundle IDs, comma-separated; one app with --group or --build-id (or ASC_APP_ID env)")
-	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to filter")
+	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Filter by build ID")
 	shared.BindFlagAlias(fs, "build", "build-id")
-	group := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group name or ID to filter")
+	group := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Filter by beta group name or ID")
 	email := fs.String("email", "", "Filter by tester email")
 	firstName := fs.String("first-name", "", "Filter by tester first name (exact match)")
 	lastName := fs.String("last-name", "", "Filter by tester last name (exact match)")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -151,6 +152,32 @@ func TestBlankFlagsThatNarrowAWriteAreRefused(t *testing.T) {
 				t.Fatalf("code=%d stdout=%q stderr=%q, want a refusal naming %s", code, stdout, stderr, test.flag)
 			}
 		})
+	}
+}
+
+// A list reads the same page with a blank filter as without it, whichever of
+// its filters is blank.
+func TestBlankListFiltersFilterNothing(t *testing.T) {
+	for _, test := range []struct {
+		filters, args []string
+		path, query   string
+	}{
+		{[]string{"bundle-id", "name", "sku"}, []string{"apps", "list"}, "/v1/apps", ""},
+		{[]string{"identifier", "name", "platform", "seed-id"}, []string{"bundle-ids", "list"}, "/v1/bundleIds", ""},
+		{[]string{"id", "name", "platform", "udid"}, []string{"devices", "list"}, "/v1/devices", ""},
+		{[]string{"build-number", "platform", "version"}, []string{"builds", "list", "--app", "123456789"}, "/v1/builds", "filter[app]=123456789&include=preReleaseVersion"},
+		{[]string{"build-id", "email", "group"}, []string{"testflight", "testers", "list", "--app", "123456789"}, "/v1/betaTesters", "filter[apps]=123456789"},
+		{[]string{"max-price", "territory"}, []string{"iap", "pricing", "price-points", "list", "--iap-id", "9000000001"}, "/v2/inAppPurchases/9000000001/pricePoints", ""},
+	} {
+		args := test.args
+		for _, name := range test.filters {
+			args = append(args, "--"+name, "")
+		}
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET(test.path, test.query), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":""}}`))
+		if _, stderr, code := runWithDeps(t, stubClient(t, reg), args...); code != cmd.ExitSuccess {
+			t.Errorf("%s: code=%d stderr=%q", args, code, stderr)
+		}
 	}
 }
 

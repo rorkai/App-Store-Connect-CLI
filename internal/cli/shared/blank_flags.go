@@ -17,19 +17,11 @@ var (
 	// command prints; so does any --*-fields flag there.
 	blankListShapeFlags = []string{"next", "sort", "include", "fields"}
 
-	// blankListFilterFlags narrow a list by an attribute; a blank value
-	// filters nothing. A flag that selects an app, account, credential,
+	// blankListFilterFlags narrow a list although their help does not start
+	// with "Filter". A flag that selects an app, account, credential,
 	// environment or other resource does not belong here.
 	blankListFilterFlags = []string{
-		"access-type", "action", "app-platform", "app-store-state", "archived", "beta-review-state", "category",
-		"certificate-type", "cf-bundle-short-version", "cf-bundle-version", "device-family", "device-model",
-		"device-platform", "device-type", "diagnostic-type", "display-name", "email", "event-state",
-		"external-beta-state", "first-name", "granularity", "internal-beta-state", "invite-type", "last-name",
-		"locale", "max-price", "metric-type", "min-price", "name", "os-version", "place-status", "placement-type",
-		"plan-type", "platform", "price", "processing-date", "processing-state", "product-type", "profile-state",
-		"profile-type", "public-link", "public-link-enabled", "public-link-limit-enabled", "query", "reference-name",
-		"response-state", "review-submission-state", "role", "stars", "state", "status", "type", "version-state",
-		"versions-locale", "versions-platform", "visible", "visible-in-app-store",
+		"device-type", "diagnostic-type", "locale", "metric-type", "platform", "query", "state", "type",
 	}
 )
 
@@ -93,7 +85,9 @@ func BlankFlagAllowed(command *ffcli.Command, f *flag.Flag) bool {
 	if (lists || command.Name == "view") && (slices.Contains(blankListShapeFlags, f.Name) || strings.HasSuffix(f.Name, "-fields")) {
 		return true
 	}
-	return lists && slices.Contains(blankListFilterFlags, f.Name)
+	// A blank filter of a list filters nothing. Commands that need a value for
+	// one of their filters refuse it themselves.
+	return lists && (strings.HasPrefix(f.Usage, "Filter ") || slices.Contains(blankListFilterFlags, f.Name))
 }
 
 // takesBlankValue reports whether f takes an empty value on every command.

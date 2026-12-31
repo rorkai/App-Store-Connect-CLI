@@ -35,7 +35,7 @@ func newIAPPricePointsListCommand(d *shared.Deps) *ffcli.Command {
 
 	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
 	appID := addIAPLookupAppFlag(fs)
-	territory := fs.String("territory", "", "Territory filter, comma-separated (accepts alpha-2, alpha-3, or exact English country name)")
+	territory := fs.String("territory", "", "Filter by territories, comma-separated (accepts alpha-2, alpha-3, or exact English country name)")
 	include := fs.String("include", "", "Relationships to include (comma-separated): territory")
 	includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"territory": "territories"})
 	price := fs.String("price", "", "Filter by exact customer price (e.g., 4.99)")
