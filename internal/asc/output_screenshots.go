@@ -255,6 +255,8 @@ type ScreenshotValidateFile struct {
 	Width    int    `json:"width,omitempty"`
 	Height   int    `json:"height,omitempty"`
 	Status   string `json:"status,omitempty"`
+	// Messages repeats the messages of the issues found in this file.
+	Messages []string `json:"messages,omitempty"`
 }
 
 // ScreenshotValidateIssue is one problem found by screenshots validate.

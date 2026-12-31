@@ -9,6 +9,7 @@ import (
 var territoryAliases = map[string]string{
 	"uae":                                   "ARE",
 	"uk":                                    "GBR",
+	"xk":                                    "XKS",
 	"united states of america":              "USA",
 	"republic of korea":                     "KOR",
 	"korea republic of":                     "KOR",

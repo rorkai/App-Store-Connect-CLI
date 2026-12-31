@@ -358,7 +358,7 @@ Examples:
 				return shared.ClassifyLocalFileError(err, "--dir", "")
 			}
 			defer outputRoot.Close()
-			assetExport, err := storeassets.PrepareExport(d, outputRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force})
+			assetExport, err := storeassets.PrepareExport(d, outputRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force, ReplaceEdited: *force})
 			var differingAssets []string
 			var differingTargets *storeassets.DifferingTargetsError
 			if errors.As(err, &differingTargets) {
@@ -676,7 +676,13 @@ func fetchAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *asc.
 	if !ok {
 		return nil, fmt.Errorf("unexpected pagination response type")
 	}
-	return completeMetadataLocalizations("app-info", typed.Data, expectedTotal)
+	return completeMetadataLocalizations(ctx, d, "app-info", typed.Data, expectedTotal,
+		func(requestCtx context.Context) (*asc.LinkagesResponse, error) {
+			return client.GetAppInfoLocalizationsRelationships(requestCtx, appInfoID, asc.Limit[asc.LinkagesOption](200))
+		},
+		client.GetAppInfoLocalization,
+		func(attrs asc.AppInfoLocalizationAttributes) string { return attrs.Locale },
+	)
 }
 
 func fetchVersionLocalizations(ctx context.Context, d *shared.Deps, client *asc.Client, versionID string) ([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], error) {
@@ -712,19 +718,13 @@ func fetchVersionLocalizations(ctx context.Context, d *shared.Deps, client *asc.
 	if !ok {
 		return nil, fmt.Errorf("unexpected pagination response type")
 	}
-	return completeMetadataLocalizations("version", typed.Data, expectedTotal)
-}
-
-func completeMetadataLocalizations[T any](scope string, items []asc.Resource[T], expectedTotal int) ([]asc.Resource[T], error) {
-	ids := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		ids[item.ID] = struct{}{}
-	}
-	if len(ids) < expectedTotal {
-		incomplete := fmt.Errorf("incomplete %s localizations: received %d of %d", scope, len(ids), expectedTotal)
-		return nil, shared.WithDiagnostic(shared.WithRecoveryHints(incomplete, metadataIncompleteListHint, metadataIncompleteListHint), shared.DiagnosticRequestFailed, "")
-	}
-	return items, nil
+	return completeMetadataLocalizations(ctx, d, "version", typed.Data, expectedTotal,
+		func(requestCtx context.Context) (*asc.LinkagesResponse, error) {
+			return client.GetAppStoreVersionLocalizationsRelationships(requestCtx, versionID, asc.Limit[asc.LinkagesOption](200))
+		},
+		client.GetAppStoreVersionLocalization,
+		func(attrs asc.AppStoreVersionLocalizationAttributes) string { return attrs.Locale },
+	)
 }
 
 func printPullResultTable(d *shared.Deps, result PullResult) error {

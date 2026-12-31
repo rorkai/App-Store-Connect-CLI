@@ -842,7 +842,7 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 		{"resume missing device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}, nil},
 		{"resume unsupported device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}, nil},
 		{"replace with conflicting version", []string{"--version-localization", "LOC_ID", "--app", "100", "--version", "1.2", "--replace"}, "conflicting_input", []string{"--version-localization", "--version", "keep --app"}, nil},
-		{"append with app", []string{"--version-localization", "LOC_ID", "--app", "100"}, "conflicting_input", []string{"--version-localization", "omit --app"}, nil},
+		{"append with version", []string{"--version-localization", "LOC_ID", "--app", "100", "--version", "1.2"}, "conflicting_input", []string{"--version-localization", "omit --version"}, nil},
 		{"replace without confirm", []string{"--version-localization", "LOC_ID", "--replace"}, "required_input_missing", []string{"--replace --dry-run", "--replace --confirm"}, nil},
 		{"confirm without replace", []string{"--version-localization", "LOC_ID", "--confirm"}, "invalid_input", []string{"Remove --confirm", "--replace"}, nil},
 		{"multiple locales", []string{"--app", "100", "--version", "1.2", "--locale", "en-US,fr-FR"}, "invalid_input", []string{"--locale", "--path", "subdirectories"}, nil},

@@ -167,6 +167,9 @@ type Root struct {
 	// publication and skips Unix descriptor retention, exercising the
 	// pre-identity failure contract without requiring a Windows runner.
 	simulateWindowsCloseForTest bool
+	// beforePublish runs once a new file is complete on disk and stops its
+	// publication when it returns an error.
+	beforePublish func() error
 	// closeStagingFileForTest injects a staging-descriptor close result without
 	// widening the production API. It is intentionally unset outside tests.
 	closeStagingFileForTest func(file *os.File) error

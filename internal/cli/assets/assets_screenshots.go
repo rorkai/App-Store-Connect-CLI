@@ -411,9 +411,14 @@ array with one entry per locale and leaves the top-level "versionLocalizationId"
 and "sets" keys empty, and table output gains a leading Locale column. Pass
 --locale to scope the listing to one localization.
 
+In JSON, the file names are at sets[].screenshots[].attributes.fileName, or at
+localizations[].sets[].screenshots[].attributes.fileName without --locale, and
+"screenshotCount" is the number of screenshots listed.
+
 --set-id lists the screenshots of one screenshot set in the set's order and
 prints Apple's GET /v1/appScreenshotSets/{id}/appScreenshots response
-unmodified, including assetDeliveryState warnings and uploadOperations.
+unmodified, including assetDeliveryState warnings and uploadOperations. Its file
+names are at data[].attributes.fileName.
 --fields and --limit apply only to --set-id. The other modes always read every
 page, so --paginate is accepted there too.
 
@@ -497,14 +502,30 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 	}
 	ctx = target.readContext(ctx)
 	if target.localizationID == "" {
-		return fetchScreenshotListForAllLocalizations(ctx, d, target.client, target.versionID, target.localizations, d.Timeout)
+		result, err := fetchScreenshotListForAllLocalizations(ctx, d, target.client, target.versionID, target.localizations, d.Timeout)
+		if err != nil {
+			return nil, err
+		}
+		for _, localization := range result.Localizations {
+			result.ScreenshotCount += countListedScreenshots(localization.Sets)
+		}
+		return result, nil
 	}
 	result, err := fetchScreenshotList(ctx, target.client, target.localizationID, d.Timeout)
 	if err != nil {
 		return nil, err
 	}
 	result.Locale = target.locale
+	result.ScreenshotCount = countListedScreenshots(result.Sets)
 	return result, nil
+}
+
+func countListedScreenshots(sets []asc.AppScreenshotSetWithScreenshots) int {
+	count := 0
+	for _, set := range sets {
+		count += len(set.Screenshots)
+	}
+	return count
 }
 
 // mediaListTarget is what screenshots list and video-previews list read: one
@@ -1023,7 +1044,8 @@ single-localization result.
 --version-localization uploads one localization by its App Store version
 localization resource ID, shown in the ID column of:
   asc localizations list --app "APP_ID" --version "1.2.3" --locale "en-US"
-It is not the locale code such as en-US.
+It is not the locale code such as en-US. With --app, the command first checks
+that the localization belongs to that app.
 
 Before reserving anything, including with --dry-run, screenshot-set uploads run
 the same local checks as asc screenshots validate and stop on any error. Files
@@ -1039,9 +1061,9 @@ screenshots with matching source checksums, deletes only unwanted screenshots,
 uploads missing files, and verifies their order. A repeated successful run makes
 no changes. It refuses remote assets whose state or checksum cannot be verified.
 Deletions require --confirm; --replace --dry-run previews the changes without it.
+asc screenshots download keeps a local copy of the current screenshots first.
 Replacement requires an independently selected canonical numeric app ID (--app,
 ASC_APP_ID, or the configured default); names and bundle IDs are not accepted.
-With --replace, --app may also scope --version-localization.
 Starting in 7.6.0, update a 7.5.0 bare --resume ARTIFACT invocation when upgrading
 the CLI. Version 7.5.0 rejects the new target flags. After a partial failure,
 --resume requires an independently selected canonical
@@ -1318,9 +1340,9 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			}
 			return nil, d.WithUsageHint(shared.MissingRequiredUsageError(""), hint)
 		}
-	} else if appModeRequested && (!opts.Replace || appFlagValue == "" || versionValue != "" || versionIDValue != "" || platformValue != "") {
+	} else if appModeRequested && (appFlagValue == "" || versionValue != "" || versionIDValue != "" || platformValue != "") {
 		parameter := screenshotLocalizationConflictParameter(versionValue, versionIDValue, platformValue, localeValue)
-		var hint shared.JSONHint = "With --version-localization, omit --app, --version, --version-id and --platform."
+		var hint shared.JSONHint = "With --version-localization, omit --version, --version-id and --platform; --app is optional and must be the app of the localization."
 		if opts.Replace {
 			hint = "With --version-localization and --replace, keep --app and omit --version, --version-id and --platform."
 		}
@@ -1373,6 +1395,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		return nil, screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--device-type")
 	}
 	apiDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(displayType)
+	warnSupersededDisplayType(d, displayType)
 	if apiDisplayType != displayType && !opts.AssetLibrary {
 		fmt.Fprintf(d.IO.ErrOut, "Note: --device-type %s uploads to the %s screenshot set; App Store Connect has no separate %s set and stores those screenshots there.\n", deviceValue, apiDisplayType, displayType)
 	}
@@ -1398,6 +1421,12 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, err
 		}
 		defer release()
+		// A replacement checks the app itself, before every deletion.
+		if appFlagValue != "" && !opts.Replace {
+			if err := verifySelectedLocalizationApp(ctx, d, client, appSelector.Value, locID); err != nil {
+				return nil, err
+			}
+		}
 
 		if opts.AssetLibrary {
 			placementType := "APP_SCREENSHOT"

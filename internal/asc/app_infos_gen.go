@@ -44,6 +44,22 @@ func (c *Client) GetAppInfoLocalizations(ctx context.Context, appInfoID string, 
 	})
 }
 
+// GetAppInfoLocalizationsRelationships sends GET /v1/appInfos/{id}/relationships/appInfoLocalizations (appInfos_appInfoLocalizations_getToManyRelationship).
+func (c *Client) GetAppInfoLocalizationsRelationships(ctx context.Context, appInfoID string, opts ...LinkagesOption) (*LinkagesResponse, error) {
+	query := applyOptions(opts)
+	appInfoID = strings.TrimSpace(appInfoID)
+	if query.nextURL == "" && appInfoID == "" {
+		return nil, fmt.Errorf("appInfoID is required")
+	}
+	return getJSON[LinkagesResponse](ctx, c, readRequest{
+		Path:        fmt.Sprintf("/v1/appInfos/%s/relationships/appInfoLocalizations", appInfoID),
+		Query:       buildLinkagesQuery(query),
+		Next:        query.nextURL,
+		NextContext: "appInfoLocalizationsRelationships",
+		ParseErr:    "failed to parse appInfoLocalizations relationship response",
+	})
+}
+
 // GetAppInfo sends GET /v1/appInfos/{id} (appInfos_getInstance).
 func (c *Client) GetAppInfo(ctx context.Context, appInfoID string, opts ...AppInfoOption) (*AppInfoResponse, error) {
 	query := applyOptions(opts)

@@ -104,7 +104,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	if strings.TrimSpace(framedDir) == "" {
 		return nil, fmt.Errorf("framed directory is required")
 	}
-	absFramedDir, err := filepath.Abs(framedDir)
+	absFramedDir, err := reviewSourceDir(framedDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve framed directory: %w", err)
 	}
@@ -156,7 +156,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	absRawDir := ""
 	rawDir := req.RawDir
 	if strings.TrimSpace(rawDir) != "" {
-		absRawDir, err = filepath.Abs(rawDir)
+		absRawDir, err = reviewSourceDir(rawDir)
 		if err != nil {
 			return nil, fmt.Errorf("resolve raw directory: %w", err)
 		}
@@ -217,6 +217,22 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	}, nil
 }
 
+// reviewSourceDir follows a selected directory that is itself a symlink,
+// because neither the directory scan nor the image reads go through one.
+func reviewSourceDir(dir string) (string, error) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	if info, err := os.Lstat(absDir); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		return absDir, nil
+	}
+	if resolved, err := filepath.EvalSymlinks(absDir); err == nil {
+		return resolved, nil
+	}
+	return absDir, nil
+}
+
 // ResolveReviewOutputDir resolves output dir with defaults and ensures absolute path.
 func ResolveReviewOutputDir(outputDir string) (string, error) {
 	dir := outputDir
@@ -241,6 +257,66 @@ func LoadReviewManifest(path string) (*ReviewManifest, error) {
 		return nil, fmt.Errorf("parse review manifest JSON: %w", err)
 	}
 	return &manifest, nil
+}
+
+// RelocateFramedPaths points the entries at the framed images beside outputDir,
+// or beside a manifest selected elsewhere, when the review was moved or copied
+// together with them. Once that directory exists, an image missing from it is
+// not taken from the original one. An entry without a hash cannot prove that
+// both images are the same, so it keeps an original that still exists.
+func (manifest *ReviewManifest) RelocateFramedPaths(manifestPath, outputDir string) {
+	manifestDir := filepath.Dir(manifestPath)
+	if manifest.OutputDir == "" || manifest.FramedDir == "" || sameMatrixPath(manifestDir, manifest.OutputDir) {
+		return
+	}
+	if sameMatrixPath(outputDir, manifest.OutputDir) {
+		outputDir = manifestDir
+	}
+	framedFromOutput, ok := relativePhysicalPath(manifest.OutputDir, manifest.FramedDir)
+	physicalOutput, resolved := resolveMatrixPhysicalPath(outputDir)
+	if !ok || !resolved {
+		return
+	}
+	framedDir := filepath.Join(physicalOutput, framedFromOutput)
+	if _, err := os.Stat(framedDir); errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if spelled := filepath.Join(outputDir, framedFromOutput); sameMatrixPath(spelled, framedDir) {
+		framedDir = spelled
+	}
+	for i := range manifest.Entries {
+		entry := &manifest.Entries[i]
+		if entry.FramedRelative == "" {
+			continue
+		}
+		if _, err := os.Lstat(entry.FramedPath); entry.FramedHash != "" || errors.Is(err, os.ErrNotExist) {
+			entry.FramedPath = filepath.Join(framedDir, filepath.FromSlash(entry.FramedRelative))
+		}
+	}
+}
+
+func relativePhysicalPath(base, target string) (string, bool) {
+	physicalBase, baseOK := resolveMatrixPhysicalPath(base)
+	physicalTarget, targetOK := resolveMatrixPhysicalPath(target)
+	if !baseOK || !targetOK {
+		return "", false
+	}
+	relative, err := filepath.Rel(physicalBase, physicalTarget)
+	return relative, err == nil
+}
+
+// reviewImageURL links an image relative to the review, so a copied review
+// shows its own images. It falls back to an absolute path when a relative link
+// would not lead to the same file.
+func reviewImageURL(outputDir, path string) string {
+	if relative, ok := relativePhysicalPath(outputDir, path); ok && sameMatrixPath(filepath.Join(outputDir, relative), path) {
+		link := filepath.ToSlash(relative)
+		if !strings.HasPrefix(link, "../") {
+			link = "./" + link
+		}
+		return (&url.URL{Path: link}).String()
+	}
+	return localFileURL(path)
 }
 
 func buildReviewEntries(
@@ -879,7 +955,7 @@ func renderReviewHTML(manifest ReviewManifest) string {
         <td>
           `)
 		if entry.RawPath != "" {
-			rawURL := escapeReviewURLAttr(localFileURL(entry.RawPath))
+			rawURL := escapeReviewURLAttr(reviewImageURL(manifest.OutputDir, entry.RawPath))
 			fmt.Fprintf(&builder, `
             <a href="%s" target="_blank" rel="noopener">
               <img class="shot" src="%s" alt="raw %s" />
@@ -891,7 +967,7 @@ func renderReviewHTML(manifest ReviewManifest) string {
             <span class="missing">missing</span>
           `)
 		}
-		framedURL := escapeReviewURLAttr(localFileURL(entry.FramedPath))
+		framedURL := escapeReviewURLAttr(reviewImageURL(manifest.OutputDir, entry.FramedPath))
 		fmt.Fprintf(&builder, `
         </td>
         <td>
@@ -919,9 +995,10 @@ func escapeReviewHTML(s string) string {
 }
 
 func escapeReviewURLAttr(s string) string {
-	// Require a leading slash (including Windows UNC //server/share paths) to
-	// rule out URL schemes while preserving local and UNC file links.
-	if s != "" && (!strings.HasPrefix(s, "/") || strings.ContainsAny(s, "?#\\\t\r\n")) {
+	// Require a leading slash (including Windows UNC //server/share paths) or a
+	// dot segment to rule out URL schemes while preserving local file links.
+	local := strings.HasPrefix(s, "/") || strings.HasPrefix(s, "./") || strings.HasPrefix(s, "../")
+	if s != "" && (!local || strings.ContainsAny(s, "?#\\\t\r\n")) {
 		return "#ZgotmplZ"
 	}
 	return escapeReviewHTML(s)

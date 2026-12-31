@@ -1591,7 +1591,7 @@ func TestMetadataApplyPartialBatchPreservesTypedExitCode(t *testing.T) {
 		{
 			name:       "api status",
 			wantCode:   rootcmd.ExitHTTPUnprocessable,
-			wantStderr: "Error: metadata apply: 1 localization(s) failed\n",
+			wantStderr: "Error: metadata apply: 1 localization(s) failed: version/1.2.3/en-US update: rejected\n",
 		},
 		{
 			name: "network failure",
@@ -1599,7 +1599,7 @@ func TestMetadataApplyPartialBatchPreservesTypedExitCode(t *testing.T) {
 				return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
 			},
 			wantCode:   rootcmd.ExitError,
-			wantStderr: "Error: metadata apply: 1 localization(s) failed\nHint: Check your network connection and proxy settings (HTTPS_PROXY), then retry.\n",
+			wantStderr: "Error: metadata apply: 1 localization(s) failed: version/1.2.3/en-US update: request failed: Patch \"https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/loc-en\": dial tcp: connection refused\nHint: Check your network connection and proxy settings (HTTPS_PROXY), then retry.\n",
 		},
 	}
 	for _, test := range tests {
