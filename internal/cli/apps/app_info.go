@@ -1083,6 +1083,9 @@ func parseAppInfoSetLocaleJSON(data []byte, fileName string) (asc.AppStoreVersio
 		normalizedKey = strings.ReplaceAll(normalizedKey, "-", "")
 		normalizedKey = strings.ReplaceAll(normalizedKey, "_", "")
 		if other, exists := spellings[normalizedKey]; exists {
+			if strings.TrimSpace(payload[other].(string)) == value {
+				continue
+			}
 			return asc.AppStoreVersionLocalizationAttributes{}, fmt.Errorf("%q and %q in %q set the same field; keep one", other, key, fileName)
 		}
 		spellings[normalizedKey] = key
