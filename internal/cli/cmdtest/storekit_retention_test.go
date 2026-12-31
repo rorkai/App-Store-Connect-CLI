@@ -212,9 +212,10 @@ func TestStoreKitPerformanceWaitReturnsErrorForFailedTest(t *testing.T) {
 	if runErr == nil || !strings.Contains(runErr.Error(), `performance test "request-1" failed`) {
 		t.Fatalf("run error = %v", runErr)
 	}
-	if stderr != "" || strings.TrimSpace(stdout) != `{"numPending":0,"requestId":"request-1","result":"FAIL","successRate":90}` {
-		t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+	if stderr != "" {
+		t.Fatalf("stderr=%q", stderr)
 	}
+	assertJSONEqual(t, stdout, map[string]any{"numPending": float64(0), "requestId": "request-1", "result": "FAIL", "successRate": float64(90)})
 }
 
 // The test is already running at Apple once it was started, so a temporary
