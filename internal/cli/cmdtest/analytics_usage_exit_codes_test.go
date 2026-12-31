@@ -81,7 +81,7 @@ func TestAnalyticsInputValidationReturnsUsageExitCode(t *testing.T) {
 		},
 		{
 			name:    "segments list instance id differs from cursor",
-			args:    []string{"analytics", "segments", "list", "--instance-id", "INS-1", "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReportInstances/INS-2/segments?cursor=AQ"},
+			args:    []string{"analytics", "segments", "list", "--instance-id", "INS-1", "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReportInstances/ins-1/segments?cursor=AQ"},
 			wantErr: "analytics segments list: --instance-id must match the report instance in --next",
 		},
 		{

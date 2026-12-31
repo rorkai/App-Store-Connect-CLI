@@ -429,7 +429,9 @@ func validateAnalyticsParentCursor(next, parentID, parentFlag, collection, paren
 	if _, err := asc.ValidateResourcePathSegment(cursorParentID); !hasPrefix || !hasSuffix || err != nil {
 		return "", fmt.Errorf("--next must point to an analytics %s's %s", parentNoun, strings.TrimPrefix(children, "relationships/"))
 	}
-	if parentID != "" && !strings.EqualFold(parentID, cursorParentID) {
+	// Only request IDs are UUIDs, which are the same in either case.
+	matches := parentID == cursorParentID || (collection == "analyticsReportRequests" && strings.EqualFold(parentID, cursorParentID))
+	if parentID != "" && !matches {
 		return "", fmt.Errorf("%s must match the %s in --next", parentFlag, parentNoun)
 	}
 	return cursorParentID, nil

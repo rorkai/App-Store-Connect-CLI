@@ -51,14 +51,14 @@ func TestAnalyticsHierarchyListCommands(t *testing.T) {
 			args:      []string{"analytics", "requests", "list", "--app", "123456789", "--limit", "50", "--paginate"},
 			wantPath:  "/v1/apps/123456789/analyticsReportRequests",
 			wantQuery: url.Values{"limit": {"50"}},
-			body:      `{"data":[],"links":{}}`,
+			body:      `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/123456789/analyticsReportRequests?limit=50"}}`,
 		},
 		{
 			name:      "segments list continues the instance it names",
 			args:      []string{"analytics", "segments", "list", "--instance-id", "INS-1", "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReportInstances/INS-1/segments?cursor=AQ"},
 			wantPath:  "/v1/analyticsReportInstances/INS-1/segments",
 			wantQuery: url.Values{"cursor": {"AQ"}},
-			body:      `{"data":[],"links":{}}`,
+			body:      `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/analyticsReportInstances/INS-1/segments?cursor=AQ"}}`,
 		},
 		{
 			name:       "reports list requires request id",
