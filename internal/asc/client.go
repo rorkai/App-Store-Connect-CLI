@@ -33,6 +33,8 @@ type BetaFeedbackScreenshotSubmissionAttributes struct {
 	DeviceFamily            DeviceFamily              `json:"deviceFamily,omitempty"`
 	BuildBundleID           string                    `json:"buildBundleId,omitempty"`
 	Screenshots             []FeedbackScreenshotImage `json:"screenshots,omitempty"`
+
+	api apiAttributes
 }
 
 // FeedbackScreenshotImage describes a screenshot attached to feedback.
@@ -66,6 +68,8 @@ type BetaFeedbackCrashSubmissionAttributes struct {
 	DeviceFamily            DeviceFamily         `json:"deviceFamily,omitempty"`
 	BuildBundleID           string               `json:"buildBundleId,omitempty"`
 	CrashLog                string               `json:"crashLog,omitempty"`
+
+	api apiAttributes
 }
 
 // CustomerReviewAttributes describes App Store customer reviews.

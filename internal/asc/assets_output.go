@@ -212,6 +212,21 @@ type ScreenshotDeleteResult struct {
 	LibraryImage *ScreenshotLibraryImageResult `json:"libraryImage,omitempty"`
 }
 
+// ScreenshotsDeleteResult is the screenshots delete receipt for several IDs.
+type ScreenshotsDeleteResult struct {
+	Total   int                    `json:"total"`
+	Deleted int                    `json:"deleted"`
+	Failed  int                    `json:"failed"`
+	Results []ScreenshotDeleteItem `json:"results"`
+}
+
+// ScreenshotDeleteItem is the outcome for one of several screenshot IDs. Error
+// is set when the screenshot was not deleted.
+type ScreenshotDeleteItem struct {
+	ScreenshotDeleteResult
+	Error string `json:"error,omitempty"`
+}
+
 // ScreenshotLibraryImageResult reports what happened to the Asset Library
 // image that shares a deleted screenshot's ID: deleted, kept (another
 // placement uses it), absent (no such image), checkFailed (kept because the
@@ -653,6 +668,16 @@ func screenshotDeleteResultRows(result *ScreenshotDeleteResult) ([]string, [][]s
 	}
 	rows := [][]string{{SanitizeTerminalText(result.ID), fmt.Sprintf("%t", result.Deleted), SanitizeTerminalText(libraryImage)}}
 	return headers, rows
+}
+
+func screenshotsDeleteResultRows(result *ScreenshotsDeleteResult) ([]string, [][]string) {
+	headers, _ := screenshotDeleteResultRows(&ScreenshotDeleteResult{})
+	rows := make([][]string, 0, len(result.Results))
+	for _, item := range result.Results {
+		_, itemRows := screenshotDeleteResultRows(&item.ScreenshotDeleteResult)
+		rows = append(rows, append(itemRows[0], SanitizeTerminalText(item.Error)))
+	}
+	return append(headers, "Error"), rows
 }
 
 // AppScreenshotRows renders table rows for a raw appScreenshots collection.
