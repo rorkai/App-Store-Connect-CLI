@@ -1176,11 +1176,11 @@ func TestAPINamesTheFirstClassCommand(t *testing.T) {
 		},
 		{
 			name:       "path App Store Connect does not serve",
-			args:       []string{"api", "GET", "/v1/apps/123/appEncryptionDeclarations"},
+			args:       []string{"api", "GET", "/v1/apps/123/appEncryptionDeclarations", "--paginate"},
 			matcher:    asctest.GET("/v1/apps/123/appEncryptionDeclarations"),
 			response:   asctest.JSON(http.StatusNotFound, pathError),
 			wantCode:   rootcmd.ExitNotFound,
-			wantStderr: "Error: api: The URL path is not valid: The relationship 'appEncryptionDeclarations' does not exist\nHint: App Store Connect does not serve this path, although Apple's schema lists it, so the same request fails again. Use `asc encryption declarations list --app 123`.\n",
+			wantStderr: "Error: api: page 1: The URL path is not valid: The relationship 'appEncryptionDeclarations' does not exist\nHint: App Store Connect does not serve this path, although Apple's schema lists it, so the same request fails again. Use `asc encryption declarations list --app 123 --paginate`.\n",
 		},
 	}
 	for _, test := range tests {

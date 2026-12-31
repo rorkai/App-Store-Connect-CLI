@@ -169,7 +169,7 @@ Examples:
 			}
 			command, hasCommand := matchCommand(firstClassCommands, request.method, request.path)
 			if err != nil {
-				err = requestError(fmt.Errorf("api: %w", err), request.method, request.path, command)
+				err = requestError(fmt.Errorf("api: %w", err), request.method, request.path, command, request.paginate)
 				if hint := singleResourcePaginateHint(request.path, request.target); hint != "" && errors.Is(err, asc.ErrRawPathNotCollection) {
 					return shared.WithRecoveryHints(err, hint, "The path does not return a collection. Omit --paginate, or request the path of a related collection.")
 				}
@@ -957,7 +957,7 @@ var unservedPaths = []string{
 
 // requestError suggests a lookup for an uncertain build trigger. For rejected
 // requests and paths App Store Connect does not serve, it points to the native command and any conflicting members.
-func requestError(err error, method, path, command string) error {
+func requestError(err error, method, path, command string, paginate bool) error {
 	if errors.Is(err, asc.ErrRawPaginationNotCollection) {
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--paginate")
 	}
@@ -1003,9 +1003,16 @@ func requestError(err error, method, path, command string) error {
 		recovery = append(recovery, resend)
 	}
 	if command != "" {
-		hint = append(hint, fmt.Sprintf("Use `%s`.", command))
+		pageFlag := ""
+		if unserved && paginate {
+			last := strings.LastIndex(path, "/")
+			if _, pages := relatedCommand(path[:last], path[last+1:]); pages {
+				pageFlag = " --paginate"
+			}
+		}
+		hint = append(hint, fmt.Sprintf("Use `%s%s`.", command, pageFlag))
 		template, _ := matchCommand(firstClassCommands, method, placeholderIDs(path))
-		recovery = append(recovery, fmt.Sprintf("Use `%s`.", template))
+		recovery = append(recovery, fmt.Sprintf("Use `%s%s`.", template, pageFlag))
 	}
 	if len(hint) == 0 {
 		return err
