@@ -351,6 +351,9 @@ Timeouts:
 			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
 				return d.UsageErr(err)
 			}
+			if err := requireFutureIntroductoryOfferEndDate(d, normalizedEndDate); err != nil {
+				return err
+			}
 
 			territoryProvided := shared.FlagProvided(fs, "territory")
 			territoryID := strings.TrimSpace(*territory)
@@ -547,6 +550,16 @@ func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client
 	return shared.WithRecoveryHints(createErr, hint, recovery)
 }
 
+// requireFutureIntroductoryOfferEndDate refuses an end date that App Store
+// Connect always rejects: today, in US Pacific time, or earlier.
+func requireFutureIntroductoryOfferEndDate(d *shared.Deps, endDate string) error {
+	today := shared.PricingDate(d.Now()).Format(equalizeDateLayout)
+	if endDate == "" || endDate > today {
+		return nil
+	}
+	return shared.WithDiagnostic(d.InvalidUsageErrorf("--end-date must be after today (%s in US Pacific time)", today), shared.DiagnosticInvalidInput, "--end-date")
+}
+
 const introductoryOfferNotFoundHint = "Introductory offer IDs belong to the parent subscription. List valid offer IDs with asc subscriptions offers introductory list --subscription-id SUB_ID --paginate --output json and pass data[].id to --id."
 
 func withIntroductoryOfferNotFoundRecovery(err error) error {
@@ -606,6 +619,10 @@ Examples:
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
 				return flag.ErrHelp
+			}
+
+			if err := requireFutureIntroductoryOfferEndDate(d, normalizedEndDate); err != nil {
+				return err
 			}
 
 			attrs := asc.SubscriptionIntroductoryOfferUpdateAttributes{

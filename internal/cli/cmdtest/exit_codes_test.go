@@ -106,11 +106,11 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 		`{"type":"subscriptionIntroductoryOffers","id":"offer-gbr","attributes":{"startDate":"2026-11-23","endDate":"2099-01-01","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"GBR"}}}},` +
 		`{"type":"subscriptionIntroductoryOffers","id":"offer-can","attributes":{"startDate":"2026-11-23","endDate":"2099-01-01","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}}}}` +
 		`],"links":{}}`
-	// Only GBR and FRA row 6 can start later: USA's offer never ends, and CAN's
-	// row ends before its offer does. FRA row 6 overlaps FRA row 5, which the
-	// import would create first.
-	const wantError = "Error: subscriptions offers introductory import: 4 row(s) overlap an existing introductory offer or an earlier input row in the same territory: USA (row 2, offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date); GBR (row 3, offer offer-gbr: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); CAN (row 4, offer offer-can: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); FRA (row 6, input row 5: FREE_TRIAL, ONE_WEEK, 1 period(s), starts 2027-01-01, ends 2027-02-01)\n" +
-		"Hint: Delete each overlapping offer and rerun: `asc subscriptions offers introductory delete --id offer-usa --confirm`, `asc subscriptions offers introductory delete --id offer-gbr --confirm`, `asc subscriptions offers introductory delete --id offer-can --confirm`. Remove from the input each row that overlaps an earlier row. Or change these rows' start dates: GBR row 3 on or after 2099-01-01, FRA row 6 on or after 2027-02-01.\n"
+	// Only GBR can start later: USA's offer never ends, and CAN's row ends before
+	// its offer does. FRA row 6 conflicts with FRA row 5, which the import would
+	// create first and which keeps the one future slot whatever row 6's dates.
+	const wantError = "Error: subscriptions offers introductory import: 4 row(s) overlap or share the one future offer slot with an existing introductory offer or an earlier input row in the same territory: USA (row 2, offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date); GBR (row 3, offer offer-gbr: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); CAN (row 4, offer offer-can: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); FRA (row 6, input row 5: FREE_TRIAL, ONE_WEEK, 1 period(s), starts 2027-01-01, ends 2027-02-01)\n" +
+		"Hint: Apple allows only one future introductory offer per territory, even when the dates do not overlap. Delete each overlapping offer and rerun: `asc subscriptions offers introductory delete --id offer-usa --confirm`, `asc subscriptions offers introductory delete --id offer-gbr --confirm`, `asc subscriptions offers introductory delete --id offer-can --confirm`. Remove from the input each row that overlaps an earlier row. Or change these rows' start dates: GBR row 3 on or after 2099-01-01.\n"
 
 	for _, tc := range []struct {
 		name       string
@@ -122,7 +122,7 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 			`"total":6,"created":1,"skipped":1,"failed":4,`,
 			`{"row":1,"territory":"AFG","offerMode":"FREE_TRIAL","offerDuration":"ONE_WEEK","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT","status":"skipped"}`,
 			`{"row":2,"territory":"USA","offerMode":"FREE_TRIAL","offerDuration":"ONE_WEEK","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT","status":"conflict","error":"overlaps offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date"}`,
-			`{"row":6,"territory":"FRA","offerMode":"FREE_TRIAL","offerDuration":"ONE_WEEK","numberOfPeriods":1,"startDate":"2027-01-15","targetSubscriptionPlanType":"UPFRONT","status":"conflict","error":"overlaps input row 5: FREE_TRIAL, ONE_WEEK, 1 period(s), starts 2027-01-01, ends 2027-02-01"}`,
+			`{"row":6,"territory":"FRA","offerMode":"FREE_TRIAL","offerDuration":"ONE_WEEK","numberOfPeriods":1,"startDate":"2027-01-15","targetSubscriptionPlanType":"UPFRONT","status":"conflict","error":"conflicts with input row 5: FREE_TRIAL, ONE_WEEK, 1 period(s), starts 2027-01-01, ends 2027-02-01; only one future offer is allowed per territory"}`,
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

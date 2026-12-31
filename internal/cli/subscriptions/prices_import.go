@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -654,11 +655,30 @@ Examples:
 			}
 
 			if summary.Failed > 0 {
-				return shared.NewReportedError(shared.NewErrorWithCause(subscriptionPriceImportFailure(summary), summary.refused))
+				failure := shared.NewErrorWithCause(subscriptionPriceImportFailure(summary), summary.refused)
+				if !*dryRun && !hadExistingPrices {
+					failure = withFirstPriceHint(ctx, d, client, summary, failure)
+				}
+				return shared.NewReportedError(failure)
 			}
 			return nil
 		},
 	}
+}
+
+// withFirstPriceHint explains a server error for a subscription without any
+// price: the import creates price changes, which App Store Connect accepts only
+// after the first price is set.
+func withFirstPriceHint(ctx context.Context, d *shared.Deps, client *asc.Client, summary *subscriptionPriceImportSummary, err error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusInternalServerError || summary.Failed != len(summary.Results) {
+		return err
+	}
+	if priced, readErr := subscriptionHasExistingPrices(ctx, d, client, summary.SubscriptionID); readErr != nil || priced {
+		return err
+	}
+	const hint = "This subscription has no price yet, and an import only changes existing prices. Set the first one with asc subscriptions pricing prices set --subscription-id SUBSCRIPTION_ID --territory TERRITORY --price PRICE, then run the import again."
+	return shared.WithRecoveryHints(err, hint, hint)
 }
 
 // subscriptionPriceImportFailure keeps the first API failure as the cause so
