@@ -120,6 +120,7 @@ func newAppEventScreenshotsListCommand(d *shared.Deps) *ffcli.Command {
 	eventID := shared.BindResourceIDFlag(fs, "event-id", "appEvents", "App event ID")
 	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "appEventLocalizations", "App event localization ID")
 	locale := fs.String("locale", "", "Locale (e.g., en-US) when resolving localization")
+	shared.RefuseBlankFlags(fs, "locale")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)

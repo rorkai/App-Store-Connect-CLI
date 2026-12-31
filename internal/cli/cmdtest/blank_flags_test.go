@@ -20,7 +20,6 @@ var reviewContactFlags = []string{"contact-email", "contact-first-name", "contac
 // blankFlagExceptions are all flags that take an empty value on purpose, apart
 // from --next, output formats and the filters of commands that list.
 var blankFlagExceptions = map[string][]string{
-	"asc": {"report", "report-file"},
 	"asc app-clips default-experiences localizations update": {"subtitle"},
 	"asc app-clips invocations localizations update":         {"title"},
 	"asc app-clips invocations update":                       {"url"},
@@ -100,7 +99,7 @@ func TestEveryCommandRefusesBlankFlags(t *testing.T) {
 	}
 }
 
-// An unset shell variable must not widen what a write changes.
+// An unset shell variable must not widen what a command reads or changes.
 func TestBlankFlagsThatNarrowAWriteAreRefused(t *testing.T) {
 	for _, test := range []struct {
 		flag string
@@ -140,6 +139,8 @@ func TestBlankFlagsThatNarrowAWriteAreRefused(t *testing.T) {
 		{"--ad-account", []string{"ads", "ad-accounts", "update", "--ad-account", "", "--file", "rename.json"}},
 		{"--install-dir", []string{"profiles", "local", "clean", "--expired", "--install-dir", "", "--confirm"}},
 		{"--subscription-id", []string{"subscriptions", "pricing", "summary", "--app", "123456789", "--subscription-id", ""}},
+		{"--platform", []string{"screenshots", "list", "--app", "123456789", "--version", "1.2", "--platform", ""}},
+		{"--report", []string{"--report", "", "--report-file", "", "schema", "--list"}},
 		{"--profile", []string{"--profile", "", "builds", "expire", "--build-id", "build-1", "--confirm"}},
 	} {
 		t.Run(strings.Join(test.args[:3], " ")+" "+test.flag, func(t *testing.T) {
@@ -175,6 +176,10 @@ func TestReplacementListsWithAnEmptyEntryAreRefused(t *testing.T) {
 // the shared check has run.
 func TestBlankFlagAfterAPositionalArgumentIsRefused(t *testing.T) {
 	assertUsageExit(t, []string{"schema", "apps", "--method", ""}, "--method must not be empty")
+	_, stderr, _ := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "--error-format", "json", "schema", "apps", "--method", "")
+	if !strings.Contains(stderr, `"invalid_input"`) || !strings.Contains(stderr, "Check the value of --method") {
+		t.Fatalf("stderr = %q, want invalid_input on --method", stderr)
+	}
 }
 
 func TestBlankReportFileIsRefusedBeforeTheCommandRuns(t *testing.T) {

@@ -68,6 +68,7 @@ func bindBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet, opts buildSelector
 		notExpired:     fs.Bool("not-expired", false, "Alias for --exclude-expired"),
 	}
 	shared.BindBuildFlagAlias(fs)
+	shared.RefuseBlankFlags(fs, "platform")
 	return flags
 }
 

@@ -24,7 +24,6 @@ var (
 func BindCIFlags(fs *flag.FlagSet) {
 	fs.StringVar(&reportFormat, "report", "", "Report format for CI output (e.g., junit)")
 	fs.StringVar(&reportFile, "report-file", "", "Path to write CI report file")
-	AllowBlankFlags(fs, "report", "report-file")
 }
 
 // ValidateReportFlags validates the CI report flags and returns an error if invalid.

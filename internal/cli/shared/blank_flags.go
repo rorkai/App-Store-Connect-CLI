@@ -33,10 +33,21 @@ var (
 	}
 )
 
-// blankAllowedValue is the value of a flag marked with AllowBlankFlags.
-type blankAllowedValue struct{ flag.Value }
+// blankMarkedValue is the value of a flag marked with AllowBlankFlags or
+// RefuseBlankFlags.
+type blankMarkedValue struct {
+	flag.Value
+	allowed bool
+}
 
-func (v blankAllowedValue) storage() any { return v.Value }
+func (v blankMarkedValue) storage() any { return v.Value }
+
+func (v blankMarkedValue) Get() any {
+	if getter, ok := v.Value.(flag.Getter); ok {
+		return getter.Get()
+	}
+	return nil
+}
 
 // AllowBlankFlags marks flags on fs for which an empty value means something
 // other than leaving the flag out, such as clearing a text. The command reads
@@ -47,8 +58,17 @@ func AllowBlankFlags(fs *flag.FlagSet, names ...string) {
 		if list, ok := f.Value.(*OnceCSVValue); ok {
 			list.allowBlank = true
 		} else if !IsBoolFlagValue(f) {
-			f.Value = blankAllowedValue{f.Value}
+			f.Value = blankMarkedValue{f.Value, true}
 		}
+	}
+}
+
+// RefuseBlankFlags marks flags on fs that carry the name of a list filter but
+// select what is listed, such as the --platform that picks a version.
+func RefuseBlankFlags(fs *flag.FlagSet, names ...string) {
+	for _, name := range names {
+		f := fs.Lookup(name)
+		f.Value = blankMarkedValue{f.Value, false}
 	}
 }
 
@@ -63,6 +83,9 @@ func ReplacingListFlags(fs *flag.FlagSet, names ...string) {
 
 // BlankFlagAllowed reports whether command runs with an empty value for f.
 func BlankFlagAllowed(command *ffcli.Command, f *flag.Flag) bool {
+	if marked, ok := f.Value.(blankMarkedValue); ok {
+		return marked.allowed
+	}
 	if takesBlankValue(f) {
 		return true
 	}
@@ -76,8 +99,10 @@ func BlankFlagAllowed(command *ffcli.Command, f *flag.Flag) bool {
 // takesBlankValue reports whether f takes an empty value on every command.
 func takesBlankValue(f *flag.Flag) bool {
 	switch value := f.Value.(type) {
-	case *validatedOutputValue, blankAllowedValue:
+	case *validatedOutputValue:
 		return true
+	case blankMarkedValue:
+		return value.allowed
 	case *OnceCSVValue:
 		return value.allowBlank
 	default:
@@ -115,7 +140,7 @@ func rejectGivenBlankFlags(d *Deps, path []*ffcli.Command) error {
 			}
 		})
 		if blank != "" {
-			return blankFlagError(d, blank)
+			return d.UsageErr(blankFlagError(blank))
 		}
 		if partial != "" {
 			err := WithJSONRecoveryHint(d.InvalidUsageErrorf("--%s has an empty entry", partial), "Give every entry in the comma-separated list a value, or remove the extra comma.")
@@ -138,7 +163,10 @@ func hasEmptyListEntry(f *flag.Flag) bool {
 	return ok && list.replaces && slices.ContainsFunc(strings.Split(list.value, ","), func(entry string) bool { return strings.TrimSpace(entry) == "" })
 }
 
-func blankFlagError(d *Deps, name string) error {
-	err := WithJSONRecoveryHint(d.InvalidUsageErrorf("--%s must not be empty", name), JSONHint("Give --"+name+" a value, or leave it out if you do not need it."))
-	return WithDiagnostic(err, DiagnosticInvalidInput, "--"+name)
+func blankFlagError(name string) error {
+	return &InvalidFlagValueError{
+		Flag:    "--" + name,
+		Message: "--" + name + " must not be empty",
+		Hint:    "Give it a value, or leave the flag out if you do not need it.",
+	}
 }

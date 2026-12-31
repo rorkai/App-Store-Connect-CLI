@@ -29,7 +29,7 @@ func FlagProvided(fs *flag.FlagSet, names ...string) bool {
 func (d *Deps) RejectBlankFlags(fs *flag.FlagSet, names ...string) error {
 	for _, name := range names {
 		if FlagProvided(fs, name) && len(SplitCSV(fs.Lookup(name).Value.String())) == 0 {
-			return blankFlagError(d, name)
+			return d.UsageErr(blankFlagError(name))
 		}
 	}
 	return nil
