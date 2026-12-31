@@ -201,11 +201,6 @@ func TestVersionsViewSelectorValidationBeforeClient(t *testing.T) {
 			wantStderr: "--version-id cannot be combined with --app, --version, or --platform",
 		},
 		{
-			name:       "explicit empty direct ID with lookup selectors",
-			args:       []string{"versions", "view", "--version-id", " ", "--app", "app-1", "--version", "1.2.3"},
-			wantStderr: "--version-id cannot be combined with --app, --version, or --platform",
-		},
-		{
 			name:       "app without version",
 			args:       []string{"versions", "view", "--app", "app-1"},
 			wantStderr: "--version is required when resolving by app",
@@ -338,16 +333,6 @@ func TestVersionsReleaseAttributeValidationBeforeAuth(t *testing.T) {
 			name: "update date with minutes",
 			args: []string{"versions", "update", "--version-id", "version-1", "--earliest-release-date", "2027-03-10T14:37:21+01:00"},
 			want: "Error: versions update: --earliest-release-date must be a full hour",
-		},
-		{
-			name: "update blank date",
-			args: []string{"versions", "update", "--version-id", "version-1", "--earliest-release-date", "  "},
-			want: "Error: versions update: --earliest-release-date must be an RFC3339 timestamp",
-		},
-		{
-			name: "update blank version",
-			args: []string{"versions", "update", "--version-id", "version-1", "--version", "  "},
-			want: "Error: versions update: --version must not be empty",
 		},
 		{
 			name: "create date with a non-scheduled release type",

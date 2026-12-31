@@ -42,18 +42,10 @@ func TestIAPVersionLocalizationsCreateConflictNamesTheUpdateCommand(t *testing.T
 			wantUpdate:  "--name 'Gem $HOME `id`' --description '100 gems'",
 			wantRerun:   "--description '100 gems' --locale en-US --name 'Gem $HOME `id`' --version-id ver-1",
 		},
-		{
-			name:        "description variable with only spaces",
-			gemName:     "Gem Pack",
-			description: "@env:ASC_TEST_DESCRIPTION",
-			wantUpdate:  "--name 'Gem Pack'",
-			wantRerun:   "--description '@env:ASC_TEST_DESCRIPTION' --locale en-US --name 'Gem Pack' --version-id ver-1",
-		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			args := []string{"iap", "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", test.gemName, "--description", test.description}
-			t.Setenv("ASC_TEST_DESCRIPTION", "  ")
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)

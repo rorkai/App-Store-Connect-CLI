@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -430,6 +431,28 @@ func TestRunAppsCreateIfExistsSkipAcceptsAutoRenamedNameOnlyWithAutoRename(t *te
 			t.Fatalf("creates = %v, want one POST", got)
 		}
 	})
+}
+
+func TestAcceptedExistingAppNamesListsOnlyGeneratedNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, bundleID string
+		want           []string
+	}{
+		{"short suffix", "com.example.widget", []string{"Demo", "Demo - widget", "Demo - widget-2", "Demo - widget-3", "Demo - widget-4", "Demo - widget-5"}},
+		{"suffix that older versions cut", "com.example.abcdefghijklmnopqrstuvwxyzabc", []string{
+			"Demo", "abcdefghijklmnopqrstuvwxyzabc", "abcdefghijklmnopqrstuvwxyzabc-",
+			"abcdefghijklmnopqrstuvwxyzab-2", "abcdefghijklmnopqrstuvwxyzab-3", "abcdefghijklmnopqrstuvwxyzab-4", "abcdefghijklmnopqrstuvwxyzab-5",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := acceptedExistingAppNames(AppsCreateRunOptions{Name: "Demo", BundleID: tc.bundleID, AutoRename: true})
+			slices.Sort(got)
+			slices.Sort(tc.want)
+			if got = slices.Compact(got); !slices.Equal(got, tc.want) {
+				t.Fatalf("accepted names = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestRunAppsCreateIfExistsSkipMismatchNeverAutoRenames(t *testing.T) {

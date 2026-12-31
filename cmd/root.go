@@ -79,7 +79,7 @@ func rootCommandForArgs(version string, d *shared.Deps, args []string) *ffcli.Co
 	root.Subcommands = catalog.CommandsFor(parts[1])
 	for _, subcommand := range root.Subcommands {
 		if strings.EqualFold(subcommand.Name, parts[1]) {
-			shared.WrapCommandOutputValidation(subcommand, d)
+			shared.WrapCommandOutputValidation(subcommand, d, root)
 			break
 		}
 	}
@@ -99,7 +99,7 @@ func newRootCommand(version string, d *shared.Deps, subcommands []*ffcli.Command
 	}
 
 	for _, subcommand := range subcommands {
-		shared.WrapCommandOutputValidation(subcommand, d)
+		shared.WrapCommandOutputValidation(subcommand, d, root)
 	}
 
 	root.FlagSet.BoolVar(&versionRequested, "version", false, "Print version and exit")

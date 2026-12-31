@@ -100,11 +100,6 @@ func TestAdsRejectsInvalidInputBeforeNetwork(t *testing.T) {
 			wantErr: "Error: --ad-account: invalid ad account ID: semicolons are not allowed",
 		},
 		{
-			name:    "auth discover control-only ad account",
-			args:    []string{"ads", "auth", "discover", "--ad-account", "\n", "--output", "json"},
-			wantErr: "Error: ads auth discover: --ad-account: invalid ad account ID: control characters are not allowed",
-		},
-		{
 			name:    "recommendation apply without confirm",
 			noToken: true,
 			args:    []string{"ads", "recommendations", "daily-budgets", "apply", "--file", missingPayload},

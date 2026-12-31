@@ -23,6 +23,7 @@ func newWebhooksEnsureCommand(d *shared.Deps) *ffcli.Command {
 	name := fs.String("name", "", "Webhook name (default: the URL host on create)")
 	secretEnv := fs.String("secret-env", "", "Environment variable holding the webhook secret (required to create)")
 	events := shared.BindOnceCSVFlag(fs, "events", "Webhook event types (comma-separated)")
+	shared.ReplacingListFlags(fs, "events")
 	confirm := fs.Bool("confirm", false, "Confirm creating or updating the webhook")
 	output := d.BindOutputFlags(fs)
 

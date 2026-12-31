@@ -311,7 +311,6 @@ func TestSubscriptionsPricingPricesListRejectsInvalidQuerySelections(t *testing.
 		{name: "price point fields", flag: "price-point-fields", value: "name", want: "--price-point-fields must be one of"},
 		{name: "territory", flag: "territory", value: "USA,Narnia", want: `territory "Narnia" could not be mapped`},
 		{name: "territories invalid", flag: "territories", value: "USA,Narnia", want: `territory "Narnia" could not be mapped`},
-		{name: "territories empty", flag: "territories", value: "", want: "invalid value for --territory: cannot be empty"},
 	}
 
 	for _, test := range tests {

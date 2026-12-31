@@ -60,7 +60,6 @@ func TestAssetLibraryLifecycleValidationBeforeAuth(t *testing.T) {
 	for _, args := range [][]string{
 		{"images", "archive", "--id", "asset"},
 		{"videos", "delete", "--id", "asset"},
-		{"images", "rename", "--id", "asset", "--name", "  "},
 		{"videos", "set-poster-frame", "--id", "asset", "--time-code", "bad"},
 	} {
 		_, _, err := runAssetLibrary(t, nil, append([]string{"asset-library"}, args...)...)

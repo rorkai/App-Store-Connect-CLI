@@ -328,11 +328,6 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 			wantErr: "api: --body must not be empty",
 		},
 		{
-			name:    "empty body and body-file remain mutually exclusive",
-			args:    []string{"api", "POST", "/v1/betaGroups", "--confirm", "--body", "", "--body-file", "payload.json"},
-			wantErr: "api: --body and --body-file are mutually exclusive",
-		},
-		{
 			name:    "explicit empty body-file",
 			args:    []string{"api", "POST", "/v1/betaGroups", "--confirm", "--body-file", ""},
 			wantErr: "api: --body-file must not be empty",

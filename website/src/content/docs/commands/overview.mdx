@@ -225,6 +225,7 @@ asc apps list --output markdown
 * Use `--paginate` on list commands to fetch all pages automatically
 * Use `--limit` and `--next` for manual pagination control
 * Prefer explicit flags and deterministic outputs in CI scripts
+* A flag given an empty value, such as `--start-date "$UNSET"`, stops the command with exit code 2 before any request; leave the flag out instead. Filters on list commands (`--state`, `--locale`), `--next`, `--output`, and flags that clear a text accept an empty value
 * Use long-form flags (`--app`, `--output`) for clarity in documentation and scripts
 
 ## Common Examples

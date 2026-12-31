@@ -115,18 +115,6 @@ func TestSubscriptionsPricingDeriveValidationErrors(t *testing.T) {
 			wantErr: "invalid --territory",
 		},
 		{
-			name: "explicit empty territory",
-			args: []string{
-				"subscriptions", "pricing", "derive",
-				"--source-subscription-id", "8000000001",
-				"--target-subscription-id", "8000000002",
-				"--multiplier", "10",
-				"--territory", "",
-				"--dry-run",
-			},
-			wantErr: "invalid --territory: cannot be empty",
-		},
-		{
 			name: "same literal subscriptions",
 			args: []string{
 				"subscriptions", "pricing", "derive",

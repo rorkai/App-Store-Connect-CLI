@@ -58,6 +58,7 @@ func newWebAppsMedicalDeviceSetCommand(d *shared.Deps) *ffcli.Command {
 	var declared shared.OptionalBool
 	fs.Var(&declared, "declared", "Set regulated medical device declaration: true or false")
 	countriesOrRegions := shared.OnceCSVFlag(fs, "countries-or-regions", "", "Comma-separated medical-device regions: EEA,GBR,USA (default: all)")
+	shared.ReplacingListFlags(fs, "countries-or-regions")
 	confirm := fs.Bool("confirm", false, "Confirm saving an affirmative regulated medical-device declaration")
 	authFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)

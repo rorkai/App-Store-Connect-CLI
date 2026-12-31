@@ -78,6 +78,7 @@ User-facing commands and flags are stable until deprecated or removed. Do not de
 - Set `UsageFunc: shared.DefaultUsageFunc` on command groups and subcommands.
 - Use `shared.ContextWithTimeout` or `shared.ContextWithUploadTimeout` for outbound HTTP.
 - Read and write repository-controlled or API-supplied paths through `internal/rootfs`, anchored to the operator-selected root for that command, instead of plain `os` file operations.
+- A flag given an empty value is refused for every command before it runs (`internal/cli/shared/blank_flags.go`). When an empty value has a meaning, such as clearing a text, mark the flag with `shared.AllowBlankFlags` where it is declared.
 - Validate required flags before side effects and assert stderr messages in tests.
 - Use `internal/cli/cmdtest` for CLI-level coverage and `httptest` for HTTP payload coverage.
 - Remove shared wrappers or helpers made obsolete by a refactor.

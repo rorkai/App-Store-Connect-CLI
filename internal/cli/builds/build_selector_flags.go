@@ -80,6 +80,7 @@ func bindBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet, opts buildSelector
 		reads:          opts.reads,
 	}
 	shared.BindBuildFlagAlias(fs)
+	shared.RefuseBlankFlags(fs, "platform")
 	return flags
 }
 

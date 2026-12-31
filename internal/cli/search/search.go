@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,9 +28,19 @@ var errRootProfileAfterPositional = errors.New("`--profile` must appear before p
 
 // SearchResponse is the machine-readable output for command discovery.
 type SearchResponse struct {
-	Query   string         `json:"query"`
-	Count   int            `json:"count"`
-	Results []SearchResult `json:"results"`
+	Query string `json:"query"`
+	Count int    `json:"count"`
+	// Commands lists the command paths of Results in rank order.
+	Commands []string       `json:"commands"`
+	Results  []SearchResult `json:"results"`
+}
+
+func newSearchResponse(query string, results []SearchResult) SearchResponse {
+	commands := make([]string, len(results))
+	for i, result := range results {
+		commands[i] = result.Command
+	}
+	return SearchResponse{Query: query, Count: len(results), Commands: commands, Results: results}
 }
 
 // SearchResult describes a matching CLI command.
@@ -340,10 +351,7 @@ func (idx *Index) Search(query string, limit int) SearchResponse {
 		limit = defaultLimit
 	}
 	if idx == nil || len(idx.docs) == 0 {
-		return SearchResponse{
-			Query:   normalizedQuery,
-			Results: []SearchResult{},
-		}
+		return newSearchResponse(normalizedQuery, []SearchResult{})
 	}
 	return searchDocsWithVocab(idx.docs, idx.vocabDocs, normalizedQuery, limit)
 }
@@ -356,7 +364,7 @@ func SearchCommands(commands []*ffcli.Command, query string, limit int) SearchRe
 	}
 	queryTokens := dropLeadingRootToken(uniqueTokens(normalizedQuery))
 	if len(queryTokens) == 0 {
-		return SearchResponse{Query: normalizedQuery, Results: []SearchResult{}}
+		return newSearchResponse(normalizedQuery, []SearchResult{})
 	}
 
 	s := streamingSearch{
@@ -384,7 +392,7 @@ func SearchCommands(commands []*ffcli.Command, query string, limit int) SearchRe
 		results[i] = s.results[i].result
 		results[i].Examples = extractExamples(s.results[i].longHelp)
 	}
-	return SearchResponse{Query: normalizedQuery, Count: len(results), Results: results}
+	return newSearchResponse(normalizedQuery, results)
 }
 
 type streamingSearch struct {
@@ -591,11 +599,7 @@ func searchDocsWithVocab(docs []commandDoc, vocabDocs map[string][]int, normaliz
 	for _, item := range scored {
 		results = append(results, item.result)
 	}
-	return SearchResponse{
-		Query:   normalizedQuery,
-		Count:   len(results),
-		Results: results,
-	}
+	return newSearchResponse(normalizedQuery, results)
 }
 
 func collectCommandDocs(commands []*ffcli.Command) []commandDoc {
@@ -709,6 +713,23 @@ func scoreCommandDocsWithVocab(docs []commandDoc, vocabDocs map[string][]int, qu
 	return results
 }
 
+// commandActionOrder ranks equally good matches: commands that read first,
+// commands that take something away last.
+func commandActionOrder(command string) int {
+	leaf := command[strings.LastIndexByte(command, ' ')+1:]
+	// Leaves read verb first (remove-groups) or verb last (attachments-delete).
+	words := strings.Split(leaf, "-")
+	for _, verb := range []string{words[0], words[len(words)-1]} {
+		switch verb {
+		case "get", "list", "show", "status", "view":
+			return 0
+		case "cancel", "delete", "expire", "remove", "revoke":
+			return 2
+		}
+	}
+	return 1
+}
+
 func sortScoredResults(results []scoredResult) {
 	sort.Slice(results, func(i, j int) bool {
 		if results[i].result.Score != results[j].result.Score {
@@ -716,6 +737,9 @@ func sortScoredResults(results []scoredResult) {
 		}
 		if results[i].rank != results[j].rank {
 			return results[i].rank < results[j].rank
+		}
+		if left, right := commandActionOrder(results[i].result.Command), commandActionOrder(results[j].result.Command); left != right {
+			return left < right
 		}
 		return results[i].result.Command < results[j].result.Command
 	})
@@ -955,8 +979,45 @@ func (c canonicalBoostRule) match(command string) (int, string) {
 	return 0, ""
 }
 
+// deleteFillerTokens are the words around the thing to delete that leave its
+// meaning unchanged.
+var deleteFillerTokens = []string{"delete", "remove", "a", "an", "my", "the", "from", "app", "appstore", "store", "connect", "version"}
+
+// deleteIntent matches a request to delete an app or a language of its App
+// Store version. Any other word names something else to delete, such as a
+// subscription localization.
+func deleteIntent(queryTokens []string) (string, string, bool) {
+	if !tokenContainsAny(queryTokens, []string{"delete", "remove"}) {
+		return "", "", false
+	}
+	subject := ""
+	for _, token := range queryTokens {
+		switch token {
+		case "language", "languages", "locale", "locales", "localization", "localizations":
+			subject = token
+		default:
+			if !slices.Contains(deleteFillerTokens, token) {
+				return "", "", false
+			}
+		}
+	}
+	switch {
+	case subject != "":
+		return "asc build-localizations delete", "canonical:localization-delete", true
+	case tokenContainsAny(queryTokens, []string{"store", "appstore"}) && !slices.Contains(queryTokens, "connect"):
+		// Leaving the App Store keeps the App Store Connect record.
+		return "asc pricing availability remove-from-sale", "canonical:app-remove-from-sale", true
+	case slices.Contains(queryTokens, "app") && !slices.Contains(queryTokens, "version"):
+		return "asc web apps delete", "canonical:app-delete", true
+	}
+	return "", "", false
+}
+
 func scopedCanonicalIntent(queryTokens []string) (string, string, bool) {
 	if target, reason, ok := storeProductCreateIntent(queryTokens); ok {
+		return target, reason, true
+	}
+	if target, reason, ok := deleteIntent(queryTokens); ok {
 		return target, reason, true
 	}
 	if tokenContains(queryTokens, "review") && tokenContains(queryTokens, "attachment") {
@@ -972,6 +1033,11 @@ func scopedCanonicalIntent(queryTokens []string) (string, string, bool) {
 		if tokenContains(queryTokens, "upload") {
 			return "asc review attachments-upload", "canonical:review-attachment-upload", true
 		}
+	}
+	// App Review takes a walkthrough video as a review attachment.
+	if (tokenContains(queryTokens, "walkthrough") || tokenContains(queryTokens, "review") && tokenContains(queryTokens, "recording")) &&
+		!tokenContainsAny(queryTokens, []string{"delete", "remove", "list", "get", "view"}) {
+		return "asc review attachments-upload", "canonical:review-attachment-upload", true
 	}
 	// "App Review Information" is App Store Connect's name for a version's review details.
 	if tokenContains(queryTokens, "review") && tokenContainsAny(queryTokens, []string{"information", "info"}) && !testFlightContext(queryTokens) &&

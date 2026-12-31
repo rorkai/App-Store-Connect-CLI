@@ -12,7 +12,6 @@ func TestGameCenterLeaderboardSetsV2ValidationErrors(t *testing.T) {
 		{[]string{"game-center", "leaderboard-sets", "v2", "create", "--group-id", "GROUP_ID", "--reference-name", "Season", "--vendor-id", "com.example.season"}, "--vendor-id must start with \"grp.\" when using --group-id"},
 		{[]string{"game-center", "leaderboard-sets", "v2", "create", "--app", "APP_ID", "--vendor-id", "com.example.season"}, "--reference-name is required"},
 		{[]string{"game-center", "leaderboard-sets", "v2", "create", "--app", "APP_ID", "--reference-name", "Season"}, "--vendor-id is required"},
-		{[]string{"game-center", "leaderboard-sets", "v2", "create", "--app", "APP_ID", "--reference-name", "Season", "--vendor-id", "com.example.season", "--leaderboard-ids", " , "}, "--leaderboard-ids must include at least one ID"},
 		{[]string{"game-center", "leaderboard-sets", "v2", "members", "list"}, "--set-id is required"},
 		{[]string{"game-center", "leaderboard-sets", "v2", "versions", "list"}, "--set-id is required"},
 		{[]string{"game-center", "leaderboard-sets", "v2", "localizations", "create", "--locale", "en-US", "--name", "Season"}, "--version-id is required"},

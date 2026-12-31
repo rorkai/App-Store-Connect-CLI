@@ -136,9 +136,11 @@ func webXcodeCloudEnvVarsSharedSetCommand(d *shared.Deps) *ffcli.Command {
 	productID := fs.String("product-id", "", "Xcode Cloud product ID (required)")
 	name := fs.String("name", "", "Environment variable name (required)")
 	value := fs.String("value", "", "Environment variable value (required)")
+	shared.AllowBlankFlags(fs, "value")
 	secret := fs.Bool("secret", false, "Encrypt the value as a secret (keep value redacted)")
 	locked := fs.Bool("locked", false, "Restrict editing of this variable")
 	workflowIDs := shared.BindOnceCSVFlag(fs, "workflow-ids", "Comma-separated workflow IDs to link (optional)")
+	shared.ReplacingListFlags(fs, "workflow-ids")
 
 	return &ffcli.Command{
 		Name:       "set",

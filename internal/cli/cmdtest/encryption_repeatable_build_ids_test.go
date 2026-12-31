@@ -68,27 +68,6 @@ func TestEncryptionAssignBuildsCSVPreservesDuplicatesAndSkipsEmptyFields(t *test
 	}
 }
 
-func TestEncryptionAssignBuildsExplicitEmptyValueKeepsRequiredValidation(t *testing.T) {
-	reg := asctest.NewRegistry(t)
-
-	stdout, stderr, code := runWithDeps(t, stubClient(t, reg),
-		"encryption", "declarations", "assign-builds", "--id", "DECL_ID", "--build-id", "",
-	)
-	if code != rootcmd.ExitUsage {
-		t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitUsage)
-	}
-
-	if stdout != "" {
-		t.Fatalf("expected empty stdout, got %q", stdout)
-	}
-	if !strings.Contains(stderr, "Error: --build-id is required") {
-		t.Fatalf("stderr = %q, want required build-id error", stderr)
-	}
-	if requestCount := len(reg.Requests()); requestCount != 0 {
-		t.Fatalf("empty --build-id made %d HTTP requests, want 0", requestCount)
-	}
-}
-
 func TestEncryptionAssignBuildsStopsAtFirstFailureAndNamesAssignedBuilds(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

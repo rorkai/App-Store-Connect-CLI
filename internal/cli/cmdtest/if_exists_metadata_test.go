@@ -354,9 +354,7 @@ func TestMetadataRejectsUnsupportedIfExistsValue(t *testing.T) {
 		raw     string
 	}{
 		{name: "push unknown", command: "push", raw: "merge"},
-		{name: "push empty", command: "push", raw: ""},
-		{name: "push whitespace", command: "push", raw: "   "},
-		{name: "plan empty", command: "plan", raw: ""},
+		{name: "plan unknown", command: "plan", raw: "merge"},
 	}
 
 	// Each value runs as a subtest: runIfExistsCommand holds the package-wide

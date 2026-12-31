@@ -82,7 +82,9 @@ separate --output-dir for each vendor, subtype, frequency, and version.
 			}
 			vendorNumber := d.ResolveVendorNumber(*vendor)
 			if vendorNumber == "" {
-				return d.VendorNumberRequired()
+				err := d.VendorNumberRequired()
+				fmt.Fprintln(d.IO.ErrOut, "Downloads of one app are also in Analytics Reports, which need no vendor number: asc analytics requests --app APP_ID")
+				return err
 			}
 			if strings.TrimSpace(*reportType) == "" {
 				return d.RequiredFlag("--type")

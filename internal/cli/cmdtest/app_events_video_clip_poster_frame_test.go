@@ -26,7 +26,6 @@ func TestAppEventVideoClipsTimeCodeUsageErrorsBeforeHTTP(t *testing.T) {
 		wantErr string
 	}{
 		{"create rejects a malformed value on the older flag", append(create[:9:9], "--preview-frame-time-code", "5s"), "--preview-frame-time-code must be in HH:MM:SS:FF format"},
-		{"create does not ignore an explicitly empty time code", append(create[:9:9], "--time-code", " "), "--time-code must be in HH:MM:SS:FF format"},
 		{"create rejects both spellings", append(create[:9:9], "--time-code", "00:00:05:00", "--preview-frame-time-code", "00:00:06:00"), "--time-code and --preview-frame-time-code are mutually exclusive"},
 		{"set-poster-frame rejects a malformed time code", append(setPosterFrame[:5:5], "--time-code", "00:00:05.000"), "--time-code must be in HH:MM:SS:FF format"},
 		{"set-poster-frame requires a time code", setPosterFrame, "--time-code is required"},

@@ -14,6 +14,8 @@ import (
 // the flag the alias stands for.
 type flagAlias struct {
 	targets []flagAliasTarget
+	// given is the flag the alias last stood for on the command line.
+	given *flag.Flag
 	// name and implied are set for a value alias bound with
 	// BindFlagValueAlias: a flag that takes no value and stands for its
 	// target given implied.
@@ -49,9 +51,11 @@ func (a *flagAlias) Set(value string) error {
 		if enabled, err := strconv.ParseBool(value); err != nil || !enabled {
 			return fmt.Errorf("--%s takes no value; it means --%s %s", a.name, a.targets[0].flag.Name, a.implied)
 		}
-		return a.targets[0].flag.Value.Set(a.implied)
+		a.given = a.targets[0].flag
+		return a.given.Value.Set(a.implied)
 	}
-	return a.target(value).Value.Set(value)
+	a.given = a.target(value)
+	return a.given.Value.Set(value)
 }
 
 func (a *flagAlias) IsBoolFlag() bool {

@@ -330,6 +330,7 @@ func newReviewDetailsCreateCommand(d *shared.Deps) *ffcli.Command {
 	notes := fs.String("notes", "", reviewDetailNotesUsage)
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip, shared.IfExistsUpdate)
 	includeSensitive := shared.BindIncludeSensitiveFlag(fs)
+	shared.AllowBlankFlags(fs, "contact-first-name", "contact-last-name", "contact-email", "contact-phone", "demo-account-name", "demo-account-password", "notes")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -544,6 +545,7 @@ func newReviewDetailsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	demoAccountRequired := fs.Bool("demo-account-required", false, reviewDetailDemoAccountRequiredUsage)
 	notes := fs.String("notes", "", reviewDetailNotesUsage)
 	includeSensitive := shared.BindIncludeSensitiveFlag(fs)
+	shared.AllowBlankFlags(fs, "contact-first-name", "contact-last-name", "contact-email", "contact-phone", "demo-account-name", "demo-account-password", "notes")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

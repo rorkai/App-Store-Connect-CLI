@@ -40,11 +40,6 @@ func TestReviewContinuationsRejectServerQueryFlagsBeforeAuth(t *testing.T) {
 			wantErr: "reviews summarizations: --next cannot be combined with --fields",
 		},
 		{
-			name:    "summarizations explicit empty territory fields",
-			args:    []string{"reviews", "summarizations", "--territory-fields", "", "--next", summariesNext},
-			wantErr: "reviews summarizations: --next cannot be combined with --territory-fields",
-		},
-		{
 			name:    "summarizations include after next",
 			args:    []string{"reviews", "summarizations", "--next", summariesNext, "--include", "territory"},
 			wantErr: "reviews summarizations: --next cannot be combined with --include",

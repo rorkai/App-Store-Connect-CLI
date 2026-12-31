@@ -42,6 +42,7 @@ func newAppsSearchKeywordsSetCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Version localization locale (required; for example en-US)")
 	platform := fs.String("platform", "", "App Store version platform: IOS, MAC_OS, TV_OS, VISION_OS (required only when ambiguous)")
 	keywords := shared.BindOnceCSVFlag(fs, "keywords", "Version-localized keywords (comma-separated)")
+	shared.ReplacingListFlags(fs, "keywords")
 	confirm := fs.Bool("confirm", false, "Confirm replacing the localization's keywords")
 	output := d.BindOutputFlags(fs)
 

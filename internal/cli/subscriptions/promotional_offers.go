@@ -296,6 +296,7 @@ func newSubscriptionsPromotionalOffersUpdateCommand(d *shared.Deps) *ffcli.Comma
 
 	offerID := shared.BindResourceIDFlag(fs, "id", "subscriptionPromotionalOffers", "Promotional offer ID")
 	prices := shared.BindOnceCSVFlag(fs, "prices", "Promotional offer price ID(s), comma-separated")
+	shared.ReplacingListFlags(fs, "prices")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

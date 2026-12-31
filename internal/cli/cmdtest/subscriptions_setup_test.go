@@ -226,17 +226,6 @@ func TestSubscriptionsSetupValidationErrors(t *testing.T) {
 			wantErr: "--group-level must be a positive integer",
 		},
 		{
-			name: "blank review note",
-			args: []string{
-				"subscriptions", "setup",
-				"--group-id", "group-1",
-				"--reference-name", "Pro Monthly",
-				"--product-id", "com.example.pro.monthly",
-				"--review-note", "   ",
-			},
-			wantErr: "--review-note cannot be empty",
-		},
-		{
 			name: "price point from another territory",
 			args: []string{
 				"subscriptions", "setup",
