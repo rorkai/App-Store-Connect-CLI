@@ -537,11 +537,11 @@ func TestTestFlightGroupsListBuildMembershipOfXcodeCloudBuildNeedsAssignment(t *
 		name, runs string
 		runsStatus int
 		groups     int
-		warning    string
+		failure    string
 	}{
 		{name: "Xcode Cloud build", runs: `{"data":[{"type":"ciBuildRuns","id":"run-1"}]}`, runsStatus: http.StatusOK},
 		{name: "uploaded build", runs: `{"data":[]}`, runsStatus: http.StatusOK, groups: 1},
-		{name: "unknown origin", runs: `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`, runsStatus: http.StatusForbidden, groups: 1, warning: "could not check whether build build-1 comes from Xcode Cloud"},
+		{name: "unknown origin", runs: `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`, runsStatus: http.StatusForbidden, failure: "could not check whether this build comes from Xcode Cloud"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const allBuilds = `{"data":[{"type":"betaGroups","id":"group-all","attributes":{"name":"Staff","isInternalGroup":true,"hasAccessToAllBuilds":true}}]}`
@@ -554,11 +554,17 @@ func TestTestFlightGroupsListBuildMembershipOfXcodeCloudBuildNeedsAssignment(t *
 			reg.Register(asctest.GET("/v1/ciProducts/product-1/buildRuns", "filter[builds]=build-1", "limit=1"), asctest.JSON(tc.runsStatus, tc.runs))
 			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "groups", "list", "--build-id", "build-1")
 			var got buildGroupMembershipOutput
-			if err != nil || json.Unmarshal([]byte(stdout), &got) != nil || !got.Complete || got.GroupCount != tc.groups {
+			if json.Unmarshal([]byte(stdout), &got) != nil || got.GroupCount != tc.groups {
 				t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
 			}
-			if (tc.warning == "") != (stderr == "") || !strings.Contains(stderr, tc.warning) {
-				t.Fatalf("stderr=%q, want %q", stderr, tc.warning)
+			if tc.failure == "" {
+				if err != nil || !got.Complete || len(got.Failures) != 0 {
+					t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
+				}
+				return
+			}
+			if err == nil || got.Complete || len(got.Failures) != 1 || got.Failures[0].GroupID != "group-all" || !strings.Contains(got.Failures[0].Error, tc.failure) {
+				t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
 			}
 		})
 	}

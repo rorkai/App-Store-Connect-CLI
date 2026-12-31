@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -24,7 +25,6 @@ var buildGroupSparseFields = []string{"name", "isInternalGroup", "hasAccessToAll
 
 func lookupBuildGroupMembership(
 	ctx context.Context,
-	d *shared.Deps,
 	client *asc.Client,
 	buildID string,
 	expectedAppID string,
@@ -93,9 +93,7 @@ func lookupBuildGroupMembership(
 		for groupID := range allBuildExplicitIDs {
 			explicitIDs[groupID] = struct{}{}
 		}
-		if err := dropUnassignedCloudBuildGroups(ctx, d, client, appID, buildID, groupByID, explicitIDs); err != nil {
-			return nil, false, err
-		}
+		failures = checkInferredBuildGroups(ctx, client, appID, buildID, groupByID, explicitIDs, failures)
 		result := buildGroupMembershipResult(buildID, appID, groupByID, explicitIDs, failures, buildGroupLookupServerFilter)
 		if len(failures) > 0 {
 			return result, false, fmt.Errorf("membership lookup incomplete: %d all-build group relationship lookup failed", len(failures))
@@ -107,9 +105,7 @@ func lookupBuildGroupMembership(
 	}
 
 	explicitIDs, failures := lookupBuildGroupMembershipByInverseRelationships(ctx, client, buildID, groupByID)
-	if err := dropUnassignedCloudBuildGroups(ctx, d, client, appID, buildID, groupByID, explicitIDs); err != nil {
-		return nil, true, err
-	}
+	failures = checkInferredBuildGroups(ctx, client, appID, buildID, groupByID, explicitIDs, failures)
 	result := buildGroupMembershipResult(buildID, appID, groupByID, explicitIDs, failures, buildGroupLookupInverseRelationships)
 	if len(failures) > 0 {
 		return result, true, fmt.Errorf("membership lookup incomplete: %d group relationship lookup failed", len(failures))
@@ -117,17 +113,18 @@ func lookupBuildGroupMembership(
 	return result, true, nil
 }
 
-// dropUnassignedCloudBuildGroups removes the groups that only their access to
-// all builds would list when the build comes from Xcode Cloud: App Store Connect
-// adds no Xcode Cloud build to a group by itself.
-func dropUnassignedCloudBuildGroups(
+// checkInferredBuildGroups handles the groups that only their access to all
+// builds would list. App Store Connect adds no Xcode Cloud build to a group by
+// itself, so such a build leaves them out. When the origin of the build cannot
+// be read, they are left out too and reported as failures.
+func checkInferredBuildGroups(
 	ctx context.Context,
-	d *shared.Deps,
 	client *asc.Client,
 	appID, buildID string,
 	groups map[string]asc.Resource[asc.BetaGroupAttributes],
 	explicitIDs map[string]struct{},
-) error {
+	failures []asc.BuildBetaGroupMembershipFailure,
+) []asc.BuildBetaGroupMembershipFailure {
 	var inferred []string
 	for groupID, group := range groups {
 		if _, explicit := explicitIDs[groupID]; !explicit && group.Attributes.HasAccessToAllBuilds {
@@ -135,23 +132,25 @@ func dropUnassignedCloudBuildGroups(
 		}
 	}
 	if len(inferred) == 0 {
-		return nil
+		return failures
 	}
+	sort.Strings(inferred)
 	fromCloud, err := isXcodeCloudBuild(ctx, client, appID, buildID)
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err == nil && !fromCloud {
+		return failures
 	}
-	if err != nil {
-		fmt.Fprintf(d.IO.ErrOut, "Warning: could not check whether build %s comes from Xcode Cloud: %s. Groups with access to all builds are listed, but they do not get an Xcode Cloud build until someone adds it.\n",
-			shared.SanitizeTerminal(buildID), shared.SanitizeTerminal(err.Error()))
-		return nil
-	}
-	if fromCloud {
-		for _, groupID := range inferred {
-			delete(groups, groupID)
+	for _, groupID := range inferred {
+		alreadyFailed := slices.ContainsFunc(failures, func(failure asc.BuildBetaGroupMembershipFailure) bool { return failure.GroupID == groupID })
+		if err != nil && !alreadyFailed {
+			failures = append(failures, asc.BuildBetaGroupMembershipFailure{
+				GroupID:   groupID,
+				GroupName: groups[groupID].Attributes.Name,
+				Error:     fmt.Sprintf("the group has access to all builds; could not check whether this build comes from Xcode Cloud, where someone must add it to the group: %v", err),
+			})
 		}
+		delete(groups, groupID)
 	}
-	return nil
+	return failures
 }
 
 func isXcodeCloudBuild(ctx context.Context, client *asc.Client, appID, buildID string) (bool, error) {

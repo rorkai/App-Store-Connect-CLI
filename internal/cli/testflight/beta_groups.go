@@ -236,7 +236,7 @@ An Xcode Cloud build is listed only for the groups it was added to, because
 groups with access to all builds do not get it automatically.
 
 A complete lookup with no memberships prints an empty groups array and exits 0.
-If an inverse relationship cannot be read, available matches and failures are
+If an inverse relationship or the origin of the build cannot be read, available matches and failures are
 printed with complete=false and the command exits nonzero.
 
 GET /v1/apps/{id}/betaGroups accepts only limit and fields[betaGroups], so
@@ -889,7 +889,6 @@ func runBuildGroupMembershipList(
 
 	result, usedFallback, lookupErr := lookupBuildGroupMembership(
 		requestCtx,
-		d,
 		client,
 		buildID,
 		expectedAppID,
