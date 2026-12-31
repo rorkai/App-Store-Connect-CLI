@@ -302,6 +302,26 @@ func groupMembersTable(raw json.RawMessage) ([]string, [][]string, error) {
 	return []string{"App Transaction ID"}, rows, nil
 }
 
+func seatInfoTable(raw json.RawMessage) ([]string, [][]string, error) {
+	var response struct {
+		TotalSeatCount       *int64   `json:"totalSeatCount"`
+		AvailableSeatCount   *int64   `json:"availableSeatCount"`
+		AssignedSeatClaimIDs []string `json:"assignedSeatClaimIds"`
+	}
+	if err := json.Unmarshal(raw, &response); err != nil {
+		return nil, nil, fmt.Errorf("decode StoreKit response: %w", err)
+	}
+	total, available := optionalCountText(response.TotalSeatCount), optionalCountText(response.AvailableSeatCount)
+	rows := make([][]string, 0, len(response.AssignedSeatClaimIDs)+1)
+	for _, claimID := range response.AssignedSeatClaimIDs {
+		rows = append(rows, []string{total, available, claimID})
+	}
+	if len(rows) == 0 {
+		rows = append(rows, []string{total, available, ""})
+	}
+	return []string{"Total Seats", "Available Seats", "Seat Claim ID"}, rows, nil
+}
+
 func decodeClaims(token string, target any) error {
 	if token == "" {
 		return nil

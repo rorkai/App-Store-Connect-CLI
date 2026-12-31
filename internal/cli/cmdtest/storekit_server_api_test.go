@@ -25,6 +25,7 @@ func TestStoreKitServerAPICommandTree(t *testing.T) {
 		{"storekit", "notifications", "test-status"},
 		{"storekit", "groups", "list"},
 		{"storekit", "groups", "members"},
+		{"storekit", "groups", "seats", "view"},
 	}
 	for _, path := range paths {
 		if findSubcommand(root, path...) == nil {
