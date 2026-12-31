@@ -50,6 +50,15 @@ var flagSynonyms = map[string][]string{
 	"version":     {"version-id", "app-store-version-id"},
 	"version-id":  {"version", "app-store-version-id", "id"},
 
+	"beta-group":  {"group", "group-id"},
+	"count":       {"limit"},
+	"max":         {"limit"},
+	"max-results": {"limit"},
+	"order":       {"sort"},
+	"page-size":   {"limit"},
+	"per-page":    {"limit"},
+	"status":      {"processing-state"},
+
 	"app-store-version-id": {"version-id"},
 	"in-app-purchase-id":   {"iap-id"},
 }
