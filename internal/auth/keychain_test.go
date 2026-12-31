@@ -330,7 +330,13 @@ func TestExportToConfigKeepsUnnamedCredentialBesideKeychainDefault(t *testing.T)
 		t.Fatalf("store credential: %v", err)
 	}
 	configPath := filepath.Join(t.TempDir(), "config.json")
-	if err := config.SaveAt(configPath, &config.Config{KeyID: "KEY1", IssuerID: "ISSUER1", PrivateKeyPath: "/tmp/old.p8"}); err != nil {
+	if err := config.SaveAt(configPath, &config.Config{
+		KeyID: "KEY1", IssuerID: "ISSUER1", PrivateKeyPath: "/tmp/old.p8",
+		Keys: []config.Credential{
+			{Name: "KEY1", KeyID: "KEY3", IssuerID: "ISSUER3", PrivateKeyPath: "/tmp/other.p8"},
+			{Name: "default", KeyID: "KEY1", IssuerID: "ISSUER1", PrivateKeyPath: "/tmp/old.p8"},
+		},
+	}); err != nil {
 		t.Fatalf("SaveAt() error: %v", err)
 	}
 
@@ -338,14 +344,14 @@ func TestExportToConfigKeepsUnnamedCredentialBesideKeychainDefault(t *testing.T)
 	if err != nil {
 		t.Fatalf("MigrateKeychainToConfig() error: %v", err)
 	}
-	if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], `profile "KEY1"`) {
-		t.Errorf("warnings = %q, want one that names profile KEY1", result.Warnings)
+	if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], `profile "KEY1-2"`) {
+		t.Errorf("warnings = %q, want one that names profile KEY1-2", result.Warnings)
 	}
 	cfg, err := config.LoadAt(configPath)
 	if err != nil {
 		t.Fatalf("LoadAt() error: %v", err)
 	}
-	for profile, want := range map[string]string{"KEY1": "/tmp/old.p8", "default": keyPath} {
+	for profile, want := range map[string]string{"KEY1-2": "/tmp/old.p8", "KEY1": "/tmp/other.p8", "default": keyPath} {
 		if got, err := selectConfigCredential(cfg, profile); err != nil || got.PrivateKeyPath != want {
 			t.Errorf("profile %s = %+v, %v; want key file %s", profile, got, err, want)
 		}
