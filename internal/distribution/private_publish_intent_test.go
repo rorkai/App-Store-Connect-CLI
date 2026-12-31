@@ -105,12 +105,22 @@ func TestPreparePrivatePublishIntentSignsFractionalLifetimes(t *testing.T) {
 	clock := func() time.Time { return now }
 	descriptor := minimalDescriptor([]byte("ipa"))
 	descriptor.Signing.ExpiresAt = now.Add(48 * time.Hour).Format(time.RFC3339)
-	if _, err := PreparePrivatePublishIntent(context.Background(), descriptor, PublishOptions{
+	intent, err := PreparePrivatePublishIntent(context.Background(), descriptor, PublishOptions{
 		Store: &intentTestStore{now: clock}, Verifier: &recordingVerifier{}, Bucket: "bucket", Prefix: "app", Access: AccessPrivate,
 		URLTTL: time.Hour + 500*time.Millisecond, DownloadGrace: time.Minute, Now: clock,
 		RandomID: func() (string, error) { return "stable-link", nil },
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
+	}
+	for link, deadline := range map[string]time.Time{
+		intent.Links.ArtifactURL: intent.DownloadExpiresAt,
+		intent.Links.ManifestURL: intent.DownloadExpiresAt,
+		intent.Links.InstallURL:  intent.PageExpiresAt,
+	} {
+		if expiry, err := privateSignatureExpiry(link); err != nil || !expiry.Equal(deadline.Truncate(time.Second)) {
+			t.Errorf("signed expiry = %v, %v; want the last whole second before %v", expiry, err, deadline)
+		}
 	}
 }
 

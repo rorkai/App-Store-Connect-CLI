@@ -55,7 +55,7 @@ func validateNextPath(d *Deps, command, next, pattern string) error {
 	}
 	parsed, err := url.Parse(next)
 	if err == nil {
-		if same, matchErr := path.Match(pattern, parsed.Path); matchErr == nil && same {
+		if same, matchErr := path.Match(strings.ReplaceAll(pattern, "*", "?*"), parsed.Path); matchErr == nil && same {
 			return nil
 		}
 	}
