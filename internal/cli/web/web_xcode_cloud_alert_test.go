@@ -544,12 +544,12 @@ func TestWebXcodeCloudUsageAlertRedactsWebhookSecretsAndRefusesRedirects(t *test
 			})
 		}
 		headers := http.Header{"Authorization": []string{headerSecret}}
-		_, err := postUsageAlertJSON(context.Background(), d, "https://hooks.example.com"+secretPath+"?token=query%2Bsecret&key=query+secret", headers, map[string]any{"ok": true})
+		_, err := postUsageAlertJSON(context.Background(), d, "https://hooks.example.com"+secretPath+"?token=query%2Bsecret&key=query+secret&mode=secret", headers, map[string]any{"ok": true})
 		if err == nil {
 			t.Fatal("expected non-2xx error")
 		}
 		msg := err.Error()
-		for _, forbidden := range []string{secretPath, headerSecret, "super-secret-header-token", "query+secret", "query secret", "\x1b", "\x07"} {
+		for _, forbidden := range []string{secretPath, headerSecret, "super-secret-header-token", "header-token", "query+secret", "query secret", "\x1b", "\x07"} {
 			if strings.Contains(msg, forbidden) {
 				t.Fatalf("error leaked/unstripped %q: %q", forbidden, msg)
 			}

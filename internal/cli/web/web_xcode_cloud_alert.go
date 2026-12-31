@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -693,44 +694,42 @@ func postUsageAlertJSON(
 }
 
 func redactUsageAlertErrorBody(text, endpoint string, headers http.Header) string {
-	if text == "" {
-		return ""
-	}
-	sanitized := text
-	if trimmed := strings.TrimSpace(endpoint); trimmed != "" {
-		sanitized = strings.ReplaceAll(sanitized, trimmed, urlsanitize.RedactedPlaceholder)
-		if parsed, err := url.Parse(trimmed); err == nil {
-			for _, candidate := range []string{parsed.RawQuery, parsed.EscapedPath(), parsed.Path} {
-				if len(candidate) > 1 {
-					sanitized = strings.ReplaceAll(sanitized, candidate, urlsanitize.RedactedPlaceholder)
-				}
+	var secrets []string
+	add := func(minLength int, values ...string) {
+		for _, value := range values {
+			if len(value) >= minLength {
+				secrets = append(secrets, value)
 			}
+		}
+	}
+	if trimmed := strings.TrimSpace(endpoint); trimmed != "" {
+		add(1, trimmed)
+		if parsed, err := url.Parse(trimmed); err == nil {
+			add(2, parsed.RawQuery, parsed.EscapedPath(), parsed.Path)
 			for _, pair := range strings.FieldsFunc(parsed.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
 				_, raw, _ := strings.Cut(pair, "=")
 				decoded, _ := url.QueryUnescape(raw)
-				for _, value := range []string{raw, decoded} {
-					if len(value) >= 4 {
-						sanitized = strings.ReplaceAll(sanitized, value, urlsanitize.RedactedPlaceholder)
-					}
-				}
+				add(4, raw, decoded)
 			}
 			for _, segment := range strings.Split(strings.Trim(parsed.Path, "/"), "/") {
-				if len(segment) >= 4 && segment != "services" {
-					sanitized = strings.ReplaceAll(sanitized, segment, urlsanitize.RedactedPlaceholder)
+				if segment != "services" {
+					add(4, segment)
 				}
 			}
 		}
 	}
 	for _, values := range headers {
 		for _, value := range values {
-			for _, secret := range append([]string{value}, strings.Fields(value)...) {
-				if len(secret) >= 4 {
-					sanitized = strings.ReplaceAll(sanitized, secret, urlsanitize.RedactedPlaceholder)
-				}
-			}
+			add(4, append([]string{value}, strings.Fields(value)...)...)
 		}
 	}
-	return sanitized
+	// The longest secret goes first, so that a shorter one inside it cannot
+	// break it up and leave the rest readable.
+	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
+	for _, secret := range secrets {
+		text = strings.ReplaceAll(text, secret, urlsanitize.RedactedPlaceholder)
+	}
+	return text
 }
 
 func renderCIUsageAlertTable(d *shared.Deps, result *CIUsageAlertResult) error {
