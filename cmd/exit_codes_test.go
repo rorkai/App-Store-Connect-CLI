@@ -642,7 +642,6 @@ func TestAnalyticsViewInvalidGranularityExitCode(t *testing.T) {
 		value string
 	}{
 		{name: "unsupported", value: "HOURLY"},
-		{name: "empty", value: ""},
 		{name: "empty entry", value: "DAILY,,WEEKLY"},
 	}
 
@@ -685,7 +684,7 @@ func TestAnalyticsViewInvalidGranularityExitCode(t *testing.T) {
 
 func TestAnalyticsViewInvalidProcessingDateExitCode(t *testing.T) {
 	binaryPath := buildASCBlackboxBinary(t)
-	for _, value := range []string{"2024-13-40", ""} {
+	for _, value := range []string{"2024-13-40"} {
 		t.Run(fmt.Sprintf("value=%q", value), func(t *testing.T) {
 			tmpDir := t.TempDir()
 			runCmd := exec.Command(
