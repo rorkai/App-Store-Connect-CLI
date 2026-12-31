@@ -1270,6 +1270,9 @@ links.next is followed. With --drafts, each thread's unsent draft message is
 read as well; draft bodies keep Apple's raw HTML, and attachment download URLs
 are never returned because this surface is read-only.
 
+The messages Apple and you sent are not listed. Read those of one thread with:
+  asc web review show --app "APP_ID" --thread-id "THREAD_ID" --plain-text
+
 `,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
