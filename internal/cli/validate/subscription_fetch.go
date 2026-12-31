@@ -287,7 +287,9 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription introductory offers for %s: %w", subscriptionID, fetchErr)
 				}
-				enrichments[index].introductoryOfferCount = count
+				// An offer linked to the subscription exists even when the
+				// count cannot be read.
+				enrichments[index].introductoryOfferCount = max(count, pre.introductoryOfferCount)
 				enrichments[index].introductoryOfferStatus = status
 				return nil
 			})
@@ -302,7 +304,9 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription promotional offers for %s: %w", subscriptionID, fetchErr)
 				}
-				enrichments[index].promotionalOfferCount = count
+				// An offer linked to the subscription exists even when the
+				// count cannot be read.
+				enrichments[index].promotionalOfferCount = max(count, pre.promotionalOfferCount)
 				enrichments[index].promotionalOfferStatus = status
 				return nil
 			})
@@ -317,7 +321,9 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription win-back offers for %s: %w", subscriptionID, fetchErr)
 				}
-				enrichments[index].winBackOfferCount = count
+				// An offer linked to the subscription exists even when the
+				// count cannot be read.
+				enrichments[index].winBackOfferCount = max(count, pre.winBackOfferCount)
 				enrichments[index].winBackOfferStatus = status
 				return nil
 			})
@@ -585,19 +591,22 @@ func extractSubscriptionCompoundData(sub asc.Resource[asc.SubscriptionAttributes
 		}
 	}
 
-	if count, ok := resolveCompoundToManyCount(sub.Relationships, "introductoryOffers", asc.ResourceTypeSubscriptionIntroductoryOffers); ok {
+	count, ok := resolveCompoundToManyCount(sub.Relationships, "introductoryOffers", asc.ResourceTypeSubscriptionIntroductoryOffers)
+	data.introductoryOfferCount = count
+	if ok {
 		data.introResolved = true
-		data.introductoryOfferCount = count
 		data.introductoryOfferStatus = metadataCheckStatus{Verified: true}
 	}
-	if count, ok := resolveCompoundToManyCount(sub.Relationships, "promotionalOffers", asc.ResourceTypeSubscriptionPromotionalOffers); ok {
+	count, ok = resolveCompoundToManyCount(sub.Relationships, "promotionalOffers", asc.ResourceTypeSubscriptionPromotionalOffers)
+	data.promotionalOfferCount = count
+	if ok {
 		data.promoResolved = true
-		data.promotionalOfferCount = count
 		data.promotionalOfferStatus = metadataCheckStatus{Verified: true}
 	}
-	if count, ok := resolveCompoundToManyCount(sub.Relationships, "winBackOffers", asc.ResourceTypeWinBackOffers); ok {
+	count, ok = resolveCompoundToManyCount(sub.Relationships, "winBackOffers", asc.ResourceTypeWinBackOffers)
+	data.winBackOfferCount = count
+	if ok {
 		data.winBackResolved = true
-		data.winBackOfferCount = count
 		data.winBackOfferStatus = metadataCheckStatus{Verified: true}
 	}
 

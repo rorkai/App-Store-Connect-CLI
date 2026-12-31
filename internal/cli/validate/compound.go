@@ -231,7 +231,7 @@ func resolveCompoundToManyPresence(relationships json.RawMessage, name string, r
 
 // resolveCompoundToManyCount returns how many resources a relationship has,
 // which can be more than the linkages Apple includes. ok is false when Apple
-// linked some but did not say how many there are.
+// linked some but did not say how many there are; the count is then the linked ones.
 func resolveCompoundToManyCount(relationships json.RawMessage, name string, resourceType asc.ResourceType) (int, bool) {
 	linked, ok := resolveCompoundToManyPresence(relationships, name, resourceType)
 	if !ok || linked == 0 {

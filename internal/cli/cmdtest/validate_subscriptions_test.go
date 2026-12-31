@@ -1244,3 +1244,28 @@ func TestValidateSubscriptionsComparesOnlyKnownFutureTerritorySettings(t *testin
 		})
 	}
 }
+
+func TestValidateSubscriptionsKeepsAKnownOfferWhenItsCountFails(t *testing.T) {
+	for _, test := range []struct {
+		name, linkage string
+		want          validation.DiagnosticStatus
+	}{
+		{name: "linked offer", linkage: `[{"type":"winBackOffers","id":"offer-1"}]`, want: validation.DiagnosticStatusYes},
+		{name: "no linkage", linkage: `null`, want: validation.DiagnosticStatusUnverified},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := validValidateSubscriptionsFixture()
+			fixture.subscriptionsByGroup["group-1"] = `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","productId":"com.example.monthly","state":"MISSING_METADATA"},"relationships":{"winBackOffers":{"data":` + test.linkage + `}}}]}`
+			fixture.winBackOffersStatusBySub = map[string]int{"sub-1": http.StatusForbidden}
+
+			report := runValidateSubscriptionsReport(t, fixture)
+			if len(report.Diagnostics) != 1 {
+				t.Fatalf("expected one diagnostics entry, got %+v", report.Diagnostics)
+			}
+			row, ok := findSubscriptionDiagnosticRow(t, report.Diagnostics[0].Rows, "win_back_offers")
+			if !ok || row.Status != test.want {
+				t.Fatalf("win-back row = %+v, want status %s", row, test.want)
+			}
+		})
+	}
+}
