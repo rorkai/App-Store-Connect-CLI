@@ -423,6 +423,25 @@ func TestLocalizationUploadCommandsRejectLateEmptyLocaleBeforeAuth(t *testing.T)
 	}
 }
 
+func TestLocalizationUploadCommandsRefuseTargetOfOtherType(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"app-setup app info with version type", []string{"app-setup", "localizations", "upload", "--version", "version-1", "--app-info", "info-1"}, "--app-info requires --type app-info"},
+		{"app-setup version with app-info type", []string{"app-setup", "localizations", "upload", "--type", "app-info", "--app", "100000001", "--version", "version-1"}, "--version requires --type version"},
+		{"version with app-info type", []string{"localizations", "upload", "--type", "app-info", "--app", "100000001", "--version", "version-1"}, "--version requires --type version"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append(test.args, "--path", t.TempDir())...)
+			if code != cmd.ExitUsage || !strings.Contains(stderr, test.want) {
+				t.Fatalf("code=%d stderr=%q, want %q", code, stderr, test.want)
+			}
+		})
+	}
+}
+
 func TestLocalizationsUploadInvalidLocaleFlagExitsUsage(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_KEY_ID", "")

@@ -969,8 +969,8 @@ Examples:
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("localizations upload: %w", err))
 			}
-			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
-				return appInfoRequiresAppInfoTypeError(d, "upload")
+			if err := RejectOtherUploadTarget(d, fs, normalizedType); err != nil {
+				return err
 			}
 
 			if err := d.RejectBlankFlags(fs, "locale"); err != nil {
@@ -1272,6 +1272,22 @@ func ValidateVersionIDForUpload(d *shared.Deps, version string) error {
 	version = strings.TrimSpace(version)
 	if strings.Contains(version, ".") && shared.IsAppStoreVersionString(version) {
 		return d.UsageError("--version expects an App Store version ID; pass an ID from asc versions list")
+	}
+	return nil
+}
+
+// RejectOtherUploadTarget fails when an upload names a target that its
+// localization type does not write to.
+func RejectOtherUploadTarget(d *shared.Deps, fs *flag.FlagSet, localizationType string) error {
+	if localizationType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
+		return appInfoRequiresAppInfoTypeError(d, "upload")
+	}
+	if localizationType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
+		return shared.WithDiagnostic(
+			d.WithUsageHint(d.UsageError("--version requires --type version"), "Pass --type version to upload version localizations, or omit --version to upload app-info localizations."),
+			shared.DiagnosticConflictingInput,
+			"--version",
+		)
 	}
 	return nil
 }

@@ -479,6 +479,10 @@ Examples:
 				return d.UsageErr(fmt.Errorf("app-setup localizations upload: %w", err))
 			}
 
+			if err := localizationscli.RejectOtherUploadTarget(d, fs, normalizedType); err != nil {
+				return err
+			}
+
 			if err := d.RejectBlankFlags(fs, "locale"); err != nil {
 				return err
 			}
