@@ -226,6 +226,12 @@ func TestSetMedicalDeviceDeclarationPrefersExactContentIDRequirements(t *testing
 							"options":[
 								{"value":"USA"}
 							]
+						},
+						"$[*].medicalDeviceData.registrationInfo[0].countriesOrRegions":{
+							"attributeName":"countriesOrRegions",
+							"options":[
+								{"value":"GBR"}
+							]
 						}
 					}
 				}`))
