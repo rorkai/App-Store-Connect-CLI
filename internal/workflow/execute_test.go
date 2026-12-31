@@ -2129,3 +2129,36 @@ func TestRun_ResumeRestoresOutputsInOrder(t *testing.T) {
 		t.Errorf("outputs = %v, want the declared step name", result.Outputs)
 	}
 }
+
+// The condition of a finished sub-workflow can read false on resume. Its
+// outputs must still be those of its last call, not of the last key in the
+// alphabet or of a call that a later one replaced.
+func TestRun_ResumeRestoresSkippedSubWorkflowLikeItRan(t *testing.T) {
+	for name, tc := range map[string]struct{ steps, want string }{
+		"tenth step after second": {`"true", {"workflow": "find", "with": {"ID": "two"}}, "true", "true", "true", "true", "true", "true", "true", {"workflow": "find", "with": {"ID": "ten"}}`, "ten"},
+		"last call found nothing": {`{"workflow": "find", "with": {"ID": "old"}}, {"workflow": "find", "with": {"ID": ""}}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{"workflows": {
+				"ship": {"steps": [{"workflow": "many", "if": "WF_TEST_MANY"}, "exit 7"]},
+				"many": {"steps": [%s]},
+				"find": {"steps": [
+					{"name": "lookup", "if": "ID != ''", "run": "echo '{\"id\":\"'$ID'\"}'", "outputs": {"ID": "$.id"}},
+					"true"
+				]}
+			}}`, tc.steps))
+			opts := runOpts("ship")
+			opts.WorkflowFile = workflowPath
+			opts.StateDir = filepath.Join(dir, "runs")
+			t.Setenv("WF_TEST_MANY", "1")
+			first, _ := Run(context.Background(), def, opts)
+			t.Setenv("WF_TEST_MANY", "0")
+			opts.ResumeRunID = first.RunID
+			resumed, _ := Run(context.Background(), def, opts)
+			if got := resumed.Outputs["lookup"]["ID"]; !resumed.Resumed || got != tc.want {
+				t.Errorf("restored ID %q, want %q (%+v)", got, tc.want, resumed)
+			}
+		})
+	}
+}

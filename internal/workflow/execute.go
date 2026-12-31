@@ -358,15 +358,22 @@ func (r *runner) updateResultOutputs() {
 }
 
 // restoreOutputs records the saved outputs of a step that finished before this
-// resume but is skipped now, or of the finished steps in its sub-workflow.
-func (r *runner) restoreOutputs(skippedKey string) {
+// resume but is skipped now. It follows a sub-workflow the way it ran, so a
+// later call replaces what an earlier one produced.
+func (r *runner) restoreOutputs(step Step, stepKey string) {
 	if r.state == nil {
 		return
 	}
-	for _, stepKey := range slices.Sorted(maps.Keys(r.state.Steps)) {
-		if step := r.state.Steps[stepKey]; step.Status == "ok" && strings.HasPrefix(stepKey+"/", skippedKey+"/") {
-			r.recordOutputs(stepKey, step.Name, step.Outputs)
-		}
+	if persisted := r.state.Steps[stepKey]; persisted.Status == "ok" {
+		r.recordOutputs(stepKey, persisted.Name, persisted.Outputs)
+	}
+	ref := strings.TrimSpace(step.Workflow)
+	if ref == "" || !r.hasChildState(stepKey) {
+		return
+	}
+	r.resetOutputs(ref)
+	for i, child := range r.def.Workflows[ref].Steps {
+		r.restoreOutputs(child, appendStepKey(stepKey, ref, i+1))
 	}
 }
 
@@ -477,7 +484,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 				fmt.Fprintf(r.opts.Stderr, "Warning: workflow %q step %d: if %q is not a supported condition, so the step is skipped; %v. A future major release will reject it.\n", workflowName, idx, step.If, err)
 			}
 			if !pass {
-				r.restoreOutputs(stepKey)
+				r.restoreOutputs(step, stepKey)
 				sr.Status = "skipped"
 				sr.DurationMS = time.Since(stepStart).Milliseconds()
 				r.recordStep(stepKey, sr)
