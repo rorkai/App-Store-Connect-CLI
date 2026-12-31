@@ -960,9 +960,9 @@ func TestTextFilesRefuseReferenceText(t *testing.T) {
 
 	// The registry has no POST, so sending the new language would fail the test.
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions"),
+	reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[versionString]=1.0", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS"}}],"links":{}}`))
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations"),
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	_, stderr, code := runWithDeps(t, stubClient(t, reg), "metadata", "keywords", "apply", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "create"), "--confirm")
 	if code == 0 || !strings.Contains(stderr, "description holds only an @env: or @file: reference") {
