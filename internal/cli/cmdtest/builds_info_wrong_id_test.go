@@ -16,9 +16,9 @@ func TestBuildsInfoSaysWhatAWrongBuildIDIs(t *testing.T) {
 	for _, test := range []struct {
 		name, id, path, body, want string
 	}{
-		{"build number", "42", "", "", "asc builds info --app APP_ID --build-number 42 --platform PLATFORM"},
-		{"upload with build", id, "/v1/buildUploads/" + id, `{"data":{"type":"buildUploads","id":"` + id + `","relationships":{"build":{"data":{"type":"builds","id":"build-1"}}}},"links":{}}`, "asc builds info --build-id build-1"},
-		{"upload without build", id, "/v1/buildUploads/" + id, `{"data":{"type":"buildUploads","id":"` + id + `"},"links":{}}`, "asc builds wait --build-id " + id},
+		{"dotted build number", "1.2.3", "", "", "asc builds info --app APP_ID --build-number 1.2.3 --platform PLATFORM"},
+		{"upload", id, "/v1/buildUploads/" + id, `{"data":{"type":"buildUploads","id":"` + id + `","attributes":{"state":{"state":"PROCESSING"}}},"links":{}}`, "asc builds wait --build-id " + id},
+		{"failed upload", id, "/v1/buildUploads/" + id, `{"data":{"type":"buildUploads","id":"` + id + `","attributes":{"state":{"state":"FAILED"}}},"links":{}}`, "that failed, so it has no build. Read the reason with asc builds uploads view --id " + id},
 		{"pre-release version", id, "/v1/preReleaseVersions/" + id, `{"data":{"type":"preReleaseVersions","id":"` + id + `"},"links":{}}`, "asc testflight pre-release builds list --id " + id},
 		{"App Store version", id, "/v1/appStoreVersions/" + id, `{"data":{"type":"appStoreVersions","id":"` + id + `"},"links":{}}`, "asc versions view --version-id " + id + " --include-build"},
 		{"unknown", id, "", "", "asc builds list --app APP_ID"},

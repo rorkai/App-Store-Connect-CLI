@@ -73,7 +73,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 					failedUpload, uploadFailure = upload, err
 					return nil, false, err
 				}
-				buildID, err := BuildIDForUpload(upload)
+				buildID, err := buildIDForUpload(upload)
 				if err != nil {
 					return nil, false, err
 				}
@@ -145,7 +145,7 @@ func WaitForBuildOfUpload(ctx context.Context, stderr io.Writer, client *asc.Cli
 		if err := BuildUploadFailureError(upload); err != nil {
 			return nil, false, err
 		}
-		buildID, err := BuildIDForUpload(upload)
+		buildID, err := buildIDForUpload(upload)
 		if err != nil || buildID == "" {
 			return nil, false, err
 		}
@@ -323,7 +323,7 @@ func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID
 		if err := BuildUploadFailureError(upload); err != nil {
 			return nil, false, enrichBuildUploadFailure(ctx, client, appID, upload, err)
 		}
-		buildID, err := BuildIDForUpload(upload)
+		buildID, err := buildIDForUpload(upload)
 		if err != nil {
 			return nil, false, err
 		}
@@ -475,9 +475,7 @@ type buildUploadRelationships struct {
 	Build *asc.Relationship `json:"build,omitempty"`
 }
 
-// BuildIDForUpload returns the ID of the build that App Store Connect created
-// from upload, which must be read with include=build, or "" when it has none yet.
-func BuildIDForUpload(upload *asc.BuildUploadResponse) (string, error) {
+func buildIDForUpload(upload *asc.BuildUploadResponse) (string, error) {
 	if upload == nil || len(upload.Data.Relationships) == 0 {
 		return "", nil
 	}

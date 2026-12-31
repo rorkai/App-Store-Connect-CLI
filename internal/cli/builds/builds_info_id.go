@@ -2,7 +2,6 @@ package builds
 
 import (
 	"context"
-	"strings"
 	"sync"
 	"time"
 
@@ -20,22 +19,19 @@ func withBuildInfoIDRecovery(ctx context.Context, client *asc.Client, buildID st
 	if buildID == "" || !asc.IsNotFound(err) {
 		return err
 	}
-	hint, id := describeWrongBuildID(ctx, client, buildID)
-	if hint == "" {
+	hint, placeholder := describeWrongBuildID(ctx, client, buildID)
+	quoted, ok := shared.ShellQuote(buildID)
+	if hint == "" || !ok {
 		return withBuildIDNotFoundRecovery(err)
 	}
-	quoted, ok := shared.ShellQuote(id)
-	if !ok {
-		return withBuildIDNotFoundRecovery(err)
-	}
-	return shared.WithDiagnostic(shared.WithRecoveryTemplate(err, hint, "FOUND_ID", quoted), shared.DiagnosticResourceNotFound, "--build-id")
+	return shared.WithDiagnostic(shared.WithRecoveryTemplate(err, hint, placeholder, quoted), shared.DiagnosticResourceNotFound, "--build-id")
 }
 
 // describeWrongBuildID returns the hint for buildID, or "" when nothing shows
-// what it is, and the ID that replaces FOUND_ID in the hint.
+// what it is, and the placeholder that stands for buildID in the hint.
 func describeWrongBuildID(ctx context.Context, client *asc.Client, buildID string) (shared.JSONHint, string) {
-	if strings.Trim(buildID, "0123456789.") == "" {
-		return "This is a number, and --build-id takes the build's ID. If it is a build number, use asc builds info --app APP_ID --build-number FOUND_ID --platform PLATFORM.", buildID
+	if shared.IsAppStoreVersionString(buildID) {
+		return "This is a number, and --build-id takes the build's ID. If it is a build number, use asc builds info --app APP_ID --build-number BUILD_NUMBER --platform PLATFORM.", "BUILD_NUMBER"
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, buildIDLookupTimeout)
@@ -44,7 +40,7 @@ func describeWrongBuildID(ctx context.Context, client *asc.Client, buildID strin
 	var preRelease, version bool
 	var reads sync.WaitGroup
 	reads.Go(func() {
-		if resp, err := client.GetBuildUpload(ctx, buildID, asc.WithBuildUploadInclude([]string{"build"})); err == nil {
+		if resp, err := client.GetBuildUpload(ctx, buildID); err == nil {
 			upload = resp
 		}
 	})
@@ -59,15 +55,14 @@ func describeWrongBuildID(ctx context.Context, client *asc.Client, buildID strin
 	reads.Wait()
 
 	switch {
+	case shared.BuildUploadFailureError(upload) != nil:
+		return "This is the ID of a build upload that failed, so it has no build. Read the reason with asc builds uploads view --id UPLOAD_ID.", "UPLOAD_ID"
 	case upload != nil:
-		if linked, err := shared.BuildIDForUpload(upload); err == nil && linked != "" {
-			return "This is the ID of a build upload. Its build is asc builds info --build-id FOUND_ID.", linked
-		}
-		return "This is the ID of a build upload that has no build yet. Read its state with asc builds uploads view --id FOUND_ID, or wait for its build with asc builds wait --build-id FOUND_ID.", buildID
+		return "This is the ID of a build upload. Get its build with asc builds wait --build-id UPLOAD_ID, which also waits for a build that is not ready yet, or read the state of the upload with asc builds uploads view --id UPLOAD_ID.", "UPLOAD_ID"
 	case preRelease:
-		return "This is the ID of a pre-release version. List its builds with asc testflight pre-release builds list --id FOUND_ID.", buildID
+		return "This is the ID of a pre-release version. List its builds with asc testflight pre-release builds list --id PRE_RELEASE_VERSION_ID.", "PRE_RELEASE_VERSION_ID"
 	case version:
-		return "This is the ID of an App Store version. See its build with asc versions view --version-id FOUND_ID --include-build.", buildID
+		return "This is the ID of an App Store version. See its build with asc versions view --version-id VERSION_ID --include-build.", "VERSION_ID"
 	}
 	return "", ""
 }

@@ -196,7 +196,7 @@ func TestRun_BuildsInfoDirectIDNotFoundJSONRecovery(t *testing.T) {
 			reg.Register(test.request, asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","detail":"private-provider-detail"}]}`))
 			if test.wantHint {
 				for _, lookup := range []asctest.Matcher{
-					asctest.GET("/v1/buildUploads/"+rejected, "include=build"),
+					asctest.GET("/v1/buildUploads/" + rejected),
 					asctest.GET("/v1/preReleaseVersions/" + rejected),
 					asctest.GET("/v1/appStoreVersions/" + rejected),
 				} {
