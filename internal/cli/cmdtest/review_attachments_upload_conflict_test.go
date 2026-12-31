@@ -162,11 +162,14 @@ func TestReviewAttachmentsUploadReplacesAndWaits(t *testing.T) {
 		states        []string
 		wantExit      int
 		want, notWant string
+		flags         []string
 	}{
-		{"complete", 204, 201, attachment("AWAITING_UPLOAD"), []string{"UPLOAD_COMPLETE", "COMPLETE"}, 0, `"replacedAttachmentIds":["att-old"]`, "Hint:"},
-		{"processing fails", 204, 201, attachment("AWAITING_UPLOAD"), []string{"FAILED"}, cmd.ExitError, "App Store Connect marked attachment att-1 as FAILED", "attachments-list"},
-		{"delete refused", 409, 0, "", nil, cmd.ExitConflict, "nothing was uploaded: failed to delete attachment att-old", "Deleted attachment"},
-		{"upload refused after the delete", 204, 409, conflict, nil, cmd.ExitConflict, "--replace had already deleted att-old (old.pdf). See what the review detail holds with `asc review attachments-list --review-detail detail-1`", "with --replace --confirm"},
+		{"complete", 204, 201, attachment("AWAITING_UPLOAD"), []string{"UPLOAD_COMPLETE", "COMPLETE"}, 0, `"replacedAttachmentIds":["att-old"]`, "Hint:", nil},
+		{"processing fails", 204, 201, attachment("AWAITING_UPLOAD"), []string{"FAILED"}, cmd.ExitError, "App Store Connect marked attachment att-1 as FAILED", "attachments-list", nil},
+		{"processing failure names the deletion in JSON", 204, 201, attachment("AWAITING_UPLOAD"), []string{"FAILED"}, cmd.ExitError, "--replace had already deleted the previous attachment.", "attachments-list", []string{"--error-format", "json"}},
+		{"wait runs out", 204, 201, attachment("AWAITING_UPLOAD"), []string{"UPLOAD_COMPLETE"}, cmd.ExitError, "did not finish processing it within --timeout 500ms in state UPLOAD_COMPLETE; do not upload it again", "ASC_TIMEOUT", []string{"--timeout", "500ms"}},
+		{"delete refused", 409, 0, "", nil, cmd.ExitConflict, "nothing was uploaded: failed to delete attachment att-old", "Deleted attachment", nil},
+		{"upload refused after the delete", 204, 409, conflict, nil, cmd.ExitConflict, "--replace had already deleted att-old (old.pdf). See what the review detail holds with `asc review attachments-list --review-detail detail-1`", "with --replace --confirm", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
@@ -195,9 +198,66 @@ func TestReviewAttachmentsUploadReplacesAndWaits(t *testing.T) {
 			for _, state := range tc.states {
 				reg.Register(asctest.GET("/v1/appStoreReviewAttachments/att-1"), asctest.JSON(200, attachment(state)))
 			}
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "attachments-upload", "--version-id", "version-1", "--file", file,
-				"--replace", "--confirm", "--wait", "--poll-interval", "1s", "--output", "json")
-			if code != tc.wantExit || !strings.Contains(stdout+stderr, tc.want) || strings.Contains(stderr, tc.notWant) {
+			args := []string{"review", "attachments-upload", "--version-id", "version-1", "--file", file, "--replace", "--confirm", "--wait", "--poll-interval", "1s", "--output", "json"}
+			if len(tc.flags) > 0 && tc.flags[0] == "--error-format" {
+				args = append(tc.flags, args...)
+			} else {
+				args = append(args, tc.flags...)
+			}
+			d, stdout, stderr := newTestDeps(t, stubClient(t, reg))
+			code := runWithDepsOnFakeClock(t, d, "1.2.3", args...)
+			if code != tc.wantExit || !strings.Contains(stdout.String()+stderr.String(), tc.want) || strings.Contains(stderr.String(), tc.notWant) {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+		})
+	}
+}
+
+// Catches --replace deleting an attachment although the target is not certain
+// or the file cannot be uploaded: every case must stop before a DELETE.
+func TestReviewAttachmentsReplaceStopsBeforeDeleting(t *testing.T) {
+	redirect := func(location string) asctest.Responder {
+		return func(req *http.Request) (*http.Response, error) {
+			resp, err := asctest.JSON(http.StatusTemporaryRedirect, `{}`)(req)
+			resp.Header.Set("Location", location)
+			return resp, err
+		}
+	}
+	versionDetail := asctest.GET("/v1/appStoreVersions/version-1/appStoreReviewDetail")
+	for _, tc := range []struct {
+		name     string
+		fileName string
+		target   []string
+		stubs    func(*asctest.Registry)
+		want     string
+	}{
+		{"blank selector", "review.pdf", []string{"--review-detail", "detail-1", "--version-id", ""}, nil, "--version-id must not be empty"},
+		{"blank file name", " ", []string{"--review-detail", "detail-1"}, nil, "App Store Connect requires a file name"},
+		{"redirected detail", "review.pdf", []string{"--version-id", "version-1"}, func(reg *asctest.Registry) {
+			reg.Register(versionDetail, redirect("/v1/appStoreVersions/version-2/appStoreReviewDetail"))
+		}, "failed to read the review detail"},
+		{"redirected list", "review.pdf", []string{"--version-id", "version-1"}, func(reg *asctest.Registry) {
+			reg.Register(versionDetail, asctest.JSON(200, `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{}}}`))
+			reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1/appStoreReviewAttachments", "limit=200"), redirect("/v1/appStoreReviewDetails/detail-2/appStoreReviewAttachments"))
+		}, "failed to list the attachments to replace"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.fileName == " " && runtime.GOOS == "windows" {
+				t.Skip("Windows trims trailing spaces from path components")
+			}
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			file := filepath.Join(t.TempDir(), tc.fileName)
+			if err := os.WriteFile(file, []byte("named"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			reg := asctest.NewRegistry(t)
+			if tc.stubs != nil {
+				tc.stubs(reg)
+			}
+			args := append([]string{"review", "attachments-upload", "--file", file, "--replace", "--confirm"}, tc.target...)
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+			if code == 0 || stdout != "" || !strings.Contains(stderr, tc.want) {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 			}
 		})
@@ -212,20 +272,32 @@ func TestReviewAttachmentsListTakesVersionSelectors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
+	// The app is configured only for the first lookup: a later change must not
+	// move the command to another app.
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[versionString]=1.2", "filter[platform]=IOS", "limit=10"),
 		asctest.JSON(200, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2","platform":"IOS"}}]}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreReviewDetail"), asctest.JSON(200, detail))
 	reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1/appStoreReviewAttachments"), asctest.JSON(200, attachments))
-	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "attachments-list", "--app", "100000001", "--version", "1.2", "--output", "json")
-	if code != 0 || !strings.Contains(stdout, `"id":"att-1"`) {
-		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	d, out, errOut := newTestDeps(t, stubClient(t, reg))
+	lookupEnv, lookups := d.LookupEnv, 0
+	d.LookupEnv = func(name string) (string, bool) {
+		if name != "ASC_APP_ID" {
+			return lookupEnv(name)
+		}
+		if lookups++; lookups == 1 {
+			return "100000001", true
+		}
+		return "200000002", true
+	}
+	if code := cmd.RunWithDeps([]string{"review", "attachments-list", "--version", "1.2", "--output", "json"}, "1.2.3", d); code != 0 || !strings.Contains(out.String(), `"id":"att-1"`) {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 
 	reg = asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1", "fields[appStoreReviewDetails]=appStoreVersion", "include=appStoreVersion"),
 		asctest.JSON(200, `{"data":{"type":"appStoreReviewDetails","id":"detail-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`))
-	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "review", "attachments-list", "--review-detail", "detail-1", "--version-id", "version-9")
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "attachments-list", "--review-detail", "detail-1", "--version-id", "version-9")
 	if code == 0 || stdout != "" || !strings.Contains(stderr, `review detail "detail-1" belongs to version "version-1", not "version-9"`) {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}

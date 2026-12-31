@@ -19,10 +19,13 @@ other than IOS). Selectors given together must belong together.`
 type reviewAttachmentTarget struct {
 	fs                                            *flag.FlagSet
 	detailID, versionID, appID, version, platform *string
+	// app is what validate found, so a later change of the configuration cannot
+	// point resolve at another app.
+	app shared.AppSelector
 }
 
-func bindReviewAttachmentTarget(fs *flag.FlagSet) reviewAttachmentTarget {
-	return reviewAttachmentTarget{
+func bindReviewAttachmentTarget(fs *flag.FlagSet) *reviewAttachmentTarget {
+	return &reviewAttachmentTarget{
 		fs:        fs,
 		detailID:  shared.BindResourceIDFlag(fs, "review-detail", "appStoreReviewDetails", "App Store review detail ID"),
 		versionID: shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID: use that version's review detail"),
@@ -32,11 +35,15 @@ func bindReviewAttachmentTarget(fs *flag.FlagSet) reviewAttachmentTarget {
 	}
 }
 
-func (t reviewAttachmentTarget) validate(d *shared.Deps) error {
+func (t *reviewAttachmentTarget) validate(d *shared.Deps) error {
 	version := strings.TrimSpace(*t.version)
 	if strings.TrimSpace(*t.detailID+*t.versionID+version) == "" {
 		return d.RequiredFlagError("--review-detail", "--review-detail is required; or pass --version-id, or --app with --version")
 	}
+	if err := d.RejectBlankFlags(t.fs, "review-detail", "version-id", "app", "version", "platform"); err != nil {
+		return err
+	}
+	t.app = d.ResolveAppSelector(*t.appID)
 	if version != "" && strings.TrimSpace(*t.versionID) != "" {
 		return shared.WithDiagnostic(d.InvalidUsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version")
 	}
@@ -46,7 +53,7 @@ func (t reviewAttachmentTarget) validate(d *shared.Deps) error {
 		}
 		return nil
 	}
-	if d.ResolveAppSelector(*t.appID).Value == "" {
+	if t.app.Value == "" {
 		return d.RequiredFlagError("--app", "--app is required with --version (or set ASC_APP_ID)")
 	}
 	if _, err := shared.NormalizeAppStoreVersionPlatform(*t.platform); err != nil {
@@ -57,10 +64,12 @@ func (t reviewAttachmentTarget) validate(d *shared.Deps) error {
 
 // resolve returns the ID of the selected review detail after checking that
 // every selector given belongs to it. A configured app is only checked against
-// a version, so a standalone --review-detail keeps working beside it.
-func (t reviewAttachmentTarget) resolve(ctx context.Context, d *shared.Deps, client *asc.Client, command string) (string, error) {
+// a version, so a standalone --review-detail keeps working beside it. Redirected
+// reads are refused, so another version's detail cannot stand in.
+func (t *reviewAttachmentTarget) resolve(ctx context.Context, client *asc.Client, command string) (string, error) {
 	detailID, versionID := strings.TrimSpace(*t.detailID), strings.TrimSpace(*t.versionID)
-	app := d.ResolveAppSelector(*t.appID)
+	app := t.app
+	ctx = asc.WithNoRedirectReads(ctx)
 	if version := strings.TrimSpace(*t.version); version != "" {
 		appID, err := shared.ResolveScopedAppID(ctx, client, app)
 		if err != nil {
