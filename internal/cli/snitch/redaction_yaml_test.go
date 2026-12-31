@@ -964,6 +964,36 @@ status: failed`,
 			want:  "kind: Secret\nstringData:\n  config: [REDACTED]\n    [REDACTED]\n  # comment\nstatus: failed",
 		},
 		{
+			name:  "alias of a named credential on the next line",
+			input: "source: &shared DEMO_VALUE\nenv:\n  - name: API_TOKEN\n    value: # shared\n      *shared",
+			want:  "source: &shared [REDACTED]\nenv:\n  - name: API_TOKEN\n    value: [REDACTED]\n",
+		},
+		{
+			name:  "comment between a named credential and its value",
+			input: "- name: API_TOKEN\n  value:\n  # comment\n    DEMO_VALUE\n  other: plain",
+			want:  "- name: API_TOKEN\n  value: [REDACTED]\n  # comment\n  other: plain",
+		},
+		{
+			name:  "comments between Kubernetes Secret keys, aliases and values",
+			input: "source: &shared DEMO_VALUE\n---\nkind: Secret\nlabels: &shared DEMO_VALUE\nstringData:\n  config: # generated\n    DEMO_VALUE\n  other:\n    *shared\nstatus: failed",
+			want:  "source: &shared DEMO_VALUE\n---\nkind: Secret\nlabels: &shared [REDACTED]\nstringData:\n  config: # generated\n    [REDACTED]\n  other:\n    [REDACTED]\nstatus: failed",
+		},
+		{
+			name:  "aliased credential with its value and anchor on later lines",
+			input: "source:\n  &shared\n  # comment\n  DEMO_VALUE\nenv:\n  API_TOKEN:\n    *shared\nstatus: failed",
+			want:  "source:\n  &shared [REDACTED]\nenv:\n  API_TOKEN: [REDACTED]\nstatus: failed",
+		},
+		{
+			name:  "anchors in flow collections keep their siblings",
+			input: "defaults: {source: &shared DEMO_VALUE, mode: fast, more: [&other \"DEMO_VALUE\", plain]}\nenv:\n  - {name: API_TOKEN, value: *shared}\n  - PASSWORD: *other",
+			want:  "defaults: {source: &shared [REDACTED], mode: fast, more: [&other [REDACTED], plain]}\nenv:\n  - {name: API_TOKEN, value: [REDACTED]}\n  - PASSWORD: *other",
+		},
+		{
+			name:  "credential aliases stay within their document",
+			input: "source: &shared plain\n---\nsource: &shared DEMO_VALUE\nenv: {API_TOKEN: *shared}",
+			want:  "source: &shared plain\n---\nsource: &shared [REDACTED]\nenv: {API_TOKEN: [REDACTED]}",
+		},
+		{
 			name:  "Kubernetes Secret value on the next line",
 			input: "kind: Secret\nstringData:\n  config:\n    DEMO_VALUE\n  tagged: !!str\n    DEMO_VALUE\nstatus: failed",
 			want:  "kind: Secret\nstringData:\n  config:\n    [REDACTED]\n  tagged: [REDACTED]\n    [REDACTED]\nstatus: failed",

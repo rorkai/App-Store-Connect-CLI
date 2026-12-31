@@ -1,6 +1,7 @@
 package snitch
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,7 +15,7 @@ var (
 	yamlCredentialFlowStart   = lazyMustCompile(`(?im)^([ \t]*(?:-[ \t]+)?` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*)([\[{])`)
 	yamlExplicitCredentialKey = lazyMustCompile(`(?i)^[ \t]*(?:-[ \t]+)?\?[ \t]+` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*(?:#[^\r\n]*)?$`)
 	yamlBlockScalarIndicator  = lazyMustCompile(`^[|>](?:[+-]?[1-9]?|[1-9][+-]?)$`)
-	yamlCredentialAlias       = lazyMustCompile(`(?im)(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*\*([a-z0-9_-]+)`)
+	yamlCredentialAlias       = lazyMustCompile(`(?im)(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*\*([a-z0-9_-]+)`)
 	yamlDocumentBoundary      = lazyMustCompile(`^(?:---|\.\.\.)(?:[ \t]|$)`)
 	yamlValueAlias            = lazyMustCompile(`\*([a-zA-Z0-9_-]+)\b`)
 	yamlAnchor                = lazyMustCompile(`&([a-zA-Z0-9_-]+)\b`)
@@ -504,40 +505,61 @@ func isYAMLMappingKeySuffix(suffix string, explicitKey bool) bool {
 }
 
 func redactYAMLCredentialAliases(value string) (string, bool) {
-	aliases := make(map[string]struct{})
-	for _, match := range yamlCredentialAlias.FindAllStringSubmatch(value, -1) {
-		aliases[match[1]] = struct{}{}
+	if !yamlCredentialAlias.MatchString(value) {
+		return value, false
 	}
-	return redactYAMLAnchorValues(value, aliases)
+	return redactEachYAMLDocument(value, func(lines []string) (string, bool) {
+		aliases := make(map[string]struct{})
+		for _, match := range yamlCredentialAlias.FindAllStringSubmatch(strings.Join(lines, ""), -1) {
+			aliases[match[1]] = struct{}{}
+		}
+		return redactYAMLAnchorValues(lines, aliases)
+	})
 }
 
 // redactYAMLAnchorValues redacts the value behind each anchor that a
-// credential's alias names.
-func redactYAMLAnchorValues(value string, aliases map[string]struct{}) (string, bool) {
-	if len(aliases) == 0 {
-		return value, false
-	}
-
-	lines := strings.SplitAfter(value, "\n")
+// credential's alias names. Inside a flow collection it keeps the properties
+// that follow on the same line.
+func redactYAMLAnchorValues(lines []string, aliases map[string]struct{}) (string, bool) {
 	changed := false
 	for line := 0; line < len(lines); line++ {
-		content, _ := splitLineEnding(lines[line])
-		for _, match := range yamlAnchor.FindAllStringSubmatchIndex(content, -1) {
+		content, ending := splitLineEnding(lines[line])
+		matches := yamlAnchor.FindAllStringSubmatchIndex(content, -1)
+		for _, match := range slices.Backward(matches) {
 			if _, sensitive := aliases[content[match[2]:match[3]]]; !sensitive {
 				continue
 			}
-			valueIndent, isValue := yamlAnchorValueIndent(content[:match[0]])
+			prefix := content[:match[0]]
+			if strings.LastIndexAny(prefix, "{[") > strings.LastIndexAny(prefix, "}]") {
+				if end := findYAMLFlowDelimiter(content, match[1], ','); end >= 0 {
+					if strings.TrimSpace(content[match[1]:end]) != redactionMarker {
+						content = content[:match[1]] + " " + redactionMarker + content[end:]
+						lines[line] = content + ending
+						changed = true
+					}
+					continue
+				}
+			}
+			valueIndent, isValue := yamlAnchorValueIndent(prefix)
 			if !isValue {
 				continue
 			}
 			var blockChanged bool
 			if lines, blockChanged = redactYAMLValueBlock(lines, line, content[:match[1]]+" ", content[match[1]:], valueIndent); blockChanged {
+				content, ending = splitLineEnding(lines[line])
 				changed = true
-				break
 			}
 		}
 	}
 	return strings.Join(lines, ""), changed
+}
+
+// isEmptyYAMLValue reports whether raw, the text behind a key, holds no value:
+// only node properties or a comment. The value may follow on later lines.
+func isEmptyYAMLValue(raw string) bool {
+	rest, _ := trimYAMLNodeProperties(raw)
+	rest = strings.TrimSpace(rest)
+	return rest == "" || strings.HasPrefix(rest, "#")
 }
 
 // redactYAMLValueBlock replaces the value inlineValue on lines[line] after
@@ -546,15 +568,20 @@ func redactYAMLValueBlock(lines []string, line int, prefix, inlineValue string, 
 	inlineValue = strings.TrimSpace(inlineValue)
 	end := line + 1
 	hasIndentedContent := false
-	for ; end < len(lines); end++ {
-		child, _ := splitLineEnding(lines[end])
-		if strings.TrimSpace(child) == "" {
+	for next := line + 1; next < len(lines); next++ {
+		child, _ := splitLineEnding(lines[next])
+		trimmed := strings.TrimSpace(child)
+		if trimmed == "" {
 			continue
 		}
 		if leadingIndent(child) <= indent {
+			if strings.HasPrefix(trimmed, "#") {
+				continue
+			}
 			break
 		}
 		hasIndentedContent = true
+		end = next + 1
 	}
 	if !hasIndentedContent && (inlineValue == "" || strings.HasPrefix(inlineValue, "#") || inlineValue == redactionMarker) {
 		return lines, false
@@ -572,6 +599,9 @@ func yamlAnchorValueIndent(prefix string) (int, bool) {
 	}
 	if strings.TrimSpace(prefix) == "-" {
 		return leadingIndent(prefix), true
+	}
+	if trimmed := strings.TrimSpace(prefix); trimmed == "" || strings.HasSuffix(trimmed, ",") || strings.HasSuffix(trimmed, "[") || strings.HasSuffix(trimmed, "{") {
+		return max(leadingIndent(prefix)-1, 0), true // on the line below its key or in a flow collection
 	}
 	return 0, false
 }

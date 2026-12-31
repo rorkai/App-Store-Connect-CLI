@@ -103,6 +103,9 @@ func (r *k8sYAMLRedactor) handleBlockScalarLine(line int, content, trimmed, endi
 		if trimmed == redactionMarker || trimmed == privateKeyRedactionMarker {
 			return true
 		}
+		if strings.HasPrefix(trimmed, "*") {
+			redactKubernetesYAMLAnchorAliases(r.lines, trimmed, r.anchorLocations)
+		}
 		r.lines[line] = content[:indent] + redactionMarker + ending
 		r.changed = true
 		return true
@@ -151,7 +154,7 @@ func (r *k8sYAMLRedactor) handleContainerLine(line int, content, trimmed, ending
 				} else if redactYAMLScalarContinuations(r.lines, line, indent, content, valueStart) {
 					r.changed = true
 				}
-			} else if kubernetesYAMLScalar(" "+content[valueStart:]) == "" {
+			} else if isEmptyYAMLValue(content[valueStart:]) {
 				r.blockIndent = indent
 			}
 		} else if isYAMLSequenceItemAtIndent(content, indent) {
@@ -397,6 +400,9 @@ func redactKubernetesYAMLAnchorDefinition(lines []string, location yamlAnchorLoc
 			nextContent, _ := splitLineEnding(lines[line])
 			trimmed := strings.TrimSpace(nextContent)
 			if trimmed != "" && leadingIndent(nextContent) <= indent {
+				if strings.HasPrefix(trimmed, "#") {
+					continue
+				}
 				break
 			}
 			if trimmed != "" {
@@ -667,8 +673,7 @@ func redactKubernetesYAMLScalar(content string, valueStart int) (string, bool, b
 	if value == "" || strings.HasPrefix(value, "#") || value == redactionMarker {
 		return content, false, false
 	}
-	remainder, _ := trimYAMLNodeProperties(value)
-	blockScalar := strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">") || remainder == ""
+	blockScalar := strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">") || isEmptyYAMLValue(value)
 	return content[:valueStart] + redactionMarker, true, blockScalar
 }
 
