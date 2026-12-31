@@ -358,7 +358,7 @@ func fillAppReviewSubmission(submissions []asc.ReviewSubmissionResource, match s
 			return string(submission.Attributes.Platform) != match
 		})
 	}
-	latest := selectLatestReviewSubmission(submissions)
+	latest := shared.LatestReviewSubmission(submissions)
 	if latest == nil {
 		return
 	}

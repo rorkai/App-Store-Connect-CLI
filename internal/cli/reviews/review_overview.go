@@ -482,15 +482,9 @@ func selectRelevantReviewSubmission(submissions []asc.ReviewSubmissionResource, 
 			}
 		}
 	}
-	if len(filtered) == 0 {
+	best := shared.LatestReviewSubmission(filtered)
+	if best == nil {
 		return nil
-	}
-
-	best := filtered[0]
-	for _, current := range filtered[1:] {
-		if shared.ShouldPreferLatestReviewSubmission(current, best) {
-			best = current
-		}
 	}
 
 	context := reviewSubmissionContext{

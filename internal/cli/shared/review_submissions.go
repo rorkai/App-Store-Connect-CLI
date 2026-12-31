@@ -90,8 +90,29 @@ func FetchAllReviewSubmissions(ctx context.Context, client *asc.Client, appID st
 	return aggregated.Data, nil
 }
 
-// ShouldPreferLatestReviewSubmission reports whether current should win over best when selecting the most relevant submission.
-func ShouldPreferLatestReviewSubmission(current, best asc.ReviewSubmissionResource) bool {
+// LatestReviewSubmission returns the most relevant submission, or nil when
+// there is none. The best submitted one and the best one without a submitted
+// date are chosen apart and then compared, so the order Apple lists them in
+// does not matter.
+func LatestReviewSubmission(submissions []asc.ReviewSubmissionResource) *asc.ReviewSubmissionResource {
+	var dated, undated *asc.ReviewSubmissionResource
+	for i := range submissions {
+		best := &undated
+		if _, ok := ParseRFC3339Date(submissions[i].Attributes.SubmittedDate); ok {
+			best = &dated
+		}
+		if *best == nil || shouldPreferLatestReviewSubmission(submissions[i], **best) {
+			*best = &submissions[i]
+		}
+	}
+	if dated == nil || (undated != nil && shouldPreferLatestReviewSubmission(*undated, *dated)) {
+		return undated
+	}
+	return dated
+}
+
+// shouldPreferLatestReviewSubmission reports whether current should win over best when selecting the most relevant submission.
+func shouldPreferLatestReviewSubmission(current, best asc.ReviewSubmissionResource) bool {
 	currentPriority := reviewSubmissionPriority(current.Attributes.SubmissionState)
 	bestPriority := reviewSubmissionPriority(best.Attributes.SubmissionState)
 

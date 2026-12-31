@@ -68,7 +68,7 @@ func TestShouldPreferLatestReviewSubmissionPrefersActiveSubmissionWithoutSubmitt
 		},
 	}
 
-	if !ShouldPreferLatestReviewSubmission(current, best) {
+	if !shouldPreferLatestReviewSubmission(current, best) {
 		t.Fatal("expected active ready-for-review submission to win")
 	}
 }
@@ -89,7 +89,7 @@ func TestShouldPreferLatestReviewSubmissionBreaksTiesByID(t *testing.T) {
 		},
 	}
 
-	if !ShouldPreferLatestReviewSubmission(current, best) {
+	if !shouldPreferLatestReviewSubmission(current, best) {
 		t.Fatal("expected larger ID to win deterministic tie-break")
 	}
 }
@@ -110,7 +110,7 @@ func TestShouldPreferLatestReviewSubmissionTreatsCompletingAsActive(t *testing.T
 		},
 	}
 
-	if !ShouldPreferLatestReviewSubmission(current, best) {
+	if !shouldPreferLatestReviewSubmission(current, best) {
 		t.Fatal("expected COMPLETING submission to stay in the active priority tier")
 	}
 }
