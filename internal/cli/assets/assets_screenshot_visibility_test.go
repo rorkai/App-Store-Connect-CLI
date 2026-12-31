@@ -60,8 +60,9 @@ func TestResumedScreenshotPollReadsSelectedSet(t *testing.T) {
 	}
 	// Catches a resume that times out because only the screenshot itself has its checksum.
 	listed = strings.Replace(asset, `,"sourceFileChecksum":"abc"`, "", 1)
-	if _, err := waitForScreenshotSettlement(withScreenshotNoWait(ctx, true), nil, client, "existing", "abc"); err != nil {
-		t.Fatalf("checksum missing from the set read: %v", err)
+	result, err = waitForScreenshotSettlement(withScreenshotNoWait(ctx, true), nil, client, "existing", "abc")
+	if err != nil || result.Attributes.SourceFileChecksum != "abc" {
+		t.Fatalf("checksum missing from the set read: result %+v, error %v", result, err)
 	}
 	present, trace = false, nil
 	_, err = waitForScreenshotSettlement(ctx, nil, client, "existing", "abc")
