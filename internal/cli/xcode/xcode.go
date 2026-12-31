@@ -784,7 +784,7 @@ func classifyXcodeLocalFailure(err error) error {
 	}
 	var toolFailure *localxcode.CommandFailureError
 	if errors.As(err, &toolFailure) {
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+		return withExportFailureHint(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, ""))
 	}
 	var reportedFailures *localxcode.ReportedTestFailuresError
 	if errors.As(err, &reportedFailures) {
