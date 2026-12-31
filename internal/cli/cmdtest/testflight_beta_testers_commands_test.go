@@ -305,6 +305,30 @@ func TestBetaCreateRejectsEmptyRelationshipFlagsBeforeRequest(t *testing.T) {
 	}
 }
 
+func TestBetaTestersRemoveByIDChecksTheApp(t *testing.T) {
+	for _, tc := range []struct {
+		name, testers, wantOut string
+	}{
+		{name: "tester without an email", testers: `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"firstName":"Anonymous","inviteType":"PUBLIC_LINK"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`, wantOut: `{"id":"tester-1","deleted":true}`},
+		{name: "tester of another app", testers: `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[id]=tester-1"), asctest.JSON(http.StatusOK, tc.testers))
+			if tc.wantOut != "" {
+				reg.Register(asctest.DELETE("/v1/betaTesters/tester-1"), asctest.JSON(http.StatusNoContent, ""))
+			}
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "remove", "--app", "app-1", "--id", "tester-1", "--confirm")
+			if strings.TrimSpace(stdout) != tc.wantOut || (err == nil) != (tc.wantOut != "") {
+				t.Fatalf("stdout=%q err=%v", stdout, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "nothing was removed") {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
+}
+
 func TestTestFlightBetaTestersRemoveOutput(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

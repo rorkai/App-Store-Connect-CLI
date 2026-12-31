@@ -648,7 +648,7 @@ func TestBetaManagementValidationErrors(t *testing.T) {
 		{
 			name:    "beta-testers remove missing email",
 			args:    []string{"testflight", "testers", "remove", "--app", "APP_ID"},
-			wantErr: "--email is required",
+			wantErr: "--email or --id is required",
 		},
 		{
 			name:    "beta-testers add-groups missing id",

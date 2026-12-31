@@ -185,6 +185,18 @@ func findBetaTesterIDByEmail(ctx context.Context, client *asc.Client, appID, ema
 	return tester.ID, nil
 }
 
+// findBetaTesterByID finds the tester with testerID among the testers of appID.
+func findBetaTesterByID(ctx context.Context, client *asc.Client, appID, testerID string) (asc.Resource[asc.BetaTesterAttributes], error) {
+	testers, err := client.GetBetaTesters(ctx, appID, asc.WithBetaTestersIDs([]string{testerID}))
+	if err != nil {
+		return asc.Resource[asc.BetaTesterAttributes]{}, err
+	}
+	if testers == nil || len(testers.Data) != 1 || testers.Data[0].ID != testerID {
+		return asc.Resource[asc.BetaTesterAttributes]{}, errBetaTesterNotFound
+	}
+	return testers.Data[0], nil
+}
+
 func findBetaTesterByEmail(ctx context.Context, client *asc.Client, appID, email string) (asc.Resource[asc.BetaTesterAttributes], error) {
 	var none asc.Resource[asc.BetaTesterAttributes]
 	testers, err := client.GetBetaTesters(ctx, appID, asc.WithBetaTestersEmail(email))
