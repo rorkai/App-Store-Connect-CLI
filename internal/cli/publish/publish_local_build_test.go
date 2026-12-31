@@ -2070,14 +2070,12 @@ func TestPublishAppStoreLocalBuildRefusesMetadataOfAnotherVersion(t *testing.T) 
 }
 
 func TestPublishStopsWhenTheUploadedBuildIsAlreadyRejected(t *testing.T) {
-	internalGroup := publishRequest{http.MethodGet, "/v1/apps/app-123/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true,"hasAccessToAllBuilds":true}}]}`}
 	for _, test := range []struct {
 		name       string
 		newCommand func(*shared.Deps) *ffcli.Command
 		args       []string
-		requests   []publishRequest
 	}{
-		{name: "testflight", newCommand: newPublishTestFlightCommand, args: []string{"--group", "Internal"}, requests: []publishRequest{internalGroup}},
+		{name: "testflight", newCommand: newPublishTestFlightCommand, args: []string{"--group", "Internal"}},
 		{name: "appstore", newCommand: newPublishAppStoreCommand},
 	} {
 		for _, state := range []string{asc.BuildProcessingStateFailed, asc.BuildProcessingStateInvalid} {
@@ -2085,16 +2083,23 @@ func TestPublishStopsWhenTheUploadedBuildIsAlreadyRejected(t *testing.T) {
 				stubPublishCommandSeams(t)
 				t.Cleanup(SetJournalRootForTest(t.TempDir()))
 				stubPublishIPAUpload(state)
-				waitForPublishBuildProcessingFn = func(d *shared.Deps, ctx context.Context, client *asc.Client, _, buildID string, interval time.Duration) (*asc.BuildResponse, error) {
-					return client.WaitForBuildProcessingTo(ctx, d.IO.ErrOut, buildID, interval)
-				}
-				scriptPublishRequests(t, append(test.requests, publishRequest{http.MethodGet, "/v1/builds/build-123", http.StatusOK, fmt.Sprintf(`{"data":{"type":"builds","id":"build-123","attributes":{"version":"42","processingState":%q}}}`, state)})...)
+				waitForPublishBuildProcessingFn = (*shared.Deps).WaitForBuildProcessingWithDetails
+				// Later reads fail: they must not hide the known state.
+				swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method != http.MethodGet {
+						t.Errorf("write after a rejected build: %s %s", req.Method, req.URL)
+					}
+					if req.URL.Path == "/v1/apps/app-123/betaGroups" {
+						return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true,"hasAccessToAllBuilds":true}}]}`)
+					}
+					return publishCommandJSONResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+				}))
 
 				stdout, _, err := runPublishCommand(t, test.newCommand, append([]string{
 					"--app", "app-123", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--output", "json",
 				}, test.args...))
-				if err == nil || !strings.Contains(err.Error(), state) {
-					t.Fatalf("error = %v, stdout = %s; want the %s build refused before any write", err, stdout, state)
+				if !asc.IsBuildProcessingFailure(err) {
+					t.Fatalf("error = %v, stdout = %s; want the %s build refused", err, stdout, state)
 				}
 			})
 		}
