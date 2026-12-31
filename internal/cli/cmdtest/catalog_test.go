@@ -416,18 +416,31 @@ func TestCatalogSubscriptionPricingPreservesAdditionalTiers(t *testing.T) {
 }
 
 // App Store Connect stores a price that starts today without its startDate, so
-// the same manifest must not replace the schedule on every run.
+// the same manifest must not replace the schedule on every run. A price that is
+// about to end is not the open-ended price the manifest asks for.
 func TestCatalogReapplyKeepsInAppPurchasePriceInEffect(t *testing.T) {
-	for _, startDate := range []string{"2026-10-02", "2026-10-01"} {
-		t.Run(startDate, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, startDate, endDate string
+	}{
+		{name: "starts today", startDate: "2026-10-02"},
+		{name: "started earlier", startDate: "2026-10-01"},
+		{name: "ends tomorrow", startDate: "2026-10-02", endDate: `,"endDate":"2026-10-03"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			server := catalogServer(t, map[string]string{
 				"/v1/apps/app-1/subscriptionGroups":                       `{"data":[],"links":{}}`,
 				"/v1/apps/app-1/inAppPurchasesV2":                         `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"productId":"p","name":"Coins","inAppPurchaseType":"NON_CONSUMABLE"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
 				"/v2/inAppPurchases/iap-1/pricePoints":                    `{"data":[{"type":"inAppPurchasePricePoints","id":"price","attributes":{"customerPrice":"9.99"}}],"links":{}}`,
 				"/v2/inAppPurchases/iap-1/iapPriceSchedule":               `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}}}`,
-				"/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"price"}}}}],"links":{}}`,
+				"/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null` + tc.endDate + `},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"price"}}}}],"links":{}}`,
 			})
-			out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"inAppPurchases":[{"productId":"p","name":"Coins","type":"NON_CONSUMABLE","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"`+startDate+`"}}]}`), "--output", "json")
+			out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"inAppPurchases":[{"productId":"p","name":"Coins","type":"NON_CONSUMABLE","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"`+tc.startDate+`"}}]}`), "--output", "json")
+			if tc.endDate != "" {
+				if err == nil || out != "" || !strings.Contains(err.Error(), "bounded price periods") {
+					t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
+				}
+				return
+			}
 			var receipt asc.CatalogResult
 			if decodeErr := json.Unmarshal([]byte(out), &receipt); err != nil || decodeErr != nil || len(receipt.Items) != 2 || receipt.Items[1].Kind != "inAppPurchasePricing" || receipt.Items[1].Action != "noop" {
 				t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
