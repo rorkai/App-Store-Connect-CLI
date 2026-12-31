@@ -366,11 +366,10 @@ func uploadLocalizationPreviews(ctx context.Context, d *shared.Deps, opts locali
 	}
 	var replaced []asc.Resource[asc.AppPreviewAttributes]
 	if opts.sync {
-		existing, err := client.GetAppPreviews(requestCtx, set.ID)
+		replaced, err = assets.GetAllAppPreviews(requestCtx, client, set.ID)
 		if err != nil {
 			return nil, err
 		}
-		replaced = existing.Data
 	}
 
 	// A rerun of sync replaces kept previews; a rerun of upload would duplicate them.

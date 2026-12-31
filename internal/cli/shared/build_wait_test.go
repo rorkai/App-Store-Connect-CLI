@@ -1546,3 +1546,23 @@ func TestWaitForBuildByNumberOrUploadFailureResolvesPreReleaseVersionOnce(t *tes
 		t.Fatalf("expected 1 pre-release version lookup across %d polls, got %d", buildCalls, preReleaseCalls)
 	}
 }
+
+// The details lookup may outlast the wait. The rejection Apple already
+// confirmed must not turn into a timeout then.
+func TestWaitForBuildByNumberOrUploadFailureKeepsRejectionWhenDetailsOutlastDeadline(t *testing.T) {
+	t.Cleanup(SetBuildUploadFailureDiagnosticsForTesting(func(ctx context.Context, _ *asc.Client, _ string, _ *asc.BuildUploadResponse) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}))
+	client := newBuildWaitTestClient(t, func(*http.Request) (*http.Response, error) {
+		return buildWaitJSONResponse(`{"data":{"type":"buildUploads","id":"upload-1","attributes":{"state":{"state":"FAILED","errors":[{"code":"90189","description":"Redundant Binary Upload"}]}}}}`)
+	})
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_, err := DefaultDeps().WaitForBuildByNumberOrUploadFailure(ctx, client, "app-1", "upload-1", "1.2.3", "42", "IOS", time.Second)
+		if err == nil || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "90189") {
+			t.Fatalf("error = %v, want the rejected upload", err)
+		}
+	})
+}

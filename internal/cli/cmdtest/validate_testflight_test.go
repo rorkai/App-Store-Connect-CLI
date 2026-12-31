@@ -19,6 +19,7 @@ type validateTestFlightFixture struct {
 	buildApp         string
 	betaReviewDetail string
 	buildLocs        string
+	buildLocsPage2   string
 }
 
 func newValidateTestFlightClient(t *testing.T, fixture validateTestFlightFixture) *asc.Client {
@@ -52,6 +53,12 @@ func newValidateTestFlightClient(t *testing.T, fixture validateTestFlightFixture
 			}
 			return jsonResponse(http.StatusNotFound, notFound)
 		case "/v1/builds/build-1/betaBuildLocalizations":
+			if req.URL.Query().Get("cursor") == "two" {
+				if fixture.buildLocsPage2 == "" {
+					return jsonResponse(http.StatusForbidden, `{"errors":[{"code":"FORBIDDEN","title":"Forbidden"}]}`)
+				}
+				return jsonResponse(http.StatusOK, fixture.buildLocsPage2)
+			}
 			if fixture.buildLocs != "" {
 				return jsonResponse(http.StatusOK, fixture.buildLocs)
 			}
@@ -182,6 +189,94 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 			check, ok := findCheck(report.Checks, test.wantCheck)
 			if !ok || check.Severity != validation.SeverityError {
 				t.Fatalf("expected blocking %s check, got %+v", test.wantCheck, report.Checks)
+			}
+		})
+	}
+}
+
+func TestValidateTestFlightDoesNotCheckNotesOfABuildItCannotUse(t *testing.T) {
+	tests := []struct {
+		name      string
+		mutate    func(*validateTestFlightFixture)
+		wantCheck string
+	}{
+		{
+			name:      "build of another app",
+			mutate:    func(f *validateTestFlightFixture) { f.buildApp = `{"data":{"type":"apps","id":"app-2"}}` },
+			wantCheck: "testflight.build.app_mismatch",
+		},
+		{
+			name:      "unknown build",
+			mutate:    func(f *validateTestFlightFixture) { f.build = "" },
+			wantCheck: "testflight.build.missing",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := validValidateTestFlightFixture()
+			// Reading the notes would fail on the second page.
+			fixture.buildLocs = `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/builds/build-1/betaBuildLocalizations?cursor=two"}}`
+			test.mutate(&fixture)
+
+			client := newValidateTestFlightClient(t, fixture)
+			stdout, _, _ := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "testflight", "--app", "app-1", "--build-id", "build-1")
+
+			var report validation.TestFlightReport
+			if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+				t.Fatalf("failed to parse JSON output: %v", err)
+			}
+			if len(report.Checks) != 1 || report.Checks[0].ID != test.wantCheck {
+				t.Fatalf("checks = %+v, want only %s", report.Checks, test.wantCheck)
+			}
+		})
+	}
+}
+
+func TestValidateTestFlightMissingProcessingStateBlocksStrictOnly(t *testing.T) {
+	fixture := validValidateTestFlightFixture()
+	fixture.build = `{"data":{"type":"builds","id":"build-1","attributes":{"version":"1.0","expired":false}}}`
+	client := newValidateTestFlightClient(t, fixture)
+
+	for _, strict := range []bool{false, true} {
+		args := []string{"validate", "testflight", "--app", "app-1", "--build-id", "build-1"}
+		if strict {
+			args = append(args, "--strict")
+		}
+		stdout, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, args...)
+		if (err != nil) != strict {
+			t.Fatalf("strict %v: error = %v", strict, err)
+		}
+		var report validation.TestFlightReport
+		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+			t.Fatalf("failed to parse JSON output: %v", err)
+		}
+		check, ok := findCheck(report.Checks, "testflight.build.processing_state_unverified")
+		if !ok || check.Severity != validation.SeverityWarning {
+			t.Fatalf("strict %v: checks = %+v, want an unverified processing state warning", strict, report.Checks)
+		}
+	}
+}
+
+func TestValidateTestFlightReadsEveryPageOfNotes(t *testing.T) {
+	fixture := validValidateTestFlightFixture()
+	fixture.buildLocs = `{"data":[{"type":"betaBuildLocalizations","id":"bbl-1","attributes":{"locale":"de-DE"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/builds/build-1/betaBuildLocalizations?cursor=two"}}`
+
+	for _, test := range []struct{ name, page2, wantErr string }{
+		{name: "notes on the second page", page2: validValidateTestFlightFixture().buildLocs},
+		{name: "second page fails", wantErr: "failed to fetch beta build localizations: page 2"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture.buildLocsPage2 = test.page2
+			client := newValidateTestFlightClient(t, fixture)
+			_, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "testflight", "--app", "app-1", "--build-id", "build-1", "--strict")
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q", err, test.wantErr)
 			}
 		})
 	}

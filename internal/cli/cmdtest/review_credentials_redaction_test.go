@@ -359,3 +359,29 @@ func stubTransport(t *testing.T, fn roundTripFunc) {
 	})
 	http.DefaultTransport = fn
 }
+
+func TestReviewEditsSendTheDemoPasswordWithItsSpaces(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	for _, tc := range []struct {
+		request asctest.Matcher
+		args    []string
+		status  int
+		body    string
+	}{
+		{asctest.PATCH("/v1/betaAppReviewDetails/detail-1"), []string{"testflight", "review", "edit", "--id", "detail-1"}, http.StatusOK, betaAppReviewDetailJSON()},
+		{asctest.PATCH("/v1/appStoreReviewDetails/detail-1"), []string{"review", "details-update", "--id", "detail-1"}, http.StatusOK, appStoreReviewDetailJSON()},
+		{asctest.POST("/v1/appStoreReviewDetails"), []string{"review", "details-create", "--version-id", "version-1", "--contact-first-name", "Dev", "--contact-last-name", "Support", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100"}, http.StatusCreated, appStoreReviewDetailJSON()},
+	} {
+		t.Run(strings.Join(tc.args[:2], " "), func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(tc.request, asctest.JSON(tc.status, tc.body))
+			_, stderr, err := runRootWithDeps(t, stubClient(t, reg), append(tc.args, "--demo-account-password", " pass word \n")...)
+			if err != nil {
+				t.Fatalf("stderr=%s err=%v", stderr, err)
+			}
+			if body := string(reg.Requests()[0].Body); !strings.Contains(body, `"demoAccountPassword":" pass word "`) {
+				t.Fatalf("body=%s", body)
+			}
+		})
+	}
+}
