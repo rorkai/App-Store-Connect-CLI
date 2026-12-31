@@ -641,20 +641,18 @@ Examples:
 
 					previews, ok := includedPreviews[set.ID]
 					if !ok {
-						requestCtx, cancel := d.Timeout(ctx)
-						previewsResp, err := client.GetAppPreviews(requestCtx, set.ID)
-						cancel()
+						fetched, err := client.GetAllAppPreviews(ctx, set.ID, d.Timeout)
 						if err != nil {
 							return fmt.Errorf("video-previews download: failed to fetch previews for set %s: %w", set.ID, err)
 						}
 
-						requestCtx, cancel = d.Timeout(ctx)
+						requestCtx, cancel := d.Timeout(ctx)
 						orderedIDs, err := getOrderedAppPreviewIDs(requestCtx, client, set.ID)
 						cancel()
 						if err != nil {
 							return fmt.Errorf("video-previews download: failed to fetch preview order for set %s: %w", set.ID, err)
 						}
-						previews = orderMediaForDownload(previewsResp.Data, orderedIDs, func(a asc.AppPreviewAttributes) string { return a.FileName })
+						previews = orderMediaForDownload(fetched, orderedIDs, func(a asc.AppPreviewAttributes) string { return a.FileName })
 					}
 
 					for idx, preview := range previews {
