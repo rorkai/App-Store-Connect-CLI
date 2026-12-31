@@ -208,10 +208,11 @@ Examples:
 
 			finalResp, err := createOrResumeSubscriptionReviewScreenshot(ctx, d, client, id, snapshot, info, checksum.Hash)
 			if err != nil {
+				err = shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("subscriptions review-screenshots create: %w", err), snapshot, info.Size())
 				if deletedID != "" {
-					d.NoteDeletedReviewScreenshot(deletedID)
+					err = d.AfterDeletedReviewScreenshot(deletedID, err)
 				}
-				return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("subscriptions review-screenshots create: %w", err), snapshot, info.Size())
+				return err
 			}
 
 			return d.PrintOutput(finalResp, *output.Output, *output.Pretty)

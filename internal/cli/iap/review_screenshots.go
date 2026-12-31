@@ -204,7 +204,7 @@ Examples:
 				}
 				defer func() {
 					if runErr != nil && deletedID != "" {
-						d.NoteDeletedReviewScreenshot(deletedID)
+						runErr = d.AfterDeletedReviewScreenshot(deletedID, runErr)
 					}
 				}()
 			}
@@ -268,16 +268,18 @@ func deleteOtherIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client 
 		return nil, "", nil
 	}
 	attributes := current.Data.Attributes
-	if state := attributes.AssetDeliveryState; state != nil && state.State != nil && strings.EqualFold(attributes.SourceFileChecksum, checksum) {
-		switch *state.State {
-		case "COMPLETE":
+	state := ""
+	if delivery := attributes.AssetDeliveryState; delivery != nil && delivery.State != nil {
+		state = *delivery.State
+	}
+	if strings.EqualFold(attributes.SourceFileChecksum, checksum) && state != "FAILED" {
+		if state == "COMPLETE" {
 			return current, "", nil
-		case "UPLOAD_COMPLETE":
-			waitCtx, waitCancel := contextWithAssetUploadTimeout(ctx, d)
-			defer waitCancel()
-			current, err = waitForIAPReviewScreenshotDelivery(waitCtx, d, client, id)
-			return current, "", err
 		}
+		waitCtx, waitCancel := contextWithAssetUploadTimeout(ctx, d)
+		defer waitCancel()
+		current, err = waitForIAPReviewScreenshotDelivery(waitCtx, d, client, id)
+		return current, "", err
 	}
 	if err := deleteIAPReviewScreenshot(requestCtx, client, id); err != nil && !asc.IsNotFound(err) {
 		return nil, "", fmt.Errorf("failed to delete the current review screenshot %q: %w", id, err)

@@ -22,6 +22,7 @@ import (
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 var (
@@ -551,6 +552,7 @@ func TestSubscriptionsSetupRechecksReviewScreenshotReplacedAfterValidation(t *te
 }
 
 func TestReviewScreenshotCreateReplace(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
 	path := filepath.Join(t.TempDir(), "review.png")
 	writeReviewScreenshotPNG(t, path)
 	checksum := fmt.Sprintf("%x", md5.Sum(reviewScreenshotPNG(t)))
@@ -605,6 +607,9 @@ func TestReviewScreenshotCreateReplace(t *testing.T) {
 				_, stderr, err := runRootWithDeps(t, stubServerClient(t, server), args...)
 				if (err != nil) != test.wantErr {
 					t.Fatalf("error = %v, want error %t; stderr = %q", err, test.wantErr, stderr)
+				}
+				if hint := shared.JSONRecoveryHint(err); len(writes) > 0 && !strings.Contains(hint, "previous review screenshot was already deleted") {
+					t.Fatalf("JSON hint = %q, want the deletion", hint)
 				}
 				if !slices.Equal(writes, test.wantWrites) {
 					t.Fatalf("writes = %v, want %v", writes, test.wantWrites)
