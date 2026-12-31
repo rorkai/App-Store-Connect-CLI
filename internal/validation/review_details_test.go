@@ -181,9 +181,14 @@ func TestReviewDetailsChecks_ReferenceText(t *testing.T) {
 		ContactEmail:        "dev@example.com",
 		ContactPhone:        "+1 408 555 0100",
 		DemoAccountPassword: "@env:ASC_DEMO_ACCOUNT_PASSWORD",
+		DemoAccountName:     "@file:/tmp/review user.txt",
 		Notes:               "Use @file:notes.txt as a sample",
 	})
-	if len(checks) != 1 || checks[0].ID != "review_details.value_reference" || checks[0].Field != "demoAccountPassword" || checks[0].Severity != SeverityError {
+	if len(checks) != 2 || checks[0].Field != "demoAccountName" {
+		t.Fatalf("checks = %+v", checks)
+	}
+	checks = checks[1:]
+	if checks[0].ID != "review_details.value_reference" || checks[0].Field != "demoAccountPassword" || checks[0].Severity != SeverityError {
 		t.Fatalf("checks = %+v", checks)
 	}
 	if strings.Contains(checks[0].Message+checks[0].Remediation, "ASC_DEMO_ACCOUNT_PASSWORD") {

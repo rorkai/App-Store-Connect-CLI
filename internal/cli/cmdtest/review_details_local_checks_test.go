@@ -298,6 +298,11 @@ func TestReviewDetailsRefuseReferenceText(t *testing.T) {
 			t.Fatalf("%v: exit %d stdout=%q stderr=%q", args[:3], code, stdout, stderr)
 		}
 	}
+	client, body := captureReviewDetailWrite(t, http.MethodPatch, "/v1/appStoreReviewDetails/detail-1")
+	runReviewDetailCommand(t, client, []string{"review", "details-update", "--id", "detail-1", "--notes", "@@env:NAME"})
+	if !strings.Contains(body(), `"notes":"@env:NAME"`) {
+		t.Fatalf("escaped text was not sent as it is: %s", body())
+	}
 }
 
 func TestReviewDetailsUpdateDoesNotRequireContactFields(t *testing.T) {

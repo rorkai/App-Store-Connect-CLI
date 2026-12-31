@@ -8,7 +8,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-const reviewDetailsDemoCredentialsRemediation = "demoAccountRequired is true, so provide both demoAccountName and demoAccountPassword, or set it to false if App Review needs no account. Use notes for supplemental reviewer guidance, not as a replacement for required credentials."
+const reviewDetailsDemoCredentialsRemediation = "With demoAccountRequired=true, provide both demoAccountName and demoAccountPassword, or set it to false if App Review needs no account. Use notes for supplemental reviewer guidance, not as a replacement for required credentials."
 
 // App Review has to be able to dial the contact number, so a value with too
 // few digits cannot be a reachable number. The upper bound stays well above
@@ -18,7 +18,7 @@ const (
 	maxReviewContactPhoneDigits = 20
 )
 
-var valueReferencePattern = &lazyregexp.Regexp{Expr: `^@(env|file):\S+$`}
+var valueReferencePattern = &lazyregexp.Regexp{Expr: `^@(env:\S+|file:[^\r\n]+)$`}
 
 // IsValueReference reports text that is nothing but an @env:NAME or @file:PATH
 // reference, which stands for a value and is never the value itself.
