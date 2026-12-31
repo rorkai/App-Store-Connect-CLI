@@ -91,6 +91,7 @@ func TestStatusDefaultJSONIncludesAllSections(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
+	registerStatusOnSale(reg, "app-1")
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
@@ -828,6 +829,8 @@ func TestStatusPlatformFiltersPlatformScopedSections(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
+	registerStatusOnSale(reg, "app-1")
+	registerStatusOnSale(reg, "app-1")
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
@@ -957,6 +960,7 @@ func TestStatusAppStorePaginatesBeforeChoosingLatestVersion(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
+	registerStatusOnSale(reg, "app-1")
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
@@ -1657,7 +1661,9 @@ func TestStatusDraftReviewSubmissionIsNotInFlight(t *testing.T) {
 				otherDraft = `,{"type":"reviewSubmissions","id":"draft-2","attributes":{"platform":"` + test.otherDraftPlatform + `","state":"READY_FOR_REVIEW","submittedDate":null}}`
 			}
 			client := statusUntilClient(t, map[string][]string{
-				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody(test.versionState)},
+				"/v1/apps/123456789/appStoreVersions":               {statusUntilVersionsBody(test.versionState)},
+				"/v1/apps/123456789/appAvailabilityV2":              {statusAppAvailabilityBody},
+				"/v2/appAvailabilities/a-1/territoryAvailabilities": {statusOnSaleTerritoriesBody},
 				"/v1/apps/123456789/reviewSubmissions": {`{"data":[{
 					"type":"reviewSubmissions",
 					"id":"draft-1",
@@ -1684,6 +1690,107 @@ func TestStatusDraftReviewSubmissionIsNotInFlight(t *testing.T) {
 			}
 			if payload.Submission.InFlight {
 				t.Error("inFlight = true for a draft review submission, want false")
+			}
+			if payload.Summary.Health != test.wantHealth || payload.Summary.NextAction != test.wantNextAction {
+				t.Errorf("summary = %+v, want health %s and next action %q", payload.Summary, test.wantHealth, test.wantNextAction)
+			}
+			commands := []string{}
+			for _, next := range payload.Summary.NextCommands {
+				commands = append(commands, next.Command)
+			}
+			if !slices.Equal(commands, test.wantCommands) {
+				t.Errorf("next commands = %q, want %q", commands, test.wantCommands)
+			}
+		})
+	}
+}
+
+const (
+	statusAppAvailabilityBody   = `{"data":{"type":"appAvailabilities","id":"a-1","attributes":{"availableInNewTerritories":true}}}`
+	statusOnSaleTerritoriesBody = `{"data":[
+		{"type":"territoryAvailabilities","id":"t-1","attributes":{"available":true,"contentStatuses":["AVAILABLE"]}},
+		{"type":"territoryAvailabilities","id":"t-2","attributes":{"available":true,"contentStatuses":["CANNOT_SELL"]}}
+	],"links":{}}`
+)
+
+func registerStatusOnSale(reg *asctest.Registry, appID string) {
+	reg.Register(asctest.GET("/v1/apps/"+appID+"/appAvailabilityV2"), asctest.JSON(http.StatusOK, statusAppAvailabilityBody))
+	reg.Register(asctest.GET("/v2/appAvailabilities/a-1/territoryAvailabilities", "limit=200"), asctest.JSON(http.StatusOK, statusOnSaleTerritoriesBody))
+}
+
+func TestStatusReportsLiveAppThatNoTerritorySells(t *testing.T) {
+	onSaleCommands := []string{
+		"asc pricing availability territory-availabilities --app 123456789",
+		"asc web business agreements list",
+	}
+	const blocked = `{"data":[
+		{"type":"territoryAvailabilities","id":"t-1","attributes":{"available":true,"contentStatuses":["CANNOT_SELL"]}},
+		{"type":"territoryAvailabilities","id":"t-2","attributes":{"available":false,"contentStatuses":["AVAILABLE"]}}
+	],"links":{}}`
+	zero, one := 0, 1
+	for _, test := range []struct {
+		name, state, territories   string
+		args                       []string
+		wantReads                  int
+		wantOnSale                 *int
+		wantHealth, wantNextAction string
+		wantCommands               []string
+		wantStderr                 string
+	}{
+		{"sold nowhere", "READY_FOR_DISTRIBUTION", blocked, nil, 2, &zero, "yellow", "The app is live, but on sale in no territory. Check its territories and the business agreements.", onSaleCommands, ""},
+		{"on sale", "READY_FOR_DISTRIBUTION", statusOnSaleTerritoriesBody, nil, 2, &one, "green", "No action needed.", []string{}, ""},
+		{"read fails", "READY_FOR_DISTRIBUTION", "", nil, 2, nil, "green", "No action needed.", []string{}, "Warning: could not read in how many territories the app is on sale"},
+		{"not live", "PENDING_DEVELOPER_RELEASE", blocked, nil, 0, nil, "yellow", "", nil, ""},
+		{"watch", "READY_FOR_DISTRIBUTION", blocked, []string{"--watch", "--max-polls", "1"}, 0, nil, "green", "No action needed.", []string{}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupStatusUntilTest(t)
+			reads := 0
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Path {
+				case "/v1/apps/123456789/appStoreVersions":
+					return statusJSONResponse(statusUntilVersionsBody(test.state)), nil
+				case "/v1/apps/123456789/appAvailabilityV2":
+					reads++
+					return statusJSONResponse(statusAppAvailabilityBody), nil
+				case "/v2/appAvailabilities/a-1/territoryAvailabilities":
+					reads++
+					if test.territories == "" {
+						return jsonHTTPResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"permission denied"}]}`), nil
+					}
+					return statusJSONResponse(test.territories), nil
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return jsonHTTPResponse(http.StatusNotFound, `{"errors":[{"status":"404"}]}`), nil
+			}))
+
+			args := append([]string{"status", "--app", "123456789", "--include", "appstore", "--output", "json"}, test.args...)
+			stdout, stderr, code := runWithDeps(t, client, args...)
+			if code != 0 || reads != test.wantReads {
+				t.Fatalf("exit code = %d, availability reads = %d, want 0 and %d; stderr=%q", code, reads, test.wantReads, stderr)
+			}
+			if !strings.Contains(stderr, test.wantStderr) || (test.wantStderr == "" && stderr != "") {
+				t.Errorf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+			var payload struct {
+				Summary struct {
+					Health       string                  `json:"health"`
+					NextAction   string                  `json:"nextAction"`
+					NextCommands []asc.StatusNextCommand `json:"nextCommands"`
+				} `json:"summary"`
+				AppStore struct {
+					TerritoriesOnSale *int `json:"territoriesOnSale"`
+				} `json:"appstore"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
+			}
+			got := payload.AppStore.TerritoriesOnSale
+			if (got == nil) != (test.wantOnSale == nil) || (got != nil && *got != *test.wantOnSale) {
+				t.Errorf("territoriesOnSale does not match: stdout=%s", stdout)
+			}
+			if test.wantCommands == nil {
+				return
 			}
 			if payload.Summary.Health != test.wantHealth || payload.Summary.NextAction != test.wantNextAction {
 				t.Errorf("summary = %+v, want health %s and next action %q", payload.Summary, test.wantHealth, test.wantNextAction)

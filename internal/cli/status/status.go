@@ -118,6 +118,16 @@ type appStoreSection struct {
 	State       string `json:"state,omitempty"`
 	Platform    string `json:"platform,omitempty"`
 	CreatedDate string `json:"createdDate,omitempty"`
+	// TerritoriesOnSale counts the territories that sell the app or take
+	// pre-orders. It is read only while the app has a live version, and stays
+	// out when that read fails.
+	TerritoriesOnSale    *int `json:"territoriesOnSale,omitempty"`
+	live                 bool
+	territoriesOnSaleErr error
+}
+
+func (s *appStoreSection) onSaleNowhere() bool {
+	return s != nil && s.TerritoriesOnSale != nil && *s.TerritoriesOnSale == 0
 }
 
 type submissionSection struct {
@@ -244,6 +254,9 @@ summary.nextCommands lists runnable asc commands for common states, with a
 reason and whether each command mutates App Store Connect. Read-only mode
 omits mutating commands.
 
+While the app has a live version, appstore.territoriesOnSale counts the
+territories that sell it or take pre-orders. --watch and --until leave it out.
+
 --all-apps lists every app and reads each app's open App Store versions, latest
 build, open review submission, and, with --reviews-since, new 1-2 star reviews,
 four apps at a time. Without --platform, an app with open versions or review
@@ -347,6 +360,9 @@ rows still print and the command then exits 1.`,
 			resp, err := collectDashboard(requestCtx, client, resolvedAppID, normalizedPlatform, includes, false)
 			if err != nil {
 				return fmt.Errorf("status: %w", err)
+			}
+			if resp.AppStore != nil && resp.AppStore.territoriesOnSaleErr != nil {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: could not read in how many territories the app is on sale: %s\n", shared.SanitizeTerminal(resp.AppStore.territoriesOnSaleErr.Error()))
 			}
 
 			return d.PrintOutputWithRenderers(
@@ -590,7 +606,13 @@ func collectDashboard(ctx context.Context, client *asc.Client, appID string, pla
 		tasks = append(tasks, sectionTask{
 			name: "appstore/phased-release",
 			run: func() error {
-				return fillAppStoreAndPhasedRelease(ctx, client, appID, platform, includes, resp)
+				if err := fillAppStoreAndPhasedRelease(ctx, client, appID, platform, includes, resp); err != nil {
+					return err
+				}
+				if resp.AppStore != nil && resp.AppStore.live && !watchMode {
+					resp.AppStore.TerritoriesOnSale, resp.AppStore.territoriesOnSaleErr = countTerritoriesOnSale(ctx, client, appID)
+				}
+				return nil
 			},
 		})
 	}
@@ -1431,6 +1453,9 @@ func fillAppStoreAndPhasedRelease(ctx context.Context, client *asc.Client, appID
 			section.Platform = string(latestVersion.Attributes.Platform)
 			section.CreatedDate = latestVersion.Attributes.CreatedDate
 		}
+		section.live = slices.ContainsFunc(versions, func(version asc.Resource[asc.AppStoreVersionAttributes]) bool {
+			return asc.IsLiveAppStoreVersionState(shared.ResolveAppStoreVersionState(version.Attributes))
+		})
 		resp.AppStore = section
 	}
 
@@ -1457,6 +1482,27 @@ func fillAppStoreAndPhasedRelease(ctx context.Context, client *asc.Client, appID
 
 	resp.PhasedRelease = phased
 	return nil
+}
+
+func countTerritoriesOnSale(ctx context.Context, client *asc.Client, appID string) (*int, error) {
+	availability, err := client.GetAppAvailabilityV2(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	territories, err := shared.FetchAllTerritoryAvailabilities(ctx, client, availability.Data.ID, 200)
+	if err != nil {
+		return nil, err
+	}
+	if len(territories.Data) == 0 {
+		return nil, errors.New("App Store Connect returned no territories")
+	}
+	count := 0
+	for _, territory := range territories.Data {
+		if shared.SellsInTerritory(territory.Attributes) {
+			count++
+		}
+	}
+	return &count, nil
 }
 
 func fillSubmissionAndReview(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, resp *dashboardResponse, watchMode bool) error {
@@ -1769,6 +1815,9 @@ func resolveHealth(resp *dashboardResponse, blockers []string) string {
 		return "yellow"
 	}
 
+	if resp.AppStore.onSaleNowhere() {
+		return "yellow"
+	}
 	if resp.Submission != nil && resp.Submission.InFlight {
 		return "yellow"
 	}
@@ -1829,6 +1878,8 @@ func resolveNextAction(resp *dashboardResponse, blockers []string) string {
 			return "Prepare metadata and submit for review."
 		case state == "READY_FOR_REVIEW":
 			return "Submit the prepared review submission."
+		case asc.IsLiveAppStoreVersionState(state) && resp.AppStore.onSaleNowhere():
+			return "The app is live, but on sale in no territory. Check its territories and the business agreements."
 		case asc.IsLiveAppStoreVersionState(state):
 			if draftID := draftReviewSubmissionID(resp); draftID != "" {
 				if count := len(resp.Review.drafts); count > 1 {
@@ -2038,13 +2089,21 @@ func renderDashboard(d *shared.Deps, resp *dashboardResponse, markdown bool) {
 	}
 
 	if resp.AppStore != nil {
-		d.RenderSection("App Store", []string{"field", "value"}, [][]string{
+		rows := [][]string{
 			{"versionId", shared.OrNA(resp.AppStore.VersionID)},
 			{"version", shared.OrNA(resp.AppStore.Version)},
 			{"state", prefixedState(resp.AppStore.State)},
 			{"platform", shared.OrNA(resp.AppStore.Platform)},
 			{"createdDate", formatDateWithRelative(d, resp.AppStore.CreatedDate)},
-		}, markdown)
+		}
+		if count := resp.AppStore.TerritoriesOnSale; count != nil {
+			symbol := "[+]"
+			if *count == 0 {
+				symbol = "[x]"
+			}
+			rows = append(rows, []string{"territoriesOnSale", fmt.Sprintf("%s %d", symbol, *count)})
+		}
+		d.RenderSection("App Store", []string{"field", "value"}, rows, markdown)
 	}
 
 	if resp.Submission != nil {

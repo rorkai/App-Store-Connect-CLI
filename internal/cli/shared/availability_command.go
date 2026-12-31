@@ -569,7 +569,7 @@ func endsSales(territories map[string]asc.Resource[asc.TerritoryAvailabilityAttr
 		ends = ends || target.Unreported
 	}
 	for territoryID, territory := range territories {
-		if !sellsInTerritory(territory.Attributes) {
+		if !SellsInTerritory(territory.Attributes) {
 			continue
 		}
 		if !targeted[territoryID] {
@@ -580,10 +580,10 @@ func endsSales(territories map[string]asc.Resource[asc.TerritoryAvailabilityAttr
 	return ends
 }
 
-// sellsInTerritory reports whether an available territory sells the app or
+// SellsInTerritory reports whether an available territory sells the app or
 // takes pre-orders. App Store Connect can keep a territory available and give
 // only blocking content statuses, such as CANNOT_SELL.
-func sellsInTerritory(attrs asc.TerritoryAvailabilityAttributes) bool {
+func SellsInTerritory(attrs asc.TerritoryAvailabilityAttributes) bool {
 	if !attrs.Available {
 		return false
 	}

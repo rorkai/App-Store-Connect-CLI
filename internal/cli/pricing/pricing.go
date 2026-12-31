@@ -1067,6 +1067,9 @@ listing shares one availability record — so removing an app from sale removes
 every live platform at once. Use this command to preview that blast radius
 before "asc pricing availability remove-from-sale".
 
+Live describes the version, not the sale: it stays true when no territory sells
+the app. "asc status --app APP_ID" counts the territories where it is on sale.
+
 Examples:
   asc pricing availability platforms --app "123456789"`,
 		FlagSet:   fs,
