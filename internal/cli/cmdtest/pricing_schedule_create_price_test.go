@@ -93,6 +93,8 @@ func TestPricingScheduleCreatePriceZeroSelectsTheFreePricePoint(t *testing.T) {
 	}
 
 	// An amount that only rounds to 0 is not a free price.
+	reg.Register(asctest.GET("/v1/apps/app-1/appPricePoints", "filter[territory]=USA", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appPricePoints","id":"pp-free","attributes":{"customerPrice":"0.0"}},{"type":"appPricePoints","id":"pp-029","attributes":{"customerPrice":"0.29"}}],"links":{}}`))
 	_, _, err := runCommand(t, []string{
 		"pricing", "schedule", "create", "--app", "app-1", "--price", "2e-324", "--base-territory", "USA", "--start-date", "2026-03-01",
 	})
