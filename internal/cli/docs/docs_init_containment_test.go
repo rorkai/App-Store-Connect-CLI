@@ -155,37 +155,50 @@ func TestInitReference_KeepsAgentInstructionsBehindTheASCSymlink(t *testing.T) {
 	}
 }
 
-func TestInitReference_RerunFinishesAfterAnAgentFileFails(t *testing.T) {
+func TestInitReference_FailedWriteKeepsTheAgentFilesAndCanBeRepeated(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs a directory this user cannot write to")
 	}
-	repo := newDocsContainmentRepo(t)
-	docsDir := filepath.Join(repo, "docs")
-	if err := os.Mkdir(docsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeDocsContainmentFile(t, filepath.Join(repo, "AGENTS.md"), "# Agents\n")
-	writeDocsContainmentFile(t, filepath.Join(docsDir, "CLAUDE.md"), "# Claude\n")
-	if err := os.Symlink(filepath.Join("docs", "CLAUDE.md"), filepath.Join(repo, "CLAUDE.md")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(docsDir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(docsDir, 0o755) })
+	for _, tt := range []struct{ name, path, reference string }{
+		{"agent file", ascReferenceFile, "See `ASC.md`"},
+		{"reference file", filepath.Join("docs", ascReferenceFile), "See `docs/ASC.md`"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newDocsContainmentRepo(t)
+			docsDir := filepath.Join(repo, "docs")
+			if err := os.Mkdir(docsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			agentsPath := filepath.Join(repo, "AGENTS.md")
+			writeDocsContainmentFile(t, agentsPath, "# Agents\n")
+			if tt.name == "agent file" {
+				writeDocsContainmentFile(t, filepath.Join(docsDir, "CLAUDE.md"), "# Claude\n")
+				if err := os.Symlink(filepath.Join("docs", "CLAUDE.md"), filepath.Join(repo, "CLAUDE.md")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Chmod(docsDir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(docsDir, 0o755) })
 
-	opts := InitOptions{Path: repo, Link: true}
-	if _, err := initReference(shared.DefaultDeps(), opts); err == nil {
-		t.Fatal("InitReference() error = nil, want the CLAUDE.md write to fail")
-	}
-	if err := os.Chmod(docsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := initReference(shared.DefaultDeps(), opts); err != nil {
-		t.Fatalf("rerun error = %v, want success without --force", err)
-	}
-	if got := strings.Count(readDocsContainmentFile(t, filepath.Join(repo, "AGENTS.md")), "See `ASC.md`"); got != 1 {
-		t.Fatalf("AGENTS.md references = %d, want 1", got)
+			opts := InitOptions{Path: filepath.Join(repo, tt.path), Link: true}
+			if _, err := initReference(shared.DefaultDeps(), opts); err == nil {
+				t.Fatal("InitReference() error = nil, want the write in docs to fail")
+			}
+			if got := readDocsContainmentFile(t, agentsPath); got != "# Agents\n" {
+				t.Fatalf("AGENTS.md = %q after the failed run, want unchanged", got)
+			}
+			if err := os.Chmod(docsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := initReference(shared.DefaultDeps(), opts); err != nil {
+				t.Fatalf("rerun error = %v, want success without --force", err)
+			}
+			if got := strings.Count(readDocsContainmentFile(t, agentsPath), tt.reference); got != 1 {
+				t.Fatalf("AGENTS.md references = %d, want 1", got)
+			}
+		})
 	}
 }
 
