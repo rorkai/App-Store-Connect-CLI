@@ -295,6 +295,40 @@ func TestAppCodeRequiresExecutableAndRejectsMalformedNestedMachO(t *testing.T) {
 	}
 }
 
+func TestBuildRejectsCompilerProductAsDestination(t *testing.T) {
+	if os.PathSeparator == '\\' {
+		t.Skip("POSIX compiler fixture")
+	}
+	directory := t.TempDir()
+	marker := filepath.Join(directory, "compiled")
+	if err := os.WriteFile(filepath.Join(directory, "Package.swift"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "xtool-stub"), []byte("#!/bin/sh\n: > '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tools := t.TempDir()
+	if err := os.Symlink(filepath.Join(directory, "xtool-stub"), filepath.Join(tools, "xtool")); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(tools, "package")
+	if err := os.Symlink(directory, alias); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools)
+	for _, path := range []string{filepath.Join(directory, "xtool/App.app"), filepath.Join(directory, "xtool/App.app/Copy.app"), filepath.Join(alias, "xtool/App.app"), filepath.Join(directory, "xtool/app.app")} {
+		_, err := Build(t.Context(), BuildOptions{PackagePath: directory, Product: "App", AppPath: path, Platform: "device", Configuration: "release", LogWriter: io.Discard})
+		if err == nil || !strings.Contains(err.Error(), "choose another path") {
+			t.Fatalf("Build(%s) error = %v, want destination refusal", path, err)
+		}
+	}
+	for _, path := range []string{marker, filepath.Join(directory, "xtool")} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("refused build left %s: %v", path, err)
+		}
+	}
+}
+
 func TestBuildSuccessfulChildCannotPublishUnchangedApp(t *testing.T) {
 	if os.PathSeparator == '\\' {
 		t.Skip("POSIX compiler fixture")

@@ -84,18 +84,18 @@ Examples:
 		ParentFlag:           "instance-id",
 		ParentUsage:          "Analytics report instance ID",
 		ParentType:           "analyticsReportInstances",
+		NextPath:             "/v1/analyticsReportInstances/*/relationships/segments",
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		Flags: func(fs *flag.FlagSet) func() error {
 			instanceID := fs.Lookup("instance-id").Value
-			checkCursor := analyticsParentCursorCheck(d, fs, "analytics instances links", "instance-id", "analyticsReportInstances", "report instance", "relationships/segments")
 			return func() error {
 				if id := strings.TrimSpace(instanceID.String()); id != "" {
 					if _, err := asc.ValidateResourcePathSegment(id); err != nil {
 						return d.UsageErr(fmt.Errorf("analytics instances links: --instance-id: %w", err))
 					}
 				}
-				return checkCursor()
+				return nil
 			}
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -128,17 +128,14 @@ Examples:
 		ParentFlag:           "report-id",
 		ParentUsage:          "Analytics report ID",
 		ParentType:           "analyticsReports",
+		NextPath:             "/v1/analyticsReports/*/instances",
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"granularity", "processing-date"},
 		Flags: func(fs *flag.FlagSet) func() error {
 			granularity := fs.String("granularity", "", "Filter by granularity (comma-separated: DAILY, WEEKLY, MONTHLY)")
 			processingDate := fs.String("processing-date", "", "Filter by processing date (comma-separated YYYY-MM-DD)")
-			checkCursor := analyticsParentCursorCheck(d, fs, "analytics instances list", "report-id", "analyticsReports", "report", "instances")
 			return func() error {
-				if err := checkCursor(); err != nil {
-					return err
-				}
 				granularities = nil
 				if strings.TrimSpace(*granularity) != "" {
 					normalized, err := normalizeAnalyticsGranularities(*granularity)

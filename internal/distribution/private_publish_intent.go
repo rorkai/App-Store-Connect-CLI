@@ -118,7 +118,7 @@ func PreparePrivatePublishIntent(ctx context.Context, descriptor PreparedDescrip
 		SizeBytes:   descriptor.Artifact.SizeBytes,
 		ContentType: ContentTypeIPA,
 	}
-	artifactURL, err := presignIntentObject(ctx, options.Store, artifact.Key, downloadDeadline.Sub(clock()))
+	artifactURL, err := presignIntentObject(ctx, options, artifact.Key, downloadDeadline, clock)
 	if err != nil {
 		return PrivatePublishIntent{}, fmt.Errorf("create IPA URL: %w", err)
 	}
@@ -127,7 +127,7 @@ func PreparePrivatePublishIntent(ctx context.Context, descriptor PreparedDescrip
 		return PrivatePublishIntent{}, fmt.Errorf("generate manifest: %w", err)
 	}
 	manifest := privatePublishDocument(path.Join(prefix, "links", linkID, "manifest.plist"), manifestBody, ContentTypeManifest)
-	manifestURL, err := presignIntentObject(ctx, options.Store, manifest.Key, downloadDeadline.Sub(clock()))
+	manifestURL, err := presignIntentObject(ctx, options, manifest.Key, downloadDeadline, clock)
 	if err != nil {
 		return PrivatePublishIntent{}, fmt.Errorf("create manifest URL: %w", err)
 	}
@@ -137,7 +137,7 @@ func PreparePrivatePublishIntent(ctx context.Context, descriptor PreparedDescrip
 		return PrivatePublishIntent{}, fmt.Errorf("generate install page: %w", err)
 	}
 	page := privatePublishDocument(path.Join(prefix, "links", linkID, "index.html"), pageBody, ContentTypeHTML)
-	pageURL, err := presignIntentObject(ctx, options.Store, page.Key, pageDeadline.Sub(clock()))
+	pageURL, err := presignIntentObject(ctx, options, page.Key, pageDeadline, clock)
 	if err != nil {
 		return PrivatePublishIntent{}, fmt.Errorf("create install page URL: %w", err)
 	}
@@ -329,11 +329,8 @@ func privatePublishDocument(key string, body []byte, contentType string) Private
 	return PrivatePublishDocument{StoredObject: StoredObject{Key: key, SHA256: hex.EncodeToString(digest[:]), SizeBytes: int64(len(body)), ContentType: contentType}, Body: append([]byte(nil), body...)}
 }
 
-func presignIntentObject(ctx context.Context, store ObjectStore, key string, ttl time.Duration) (string, error) {
-	if ttl <= 0 {
-		return "", fmt.Errorf("credential-safe URL lifetime elapsed before presigning")
-	}
-	raw, err := store.PresignGet(ctx, key, ttl)
+func presignIntentObject(ctx context.Context, options PublishOptions, key string, deadline time.Time, clock func() time.Time) (string, error) {
+	raw, err := resolveObjectURL(ctx, options, key, deadline, clock)
 	if err != nil {
 		return "", err
 	}

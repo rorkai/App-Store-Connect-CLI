@@ -128,6 +128,8 @@ type stepOutcome struct {
 // summarize the blockers on stderr.
 type readinessBlockedError struct {
 	report validation.Report
+	// plannedBuild is set when a dry run checked a build that is not attached.
+	plannedBuild bool
 }
 
 func (e readinessBlockedError) Error() string {
@@ -339,6 +341,10 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	// that does not exist, belongs to another app, or targets another platform
 	// fails the run (and the dry-run preview) instead of the version being left
 	// half-updated.
+	var validatedBuild *asc.BuildResponse
+	// plannedBuild is the build a dry run would attach, nil when the version
+	// already carries it.
+	var plannedBuild *validation.Build
 	if err := runStep(stepValidateBuild, "Pass a --build-id that exists, belongs to --app, and matches --platform (try `asc builds list --app <id>`).", func() (stepOutcome, error) {
 		build, buildErr := readBuildForValidation(requestCtx, client, opts.BuildID)
 		if buildErr != nil {
@@ -357,7 +363,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			), "Pass the ID of a build of the selected app; list them with asc builds list --app APP_ID.")
 		}
 
-		buildPlatform, platformErr := buildPreReleasePlatform(build, opts.BuildID)
+		buildPlatform, buildVersion, platformErr := buildPreReleaseScope(build, opts.BuildID)
 		if platformErr != nil {
 			return stepOutcome{}, fmt.Errorf("validate build: %w", platformErr)
 		}
@@ -375,10 +381,23 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				strings.TrimSpace(opts.Platform),
 			), "Pass --platform with the build's platform, or the ID of a build on the selected platform.")
 		}
+		if buildVersion != "" && !shared.IsEquivalentAppStoreVersion(opts.Version, buildVersion) {
+			return stepOutcome{}, buildSelectionError(fmt.Errorf(
+				"validate build: build %s is a build of version %q, not %q", strings.TrimSpace(opts.BuildID), buildVersion, strings.TrimSpace(opts.Version),
+			), "Pass --version with the build's version, or the ID of a build of the selected version.")
+		}
 
 		if err := shared.RequireAppStoreBuildAudience(build); err != nil {
 			return stepOutcome{}, fmt.Errorf("validate build: %w", err)
 		}
+
+		if state := strings.ToUpper(strings.TrimSpace(build.Data.Attributes.ProcessingState)); state == asc.BuildProcessingStateFailed || state == asc.BuildProcessingStateInvalid {
+			return stepOutcome{}, shared.WithDiagnostic(shared.WithRecoveryHints(
+				shared.NewValidationError(fmt.Errorf("validate build: App Store Connect could not process build %s (processingState %s), so it cannot be attached", strings.TrimSpace(opts.BuildID), state)),
+				unprocessedBuildHint, unprocessedBuildHint,
+			), shared.DiagnosticStateNotReady, "--build-id")
+		}
+		validatedBuild = build
 
 		status := "ok"
 		message := "build belongs to app and matches platform"
@@ -697,6 +716,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				Persist: !opts.DryRun,
 			}, nil
 		case attachResult.WouldAttach:
+			plannedBuild = validatecli.ReadinessBuild(validatedBuild)
 			return stepOutcome{
 				Status:  "dry-run",
 				Message: "would attach build to version",
@@ -733,6 +753,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			VersionID: versionID,
 			Platform:  opts.Platform,
 			Strict:    opts.StrictValidate,
+			Build:     plannedBuild,
 		})
 		if reportErr != nil {
 			return stepOutcome{}, fmt.Errorf("validate readiness: %w", reportErr)
@@ -741,7 +762,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			return stepOutcome{
 				Message: "readiness checks reported blocking issues",
 				Details: map[string]any{"report": report},
-			}, shared.NewValidationError(readinessBlockedError{report: report})
+			}, shared.NewValidationError(readinessBlockedError{report: report, plannedBuild: plannedBuild != nil})
 		}
 
 		status := "ok"
@@ -806,15 +827,16 @@ func buildOwningApp(build *asc.BuildResponse, buildID string) (string, error) {
 	return appID, nil
 }
 
-// buildPreReleasePlatform reads the build's included pre-release version so the
-// selected build cannot be staged into a version for another platform.
-func buildPreReleasePlatform(build *asc.BuildResponse, buildID string) (string, error) {
+// buildPreReleaseScope reads platform and version from the build's included
+// pre-release version, so the selected build cannot be staged into another
+// platform or version.
+func buildPreReleaseScope(build *asc.BuildResponse, buildID string) (string, string, error) {
 	trimmedBuildID := strings.TrimSpace(buildID)
 	preReleaseVersionID := strings.TrimSpace(buildRelationships(build).PreReleaseVersion.Data.ID)
 	var included []asc.Resource[asc.PrereleaseVersionAttributes]
 	if preReleaseVersionID != "" && len(build.Included) > 0 {
 		if err := json.Unmarshal(build.Included, &included); err != nil {
-			return "", fmt.Errorf("resolve platform for build %s: %w", trimmedBuildID, err)
+			return "", "", fmt.Errorf("resolve platform for build %s: %w", trimmedBuildID, err)
 		}
 	}
 	for _, resource := range included {
@@ -822,11 +844,11 @@ func buildPreReleasePlatform(build *asc.BuildResponse, buildID string) (string, 
 			continue
 		}
 		if platform := strings.TrimSpace(string(resource.Attributes.Platform)); platform != "" {
-			return platform, nil
+			return platform, strings.TrimSpace(resource.Attributes.Version), nil
 		}
 		break
 	}
-	return "", fmt.Errorf("build %s pre-release version has no platform", trimmedBuildID)
+	return "", "", fmt.Errorf("build %s pre-release version has no platform", trimmedBuildID)
 }
 
 func releaseReadinessSuccessMessage(report validation.Report, dryRun bool) string {
@@ -917,6 +939,8 @@ func checkpointRefusedError(err error, hint shared.JSONHint) error {
 
 // buildSelectionError classifies a build that cannot be staged with the
 // flag values given.
+const unprocessedBuildHint = "Pass the ID of a build with processing state VALID; list them with asc builds list --app APP_ID --processing-state VALID."
+
 func buildSelectionError(err error, hint shared.JSONHint) error {
 	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), string(hint), hint), shared.DiagnosticInvalidInput, "--build-id")
 }

@@ -16,7 +16,7 @@ func TestStoredProfileLoginErrorNamesTheNextStep(t *testing.T) {
 		wantAbsent string
 	}{
 		{name: "keychain copy is used", want: []string{"Do not log in again", "--ads-profile NAME", "asc ads auth switch --name NAME"}},
-		{name: "older config entry is used", kept: true, want: []string{"log in again", "--ads-profile NAME still selects the older entry"}, wantAbsent: "Do not log in again"},
+		{name: "older config entry is used", kept: true, want: []string{"log in again", "--ads-profile NAME can still select the older entry"}, wantAbsent: "Do not log in again"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := StoredProfileLoginError(&auth.DefaultProfileSaveError{Name: "work", Err: errors.New("denied"), ConfigEntryKept: test.kept}, "ads auth", "--ads-profile")

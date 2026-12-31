@@ -98,6 +98,9 @@ func readSubscriptionIntroductoryOffersImportCSV(d *shared.Deps, path string) ([
 			continue
 		}
 		dataRowNumber++
+		if err := rejectSurplusImportValues(d, record, len(header), dataRowNumber); err != nil {
+			return nil, err
+		}
 		row, err := parseSubscriptionIntroductoryOffersImportCSVRow(d, record, columnIdx, dataRowNumber)
 		if err != nil {
 			return nil, err

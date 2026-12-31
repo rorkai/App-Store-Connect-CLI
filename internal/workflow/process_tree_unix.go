@@ -9,7 +9,9 @@ import (
 	"syscall"
 )
 
-func configureProcessTree(command *exec.Cmd) {
+// ConfigureProcessTree makes canceling the context of command stop the processes
+// it started too, not only its shell.
+func ConfigureProcessTree(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	command.Cancel = func() error {
 		if command.Process == nil {

@@ -244,11 +244,10 @@ func ListCredentials() ([]StoredCredential, error) {
 			return nil, keychainErr
 		}
 	}
+	// Commands read the config before the keychain, so a config that cannot be
+	// read stops them even when the keychain holds a profile.
 	configCreds, configErr := listFromConfig()
 	if configErr != nil && !errors.Is(configErr, config.ErrNotFound) {
-		if len(keychainCreds) > 0 {
-			return normalizeDefaults(keychainCreds), nil
-		}
 		return nil, configErr
 	}
 	if keychainErr != nil || ShouldBypassKeychain() {

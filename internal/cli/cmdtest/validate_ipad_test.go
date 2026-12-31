@@ -337,3 +337,15 @@ func TestValidateIPAReportsListingLanguagesMissingFromBinary(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateIPAAcceptsEquivalentIdentifiers(t *testing.T) {
+	info := validateIPAInfo([]int{1})
+	info["CFBundleIdentifier"] = "com.Example.Demo"
+	for _, version := range []string{"1.0.0", "1.00.0"} {
+		info["CFBundleShortVersionString"] = version
+		report, err := runValidateIPadReport(t, validateIPadFixture(), "--ipa", writeValidateIPA(t, info))
+		if err != nil || hasCheckWithID(report.Checks, "screenshots.required.ipad_unverified") {
+			t.Fatalf("version %s: error = %v, checks = %+v, want the IPA to be used", version, err, report.Checks)
+		}
+	}
+}

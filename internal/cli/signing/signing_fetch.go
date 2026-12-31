@@ -59,9 +59,9 @@ func newSigningFetchCommand(d *shared.Deps) *ffcli.Command {
 	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID (optional); when set, --bundle-id must be this app's bundle ID")
 	bundleID := fs.String("bundle-id", "", "Bundle identifier (e.g., com.example.app) - required")
 	profileType := fs.String("profile-type", "", "Profile type: IOS_APP_STORE, IOS_APP_DEVELOPMENT, MAC_APP_STORE, etc. (required)")
-	deviceIDs := fs.String("device", "", "Device ID(s), comma-separated (requires --create-missing or --force-for-new-devices; development and ad hoc profiles need --device or --all-devices)")
+	deviceIDs := shared.OnceCSVFlag(fs, "device", "", "Device ID(s), comma-separated (requires --create-missing or --force-for-new-devices; development and ad hoc profiles need --device or --all-devices)")
 	allDevices := fs.Bool("all-devices", false, "Include every enabled device the profile type accepts in a new or replaced development or ad hoc profile (requires --create-missing or --force-for-new-devices)")
-	certType := fs.String("certificate-type", "", "Certificate types to match, comma-separated; --create-missing-certificate creates the first (default: inferred from --profile-type, such as DISTRIBUTION,IOS_DISTRIBUTION)")
+	certType := shared.OnceCSVFlag(fs, "certificate-type", "", "Certificate types to match, comma-separated; --create-missing-certificate creates the first (default: inferred from --profile-type, such as DISTRIBUTION,IOS_DISTRIBUTION)")
 	outputPath := fs.String("output", "./signing", "Output directory for signing files")
 	createMissing := fs.Bool("create-missing", false, "Create missing profiles")
 	matchExtensions := fs.Bool("match-extensions", false, "Also fetch profiles for registered bundle IDs that extend this identifier, such as <id>.widget")
@@ -163,7 +163,13 @@ Examples:
 			if profType == "" {
 				return d.RequiredFlag("--profile-type")
 			}
-			profType = strings.ToUpper(profType)
+			profType, err := normalizeSigningPullProfileType(profType)
+			if err != nil {
+				return d.UsageErr(err)
+			}
+			if err := d.RejectBlankFlags(fs, "device", "certificate-type"); err != nil {
+				return err
+			}
 			if *matchExtensions && *strictMatch {
 				return d.InvalidUsageError("--match-extensions and --strict-match-identifier are mutually exclusive")
 			}
@@ -287,7 +293,10 @@ Examples:
 			keyPath := firstNonEmpty(*keyOut, filepath.Join(outputDir, certSlug+".key"))
 			csrPath := firstNonEmpty(*csrOut, filepath.Join(outputDir, certSlug+".csr"))
 			p12Path := firstNonEmpty(*p12Out, filepath.Join(outputDir, certSlug+".p12"))
-			certificateOutputs := &signingCertificateOutputs{BasePath: outputDir}
+			certificateOutputs := &signingCertificateOutputs{
+				BasePath:     outputDir,
+				BaseSelected: shared.FlagProvided(fs, "output") && strings.TrimSpace(*outputPath) != "",
+			}
 			defer func() { _ = certificateOutputs.Close() }()
 
 			var result *asc.SigningFetchResult

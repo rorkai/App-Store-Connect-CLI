@@ -13,8 +13,8 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
 )
 
-// maxIPABundlePlistBytes bounds the Info.plist bytes InspectIPABundles expands
-// across every bundle of one archive.
+// maxIPABundlePlistBytes bounds the Info.plist and provisioning profile bytes
+// InspectIPABundles expands across every bundle of one archive.
 const maxIPABundlePlistBytes = 64 << 20
 
 // zipEncryptedFlag is the general purpose bit that marks an encrypted member.
@@ -41,11 +41,16 @@ type IPABundle struct {
 	// DeviceFamilyUnreadable reports a UIDeviceFamily that is present but
 	// malformed.
 	DeviceFamilyUnreadable bool
+	// Profile is the embedded provisioning profile. It is nil when the bundle
+	// has none, and empty when it cannot be read. Its ProfileType is empty when
+	// the profile does not clearly state one.
+	Profile *ProfileSummary
 }
 
-// InspectIPABundles decodes the Info.plist of the top-level app, which is the
-// first result, and of every app extension, App Clip, and watch app inside it,
-// under the same archive bounds as InspectIPA. Nothing is extracted to disk.
+// InspectIPABundles decodes the Info.plist and provisioning profile of the
+// top-level app, which is the first result, and of every app extension, App
+// Clip, and watch app inside it, under the same archive bounds as InspectIPA.
+// Nothing is extracted to disk.
 func InspectIPABundles(source io.ReaderAt, size int64) ([]IPABundle, error) {
 	scan, err := scanIPA(source, size)
 	if err != nil {
@@ -63,9 +68,13 @@ func readIPABundles(scan ipaScan) ([]IPABundle, error) {
 	}
 	members := []member{{IPABundle{Kind: IPABundleApp, Path: appPath}, scan.main}}
 	seen := make(map[string]struct{})
+	profiles := make(map[string][]*zip.File)
 	for _, file := range scan.reader.File {
 		if file.Flags&zipEncryptedFlag != 0 {
 			return nil, fmt.Errorf("IPA is encrypted: %q needs a password", file.Name)
+		}
+		if bundlePath, ok := strings.CutSuffix(zipMemberName(file.Name), "/embedded.mobileprovision"); ok {
+			profiles[bundlePath] = append(profiles[bundlePath], file)
 		}
 		bundlePath, ok := strings.CutSuffix(zipMemberName(file.Name), "/Info.plist")
 		if !ok || file.FileInfo().IsDir() {
@@ -90,8 +99,14 @@ func readIPABundles(scan ipaScan) ([]IPABundle, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s/Info.plist: %w", member.Path, err)
 		}
-		if remaining -= len(data); remaining < 0 {
-			return nil, fmt.Errorf("IPA bundles expand to more than %d bytes of Info.plist data", maxIPABundlePlistBytes)
+		remaining -= len(data)
+		files := profiles[member.Path]
+		readable := len(files) == 1 && files[0].UncompressedSize64 <= maxPlistBytes
+		if readable {
+			remaining -= int(files[0].UncompressedSize64)
+		}
+		if remaining < 0 {
+			return nil, fmt.Errorf("IPA bundles expand to more than %d bytes of Info.plist and provisioning profile data", maxIPABundlePlistBytes)
 		}
 		if err := infoplist.ValidateStructure(data); err != nil {
 			return nil, fmt.Errorf("validate %s/Info.plist: %w", member.Path, err)
@@ -103,6 +118,17 @@ func readIPABundles(scan ipaScan) ([]IPABundle, error) {
 		families, err := deviceFamilies(bundle.Info["UIDeviceFamily"])
 		bundle.SupportsIPad = slices.Contains(families, 2)
 		bundle.DeviceFamilyUnreadable = err != nil
+		if len(files) > 0 {
+			bundle.Profile = &ProfileSummary{}
+		}
+		if readable {
+			if summary, entitlements, err := readEmbeddedProfile(files[0]); err == nil {
+				if debuggable, ok := entitlements["get-task-allow"].(bool); summary.ProfileType == "app-store" && (!ok || debuggable) {
+					summary.ProfileType = ""
+				}
+				bundle.Profile = summary
+			}
+		}
 		bundles = append(bundles, bundle)
 	}
 	return bundles, nil

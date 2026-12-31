@@ -3,11 +3,22 @@ package alternativedistribution
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -102,6 +113,78 @@ func TestAlternativeDistributionKeysCreateCommand_MissingKey(t *testing.T) {
 
 	if err := cmd.Exec(context.Background(), []string{}); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("expected flag.ErrHelp when key input is missing, got %v", err)
+	}
+}
+
+func TestAlternativeDistributionKeysCreateCommandRefusesPrivateKeys(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "key.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: private}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	encoded := base64.StdEncoding.EncodeToString(private)
+	// The smallest structure of an encrypted key: an algorithm, then the data.
+	encrypted, err := asn1.Marshal(struct {
+		Algorithm pkix.AlgorithmIdentifier
+		Data      []byte
+	}{pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 13}}, []byte(strings.Repeat("k", 40) + "\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encryptedPath := filepath.Join(t.TempDir(), "key.der")
+	if err := os.WriteFile(encryptedPath, encrypted, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pemText, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errClient := errors.New("client requested")
+	for _, test := range []struct {
+		name, flag, value string
+		wantClient        bool
+	}{
+		{name: "PEM file", flag: "--public-key-path", value: path},
+		{name: "base64 without PEM lines", flag: "--public-key", value: encoded},
+		{name: "base64 of a PEM file", flag: "--public-key", value: base64.StdEncoding.EncodeToString(pemText)},
+		{name: "base64 without padding", flag: "--public-key", value: strings.TrimRight(encoded, "=")},
+		{name: "encrypted binary file that ends in a line break", flag: "--public-key-path", value: encryptedPath},
+		{name: "public key", flag: "--public-key", value: base64.StdEncoding.EncodeToString(public), wantClient: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d := newTestDeps()
+			var stderr strings.Builder
+			d.IO.ErrOut = &stderr
+			d.Client = func() (*asc.Client, error) { return nil, errClient }
+			cmd := newAlternativeDistributionKeysCreateCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--app", "APP_ID", test.flag, test.value}); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			if test.wantClient {
+				if !errors.Is(err, errClient) {
+					t.Fatalf("error = %v, want the public key accepted", err)
+				}
+				return
+			}
+			if err == nil || errors.Is(err, errClient) || !strings.Contains(stderr.String(), test.flag+" holds a private key") {
+				t.Fatalf("error = %v, stderr = %q, want a refusal naming %s", err, stderr.String(), test.flag)
+			}
+			if strings.Contains(stderr.String()+err.Error(), encoded[:40]) {
+				t.Fatal("the refusal prints the private key")
+			}
+		})
 	}
 }
 

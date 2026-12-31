@@ -272,3 +272,14 @@ func TestWebAuthCapabilitiesRunUsesEnvAuthResolution(t *testing.T) {
 		t.Fatalf("unexpected payload: %+v", payload)
 	}
 }
+
+func TestWebAuthCapabilitiesReportsAnUnusableBearerTokenAsAnAuthError(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_BEARER_TOKEN", "not-a-token")
+
+	_, stderr, code := runWithDeps(t, nil, "web", "auth", "capabilities")
+	if code != cmd.ExitAuth || !strings.Contains(stderr, "ASC_BEARER_TOKEN") || !strings.Contains(stderr, "--key-id") {
+		t.Fatalf("exit code = %d, stderr = %q; want an authentication error that names the token and --key-id", code, stderr)
+	}
+}

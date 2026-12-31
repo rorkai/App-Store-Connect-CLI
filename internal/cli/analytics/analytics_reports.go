@@ -67,11 +67,9 @@ Examples:
 		ParentFlag:           "report-id",
 		ParentUsage:          "Analytics report ID",
 		ParentType:           "analyticsReports",
+		NextPath:             "/v1/analyticsReports/*/relationships/instances",
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
-		Flags: func(fs *flag.FlagSet) func() error {
-			return analyticsParentCursorCheck(d, fs, "analytics reports links", "report-id", "analyticsReports", "report", "relationships/instances")
-		},
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetAnalyticsReportInstancesRelationships(ctx, id, asc.Limit[asc.LinkagesOption](limit), asc.NextURL[asc.LinkagesOption](next))
 		},
@@ -105,17 +103,14 @@ Examples:
 		ParentFlag:           "request-id",
 		ParentUsage:          "Analytics report request ID",
 		ParentType:           "analyticsReportRequests",
+		NextPath:             "/v1/analyticsReportRequests/*/reports",
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"category", "name"},
 		Flags: func(fs *flag.FlagSet) func() error {
 			category := fs.String("category", "", "Filter by category (comma-separated: "+strings.Join(analyticsReportCategories, ", ")+")")
 			name := fs.String("name", "", "Filter by report name (comma-separated)")
-			checkCursor := analyticsParentCursorCheck(d, fs, "analytics reports list", "request-id", "analyticsReportRequests", "report request", "reports")
 			return func() error {
-				if err := checkCursor(); err != nil {
-					return err
-				}
 				categories = shared.SplitCSVUpper(*category)
 				if strings.TrimSpace(*category) != "" && len(categories) == 0 {
 					return d.InvalidUsageErrorf("analytics reports list: --category must be a comma-separated list of: %s", strings.Join(analyticsReportCategories, ", "))
