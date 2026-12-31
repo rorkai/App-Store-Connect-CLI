@@ -57,6 +57,17 @@ func ExcludeTerritoryIDs(all, excluded []string) ([]string, error) {
 	return remaining, nil
 }
 
+// StillAvailableExcluded returns the excluded territories that available has.
+func StillAvailableExcluded(excluded []string, available map[string]struct{}) []string {
+	var found []string
+	for _, id := range excluded {
+		if _, ok := available[id]; ok {
+			found = append(found, id)
+		}
+	}
+	return found
+}
+
 func excludeTerritoriesError(err error) error {
 	return WithDiagnostic(NewValidationError(err), DiagnosticInvalidInput, "--exclude-territories")
 }

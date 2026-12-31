@@ -753,7 +753,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 			AvailableInNewTerritories: opts.AvailableInNewTerritories,
 		}
 		availabilityCtx, availabilityCancel := d.Timeout(ctx)
-		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
+		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, opts.ExcludedTerritories, availabilityAttrs)
 		availabilityCancel()
 		if err != nil {
 			result.Status = "error"
@@ -1003,7 +1003,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				hasExistingAvailability = preflightHasAvailability
 			} else {
 				availabilityCtx, availabilityCancel := d.Timeout(ctx)
-				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
+				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, opts.ExcludedTerritories, availabilityAttrs)
 				availabilityCancel()
 				if err != nil {
 					result.Status = "error"
@@ -1299,6 +1299,11 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 					verification.Status = "failed"
 					return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: fmt.Sprintf("missing availability territory %q", expected)}, fmt.Errorf("missing availability territory %q", expected)
 				}
+			}
+			if found := shared.StillAvailableExcluded(opts.ExcludedTerritories, actualSet); len(found) > 0 {
+				message := "still available in excluded territories: " + strings.Join(found, ", ")
+				verification.Status = "failed"
+				return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, errors.New(message)
 			}
 			value := true
 			verification.AvailabilityVerified = &value
@@ -1842,7 +1847,7 @@ func mismatchedExistingSubscriptionSetupPriceError(subscriptionID string) error 
 	return newSubscriptionsSetupConflictError("existing subscription %q already has prices but none match the requested price point, territory, start date, and upfront plan type, or the matching price is no longer in effect or competes with another current price; use asc subscriptions pricing prices set to add the requested price", subscriptionID)
 }
 
-func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.Client, subID string, territories []string, attrs asc.SubscriptionAvailabilityAttributes) (string, bool, bool, error) {
+func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.Client, subID string, territories, excluded []string, attrs asc.SubscriptionAvailabilityAttributes) (string, bool, bool, error) {
 	resp, err := client.GetSubscriptionAvailabilityForSubscription(ctx, subID)
 	if err != nil {
 		if errors.Is(err, asc.ErrNotFound) {
@@ -1867,7 +1872,7 @@ func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.
 			return availabilityID, false, true, nil
 		}
 	}
-	return availabilityID, true, true, nil
+	return availabilityID, len(shared.StillAvailableExcluded(excluded, actual)) == 0, true, nil
 }
 
 func mismatchedExistingSubscriptionSetupAvailabilityError(subscriptionID string, opts subscriptionsSetupOptions) error {

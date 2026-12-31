@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -56,7 +57,7 @@ func TestExcludeTerritoriesLeavesThemOutOfTheRequest(t *testing.T) {
 			reg.Register(asctest.GET("/v1/territories", "limit=200"), asctest.JSON(http.StatusOK, territoryCatalogFirstPage))
 			reg.Register(asctest.GET("/v1/territories", "cursor=next"), asctest.JSON(http.StatusOK, territoryCatalogSecondPage))
 			if test.wantErr == "" {
-				reg.Register(asctest.POST(test.path).JSONBody(test.body), asctest.JSON(http.StatusCreated, `{"data":{"type":"availabilities","id":"avail-1","attributes":{"availableInNewTerritories":true}}}`))
+				reg.Register(asctest.POST(test.path).JSONBody(test.body), asctest.JSON(http.StatusCreated, `{"data":{"type":"`+test.path[strings.LastIndex(test.path, "/")+1:]+`","id":"avail-1","attributes":{"availableInNewTerritories":true}}}`))
 			}
 			_, _, err := runCommand(t, test.args)
 			if test.wantErr == "" && err != nil || test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
@@ -94,5 +95,26 @@ func TestPricingAvailabilityEditLeavesExcludedTerritoriesUnchanged(t *testing.T)
 	}
 	if want := "asc pricing availability edit --app app-1 --territory CHN --available false\n"; !strings.Contains(stderr, want) {
 		t.Fatalf("stderr = %q, want the command that turns CHN off", stderr)
+	}
+}
+
+func TestIAPSetupRefusesAvailabilityThatStillHasAnExcludedTerritory(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	fake := newExistingIAPSetupCatalog(t)
+	fake.catalog = []string{"USA", "CAN", "CHN"}
+	fake.territories = []string{"USA", "CAN", "CHN"}
+	fake.availableInNew = true
+	asctest.SwapDefaultTransport(t, fake)
+
+	_, _, err := runCommand(t, []string{
+		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins", "--review-note", "Buy from the shop",
+		"--all-territories", "--exclude-territories", "CHN", "--available-in-new-territories", "--no-verify", "--output", "json",
+	})
+	if err == nil || !strings.Contains(err.Error(), "--all-territories --exclude-territories CHN --available-in-new-territories") {
+		t.Fatalf("error = %v, want the command that takes CHN out", err)
+	}
+	if len(fake.writes) != 0 {
+		t.Fatalf("writes = %v, want none", fake.writes)
 	}
 }

@@ -945,6 +945,9 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 				return failIAPSetupVerification(verification, fmt.Errorf("missing availability territory %q", expected))
 			}
 		}
+		if found := shared.StillAvailableExcluded(opts.ExcludedTerritories, actualSet); len(found) > 0 {
+			return failIAPSetupVerification(verification, fmt.Errorf("still available in excluded territories: %s", strings.Join(found, ", ")))
+		}
 		value := true
 		verification.AvailabilityVerified = &value
 		sort.Strings(actualTerritories)
@@ -1589,7 +1592,7 @@ func findExistingIAPSetupAvailability(ctx context.Context, client *asc.Client, i
 			return availabilityID, false, nil
 		}
 	}
-	return availabilityID, true, nil
+	return availabilityID, len(shared.StillAvailableExcluded(opts.ExcludedTerritories, actual)) == 0, nil
 }
 
 func classifyIAPSetupReviewScreenshot(resp *asc.InAppPurchaseAppStoreReviewScreenshotResponse, target *iapSetupReviewScreenshot) (iapSetupReviewScreenshotAction, error) {
