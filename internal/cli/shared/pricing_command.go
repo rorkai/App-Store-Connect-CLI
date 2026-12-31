@@ -2,6 +2,7 @@ package shared
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -154,6 +155,9 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 
 			if freeValue || isFreePrice(priceValue) {
 				resolvedID, err := ResolveFreeAppPricePoint(requestCtx, client, resolvedAppID, baseTerritoryID)
+				if !freeValue && errors.Is(err, errNoFreePricePoint) {
+					err = WithDiagnostic(NewValidationError(err), DiagnosticInvalidInput, "--price")
+				}
 				if err != nil {
 					return fmt.Errorf("%s: %w", config.ErrorPrefix, err)
 				}

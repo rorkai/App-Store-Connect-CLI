@@ -469,7 +469,7 @@ func TestRunSubscriptionsPricingMonthlyCommitmentEnablePriceChecksAreExpectedNeg
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/planAvailabilities":
 					fmt.Fprint(w, `{"data":[]}`)
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/pricePoints":
-					fmt.Fprint(w, `{"data":[{"type":"subscriptionPricePoints","id":"pp-monthly","attributes":{"customerPrice":"`+test.pricePoint+`"}}],"links":{}}`)
+					fmt.Fprint(w, `{"data":[{"type":"subscriptionPricePoints","id":"pp-too-low","attributes":{"customerPrice":"9.99"}},{"type":"subscriptionPricePoints","id":"pp-monthly","attributes":{"customerPrice":"`+test.pricePoint+`"}}],"links":{}}`)
 				default:
 					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
 					w.WriteHeader(http.StatusInternalServerError)

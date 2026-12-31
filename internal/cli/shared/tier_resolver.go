@@ -330,10 +330,12 @@ func ResolvePricePointByTier(tiers []TierEntry, tier int) (string, error) {
 	return "", WithDiagnostic(NewValidationError(fmt.Errorf("tier %d not found (valid range: 1-%d)", tier, len(tiers))), DiagnosticInvalidInput, "--tier")
 }
 
+var errNoFreePricePoint = errors.New("no free ($0) price point found")
+
 func resolveFreeAppPricePointWithFetcher(territory string, fetchPage freePricePointPageFetcher) (string, error) {
 	id, found, err := findFreePricePoint(fetchPage)
 	if err == nil && !found {
-		err = fmt.Errorf("no free ($0) price point found for territory %s", territory)
+		err = fmt.Errorf("%w for territory %s", errNoFreePricePoint, territory)
 	}
 	return id, err
 }
@@ -362,13 +364,12 @@ func findFreePricePoint(fetchPage freePricePointPageFetcher) (string, bool, erro
 	return "", false, nil
 }
 
-// isFreePrice reports a price of exactly 0. A tiny amount that ParseFloat
-// rounds to 0 is not free.
+// isFreePrice reports a decimal 0 such as 0 or 0.00. A tiny amount that
+// ParseFloat rounds to 0 is not free.
 func isFreePrice(customerPrice string) bool {
-	customerPrice = strings.ToLower(strings.TrimSpace(customerPrice))
-	parsed, err := strconv.ParseFloat(customerPrice, 64)
-	digits, _, _ := strings.Cut(customerPrice, "e")
-	return err == nil && parsed == 0 && !strings.ContainsAny(digits, "123456789")
+	customerPrice = strings.TrimSpace(customerPrice)
+	_, err := strconv.ParseFloat(customerPrice, 64)
+	return err == nil && strings.Trim(customerPrice, "0.") == ""
 }
 
 func findFreePricePointID(pricePoints []asc.Resource[asc.AppPricePointV3Attributes]) (string, bool) {
