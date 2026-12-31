@@ -337,7 +337,7 @@ func reportMatchedBuild(stderr io.Writer, observed *buildWaitObservation, latest
 		line += ", uploaded " + uploaded
 	}
 	if foundFinal {
-		line += ". It had finished processing before this wait; to wait for a newer upload, add "
+		line += ". It had already finished processing when the wait found it; to wait for a newer upload, add "
 		if latest {
 			line += "--since"
 		} else {
@@ -347,6 +347,9 @@ func reportMatchedBuild(stderr io.Writer, observed *buildWaitObservation, latest
 	fmt.Fprintln(stderr, shared.SanitizeTerminal(line))
 }
 
+// newerUploadLookupBudget bounds a read that only explains a finished wait.
+const newerUploadLookupBudget = 10 * time.Second
+
 // reportNewerProcessingUpload says when --latest picked a finished build while
 // App Store Connect still processes a later upload, which it lists only
 // afterwards. A failed read reports nothing.
@@ -355,21 +358,24 @@ func reportNewerProcessingUpload(ctx context.Context, d *shared.Deps, client *as
 	if err != nil {
 		return false
 	}
+	ctx, cancel := context.WithTimeout(ctx, newerUploadLookupBudget)
+	defer cancel()
 	after := uploadedAt.Add(time.Nanosecond)
 	resp, err := shared.LatestBuildUploadForWait(ctx, client, shared.BuildUploadWaitSelector{
 		AppID: selector.AppID, Version: selector.Version, Platform: selector.Platform, Since: &after,
+		State: asc.BuildProcessingStateProcessing,
 	})
 	if err != nil || resp == nil {
 		return false
 	}
 	upload := buildWaitPendingUpload(resp)
-	if upload.State != asc.BuildProcessingStateProcessing || upload.BuildNumber == "" || upload.Version == "" || upload.Platform == "" {
+	if upload.State != asc.BuildProcessingStateProcessing || upload.ID == "" || upload.BuildNumber == "" || upload.Version == "" {
 		return false
 	}
 	fmt.Fprintln(d.IO.ErrOut, shared.SanitizeTerminal(fmt.Sprintf(
-		"The latest listed build is %s, but build %s of version %s was uploaded later and is still PROCESSING; wait for it with: %s builds wait --app %q --build-number %q --version %q --platform %s",
+		"The latest listed build is %s, but build %s of version %s was uploaded later and is still PROCESSING; wait for it with: %s builds wait --build-id %q",
 		strings.TrimSpace(build.Data.Attributes.Version), upload.BuildNumber, upload.Version,
-		shared.NextCommandPrefix(), selector.AppID, upload.BuildNumber, upload.Version, upload.Platform)))
+		shared.NextCommandPrefix(), upload.ID)))
 	return true
 }
 
