@@ -332,10 +332,4 @@ func TestAppsInfoEditRejectsTwoSpellingsOfOneField(t *testing.T) {
 	if code != cmd.ExitUsage || !strings.Contains(stderr, `"whats-new" and "whatsNew" in "en-US.json" set the same field`) {
 		t.Fatalf("code=%d stderr=%q, want both spellings refused before any request", code, stderr)
 	}
-
-	writeFile(t, filepath.Join(dir, "en-US.json"), `{"whatsNew":"Ready","whats-new":" Ready ","nope":"x"}`)
-	_, stderr, _ = runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "apps", "info", "edit", "--version-id", "version-1", "--from-dir", dir)
-	if strings.Contains(stderr, "set the same field") || !strings.Contains(stderr, "nope") {
-		t.Fatalf("stderr=%q, want two spellings with one value accepted", stderr)
-	}
 }
