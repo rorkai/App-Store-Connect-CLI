@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,6 +55,47 @@ func TestSubmitCancelByIDUsesReviewSubmissionEndpoint(t *testing.T) {
 	requests := submitCancelRequests(reg)
 	if !reflect.DeepEqual(requests, wantRequests) {
 		t.Fatalf("unexpected requests: got %v want %v", requests, wantRequests)
+	}
+}
+
+func TestSubmitCancelByIDChecksExplicitApp(t *testing.T) {
+	submissionOf := func(relationships string) asctest.Responder {
+		return asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"state":"WAITING_FOR_REVIEW"}`+relationships+`}}`)
+	}
+	const read, cancel = "GET /v1/reviewSubmissions/sub-1", "PATCH /v1/reviewSubmissions/sub-1"
+	tests := []struct {
+		name, app    string
+		read         asctest.Responder
+		wantRequests []string
+		wantErr      string
+		wantExit     int
+	}{
+		{"same app", "111", submissionOf(`,"relationships":{"app":{"data":{"type":"apps","id":"111"}}}`), []string{read, cancel}, "", rootcmd.ExitSuccess},
+		{"other app", "111", submissionOf(`,"relationships":{"app":{"data":{"type":"apps","id":"222"}}}`), []string{read}, `belongs to app "222", not "111"`, rootcmd.ExitError},
+		{"app not proven", "111", submissionOf(""), []string{read}, "did not prove its app relationship", rootcmd.ExitError},
+		{"blank app", " ", nil, nil, "--app must not be empty", rootcmd.ExitUsage},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupSubmitCancelAuth(t)
+			reg := asctest.NewRegistry(t)
+			if tt.read != nil {
+				reg.Register(asctest.GET("/v1/reviewSubmissions/sub-1", "include=app"), tt.read)
+			}
+			if tt.wantErr == "" {
+				reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"canceled":true}}}`), submissionOf(""))
+			}
+			_, stderr, err := runRootWithDeps(t, stubClient(t, reg), "submit", "cancel", "--id", "sub-1", "--app", tt.app, "--confirm")
+			if got := rootcmd.ExitCodeFromError(err); got != tt.wantExit {
+				t.Errorf("exit code = %d, want %d (err=%v)", got, tt.wantExit, err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(stderr+err.Error(), tt.wantErr)) {
+				t.Errorf("err = %v, stderr = %q, want %q", err, stderr, tt.wantErr)
+			}
+			if requests := submitCancelRequests(reg); !slices.Equal(requests, tt.wantRequests) {
+				t.Errorf("requests = %v, want %v", requests, tt.wantRequests)
+			}
+		})
 	}
 }
 
