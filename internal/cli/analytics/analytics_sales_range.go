@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -35,7 +34,7 @@ func salesReportRangeRequested(d *shared.Deps, fs *flag.FlagSet, since, outputDi
 	if !shared.FlagProvided(fs, "since", "until", "output-dir") {
 		return false, nil
 	}
-	for _, name := range []string{"date", "output"} {
+	for _, name := range []string{"date", "output", "allow-missing"} {
 		if shared.FlagProvided(fs, name) {
 			err := d.InvalidUsageErrorf("--%s cannot be combined with --since, --until, or --output-dir", name)
 			return true, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--"+name)
@@ -59,10 +58,13 @@ func salesReportRangeRequested(d *shared.Deps, fs *flag.FlagSet, since, outputDi
 func salesReportRangeDates(freq asc.SalesReportFrequency, since, until string, now time.Time) ([]string, error) {
 	local := now.In(salesReportPacific())
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
-	latest := formatSalesPeriod(freq, latestPublishedSalesPeriod(freq, now))
+	latestEnd := latestPublishedSalesPeriod(freq, now)
+	latest := formatSalesPeriod(freq, latestEnd)
 
 	if freq == asc.SalesReportFrequencyDaily {
-		date, err := parseAnalyticsSince(since, today)
+		// Count days back from the latest report, so 30d is 30 reports at any hour.
+		dayAfterLatest := time.Date(latestEnd.Year(), latestEnd.Month(), latestEnd.Day()+1, 0, 0, 0, 0, time.UTC)
+		date, err := parseAnalyticsSince(since, dayAfterLatest)
 		if err != nil {
 			return nil, &reportDateError{flag: "--since", message: err.Error(), hint: "Pass --since as YYYY-MM-DD, or as a number of days such as 30d."}
 		}
@@ -180,8 +182,8 @@ func runSalesReportRange(ctx context.Context, d *shared.Deps, opts salesReportRa
 		}
 		err := saveSalesRangeReport(ctx, d, client, root, opts, report)
 		if isMissingSalesReportError(err) {
-			report.Status = asc.SalesReportRangeNotPublished
-			if isPublishedWithoutSales(err, opts.params.Frequency, report.ReportDate, d.Now()) {
+			report.Status = asc.SalesReportRangeUnavailable
+			if countsAsZeroSales(err, opts.params.Frequency, report.ReportDate, d.Now()) {
 				report.Status = asc.SalesReportRangeNoSales
 			}
 			continue
@@ -225,6 +227,11 @@ func findSalesRangeFiles(root rootfs.Root, outputDir string, opts salesReportRan
 		}
 		*file.path, *file.size = filepath.Join(outputDir, file.name), size
 	}
+	if report.DecompressedPath != "" && report.FilePath == "" {
+		const hint = "Move the .tsv file away and rerun to download the report again, or pass another --output-dir."
+		err := shared.NewValidationError(fmt.Errorf("%q exists without %q, so they cannot be matched", decompressed, compressed))
+		return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticResourceConflict, "--output-dir")
+	}
 	return nil
 }
 
@@ -243,6 +250,9 @@ func statSalesRangeFile(root rootfs.Root, name string) (int64, error) {
 
 // saveSalesRangeReport makes the files of report that do not exist yet.
 func saveSalesRangeReport(ctx context.Context, d *shared.Deps, client *asc.Client, root rootfs.Root, opts salesReportRange, report *asc.SalesReportRangeReport) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	compressed, decompressed := salesReportRangeNames(opts, report.ReportDate)
 	status := asc.SalesReportRangeExisting
 	if report.FilePath == "" {
@@ -327,28 +337,24 @@ func salesReportRangeFailure(err error, freq asc.SalesReportFrequency) error {
 
 // noteSalesReportRangeGaps names the dates without a file on stderr.
 func noteSalesReportRangeGaps(d *shared.Deps, result *asc.SalesReportRangeResult, failure error) {
-	datesWith := func(statuses ...string) []string {
-		var dates []string
-		for _, report := range result.Reports {
-			if slices.Contains(statuses, report.Status) {
-				dates = append(dates, report.ReportDate)
-			}
-		}
-		return dates
+	dates := map[string][]string{}
+	for _, report := range result.Reports {
+		dates[report.Status] = append(dates[report.Status], report.ReportDate)
 	}
-	if missing := datesWith(asc.SalesReportRangeMissing); len(missing) > 0 {
+	total := len(result.Reports)
+	if missing := dates[asc.SalesReportRangeMissing]; len(missing) > 0 {
 		first, last := missing[0], missing[len(missing)-1]
-		fmt.Fprintf(d.IO.ErrOut, "Note: stopped at %s; %d of the %d reports up to %s are missing. The receipt lists them with status %q.\n", first, len(missing), len(result.Reports), last, asc.SalesReportRangeMissing)
+		fmt.Fprintf(d.IO.ErrOut, "Note: stopped at %s; %d of the %d reports up to %s are missing. The receipt lists them with status %q.\n", first, len(missing), total, last, asc.SalesReportRangeMissing)
 		if !isExpiredSalesReportError(failure) {
 			fmt.Fprintf(d.IO.ErrOut, "Once the error below is resolved, run the same command with --since %s --until %s to continue; files already saved are kept.\n", first, last)
 		}
 		return
 	}
-	skipped := datesWith(asc.SalesReportRangeNoSales, asc.SalesReportRangeNotPublished)
-	if len(skipped) == len(result.Reports) {
+	unavailable := dates[asc.SalesReportRangeUnavailable]
+	if len(unavailable)+len(dates[asc.SalesReportRangeNoSales]) == total {
 		fmt.Fprintf(d.IO.ErrOut, "Note: no files were saved. Apple has no %s report for any date from %s to %s.\n", result.Frequency, result.Since, result.Until)
 	}
-	if unpublished := datesWith(asc.SalesReportRangeNotPublished); len(unpublished) > 0 {
-		fmt.Fprintf(d.IO.ErrOut, "Note: Apple has not published these reports yet: %s.\n", strings.Join(unpublished, ", "))
+	if len(unavailable) > 0 {
+		fmt.Fprintf(d.IO.ErrOut, "Note: these reports are not available, and a later run may find them: %s.\n", strings.Join(unavailable, ", "))
 	}
 }

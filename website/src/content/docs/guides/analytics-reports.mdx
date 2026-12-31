@@ -50,21 +50,6 @@ asc analytics sales \
   --date "2024-01-01"
 ```
 
-### Download a Range of Reports
-
-```bash
-asc analytics sales \
-  --vendor "YOUR_VENDOR_NUMBER" \
-  --type SALES \
-  --subtype SUMMARY \
-  --frequency DAILY \
-  --since "2026-10-01" \
-  --until "2026-10-31" \
-  --output-dir "./sales/daily"
-```
-
-This saves one file per day and skips days without a report. If a run stops early, run it again to download only the missing files.
-
 ### Sales Report Types
 
 * **SALES**: Standard sales transactions

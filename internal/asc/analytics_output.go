@@ -24,8 +24,10 @@ const (
 	// SalesReportRangeExisting marks a report an earlier run had saved.
 	SalesReportRangeExisting = "existing"
 	// SalesReportRangeNoSales marks a published period that had no sales.
-	SalesReportRangeNoSales      = "noSales"
-	SalesReportRangeNotPublished = "notPublished"
+	SalesReportRangeNoSales = "noSales"
+	// SalesReportRangeUnavailable marks a period that Apple has not published,
+	// or whose answer does not tell that apart from a period without sales.
+	SalesReportRangeUnavailable = "unavailable"
 	// SalesReportRangeMissing marks a report that the run stopped before saving.
 	SalesReportRangeMissing = "missing"
 )

@@ -3,7 +3,9 @@ package cmdtest
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -28,6 +30,7 @@ const (
 // date, unless answers holds a scripted response for that date.
 type salesRangeFake struct {
 	answers map[string]func(http.ResponseWriter)
+	now     time.Time
 	dates   []string
 	waits   []time.Duration
 }
@@ -56,7 +59,7 @@ func salesRangeGzip(t *testing.T, content string) []byte {
 	return compressed.Bytes()
 }
 
-// run downloads a range on 2026-11-23 at 19:00 Pacific and returns the dates
+// run downloads a range at f.now, by default 2026-11-23 19:00 Pacific, and returns the dates
 // requested, each report's status by date, stderr, and the exit code.
 func (f *salesRangeFake) run(t *testing.T, args ...string) ([]string, map[string]string, string, int) {
 	t.Helper()
@@ -78,7 +81,11 @@ func (f *salesRangeFake) run(t *testing.T, args ...string) ([]string, map[string
 
 	f.dates = nil
 	d, stdout, stderr := newTestDeps(t, stubServerClient(t, server))
-	d.Now = func() time.Time { return time.Date(2026, 11, 24, 3, 0, 0, 0, time.UTC) }
+	now := f.now
+	if now.IsZero() {
+		now = time.Date(2026, 11, 24, 3, 0, 0, 0, time.UTC)
+	}
+	d.Now = func() time.Time { return now }
 	d.After = func(wait time.Duration) <-chan time.Time {
 		f.waits = append(f.waits, wait)
 		fired := make(chan time.Time, 1)
@@ -174,13 +181,13 @@ func TestAnalyticsSalesRangeStopsAndResumes(t *testing.T) {
 		t.Fatal(err)
 	}
 	dates, statuses, stderr, code = fake.run(t, append(args, "--decompress")...)
-	if code != cmd.ExitSuccess || !strings.Contains(stderr, "not published these reports yet: 2026-11-23.") {
+	if code != cmd.ExitSuccess || !strings.Contains(stderr, "a later run may find them: 2026-11-23.") {
 		t.Fatalf("resumed run: code=%d stderr=%q", code, stderr)
 	}
 	if slices.Contains(dates, "2026-11-19") {
 		t.Fatalf("requested %q again, want the saved report kept", dates)
 	}
-	assertSalesRangeStatuses(t, statuses, "2026-11-19", "existing", "2026-11-20", "noSales", "2026-11-21", "downloaded", "2026-11-22", "downloaded", "2026-11-23", "notPublished")
+	assertSalesRangeStatuses(t, statuses, "2026-11-19", "existing", "2026-11-20", "noSales", "2026-11-21", "downloaded", "2026-11-22", "downloaded", "2026-11-23", "unavailable")
 	assertSalesRangeFiles(t, dir,
 		"sales_report_2026-11-19_SALES.tsv", "sales_report_2026-11-19_SALES.tsv.gz",
 		"sales_report_2026-11-21_SALES.tsv", "sales_report_2026-11-21_SALES.tsv.gz",
@@ -224,13 +231,13 @@ func TestAnalyticsSalesRangeRateLimits(t *testing.T) {
 
 func TestAnalyticsSalesRangeUsesEachFrequencysDates(t *testing.T) {
 	for _, test := range []struct {
-		frequency, since, until string
-		want                    []string
+		frequency, since, until, status string
+		want                            []string
 	}{
-		{"DAILY", "2d", "", []string{"2026-11-21", "2026-11-22"}},
-		{"WEEKLY", "2026-11-02", "", []string{"2026-11-08", "2026-11-15", "2026-11-22"}},
-		{"MONTHLY", "2025-12", "2026-02", []string{"2025-12", "2026-01", "2026-02"}},
-		{"YEARLY", "2024", "", []string{"2024", "2025"}},
+		{"DAILY", "2d", "", "noSales", []string{"2026-11-21", "2026-11-22"}},
+		{"WEEKLY", "2026-11-02", "", "noSales", []string{"2026-11-08", "2026-11-15", "2026-11-22"}},
+		{"MONTHLY", "2025-12", "2026-02", "unavailable", []string{"2025-12", "2026-01", "2026-02"}},
+		{"YEARLY", "2024", "", "unavailable", []string{"2024", "2025"}},
 	} {
 		t.Run(test.frequency, func(t *testing.T) {
 			fake := &salesRangeFake{answers: map[string]func(http.ResponseWriter){}}
@@ -242,14 +249,28 @@ func TestAnalyticsSalesRangeUsesEachFrequencysDates(t *testing.T) {
 			if test.until != "" {
 				args = append(args, "--until", test.until)
 			}
-			dates, _, stderr, code := fake.run(t, args...)
+			dates, statuses, stderr, code := fake.run(t, args...)
 			if code != cmd.ExitSuccess || !slices.Equal(dates, test.want) || !strings.Contains(stderr, "no files were saved") {
 				t.Fatalf("code=%d dates=%q stderr=%q, want %q and a note that nothing was saved", code, dates, stderr, test.want)
+			}
+			for date, status := range statuses {
+				if status != test.status {
+					t.Errorf("%s = %s, want %s", date, status, test.status)
+				}
 			}
 			if _, err := os.Stat(dir); !os.IsNotExist(err) {
 				t.Fatalf("output directory stat = %v, want not created", err)
 			}
 		})
+	}
+}
+
+func TestAnalyticsSalesRangeCountsDaysBeforeTheDailyReportIsOut(t *testing.T) {
+	// 05:00 Pacific on 2026-11-23: the report for 2026-11-22 is due at 08:00.
+	fake := &salesRangeFake{now: time.Date(2026, 11, 23, 13, 0, 0, 0, time.UTC)}
+	dates, _, stderr, code := fake.run(t, "--frequency", "DAILY", "--since", "1d", "--output-dir", t.TempDir())
+	if code != cmd.ExitSuccess || !slices.Equal(dates, []string{"2026-11-21"}) {
+		t.Fatalf("code=%d dates=%q stderr=%q, want the latest published day", code, dates, stderr)
 	}
 }
 
@@ -278,6 +299,41 @@ func TestAnalyticsSalesRangeRefusesSymlinkedReport(t *testing.T) {
 	}
 }
 
+func TestAnalyticsSalesRangeKeepsLocalFilesConsistent(t *testing.T) {
+	dir := t.TempDir()
+	args := []string{"--frequency", "DAILY", "--since", "2026-11-20", "--until", "2026-11-20", "--output-dir", dir, "--decompress"}
+	fake := &salesRangeFake{}
+
+	// A .tsv without its .tsv.gz may belong to another download.
+	orphan := filepath.Join(dir, "sales_report_2026-11-20_SALES.tsv")
+	if err := os.WriteFile(orphan, []byte("other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if dates, _, stderr, code := fake.run(t, args...); code == cmd.ExitSuccess || len(dates) != 0 || !strings.Contains(stderr, "exists without") {
+		t.Fatalf("orphan: code=%d dates=%q stderr=%q, want a refusal before any request", code, dates, stderr)
+	}
+
+	// Decompressing saved reports sends no request that would notice Ctrl-C.
+	if err := os.Rename(orphan, orphan+".gz"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(orphan+".gz", salesRangeGzip(t, "report"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, stdout, _ := newTestDeps(t, nil)
+	args = append([]string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY"}, args...)
+	root := cmd.RootCommandForArgs("1.2.3", d, args)
+	if err := root.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := root.Run(ctx); !errors.Is(err, context.Canceled) || !strings.Contains(stdout.String(), `"status":"missing"`) {
+		t.Fatalf("canceled run: err=%v stdout=%q", err, stdout)
+	}
+	assertSalesRangeFiles(t, dir, "sales_report_2026-11-20_SALES.tsv.gz")
+}
+
 func TestAnalyticsSalesRangeValidation(t *testing.T) {
 	for _, test := range []struct {
 		name  string
@@ -294,6 +350,7 @@ func TestAnalyticsSalesRangeValidation(t *testing.T) {
 		{"week from a Wednesday", []string{"--frequency", "WEEKLY", "--since", "2026-11-04", "--output-dir", "r"}, "--since 2026-11-04 is a Wednesday", "--since", shared.DiagnosticInvalidInput},
 		{"day in a month range", []string{"--frequency", "MONTHLY", "--since", "2026-01-15", "--output-dir", "r"}, "--since must be in YYYY-MM format", "--since", shared.DiagnosticInvalidInput},
 		{"date with a range", []string{"--frequency", "DAILY", "--since", "2026-11-10", "--date", "2026-11-10", "--output-dir", "r"}, "--date cannot be combined", "--date", shared.DiagnosticConflictingInput},
+		{"allow-missing with a range", []string{"--frequency", "DAILY", "--since", "2026-11-10", "--allow-missing=false", "--output-dir", "r"}, "--allow-missing cannot be combined", "--allow-missing", shared.DiagnosticConflictingInput},
 		{"output with a range", []string{"--frequency", "DAILY", "--since", "2026-11-10", "--output", "r.gz", "--output-dir", "r"}, "--output cannot be combined", "--output", shared.DiagnosticConflictingInput},
 		{"directory without a range", []string{"--frequency", "DAILY", "--output-dir", "r"}, "--since is required", "--since", shared.DiagnosticRequiredInputMissing},
 		{"range without a directory", []string{"--frequency", "DAILY", "--since", "2026-11-10"}, "--output-dir is required", "--output-dir", shared.DiagnosticRequiredInputMissing},

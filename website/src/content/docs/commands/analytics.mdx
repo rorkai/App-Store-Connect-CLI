@@ -126,6 +126,7 @@ asc analytics sales \
 * Without `--until`, the range ends with the latest report that Apple's schedule says is published. A period that ends in the future is a usage error.
 * Files are named `sales_report_{date}_{type}.tsv.gz`, as for a single `--date`. The names do not hold the vendor, subtype, frequency, or version, so use a separate `--output-dir` for each.
 * The command waits when App Store Connect briefly limits requests. It stops at once when the hourly limit is used up.
+* `--allow-missing` is for a single `--date`; a range always skips periods without a report.
 * Any other error also stops the run with a non-zero exit code. Files saved so far are complete and stay. Run the command again to download only the missing ones.
 
 The JSON receipt has one entry per period in `reports`, with its `reportDate`, file paths and sizes, and a `status`:
@@ -134,8 +135,8 @@ The JSON receipt has one entry per period in `reports`, with its `reportDate`, f
 | --- | --- |
 | `downloaded` | The report was saved by this run |
 | `existing` | The report was already in `--output-dir` and was kept |
-| `noSales` | Apple has no report because the period had no sales or pre-orders |
-| `notPublished` | Apple has not published the report yet |
+| `noSales` | The day or week was published and had no sales or pre-orders |
+| `unavailable` | Apple has no report yet, or, for a month or year, its answer does not tell a late report from a period without sales |
 | `missing` | The run stopped before this report was saved |
 
 Periods without a report do not fail the run. If no period has one, the exit code is still `0`, no files are saved, and stderr says so.
