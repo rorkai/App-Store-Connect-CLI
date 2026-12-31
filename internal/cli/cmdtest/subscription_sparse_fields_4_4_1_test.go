@@ -52,7 +52,7 @@ func TestSubscriptionSparseFields441CommandQueries(t *testing.T) {
 			name:      "offer code prices",
 			args:      []string{"subscriptions", "offers", "offer-codes", "prices", "--offer-code-id", "code-1", "--price-point-fields", "adjustedEqualizations", "--output", "json"},
 			path:      "/v1/subscriptionOfferCodes/code-1/prices",
-			wantQuery: url.Values{"fields[subscriptionPricePoints]": {"adjustedEqualizations"}, "include": {"subscriptionPricePoint"}},
+			wantQuery: url.Values{"fields[subscriptionPricePoints]": {"adjustedEqualizations"}, "include": {"territory,subscriptionPricePoint"}},
 		},
 		{
 			name:      "promotional offer prices",

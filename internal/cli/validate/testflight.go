@@ -39,6 +39,8 @@ func newValidateTestFlightCommand(d *shared.Deps) *ffcli.Command {
 Checks:
   - Build exists and has finished processing
   - Beta app review details completeness
+  - Beta app description and feedback email, and a beta app localization in the
+    app's primary locale, which external testing needs
   - "What to Test" notes present for at least one localization
 
 Examples:
@@ -130,6 +132,11 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 		}
 	}
 
+	missingBetaAppInfo, betaAppInfoCommands, err := shared.MissingBetaAppInformation(requestCtx, client, opts.AppID, appResp.Data.Attributes.PrimaryLocale)
+	if err != nil {
+		return fmt.Errorf("validate testflight: %w", err)
+	}
+
 	var betaBuildLocalizations []validation.BetaBuildLocalization
 	if build != nil && (buildAppID == "" || strings.EqualFold(buildAppID, opts.AppID)) {
 		locsResp, err := client.GetBetaBuildLocalizations(requestCtx, build.ID, asc.Limit[asc.BetaBuildLocalizationsOption](200))
@@ -167,6 +174,8 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 		Build:                  build,
 		BuildAppID:             buildAppID,
 		BetaReviewDetails:      betaReviewDetails,
+		MissingBetaAppInfo:     missingBetaAppInfo,
+		BetaAppInfoCommands:    betaAppInfoCommands,
 		BetaBuildLocalizations: betaBuildLocalizations,
 	}, opts.Strict)
 

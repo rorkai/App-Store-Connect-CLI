@@ -110,7 +110,7 @@ func newTestFlightReviewUpdateCommand(d *shared.Deps) *ffcli.Command {
 	contactFirstName := fs.String("contact-first-name", "", "Contact first name")
 	contactLastName := fs.String("contact-last-name", "", "Contact last name")
 	contactEmail := fs.String("contact-email", "", "Contact email")
-	contactPhone := fs.String("contact-phone", "", "Contact phone")
+	contactPhone := fs.String("contact-phone", "", "Contact phone with a plus sign and country code, for example +1 408 555 0100")
 	demoAccountName := fs.String("demo-account-name", "", "Demo account name")
 	demoAccountPassword := fs.String("demo-account-password", "", "Demo account password")
 	demoAccountRequired := fs.Bool("demo-account-required", false, "Demo account required")
@@ -150,6 +150,10 @@ Examples:
 				visited["notes"]
 			if !hasUpdates {
 				return d.UpdateFlagRequired(fs, contactFirstName, contactLastName, contactEmail, contactPhone, demoAccountName, demoAccountPassword, demoAccountRequired, notes)
+			}
+
+			if err := d.RejectValueReferences(fs, shared.ReviewDetailTextFlags...); err != nil {
+				return err
 			}
 
 			attrs := asc.BetaAppReviewDetailUpdateAttributes{}

@@ -367,3 +367,34 @@ func TestSubscriptionsOfferCodesListMarkdownOutput(t *testing.T) {
 		t.Fatalf("expected markdown output without follow-up hints, got %q", stdout)
 	}
 }
+
+func TestSubscriptionsOfferCodePricesTableShowsTerritoryAndPrice(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptionOfferCodes/code-1/prices", "include=territory,subscriptionPricePoint", "filter[territory]=USA,DEU"),
+		asctest.JSON(http.StatusOK, `{"data":[
+			{"type":"subscriptionOfferCodePrices","id":"price-us","relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-us"}}}},
+			{"type":"subscriptionOfferCodePrices","id":"price-de","relationships":{"territory":{"data":{"type":"territories","id":"DEU"}}}}
+		],"included":[
+			{"type":"territories","id":"USA","attributes":{"currency":"USD"}},
+			{"type":"territories","id":"DEU","attributes":{"currency":"EUR"}},
+			{"type":"subscriptionPricePoints","id":"pp-us","attributes":{"customerPrice":"39.99"}}
+		],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptionOfferCodes/code-1/prices"}}`))
+
+	stdout, stderr, err := runCommand(t, []string{
+		"subscriptions", "offers", "offer-codes", "prices",
+		"--offer-code-id", "code-1", "--territory", "US,Germany", "--output", "markdown",
+	})
+	if err != nil || stderr != "" {
+		t.Fatalf("run error: %v, stderr %q", err, stderr)
+	}
+	rows := strings.Join(strings.Fields(stdout), " ")
+	for _, want := range []string{"| price-us | USA | pp-us | 39.99 | USD |", "| price-de | DEU | | | EUR |"} {
+		if !strings.Contains(rows, want) {
+			t.Fatalf("expected row %q in %q", want, stdout)
+		}
+	}
+}

@@ -675,9 +675,11 @@ func TestBuildsUploadWaitProcessingFailureIncludesProcessingDetails(t *testing.T
 func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *testing.T) {
 	tests := []struct {
 		name          string
+		args          []string
 		uploadLookup  func() (*http.Response, error)
 		wantContains  string
 		wantNotReady  bool
+		wantNoStatus  bool
 		minimumWaited time.Duration
 	}{
 		{
@@ -688,6 +690,32 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 			wantContains:  `upload upload-1 is committed, but build 42 (1.0.0) was not ready within 30m0s; keep waiting with: asc --strict-auth builds wait --app 123456789 --version 1.0.0 --build-number 42 --platform IOS --since 2026-12-16T10:00:00Z --fail-on-invalid --timeout 30m`,
 			wantNotReady:  true,
 			minimumWaited: 30 * time.Minute,
+		},
+		{
+			name: "processing outlasts --timeout",
+			args: []string{"--timeout", "45m"},
+			uploadLookup: func() (*http.Response, error) {
+				return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"42","platform":"IOS","state":{"state":"PROCESSING"}}}}`)
+			},
+			wantContains:  `was not ready within 45m0s; keep waiting with: `,
+			wantNotReady:  true,
+			minimumWaited: 45 * time.Minute,
+		},
+		{
+			name:         "no status is read before --timeout",
+			args:         []string{"--timeout", "5s"},
+			uploadLookup: func() (*http.Response, error) { return nil, context.DeadlineExceeded },
+			wantContains: `was not ready within 5s; keep waiting with: `,
+			wantNoStatus: true,
+			wantNotReady: true,
+		},
+		{
+			name: "setting the notes outlasts --timeout",
+			args: []string{"--timeout", "5s", "--test-notes", "Try sync", "--locale", "en-US"},
+			uploadLookup: func() (*http.Response, error) {
+				return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","relationships":{"build":{"data":{"type":"builds","id":"build-1"}}}}}`)
+			},
+			wantContains: `build "build-1" is available, but setting What to Test notes for locale "en-US" failed`,
 		},
 		{
 			name: "every status request times out before the wait does",
@@ -723,6 +751,11 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 					return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploaded":true}}}`)
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/buildUploads/upload-1":
 					return tt.uploadLookup()
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1":
+					return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"}}}`)
+				case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "Localizations"):
+					<-req.Context().Done()
+					return nil, req.Context().Err()
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/preReleaseVersions":
 					return jsonResponse(http.StatusOK, `{"data":[]}`)
 				default:
@@ -737,7 +770,7 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 			var runErr error
 			var waited time.Duration
 			captureOutput(t, func() {
-				if err := root.Parse([]string{
+				if err := root.Parse(append([]string{
 					"--strict-auth",
 					"builds", "upload",
 					"--app", "123456789",
@@ -745,7 +778,7 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 					"--version", "1.0.0",
 					"--build-number", "42",
 					"--wait",
-				}); err != nil {
+				}, tt.args...)); err != nil {
 					t.Fatalf("parse error: %v", err)
 				}
 				synctest.Test(t, func(*testing.T) {
@@ -766,6 +799,14 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 			}
 			if notReady := strings.Contains(runErr.Error(), "was not ready within"); notReady != tt.wantNotReady {
 				t.Fatalf("not-ready diagnosis = %v, want %v: %q", notReady, tt.wantNotReady, runErr.Error())
+			}
+			// The hint for this error must name --timeout, not ASC_TIMEOUT.
+			if byFlag := errors.Is(runErr, shared.ErrTimeoutFlagDeadline); byFlag != (len(tt.args) > 0) {
+				t.Fatalf("deadline set by --timeout = %v, want %v: %v", byFlag, len(tt.args) > 0, runErr)
+			}
+			diagnostic, _ := shared.DiagnosticFromError(runErr)
+			if notReady := diagnostic.Code == shared.DiagnosticStateNotReady; notReady != (tt.wantNotReady && !tt.wantNoStatus) {
+				t.Fatalf("diagnostic = %q, want state_not_ready %v", diagnostic.Code, tt.wantNotReady && !tt.wantNoStatus)
 			}
 		})
 	}
