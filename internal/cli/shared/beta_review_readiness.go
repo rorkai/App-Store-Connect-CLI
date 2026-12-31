@@ -377,7 +377,11 @@ func MissingBetaAppInformation(ctx context.Context, client buildBetaReviewSubmis
 	}
 	primaryLocale = strings.TrimSpace(primaryLocale)
 	missing, fixes = appendMissingBetaLocalizationInfo(nil, nil, appID, primaryLocale, localizations.Data)
-	missing, fixes = appendMissingPrimaryBetaLocalization(missing, fixes, appID, primaryLocale, localizations.Data)
+	missing, primaryFixes := appendMissingPrimaryBetaLocalization(missing, nil, appID, primaryLocale, localizations.Data)
+	if len(primaryFixes) > 0 {
+		// Creating the primary localization sets the other fields too.
+		fixes = primaryFixes
+	}
 	return missing, fixes, nil
 }
 

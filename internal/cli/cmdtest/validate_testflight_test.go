@@ -55,6 +55,9 @@ func newValidateTestFlightClient(t *testing.T, fixture validateTestFlightFixture
 			}
 			return jsonResponse(http.StatusNotFound, notFound)
 		case "/v1/betaAppLocalizations":
+			if got := req.URL.Query().Get("filter[app]"); got != "app-1" {
+				t.Errorf("beta app localizations filter[app] = %q, want app-1", got)
+			}
 			return jsonResponse(http.StatusOK, fixture.appLocs)
 		case "/v1/builds/build-1/betaBuildLocalizations":
 			if req.URL.Query().Get("cursor") == "two" {
@@ -170,6 +173,14 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 			wantFix:   `asc testflight app-localizations update --id "bal-1" --description "DESCRIPTION" --feedback-email "EMAIL"`,
 		},
 		{
+			name: "only an empty beta app localization in another locale",
+			mutate: func(f *validateTestFlightFixture) {
+				f.appLocs = `{"data":[{"type":"betaAppLocalizations","id":"bal-1","attributes":{"locale":"de-DE"}}]}`
+			},
+			wantCheck: "testflight.beta_app_information.missing",
+			wantFix:   `asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
+		},
+		{
 			name:      "no beta app localization in the primary locale",
 			mutate:    func(f *validateTestFlightFixture) { f.appLocs = strings.Replace(f.appLocs, "en-US", "de-DE", 1) },
 			wantCheck: "testflight.beta_app_information.missing",
@@ -216,7 +227,7 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 			if !ok || check.Severity != validation.SeverityError {
 				t.Fatalf("expected blocking %s check, got %+v", test.wantCheck, report.Checks)
 			}
-			if test.wantFix != "" && (check.Resolution == nil || !slices.Contains(check.Resolution.Commands, test.wantFix) || !strings.Contains(check.Remediation, test.wantFix)) {
+			if test.wantFix != "" && (check.Resolution == nil || !slices.Equal(check.Resolution.Commands, []string{test.wantFix}) || !strings.Contains(check.Remediation, test.wantFix)) {
 				t.Fatalf("check = %+v, want fix %s", check, test.wantFix)
 			}
 		})
