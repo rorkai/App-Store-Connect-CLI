@@ -23,8 +23,9 @@ type signingStoredArtifact struct {
 	signingpkg.EncryptedFileMetadata
 	// importedProfileUUID identifies a stored profile without metadata.
 	importedProfileUUID string
-	// The others are read from the same content. The type is empty for a Mac
-	// profile, whose content does not tell it.
+	// The others are read from the same content. A Mac profile does not tell its
+	// type, so that comes from its identity context and is empty without one.
+	importedProfileSHA  string
 	importedProfileName string
 	importedBundleID    string
 	importedProfileType string
@@ -55,6 +56,8 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 		if metadata.Version == 0 && strings.HasPrefix(canonicalSigningPullPath(file), "profiles/") {
 			if profile, err := parseIdentityMobileProvision(plaintext); err == nil {
 				artifact.importedProfileUUID, artifact.importedProfileName = profile.UUID, profile.Name
+				digest := sha256.Sum256(plaintext)
+				artifact.importedProfileSHA = hex.EncodeToString(digest[:])
 				artifact.importedProfileType = inferSigningCheckProfileType(profile)
 				if len(profile.TeamIdentifier) > 0 {
 					artifact.importedTeamID = strings.TrimSpace(profile.TeamIdentifier[0])
@@ -66,7 +69,31 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 		}
 		stored[file] = artifact
 	}
+	stored.addImportedProfileTypes()
 	return stored, nil
+}
+
+// addImportedProfileTypes takes the type of an imported profile whose content
+// does not tell it from the identity contexts of exactly that content.
+func (stored signingPushRepository) addImportedProfileTypes() {
+	for file, artifact := range stored {
+		if artifact.importedProfileUUID == "" || artifact.importedProfileType != "" {
+			continue
+		}
+		types := make(map[string]struct{})
+		for _, binding := range stored {
+			if binding.Kind == "identity-context" && canonicalSigningPullPath(binding.ProfilePath) == canonicalSigningPullPath(file) &&
+				strings.EqualFold(binding.ProfileSHA256, artifact.importedProfileSHA) {
+				types[binding.ProfileType] = struct{}{}
+			}
+		}
+		if len(types) == 1 {
+			for profileType := range types {
+				artifact.importedProfileType = profileType
+			}
+			stored[file] = artifact
+		}
+	}
 }
 
 // signingPushFileCount counts the files a push would leave in the repository,

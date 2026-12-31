@@ -2,8 +2,10 @@ package signing
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"maps"
@@ -249,19 +251,23 @@ func TestSigningSyncPushFinishesAnInterruptedReplacement(t *testing.T) {
 }
 
 func TestFetchSigningPushRepositoryMatchesImportedProfilesExactly(t *testing.T) {
+	mac := map[string]map[string]any{"uuid-1": {
+		"Platform": []string{"OSX"}, "Entitlements": map[string]any{"com.apple.application-identifier": "TEAM123.com.example.app", "get-task-allow": true},
+	}}
 	for _, test := range []struct {
-		name     string
-		imported map[string]map[string]any // changed content by UUID
-		want     string
+		name        string
+		imported    map[string]map[string]any // changed content by UUID
+		contextType string
+		want        string
 	}{
-		{"same profile", map[string]map[string]any{"uuid-1": {}}, "uuid-1"},
-		{"mac profile of an unknown type", map[string]map[string]any{"uuid-1": {
-			"Platform": []string{"OSX"}, "Entitlements": map[string]any{"com.apple.application-identifier": "TEAM123.com.example.app", "get-task-allow": true},
-		}}, ""},
-		{"another type", map[string]map[string]any{"uuid-1": {"Entitlements": map[string]any{"application-identifier": "TEAM123.com.example.app"}}}, ""},
-		{"another team", map[string]map[string]any{"uuid-1": {"TeamIdentifier": []string{"OTHER"}}}, ""},
-		{"longer bundle ID", map[string]map[string]any{"uuid-1": {"Entitlements": map[string]any{"application-identifier": "TEAM123.other.com.example.app", "get-task-allow": true}}}, ""},
-		{"two profiles", map[string]map[string]any{"uuid-1": {}, "uuid-2": {}}, ""},
+		{name: "mac profile with an identity context", imported: mac, contextType: "MAC_APP_DEVELOPMENT", want: "uuid-1"},
+		{name: "mac profile with an identity context of another type", imported: mac, contextType: "MAC_CATALYST_APP_DEVELOPMENT"},
+		{name: "mac profile of an unknown type", imported: mac},
+		{name: "same profile", imported: map[string]map[string]any{"uuid-1": {}}, want: "uuid-1"},
+		{name: "another type", imported: map[string]map[string]any{"uuid-1": {"Entitlements": map[string]any{"application-identifier": "TEAM123.com.example.app"}}}},
+		{name: "another team", imported: map[string]map[string]any{"uuid-1": {"TeamIdentifier": []string{"OTHER"}}}},
+		{name: "longer bundle ID", imported: map[string]map[string]any{"uuid-1": {"Entitlements": map[string]any{"application-identifier": "TEAM123.other.com.example.app", "get-task-allow": true}}}},
+		{name: "two profiles", imported: map[string]map[string]any{"uuid-1": {}, "uuid-2": {}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			remoteURL, _ := newSigningSyncBareRemote(t)
@@ -281,8 +287,17 @@ func TestFetchSigningPushRepositoryMatchesImportedProfilesExactly(t *testing.T) 
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := seed.WriteEncryptedFile(filepath.Join("profiles", "development", uuid+".mobileprovision"), mustSignedCMS(t, content, certificate, testSigningRSAKey(t, 1)), "password"); err != nil {
+				path, signed := "profiles/development/"+uuid+".mobileprovision", mustSignedCMS(t, content, certificate, testSigningRSAKey(t, 1))
+				if err := seed.WriteEncryptedFile(path, signed, "password"); err != nil {
 					t.Fatal(err)
+				}
+				if test.contextType != "" {
+					digest := sha256.Sum256(signed)
+					if err := seed.WriteEncryptedFileWithMetadata("identity-contexts/"+uuid+".json", []byte("{}"), "password", signingpkg.EncryptedFileMetadata{
+						Kind: "identity-context", ProfileType: test.contextType, ProfileUUID: uuid, ProfilePath: path, ProfileSHA256: strings.ToUpper(hex.EncodeToString(digest[:])),
+					}); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			if err := seed.CommitAndPush(context.Background(), "imported profiles"); err != nil {
@@ -293,10 +308,14 @@ func TestFetchSigningPushRepositoryMatchesImportedProfilesExactly(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
+			profileType := "IOS_APP_DEVELOPMENT"
+			if test.contextType != "" {
+				profileType = "MAC_APP_DEVELOPMENT"
+			}
 			replaced := stored.withImportedUUIDs(profileCreatePlan{
 				Replaced:            []asc.Resource[asc.ProfileAttributes]{{ID: "OLD1", Attributes: asc.ProfileAttributes{Name: "Dev"}}},
 				ProfileCertificates: []asc.Resource[asc.CertificateAttributes]{{Attributes: asc.CertificateAttributes{CertificateContent: base64.StdEncoding.EncodeToString(certificate.Raw)}}},
-			}, "com.example.app", "IOS_APP_DEVELOPMENT")
+			}, "com.example.app", profileType)
 			if got := replaced[0].Attributes.UUID; got != test.want {
 				t.Fatalf("UUID = %q, want %q", got, test.want)
 			}

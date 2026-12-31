@@ -28,7 +28,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
-const deviceWithoutCreateMissingError = "--device requires --create-missing or --force-for-new-devices, because an existing profile keeps its devices otherwise"
+const (
+	fetchDeviceUnusedError    = "--device requires --create-missing or --force-for-new-devices, because an existing profile keeps its devices otherwise"
+	syncPushDeviceUnusedError = "--device requires --create-missing, --renew-expired, or --force-for-new-devices, because an existing profile keeps its devices otherwise"
+)
 
 // maxProfileNameLength is the issue #2520 proposed guard, measured in Unicode
 // code points. The OpenAPI snapshot has no maxLength; generated names stay
@@ -41,11 +44,11 @@ const profileNameHashSuffixLen = 6
 // maxProfileNameRotations bounds the default names tried for one profile.
 const maxProfileNameRotations = 20
 
-// rejectDeviceWithoutCreateMissing fails before any App Store Connect call when
-// device IDs were supplied but could never be applied.
-func rejectDeviceWithoutCreateMissing(d *shared.Deps, deviceIDs string, createMissing bool) error {
-	if !createMissing && strings.TrimSpace(deviceIDs) != "" {
-		return d.MissingUsageError(deviceWithoutCreateMissingError)
+// rejectUnusedDevice fails before any App Store Connect call when device IDs
+// were supplied but could never be applied.
+func rejectUnusedDevice(d *shared.Deps, deviceIDs string, used bool, message string) error {
+	if !used && strings.TrimSpace(deviceIDs) != "" {
+		return d.MissingUsageError(message)
 	}
 	return nil
 }
@@ -94,10 +97,10 @@ With --create-missing, it will create a new profile if none exist for the
 specified configuration; a development or ad hoc profile then needs --device or
 --all-devices. An existing profile keeps its devices, so --device without
 --create-missing or --force-for-new-devices is rejected with a usage error.
---force-for-new-devices replaces an
-active development or ad hoc profile when its devices differ from --device or,
-without it, from the enabled devices the profile type accepts. The new profile
-keeps the name and every certificate that is still valid; the old one is deleted. It requires --confirm.
+--force-for-new-devices replaces an active development or ad hoc profile when
+its devices differ from --device or, without it, from the enabled devices the
+profile type accepts. The new profile keeps the name and every certificate that
+is still valid; the old one is deleted. It requires --confirm.
 --dry-run lists the device IDs that would be added and removed under
 profileLifecycle and changes nothing. Without --include-mac-in-profiles, Macs
 are left out of iOS profiles.
@@ -130,9 +133,10 @@ several active profiles match, the one with the latest expiration date wins.
 and profile type before matching; it requires --confirm. Every stale profile is
 listed before any deletion, and staleProfiles in the output separates planned,
 deleted, and failed profiles. If any deletion fails, the command stops before
-fetching or creating anything. --dry-run prints the plan
-and exits without deleting, creating, or writing files. With --match-extensions, stale profiles are planned for every matched bundle ID
-before any deletion, and each result carries its own staleProfiles receipt.
+fetching or creating anything. --dry-run prints the plan and exits without
+deleting, creating, or writing files. With --match-extensions, stale profiles
+are planned for every matched bundle ID before any deletion, and each result
+carries its own staleProfiles receipt.
 
 Examples:
   asc signing fetch --bundle-id com.example.app --profile-type IOS_APP_STORE --output ./signing
@@ -211,7 +215,7 @@ Examples:
 					return shared.NewReportedUsageError(shared.UsageErrorInvalidValue, message)
 				}
 			}
-			if err := rejectDeviceWithoutCreateMissing(d, *deviceIDs, *createMissing || *forceForNewDevices); err != nil {
+			if err := rejectUnusedDevice(d, *deviceIDs, *createMissing || *forceForNewDevices, fetchDeviceUnusedError); err != nil {
 				return err
 			}
 			if *allDevices {
@@ -1244,7 +1248,8 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				if _, _, interrupted := parseStandbyProfileName(profileResource.Attributes.Name, options.ProfileType); interrupted {
 					owned, err := ownsReplacedProfile(ctx, client, options, profileResource)
 					if err != nil {
-						return nil, nil, false, err
+						replacedID, _, _ := parseStandbyProfileName(profileResource.Attributes.Name, options.ProfileType)
+						return nil, nil, false, fmt.Errorf("profile %s, which the name of profile %s (%q) says it replaces, could not be checked: %w", replacedID, profileResource.ID, profileResource.Attributes.Name, err)
 					}
 					if owned {
 						return finishStandbyReplacement(ctx, client, options, profileResource, certificates, associated, resolveDesiredDevices)
@@ -1260,7 +1265,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				if !owned {
 					owned, err = ownsReplacedProfile(ctx, client, options, standby)
 					if err != nil {
-						warnStandbyLeftAlone(options, standby, err.Error())
+						warnStandbyLeftAlone(options, standby, fmt.Sprintf("the first could not be checked: %v", err))
 					}
 				}
 				if owned {
@@ -1531,6 +1536,10 @@ func refreshSigningProfileDevices(
 			return nil, nil, false, err
 		}
 		return profile, certificates, false, nil
+	}
+	if replacedID, _, isStandby := parseStandbyProfileName(profile.Data.Attributes.Name, options.ProfileType); isStandby {
+		// A standby that this run may finish never gets here.
+		return nil, nil, false, fmt.Errorf("profile %s (%q) was not replaced, although its devices differ: its name says that it is a temporary copy of profile %s, which has another name, bundle ID, or profile type; check it with asc profiles view --id %q, and if nothing uses it, delete it with asc profiles delete --id %q --confirm and run the same command again with --create-missing", profile.Data.ID, profile.Data.Attributes.Name, replacedID, profile.Data.ID, profile.Data.ID)
 	}
 	lifecycle.Action = asc.SigningSyncLifecycleDevicesRefreshed
 	lifecycle.ProfileID = ""
