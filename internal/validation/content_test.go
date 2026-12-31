@@ -96,6 +96,10 @@ func TestContentChecksIgnoreLocalizedAndProductUsesOfPlaceholderPhrases(t *testi
 			versionLocs: []VersionLocalization{{ID: "loc-1", Locale: "es-ES", Description: "TODO EN UN SOLO LUGAR"}},
 		},
 		{
+			name:        "Spanish todo before a list",
+			versionLocs: []VersionLocalization{{ID: "loc-1", Locale: "es-MX", Description: "ORGANIZA TODO: tareas y notas"}},
+		},
+		{
 			name:        "TODO product name",
 			appInfoLocs: []AppInfoLocalization{{ID: "info-1", Locale: "en-US", Name: "TODO Planner"}},
 		},

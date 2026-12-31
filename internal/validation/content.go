@@ -115,6 +115,11 @@ type contentMatch struct {
 	end   int
 }
 
+// LocalizationContentChecks returns the content findings for localized text.
+func LocalizationContentChecks(versionLocs []VersionLocalization, appInfoLocs []AppInfoLocalization) []CheckResult {
+	return contentChecks(versionLocs, appInfoLocs)
+}
+
 func contentChecks(versionLocs []VersionLocalization, appInfoLocs []AppInfoLocalization) []CheckResult {
 	fields := make([]contentField, 0, len(versionLocs)*4+len(appInfoLocs)*2)
 
@@ -148,7 +153,7 @@ func contentChecks(versionLocs []VersionLocalization, appInfoLocs []AppInfoLocal
 			if field.field == "keywords" && rule.keywordPatterns != nil {
 				patterns = rule.keywordPatterns
 			}
-			matches := findContentMatches(field.value, patterns)
+			matches := findContentMatches(field.value, field.locale, patterns)
 			if len(matches) == 0 {
 				continue
 			}
@@ -176,7 +181,7 @@ func contentFieldWith(base contentField, field string, label string, value strin
 }
 
 // findContentMatches returns distinct normalized phrases in source order.
-func findContentMatches(value string, patterns []*regexp.Regexp) []string {
+func findContentMatches(value, locale string, patterns []*regexp.Regexp) []string {
 	ranges := make([]contentMatch, 0, 2)
 	for _, pattern := range patterns {
 		for _, location := range pattern.FindAllStringIndex(value, -1) {
@@ -197,7 +202,7 @@ func findContentMatches(value string, patterns []*regexp.Regexp) []string {
 	matches := make([]string, 0, len(ranges))
 	for _, location := range ranges {
 		phrase := strings.Join(strings.Fields(value[location.start:location.end]), " ")
-		if !shouldReportContentMatch(value, location, phrase) {
+		if !shouldReportContentMatch(value, locale, location, phrase) {
 			continue
 		}
 		key := strings.ToLower(phrase)
@@ -212,10 +217,18 @@ func findContentMatches(value string, patterns []*regexp.Regexp) []string {
 
 // shouldReportContentMatch requires marker punctuation for TODO because the
 // same uppercase word is ordinary localized copy and can be a product name.
-// TBD and FIXME remain unambiguous standalone markers.
-func shouldReportContentMatch(value string, location contentMatch, phrase string) bool {
+// TBD and FIXME remain unambiguous standalone markers. In Spanish and
+// Portuguese, TODO after another word is the word for "everything", as in
+// "ORGANIZA TODO: tareas y notas".
+func shouldReportContentMatch(value, locale string, location contentMatch, phrase string) bool {
 	if phrase != "TODO" {
 		return true
+	}
+	if strings.HasPrefix(locale, "es") || strings.HasPrefix(locale, "pt") {
+		before := strings.TrimRight(value[:location.start], " \u00a0")
+		if previous, _ := utf8.DecodeLastRuneInString(before); before != "" && isContentTokenRune(previous) {
+			return false
+		}
 	}
 	end := location.end
 	for end < len(value) {
