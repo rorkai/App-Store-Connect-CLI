@@ -456,6 +456,9 @@ func (outputs *signingCertificateOutputs) Close() error {
 }
 
 func primarySigningCertificateType(profileType, explicit string) (string, error) {
+	if strings.HasPrefix(strings.TrimSpace(explicit), ",") {
+		return "", fmt.Errorf("certificate type is %w", inputerror.ErrRequired)
+	}
 	types, err := resolveSigningCertificateTypes(profileType, explicit)
 	if err != nil {
 		return "", err

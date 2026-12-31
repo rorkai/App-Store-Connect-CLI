@@ -564,6 +564,11 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						return nil
 					},
 					BeforeCreate: func(plan profileCreatePlan) error {
+						for _, certificate := range plan.Certificates {
+							if _, err := decodeBase64Content("certificate", certificate.Attributes.CertificateContent); err != nil {
+								return err
+							}
+						}
 						if identity != nil {
 							if err := preflightIdentityForProfileCreate(identity, plan, pass, d.Now()); err != nil {
 								return err

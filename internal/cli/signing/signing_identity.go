@@ -170,7 +170,8 @@ func selectSigningIdentity(candidates []signingIdentity, fingerprint string) (*s
 }
 
 func normalizeCertificateFingerprint(raw string) (string, error) {
-	if strings.TrimSpace(raw) == "" {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
 		return "", nil
 	}
 	normalized := strings.ToUpper(strings.NewReplacer(":", "", " ", "", "-", "").Replace(raw))
