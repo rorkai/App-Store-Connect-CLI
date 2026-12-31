@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -694,11 +693,20 @@ func postUsageAlertJSON(
 }
 
 func redactUsageAlertErrorBody(text, endpoint string, headers http.Header) string {
-	var secrets []string
+	// Every secret is looked up in the original text, so that hiding one
+	// cannot break up another that overlaps it.
+	hidden := make([]bool, len(text))
 	add := func(minLength int, values ...string) {
 		for _, value := range values {
-			if len(value) >= minLength {
-				secrets = append(secrets, value)
+			if len(value) < minLength {
+				continue
+			}
+			for start := range len(text) {
+				if strings.HasPrefix(text[start:], value) {
+					for i := range len(value) {
+						hidden[start+i] = true
+					}
+				}
 			}
 		}
 	}
@@ -723,13 +731,15 @@ func redactUsageAlertErrorBody(text, endpoint string, headers http.Header) strin
 			add(4, append([]string{value}, strings.Fields(value)...)...)
 		}
 	}
-	// The longest secret goes first, so that a shorter one inside it cannot
-	// break it up and leave the rest readable.
-	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
-	for _, secret := range secrets {
-		text = strings.ReplaceAll(text, secret, urlsanitize.RedactedPlaceholder)
+	var redacted strings.Builder
+	for i := range len(text) {
+		if !hidden[i] {
+			redacted.WriteByte(text[i])
+		} else if i == 0 || !hidden[i-1] {
+			redacted.WriteString(urlsanitize.RedactedPlaceholder)
+		}
 	}
-	return text
+	return redacted.String()
 }
 
 func renderCIUsageAlertTable(d *shared.Deps, result *CIUsageAlertResult) error {
