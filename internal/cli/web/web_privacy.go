@@ -2167,7 +2167,8 @@ Examples:
 				); renderErr != nil {
 					return renderErr
 				}
-				cause := withWebAuthHint(applyErr, "web privacy apply")
+				// The receipt already tells confirmed from unconfirmed changes.
+				cause := explainWebError(applyErr, "web privacy apply")
 				if refusal, ok := errors.AsType[*webcore.BrokerError](applyErr); ok && refusal.BrokerRefusedRequest() {
 					retryAdvice = "the web session broker does not lend this request, so a rerun gets the same answer"
 				}

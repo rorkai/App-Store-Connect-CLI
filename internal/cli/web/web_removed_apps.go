@@ -164,7 +164,12 @@ func newWebRemovedAppsRestoreCommand(d *shared.Deps) *ffcli.Command {
 				return webAppDeleteRefusal(err, shared.DiagnosticStateNotReady)
 			}
 			if err = setRemovedWebAppPermissionFn(requestCtx, client, id, mode); err != nil {
-				return withWebAuthHint(fmt.Errorf("web removed-apps restore failed: app was restored but access update failed: %w", err), "web removed-apps restore")
+				err = fmt.Errorf("web removed-apps restore failed: app was restored but access update failed: %w", err)
+				if webChangeOutcomeUnknown(err) {
+					return shared.WithRecoveryTemplate(&shared.MutationOutcomeUnknownError{Err: err},
+						`The access change is unconfirmed: Apple may have applied it. Rerunning asc web removed-apps restore --app "APP_ID" --access ACCESS --confirm is safe and sets it.`, "APP_ID", id, "ACCESS", mode)
+				}
+				return withWebAuthHint(err, "web removed-apps restore")
 			}
 			return d.PrintOutput(&asc.WebRemovedAppRestoreResult{AppID: id, Access: mode, Removed: false, PermissionWritten: true}, *output.Output, *output.Pretty)
 		},
