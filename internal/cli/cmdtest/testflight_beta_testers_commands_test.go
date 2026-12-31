@@ -305,23 +305,6 @@ func TestBetaCreateRejectsEmptyRelationshipFlagsBeforeRequest(t *testing.T) {
 	}
 }
 
-// An empty name in --group is wrong input, so it exits like other usage errors.
-func TestTestFlightBetaTestersEmptyGroupNameExitsUsage(t *testing.T) {
-	for _, command := range []string{"add", "invite"} {
-		t.Run(command, func(t *testing.T) {
-			reg := asctest.NewRegistry(t)
-			if command == "invite" {
-				reg.Register(asctest.GET("/v1/betaTesters"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
-			}
-			reg.Register(asctest.GET("/v1/apps/app-1/betaGroups"), asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}],"links":{}}`))
-			_, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "testers", command, "--app", "app-1", "--email", "new@example.com", "--group", "Beta,,")
-			if code != cmd.ExitUsage || !strings.Contains(stderr, `Error: empty group name in --group value "Beta,,"`) {
-				t.Fatalf("exit = %d, stderr = %q", code, stderr)
-			}
-		})
-	}
-}
-
 func TestTestFlightBetaTestersRemoveOutput(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -401,6 +384,23 @@ func TestTestFlightBetaTestersSelectorUsageErrors(t *testing.T) {
 			wantErr: "Error: --group cannot be combined with --build-id",
 		},
 	})
+}
+
+// An empty name in --group is wrong input, so it exits like other usage errors.
+func TestTestFlightBetaTestersEmptyGroupNameExitsUsage(t *testing.T) {
+	for _, command := range []string{"add", "invite"} {
+		t.Run(command, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			if command == "invite" {
+				reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]=new@example.com"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+			}
+			reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}],"links":{}}`))
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "testers", command, "--app", "app-1", "--email", "new@example.com", "--group", "Beta,,")
+			if code != cmd.ExitUsage || !strings.Contains(stderr, `Error: empty group name in --group value "Beta,,"`) {
+				t.Fatalf("exit = %d, stderr = %q", code, stderr)
+			}
+		})
+	}
 }
 
 func TestTestFlightBetaTestersInviteOutput(t *testing.T) {
