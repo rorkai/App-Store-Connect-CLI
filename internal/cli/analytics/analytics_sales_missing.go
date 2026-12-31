@@ -137,6 +137,23 @@ func missingSalesReportHint(err error, retry salesReportRetry, reportDate string
 	return hint + ", or add --allow-missing to get available=false instead of an error."
 }
 
+// scheduledSalesReportHint says when a report appears by Apple's availability
+// schedule, or "" when it should be out already or Apple no longer makes it.
+func scheduledSalesReportHint(retry salesReportRetry, reportDate string, now time.Time) string {
+	freq := retry.frequency
+	periodEnd, publishedAt := salesReportPeriod(freq, reportDate, now)
+	if !now.Before(publishedAt) || retry.reportType == asc.SalesReportTypeInstalls {
+		return ""
+	}
+	latest := formatSalesPeriod(freq, latestPublishedSalesPeriod(freq, now))
+	hint := fmt.Sprintf("The report may also not be out yet: by Apple's schedule the %s report for %s appears on %s, by about 8 a.m. Pacific. The latest %s report that should be published is %s",
+		freq, formatSalesPeriod(freq, periodEnd), publishedAt.Format("2006-01-02"), freq, latest)
+	if command, ok := retry.command(latest); ok {
+		return hint + ": " + command
+	}
+	return hint + "."
+}
+
 // salesPeriodEnd returns the last day of the period the request names, as a
 // date at midnight in salesReportPacific.
 func salesPeriodEnd(freq asc.SalesReportFrequency, reportDate string) (time.Time, bool) {

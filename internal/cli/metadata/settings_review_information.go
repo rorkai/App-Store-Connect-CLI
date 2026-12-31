@@ -55,7 +55,10 @@ func fetchReviewInformationSetting(ctx context.Context, d *shared.Deps, client *
 	if err != nil || resp == nil {
 		return nil, err
 	}
-	attrs := resp.Data.Attributes
+	return reviewInformationValues(resp.Data.Attributes), nil
+}
+
+func reviewInformationValues(attrs asc.AppStoreReviewDetailAttributes) map[string]string {
 	values := map[string]string{"demoAccountRequired": strconv.FormatBool(attrs.DemoAccountRequired)}
 	for name, value := range map[string]string{
 		"contactFirstName": attrs.ContactFirstName,
@@ -69,10 +72,10 @@ func fetchReviewInformationSetting(ctx context.Context, d *shared.Deps, client *
 			values[name] = value
 		}
 	}
-	if strings.TrimSpace(attrs.DemoAccountPassword) != "" {
+	if attrs.DemoAccountPassword != "" {
 		values["demoAccountPassword"] = attrs.DemoAccountPassword
 	}
-	return values, nil
+	return values
 }
 
 func updateReviewInformationSetting(ctx context.Context, d *shared.Deps, client *asc.Client, target metadataSettingTarget, changed map[string]string) (string, error) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 type salesReportVersionError struct {
@@ -222,18 +223,18 @@ separate --output-dir for each vendor, subtype, frequency, and version.
 					}, *outputFlags.OutputFormat, *outputFlags.Pretty)
 				}
 				err = fmt.Errorf("analytics sales: %w", err)
+				retry := salesReportRetry{
+					vendor:     strings.TrimSpace(*vendor),
+					reportType: salesType,
+					subType:    subType,
+					frequency:  freq,
+					decompress: *decompress,
+				}
+				if strings.TrimSpace(*version) != "" {
+					retry.version = reportVersion
+				}
+				now := d.Now()
 				if isMissingSalesReportError(err) {
-					retry := salesReportRetry{
-						vendor:     strings.TrimSpace(*vendor),
-						reportType: salesType,
-						subType:    subType,
-						frequency:  freq,
-						decompress: *decompress,
-					}
-					if strings.TrimSpace(*version) != "" {
-						retry.version = reportVersion
-					}
-					now := d.Now()
 					noSales := isPublishedWithoutSales(err, freq, reportDate, now)
 					dateParam := ""
 					if !noSales && strings.TrimSpace(*date) != "" {
@@ -263,6 +264,11 @@ separate --output-dir for each vendor, subtype, frequency, and version.
 						shared.DiagnosticResourceNotFound,
 						dateParam,
 					)
+				}
+				if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr.HTTPStatusCode() >= http.StatusInternalServerError {
+					if hint := scheduledSalesReportHint(retry, reportDate, now); hint != "" {
+						return &shared.HintedError{Err: err, Hint: errfmt.Classify(err).Hint + " " + hint}
+					}
 				}
 				return err
 			}

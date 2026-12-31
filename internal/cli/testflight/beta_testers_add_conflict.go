@@ -100,11 +100,16 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 		err := client.AddBuildsToBetaTester(requestCtx, testerID, missingBuilds)
 		cancel()
 		if err != nil {
-			added := ""
+			added, doneHint := "", shared.JSONHint("")
 			if len(missingGroups) > 0 {
 				added = fmt.Sprintf(" added it to group(s) %s, but", strings.Join(missingGroups, ", "))
+				doneHint = "The tester was added to the group(s), but attaching the build(s) failed. "
 			}
-			return nil, fmt.Errorf("tester %s exists;%s adding build(s) %s failed: %w", testerID, added, strings.Join(missingBuilds, ", "), err)
+			refusal := fmt.Errorf("tester %s exists;%s adding build(s) %s failed: %w", testerID, added, strings.Join(missingBuilds, ", "), err)
+			if explained := explainAllBuildsGroupRefusal(ctx, d, client, refusal, tester.Data.Attributes.Email, groupIDs, missingBuilds, doneHint); explained != nil {
+				return nil, explained
+			}
+			return nil, refusal
 		}
 	}
 
@@ -142,6 +147,37 @@ func explainInternalGroupRefusal(ctx context.Context, d *shared.Deps, client *as
 			strings.Join(internal, ", "), lookupEmail),
 		internalGroupRefusalHint,
 	)
+}
+
+// explainAllBuildsGroupRefusal explains a 409 on attaching builds to a tester
+// of groupIDs when one of the groups is internal with access to all builds.
+// doneHint says for --error-format json what already succeeded. It returns nil when that does not apply or the groups cannot be read.
+func explainAllBuildsGroupRefusal(ctx context.Context, d *shared.Deps, client *asc.Client, refusal error, email string, groupIDs, buildIDs []string, doneHint shared.JSONHint) error {
+	if !isHTTPConflict(refusal) {
+		return nil
+	}
+	for _, groupID := range groupIDs {
+		requestCtx, cancel := d.Timeout(ctx)
+		group, err := client.GetBetaGroup(requestCtx, groupID)
+		cancel()
+		if err != nil {
+			return nil
+		}
+		if !group.Data.Attributes.IsInternalGroup || !group.Data.Attributes.HasAccessToAllBuilds {
+			continue
+		}
+		buildID := "BUILD_ID"
+		if len(buildIDs) == 1 {
+			buildID = buildIDs[0]
+		}
+		return shared.WithRecoveryHints(
+			refusal,
+			fmt.Sprintf("%s is in internal group %q (%s), which has access to all builds, so --build-id is not needed. The group gets every build by itself, except Xcode Cloud builds; add one of those to the group with asc builds add-groups --build-id %q --group %q.",
+				strings.TrimSpace(email), strings.TrimSpace(group.Data.Attributes.Name), groupID, buildID, groupID),
+			doneHint+"The tester is in an internal group with access to all builds, so --build-id is not needed. The group gets every build by itself, except Xcode Cloud builds; add one of those to the group with asc builds add-groups --build-id BUILD_ID --group GROUP_ID.",
+		)
+	}
+	return nil
 }
 
 // unacceptedTeamInvitationRefusal says that email joins internalGroups once
