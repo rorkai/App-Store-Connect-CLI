@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -98,7 +99,21 @@ func collectScreenshotPaths(path string) (files, skipped []string, hasSubdirs bo
 		}
 		skipped = append(skipped, name)
 	}
-	return files, skipped, hasSubdirs, nil
+	return files, withoutScreenshotSources(files, skipped), hasSubdirs, nil
+}
+
+// withoutScreenshotSources drops the files that share their base name with a
+// screenshot, such as the 01-home.html that 01-home.png was made from.
+func withoutScreenshotSources(files, skipped []string) []string {
+	base := func(path string) string {
+		name := strings.ToLower(filepath.Base(path))
+		return strings.TrimSuffix(name, filepath.Ext(name))
+	}
+	screenshots := make(map[string]bool, len(files))
+	for _, path := range files {
+		screenshots[base(path)] = true
+	}
+	return slices.DeleteFunc(skipped, func(name string) bool { return screenshots[base(name)] })
 }
 
 func noScreenshotFilesError(path string, skipped []string) error {
