@@ -509,6 +509,8 @@ Examples:
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
 				processedBuildResp, waitErr := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+				result.UploadWarnings = shared.UploadWarnings(processedBuildResp, buildResp)
+				shared.PrintUploadWarnings(d.IO.ErrOut, result.UploadWarnings)
 				if !uploaded && processedBuildResp != nil {
 					if err := validatePublishBuildIdentity(processedBuildResp, buildResp.Data.ID); err != nil {
 						return reportPartialFailure(publishFailureStageBuildProcessing, fmt.Errorf("publish testflight: %w", err))
@@ -1046,6 +1048,7 @@ Examples:
 			}
 
 			uploaded, attached := false, false
+			var uploadWarnings []asc.StateDetail
 			var releaseSettingsResult *asc.AppStoreVersionReleaseSettings
 			defer func() {
 				retErr = appStoreContinuation{
@@ -1107,6 +1110,7 @@ Examples:
 						Steps:        run.steps,
 
 						ReleaseSettings: releaseSettingsResult,
+						UploadWarnings:  uploadWarnings,
 					}
 					_ = d.PrintOutput(receipt, *output.Output, *output.Pretty)
 				}()
@@ -1190,10 +1194,13 @@ Examples:
 					cancel()
 					requestCtx, cancel = newPublishRequestCtx()
 					defer cancel()
-					buildResp, err = waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+					processedBuildResp, err := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+					uploadWarnings = shared.UploadWarnings(processedBuildResp, buildResp)
+					shared.PrintUploadWarnings(d.IO.ErrOut, uploadWarnings)
 					if err != nil {
 						return fmt.Errorf("publish appstore: %w", err)
 					}
+					buildResp = processedBuildResp
 					cancel()
 					requestCtx, cancel = newPublishRequestCtx()
 					defer cancel()
@@ -1268,6 +1275,7 @@ Examples:
 				Submitted:    false,
 
 				ReleaseSettings: releaseSettingsResult,
+				UploadWarnings:  uploadWarnings,
 			}
 
 			attachLocalPublishResult := func() {

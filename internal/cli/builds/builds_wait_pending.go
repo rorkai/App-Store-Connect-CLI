@@ -157,6 +157,8 @@ func (t *buildsWaitTimeout) newResult(phase string) *asc.BuildWaitPendingResult 
 
 func (t *buildsWaitTimeout) finish(prefix, state string, result *asc.BuildWaitPendingResult, selectorFlags []buildsWaitResumeFlag) error {
 	result.Summary = buildWaitPendingSentence(state)
+	result.UploadWarnings = t.observed.uploadWarnings()
+	shared.PrintUploadWarnings(t.d.IO.ErrOut, result.UploadWarnings)
 	resume, resumable := t.resumeCommand(selectorFlags)
 	if resumable {
 		result.ResumeCommand = resume

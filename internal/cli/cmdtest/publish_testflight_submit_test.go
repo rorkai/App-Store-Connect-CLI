@@ -85,7 +85,7 @@ func TestPublishTestflightSubmitWaitsForProcessingBeforeAddingGroups(t *testing.
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
-	reg.Register(asctest.GET("/v1/builds/build-1"),
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
 	reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-external"}]}`),
 		asctest.JSON(http.StatusNoContent, ""))

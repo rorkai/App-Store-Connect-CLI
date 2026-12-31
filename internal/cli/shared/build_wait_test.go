@@ -1293,7 +1293,7 @@ func TestVerifyBuildUploadAfterCommitIgnoresRetryableLookupErrorsUntilBuildLinks
 
 	var err error
 	synctest.Test(t, func(*testing.T) {
-		_, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 50*time.Millisecond)
+		_, _, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, 50*time.Millisecond)
 	})
 	if err != nil {
 		t.Fatalf("VerifyBuildUploadAfterCommit() error: %v", err)
@@ -1329,7 +1329,7 @@ func TestVerifyBuildUploadAfterCommitIgnoresRetryDelayBeyondVerificationBudget(t
 	verifyTimeout := 30 * time.Millisecond
 	var err error
 	synctest.Test(t, func(*testing.T) {
-		_, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, verifyTimeout)
+		_, _, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, verifyTimeout)
 	})
 	if err != nil {
 		t.Fatalf("VerifyBuildUploadAfterCommit() error: %v", err)
@@ -1367,7 +1367,7 @@ func TestVerifyBuildUploadAfterCommitStopsAfterExhaustedBuildUploadNotFound(t *t
 	var elapsed time.Duration
 	synctest.Test(t, func(*testing.T) {
 		started := time.Now()
-		_, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, verifyTimeout)
+		_, _, err = VerifyBuildUploadAfterCommit(context.Background(), client, "app-1", "upload-current", time.Millisecond, verifyTimeout)
 		elapsed = time.Since(started)
 	})
 	if err != nil {

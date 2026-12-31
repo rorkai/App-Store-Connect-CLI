@@ -584,9 +584,9 @@ func TestPublishTestflightExistingBuildNumberResolvesAndWaits(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"PROCESSING"}}]}`))
-	reg.Register(asctest.GET("/v1/builds/build-42"),
+	reg.Register(asctest.GET("/v1/builds/build-42", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"PROCESSING"}}}`))
-	reg.Register(asctest.GET("/v1/builds/build-42"),
+	reg.Register(asctest.GET("/v1/builds/build-42", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}}`))
 	reg.Register(asctest.POST("/v1/builds/build-42/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"}]}`),
 		asctest.JSON(http.StatusNoContent, ""))
@@ -904,7 +904,7 @@ func TestPublishTestflightExistingBuildWithWaitRetriesPropagation404(t *testing.
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`))
 	reg.Register(asctest.GET("/v1/builds/build-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
-	reg.Register(asctest.GET("/v1/builds/build-1"),
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=buildUpload"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
 	reg.Register(asctest.GET("/v1/betaGroups/group-1/relationships/builds", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))

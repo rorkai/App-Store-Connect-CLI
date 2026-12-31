@@ -82,6 +82,8 @@ The JSON shape is an additive receipt type, `asc.BuildWaitPendingResult`:
 - `upload` is the most recently uploaded build upload that matches the
   selector, or absent when none is visible. Its `state` is Apple's
   `BuildUploadState` (`AWAITING_UPLOAD`, `PROCESSING`, `COMPLETE`).
+- `uploadWarnings` lists the warnings seen on the build upload so far, or is
+  absent when there are none.
 - `resumeCommand` re-runs the same wait. In the `processing` phase it switches
   to `--build-id` so a newer upload cannot be picked up instead. It keeps the
   explicitly set root flags (`--profile`, `--strict-auth`, `--report`,

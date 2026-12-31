@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -155,6 +156,7 @@ type buildsWaitPendingJSON struct {
 	Elapsed         string                       `json:"elapsed"`
 	Timeout         string                       `json:"timeout"`
 	ResumeCommand   string                       `json:"resumeCommand"`
+	UploadWarnings  []asc.StateDetail            `json:"uploadWarnings"`
 }
 
 // buildsWaitFakeClock reads a fixed start until the fake API answers its first
@@ -662,6 +664,11 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 	listed := func(state string) string {
 		return strings.Replace(buildsWaitPendingBuildsProcessing, "PROCESSING", state, 1)
 	}
+	const warnings = `"warnings":[{"code":"90000","description":"Example warning"}]`
+	const warningLine = "Warning: App Store Connect reported 90000 (Example warning)\n"
+	warned := func(got buildsWaitPendingJSON) bool {
+		return len(got.UploadWarnings) == 1 && got.UploadWarnings[0].Code == "90000"
+	}
 	byID := []string{"--build-id", "build-99"}
 	byApp := []string{"--app", "123456789", "--latest"}
 
@@ -698,6 +705,16 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 			check: func(got buildsWaitPendingJSON) bool {
 				return got.Phase == "discovery" && got.BuildID == "" && got.Upload == nil && strings.Contains(got.ResumeCommand, "--build-id build-99")
 			},
+		},
+		{
+			name: "warning of a build that still processes", selector: byID,
+			builds:   []string{strings.TrimSuffix(buildsWaitPendingBuildProcessing, "}") + `,"included":[{"type":"buildUploads","id":"upload-1","attributes":{"state":{` + warnings + `}}}]}`},
+			wantCode: cmd.ExitPending, wantStderr: warningLine, check: warned,
+		},
+		{
+			name: "warning of an upload without a build", selector: byID, builds: []string{missingBuild},
+			upload:   `{"data":{"type":"buildUploads","id":"build-99","attributes":{"cfBundleVersion":"99","state":{"state":"PROCESSING",` + warnings + `}}}}`,
+			wantCode: cmd.ExitPending, wantStderr: warningLine, check: warned,
 		},
 		{
 			name: "upload that failed as the time ran out", selector: byID, builds: []string{missingBuild}, upload: directUpload,

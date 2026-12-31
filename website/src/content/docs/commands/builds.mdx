@@ -85,6 +85,12 @@ has `status: "pending"`, `phase` (`discovery` before the build exists,
 known. A build upload that `FAILED` is still reported as an error with exit
 code `1`.
 
+Warnings App Store Connect attached to the build upload are printed on stderr
+and listed in `uploadWarnings` of the JSON result, also when `--report-pending`
+reports a build that is not ready. They never fail the command.
+`builds upload --wait`, `builds upload --verify-timeout` and
+`publish testflight|appstore --wait` report them the same way.
+
 ### Distribute to TestFlight groups
 
 ```bash

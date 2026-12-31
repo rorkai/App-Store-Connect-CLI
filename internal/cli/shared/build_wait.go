@@ -78,7 +78,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 							return nil, false, err
 						}
 					} else {
-						return build, true, nil
+						return includeUpload(build, upload), true, nil
 					}
 				}
 			}
@@ -135,8 +135,17 @@ func WaitForBuildOfUpload(ctx context.Context, stderr io.Writer, client *asc.Cli
 			}
 			return nil, false, err
 		}
-		return build, true, nil
+		return includeUpload(build, upload), true, nil
 	}, asc.PollOptions{Tolerate: isTransientBuildWaitError, Stderr: stderr})
+}
+
+// includeUpload adds an upload that was already read to its build, as if the
+// build had been read with it, so UploadWarnings needs no further request.
+func includeUpload(build *asc.BuildResponse, upload *asc.BuildUploadResponse) *asc.BuildResponse {
+	if included, err := json.Marshal([]any{upload.Data}); err == nil {
+		build.Included = included
+	}
+	return build
 }
 
 // BuildUploadWaitSelector identifies the build uploads a build wait reports on
@@ -225,14 +234,15 @@ func buildUploadActivityTime(attributes asc.BuildUploadAttributes) (time.Time, b
 // upload created once App Store Connect links it, which ends the watch early.
 // It returns an empty build ID and nil error on timeout so the caller can keep
 // the default asynchronous success behavior when no failure is observed during
-// the bounded verification window.
-func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID, uploadID string, pollInterval, verifyTimeout time.Duration) (string, error) {
+// the bounded verification window. The upload's last seen warnings are returned
+// in every case.
+func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID, uploadID string, pollInterval, verifyTimeout time.Duration) (string, []asc.StateDetail, error) {
 	if client == nil {
-		return "", nil
+		return "", nil, nil
 	}
 	uploadID = strings.TrimSpace(uploadID)
 	if uploadID == "" || verifyTimeout <= 0 {
-		return "", nil
+		return "", nil, nil
 	}
 
 	verifyCtx, cancel := ContextWithTimeoutDuration(ctx, verifyTimeout)
@@ -254,6 +264,7 @@ func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID
 
 	callerCtx := ctx
 	linkedBuildID := ""
+	var warnings []asc.StateDetail
 	_, err := asc.PollUntil(verifyCtx, effectiveInterval, func(ctx context.Context) (*asc.BuildUploadResponse, bool, error) {
 		upload, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID)
 		if err != nil {
@@ -280,6 +291,9 @@ func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID
 			}
 			return nil, false, err
 		}
+		if state := upload.Data.Attributes.State; state != nil {
+			warnings = state.Warnings
+		}
 		if err := BuildUploadFailureError(upload); err != nil {
 			return nil, false, enrichBuildUploadFailure(ctx, client, appID, upload, err)
 		}
@@ -300,12 +314,12 @@ func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID
 		return nil, false, nil
 	})
 	if err == nil {
-		return linkedBuildID, nil
+		return linkedBuildID, warnings, nil
 	}
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		return "", nil
+		return "", warnings, nil
 	}
-	return "", err
+	return "", warnings, err
 }
 
 // findBuildIDForUpload returns the ID of the build App Store Connect created
@@ -467,7 +481,7 @@ func BuildUploadFailureError(upload *asc.BuildUploadResponse) error {
 
 // failedBuildUploadError adds Apple's error details and recovery guidance to message.
 func failedBuildUploadError(message string, details []asc.StateDetail) error {
-	if text := buildUploadStateDetails(details); text != "" {
+	if text := asc.FormatStateDetails(details); text != "" {
 		message += ": " + text
 	}
 	if recovery := buildUploadRecoveryGuidance(details); recovery != "" {
@@ -497,7 +511,7 @@ func buildUploadRecoveryGuidance(details []asc.StateDetail) string {
 	}
 
 	for _, detail := range details {
-		if buildUploadStateDetails([]asc.StateDetail{detail}) == "" {
+		if asc.FormatStateDetails([]asc.StateDetail{detail}) == "" {
 			continue
 		}
 		code := strings.TrimSpace(detail.Code)
@@ -624,6 +638,55 @@ func waitForBuildProcessingWithDetailsTo(ctx context.Context, stderr io.Writer, 
 		failure.BundleVersion = build.Data.Attributes.Version
 	}
 	return build, buildStateFailure(EnrichBuildProcessingFailure(ctx, client, failure, err))
+}
+
+// UploadWarnings returns the warnings App Store Connect attached to the upload
+// included with a build, from the first of builds that has any. They are
+// informational, so an include that cannot be read counts as none.
+func UploadWarnings(builds ...*asc.BuildResponse) []asc.StateDetail {
+	for _, build := range builds {
+		if warnings := includedUploadWarnings(build); len(warnings) > 0 {
+			return warnings
+		}
+	}
+	return nil
+}
+
+func includedUploadWarnings(build *asc.BuildResponse) []asc.StateDetail {
+	if build == nil || len(build.Included) == 0 {
+		return nil
+	}
+	var included []struct {
+		Type       asc.ResourceType `json:"type"`
+		Attributes json.RawMessage  `json:"attributes"`
+	}
+	if json.Unmarshal(build.Included, &included) != nil {
+		return nil
+	}
+	for _, resource := range included {
+		if resource.Type != asc.ResourceTypeBuildUploads {
+			continue
+		}
+		var attributes struct {
+			State struct {
+				Warnings []asc.StateDetail `json:"warnings"`
+			} `json:"state"`
+		}
+		if json.Unmarshal(resource.Attributes, &attributes) != nil {
+			return nil
+		}
+		return attributes.State.Warnings
+	}
+	return nil
+}
+
+// PrintUploadWarnings writes one line per upload warning to stderr.
+func PrintUploadWarnings(stderr io.Writer, warnings []asc.StateDetail) {
+	for _, warning := range warnings {
+		if text := asc.FormatStateDetails([]asc.StateDetail{warning}); text != "" {
+			fmt.Fprintf(stderr, "Warning: App Store Connect reported %s\n", SanitizeTerminal(text))
+		}
+	}
 }
 
 // EnrichBuildProcessingFailure appends the App Store Connect processing
@@ -950,29 +1013,4 @@ func SetBuildUploadFailureDiagnosticsForTesting(fn func(context.Context, *asc.Cl
 	return func() {
 		buildUploadFailureDiagnosticsFn = previous
 	}
-}
-
-func buildUploadStateDetails(details []asc.StateDetail) string {
-	if len(details) == 0 {
-		return ""
-	}
-
-	parts := make([]string, 0, len(details))
-	for _, detail := range details {
-		code := strings.TrimSpace(detail.Code)
-		message := strings.TrimSpace(detail.Description)
-		if message == "" {
-			message = strings.TrimSpace(detail.Message)
-		}
-		switch {
-		case code != "" && message != "":
-			parts = append(parts, fmt.Sprintf("%s (%s)", code, message))
-		case code != "":
-			parts = append(parts, code)
-		case message != "":
-			parts = append(parts, message)
-		}
-	}
-
-	return strings.Join(parts, ", ")
 }

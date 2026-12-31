@@ -30,7 +30,9 @@ func TestPublishTestFlightUploadOnlyIPAWaitsThenStopsBeforeDistribution(t *testi
 		if buildID != "build-123" {
 			t.Fatalf("expected build-123, got %q", buildID)
 		}
-		return publishUploadOnlyResult("1.2.3", "42", asc.BuildProcessingStateValid).Build, nil
+		build := publishUploadOnlyResult("1.2.3", "42", asc.BuildProcessingStateValid).Build
+		build.Included = json.RawMessage(`[{"type":"buildUploads","id":"upload-1","attributes":{"state":{"warnings":[{"code":"90000","description":"Example warning"}]}}}]`)
+		return build, nil
 	}
 
 	d := newPublishTestDeps()
@@ -51,8 +53,8 @@ func TestPublishTestFlightUploadOnlyIPAWaitsThenStopsBeforeDistribution(t *testi
 	stdout, stderr := capturePublishDepsOutput(t, d, func() error {
 		return cmd.Exec(context.Background(), nil)
 	})
-	if strings.TrimSpace(stderr) != "" {
-		t.Fatalf("expected no stderr output, got %q", stderr)
+	if stderr != "Warning: App Store Connect reported 90000 (Example warning)\n" {
+		t.Fatalf("expected only the upload warning on stderr, got %q", stderr)
 	}
 	if *uploadCalls != 1 {
 		t.Fatalf("expected exactly one upload, got %d", *uploadCalls)
@@ -79,6 +81,9 @@ func TestPublishTestFlightUploadOnlyIPAWaitsThenStopsBeforeDistribution(t *testi
 	}
 	if payload["uploadOnly"] != true {
 		t.Fatalf("expected upload-only marker, got %#v", payload)
+	}
+	if !strings.Contains(stdout, `"uploadWarnings":[{"code":"90000","description":"Example warning"}]`) {
+		t.Fatalf("expected upload warnings in the receipt, got %s", stdout)
 	}
 	if _, ok := payload["groupIds"]; ok {
 		t.Fatalf("did not expect groupIds in upload-only output: %#v", payload)

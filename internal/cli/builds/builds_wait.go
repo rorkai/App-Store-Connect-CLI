@@ -201,8 +201,12 @@ Examples:
 				if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
 					return timedOut.processingTimeout(waitBuildID)
 				}
+				shared.PrintUploadWarnings(d.IO.ErrOut, timedOut.observed.uploadWarnings())
 				return fmt.Errorf("builds wait: %w", err)
 			}
+
+			warnings := timedOut.observed.uploadWarnings()
+			shared.PrintUploadWarnings(d.IO.ErrOut, warnings)
 
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
@@ -220,6 +224,7 @@ Examples:
 				BuildNumber:     strings.TrimSpace(buildResp.Data.Attributes.Version),
 				ProcessingState: processingState,
 				Elapsed:         d.Now().Sub(started).Round(time.Second).String(),
+				UploadWarnings:  warnings,
 			}
 			if versionValue != "" {
 				result.Version = versionValue
@@ -255,6 +260,19 @@ type buildWaitObservation struct {
 	// discovered is set when a list showed the build, so a 404 for its ID
 	// means that App Store Connect does not show it there yet.
 	discovered bool
+}
+
+// uploadWarnings returns the warnings seen on the build's upload. An upload
+// found by selector may belong to another build than the one discovered later,
+// so it counts only while no list has shown a build.
+func (o *buildWaitObservation) uploadWarnings() []asc.StateDetail {
+	if warnings := shared.UploadWarnings(o.build); len(warnings) > 0 {
+		return warnings
+	}
+	if o.discovered || o.upload == nil || o.upload.Data.Attributes.State == nil {
+		return nil
+	}
+	return o.upload.Data.Attributes.State.Warnings
 }
 
 // waitForBuildDiscovery polls until a build matches selector. When observed is
@@ -395,6 +413,7 @@ func waitForBuildProcessingState(
 	observed *buildWaitObservation,
 ) (*asc.BuildResponse, error) {
 	started := d.Now()
+	read := client.BuildWithUploadReader(buildID)
 
 	// A build that was already read by ID needs no second read once final.
 	if observed != nil && observed.build != nil && !observed.discovered {
@@ -406,7 +425,7 @@ func waitForBuildProcessingState(
 	}
 
 	buildResp, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
-		buildResp, err := client.GetBuild(ctx, buildID)
+		buildResp, err := read(ctx)
 		if err != nil {
 			if observed != nil && observed.discovered && shared.IsBuildWaitNotVisibleYet(err) {
 				fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s... (%s in the builds list, not readable by ID yet, %s elapsed)\n", buildID, buildProcessingState(observed.build), d.Now().Sub(started).Round(time.Second))
