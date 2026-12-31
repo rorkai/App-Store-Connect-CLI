@@ -668,10 +668,11 @@ func classifyWebAPIKeyRole(d *shared.Deps, role string) error {
 
 // privateAPIKeyStage is an empty owner-only file waiting for a private key.
 type privateAPIKeyStage struct {
-	root *os.Root
-	file *os.File
-	name string
-	keep bool
+	output rootfs.Root
+	root   *os.Root
+	file   *os.File
+	name   string
+	keep   bool
 }
 
 func newPrivateAPIKeyStage(root rootfs.Root) (*privateAPIKeyStage, error) {
@@ -687,7 +688,7 @@ func newPrivateAPIKeyStage(root rootfs.Root) (*privateAPIKeyStage, error) {
 	if err != nil {
 		return nil, errors.Join(err, opened.Close())
 	}
-	stage := &privateAPIKeyStage{root: opened, file: file, name: name}
+	stage := &privateAPIKeyStage{output: root, root: opened, file: file, name: name}
 	if err := preparePrivateAPIKeyFileFn(file, 0o600); err != nil {
 		stage.discard()
 		return nil, err
@@ -700,7 +701,8 @@ func newPrivateAPIKeyStage(root rootfs.Root) (*privateAPIKeyStage, error) {
 func (s *privateAPIKeyStage) publish(key []byte, name string) error {
 	s.keep = true
 	_, err := s.file.Write(key)
-	if err = errors.Join(err, s.file.Sync(), s.file.Close()); err != nil {
+	err = errors.Join(err, s.file.Sync(), verifySignInKeyStage(s.output, s.name, s.file), s.file.Close())
+	if err != nil {
 		return err
 	}
 	return s.root.Rename(s.name, name)
