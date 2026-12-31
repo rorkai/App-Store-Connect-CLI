@@ -178,7 +178,7 @@ Use `asc <command> --help` for subcommands and flags.
 - `product-pages` - Manage custom product pages and product page experiments.
 - `routing-coverage` - Manage routing app coverage files, which Apple has deprecated.
 - `eula` - Manage End User License Agreements (EULA).
-- `agreements` - Manage agreements in App Store Connect.
+- `agreements` - List EULA territories.
 - `pricing` - Manage app pricing and availability.
 - `pre-orders` - Manage app pre-orders.
 - `localizations` - Manage App Store localization metadata.

@@ -139,3 +139,24 @@ func TestAnalyticsRequestsListChecksThatTheRequestBelongsToTheApp(t *testing.T) 
 		})
 	}
 }
+
+func TestAnalyticsRequestsNamesRequestWhenAppHasNone(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const want = "asc analytics request --app 123456789 --access-type ONE_TIME_SNAPSHOT"
+	for _, test := range []struct {
+		query []string
+		args  []string
+		note  bool
+	}{
+		{nil, nil, true},
+		{[]string{"limit=200"}, []string{"--paginate"}, true},
+		{[]string{"filter[accessType]=ONGOING"}, []string{"--access-type", "ONGOING"}, false},
+	} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/apps/123456789/analyticsReportRequests", test.query...), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+		stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"analytics", "requests", "--app", "123456789", "--output", "json"}, test.args...)...)
+		if code != rootcmd.ExitSuccess || !strings.HasPrefix(stdout, `{"data":[]`) || strings.Contains(stderr, want) != test.note {
+			t.Errorf("%v: exit = %d, stdout = %q, stderr = %q", test.args, code, stdout, stderr)
+		}
+	}
+}

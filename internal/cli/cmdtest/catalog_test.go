@@ -511,6 +511,46 @@ func TestCatalogSavedPlanLocalizationRequiresEditableVersionGuidance(t *testing.
 	}
 }
 
+// The error of a plan that cannot be saved names an unsaved apply, so that apply
+// must write the whole manifest.
+func TestCatalogNewProductsNeedOneUnsavedApply(t *testing.T) {
+	setupAuth(t)
+	manifest := catalogFile(t, `{"groups":[{"referenceName":"Pro","localizations":[{"locale":"en-US","name":"Pro"}]}],"subscriptions":[{"group":"Pro","productId":"com.example.monthly","name":"Monthly","subscriptionPeriod":"ONE_MONTH","localizations":[{"locale":"en-US","name":"Monthly"}]}]}`)
+	newRegistry := func(t *testing.T) *asctest.Registry {
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/apps/123/subscriptionGroups", "limit=200"), asctest.JSON(200, `{"data":[],"links":{}}`))
+		reg.Register(asctest.GET("/v1/apps/123/inAppPurchasesV2", "limit=200"), asctest.JSON(200, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/123/inAppPurchasesV2"}}`))
+		return reg
+	}
+
+	t.Run("plan", func(t *testing.T) {
+		newRegistry(t)
+		_, _, err := runCommand(t, []string{"catalog", "plan", "--app", "123", "--file", manifest, "--out", filepath.Join(t.TempDir(), "plan.json")})
+		for _, want := range []string{`group "Pro", subscription "com.example.monthly"`, "asc catalog apply --app APP_ID --file MANIFEST creates everything in one run"} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("plan error = %v, want %q", err, want)
+			}
+		}
+	})
+
+	t.Run("apply", func(t *testing.T) {
+		reg := newRegistry(t)
+		reg.Register(asctest.POST("/v1/subscriptionGroups"), asctest.JSON(201, `{"data":{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}}`))
+		reg.Register(asctest.POST("/v1/subscriptions"), asctest.JSON(201, `{"data":{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","productId":"com.example.monthly","subscriptionPeriod":"ONE_MONTH"}}}`))
+		reg.Register(asctest.POST("/v1/subscriptionGroupVersions"), asctest.JSON(201, `{"data":{"type":"subscriptionGroupVersions","id":"gv-1"}}`))
+		reg.Register(asctest.GET("/v1/subscriptionGroupVersions/gv-1/localizations", "limit=200"), asctest.JSON(200, `{"data":[]}`))
+		reg.Register(asctest.POST("/v2/subscriptionGroupLocalizations"), asctest.JSON(201, `{"data":{"type":"subscriptionGroupLocalizations","id":"gl-1"}}`))
+		reg.Register(asctest.POST("/v1/subscriptionVersions"), asctest.JSON(201, `{"data":{"type":"subscriptionVersions","id":"sv-1"}}`))
+		reg.Register(asctest.GET("/v1/subscriptionVersions/sv-1/localizations", "limit=200"), asctest.JSON(200, `{"data":[]}`))
+		reg.Register(asctest.POST("/v2/subscriptionLocalizations"), asctest.JSON(201, `{"data":{"type":"subscriptionLocalizations","id":"sl-1"}}`))
+		out, stderr, err := runCommand(t, []string{"catalog", "apply", "--app", "123", "--file", manifest, "--output", "json"})
+		if err != nil || !strings.Contains(out, `"status":"applied"`) || !strings.Contains(out, "gl-1") || !strings.Contains(out, "sl-1") {
+			t.Fatalf("apply stdout=%s stderr=%s err=%v", out, stderr, err)
+		}
+	})
+}
+
 func TestCatalogSavedPlanRefusesDriftWithSameOperation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	setupAuth(t)

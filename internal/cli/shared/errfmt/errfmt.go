@@ -769,6 +769,14 @@ var conflictDetailNextSteps = map[string][]conflictDetail{
 		secondScheduledPrice,
 	},
 	"asc subscriptions pricing prices import": {secondScheduledPrice},
+	"asc subscriptions offers offer-codes generate": {
+		{"parent app is not active", productionOfferCodesNextStep},
+		{"parent subscription is not approved", productionOfferCodesNextStep},
+	},
+	"asc subscriptions create": {productIDUsed},
+	"asc subscriptions setup":  {productIDUsed},
+	"asc iap create":           {productIDUsed},
+	"asc iap setup":            {productIDUsed},
 
 	"asc testflight app-localizations create":                      {languageExists("app", "asc testflight app-localizations list --app APP_ID --locale LOCALE", "asc testflight app-localizations update --id LOCALIZATION_ID")},
 	"asc build-localizations create":                               {languageExists("build's App Store version", "asc build-localizations list --build-id BUILD_ID --locale LOCALE", "asc build-localizations update --id LOCALIZATION_ID")},
@@ -786,6 +794,15 @@ var conflictDetailNextSteps = map[string][]conflictDetail{
 	"asc game-center leaderboard-sets localizations create":        {languageExists("leaderboard set", "asc game-center leaderboard-sets localizations list --set-id SET_ID", "asc game-center leaderboard-sets localizations update --id LOCALIZATION_ID")},
 	"asc game-center leaderboard-sets v2 localizations create":     {languageExists("leaderboard set version", "asc game-center leaderboard-sets v2 localizations list --version-id VERSION_ID", "asc game-center leaderboard-sets v2 localizations update --id LOCALIZATION_ID")},
 	"asc game-center leaderboard-sets member-localizations create": {languageExists("leaderboard in this set", "asc game-center leaderboard-sets member-localizations list --set-id SET_ID --leaderboard-id LEADERBOARD_ID", "asc game-center leaderboard-sets member-localizations update --id LOCALIZATION_ID")},
+}
+
+const productionOfferCodesNextStep = "Production codes need a live app and an approved subscription. To test before that, generate sandbox codes with `asc subscriptions offers offer-codes generate --offer-code-id OFFER_CODE_ID --environment SANDBOX --quantity 10 --expiration-date YYYY-MM-DD`."
+
+// productIDUsed covers products that no list shows, because Apple keeps the ID
+// of a deleted product.
+var productIDUsed = conflictDetail{
+	contains: "already been used",
+	nextStep: "Look for the product ID with `asc subscriptions list --app APP_ID --paginate` and `asc iap list --app APP_ID --paginate`. If neither lists it, it may belong to a deleted product: Apple keeps those IDs taken, so choose another one.",
 }
 
 // languageExists is the next step for a 409 that names the locale. It stays

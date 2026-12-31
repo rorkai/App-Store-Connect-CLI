@@ -254,6 +254,7 @@ func (e *APIError) RejectedRequest() (method, path string) {
 const requiredAgreementRemediation = "Your team has an unaccepted or expired agreement, which blocks App Store Connect API access account-wide. " +
 	"An Account Holder must accept it at https://appstoreconnect.apple.com/agreements (App Store Connect may show the prompt as a banner on its home page instead). " +
 	"Access can take a few minutes to return after acceptance. " +
+	"An expired Apple Developer Program membership can give the same answer; the Account Holder renews it at https://developer.apple.com/account. " +
 	"To see which agreement is pending, run `asc web agreements status` for the Apple Developer Program License Agreement, " +
 	"or `asc web business agreements list` for Business agreements such as the Paid Applications Schedule."
 

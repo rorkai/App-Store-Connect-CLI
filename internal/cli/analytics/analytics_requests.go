@@ -221,6 +221,9 @@ Examples:
 						return fmt.Errorf("analytics requests: %w", err)
 					}
 
+					if page, ok := paginated.(*asc.AnalyticsReportRequestsResponse); ok {
+						noteNoAnalyticsRequests(d, page, *next, normalizedAccessType, resolvedAppID)
+					}
 					return d.PrintOutput(paginated, *output.Output, *output.Pretty)
 				}
 
@@ -228,11 +231,21 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("analytics requests: failed to fetch: %w", err)
 				}
+				noteNoAnalyticsRequests(d, response, *next, normalizedAccessType, resolvedAppID)
 			}
 
 			return d.PrintOutput(response, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// noteNoAnalyticsRequests says how to get reports for an app that has never
+// asked for any. A filtered or later page can be empty for another reason.
+func noteNoAnalyticsRequests(d *shared.Deps, page *asc.AnalyticsReportRequestsResponse, next string, accessType asc.AnalyticsAccessType, appID string) {
+	if len(page.Data) > 0 || strings.TrimSpace(next) != "" || accessType != "" {
+		return
+	}
+	fmt.Fprintf(d.IO.ErrOut, "No analytics report request for this app yet. Create one with an Admin key: asc analytics request --app %s --access-type ONE_TIME_SNAPSHOT for past data, or ONGOING for daily data. The first reports can take 1-2 days.\n", asc.SanitizeTerminalText(appID))
 }
 
 func validateAnalyticsRequestsCursor(next, appID string) error {
