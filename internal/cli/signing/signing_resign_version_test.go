@@ -4,9 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -78,6 +81,10 @@ func TestSigningResignCommandVersionNumbers(t *testing.T) {
 			targets := maps.Clone(infos)
 			if test.newBundleID != "" {
 				delete(targets, clip)
+			}
+			if test.format == plist.BinaryFormat {
+				targets[watchPlugIn] = maps.Clone(targets[watchPlugIn])
+				targets[watchPlugIn][buildKey] = float32(4.5)
 			}
 			directory := t.TempDir()
 			var entries []signingResignZipEntry
@@ -201,11 +208,8 @@ func TestSigningResignCommandVersionNumbers(t *testing.T) {
 				}
 				if test.buildNumber != "" {
 					want["buildNumber"] = test.buildNumber
-					switch value := source[buildKey].(type) {
-					case string:
-						want["sourceBuildNumber"] = value
-					case uint64:
-						want["sourceBuildNumber"] = "41"
+					if value, ok := source[buildKey]; ok {
+						want["sourceBuildNumber"] = fmt.Sprint(value)
 					}
 				}
 				got := map[string]any{}
@@ -261,6 +265,34 @@ func useSigningResignAdHocTools(t *testing.T, directory string) {
 		}
 		args = slices.DeleteFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "-R=") })
 		return originalTool(ctx, executable, args...)
+	}
+}
+
+// writeSigningResignIPAWithDistantFuture stores Foundation's Date.distantFuture
+// (year 4001) in a binary Info.plist. The plist library reads that date but
+// cannot write it, so its bytes replace those of a writable one.
+func writeSigningResignIPAWithDistantFuture(t *testing.T, pathValue string) {
+	t.Helper()
+	reference := time.Date(2001, time.January, 1, 0, 0, 0, 0, time.UTC)
+	info, err := plist.Marshal(map[string]any{
+		"CFBundleIdentifier": "com.example.app", "CFBundleExecutable": "App", "CFBundleSupportedPlatforms": []string{"iPhoneOS"},
+		"Expires": reference.Add(time.Second),
+	}, plist.BinaryFormat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	date := func(seconds float64) []byte {
+		return binary.BigEndian.AppendUint64([]byte{0x33}, math.Float64bits(seconds))
+	}
+	if !bytes.Contains(info, date(1)) {
+		t.Fatal("fixture has no date to replace")
+	}
+	data := buildSigningResignZip(t, []signingResignZipEntry{
+		{name: "Payload/App.app/Info.plist", data: bytes.Replace(info, date(1), date(63113904000), 1)},
+		{name: "Payload/App.app/App", data: mustReadFile(t, "/usr/bin/true"), mode: 0o755},
+	})
+	if err := os.WriteFile(pathValue, data, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 

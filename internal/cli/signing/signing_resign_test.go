@@ -554,6 +554,20 @@ func TestSigningResignCommandClassifiesManifestTargetMappingErrorsAsUsage(t *tes
 			wantMessage: "longer than 18 characters",
 		},
 		{
+			name:        "date that --bundle-id cannot write back",
+			writeIPA:    writeSigningResignIPAWithDistantFuture,
+			manifest:    `{"schemaVersion":1,"profiles":[{"bundleId":"com.example.app","profilePath":"profile.mobileprovision"}]}`,
+			args:        []string{"--bundle-id", "com.example.white"},
+			wantMessage: `Info.plist key "Expires" cannot be written back unchanged`,
+		},
+		{
+			name:        "date that --version cannot write back",
+			writeIPA:    writeSigningResignIPAWithDistantFuture,
+			manifest:    `{"schemaVersion":1,"profiles":[{"bundleId":"com.example.app","profilePath":"profile.mobileprovision"}]}`,
+			args:        []string{"--version", "2.1"},
+			wantMessage: `Info.plist key "Expires" cannot be written back unchanged`,
+		},
+		{
 			name:     "missing target mapping",
 			writeIPA: writeSigningResignIPAWithNestedExtension,
 			manifest: `{"schemaVersion":1,"profiles":[{"bundleId":"com.example.app","profilePath":"profile.mobileprovision"}]}`,

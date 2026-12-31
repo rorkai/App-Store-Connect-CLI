@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"howett.net/plist"
-
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
@@ -36,9 +34,9 @@ func setSigningResignVersions(ctx context.Context, tree rootfs.Root, archive sig
 			target.BuildNumber = buildNumber
 			info["CFBundleVersion"] = buildNumber
 		}
-		target.InfoPlistData, err = plist.MarshalIndent(info, format, "\t")
+		target.InfoPlistData, err = encodeSigningResignInfoPlist(info, format)
 		if err != nil {
-			return archive, fmt.Errorf("target %s: encode Info.plist: %w", target.BundleID, err)
+			return archive, fmt.Errorf("target %s: %w", target.BundleID, err)
 		}
 	}
 	return planned, nil
@@ -48,7 +46,7 @@ func setSigningResignVersions(ctx context.Context, tree rootfs.Root, archive sig
 // controls its type and length.
 func signingResignVersionText(value any) string {
 	switch value.(type) {
-	case string, int64, uint64, float64:
+	case string, int64, uint64, float32, float64:
 		return validation.ShortIPAValue(strings.TrimSpace(fmt.Sprint(value)))
 	default:
 		return ""
