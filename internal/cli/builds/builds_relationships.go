@@ -67,7 +67,7 @@ Examples:
 func newBuildsRelationshipsGetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("links view", flag.ExitOnError)
 
-	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
+	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{reads: true})
 	relType := fs.String("type", "", shared.RelationshipTypeFlagUsage(buildRelationshipList()))
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)

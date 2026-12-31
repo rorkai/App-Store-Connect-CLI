@@ -15,33 +15,86 @@ import (
 
 const buildNumberRequiresPlatformError = "Error: --platform is required with --build-number"
 
-func TestBuildsByBuildNumberRequiresPlatform(t *testing.T) {
-	for _, args := range [][]string{
-		{"builds", "info", "--app", "123456789", "--build-number", "42", "--output", "json"},
-		{"builds", "wait", "--app", "123456789", "--build-number", "42", "--poll-interval", "1ms"},
+// With --build-number and no --platform, a read uses the platform of a
+// single-platform app and refuses to guess for an app with several; a write
+// never looks the platform up.
+func TestBuildsByBuildNumberWithoutPlatform(t *testing.T) {
+	version := func(id, platform string) string {
+		return `{"type":"appStoreVersions","id":"` + id + `","attributes":{"platform":"` + platform + `","versionString":"1.0"}}`
+	}
+	onePlatform := `{"data":[` + version("v1", "MAC_OS") + `,` + version("v2", "MAC_OS") + `]}`
+	severalPlatforms := `{"data":[` + version("v1", "IOS") + `,` + version("v2", "MAC_OS") + `]}`
+	info := []string{"builds", "info", "--app", "123456789", "--build-number", "42", "--output", "json"}
+	infoWait := append(info[:len(info):len(info)], "--wait")
+	wait := []string{"builds", "wait", "--app", "123456789", "--build-number", "42"}
+	expire := []string{"builds", "expire", "--app", "123456789", "--build-number", "42", "--confirm"}
+
+	for _, tt := range []struct {
+		name      string
+		args      []string
+		versions  string
+		wantBuild bool
+	}{
+		{name: "info one platform", args: info, versions: onePlatform, wantBuild: true},
+		{name: "info wait one platform", args: infoWait, versions: onePlatform, wantBuild: true},
+		{name: "wait one platform", args: wait, versions: onePlatform, wantBuild: true},
+		{name: "info several platforms", args: info, versions: severalPlatforms},
+		{name: "wait several platforms", args: wait, versions: severalPlatforms},
+		{name: "info unknown platform", args: info, versions: `{"data":[` + version("v1", "IOS") + `,{"type":"appStoreVersions","id":"v2"}]}`},
+		{name: "wait blank platform", args: append(wait[:len(wait):len(wait)], "--platform", "")},
+		{name: "expire", args: expire},
 	} {
-		t.Run(args[1], func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-			asctest.NewRegistry(t).Install()
+			var platformFilters []string
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				body := `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}}`
+				switch req.URL.Path {
+				case "/v1/apps/123456789/appStoreVersions":
+					if tt.versions == "" {
+						t.Errorf("unexpected platform lookup")
+					}
+					body = tt.versions
+				case "/v1/builds/build-42":
+				case "/v1/builds/build-42/preReleaseVersion":
+					body = `{"data":{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.0","platform":"MAC_OS"}}}`
+				case "/v1/builds":
+					platformFilters = append(platformFilters, req.URL.Query().Get("filter[preReleaseVersion.platform]"))
+					body = `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+			}))
+			stdout, stderr, runErr := runCommand(t, tt.args)
 
-			stdout, stderr, runErr := runCommand(t, args)
-
-			if !errors.Is(runErr, flag.ErrHelp) {
-				t.Fatalf("expected usage error, got %v", runErr)
+			if tt.wantBuild {
+				if runErr != nil {
+					t.Fatalf("run error: %v, stderr %q", runErr, stderr)
+				}
+				if !strings.Contains(stdout, `"id":"build-42"`) || !strings.Contains(stderr, "Using --platform MAC_OS, the app's only platform") {
+					t.Fatalf("expected build-42 on the named platform, stdout %q, stderr %q", stdout, stderr)
+				}
+				if len(platformFilters) == 0 {
+					t.Fatal("expected a build lookup")
+				}
+				for _, filter := range platformFilters {
+					if filter != "MAC_OS" {
+						t.Fatalf("expected every build lookup to use MAC_OS, got %q", platformFilters)
+					}
+				}
+				return
 			}
-			if stdout != "" {
-				t.Fatalf("expected empty stdout, got %q", stdout)
+			if !errors.Is(runErr, flag.ErrHelp) || !strings.Contains(stderr, buildNumberRequiresPlatformError) {
+				t.Fatalf("expected a usage error for --platform, got %v, stderr %q", runErr, stderr)
 			}
-			if !strings.Contains(stderr, buildNumberRequiresPlatformError) {
-				t.Fatalf("expected stderr to require --platform, got %q", stderr)
+			if stdout != "" || len(platformFilters) != 0 {
+				t.Fatalf("expected no build lookup or output, stdout %q, lookups %q", stdout, platformFilters)
 			}
-			if !strings.Contains(stderr, "asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion") {
-				t.Fatalf("expected stderr to name how to find the platform, got %q", stderr)
-			}
-			if strings.Contains(stderr, "Defaulting to IOS") {
-				t.Fatalf("expected no implicit IOS default, got %q", stderr)
+			if tt.versions == severalPlatforms && !strings.Contains(stderr, "The app has several platforms: IOS, MAC_OS") {
+				t.Fatalf("expected the app's platforms on stderr, got %q", stderr)
 			}
 		})
 	}

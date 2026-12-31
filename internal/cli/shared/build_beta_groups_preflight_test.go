@@ -154,7 +154,7 @@ func TestPreflightWaitsForSettlingExternalBuildState(t *testing.T) {
 				}
 				plan := BuildBetaGroupAssignmentPlan{GroupsToAdd: []ResolvedBetaGroup{{ID: "group-1"}}}
 				var stderr bytes.Buffer
-				err := preflightBuildBetaGroupAssignmentTo(ctx, &stderr, client, "build-1", plan, BuildBetaGroupPreflightOptions{ExternalStatePollInterval: test.interval})
+				_, err := preflightBuildBetaGroupAssignmentTo(ctx, &stderr, client, "build-1", plan, BuildBetaGroupPreflightOptions{ExternalStatePollInterval: test.interval})
 				if (err != nil) != (test.wantErr != "") || !strings.Contains(stderr.String(), test.wantErr) {
 					t.Fatalf("error = %v, stderr = %q, want %q", err, stderr.String(), test.wantErr)
 				}

@@ -109,6 +109,7 @@ func newIAPAvailabilitySetCommand(d *shared.Deps) *ffcli.Command {
 	territories := shared.BindOnceCSVFlag(fs, "territories", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
 	shared.ReplacingListFlags(fs, "territories")
 	allTerritories := fs.Bool("all-territories", false, "Make the in-app purchase available in every territory in Apple's current territory catalog (mutually exclusive with --territories)")
+	excludeTerritories := shared.BindExcludeTerritoriesFlag(fs)
 	availableInNew := fs.Bool("available-in-new-territories", false, "Include new territories automatically; without this flag, the in-app purchase's current setting is kept")
 	output := d.BindOutputFlags(fs)
 
@@ -119,7 +120,9 @@ func newIAPAvailabilitySetCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Set in-app purchase availability in territories.
 
 --all-territories selects every territory in Apple's current territory catalog
-instead of a --territories list.
+instead of a --territories list, and --exclude-territories leaves some of them
+out. The selection is the complete new list, not an addition: the in-app
+purchase becomes unavailable in every territory that is not in it.
 
 Without --available-in-new-territories, the command keeps the setting the
 in-app purchase has now, or leaves it off when the in-app purchase has no
@@ -127,7 +130,8 @@ availability yet. Pass --available-in-new-territories=false to turn it off.
 
 Examples:
   asc iap pricing availability set --iap-id "IAP_ID" --territories "US,Canada"
-  asc iap pricing availability set --iap-id "IAP_ID" --all-territories --available-in-new-territories`,
+  asc iap pricing availability set --iap-id "IAP_ID" --all-territories --available-in-new-territories
+  asc iap pricing availability set --iap-id "IAP_ID" --all-territories --exclude-territories "CHN"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -155,6 +159,11 @@ Examples:
 					return shared.MissingRequiredUsageError("--territories")
 				}
 				territoryIDs = normalized
+			}
+
+			excluded, err := excludeTerritories.Resolve(d, *allTerritories)
+			if err != nil {
+				return err
 			}
 
 			client, err := d.Client()
@@ -192,7 +201,10 @@ Examples:
 			defer cancel()
 
 			if *allTerritories {
-				territoryIDs, err = shared.FetchTerritoryCatalogIDs(requestCtx, client)
+				catalog, err := shared.FetchTerritoryCatalogIDs(requestCtx, client)
+				if err == nil {
+					territoryIDs, err = shared.ExcludeTerritoryIDs(catalog, excluded)
+				}
 				if err != nil {
 					return fmt.Errorf("iap availability set: %w", err)
 				}

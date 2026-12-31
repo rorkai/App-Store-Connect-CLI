@@ -32,7 +32,7 @@ Examples:
 func newBuildsMetricsBetaUsagesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("metrics beta-usages", flag.ExitOnError)
 
-	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
+	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{reads: true})
 	limit := fs.Int("limit", 0, "No effect: App Store Connect returns one total for the build")
 	next := fs.String("next", "", shared.NextFlagUsage)
 	output := d.BindOutputFlags(fs)

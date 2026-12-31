@@ -88,6 +88,9 @@ func TestValidateIAPOutputsJSONAndTable(t *testing.T) {
 	if report.Summary.Errors != 0 || report.Summary.Warnings != 0 {
 		t.Fatalf("expected no issues, got %+v", report.Summary)
 	}
+	if !strings.Contains(stdout, `"checks":[]`) {
+		t.Fatalf("a report without findings must have an empty list: %s", stdout)
+	}
 
 	stdout, _, err = runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "iap", "--app", "app-1", "--output", "table")
 	if err != nil {

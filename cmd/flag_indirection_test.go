@@ -332,6 +332,7 @@ func TestRunHelpAfterPositionalPreservesParsing(t *testing.T) {
 		help bool
 	}{
 		{"supported flags", []string{"search", "apps", "--limit", "2", "--help"}, ExitSuccess, true},
+		{"invalid literal after an empty argument", []string{"search", "", "apps", "--limit", "invalid", "--help"}, ExitUsage, false},
 		{"terminator", []string{"search", "apps", "--", "--help"}, ExitSuccess, false},
 		{"unknown query token", []string{"search", "apps", "--unknown", "--help"}, ExitSuccess, false},
 		{"invalid literal", []string{"search", "apps", "--limit", "invalid", "--help"}, ExitUsage, false},

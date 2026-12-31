@@ -54,6 +54,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 	uploadID = strings.TrimSpace(uploadID)
 
 	preReleaseID := ""
+	answered := false
 	var failedUpload *asc.BuildUploadResponse
 	var uploadFailure error
 	build, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
@@ -65,7 +66,9 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 				if !IsBuildWaitNotVisibleYet(err) {
 					return nil, false, err
 				}
+				answered = true
 			} else {
+				answered = true
 				if err := BuildUploadFailureError(upload); err != nil {
 					failedUpload, uploadFailure = upload, err
 					return nil, false, err
@@ -115,6 +118,9 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 		// Details are fetched after polling: the poller reports an expired
 		// context in place of the failure when their lookup outlasts the wait.
 		return nil, enrichBuildUploadFailure(ctx, client, appID, failedUpload, uploadFailure)
+	}
+	if answered {
+		err = markDeadline(err, errBuildStateRead)
 	}
 	return build, err
 }

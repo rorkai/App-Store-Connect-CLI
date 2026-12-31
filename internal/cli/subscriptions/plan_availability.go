@@ -148,6 +148,7 @@ func newSubscriptionsPricingPlanAvailabilitySetCommand(d *shared.Deps) *ffcli.Co
 	shared.AllowBlankFlags(fs, "territories") // refused below with the way to remove a plan from sale
 	lastBool := &lastVisitedBoolFlag{}
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the plan available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
+	excludeTerritories := shared.BindExcludeTerritoriesFlag(fs)
 	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Make the plan available in new territories automatically; UPFRONT only")
 	confirmFlag := bindVisitedBoolFlag(fs, lastBool, "confirm", "Confirm replacing the plan's territory availability")
 	availableInNew := &availableInNewFlag.value
@@ -167,7 +168,8 @@ write entirely when the plan already matches (changed:false). The plan
 availability is created when the subscription has none for --plan-type.
 
 --all-territories selects every territory in Apple's current territory catalog
-instead of a --territories list.
+instead of a --territories list, and --exclude-territories leaves some of them
+out, so the plan becomes unavailable there.
 
 Emptying availability is rejected here because it removes the subscription from
 sale; use "asc web subscriptions availability remove-from-sale" for that flow.
@@ -181,6 +183,7 @@ Examples:
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "United States,Canada" --confirm
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "USA,CAN" --available-in-new-territories --confirm
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --all-territories --confirm
+  asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --all-territories --exclude-territories "CHN" --confirm
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type MONTHLY --territories "Norway,Germany" --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -206,6 +209,10 @@ Examples:
 			if territories.Provided() && *allTerritories {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
 				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
+			}
+			excludedByCaller, err := excludeTerritories.Resolve(d, *allTerritories)
+			if err != nil {
+				return err
 			}
 			if !territories.Provided() && !*allTerritories {
 				return d.RequiredFlagError("--territories", "--territories or --all-territories is required")
@@ -245,7 +252,7 @@ Examples:
 			}
 
 			if *allTerritories {
-				territoryIDs, excludedTerritoryIDs, err = fetchAllTerritoryIDs(ctx, d, client, normalizedPlanType == asc.SubscriptionPlanTypeMonthly)
+				territoryIDs, excludedTerritoryIDs, err = fetchAllTerritoryIDs(ctx, d, client, excludedByCaller, normalizedPlanType == asc.SubscriptionPlanTypeMonthly)
 				if err != nil {
 					return fmt.Errorf("subscriptions pricing plan-availability set: %w", err)
 				}

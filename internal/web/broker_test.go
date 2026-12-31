@@ -260,3 +260,22 @@ func TestBrokeredSessionKeepsItsProviderAndStaysOutOfTheCache(t *testing.T) {
 		t.Fatalf("brokered session reached the cache: entries=%v err=%v", entries, err)
 	}
 }
+
+// The end of a refusal often says what to do instead.
+func TestBrokerRefusalKeepsLongMessagesWithinALimit(t *testing.T) {
+	remedy := strings.Repeat("This session cannot send it. ", 30) + "Use the other command."
+	for _, tc := range []struct{ name, message, wantEnd string }{
+		{name: "long", message: remedy, wantEnd: "Use the other command."},
+		{name: "oversized", message: strings.Repeat("x", 10<<10) + remedy, wantEnd: "x..."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := readBrokerError(&http.Response{
+				StatusCode: http.StatusForbidden,
+				Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"ASC_WEB_REQUEST_NOT_ALLOWED","message":"` + tc.message + `"}}`)),
+			})
+			if text := err.Error(); !strings.HasSuffix(text, tc.wantEnd) || len(text) > 3<<10 {
+				t.Fatalf("got %d bytes: %q", len(text), text)
+			}
+		})
+	}
+}

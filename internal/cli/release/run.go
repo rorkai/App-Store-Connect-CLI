@@ -392,9 +392,16 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 		}
 
 		if state := strings.ToUpper(strings.TrimSpace(build.Data.Attributes.ProcessingState)); state == asc.BuildProcessingStateFailed || state == asc.BuildProcessingStateInvalid {
-			return stepOutcome{}, shared.WithDiagnostic(shared.WithRecoveryHints(
+			return stepOutcome{Remediation: unprocessedBuildHint}, shared.WithDiagnostic(shared.WithRecoveryHints(
 				shared.NewValidationError(fmt.Errorf("validate build: App Store Connect could not process build %s (processingState %s), so it cannot be attached", strings.TrimSpace(opts.BuildID), state)),
 				unprocessedBuildHint, unprocessedBuildHint,
+			), shared.DiagnosticStateNotReady, "--build-id")
+		} else if state == asc.BuildProcessingStateProcessing {
+			waitHint := fmt.Sprintf("Wait with %s builds wait --build-id %q, then rerun the command.", shared.NextCommandPrefix(), strings.TrimSpace(opts.BuildID))
+			return stepOutcome{Remediation: waitHint}, shared.WithDiagnostic(shared.WithRecoveryHints(
+				shared.NewValidationError(fmt.Errorf("validate build: App Store Connect is still processing build %s, so it cannot be attached yet", strings.TrimSpace(opts.BuildID))),
+				waitHint,
+				"Wait with asc builds wait --build-id BUILD_ID, then rerun the command.",
 			), shared.DiagnosticStateNotReady, "--build-id")
 		}
 		validatedBuild = build
@@ -759,9 +766,14 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			return stepOutcome{}, fmt.Errorf("validate readiness: %w", reportErr)
 		}
 		if report.Summary.Blocking > 0 {
+			remediation := ""
+			if plannedBuild != nil {
+				remediation = plannedBuildRemediation
+			}
 			return stepOutcome{
-				Message: "readiness checks reported blocking issues",
-				Details: map[string]any{"report": report},
+				Message:     "readiness checks reported blocking issues",
+				Details:     map[string]any{"report": report},
+				Remediation: remediation,
 			}, shared.NewValidationError(readinessBlockedError{report: report, plannedBuild: plannedBuild != nil})
 		}
 
@@ -939,6 +951,8 @@ func checkpointRefusedError(err error, hint shared.JSONHint) error {
 
 // buildSelectionError classifies a build that cannot be staged with the
 // flag values given.
+const plannedBuildRemediation = "Fix these, then rerun asc release stage --dry-run with the same flags. asc validate does not check this build before it is attached."
+
 const unprocessedBuildHint = "Pass the ID of a build with processing state VALID; list them with asc builds list --app APP_ID --processing-state VALID."
 
 func buildSelectionError(err error, hint shared.JSONHint) error {

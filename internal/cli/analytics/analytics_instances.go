@@ -84,6 +84,7 @@ Examples:
 		ParentFlag:           "instance-id",
 		ParentUsage:          "Analytics report instance ID",
 		ParentType:           "analyticsReportInstances",
+		NextPath:             "/v1/analyticsReportInstances/*/relationships/segments",
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		Flags: func(fs *flag.FlagSet) func() error {
@@ -127,6 +128,7 @@ Examples:
 		ParentFlag:           "report-id",
 		ParentUsage:          "Analytics report ID",
 		ParentType:           "analyticsReports",
+		NextPath:             "/v1/analyticsReports/*/instances",
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"granularity", "processing-date"},

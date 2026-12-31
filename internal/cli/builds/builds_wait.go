@@ -32,7 +32,7 @@ func newBuildsWaitCommand(d *shared.Deps) *ffcli.Command {
 	buildNumber := fs.String("build-number", "", "Select a unique build by build number (CFBundleVersion) for --app context")
 	shared.BindBuildFlagAlias(fs)
 	since := fs.String("since", "", "Only consider builds uploaded on or after this RFC3339 timestamp")
-	platform := fs.String("platform", "", "Platform filter for --app selectors (required with --build-number): IOS, MAC_OS, TV_OS, VISION_OS")
+	platform := fs.String("platform", "", readPlatformUsage)
 	timeout := fs.Duration("timeout", buildsWaitDefaultTimeout, "Maximum time to wait for build processing")
 	pollInterval := fs.Duration("poll-interval", buildsWaitDefaultPollInterval, "Polling interval for build status checks")
 	failOnInvalid := fs.Bool("fail-on-invalid", false, "Exit non-zero if build reaches INVALID")
@@ -63,8 +63,9 @@ Build selector modes (mutually exclusive):
       the build of that upload.
   - --app APP_ID --latest
       [--version VERSION] [--platform PLATFORM] [--since RFC3339]
-  - --app APP_ID --build-number NUMBER --platform PLATFORM
+  - --app APP_ID --build-number NUMBER [--platform PLATFORM]
       [--version VERSION] [--since RFC3339]
+      --platform is required when the app has several platforms.
 
 Examples:
   asc builds wait --build-id "BUILD_ID"
@@ -106,7 +107,7 @@ Examples:
 				if !*latest && buildNumberValue == "" {
 					return waitUsageError(d, "--latest or --build-number is required when using --app", shared.DiagnosticRequiredInputMissing, "")
 				}
-				if buildNumberValue != "" && platformValue == "" {
+				if buildNumberValue != "" && platformValue == "" && shared.FlagProvided(fs, "platform") {
 					return missingBuildNumberPlatform(d)
 				}
 			}
@@ -171,6 +172,16 @@ Examples:
 				}
 				failureContext.AppID = lookupAppID
 				timedOut.selector.AppID = lookupAppID
+				if buildNumberValue != "" && normalizedPlatform == "" {
+					if normalizedPlatform, err = inferBuildPlatform(requestCtx, d, client, lookupAppID); err != nil {
+						if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+							return timedOut.discoveryTimeout()
+						}
+						return fmt.Errorf("builds wait: %w", err)
+					}
+					failureContext.Platform = normalizedPlatform
+					timedOut.selector.Platform = normalizedPlatform
+				}
 
 				buildResp, err = waitForBuildDiscovery(requestCtx, d, client, timedOut.selector, *pollInterval, &timedOut.observed)
 				if err != nil {
@@ -247,6 +258,8 @@ type appBuildWaitSelector struct {
 	// ProcessingStates narrows the lookup; nil matches every processing state.
 	ProcessingStates []string
 	ExcludeExpired   bool
+	// OnMiss runs after every discovery poll without a match.
+	OnMiss func(context.Context)
 }
 
 // buildWaitObservation is the latest state a wait has seen, kept so a wait
@@ -331,6 +344,9 @@ func waitForBuildDiscovery(
 			"Waiting for build discovery... (%s elapsed)\n",
 			d.Now().Sub(started).Round(time.Second),
 		)
+		if selector.OnMiss != nil {
+			selector.OnMiss(ctx)
+		}
 		return nil, false, nil
 	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 }

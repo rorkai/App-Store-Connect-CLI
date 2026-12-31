@@ -268,6 +268,13 @@ func TestSubscriptionSparseFields441NextURLConflictsBeforeHTTP(t *testing.T) {
 			},
 		},
 		{
+			name: "offer code prices territory",
+			call: func(c *Client) error {
+				_, err := c.GetSubscriptionOfferCodePrices(context.Background(), "code-1", NextURL[SubscriptionOfferCodePricesOption](next), WithSubscriptionOfferCodePricesTerritoryFilter([]string{"USA"}))
+				return err
+			},
+		},
+		{
 			name: "offer code prices",
 			call: func(c *Client) error {
 				_, err := c.GetSubscriptionOfferCodePrices(context.Background(), "code-1", NextURL[SubscriptionOfferCodePricesOption](next), WithSubscriptionOfferCodePricesPricePointFields([]string{"adjustedEqualizations"}))

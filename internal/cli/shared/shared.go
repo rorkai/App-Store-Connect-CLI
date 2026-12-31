@@ -1592,7 +1592,7 @@ func printOutputTo(out, errOut io.Writer, data any, format string, pretty bool) 
 	}
 	switch format {
 	case "json":
-		err = printJSONOutput(out, data, pretty)
+		err = printJSONWithHiddenPasswordNote(out, errOut, data, pretty)
 	case "markdown":
 		err = asc.PrintMarkdownTo(out, data)
 	case "table":
@@ -1614,7 +1614,7 @@ func printOutputWithRenderersTo(out, errOut io.Writer, data any, format string, 
 	}
 	switch format {
 	case "json":
-		err = printJSONOutput(out, data, pretty)
+		err = printJSONWithHiddenPasswordNote(out, errOut, data, pretty)
 	case "table":
 		if tableRenderer == nil {
 			return fmt.Errorf("table renderer is %w", inputerror.ErrRequired)

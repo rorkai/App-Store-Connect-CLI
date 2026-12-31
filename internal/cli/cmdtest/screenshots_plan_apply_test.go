@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -554,6 +556,141 @@ func TestScreenshotsApplyReportsCompletedUploadsWhenALaterUploadFails(t *testing
 	}
 }
 
+// Catches apply --replace deleting screenshots of a locale or platform that was
+// not approved, or before it refuses a slot with too many screenshots, and a
+// failed run whose receipt does not name the screenshots it deleted.
+func TestScreenshotsApplyReplaceDeletesOnlyApprovedSlotsAndReportsThem(t *testing.T) {
+	iphone := func(locale, id string) reviewSlot {
+		return reviewSlot{id: locale + id, locale: locale, displayTypes: []string{"APP_IPHONE_65"}, width: 1284, height: 2778}
+	}
+	tooMany := []reviewSlot{iphone("de-DE", "")}
+	for i := range 11 {
+		tooMany = append(tooMany, iphone("en-US", fmt.Sprint(i)))
+	}
+	for _, test := range []struct {
+		name        string
+		platform    string
+		slots       []reviewSlot
+		approval    string // file that approves only the en-US screenshots
+		uploads     int    // screenshots accepted before one is refused
+		wantDeleted []string
+		wantIssue   string
+	}{
+		{name: "approval file ending in a space", platform: "IOS", slots: []reviewSlot{iphone("de-DE", ""), iphone("en-US", "")}, approval: "approved.json ", wantDeleted: []string{"en-US-APP_IPHONE_65"}, wantIssue: "reservation refused"},
+		{name: "size shared with Apple TV", platform: "VISION_OS", slots: []reviewSlot{{id: "home", locale: "en-US", displayTypes: []string{"APP_APPLE_TV", "APP_APPLE_VISION_PRO"}, width: 3840, height: 2160}}, wantDeleted: []string{"en-US-APP_APPLE_VISION_PRO"}, wantIssue: "reservation refused"},
+		{name: "version without a platform", slots: []reviewSlot{{id: "home", locale: "en-US", displayTypes: []string{"APP_APPLE_TV", "APP_APPLE_VISION_PRO"}, width: 3840, height: 2160}}, wantIssue: "has no platform"},
+		{name: "second slot refused after the first was replaced", platform: "IOS", slots: []reviewSlot{iphone("de-DE", ""), iphone("en-US", "")}, uploads: 1, wantDeleted: []string{"de-DE-APP_IPHONE_65", "en-US-APP_IPHONE_65"}, wantIssue: "reservation refused"},
+		{name: "too many for one slot", platform: "IOS", slots: tooMany, wantIssue: "at most 10"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if test.approval != "" && runtime.GOOS == "windows" {
+				t.Skip("Windows trims trailing spaces from path components")
+			}
+			reviewDir, imagePaths := writeApprovedReviewSlots(t, test.slots)
+			args := []string{"screenshots", "apply", "--app", "123456789", "--version-id", "version-1", "--review-output-dir", reviewDir, "--replace", "--confirm", "--output", "json"}
+			if test.approval != "" {
+				if err := os.WriteFile(filepath.Join(reviewDir, test.approval), []byte(`{"approved":["en-US|iphone|en-US"]}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "--approval-path", test.approval)
+			}
+			var deleted []string
+			var uploaded int
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				path := req.URL.Path
+				switch {
+				case path == "/v1/appStoreVersions/version-1" && test.platform == "":
+					return statusJSONResponse(`{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`), nil
+				case path == "/v1/appStoreVersions/version-1":
+					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":%q},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`, test.platform)), nil
+				case path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+					return statusJSONResponse(`{"data":[{"type":"appStoreVersionLocalizations","id":"de-DE","attributes":{"locale":"de-DE"}},{"type":"appStoreVersionLocalizations","id":"en-US","attributes":{"locale":"en-US"}}]}`), nil
+				case strings.HasSuffix(path, "/appScreenshotSets"):
+					var sets []string
+					for _, displayType := range []string{"APP_IPHONE_65", "APP_APPLE_TV", "APP_APPLE_VISION_PRO"} {
+						sets = append(sets, fmt.Sprintf(`{"type":"appScreenshotSets","id":"%s-%s","attributes":{"screenshotDisplayType":%q}}`, strings.Split(path, "/")[3], displayType, displayType))
+					}
+					return statusJSONResponse(`{"data":[` + strings.Join(sets, ",") + `]}`), nil
+				case req.Method == http.MethodGet && strings.HasPrefix(path, "/v1/appScreenshotSets/"):
+					return statusJSONResponse(fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":%q}]}`, strings.Split(path, "/")[3])), nil
+				case req.Method == http.MethodDelete:
+					deleted = append(deleted, strings.TrimPrefix(path, "/v1/appScreenshots/"))
+					return jsonHTTPResponse(http.StatusNoContent, ""), nil
+				case req.Method == http.MethodPost && path == "/v1/appScreenshots" && uploaded < test.uploads:
+					uploaded++
+					info, err := os.Stat(imagePaths[0])
+					if err != nil {
+						return nil, err
+					}
+					return jsonHTTPResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/new-1","length":%d,"offset":0}]}}}`, info.Size())), nil
+				case req.Method == http.MethodPost && path == "/v1/appScreenshots":
+					return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reservation refused"}]}`), nil
+				case path == "/v1/appScreenshots/new-1":
+					return statusJSONResponse(asctest.CompletedScreenshot(t, "new-1", imagePaths[0])), nil
+				case req.Method == http.MethodPatch && strings.HasSuffix(path, "/relationships/appScreenshots"):
+					return jsonHTTPResponse(http.StatusNoContent, ""), nil
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return jsonHTTPResponse(http.StatusNotFound, `{}`), nil
+			}))
+			installDefaultTransport(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return jsonHTTPResponse(http.StatusOK, ""), nil
+			}))
+			stdout, _, err := runRootWithDeps(t, client, args...)
+			if test.platform == "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantIssue) || len(deleted) > 0 || stdout != "" {
+					t.Fatalf("error %v, deleted %v, receipt %s", err, deleted, stdout)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(stdout, test.wantIssue) {
+				t.Fatalf("error %v, receipt %s, want issue %q", err, stdout, test.wantIssue)
+			}
+			if !slices.Equal(deleted, test.wantDeleted) {
+				t.Fatalf("deleted %v, want %v", deleted, test.wantDeleted)
+			}
+			var receipt struct {
+				Groups []struct {
+					Result asc.AppScreenshotUploadResult `json:"result"`
+				} `json:"groups"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+				t.Fatal(err)
+			}
+			var reported []string
+			for _, group := range receipt.Groups {
+				for _, item := range group.Result.Results {
+					if item.State == "deleted" {
+						reported = append(reported, item.AssetID)
+					}
+				}
+			}
+			if !slices.Equal(reported, deleted) {
+				t.Fatalf("receipt names deleted screenshots %v, want %v", reported, deleted)
+			}
+		})
+	}
+}
+
+// Catches a product page upload creating an empty set, or replacing a full one,
+// for more screenshots than a set can hold.
+func TestProductPageScreenshotUploadRefusesTooManyFilesBeforeAnyRequest(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 11 {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.png", i)), markedPNGBytes(t, 1284, 2778, byte(i)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+		return jsonHTTPResponse(http.StatusNotFound, `{}`), nil
+	}))
+	_, _, err := runRootWithDeps(t, client, "product-pages", "custom-pages", "localizations", "screenshot-sets", "upload", "--localization-id", "loc-1", "--path", dir, "--device-type", "IPHONE_65")
+	if err == nil || !strings.Contains(err.Error(), "allow at most 10 images") {
+		t.Fatalf("error = %v, want the screenshot set limit", err)
+	}
+}
+
 func TestScreenshotsPlanReportsCapacityFailure(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -1089,23 +1226,27 @@ func writeScreenshotReviewArtifactsWithPlannedDisplayType(t *testing.T, actualWi
 func writeTwoSlotScreenshotReviewArtifacts(t *testing.T, sameGroup bool) (string, []string) {
 	t.Helper()
 
-	reviewDir := t.TempDir()
-	slots := []struct {
-		id          string
-		displayType string
-		width       int
-		height      int
-	}{
-		{id: "01-home", displayType: "APP_IPHONE_61", width: 1206, height: 2622},
-		{id: "02-details", displayType: "APP_IPHONE_65", width: 1284, height: 2778},
+	slots := []reviewSlot{
+		{id: "01-home", locale: "en-US", displayTypes: []string{"APP_IPHONE_61"}, width: 1206, height: 2622},
+		{id: "02-details", locale: "en-US", displayTypes: []string{"APP_IPHONE_65"}, width: 1284, height: 2778},
 	}
-
 	if sameGroup {
-		slots[1].displayType = slots[0].displayType
-		slots[1].width = slots[0].width
-		slots[1].height = slots[0].height
+		slots[1] = slots[0]
+		slots[1].id = "02-details"
 	}
+	return writeApprovedReviewSlots(t, slots)
+}
 
+type reviewSlot struct {
+	id, locale    string
+	displayTypes  []string
+	width, height int
+}
+
+func writeApprovedReviewSlots(t *testing.T, slots []reviewSlot) (string, []string) {
+	t.Helper()
+
+	reviewDir := t.TempDir()
 	imagePaths := make([]string, 0, len(slots))
 	entries := make([]map[string]any, 0, len(slots))
 	approved := make([]string, 0, len(slots))
@@ -1115,18 +1256,18 @@ func writeTwoSlotScreenshotReviewArtifacts(t *testing.T, sameGroup bool) (string
 			t.Fatalf("write screenshot image: %v", err)
 		}
 		imagePaths = append(imagePaths, imagePath)
-		key := "en-US|iphone|" + slot.id
+		key := slot.locale + "|iphone|" + slot.id
 		approved = append(approved, key)
 		entries = append(entries, map[string]any{
 			"key":                  key,
 			"screenshot_id":        slot.id,
-			"locale":               "en-US",
+			"locale":               slot.locale,
 			"device":               "iphone",
 			"framed_path":          imagePath,
 			"framed_relative_path": slot.id + ".png",
 			"width":                slot.width,
 			"height":               slot.height,
-			"display_types":        []string{slot.displayType},
+			"display_types":        slot.displayTypes,
 			"valid_app_store_size": true,
 			"status":               "ready",
 			"approved":             true,

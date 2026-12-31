@@ -94,6 +94,16 @@ func TestPricingAvailabilityCreateTerritorySelectorValidation(t *testing.T) {
 			selector: []string{"--territory", "USA", "--all-territories"},
 			wantErr:  "Error: --territory and --all-territories are mutually exclusive",
 		},
+		{
+			name:     "excluded territory without all territories",
+			selector: []string{"--territory", "USA,FRA", "--exclude-territories", "FRA"},
+			wantErr:  "Error: --exclude-territories requires --all-territories",
+		},
+		{
+			name:     "excluded territory of unknown name",
+			selector: []string{"--all-territories", "--exclude-territories", "Atlantis"},
+			wantErr:  `Error: --exclude-territories: territory "Atlantis" could not be mapped`,
+		},
 	}
 
 	for _, test := range tests {

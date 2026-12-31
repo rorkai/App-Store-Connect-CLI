@@ -905,6 +905,7 @@ var generatedQueries = map[string]generatedQuery{
 	"subscriptionOfferCodes_prices_getToManyRelated": {
 		build: buildSubscriptionOfferCodePricesQuery,
 		options: map[string]any{
+			"filter[territory]":               WithSubscriptionOfferCodePricesTerritoryFilter,
 			"fields[subscriptionPricePoints]": WithSubscriptionOfferCodePricesPricePointFields,
 			"include":                         WithSubscriptionOfferCodePricesInclude,
 		},

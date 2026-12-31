@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -25,6 +26,8 @@ type buildGroupMembershipOutput struct {
 	GroupCount   int                           `json:"groupCount"`
 	Groups       []buildGroupMembershipRecord  `json:"groups"`
 	Failures     []buildGroupMembershipFailure `json:"failures"`
+
+	Data []asc.BuildBetaGroupMembershipResource `json:"data"`
 }
 
 type buildGroupMembershipRecord struct {
@@ -293,6 +296,16 @@ func testFlightGroupsListBuildMembershipUsesOfficialFilterAndPaginates(t *testin
 			t.Fatalf("group %d = %#v, want %#v", i, got.Groups[i], want[i])
 		}
 	}
+	if len(got.Data) != len(want) {
+		t.Fatalf("data = %#v, want the listed groups", got.Data)
+	}
+	for i, group := range want {
+		data := got.Data[i]
+		if data.Type != asc.ResourceTypeBetaGroups || data.ID != group.ID || data.Attributes.Name != group.Name ||
+			data.Attributes.IsInternalGroup != (group.Type == "internal") || data.Attributes.HasAccessToAllBuilds != group.HasAccessToAllBuilds {
+			t.Fatalf("data %d = %#v, want group %#v", i, data, group)
+		}
+	}
 }
 
 func TestTestFlightGroupsListBuildMembershipRejectsExplicitBlankIDs(t *testing.T) {
@@ -440,7 +453,7 @@ func TestTestFlightGroupsListBuildMembershipPreservesPartialResultAndFails(t *te
 	if !strings.Contains(runErr.Error(), "membership lookup incomplete") {
 		t.Fatalf("unexpected error: %v", runErr)
 	}
-	if !strings.Contains(stderr, "1 group relationship lookup failed") {
+	if !strings.Contains(stderr, "1 group membership lookup failed") {
 		t.Fatalf("expected partial failure diagnostic, got %q", stderr)
 	}
 
@@ -561,7 +574,7 @@ func TestTestFlightGroupsListBuildMembershipOfXcodeCloudBuildNeedsAssignment(t *
 				}
 				return
 			}
-			if err == nil || got.Complete || len(got.Failures) != 1 || got.Failures[0].GroupID != "group-all" || !strings.Contains(got.Failures[0].Error, tc.failure) {
+			if err == nil || got.Complete || len(got.Failures) != 1 || got.Failures[0].GroupID != "group-all" || !strings.Contains(got.Failures[0].Error, tc.failure) || !strings.Contains(stderr, "1 group membership lookup failed") {
 				t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
 			}
 		})

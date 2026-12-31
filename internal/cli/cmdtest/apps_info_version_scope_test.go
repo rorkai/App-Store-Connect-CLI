@@ -227,10 +227,13 @@ func TestAppsInfoViewCursorHonorsPlatformAndStateFilters(t *testing.T) {
 	const versionPath = "/v1/appStoreVersions/version-old"
 	const localizationPath = versionPath + "/appStoreVersionLocalizations"
 	for _, test := range []struct {
-		name string
-		args []string
-		flag string
+		name   string
+		args   []string
+		flag   string
+		states string
 	}{
+		{name: "matching state without legacy attribute", args: []string{"--state", "PREPARE_FOR_SUBMISSION"}, states: `"appVersionState":"PREPARE_FOR_SUBMISSION"`},
+		{name: "conflicting state attributes", args: []string{"--state", "PENDING_DEVELOPER_RELEASE"}, flag: "--state", states: `"appStoreState":"PREORDER_READY_FOR_SALE","appVersionState":"PENDING_DEVELOPER_RELEASE"`},
 		{name: "platform mismatch", args: []string{"--platform", "MAC_OS"}, flag: "--platform"},
 		{name: "legacy state mismatch", args: []string{"--state", "READY_FOR_SALE"}, flag: "--state"},
 		{name: "modern state mismatch", args: []string{"--state", "PROCESSING_FOR_DISTRIBUTION"}, flag: "--state"},
@@ -238,9 +241,12 @@ func TestAppsInfoViewCursorHonorsPlatformAndStateFilters(t *testing.T) {
 		{name: "matching modern state and platform", args: []string{"--state", "READY_FOR_DISTRIBUTION", "--platform", "IOS"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if test.states == "" {
+				test.states = `"appStoreState":"PREPARE_FOR_SUBMISSION","appVersionState":"READY_FOR_DISTRIBUTION"`
+			}
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET(versionPath, "include=app"),
-				asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-old","attributes":{"platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION","appVersionState":"READY_FOR_DISTRIBUTION"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`))
+				asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-old","attributes":{"platform":"IOS",`+test.states+`},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`))
 			if test.flag == "" {
 				reg.Register(asctest.GET(localizationPath, "cursor=older"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-old"}]}`))
@@ -316,5 +322,14 @@ func TestAppsInfoEditRejectsTwoSpellingsOfOneLocale(t *testing.T) {
 				t.Fatalf("code=%d stderr=%q, want %q", code, stderr, test.want)
 			}
 		})
+	}
+}
+
+func TestAppsInfoEditRejectsTwoSpellingsOfOneField(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "en-US.json"), `{"whatsNew":"Draft","whats-new":"Approved"}`)
+	_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "apps", "info", "edit", "--version-id", "version-1", "--from-dir", dir)
+	if code != cmd.ExitUsage || !strings.Contains(stderr, `"whats-new" and "whatsNew" in "en-US.json" set the same field`) {
+		t.Fatalf("code=%d stderr=%q, want both spellings refused before any request", code, stderr)
 	}
 }

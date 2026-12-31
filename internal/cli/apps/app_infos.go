@@ -88,6 +88,19 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("apps info list: failed to fetch: %w", err)
 			}
+			if resp.Links.Next != "" {
+				allPages, err := asc.PaginateAll(requestCtx, resp, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+					canonicalURL, err := client.ValidateNoRedirectReadContinuation(pageCtx, nextURL, fmt.Sprintf("/v1/apps/%s/appInfos", resolvedAppID))
+					if err != nil {
+						return nil, err
+					}
+					return client.GetAppInfos(pageCtx, resolvedAppID, asc.NextURL[asc.AppInfoOption](canonicalURL))
+				})
+				if err != nil {
+					return fmt.Errorf("apps info list: %w", err)
+				}
+				return d.PrintOutput(allPages, *output.Output, *output.Pretty)
+			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},

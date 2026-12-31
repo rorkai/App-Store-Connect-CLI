@@ -91,6 +91,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		SkipExisting:   skipExisting,
 		Replace:        replace,
 		DryRun:         dryRun,
+		ReportDeleted:  true,
 		InspectCommand: screenshotInspectionCommand(localizationID),
 		RequestContext: d.Timeout,
 		UploadContext:  assetUploadContext(d),
@@ -293,10 +294,10 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	if cfg.Replace {
 		deleted, err = deleteExistingScreenshots(uploadCtx, cfg.Client, existingScreenshots)
 		if err != nil {
-			if cfg.JSONRecovery.Inspect == "" {
-				return zero, err
+			if cfg.JSONRecovery.Inspect != "" {
+				err = screenshotWriteRecovery(err, cfg.JSONRecovery.Inspect)
 			}
-			return cfg.BuildResult(cfg.LocalizationID, set, false, deleted), screenshotWriteRecovery(err, cfg.JSONRecovery.Inspect)
+			return cfg.BuildResult(cfg.LocalizationID, set, false, deleted), err
 		}
 	}
 
@@ -305,9 +306,8 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 		uploadedResults, err := uploadScreenshotsToSetFromRootWithOpenedFiles(uploadCtx, cfg.Deps.IO.ErrOut, cfg.RequestContext, cfg.Client, set.ID, files, sourceRootPath, !cfg.Replace, openedFiles)
 		results = append(results, uploadedResults...)
 		if err != nil {
-			results = append(skippedResults, results...)
+			results = append(deleted, append(skippedResults, results...)...)
 			if cfg.JSONRecovery.Inspect != "" {
-				results = append(deleted, results...)
 				err = screenshotWriteRecovery(err, cfg.JSONRecovery.Inspect)
 			}
 			return cfg.BuildResult(cfg.LocalizationID, set, false, results), err
@@ -320,6 +320,9 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 		}
 	}
 	results = append(skippedResults, results...)
+	if cfg.ReportDeleted {
+		results = append(deleted, results...)
+	}
 
 	return cfg.BuildResult(cfg.LocalizationID, set, false, results), nil
 }
