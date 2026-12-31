@@ -2376,8 +2376,8 @@ func TestResolveSessionAutoReauthRestoresCachedProvider(t *testing.T) {
 		metadataAppleID              string
 		wantUnknown                  bool
 	}{
-		{name: "unknown provider keeps the sign-in on the cached provider", providerFlag: "--public-provider-id", provider: "ABCDE12345", wantProvider: 42, wantUnknown: true},
-		{name: "unknown provider keeps the cached provider after fresh fallback", providerFlag: "--public-provider-id", provider: "ABCDE12345", fresh: true, wantProvider: 42, wantUnknown: true},
+		{name: "unknown provider keeps the sign-in on the cached provider", providerFlag: "--public-provider-id", provider: "TEAM404", wantProvider: 42, wantUnknown: true},
+		{name: "unknown provider keeps the cached provider after fresh fallback", providerFlag: "--public-provider-id", provider: "TEAM404", fresh: true, wantProvider: 42, wantUnknown: true},
 		{name: "unknown provider keeps the cached provider after all cached cookies expire", providerFlag: "--provider-id", provider: "99", wantProvider: 42, wantUnknown: true, metadataAppleID: "user@example.com"},
 		{name: "read-only cannot restore cached provider when selecting Apple default", providerFlag: "--provider-id", provider: "7", readOnly: true, wantRefusedProvider: 42},
 		{name: "dry-run cannot restore cached provider after fresh fallback", providerFlag: "--public-provider-id", provider: "TEAM7", dryRun: true, fresh: true, wantRefusedProvider: 42},
@@ -4062,5 +4062,44 @@ func TestResolveCloudKitConsoleSessionKeepsTheCachedProvider(t *testing.T) {
 	}
 	if len(persisted) != 1 || persisted[0].ProviderID != 222 || persisted[0].DeveloperTeamID != "TEAM222" {
 		t.Fatalf("persisted %+v, want provider 222 and team TEAM222", persisted)
+	}
+}
+
+func TestWebAuthLoginChecksPublicProviderIDBeforeSignIn(t *testing.T) {
+	errReached := errors.New("sign-in reached")
+	original := resolveSessionWithoutPersistFn
+	t.Cleanup(func() { resolveSessionWithoutPersistFn = original })
+	calls := 0
+	resolveSessionWithoutPersistFn = func(context.Context, string, string, string, string) (*webcore.AuthSession, string, error) {
+		calls++
+		return nil, "", errReached
+	}
+	for _, test := range []struct {
+		value   string
+		refused bool
+	}{
+		{"ABCDE12345", true},
+		{"123456", true},
+		{"", true},
+		{"69a6de00-aaaa-bbbb-cccc-123456789abc", false},
+		{" 69A6DE00-AAAA-BBBB-CCCC-123456789ABC ", false},
+		{"provider-public", false},
+	} {
+		t.Run(test.value, func(t *testing.T) {
+			calls = 0
+			d, _, stderr := newWebTestDeps()
+			cmd := newWebAuthLoginCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--apple-id", "user@example.com", "--public-provider-id", test.value}); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			if test.refused {
+				if !shared.IsReportedUsageError(err) && !errors.Is(err, flag.ErrHelp) || calls != 0 || !strings.Contains(stderr.String(), "--public-provider-id must") {
+					t.Fatalf("err=%v sign-ins=%d stderr=%q, want a usage error before sign-in", err, calls, stderr.String())
+				}
+			} else if !errors.Is(err, errReached) || calls != 1 {
+				t.Fatalf("err=%v sign-ins=%d, want the value to reach sign-in", err, calls)
+			}
+		})
 	}
 }
