@@ -246,12 +246,12 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	files := cfg.Files
 	if cfg.SkipExisting {
 		var filterErr error
-		files, skippedResults, filterErr = filterExistingScreenshotFiles(cfg.Files, existingScreenshots, cfg.InspectCommand)
+		files, skippedResults, filterErr = filterExistingScreenshotFiles(cfg.Deps.IO.ErrOut, cfg.Files, existingScreenshots, cfg.InspectCommand)
 		if filterErr != nil {
 			return zero, filterErr
 		}
 	}
-	files, err = limitScreenshotUploadFilesForExistingSet(files, cfg.MaxScreenshots, existingScreenshots, cfg.Replace, set.ID, cfg.InspectCommand, cfg.ReplaceCommand, cfg.JSONRecovery)
+	files, err = limitScreenshotUploadFilesForExistingSet(files, cfg.MaxScreenshots, existingScreenshots, cfg.Replace, set.ID, cfg.DisplayType, cfg.InspectCommand, cfg.ReplaceCommand, cfg.JSONRecovery)
 	if err != nil {
 		return zero, err
 	}
@@ -415,8 +415,34 @@ func screenshotWriteRecovery(err error, inspectCommand shared.JSONHint) error {
 	return shared.WithJSONRecoveryHint(err, hint)
 }
 
-func filterExistingScreenshotFiles(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string) ([]string, []asc.AssetUploadResultItem, error) {
-	return filterScreenshotFilesByChecksum(files, screenshots, inspectCommand, "", screenshotFileChecksumFunc)
+// filterExistingScreenshotFiles leaves out the files the set already holds.
+// Several delivered copies of one file count as present, with a warning.
+func filterExistingScreenshotFiles(stderr io.Writer, files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string) ([]string, []asc.AssetUploadResultItem, error) {
+	files, skipped, err := matchScreenshotFilesByChecksum(files, screenshots, inspectCommand, "", screenshotFileChecksumFunc, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	matched := make(map[string]string, len(skipped))
+	for _, item := range skipped {
+		matched[item.AssetID] = item.FileName
+	}
+	names := make(map[string]string, len(skipped))
+	for _, screenshot := range screenshots {
+		if name, ok := matched[screenshot.ID]; ok {
+			names[strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum))] = name
+		}
+	}
+	var extra []string
+	for _, screenshot := range screenshots {
+		_, isMatched := matched[screenshot.ID]
+		if name, ok := names[strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum))]; ok && !isMatched {
+			extra = append(extra, fmt.Sprintf("%q (%s)", screenshot.ID, name))
+		}
+	}
+	if len(extra) > 0 {
+		fmt.Fprintf(stderr, "Warning: the screenshot set holds extra copies of files in --path: %s. Check them with %s, then delete the ones you do not want with asc screenshots delete --id SCREENSHOT_ID --confirm.\n", shared.SanitizeTerminal(strings.Join(extra, ", ")), inspectCommand)
+	}
+	return files, skipped, nil
 }
 
 func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, inspectJSONCommand shared.JSONHint, filenameOnly bool) error {
@@ -452,6 +478,12 @@ func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppS
 }
 
 func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, inspectJSONCommand shared.JSONHint, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {
+	return matchScreenshotFilesByChecksum(files, screenshots, inspectCommand, inspectJSONCommand, fileChecksum, false)
+}
+
+// matchScreenshotFilesByChecksum is filterScreenshotFilesByChecksum. With
+// useCopies, a file that several COMPLETE screenshots match uses the first one.
+func matchScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, inspectJSONCommand shared.JSONHint, fileChecksum func(string) (string, error), useCopies bool) ([]string, []asc.AssetUploadResultItem, error) {
 	existingByChecksum := make(map[string][]asc.Resource[asc.AppScreenshotAttributes], len(screenshots))
 	for _, screenshot := range screenshots {
 		checksum := strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum))
@@ -512,6 +544,7 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 
 	filtered := make([]string, 0, len(files))
 	skipped := make([]asc.AssetUploadResultItem, 0)
+	used := make(map[string]int)
 	for index, filePath := range files {
 		if err := checksumErrs[index]; err != nil {
 			return nil, nil, err
@@ -524,6 +557,12 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 				continue
 			}
 			return nil, nil, failedScreenshotSkipError(filePath, existing, inspectCommand, inspectJSONCommand, false)
+		}
+		if useCopies && len(matches) > 1 && !slices.ContainsFunc(matches, screenshotNotDelivered) {
+			// Two equal local files stand for two of the copies.
+			next := min(used[checksum], len(matches)-1)
+			used[checksum]++
+			matches = matches[next : next+1]
 		}
 		if len(matches) > 1 {
 			ids := make([]string, 0, len(matches))
@@ -580,6 +619,11 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 	}
 
 	return filtered, skipped, nil
+}
+
+func screenshotNotDelivered(screenshot asc.Resource[asc.AppScreenshotAttributes]) bool {
+	delivery := screenshot.Attributes.AssetDeliveryState
+	return strings.TrimSpace(screenshot.ID) == "" || delivery == nil || !strings.EqualFold(strings.TrimSpace(delivery.State), "COMPLETE")
 }
 
 const screenshotSetInspectionRecovery = "Find the intended device set with asc screenshots list --version-localization LOCALIZATION_ID --output json. If you selected by version and locale, use asc screenshots list --app APP_ID --version VERSION --locale LOCALE. Then inspect the selected set with asc screenshots list --set-id SET_ID --paginate --output json."

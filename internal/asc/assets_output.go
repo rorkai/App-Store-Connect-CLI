@@ -83,36 +83,44 @@ type AssetUploadFailureItem struct {
 
 // AppScreenshotUploadResult represents screenshot upload output.
 type AppScreenshotUploadResult struct {
-	VersionLocalizationID string                   `json:"versionLocalizationId"`
-	SetID                 string                   `json:"setId"`
-	DisplayType           string                   `json:"displayType"`
-	DryRun                bool                     `json:"dryRun,omitempty"`
-	Resumed               bool                     `json:"resumed,omitempty"`
-	Total                 int                      `json:"total,omitempty"`
-	Uploaded              int                      `json:"uploaded,omitempty"`
-	Skipped               int                      `json:"skipped,omitempty"`
-	Pending               int                      `json:"pending,omitempty"`
-	Failed                int                      `json:"failed,omitempty"`
-	FailureArtifactPath   string                   `json:"failureArtifactPath,omitempty"`
-	Results               []AssetUploadResultItem  `json:"results"`
-	Failures              []AssetUploadFailureItem `json:"failures,omitempty"`
+	VersionLocalizationID string `json:"versionLocalizationId"`
+	SetID                 string `json:"setId"`
+	DisplayType           string `json:"displayType"`
+	DryRun                bool   `json:"dryRun,omitempty"`
+	// ExistingCount and SetCount are the screenshots the set held before and
+	// holds after the upload. SetCount is left out unless the upload succeeded.
+	ExistingCount       *int                     `json:"existingCount,omitempty"`
+	SetCount            *int                     `json:"setCount,omitempty"`
+	Resumed             bool                     `json:"resumed,omitempty"`
+	Total               int                      `json:"total,omitempty"`
+	Uploaded            int                      `json:"uploaded,omitempty"`
+	Skipped             int                      `json:"skipped,omitempty"`
+	Pending             int                      `json:"pending,omitempty"`
+	Failed              int                      `json:"failed,omitempty"`
+	FailureArtifactPath string                   `json:"failureArtifactPath,omitempty"`
+	Results             []AssetUploadResultItem  `json:"results"`
+	Failures            []AssetUploadFailureItem `json:"failures,omitempty"`
 }
 
 // AppScreenshotLocalizationUploadResult represents one localization in a fan-out screenshot upload.
 type AppScreenshotLocalizationUploadResult struct {
-	Locale                string                   `json:"locale"`
-	VersionLocalizationID string                   `json:"versionLocalizationId"`
-	SetID                 string                   `json:"setId"`
-	DisplayType           string                   `json:"displayType"`
-	DryRun                bool                     `json:"dryRun,omitempty"`
-	Total                 int                      `json:"total,omitempty"`
-	Uploaded              int                      `json:"uploaded,omitempty"`
-	Skipped               int                      `json:"skipped,omitempty"`
-	Pending               int                      `json:"pending,omitempty"`
-	Failed                int                      `json:"failed,omitempty"`
-	FailureArtifactPath   string                   `json:"failureArtifactPath,omitempty"`
-	Results               []AssetUploadResultItem  `json:"results"`
-	Failures              []AssetUploadFailureItem `json:"failures,omitempty"`
+	Locale                string `json:"locale"`
+	VersionLocalizationID string `json:"versionLocalizationId"`
+	SetID                 string `json:"setId"`
+	DisplayType           string `json:"displayType"`
+	DryRun                bool   `json:"dryRun,omitempty"`
+	// ExistingCount and SetCount are the screenshots the set held before and
+	// holds after the upload. SetCount is left out unless the upload succeeded.
+	ExistingCount       *int                     `json:"existingCount,omitempty"`
+	SetCount            *int                     `json:"setCount,omitempty"`
+	Total               int                      `json:"total,omitempty"`
+	Uploaded            int                      `json:"uploaded,omitempty"`
+	Skipped             int                      `json:"skipped,omitempty"`
+	Pending             int                      `json:"pending,omitempty"`
+	Failed              int                      `json:"failed,omitempty"`
+	FailureArtifactPath string                   `json:"failureArtifactPath,omitempty"`
+	Results             []AssetUploadResultItem  `json:"results"`
+	Failures            []AssetUploadFailureItem `json:"failures,omitempty"`
 }
 
 // AppScreenshotFanoutUploadResult represents an app/version-scoped screenshot upload fan-out.
@@ -285,7 +293,7 @@ func appPreviewsRows(resp *AppPreviewsResponse) ([]string, [][]string) {
 			SanitizeTerminalText(item.Attributes.FileName),
 			fmt.Sprintf("%d", item.Attributes.FileSize),
 			SanitizeTerminalText(item.Attributes.PreviewFrameTimeCode),
-			SanitizeTerminalText(assetDeliveryStateValue(item.Attributes.AssetDeliveryState)),
+			SanitizeTerminalText(appPreviewDeliveryStateValue(item.Attributes)),
 		})
 	}
 	return headers, rows
@@ -382,7 +390,7 @@ func appPreviewSetsWithPreviewsRows(sets []AppPreviewSetWithPreviews) ([]string,
 				SanitizeTerminalText(item.Attributes.FileName),
 				fmt.Sprintf("%d", item.Attributes.FileSize),
 				SanitizeTerminalText(item.Attributes.PreviewFrameTimeCode),
-				SanitizeTerminalText(assetDeliveryStateValue(item.Attributes.AssetDeliveryState)),
+				SanitizeTerminalText(appPreviewDeliveryStateValue(item.Attributes)),
 			})
 		}
 	}
@@ -592,6 +600,15 @@ func assetDeliveryStateValue(state *AssetDeliveryState) string {
 		return ""
 	}
 	return state.State
+}
+
+// appPreviewDeliveryStateValue prefers the video state, since Apple can report
+// a failed video next to a complete asset.
+func appPreviewDeliveryStateValue(attrs AppPreviewAttributes) string {
+	if video := attrs.VideoDeliveryState; video != nil && video.State != nil && strings.TrimSpace(*video.State) != "" {
+		return *video.State
+	}
+	return assetDeliveryStateValue(attrs.AssetDeliveryState)
 }
 
 func assetUploadItemState(item AssetUploadResultItem) string {

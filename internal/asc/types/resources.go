@@ -257,6 +257,12 @@ func (r *Resource[T]) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(decoded.Attributes, &r.Attributes)
 }
 
+// AttributesOmitted reports whether Apple sent the resource without an
+// attributes object.
+func (r Resource[T]) AttributesOmitted() bool {
+	return r.attributesDecoded && !r.attributesPresent
+}
+
 // MarshalJSON preserves decoded attribute presence while keeping the existing
 // behavior for resources constructed directly by callers.
 func (r Resource[T]) MarshalJSON() ([]byte, error) {

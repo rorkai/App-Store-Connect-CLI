@@ -2608,7 +2608,7 @@ func printPushPlanTable(d *shared.Deps, result PushPlanResult) error {
 	}
 	if len(result.Actions) > 0 {
 		fmt.Fprintln(d.IO.Out)
-		asc.RenderTableTo(d.IO.Out, []string{"scope", "locale", "version", "action", "status", "localizationId", "error"}, buildApplyActionRows(result.Actions))
+		asc.RenderTableTo(d.IO.Out, applyActionHeaders, buildApplyActionRows(result.Actions))
 	}
 	return nil
 }
@@ -2646,7 +2646,7 @@ func printPushPlanMarkdown(d *shared.Deps, result PushPlanResult) error {
 	}
 	if len(result.Actions) > 0 {
 		fmt.Fprintln(d.IO.Out)
-		asc.RenderMarkdownTo(d.IO.Out, []string{"scope", "locale", "version", "action", "status", "localizationId", "error"}, buildApplyActionRows(result.Actions))
+		asc.RenderMarkdownTo(d.IO.Out, applyActionHeaders, buildApplyActionRows(result.Actions))
 	}
 	return nil
 }
@@ -2705,6 +2705,8 @@ func buildAPICallRows(calls []PlanAPICall) [][]string {
 	}
 	return rows
 }
+
+var applyActionHeaders = []string{"scope", "locale", "version", "action", "status", "localizationId", "error"}
 
 func buildApplyActionRows(actions []ApplyAction) [][]string {
 	rows := make([][]string, 0, len(actions))
