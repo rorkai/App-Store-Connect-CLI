@@ -123,15 +123,15 @@ Examples:
 			// The Item Type and Item ID columns come from the relationships,
 			// which App Store Connect only fills in when asked.
 			includeValue := *include
-			defaultSelection := strings.TrimSpace(*include+*fields+*next) == ""
-			if format != "json" && defaultSelection {
-				includeValue = strings.Join(reviewSubmissionItemIncludes, ",")
+			showTargets := format != "json" && strings.TrimSpace(*include+*fields+*next) == ""
+			if showTargets {
+				includeValue = strings.Join(reviewSubmissionItemIncludesFor(nil), ",")
 			}
 			opts, err := reviewItemsListOptions(d, *limit, *next, *fields, includeValue, *iapVersionFields, *subscriptionVersionFields, *subscriptionGroupVersionFields)
 			if err != nil {
 				return fmt.Errorf("%s: %w", errorPrefix, err)
 			}
-			included, err := includedFields.ResolveWith(d, errorPrefix, *next, shared.SplitCSV(includeValue))
+			included, err := includedFields.ResolveWith(d, errorPrefix, *next, shared.SplitCSV(*include))
 			if err != nil {
 				return err
 			}
@@ -168,6 +168,9 @@ Examples:
 				}
 
 				if items, ok := resp.(*asc.ReviewSubmissionItemsResponse); ok {
+					if showTargets {
+						addReviewItemExperimentTargets(requestCtx, d, client, submissionValue, items)
+					}
 					noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, items)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -176,6 +179,9 @@ Examples:
 			resp, err := client.GetReviewSubmissionItems(requestCtx, submissionValue, opts...)
 			if err != nil {
 				return fmt.Errorf("%s: %w", errorPrefix, err)
+			}
+			if showTargets {
+				addReviewItemExperimentTargets(requestCtx, d, client, submissionValue, resp)
 			}
 			noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, resp)
 
@@ -187,17 +193,56 @@ Examples:
 // noteReviewItemsWithoutTarget names the --include values that were not asked
 // for when JSON items do not show what they are.
 func noteReviewItemsWithoutTarget(d *shared.Deps, format, fields, next, include string, resp *asc.ReviewSubmissionItemsResponse) {
-	if format != "json" || strings.TrimSpace(fields+next) != "" || resp == nil || !slices.ContainsFunc(resp.Data, func(item asc.ReviewSubmissionItemResource) bool {
-		return !item.Relationships.HasTarget()
-	}) {
+	if format != "json" || strings.TrimSpace(fields+next) != "" || resp == nil || !slices.ContainsFunc(resp.Data, reviewItemWithoutTarget) {
 		return
 	}
 	asked := shared.SplitCSV(include)
-	missing := slices.DeleteFunc(slices.Clone(reviewSubmissionItemIncludes), func(name string) bool { return slices.Contains(asked, name) })
-	if len(missing) == 0 {
+	suggested := reviewSubmissionItemIncludesFor(asked)
+	if len(suggested) == len(asked) {
+		suggested = []string{"appStoreVersionExperimentV2"}
+		if slices.Contains(asked, "appStoreVersionExperimentV2") {
+			suggested = []string{"appStoreVersionExperiment"}
+		}
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Note: some items do not show what they are; use --output table, or --include %s\n", strings.Join(suggested, ","))
+}
+
+func reviewItemWithoutTarget(item asc.ReviewSubmissionItemResource) bool {
+	return !item.Relationships.HasTarget()
+}
+
+// reviewSubmissionItemIncludesFor returns every relationship that one request
+// can include. App Store Connect refuses both experiment relationships
+// together, so only the one already asked for stays, else the first.
+func reviewSubmissionItemIncludesFor(asked []string) []string {
+	excluded := "appStoreVersionExperimentV2"
+	if slices.Contains(asked, excluded) {
+		excluded = "appStoreVersionExperiment"
+	}
+	return slices.DeleteFunc(slices.Clone(reviewSubmissionItemIncludes), func(name string) bool { return name == excluded })
+}
+
+// addReviewItemExperimentTargets fills in items that the first read left
+// without a target: V2 experiments need a read of their own.
+func addReviewItemExperimentTargets(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID string, resp *asc.ReviewSubmissionItemsResponse) {
+	if resp == nil || !slices.ContainsFunc(resp.Data, reviewItemWithoutTarget) {
 		return
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Note: some items do not show what they are; use --output table, or --include %s\n", strings.Join(append(asked, missing...), ","))
+	items, err := fetchAllSubmissionItems(ctx, client, submissionID, []string{"appStoreVersionExperimentV2"})
+	if err != nil {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: could not read what some items are: %v\n", err)
+		return
+	}
+	for i := range resp.Data {
+		if !reviewItemWithoutTarget(resp.Data[i]) {
+			continue
+		}
+		for _, item := range items {
+			if item.ID == resp.Data[i].ID {
+				resp.Data[i].Relationships = item.Relationships
+			}
+		}
+	}
 }
 
 var reviewSubmissionItemFields = []string{

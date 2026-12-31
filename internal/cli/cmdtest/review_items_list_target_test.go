@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -14,11 +15,26 @@ import (
 func TestReviewItemsListSaysWhatItemsAre(t *testing.T) {
 	const (
 		path      = "/v1/reviewSubmissions/sub-1/items"
-		all       = "appStoreVersion,appCustomProductPageVersion,appAssetLibraryImage,appAssetLibraryVideo,appStoreVersionExperiment,appStoreVersionExperimentV2,appEvent,backgroundAssetVersion,gameCenterAchievementVersion,gameCenterActivityVersion,gameCenterChallengeVersion,gameCenterLeaderboardSetVersion,gameCenterLeaderboardVersion,inAppPurchaseVersion,subscriptionVersion,subscriptionGroupVersion,retentionMessageVersion"
+		all       = "appStoreVersion,appCustomProductPageVersion,appAssetLibraryImage,appAssetLibraryVideo,appStoreVersionExperiment,appEvent,backgroundAssetVersion,gameCenterAchievementVersion,gameCenterActivityVersion,gameCenterChallengeVersion,gameCenterLeaderboardSetVersion,gameCenterLeaderboardVersion,inAppPurchaseVersion,subscriptionVersion,subscriptionGroupVersion,retentionMessageVersion"
 		bare      = `{"data":[{"type":"reviewSubmissionItems","id":"item-1","attributes":{"state":"READY_FOR_REVIEW"}}]}`
 		withEvent = `{"data":[{"type":"reviewSubmissionItems","id":"item-1","attributes":{"state":"READY_FOR_REVIEW"},"relationships":{"appEvent":{"data":{"type":"appEvents","id":"event-1"}}}}]}`
-		note      = "Note: some items do not show what they are"
 	)
+	t.Run("table reads V2 experiments on their own", func(t *testing.T) {
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+		var includes []string
+		client := newAppEventsTestClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			include := req.URL.Query().Get("include")
+			includes = append(includes, include)
+			if include == "appStoreVersionExperimentV2" {
+				return jsonResponse(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","relationships":{"appStoreVersionExperimentV2":{"data":{"type":"appStoreVersionExperiments","id":"experiment-1"}}}}]}`)
+			}
+			return jsonResponse(http.StatusOK, bare)
+		}))
+		stdout, stderr, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "review", "items", "list", "--submission", "sub-1", "--output", "table")
+		if err != nil || stderr != "" || len(includes) != 2 || includes[0] != all || !strings.Contains(stdout, "experiment-1") {
+			t.Fatalf("err=%v includes=%v stdout=%q stderr=%q", err, includes, stdout, stderr)
+		}
+	})
 	for _, tc := range []struct {
 		name       string
 		args       []string
@@ -28,7 +44,7 @@ func TestReviewItemsListSaysWhatItemsAre(t *testing.T) {
 		wantStderr string
 	}{
 		{"table asks for the targets", []string{"--output", "table"}, all, withEvent, "event-1", ""},
-		{"JSON names the missing includes", []string{"--output", "json"}, "", bare, `"id":"item-1"`, note},
+		{"JSON names the missing includes", []string{"--output", "json"}, "", bare, `"id":"item-1"`, "use --output table, or --include " + all + "\n"},
 		{"JSON leaves out what was asked for", []string{"--include", "appEvent", "--output", "json"}, "appEvent", withEvent, "event-1", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
