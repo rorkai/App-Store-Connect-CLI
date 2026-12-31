@@ -58,8 +58,13 @@ func TestDevicesViaURLSavesDevicesWhenStdoutClosesWithBuiltBinary(t *testing.T) 
 		t.Fatal(err)
 	}
 	callback := regexp.MustCompile(`http://[^<]+/callback\?token=[0-9a-f]+`).Find(profile)
-	if resp, err = http.Post(string(callback), "application/json", strings.NewReader(`{"UDID":"ABC123","PRODUCT":"iPhone"}`)); err == nil {
-		_ = resp.Body.Close()
+	resp, err = http.Post(string(callback), "application/json", strings.NewReader(`{"UDID":"ABC123","PRODUCT":"iPhone"}`))
+	if err != nil {
+		t.Fatalf("send the device: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("callback status = %d, want 200", resp.StatusCode)
 	}
 
 	rest := <-diagnostics

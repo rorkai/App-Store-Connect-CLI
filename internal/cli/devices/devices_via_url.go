@@ -145,7 +145,10 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 		errCh <- httpServer.Serve(listener)
 	}()
 	pageURL := publicURL + "/enroll?token=" + url.QueryEscape(token)
-	fmt.Fprintf(d.IO.OperatorStderr(), "Open this URL on the device, or scan the QR code. Unsigned profiles show as Not Verified on iOS.\n%s\n", pageURL)
+	if _, err := fmt.Fprintf(d.IO.OperatorStderr(), "Open this URL on the device, or scan the QR code. Unsigned profiles show as Not Verified on iOS.\n%s\n", pageURL); err != nil {
+		_ = httpServer.Close()
+		return nil, fmt.Errorf("print the registration URL: %w", err)
+	}
 	printDeviceRegistrationQR(d.IO.OperatorStderr(), pageURL)
 	var serveErr error
 	select {

@@ -836,9 +836,12 @@ func TestWebhooksServeHandlerRefusesBrowserRequests(t *testing.T) {
 	}
 }
 
-type failingWriter struct{}
+// failingWriter also cancels the command, so one that ignores the failed write
+// ends without an error instead of running on.
+type failingWriter struct{ cancel context.CancelFunc }
 
-func (failingWriter) Write([]byte) (int, error) {
+func (w failingWriter) Write([]byte) (int, error) {
+	w.cancel()
 	return 0, errors.New("broken stdout")
 }
 
@@ -852,8 +855,10 @@ func testWebhooksServeClosesServerOnOutputError(t *testing.T, format string) {
 	t.Helper()
 	port := freeLocalPort(t)
 	var stderr bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	d := &shared.Deps{
-		IO:        &shared.IO{Out: failingWriter{}, ErrOut: &stderr},
+		IO:        &shared.IO{Out: failingWriter{cancel: cancel}, ErrOut: &stderr},
 		Now:       time.Now,
 		LookupEnv: os.LookupEnv,
 		Getwd:     os.Getwd,
@@ -867,8 +872,6 @@ func testWebhooksServeClosesServerOnOutputError(t *testing.T, format string) {
 		t.Fatalf("parse error: %v", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 	err := cmd.Run(ctx)
 	if err == nil || !strings.Contains(err.Error(), "broken stdout") {
 		t.Fatalf("Run() error = %v, want broken stdout", err)
