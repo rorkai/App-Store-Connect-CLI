@@ -410,7 +410,7 @@ same command with --confirm to apply it.`,
 				return shared.ExplainPriceScheduleStartDateConflict(err, "iap pricing schedules create: failed to create", resolvedStartDate)
 			}
 			if dropped != "" {
-				fmt.Fprintf(d.IO.ErrOut, "Note: the new price schedule leaves out %s that the old one had. See what is set now with asc iap pricing schedules view --iap-id %s --include manualPrices --manual-prices-limit 50 --output json\n", dropped, shared.ShellQuoteFlagValueOr(iapValue, "IAP_ID"))
+				fmt.Fprintf(d.IO.ErrOut, "Note: the new price schedule %s that the old one had. See what is set now with asc iap pricing schedules view --iap-id %s --include manualPrices --manual-prices-limit 50 --output json\n", dropped, shared.ShellQuoteFlagValueOr(iapValue, "IAP_ID"))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

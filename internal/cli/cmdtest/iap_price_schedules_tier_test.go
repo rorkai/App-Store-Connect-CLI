@@ -279,12 +279,17 @@ func TestIAPPriceSchedulesCreateNamesThePricesItLeavesOut(t *testing.T) {
 	}{
 		{"scheduled and manual", price("USA", "null", later) + "," + price("USA", later, "null") + "," + price("DEU", "null", "null") + "," + price("FRA", "null", `"2020-01-01"`), "leaves out 1 scheduled price (USA from 2099-03-01) and 1 manual price (DEU) that the old one had"},
 		{"only the replaced base price", price("USA", "null", "null"), ""},
+		{"more prices than were read", price("USA", "null", "null"), "may leave out some of the 60 manual prices (50 were compared)"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
 			reg := asctest.NewRegistry(t)
 			reg.Install()
-			registerIAPPriceSchedule(reg, http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"},"included":[`+test.included+`],"links":{}}`)
+			relationships := ""
+			if strings.HasPrefix(test.name, "more") {
+				relationships = `,"relationships":{"manualPrices":{"meta":{"paging":{"total":60,"limit":50}}}}`
+			}
+			registerIAPPriceSchedule(reg, http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"`+relationships+`},"included":[`+test.included+`],"links":{}}`)
 			reg.Register(asctest.POST("/v1/inAppPurchasePriceSchedules"), asctest.JSON(http.StatusCreated, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"}}`))
 
 			_, stderr, err := runCommand(t, []string{"iap", "pricing", "schedules", "create", "--iap-id", "9000000003", "--base-territory", "USA", "--prices", "PP1"})

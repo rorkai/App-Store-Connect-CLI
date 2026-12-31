@@ -13,8 +13,8 @@ import (
 
 const droppedIAPPriceNames = 5
 
-// droppedIAPPrices reads the current price schedule and describes the
-// scheduled and manual prices that replacing it with prices leaves out. It
+// droppedIAPPrices reads the current price schedule and says which
+// scheduled and manual prices replacing it with prices leaves out. It
 // returns "" when there are none or when that cannot be read.
 func droppedIAPPrices(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, baseTerritory string, prices []asc.InAppPurchasePriceSchedulePrice) string {
 	today := shared.PricingDate(d.Now()).Format("2006-01-02")
@@ -30,6 +30,8 @@ func droppedIAPPrices(ctx context.Context, d *shared.Deps, client *asc.Client, i
 		territory := baseTerritory
 		if decoded, ok := shared.DecodePriceID(price.PricePointID); ok && decoded.TerritoryID != "" {
 			territory = decoded.TerritoryID
+		} else if len(prices) > 1 {
+			return "" // Its territory is unknown. Only a single price must be the base one.
 		}
 		kept[key(territory, price.StartDate)] = true
 	}
@@ -84,17 +86,23 @@ func droppedIAPPrices(ctx context.Context, d *shared.Deps, client *asc.Client, i
 		}
 		parts = append(parts, fmt.Sprintf("%d %s %s (%s)", count, group.kind, noun, strings.Join(list, ", ")))
 	}
-	if len(parts) == 0 {
-		return ""
-	}
-	dropped := strings.Join(parts, " and ")
 	var relationships struct {
 		ManualPrices struct {
 			Meta json.RawMessage `json:"meta"`
 		} `json:"manualPrices"`
 	}
-	if json.Unmarshal(current.Data.Relationships, &relationships) == nil && asc.ParsePagingTotal(relationships.ManualPrices.Meta) > 50 {
-		dropped = "at least " + dropped
+	total := 0
+	if json.Unmarshal(current.Data.Relationships, &relationships) == nil {
+		total = asc.ParsePagingTotal(relationships.ManualPrices.Meta)
 	}
-	return dropped
+	dropped := strings.Join(parts, " and ")
+	switch {
+	case dropped == "" && total > 50 && len(prices) < total:
+		return fmt.Sprintf("may leave out some of the %d manual prices (50 were compared)", total)
+	case dropped == "":
+		return ""
+	case total > 50:
+		return "leaves out at least " + dropped
+	}
+	return "leaves out " + dropped
 }
