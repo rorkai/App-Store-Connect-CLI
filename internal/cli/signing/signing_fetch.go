@@ -631,7 +631,11 @@ func reportSigningFetchDryRun(d *shared.Deps, bundleID string, lifecycle *asc.Si
 		matched = "certificate"
 	}
 	if lifecycle.Action == asc.SigningSyncLifecycleCertificateReplaced {
-		fmt.Fprintf(d.IO.ErrOut, "Dry run: would replace profile %s (%q) for %s with a same-name profile that has certificate %s; nothing was deleted, created, or written\n", lifecycle.ReplacedProfileID, lifecycle.ReplacedProfileName, bundleID, strings.Join(certificateIDs, ", "))
+		leftover := ""
+		if lifecycle.TemporaryProfileID != "" {
+			leftover = fmt.Sprintf(" and delete temporary profile %s (%q) of an interrupted replacement", lifecycle.TemporaryProfileID, lifecycle.TemporaryProfileName)
+		}
+		fmt.Fprintf(d.IO.ErrOut, "Dry run: would replace profile %s (%q) for %s with a same-name profile that has certificate %s%s; nothing was deleted, created, or written\n", lifecycle.ReplacedProfileID, lifecycle.ReplacedProfileName, bundleID, strings.Join(certificateIDs, ", "), leftover)
 		return
 	}
 	if lifecycle.TemporaryProfileID != "" {
@@ -1265,8 +1269,10 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 	replaces := options.ForceForNewDevices || options.ForceForNewCertificate || options.RenewExpired
 	var certificateMatchErr, unreadableProfileErr error
-	// outdated is the active profile that ForceForNewCertificate replaces.
+	// outdated is the active profile that ForceForNewCertificate replaces, and
+	// newest the certificate it lacks, when that is known.
 	var outdated *asc.Resource[asc.ProfileAttributes]
+	var newest *asc.Resource[asc.CertificateAttributes]
 	for _, profileResource := range profiles {
 		profile := &asc.ProfileResponse{Data: profileResource}
 		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, certificateCutoff, options.MinimumCertificateValidity > 0)
@@ -1278,6 +1284,11 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 					outdated = &profile.Data
 				}
 				continue
+			}
+			if options.ForceForNewCertificate {
+				if newest, err = newestSigningCertificate(ctx, client, options, certificateType, certificateCutoff()); err != nil {
+					return nil, nil, false, err
+				}
 			}
 			var associated []asc.Resource[asc.CertificateAttributes]
 			if replaces {
@@ -1295,19 +1306,17 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 						return nil, nil, false, fmt.Errorf("profile %s, which the name of profile %s (%q) says it replaces, could not be checked: %w", replacedID, profileResource.ID, profileResource.Attributes.Name, err)
 					}
 					if owned {
+						if newest != nil {
+							certificates = &asc.CertificatesResponse{Data: []asc.Resource[asc.CertificateAttributes]{*newest}}
+							associated = profileCertificatesWith(*newest, associated, options.ProfileType)
+						}
 						return finishStandbyReplacement(ctx, client, options, profileResource, certificates, associated, resolveDesiredDevices)
 					}
 				}
 			}
-			if options.ForceForNewCertificate {
-				newest, err := newestSigningCertificate(ctx, client, options, certificateType, certificateCutoff())
-				if err != nil {
-					return nil, nil, false, err
-				}
-				if newest != nil && !slices.Contains(extractIDs(associated), newest.ID) {
-					outdated = &profile.Data
-					break
-				}
+			if newest != nil && !slices.Contains(extractIDs(associated), newest.ID) {
+				outdated = &profile.Data
+				break
 			}
 			var leftovers []asc.Resource[asc.ProfileAttributes]
 			if replaces {
@@ -1406,7 +1415,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 	deviceIDs := options.DeviceIDs
 	if isDeviceProfileType(options.ProfileType) && (options.ForceForNewDevices || options.AllDevices || replacement != nil) {
-		if options.ForceForNewDevices || options.AllDevices {
+		if options.ForceForNewDevices || (options.AllDevices && !replacesCertificate) {
 			desired, err := resolveDesiredDevices()
 			if err != nil {
 				return nil, nil, false, err
@@ -1536,7 +1545,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		certificates.Data = []asc.Resource[asc.CertificateAttributes]{created}
 	}
 	if replacesCertificate {
-		if err := keepProfileForNewCertificate(ctx, client, options, certificates, standbys, deviceIDs, replacement); err != nil {
+		if err := keepProfileForNewCertificate(ctx, client, options, newest, certificates, standbys, deviceIDs, replacement); err != nil {
 			return nil, nil, false, err
 		}
 	} else if replacement != nil && options.CertificateFilter != nil && !isSingleCertificateProfile(options.ProfileType) {
@@ -1630,26 +1639,38 @@ func refreshSigningProfileDevices(
 	return created, certificates, true, nil
 }
 
-// keepProfileForNewCertificate reduces certificates to the newest one and makes
+// keepProfileForNewCertificate reduces certificates to newest, or to the one with
+// the latest expiration date when newest is nil, and makes
 // replacement keep what is otherwise in the profile: its devices, and every
 // certificate that is still valid when the profile type takes several.
-func keepProfileForNewCertificate(ctx context.Context, client *asc.Client, options signingAssetsOptions, certificates *asc.CertificatesResponse, standbys []asc.Resource[asc.ProfileAttributes], deviceIDs []string, replacement *profileReplacement) error {
-	newest := latestExpiringCertificate(certificates.Data)
-	certificates.Data = []asc.Resource[asc.CertificateAttributes]{newest}
-	replacement.Certificates = []asc.Resource[asc.CertificateAttributes]{newest}
-	if !isSingleCertificateProfile(options.ProfileType) {
-		associated, _, err := listProfileCertificates(ctx, client, replacement.Profile.ID)
-		if err != nil {
-			return fmt.Errorf("list certificates of profile %s: %w", replacement.Profile.ID, err)
-		}
-		for _, certificate := range usableProfileCertificates(associated, options.Now(), false) {
-			if certificate.ID != newest.ID {
-				replacement.Certificates = append(replacement.Certificates, certificate)
-			}
-		}
+func keepProfileForNewCertificate(ctx context.Context, client *asc.Client, options signingAssetsOptions, newest *asc.Resource[asc.CertificateAttributes], certificates *asc.CertificatesResponse, standbys []asc.Resource[asc.ProfileAttributes], deviceIDs []string, replacement *profileReplacement) error {
+	if newest == nil {
+		latest := latestExpiringCertificate(certificates.Data)
+		newest = &latest
 	}
+	certificates.Data = []asc.Resource[asc.CertificateAttributes]{*newest}
+	associated, _, err := listProfileCertificates(ctx, client, replacement.Profile.ID)
+	if err != nil {
+		return fmt.Errorf("list certificates of profile %s: %w", replacement.Profile.ID, err)
+	}
+	replacement.Certificates = profileCertificatesWith(*newest, usableProfileCertificates(associated, options.Now(), false), options.ProfileType)
 	leftovers := ownedLeftoverStandbys(ctx, client, options, replacement.Profile, standbys)
 	return replacement.adoptStandbys(ctx, client, options, leftovers, replacement.Certificates, uniqueSortedSigningSyncStrings(deviceIDs))
+}
+
+// profileCertificatesWith returns the certificates of a profile that moves to
+// newest: only newest, or newest and current when the type takes several.
+func profileCertificatesWith(newest asc.Resource[asc.CertificateAttributes], current []asc.Resource[asc.CertificateAttributes], profileType string) []asc.Resource[asc.CertificateAttributes] {
+	certificates := []asc.Resource[asc.CertificateAttributes]{newest}
+	if isSingleCertificateProfile(profileType) {
+		return certificates
+	}
+	for _, certificate := range current {
+		if certificate.ID != newest.ID {
+			certificates = append(certificates, certificate)
+		}
+	}
+	return certificates
 }
 
 // newestSigningCertificate returns the usable certificate with the latest

@@ -125,3 +125,33 @@ func TestResolveSigningAssetsNewCertificateFollowsTheIdentity(t *testing.T) {
 		t.Fatalf("error = %v, created = %t %+v, want the certificate of the identity", err, created, api.createBodies)
 	}
 }
+
+// TestSigningFetchNewCertificateFinishesInterruptedReplacement runs the command
+// again when only the temporary copy is left. The copy has an older certificate
+// than the team has now, and --device names another device.
+func TestSigningFetchNewCertificateFinishesInterruptedReplacement(t *testing.T) {
+	api := newLifecycleAPI(t)
+	const profile = `{"type":"profiles","id":%q,"attributes":{"name":%q,"profileType":"IOS_APP_ADHOC","profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z","profileContent":"cHJvZmlsZQ=="}}`
+	api.bundleProfiles = `{"data":[` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.Team Dev") + `]}`
+	api.createdProfile = `{"data":` + fmt.Sprintf(profile, "profile-new", "Team Dev") + `}`
+	api.answers = map[string]string{
+		"/v1/profiles/OLD1":          `{"data":` + fmt.Sprintf(profile, "OLD1", "Team Dev") + `}`,
+		"/v1/profiles/OLD1/bundleId": `{"data":{"type":"bundleIds","id":"bundle-1"}}`,
+	}
+	older, newest := [3]string{"cert-old", "DISTRIBUTION", "2099-01-01T00:00:00Z"}, [3]string{"cert-new", "DISTRIBUTION", "2100-01-01T00:00:00Z"}
+	api.profileCerts, api.certificates = certificateListJSON(older), certificateListJSON(older, newest)
+	api.profileDevices["profile-standby"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
+	d, _, _ := newSigningTestDeps()
+	d.Client = func() (*asc.Client, error) { return api.client(), nil }
+	cmd := newSigningFetchCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.Parse([]string{"--bundle-id", "com.example.app", "--profile-type", "IOS_APP_ADHOC", "--force-for-new-certificate", "--confirm", "--create-missing", "--device", "device-2", "--output", filepath.Join(t.TempDir(), "signing"), "--format", "json"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(context.Background()); err != nil {
+		t.Fatalf("signing fetch error: %v", err)
+	}
+	if len(api.createBodies) != 1 || !slices.Equal(createCertificateIDs(api.createBodies[0]), []string{"cert-new"}) || !slices.Equal(createDeviceIDs(t, api.createBodies[0]), []string{"device-1"}) {
+		t.Fatalf("created = %+v, want the newest certificate and the devices of the copy", api.createBodies)
+	}
+}

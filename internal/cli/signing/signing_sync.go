@@ -226,7 +226,8 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 	createMissing := fs.Bool("create-missing", false, "Create missing profiles")
 	renewExpired := fs.Bool("renew-expired", false, "When no active profile exists, replace the most recently expired profile of --profile-type with a same-name profile that reuses active certificates (git storage only)")
 	forceForNewDevices := fs.Bool("force-for-new-devices", false, "Recreate a development or ad hoc profile with the same name when its devices differ from --device or the enabled device list (git storage only)")
-	forceForNewCertificate := fs.Bool("force-for-new-certificate", false, "Replace an active profile with a same-name profile when it lacks the certificate of --identity or --private-key or, without them, the matching certificate with the latest expiration date (git storage only)")
+	forceForNewCertificate := fs.Bool("force-for-new-certificate", false, "Replace an active profile with a same-name profile when it lacks the certificate of --identity or --private-key or, without them, the matching certificate with the latest expiration date (git storage only, requires --confirm)")
+	confirm := fs.Bool("confirm", false, "Confirm the --force-for-new-certificate replacement")
 	includeMacInProfiles := fs.Bool("include-mac-in-profiles", false, "With --force-for-new-devices, also include enabled Apple silicon Macs in IOS_APP_DEVELOPMENT or IOS_APP_ADHOC profiles")
 	createMissingCertificate := fs.Bool("create-missing-certificate", false, "Create a certificate when none are active, then create the profile")
 	minimumValidityDays := fs.Int("minimum-validity-days", 0, "Treat certificates expiring within this many days as expired")
@@ -293,6 +294,12 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			}
 			if err := validateSigningSyncLifecycleFlags(d, profType, storageSelection.kind, *deviceIDs, *renewExpired, *forceForNewDevices, *forceForNewCertificate, *includeMacInProfiles); err != nil {
 				return err
+			}
+			if *forceForNewCertificate && !*confirm {
+				return d.RequiredFlagError("--confirm", "--confirm is required with --force-for-new-certificate")
+			}
+			if *confirm && !*forceForNewCertificate {
+				return d.InvalidUsageError("--confirm requires --force-for-new-certificate")
 			}
 			blankDevices := shared.FlagProvided(fs, "device") && len(shared.SplitCSV(*deviceIDs)) == 0
 			if blankDevices && *forceForNewDevices {

@@ -413,7 +413,7 @@ func finishStandbyReplacement(ctx context.Context, client *asc.Client, options s
 			return nil, nil, false, err
 		}
 		devices = deviceResourceIDs(current, true)
-		if options.ForceForNewDevices || len(options.DeviceIDs) > 0 {
+		if options.ForceForNewDevices || (len(options.DeviceIDs) > 0 && !options.ForceForNewCertificate) {
 			if devices, err = resolveDesiredDevices(); err != nil {
 				return nil, nil, false, err
 			}
