@@ -126,8 +126,13 @@ func ValidateLocalizationURI(name, value string) error {
 	}
 	// url.Parse accepts characters RFC 3986 excludes. App Store Connect refuses
 	// them, except non-ASCII letters in the privacy URLs.
-	for _, char := range value {
-		if !isPrivacyURLField(name) && (char > unicode.MaxASCII || char == '[' && !strings.HasPrefix(parsed.Host, "[")) || strings.ContainsRune("\"<>\\^`{|}", char) {
+	checked := value
+	if host := parsed.Host; strings.HasPrefix(host, "[") {
+		// These brackets delimit an IPv6 address.
+		checked = strings.Replace(value, host, strings.Trim(host, "[]"), 1)
+	}
+	for _, char := range checked {
+		if !isPrivacyURLField(name) && (char > unicode.MaxASCII || char == '[') || strings.ContainsRune("\"<>\\^`{|}", char) {
 			if char > unicode.MaxASCII && strings.ContainsRune(parsed.Host, char) {
 				return fmt.Errorf("%s must be a valid URI: write the host %s in its ASCII form, with xn-- names", name, parsed.Host)
 			}
