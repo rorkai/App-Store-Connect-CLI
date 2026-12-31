@@ -287,7 +287,7 @@ func TestXcodeCloudAndDSYMWaitsSurviveTransientError(t *testing.T) {
 	unavailable := asctest.JSON(http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE","title":"Unavailable"}]}`)
 	complete := asctest.JSON(http.StatusOK, `{"data":{"type":"ciBuildRuns","id":"run-1","attributes":{"executionProgress":"COMPLETE","completionStatus":"SUCCEEDED"}}}`)
 	run := asctest.GET("/v1/ciBuildRuns/run-1")
-	bundles := asctest.GET("/v1/builds/build-1", "include=buildBundles")
+	bundles := asctest.GET("/v1/builds/build-1", "include=buildBundles", "limit[buildBundles]=50")
 
 	for _, tc := range []struct {
 		name     string

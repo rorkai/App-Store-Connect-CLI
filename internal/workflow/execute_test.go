@@ -2031,3 +2031,134 @@ func TestRun_RepeatedSubWorkflowDoesNotReuseEarlierOutputs(t *testing.T) {
 		t.Errorf("ledger = %q, want the first call's output once", got)
 	}
 }
+
+func TestRun_NestedSubWorkflowOutputsBelongToOneCall(t *testing.T) {
+	ledger := filepath.Join(t.TempDir(), "ledger")
+	def, _ := loadWorkflowForRetryTest(t, fmt.Sprintf(`{
+		"env": {"LEDGER": %q, "ID": "caller"},
+		"workflows": {
+			"bare": {"steps": [
+				{"workflow": "one", "with": {"LOOKUP": "1", "ID": "first"}},
+				{"workflow": "one", "with": {"LOOKUP": "0"}}
+			]},
+			"found": {"steps": [
+				{"workflow": "find"},
+				{"workflow": "one", "with": {"LOOKUP": "0"}}
+			]},
+			"one": {"steps": [
+				{"workflow": "find", "if": "LOOKUP"},
+				"echo ${steps.lookup.ID} >> \"$LEDGER\""
+			]},
+			"find": {"steps": [
+				{"name": " lookup ", "run": "echo '{\"id\":\"'$ID'\"}'", "outputs": {"ID": "$.id"}}
+			]}
+		}
+	}`, ledger))
+
+	if _, err := Run(context.Background(), def, runOpts("bare")); err == nil || !strings.Contains(err.Error(), "one step 2") {
+		t.Errorf("second call without a lookup: err = %v, want its missing output", err)
+	}
+	if _, err := Run(context.Background(), def, runOpts("found")); err != nil {
+		t.Errorf("call after the caller's own lookup: %v", err)
+	}
+	if got, want := readFileOrEmpty(t, ledger), "first\ncaller\n"; got != want {
+		t.Errorf("ledger = %q, want %q", got, want)
+	}
+}
+
+func TestRun_UnsavedFinishedStepOffersNoResume(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.ToSlash(filepath.Join(dir, "runs"))
+	def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{"env": {"STATE": %q}, "workflows": {"ship": {"steps": [
+		"true",
+		"mv \"$STATE\" \"$STATE.old\" && echo full > \"$STATE\""
+	]}}}`, state))
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = state
+
+	result, err := Run(context.Background(), def, opts)
+	if err == nil {
+		t.Fatal("expected the unsaved step to fail the run")
+	}
+	if result.Recoverable || result.Resume != nil || !result.Terminal || !strings.Contains(result.TerminalReason, "could not be saved") {
+		t.Errorf("a resume would repeat step 2, got %+v", result)
+	}
+}
+
+func TestRun_ResumeRestoresOutputsInOrder(t *testing.T) {
+	dir := t.TempDir()
+	ledger, allow := filepath.Join(dir, "ledger"), filepath.Join(dir, "allow")
+	def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{
+		"env": {"LEDGER": %q, "ALLOW": %q},
+		"workflows": {
+			"ship": {"steps": [
+				{"workflow": "find", "with": {"ID": "0"}},
+				{"workflow": "one"}
+			]},
+			"one": {"steps": [
+				{"env": {"GO": "${steps.lookup.ID}"}, "if": "GO", "run": "echo ran >> \"$LEDGER\""},
+				{"workflow": "find", "with": {"ID": "1"}},
+				"test -f \"$ALLOW\""
+			]},
+			"find": {"steps": [
+				{"name": " lookup ", "run": "echo '{\"id\":\"'$ID'\"}'", "outputs": {"ID": "$.id"}}
+			]}
+		}
+	}`, ledger, allow))
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(dir, "runs")
+	first, err := Run(context.Background(), def, opts)
+	if err == nil {
+		t.Fatal("expected the last step to fail")
+	}
+	if err := os.WriteFile(allow, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	opts.ResumeRunID = first.RunID
+	result, err := Run(context.Background(), def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileOrEmpty(t, ledger); got != "" {
+		t.Errorf("resume ran a step the first run skipped: %q", got)
+	}
+	if got := result.Outputs[" lookup "]["ID"]; got != "1" {
+		t.Errorf("outputs = %v, want the declared step name", result.Outputs)
+	}
+}
+
+// The condition of a finished sub-workflow can read false on resume. Its
+// outputs must still be those of its last call, not of the last key in the
+// alphabet or of a call that a later one replaced.
+func TestRun_ResumeRestoresSkippedSubWorkflowLikeItRan(t *testing.T) {
+	for name, tc := range map[string]struct{ steps, want string }{
+		"tenth step after second": {`"true", {"workflow": "find", "with": {"ID": "two"}}, "true", "true", "true", "true", "true", "true", "true", {"workflow": "find", "with": {"ID": "ten"}}`, "ten"},
+		"last call found nothing": {`{"workflow": "find", "with": {"ID": "old"}}, {"workflow": "find", "with": {"ID": ""}}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{"workflows": {
+				"ship": {"steps": [{"workflow": "many", "if": "WF_TEST_MANY"}, "exit 7"]},
+				"many": {"steps": [%s]},
+				"find": {"steps": [
+					{"name": "lookup", "if": "ID != ''", "run": "echo '{\"id\":\"'$ID'\"}'", "outputs": {"ID": "$.id"}},
+					"true"
+				]}
+			}}`, tc.steps))
+			opts := runOpts("ship")
+			opts.WorkflowFile = workflowPath
+			opts.StateDir = filepath.Join(dir, "runs")
+			t.Setenv("WF_TEST_MANY", "1")
+			first, _ := Run(context.Background(), def, opts)
+			t.Setenv("WF_TEST_MANY", "0")
+			opts.ResumeRunID = first.RunID
+			resumed, _ := Run(context.Background(), def, opts)
+			if got := resumed.Outputs["lookup"]["ID"]; !resumed.Resumed || got != tc.want {
+				t.Errorf("restored ID %q, want %q (%+v)", got, tc.want, resumed)
+			}
+		})
+	}
+}

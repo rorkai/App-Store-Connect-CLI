@@ -161,7 +161,7 @@ func readBuildBetaGroupStateDiagnostics(
 				lines = append(lines, externalBetaStateGuidance(buildID, state)...)
 				if checkBetaReviewTrain && state == "READY_FOR_BETA_SUBMISSION" {
 					if other, err := shared.FindOtherBuildInBetaReview(diagnosticCtx, client, buildID); err == nil && other != nil {
-						lines = append(lines, "A beta app review submission (--submit) would be refused: "+shared.OtherBuildInBetaReviewSummary(*other))
+						lines = append(lines, "A beta app review submission (--submit) would be refused: "+shared.OtherBuildInBetaReviewSummary(*other), shared.ExpireOtherBuildInBetaReviewAdvice(other.ID))
 					}
 				}
 			}

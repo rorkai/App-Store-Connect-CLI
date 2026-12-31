@@ -739,3 +739,43 @@ func TestUploadScreenshotsFanoutPrintsAFailureThatDidNotReportItself(t *testing.
 		t.Fatalf("stderr = %q, want the en-US failure printed", stderr.String())
 	}
 }
+
+// Listing a whole version must stay within the request bound and start no
+// further locale after a failure.
+func TestMediaListReadsAFewLocalesAtATimeAndStopsAfterAFailure(t *testing.T) {
+	localizations := make([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], 3*defaultScreenshotFanoutConcurrency)
+	for i := range localizations {
+		localizations[i].ID = fmt.Sprintf("loc-%02d", i)
+		localizations[i].Attributes.Locale = fmt.Sprintf("l-%02d", i)
+	}
+	for _, fail := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			var mu sync.Mutex
+			started, inFlight, peak := 0, 0, 0
+			got, err := fetchMediaListForAllLocalizations(newAssetsUploadTestDeps(), "previews", "version-1", localizations, func(_, id string) (string, error) {
+				mu.Lock()
+				started++
+				inFlight++
+				peak = max(peak, inFlight)
+				mu.Unlock()
+				time.Sleep(time.Second)
+				mu.Lock()
+				defer mu.Unlock()
+				inFlight--
+				if fail {
+					return "", errors.New("refused")
+				}
+				return id, nil
+			})
+			if peak != defaultScreenshotFanoutConcurrency {
+				t.Fatalf("peak = %d, want %d", peak, defaultScreenshotFanoutConcurrency)
+			}
+			if fail && (err == nil || started != defaultScreenshotFanoutConcurrency) {
+				t.Fatalf("started %d locales, error %v, want none after the failed ones", started, err)
+			}
+			if !fail && (err != nil || len(got) != len(localizations) || got[5] != "loc-05") {
+				t.Fatalf("results = %v, error %v, want every locale in order", got, err)
+			}
+		})
+	}
+}

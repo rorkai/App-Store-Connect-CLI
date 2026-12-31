@@ -332,6 +332,41 @@ func TestReviewSubmitWithSubscriptionsDryRun(t *testing.T) {
 	}
 }
 
+func registerTwoVersionPages(reg *asctest.Registry, path, resourceType, firstID, firstState, secondID, secondState string) {
+	self := "https://api.appstoreconnect.apple.com" + path + "?limit=200"
+	next := "https://api.appstoreconnect.apple.com" + path + "?cursor=2&limit=200"
+	reg.Register(asctest.GET(path, "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"`+resourceType+`","id":"`+firstID+`","attributes":{"version":2,"state":"`+firstState+`"}}],"links":{"self":"`+self+`","next":"`+next+`"}}`))
+	reg.Register(asctest.GET(path, "cursor=2", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"`+resourceType+`","id":"`+secondID+`","attributes":{"version":1,"state":"`+secondState+`"}}],"links":{"self":"`+next+`"}}`))
+}
+
+// Catches an approved group, or a subscription version that can be submitted,
+// going unseen because it is on a later page of the version history.
+func TestReviewSubmitReadsEveryPageOfVersionHistory(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	registerReviewSubmitPreflight(reg, "")
+	registerDraftLookups(reg, "", "")
+	registerSingleSubscriptionCatalog(reg, "sub-1", "com.example.monthly", "Monthly", "READY_TO_SUBMIT", "", "")
+	registerTwoVersionPages(reg, "/v1/subscriptionGroups/group-1/versions", "subscriptionGroupVersions", "gv-2", "PREPARE_FOR_SUBMISSION", "gv-1", "APPROVED")
+	registerTwoVersionPages(reg, "/v1/subscriptions/sub-1/versions", "subscriptionVersions", "sv-1", "REPLACED_WITH_NEW_VERSION", "sv-2", "READY_FOR_REVIEW")
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"45","processingState":"VALID"}}}`))
+
+	_, stderr, err := runRootWithDeps(t, stubClient(t, reg),
+		"review", "submit", "--app", "app-1", "--version", "1.2.3", "--build-id", "build-1", "--subscription-id", "sub-1", "--dry-run", "--output", "json",
+	)
+	if err != nil {
+		t.Fatalf("dry-run error: %v\nstderr=%s", err, stderr)
+	}
+	if !strings.Contains(stderr, "Would stage and submit subscriptionVersions sv-2 on a new review submission.") || strings.Contains(stderr, "gv-2") {
+		t.Fatalf("stderr = %q, want subscription version sv-2 without group version gv-2", stderr)
+	}
+}
+
 // TestReviewSubmitWithSubscriptionsRollback verifies that staging or submit
 // failures roll back ONLY the items added by this run in reverse order, leave
 // pre-existing draft items untouched, never cancel a submission, and emit
@@ -429,6 +464,19 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 			},
 			wantErr:     []string{"review submission draft-1 no longer holds subscriptionVersions/sv-1; nothing was submitted", "review item item-sv1 (subscriptionVersions sv-1), which this run added, was already removed", "removed review item item-gv1"},
 			wantDeletes: []string{"DELETE /v1/reviewSubmissionItems/item-sv1", "DELETE /v1/reviewSubmissionItems/item-gv1"},
+		},
+		{
+			name: "subscription removed before the submit rolls back the rest",
+			register: func(reg *asctest.Registry) {
+				version := reviewSubmissionItemJSON("item-v", "appStoreVersion", "appStoreVersions", "version-1")
+				registerCommon(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1")))
+				reg.Register(reviewSubmissionItemCreateMatcher("draft-1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"), reviewSubmissionItemCreatedResponse("item-gv1"))
+				registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1")))
+				reg.Register(asctest.GET("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
+				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-gv1"), asctest.JSON(http.StatusNoContent, ""))
+			},
+			wantErr:     []string{"review submission draft-1 no longer holds subscriptionVersions/sv-1; nothing was submitted", "removed review item item-gv1"},
+			wantDeletes: []string{"DELETE /v1/reviewSubmissionItems/item-gv1"},
 		},
 		{
 			name: "submitted elsewhere during the wait is left alone",
@@ -740,10 +788,11 @@ func TestReviewSubmitWithSubscriptionsRerunIdempotent(t *testing.T) {
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Starter"}}],"links":{}}`))
 			reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","state":"WAITING_FOR_REVIEW"}},{"type":"subscriptions","id":"sub-2","attributes":{"name":"Yearly","state":"READY_TO_SUBMIT"}},{"type":"subscriptions","id":"sub-3","attributes":{"name":"Weekly","state":"APPROVED"}}],"links":{}}`))
-			for id, state := range map[string]string{"1": "WAITING_FOR_REVIEW", "2": "PREPARE_FOR_SUBMISSION", "3": "APPROVED"} {
+			for id, state := range map[string]string{"1": "WAITING_FOR_REVIEW", "3": "APPROVED"} {
 				reg.Register(asctest.GET("/v1/subscriptions/sub-"+id+"/versions", "limit=200"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionVersions","id":"sv-`+id+`","attributes":{"version":1,"state":"`+state+`"}}],"links":{}}`))
 			}
+			registerTwoVersionPages(reg, "/v1/subscriptions/sub-2/versions", "subscriptionVersions", "sv-old", "REPLACED_WITH_NEW_VERSION", "sv-2", "PREPARE_FOR_SUBMISSION")
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg),
 				"review", "submit", "--app", "app-1", "--version", "1.2.3", "--build-id", "build-1", "--subscription-group-id", "group-1", "--confirm",
 			)

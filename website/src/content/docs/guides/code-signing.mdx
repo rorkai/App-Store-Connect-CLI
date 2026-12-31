@@ -409,7 +409,7 @@ Planning is read-only and can return a successful `ready: false` result with blo
 
 Planning creates `plan.json` without replacing an existing file. If a plan reports blockers, review it and fix them first. Then rerun the same plan command with `--overwrite`, or choose a new `--state-dir` when the blocked plan must remain on disk.
 
-`signing run` accepts exactly one profile. Use the temporary-keychain export below only for a single-target archive whose main app uses that profile. When this runs in a later CI step than the pull, recreate the runner-private password file because the pull step's cleanup trap removed its copy:
+Use `signing run` to export with an identity and profiles that exist only for that one command. Pass `--profile` once per bundle ID in the archive: the app and each extension, App Clip, or other embedded target. When this runs in a later CI step than the pull, recreate the runner-private password file because the pull step's cleanup trap removed its copy:
 
 ```bash
 set +x
@@ -430,14 +430,15 @@ signing_command=(
 asc signing run \
   --identity .asc/signing/pulled/identities/distribution/IDENTITY.p12 \
   --identity-password-file "$password_file" \
-  --profile .asc/distribution/signing/profiles/PROFILE.mobileprovision \
+  --profile .asc/distribution/signing/profiles/APP_PROFILE.mobileprovision \
+  --profile .asc/distribution/signing/profiles/WIDGET_PROFILE.mobileprovision \
   --receipt .asc/distribution/signing-run.json \
   -- "${signing_command[@]}"
 ```
 
-`signing run` accepts iOS ad hoc profiles with registered devices. It rejects App Store, development, enterprise, macOS, and tvOS profiles.
+The profile paths are the `outputPath` values of the completed profile actions in `.asc/distribution/signing/apply-result.json`.
 
-For an archive with extensions, App Clips, Watch apps, or other embedded targets, don't use this single-profile wrapper for export. On a disposable macOS worker, use `asc signing keychain install` for the job-scoped identity, install each completed profile action's `outputPath` from `.asc/distribution/signing/apply-result.json`, export, and discard the worker state when the job ends.
+For an App Store build, add `--purpose app-store-connect`, pass App Store profiles, and use `--method app-store-connect` in the export command. The default purpose, `release-testing`, takes ad hoc profiles with registered devices. Every profile must match the purpose, contain the identity's certificate, and belong to the same team. `signing run` rejects development, enterprise, macOS, and tvOS profiles.
 
 ## What the encrypted store does not do
 

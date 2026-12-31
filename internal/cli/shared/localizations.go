@@ -32,6 +32,9 @@ const (
 	localizationWriteConcurrency = 4
 )
 
+// ErrLocaleNotInferred reports a single .strings file whose name is no locale.
+var ErrLocaleNotInferred = errors.New("cannot infer locale")
+
 type localizationInputError struct {
 	err error
 }
@@ -126,8 +129,13 @@ func ValidateLocalizationURI(name, value string) error {
 	}
 	// url.Parse accepts characters RFC 3986 excludes. App Store Connect refuses
 	// them, except non-ASCII letters in the privacy URLs.
-	for _, char := range value {
-		if !isPrivacyURLField(name) && char > unicode.MaxASCII || strings.ContainsRune("\"<>\\^`{|}", char) {
+	checked := value
+	if host := parsed.Host; strings.HasPrefix(host, "[") {
+		// These brackets delimit an IPv6 address.
+		checked = strings.Replace(value, host, strings.Trim(host, "[]"), 1)
+	}
+	for _, char := range checked {
+		if !isPrivacyURLField(name) && (char > unicode.MaxASCII || char == '[') || strings.ContainsRune("\"<>\\^`{|}", char) {
 			if char > unicode.MaxASCII && strings.ContainsRune(parsed.Host, char) {
 				return fmt.Errorf("%s must be a valid URI: write the host %s in its ASCII form, with xn-- names", name, parsed.Host)
 			}
@@ -486,7 +494,7 @@ func ReadLocalizationStrings(inputPath string, locales []string) (map[string]map
 		} else {
 			locale = strings.TrimSuffix(filepath.Base(inputPath), ".strings")
 			if locale == "" || locale == filepath.Base(inputPath) {
-				return nil, newLocalizationInputError(fmt.Errorf("cannot infer locale from %q (use --locale)", inputPath))
+				return nil, newLocalizationInputError(fmt.Errorf("%w from %q (use --locale)", ErrLocaleNotInferred, inputPath))
 			}
 		}
 		locale, err = CanonicalizeAppStoreLocalizationLocale(locale)
@@ -1400,17 +1408,14 @@ func (p *stringsParser) skipWhitespaceAndComments() error {
 		if p.peek() == '/' && p.peekNext() == '*' {
 			p.next()
 			p.next()
-			for !p.eof() {
-				if p.peek() == '*' && p.peekNext() == '/' {
-					p.next()
-					p.next()
-					break
+			for p.peek() != '*' || p.peekNext() != '/' {
+				if p.eof() {
+					return p.errorf("unterminated block comment")
 				}
 				p.next()
 			}
-			if p.eof() {
-				return p.errorf("unterminated block comment")
-			}
+			p.next()
+			p.next()
 			continue
 		}
 		break

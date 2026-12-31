@@ -65,7 +65,7 @@ management operations.
 func newWebSandboxDeleteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web sandbox delete", flag.ExitOnError)
 
-	ids := fs.String("id", "", "Sandbox tester account ID(s), comma-separated")
+	ids := shared.OnceCSVFlag(fs, "id", "", "Sandbox tester account ID(s), comma-separated")
 	confirm := fs.Bool("confirm", false, "Confirm deleting the selected sandbox testers")
 	authFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)

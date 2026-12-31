@@ -101,9 +101,19 @@ func TestWebBundleIDsListPrintsJSON(t *testing.T) {
 	}
 }
 
-func TestWebBundleIDsListWarnsWhenNextLinkExists(t *testing.T) {
-	for _, output := range []string{"table", "markdown"} {
-		t.Run(output, func(t *testing.T) {
+func TestWebBundleIDsListWarnsAboutIncompletePages(t *testing.T) {
+	const nextWarning = "Warning: showing 1 of 2 results; more pages exist (use --paginate or --next where supported)\n"
+	const totalWarning = "Warning: showing 1 of 2 results; this command reads only the first page\n"
+	next := map[string]any{"next": "/bundleIds?cursor=page-2"}
+	for _, test := range []struct {
+		name, output, want string
+		links              map[string]any
+	}{
+		{"table", "table", nextWarning, next},
+		{"markdown", "markdown", nextWarning, next},
+		{"total without next link", "table", totalWarning, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			restore := stubWebBundleIDReadDependencies(t)
 			defer restore()
 
@@ -117,14 +127,14 @@ func TestWebBundleIDsListWarnsWhenNextLinkExists(t *testing.T) {
 							"identifier": "com.example.app",
 						},
 					}},
-					Links: map[string]any{"next": "/bundleIds?cursor=page-2"},
+					Links: test.links,
 					Meta:  map[string]any{"paging": map[string]any{"total": float64(2)}},
 				}, nil
 			}
 
 			d, depsStdout, depsStderr := newWebTestDeps()
 			command := newWebBundleIDsListCommand(d)
-			if err := command.FlagSet.Parse([]string{"--output", output}); err != nil {
+			if err := command.FlagSet.Parse([]string{"--output", test.output}); err != nil {
 				t.Fatalf("parse error: %v", err)
 			}
 			stdout, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
@@ -133,11 +143,10 @@ func TestWebBundleIDsListWarnsWhenNextLinkExists(t *testing.T) {
 				}
 			})
 			if stdout == "" {
-				t.Fatalf("expected %s output", output)
+				t.Fatalf("expected %s output", test.output)
 			}
-			want := "Warning: showing 1 of 2 results; more pages exist (use --paginate or --next where supported)\n"
-			if stderr != want {
-				t.Fatalf("stderr = %q, want %q", stderr, want)
+			if stderr != test.want {
+				t.Fatalf("stderr = %q, want %q", stderr, test.want)
 			}
 		})
 	}

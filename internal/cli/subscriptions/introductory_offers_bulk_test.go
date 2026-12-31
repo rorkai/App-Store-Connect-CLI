@@ -257,7 +257,7 @@ func TestIntroductoryUpdateBulkAllTerritoriesAndFilterAndDryRun(t *testing.T) {
 		if err := cmd.FlagSet.Parse([]string{
 			"--subscription-id", "8000000001",
 			"--all-territories",
-			"--end-date", "2026-06-01",
+			"--end-date", "2099-06-01",
 			"--confirm",
 			"--workers", "4",
 			"--output", "json",
@@ -271,13 +271,13 @@ func TestIntroductoryUpdateBulkAllTerritoriesAndFilterAndDryRun(t *testing.T) {
 		if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
 			t.Fatalf("unmarshal summary: %v", err)
 		}
-		if summary.SubscriptionID != "8000000001" || !summary.AllTerritories || summary.DryRun || summary.EndDate != "2026-06-01" {
+		if summary.SubscriptionID != "8000000001" || !summary.AllTerritories || summary.DryRun || summary.EndDate != "2099-06-01" {
 			t.Fatalf("unexpected summary metadata: %+v", summary)
 		}
 		if summary.Total != 3 || summary.Updated != 3 || summary.Failed != 0 {
 			t.Fatalf("unexpected counts: %+v", summary)
 		}
-		if len(patched) != 3 || patched["offer-usa"] != "2026-06-01" || patched[gbrEncodedID] != "2026-06-01" || patched["offer-can"] != "2026-06-01" {
+		if len(patched) != 3 || patched["offer-usa"] != "2099-06-01" || patched[gbrEncodedID] != "2099-06-01" || patched["offer-can"] != "2099-06-01" {
 			t.Fatalf("unexpected patched map: %+v", patched)
 		}
 	})
@@ -289,7 +289,7 @@ func TestIntroductoryUpdateBulkAllTerritoriesAndFilterAndDryRun(t *testing.T) {
 		if err := cmd.FlagSet.Parse([]string{
 			"--subscription-id", "8000000001",
 			"--territory", "USA,GBR",
-			"--end-date", "2026-06-01",
+			"--end-date", "2099-06-01",
 			"--confirm",
 			"--output", "json",
 		}); err != nil {
@@ -317,7 +317,7 @@ func TestIntroductoryUpdateBulkAllTerritoriesAndFilterAndDryRun(t *testing.T) {
 		if err := cmd.FlagSet.Parse([]string{
 			"--subscription-id", "8000000001",
 			"--all-territories",
-			"--end-date", "2026-06-01",
+			"--end-date", "2099-06-01",
 			"--dry-run",
 			"--output", "json",
 		}); err != nil {
@@ -361,7 +361,7 @@ func TestIntroductoryUpdateBulkSkipsEndedOffers(t *testing.T) {
 	if err := cmd.FlagSet.Parse([]string{
 		"--subscription-id", "8000000001",
 		"--all-territories",
-		"--end-date", "2026-06-01",
+		"--end-date", "2099-06-01",
 		"--confirm",
 		"--output", "json",
 	}); err != nil {
@@ -397,19 +397,19 @@ func TestIntroductoryUpdateValidationErrors(t *testing.T) {
 	}{
 		{
 			name:           "id and subscription-id conflict",
-			args:           []string{"--id", "offer-1", "--subscription-id", "8000000001", "--end-date", "2026-06-01", "--all-territories", "--confirm"},
+			args:           []string{"--id", "offer-1", "--subscription-id", "8000000001", "--end-date", "2099-06-01", "--all-territories", "--confirm"},
 			wantSubstr:     "--id and --subscription-id are mutually exclusive",
 			wantDiagnostic: shared.DiagnosticConflictingInput,
 		},
 		{
 			name:           "bulk explicit workers with continue-on-error false",
-			args:           []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01", "--confirm", "--workers", "4", "--continue-on-error=false"},
+			args:           []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2099-06-01", "--confirm", "--workers", "4", "--continue-on-error=false"},
 			wantSubstr:     "--workers cannot exceed 1 with --continue-on-error=false",
 			wantDiagnostic: shared.DiagnosticConflictingInput,
 		},
 		{
 			name:           "neither id nor subscription-id",
-			args:           []string{"--end-date", "2026-06-01"},
+			args:           []string{"--end-date", "2099-06-01"},
 			wantSubstr:     "--id or --subscription-id is required",
 			wantDiagnostic: shared.DiagnosticRequiredInputMissing,
 		},
@@ -435,22 +435,22 @@ func TestIntroductoryUpdateValidationErrors(t *testing.T) {
 		},
 		{
 			name:       "bulk missing confirm without dry-run",
-			args:       []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01"},
+			args:       []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2099-06-01"},
 			wantSubstr: "--confirm is required unless --dry-run is set",
 		},
 		{
 			name:       "bulk missing territory selector",
-			args:       []string{"--subscription-id", "8000000001", "--end-date", "2026-06-01", "--confirm"},
+			args:       []string{"--subscription-id", "8000000001", "--end-date", "2099-06-01", "--confirm"},
 			wantSubstr: "exactly one of --territory or --all-territories is required",
 		},
 		{
 			name:       "bulk both territory selectors",
-			args:       []string{"--subscription-id", "8000000001", "--all-territories", "--territory", "USA", "--end-date", "2026-06-01", "--confirm"},
+			args:       []string{"--subscription-id", "8000000001", "--all-territories", "--territory", "USA", "--end-date", "2099-06-01", "--confirm"},
 			wantSubstr: "exactly one of --territory or --all-territories is required",
 		},
 		{
 			name:       "workers out of range",
-			args:       []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01", "--confirm", "--workers", "17"},
+			args:       []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2099-06-01", "--confirm", "--workers", "17"},
 			wantSubstr: "--workers must be between 1 and 16",
 		},
 	}
@@ -698,7 +698,7 @@ func TestIntroductoryBulkUpdateAndDeleteConcurrentPartialFailureDeterministicOrd
 			method:        http.MethodPatch,
 			okStatus:      http.StatusOK,
 			okBody:        `{"data":{"type":"subscriptionIntroductoryOffers","id":"ok"}}`,
-			args:          []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01", "--confirm", "--workers", "4", "--output", "json"},
+			args:          []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2099-06-01", "--confirm", "--workers", "4", "--output", "json"},
 			isUpdate:      true,
 			wantErrSubstr: "subscriptions introductory-offers update: 2 offers failed",
 		},
@@ -810,7 +810,7 @@ func TestIntroductoryBulkUpdateAndDeleteContinueOnErrorFalseStopsAfterFirst(t *t
 			name:     "update",
 			method:   http.MethodPatch,
 			isUpdate: true,
-			args:     []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01", "--confirm", "--continue-on-error=false", "--output", "json"},
+			args:     []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2099-06-01", "--confirm", "--continue-on-error=false", "--output", "json"},
 		},
 		{
 			name:   "delete",
@@ -879,7 +879,7 @@ func TestIntroductoryBulkUpdateAndDeleteReadOnlyAndRateLimitHints(t *testing.T) 
 			name:     "update",
 			method:   http.MethodPatch,
 			isUpdate: true,
-			args:     []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01", "--confirm", "--workers", "1", "--output", "json"},
+			args:     []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2099-06-01", "--confirm", "--workers", "1", "--output", "json"},
 		},
 		{
 			name:   "delete",
@@ -986,7 +986,7 @@ func TestIntroductoryBulkUpdateAndDeleteReadOnlyAndRateLimitHints(t *testing.T) 
 		if err := cmd.FlagSet.Parse([]string{
 			"--subscription-id", "8000000001",
 			"--all-territories",
-			"--end-date", "2026-06-01",
+			"--end-date", "2099-06-01",
 			"--confirm",
 			"--workers", "1",
 			"--output", "json",
@@ -1064,7 +1064,7 @@ func TestIntroductoryBulkUpdateAndDeleteRejectUnmatchedTerritories(t *testing.T)
 		{
 			name:          "update",
 			isUpdate:      true,
-			args:          []string{"--subscription-id", "8000000001", "--territory", "USA,FRA", "--end-date", "2026-06-01", "--confirm", "--output", "json"},
+			args:          []string{"--subscription-id", "8000000001", "--territory", "USA,FRA", "--end-date", "2099-06-01", "--confirm", "--output", "json"},
 			wantErrSubstr: "introductory offer not found for territories: FRA",
 		},
 		{

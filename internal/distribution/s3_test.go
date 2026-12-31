@@ -123,6 +123,40 @@ func TestS3StorePathStyleConditionalUploadsAndPrivateVerification(t *testing.T) 
 	}
 }
 
+func TestSavedLinksMatchVirtualAddressingLikeTheS3Client(t *testing.T) {
+	t.Setenv("ASC_S3_ACCESS_KEY_ID", "test-access")
+	t.Setenv("ASC_S3_SECRET_ACCESS_KEY", "test-secret")
+	t.Setenv("ASC_S3_SESSION_TOKEN", "")
+	const key = "app/a.ipa"
+	for _, test := range []struct{ endpoint, bucket string }{
+		{"https://s3.us-east-1.amazonaws.com", "builds"},
+		{"https://s3.us-east-1.amazonaws.com", "builds.example"},
+		{"https://s3.us-east-1.amazonaws.com", "Builds_1"},
+		{"https://192.0.2.1:9000", "builds"},
+	} {
+		t.Run(test.endpoint+" "+test.bucket, func(t *testing.T) {
+			store, _, err := NewS3Store(context.Background(), S3StoreConfig{
+				Endpoint: test.endpoint, Region: "us-east-1", Bucket: test.bucket, AddressingStyle: "virtual",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			link, err := store.PresignGet(context.Background(), key, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			receipt := PublishReceipt{Access: AccessPrivate, DownloadEndpoint: test.endpoint, Bucket: test.bucket, AddressingStyle: "virtual"}
+			if err := linkMatchesDestination(link, key, receipt); err != nil {
+				t.Fatalf("own link %s: %v", safeURLForError(link), err)
+			}
+		})
+	}
+	receipt := PublishReceipt{Access: AccessPrivate, DownloadEndpoint: "https://s3.example.com", Bucket: "builds", AddressingStyle: "virtual"}
+	if err := linkMatchesDestination("https://s3.example.com/builds/app/a.ipa?X-Amz-Signature=one", key, receipt); err == nil {
+		t.Fatal("accepted a path link that the S3 client does not sign for this bucket")
+	}
+}
+
 func TestPrivatePublishStopsAfterS3HeadMatchesButFetchedBodyIsCorrupt(t *testing.T) {
 	t.Setenv("ASC_S3_ACCESS_KEY_ID", "test-access")
 	t.Setenv("ASC_S3_SECRET_ACCESS_KEY", "test-secret")

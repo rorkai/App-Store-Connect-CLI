@@ -47,6 +47,9 @@ func TestBetaGroupFlagResolvesWholeNameBeforeSplittingOnCommas(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/builds/build-1/app"),
 				asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+			for _, id := range test.wantIDs {
+				registerGroupTester(reg, id)
+			}
 			if test.args[0] == "publish" {
 				for _, id := range test.wantIDs {
 					reg.Register(asctest.GET("/v1/betaGroups/"+id+"/relationships/builds", "limit=200"),
