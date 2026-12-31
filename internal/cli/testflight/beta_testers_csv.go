@@ -899,7 +899,7 @@ func fetchExistingTestersByEmail(ctx context.Context, d *shared.Deps, client *as
 			batch := emails[start:min(start+20, len(emails))]
 			emailFilter := strings.Join(batch, ",")
 			requestCtx, cancel := d.Timeout(ctx)
-			first, err := client.GetBetaTesters(requestCtx, appID, asc.WithBetaTestersEmail(emailFilter), asc.WithBetaTestersFields(fields), asc.Limit[asc.BetaTestersOption](200))
+			first, err := requireBetaTesterData(client.GetBetaTesters(requestCtx, appID, asc.WithBetaTestersEmail(emailFilter), asc.WithBetaTestersFields(fields), asc.Limit[asc.BetaTestersOption](200)))
 			cancel()
 			if err != nil {
 				return nil, err
@@ -921,7 +921,7 @@ func fetchExistingTestersByEmail(ctx context.Context, d *shared.Deps, client *as
 				}
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
-				return client.GetBetaTesters(requestCtx, appID, asc.NextURL[asc.BetaTestersOption](canonical))
+				return requireBetaTesterData(client.GetBetaTesters(requestCtx, appID, asc.NextURL[asc.BetaTestersOption](canonical)))
 			})
 			if err != nil {
 				return nil, err

@@ -177,6 +177,15 @@ func requireOneTesterEmail(d *shared.Deps, email string) error {
 	return shared.WithDiagnostic(d.InvalidUsageError("--email takes one address, not a comma-separated list"), shared.DiagnosticInvalidInput, "--email")
 }
 
+// requireBetaTesterData refuses a page without a data array. Only an empty array
+// says that no tester matches, and commands create the testers they do not find.
+func requireBetaTesterData(page *asc.BetaTestersResponse, err error) (*asc.BetaTestersResponse, error) {
+	if err == nil && (page == nil || page.Data == nil) {
+		return nil, shared.WithDiagnostic(errors.New("the beta testers response has no data, so it does not say which testers exist"), shared.DiagnosticDependencyFailed, "")
+	}
+	return page, err
+}
+
 func findBetaTesterIDByEmail(ctx context.Context, client *asc.Client, appID, email string) (string, error) {
 	tester, err := findBetaTesterByEmail(ctx, client, appID, email)
 	if err != nil {
@@ -187,12 +196,9 @@ func findBetaTesterIDByEmail(ctx context.Context, client *asc.Client, appID, ema
 
 func findBetaTesterByEmail(ctx context.Context, client *asc.Client, appID, email string) (asc.Resource[asc.BetaTesterAttributes], error) {
 	var none asc.Resource[asc.BetaTesterAttributes]
-	testers, err := client.GetBetaTesters(ctx, appID, asc.WithBetaTestersEmail(email))
+	testers, err := requireBetaTesterData(client.GetBetaTesters(ctx, appID, asc.WithBetaTestersEmail(email)))
 	if err != nil {
 		return none, err
-	}
-	if testers == nil {
-		return none, fmt.Errorf("empty beta testers response")
 	}
 
 	pageHasNext := strings.TrimSpace(testers.Links.Next) != ""
