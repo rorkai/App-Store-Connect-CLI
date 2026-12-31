@@ -54,11 +54,13 @@ func appAvailabilityRows(resp *AppAvailabilityV2Response) ([]string, [][]string)
 }
 
 func territoryAvailabilitiesRows(resp *TerritoryAvailabilitiesResponse) ([]string, [][]string) {
-	headers := []string{"ID", "Available", "Release Date", "Preorder Enabled", "Content Statuses"}
+	headers := []string{"ID", "Territory", "Available", "Release Date", "Preorder Enabled", "Content Statuses"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
+		territoryID, _ := TerritoryOfAvailability(item)
 		rows = append(rows, []string{
 			item.ID,
+			territoryID,
 			fmt.Sprintf("%t", item.Attributes.Available),
 			compactWhitespace(item.Attributes.ReleaseDate),
 			fmt.Sprintf("%t", item.Attributes.PreOrderEnabled),
