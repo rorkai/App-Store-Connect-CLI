@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -98,31 +100,67 @@ func buildSavedCatalogPlan(appID, manifestHash string, remote catalogEvidence, o
 	}
 	for _, op := range ops {
 		if op.item.Deferred {
-			var versionCommand string
-			switch op.item.Kind {
-			case "groupLocalization":
-				versionCommand = "asc subscriptions groups versions create --group-id GROUP_ID"
-			case "subscriptionLocalization":
-				versionCommand = "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"
-			case "inAppPurchaseLocalization":
-				versionCommand = "asc iap versions create --iap-id IAP_ID"
-			}
-			if versionCommand != "" {
-				return nil, shared.WithDiagnostic(
-					fmt.Errorf("saved plans require resolved targets; create the parent product or group first if needed, then create an editable version with %s; after creation, rerun catalog plan --out FILE with the original manifest", versionCommand),
-					shared.DiagnosticStateNotReady,
-					"",
-				)
-			}
-			return nil, shared.WithDiagnostic(
-				fmt.Errorf("saved plans require resolved targets; create the parent product in a separate catalog plan without pricing, offers, or localizations, apply it, then generate a new plan"),
-				shared.DiagnosticStateNotReady,
-				"",
-			)
+			return nil, shared.WithDiagnostic(unresolvedCatalogPlanError(ops), shared.DiagnosticStateNotReady, "")
 		}
 		result.Operations = append(result.Operations, savedCatalogOperation{Item: op.item, RequiresConfirm: op.destructive})
 	}
 	return canonicalCatalogJSON(result)
+}
+
+// unresolvedCatalogPlanError names what must exist before a plan can be saved,
+// and the unsaved apply, which creates it and fills in the new IDs as it goes.
+func unresolvedCatalogPlanError(ops []operation) error {
+	const oneRun = "Without a saved plan, asc catalog apply --app APP_ID --file MANIFEST creates everything in one run; asc catalog plan without --out previews it"
+	created := func(kind, key string) bool {
+		return slices.ContainsFunc(ops, func(op operation) bool {
+			return op.item.Kind == kind && op.item.Key == key && op.item.Action == "create"
+		})
+	}
+	var parents, versions, commands []string
+	for _, op := range ops {
+		if op.item.Action != "create" {
+			continue
+		}
+		command := ""
+		switch op.item.Kind {
+		case "group", "subscription", "inAppPurchase":
+			if slices.ContainsFunc(ops, func(other operation) bool { return other.item.Deferred && deferredForParent(other.item, op.item) }) {
+				parents = append(parents, fmt.Sprintf("%s %q", op.item.Kind, op.item.Key))
+			}
+			continue
+		case "groupVersion":
+			command = "asc subscriptions groups versions create --group-id GROUP_ID"
+		case "subscriptionVersion":
+			command = "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"
+		case "inAppPurchaseVersion":
+			command = "asc iap versions create --iap-id IAP_ID"
+		default:
+			continue
+		}
+		kind := strings.TrimSuffix(op.item.Kind, "Version")
+		if !created(kind, op.item.Key) {
+			versions = append(versions, fmt.Sprintf("%s %q", kind, op.item.Key))
+			commands = append(commands, command)
+		}
+	}
+	var steps []string
+	if len(parents) > 0 {
+		steps = append(steps, fmt.Sprintf("These do not exist yet: %s. First save and apply a plan for them without pricing, offers, or localizations", strings.Join(parents, ", ")))
+	}
+	if len(versions) > 0 {
+		slices.Sort(commands)
+		steps = append(steps, fmt.Sprintf("These need an editable version for their localizations: %s. Create each version with %s", strings.Join(versions, ", "), strings.Join(slices.Compact(commands), " or ")))
+	}
+	return fmt.Errorf("a saved plan needs the ID of everything it changes. %s. Then rerun catalog plan --out FILE with the original manifest. %s", strings.Join(steps, ". "), oneRun)
+}
+
+// deferredForParent reports whether item waits for the ID of the new parent.
+func deferredForParent(item, parent asc.CatalogItem) bool {
+	kind := strings.TrimSuffix(strings.TrimSuffix(item.Kind, "Localization"), "Pricing")
+	if kind == "introductoryOffer" {
+		kind = "subscription"
+	}
+	return kind == parent.Kind && (item.Key == parent.Key || strings.HasPrefix(item.Key, parent.Key+"/"))
 }
 
 func writeSavedCatalogPlan(path string, canonical []byte) error {

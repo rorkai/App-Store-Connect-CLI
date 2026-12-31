@@ -501,7 +501,7 @@ func TestRunTelemetryClassificationStatePreflightErrors(t *testing.T) {
 		if code != ExitUsage {
 			t.Fatalf("exit code = %d, want %d; stderr=%q", code, ExitUsage, stderr)
 		}
-		if stdout != "" || !strings.Contains(stderr, "saved plans require resolved targets") {
+		if stdout != "" || !strings.Contains(stderr, "a saved plan needs the ID of everything it changes") {
 			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
 		}
 		assertOutcome(t, *gotExit, *gotContext, ExitUsage, telemetry.OutcomeUsageError, shared.DiagnosticStateNotReady, "")
