@@ -91,4 +91,12 @@ func TestPricingScheduleCreatePriceZeroSelectsTheFreePricePoint(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("run error: %v\nstderr=%s", err, stderr)
 	}
+
+	// An amount that only rounds to 0 is not a free price.
+	_, _, err := runCommand(t, []string{
+		"pricing", "schedule", "create", "--app", "app-1", "--price", "2e-324", "--base-territory", "USA", "--start-date", "2026-03-01",
+	})
+	if err == nil || !strings.Contains(err.Error(), "no price point found matching price 2e-324") {
+		t.Fatalf("error = %v, want a refused price", err)
+	}
 }
