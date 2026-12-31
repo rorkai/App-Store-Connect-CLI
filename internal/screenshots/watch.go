@@ -1,6 +1,7 @@
 package screenshots
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -60,19 +61,29 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 
 	// Also watch every unique raw-asset directory referenced by the config.
 	var assetDirs []string
+	watched := map[string]bool{}
 	watchAssetDirs := func() {
-		current := collectAssetDirs(absConfig)
-		// A config that is being saved can read as empty; keep the last dirs.
-		if len(current) == 0 {
+		current, ok := readAssetDirs(absConfig)
+		if !ok {
 			return
 		}
+		for dir := range watched {
+			if !slices.Contains(current, dir) {
+				if dir != configDir {
+					_ = watcher.Remove(dir)
+				}
+				delete(watched, dir)
+			}
+		}
 		for _, dir := range current {
-			if slices.Contains(assetDirs, dir) {
+			if watched[dir] {
 				continue
 			}
 			if err := watcher.Add(dir); err != nil {
 				fmt.Fprintf(stderr, "watch: could not add asset dir %q: %v\n", dir, err)
+				continue
 			}
+			watched[dir] = true
 		}
 		assetDirs = current
 	}
@@ -313,6 +324,13 @@ func resolveKoubouOutputDir(configPath string) string {
 // collectAssetDirs parses a Koubou YAML config and returns the unique parent
 // directories of every referenced asset path.
 func collectAssetDirs(configPath string) []string {
+	dirs, _ := readAssetDirs(configPath)
+	return dirs
+}
+
+// readAssetDirs also reports whether the config could be read. A file that is
+// still being saved can be empty.
+func readAssetDirs(configPath string) ([]string, bool) {
 	type contentItem struct {
 		Type  string `yaml:"type"`
 		Asset string `yaml:"asset"`
@@ -325,12 +343,12 @@ func collectAssetDirs(configPath string) []string {
 	}
 
 	data, err := os.ReadFile(configPath)
-	if err != nil {
-		return nil
+	if err != nil || len(bytes.TrimSpace(data)) == 0 {
+		return nil, false
 	}
 	var cfg parsed
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		return nil
+		return nil, false
 	}
 
 	seen := make(map[string]bool)
@@ -357,5 +375,5 @@ func collectAssetDirs(configPath string) []string {
 		}
 	}
 	slices.Sort(dirs)
-	return dirs
+	return dirs, true
 }
