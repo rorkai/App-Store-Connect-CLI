@@ -322,7 +322,8 @@ func workflowFilePath(d *shared.Deps, path string) (string, error) {
 	dir, name := filepath.Split(absolute[0])
 	actual, err := os.Stat(dir)
 	if err != nil {
-		return cleaned, nil
+		// Reading this path reports the missing folder.
+		return absolute[0], nil
 	}
 	if lexical, err := os.Stat(filepath.Dir(cleaned)); err == nil && os.SameFile(actual, lexical) {
 		return cleaned, nil

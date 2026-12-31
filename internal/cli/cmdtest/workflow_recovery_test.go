@@ -70,6 +70,14 @@ func TestWorkflowRun_FileFollowsLinkBeforeParentFolder(t *testing.T) {
 	if !strings.Contains(stdout, `"echo linked"`) || !strings.Contains(stdout, filepath.Join(releases, ".asc", "runs")) {
 		t.Errorf("ran another workflow file or saved its run elsewhere: %s", stdout)
 	}
+
+	if err := os.RemoveAll(filepath.Join(releases, ".asc")); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _, code = runWithDeps(t, nil, "workflow", "run", "--file", dir+"/current/../.asc/workflow.json", "ship")
+	if code != rootcmd.ExitError || stdout != "" {
+		t.Errorf("a missing workflow was replaced by the one beside the link: exit %d, %s", code, stdout)
+	}
 }
 
 // TestWorkflowRun_EmptyResumeStartsNothing covers --resume "$RUN_ID" with an
