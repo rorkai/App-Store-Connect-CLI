@@ -190,7 +190,7 @@ func (m profileMutator) replace(profileName string, replacement *profileReplacem
 	lifecycle.TemporaryProfileID, lifecycle.TemporaryProfileName = standby.ID, standby.Attributes.Name
 	recovery := "run the same command again to finish the replacement"
 	if _, name, _ := parseStandbyProfileName(standby.Attributes.Name, m.options.ProfileType); name == "" {
-		recovery += "; the original name does not fit in the temporary one, so the new profile then gets a default name"
+		recovery += "; the original name does not fit in the temporary one, so the new profile may get a default name"
 	}
 
 	if err := m.delete(old.ID); err != nil {
