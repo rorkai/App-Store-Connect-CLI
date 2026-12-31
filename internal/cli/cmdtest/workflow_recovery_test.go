@@ -123,11 +123,12 @@ func TestWorkflowRun_StepsUseTheSelectedProfile(t *testing.T) {
 	dir := t.TempDir()
 	ledger := filepath.Join(dir, "ledger")
 	t.Setenv("LEDGER", ledger)
-	record := `echo $ASC_PROFILE $ASC_STRICT_AUTH >> \"$LEDGER\"`
+	record := `echo profile=$ASC_PROFILE $ASC_STRICT_AUTH >> \"$LEDGER\"`
 	path := writeWorkflowJSON(t, dir, `{"before_all": "`+record+`", "workflows": {"ship": {"steps": [
 		"`+record+`",
 		{"env": {"ASC_PROFILE": "pinned"}, "run": "`+record+`"},
 		{"env": {"ASC_KEY_ID": "OWN"}, "run": "`+record+`"},
+		{"env": {"ASC_PRIVATE_KEY_PATH": "own.p8"}, "run": "`+record+`"},
 		{"workflow": "upload", "with": {"ASC_BEARER_TOKEN": "own"}},
 		"`+record+`",
 		"exit 7"
@@ -141,7 +142,7 @@ func TestWorkflowRun_StepsUseTheSelectedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "staging true\nstaging true\npinned true\nproduction true\nproduction true\nstaging true\n"; string(got) != want {
+	if want := "profile=staging true\nprofile=staging true\nprofile=pinned true\nprofile= true\nprofile=staging true\nprofile= true\nprofile=staging true\n"; string(got) != want {
 		t.Errorf("profiles = %q, want %q", got, want)
 	}
 	if !strings.Contains(stdout, `"command":"asc --profile staging --strict-auth workflow run `) {

@@ -28,7 +28,7 @@ type RunOptions struct {
 	// FlagEnv holds the root flags of this run as the variables a child asc
 	// reads. It overrides the process environment and FileEnv; workflow, step,
 	// and parameter values override it. A step that brings its own credentials
-	// does not get ASC_PROFILE from it.
+	// gets an empty ASC_PROFILE instead of the selected one.
 	FlagEnv map[string]string
 	// RootFlags are the quoted root flags the printed resume command repeats.
 	// OmitResumeCommand is set when they cannot be quoted, because a command
@@ -47,23 +47,19 @@ type RunOptions struct {
 	Progress     func(ProgressEvent)
 }
 
-// credentialEnvNames are the variables that hold an API key or token. A
-// selected profile would take their place in a child asc.
-var credentialEnvNames = []string{
-	"ASC_KEY_ID", "ASC_ISSUER_ID",
-	"ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_B64",
-	"ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND",
-}
+// credentialEnvNames are the variables that select an account on their own. A
+// profile would take their place in a child asc.
+var credentialEnvNames = []string{"ASC_KEY_ID", "ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND"}
 
 // childEnv puts the workflow, step, and parameter values of one step or hook
-// over FileEnv and FlagEnv.
+// over FileEnv and FlagEnv. With --profile and own credentials, ASC_PROFILE is
+// emptied, not left out, so that an exported one does not take their place.
 func (o RunOptions) childEnv(own map[string]string) map[string]string {
 	flagEnv := o.FlagEnv
 	for name, value := range own {
-		if slices.Contains(credentialEnvNames, environmentKey(name)) && strings.TrimSpace(value) != "" {
+		if flagEnv["ASC_PROFILE"] != "" && slices.Contains(credentialEnvNames, environmentKey(name)) && strings.TrimSpace(value) != "" {
 			flagEnv = maps.Clone(flagEnv)
-			delete(flagEnv, "ASC_PROFILE")
-			break
+			flagEnv["ASC_PROFILE"] = ""
 		}
 	}
 	return mergeEnv(o.FileEnv, flagEnv, own)
