@@ -670,6 +670,9 @@ func resolveAgeRatingDeclaration(ctx context.Context, d *shared.Deps, client *as
 	if id == "" {
 		return "", nil, fmt.Errorf("age rating declaration id is empty")
 	}
+	if resp.Data.AttributesOmitted() {
+		return id, nil, nil
+	}
 	return id, &resp.Data.Attributes, nil
 }
 
