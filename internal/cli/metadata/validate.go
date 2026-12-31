@@ -227,7 +227,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 	urlTargets := make([]metadataURLTarget, 0)
 
 	appInfoDir := filepath.Join(dir, appInfoDirName)
-	appInfoEntries, err := os.ReadDir(appInfoDir)
+	appInfoEntries, err := ReadMetadataDir(dir, appInfoDirName)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return ValidateResult{}, fmt.Errorf("metadata validate: failed to read %s: %w", appInfoDir, err)
 	}
@@ -293,7 +293,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 	}
 
 	versionDir := filepath.Join(dir, versionDirName)
-	versionEntries, err := os.ReadDir(versionDir)
+	versionEntries, err := ReadMetadataDir(dir, versionDirName)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return ValidateResult{}, fmt.Errorf("metadata validate: failed to read %s: %w", versionDir, err)
 	}
@@ -315,7 +315,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 			versionPath := filepath.Join(versionDir, version)
 			seenVersionLocales := make(map[string]string)
 
-			localeEntries, localeErr := os.ReadDir(versionPath)
+			localeEntries, localeErr := ReadMetadataDir(dir, versionDirName, version)
 			if localeErr != nil {
 				return ValidateResult{}, fmt.Errorf("metadata validate: failed to read %s: %w", versionPath, localeErr)
 			}
@@ -436,7 +436,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 // A dir without version/ passes: push then leaves version metadata unmanaged.
 func RequireVersionDir(d *shared.Deps, dir, dirFlag, version string) error {
 	versionsRoot := filepath.Join(dir, versionDirName)
-	entries, err := os.ReadDir(versionsRoot)
+	entries, err := ReadMetadataDir(dir, versionDirName)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

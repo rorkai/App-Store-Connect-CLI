@@ -206,6 +206,8 @@ type MatrixCell struct {
 	RawPaths        []string
 	FramedPaths     []string
 
+	// framesRequested is false when framing is off and FramedPaths are unused.
+	framesRequested bool
 	// earlier is the failed result of a pool simulator that stopped.
 	earlier *MatrixCellResult
 	pool    *matrixCellPool
@@ -244,6 +246,7 @@ type MatrixCellResult struct {
 	framedArtifacts map[string]matrixArtifactInfo
 	rawArtifacts    map[string]matrixArtifactInfo
 
+	framesRequested   bool
 	simulatorNotReady bool
 	// leftPool is set when the simulator left its pool before it gave the cell back.
 	leftPool bool
