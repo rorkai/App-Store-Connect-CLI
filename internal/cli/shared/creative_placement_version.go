@@ -24,13 +24,26 @@ type placementVersion struct {
 	app, version, versionID, platform, locale string
 }
 
+// placementLocale is a --locale flag that refuses a second value.
+type placementLocale string
+
+func (l *placementLocale) String() string { return string(*l) }
+
+func (l *placementLocale) Set(value string) error {
+	if *l != "" {
+		return errors.New("--locale accepts exactly one locale; omit it to list every localization of the version")
+	}
+	*l = placementLocale(value)
+	return nil
+}
+
 func bindPlacementVersion(fs *flag.FlagSet) *placementVersion {
 	v := &placementVersion{}
 	fs.StringVar(&v.app, "app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env), with --version or --version-id")
 	fs.StringVar(&v.version, "version", "", "App Store version string or ID: list every localization of the version (strings require --app or ASC_APP_ID)")
 	fs.Var(&resourceIDValue{target: &v.versionID, resourceType: "appStoreVersions"}, "version-id", "App Store version ID: list every localization of the version")
 	fs.StringVar(&v.platform, "platform", "", "Platform of the version: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS with version strings; with version IDs requires --app or ASC_APP_ID)")
-	fs.StringVar(&v.locale, "locale", "", "List only this locale of the version")
+	fs.Var((*placementLocale)(&v.locale), "locale", "List only this locale of the version")
 	return v
 }
 
