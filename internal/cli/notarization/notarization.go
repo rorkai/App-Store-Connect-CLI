@@ -1516,13 +1516,10 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			pathValue := strings.TrimSpace(*filePath)
-			if pathValue == "" {
+			// A name can start or end with a space, so the path is used as given.
+			pathValue := *filePath
+			if strings.TrimSpace(pathValue) == "" {
 				return d.RequiredFlag("--file")
-			}
-			// A name can start or end with a space.
-			if _, err := os.Lstat(d.OSPath(*filePath)); err == nil {
-				pathValue = *filePath
 			}
 
 			interval, err := time.ParseDuration(strings.TrimSpace(*pollInterval))
@@ -1611,7 +1608,8 @@ Examples:
 			defer cancel()
 
 			// Submit to Notary API
-			submissionName := info.Name()
+			// The request trims the name, so the receipt shows it trimmed too.
+			submissionName := strings.TrimSpace(info.Name())
 			if d.ProgressEnabled() {
 				fmt.Fprintf(d.IO.ErrOut, "Submitting %s for notarization...\n", submissionName)
 			}
@@ -1621,7 +1619,12 @@ Examples:
 				return fmt.Errorf("notarization submit: %w", err)
 			}
 
-			submissionID := submitResp.Data.ID
+			submissionID := strings.TrimSpace(submitResp.Data.ID)
+			if submissionID == "" {
+				return shared.WithRecoveryTemplate(errors.New("notarization submit: Apple's answer has no submission ID, so nothing was uploaded"),
+					"Apple may have created the submission. Check asc notarization list before submitting the file again.",
+					"asc", shared.NextCommandPrefix())
+			}
 			if d.ProgressEnabled() {
 				fmt.Fprintf(d.IO.ErrOut, "Submission created: %s\n", submissionID)
 			}
@@ -1646,7 +1649,7 @@ Examples:
 			if err := asc.UploadToS3(uploadCtx, creds, snapshot, sha256Hash, snapshotSize, contentType); err != nil {
 				err = fmt.Errorf("notarization submit: upload for submission %s failed: %w", submissionID, err)
 				if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
-					return shared.WithRecoveryHints(err, fmt.Sprintf(uploadUnconfirmedHint, shared.NextCommandPrefix(), submissionID), "Apple's upload storage did not confirm the file. Check its submission with asc notarization list before submitting it again.")
+					return shared.WithRecoveryHints(err, fmt.Sprintf(uploadUnconfirmedHint, shared.NextCommandPrefix(), shared.ShellQuoteFlagValueOr(submissionID, "SUBMISSION_ID")), "Apple's upload storage did not confirm the file. Check its submission with asc notarization list before submitting it again.")
 				}
 				return err
 			}

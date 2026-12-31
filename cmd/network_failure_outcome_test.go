@@ -89,7 +89,7 @@ func TestRunRefusedOrUnreadableAnswerSaysWhatToDo(t *testing.T) {
 	}
 	// The empty App.zip is refused, so only the given name works.
 	t.Chdir(t.TempDir())
-	for path, content := range map[string]string{" App.zip": "PK\x03\x04", "App.zip": ""} {
+	for path, content := range map[string]string{" App.zip": "PK\x03\x04", "App.zip": "", "Other.zip": "PK\x03\x04"} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -121,6 +121,16 @@ func TestRunRefusedOrUnreadableAnswerSaysWhatToDo(t *testing.T) {
 			args:       []string{"notarization", "submit", "--file", " App.zip"},
 			wantStderr: "Hint: Apple's upload storage did not confirm the file. Check asc notarization status --id 2efe2717-52ef-43a5-96dc-0797e4ca1041 before",
 			wantType:   "request_failed", wantJSONHint: "asc notarization list before submitting",
+		},
+		{
+			name: "notarization without a submission ID", answer: `{"data":{}}`, args: append([]string{"--strict-auth"}, submit...),
+			wantStderr: "no submission ID, so nothing was uploaded\nHint: Apple may have created the submission. Check asc --strict-auth notarization list before",
+			wantType:   "command_failed", wantJSONHint: "Check asc notarization list before",
+		},
+		{
+			name: "notarization of a file whose exact name is missing", answer: submission, args: []string{"notarization", "submit", "--file", " Other.zip"},
+			wantStderr: " Other.zip: ",
+			wantType:   "file_not_found",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
