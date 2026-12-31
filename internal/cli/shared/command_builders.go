@@ -176,6 +176,9 @@ type PaginatedListCommandConfig struct {
 	DirectIDFlag  string
 	DirectIDUsage string
 	DirectIDType  string
+	// DirectIDWithNext keeps the direct ID allowed next to --next, for a flag
+	// that was the parent flag before the lookup existed.
+	DirectIDWithNext bool
 	// LookupFlag names a second flag, for callers without the parent ID.
 	// LookupParent then runs only for its value and returns the parent ID.
 	// LookupFlagUsage and LookupFlagType are its usage text and API resource
@@ -252,7 +255,9 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 	nextConflicts := slices.Clone(config.NextConflicts)
 	if config.DirectIDFlag != "" {
 		directID = bindBuilderIDFlag(fs, config.DirectIDFlag, config.DirectIDType, config.DirectIDUsage)
-		nextConflicts = append(nextConflicts, config.DirectIDFlag)
+		if !config.DirectIDWithNext {
+			nextConflicts = append(nextConflicts, config.DirectIDFlag)
+		}
 	}
 	lookupValue := new(string)
 	if config.LookupFlag != "" {
@@ -275,11 +280,14 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		if config.ResolveApp {
 			constraints.DynamicRules = []string{"appIdFallback"}
 		} else {
-			parentFlags := []string{"--" + parentFlagName, "--next"}
-			if config.LookupFlag != "" {
-				parentFlags = append(parentFlags, "--"+config.LookupFlag)
+			parents := []string{"--" + parentFlagName}
+			if config.DirectIDFlag != "" {
+				parents = append(parents, "--"+config.DirectIDFlag)
 			}
-			constraints.Rules = append(constraints.Rules, ConstraintRule{Kind: "anyOf", Flags: parentFlags})
+			if config.LookupFlag != "" {
+				parents = append(parents, "--"+config.LookupFlag)
+			}
+			constraints.Rules = append(constraints.Rules, ConstraintRule{Kind: "anyOf", Flags: append(parents, "--next")})
 		}
 	}
 	SetCommandConstraints(fs, constraints)
@@ -347,6 +355,9 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			if config.LookupFlag != "" {
 				fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required (or pass --%s)\n", parentFlagName, config.LookupFlag)
 				return MissingRequiredUsageError("--" + parentFlagName)
+			}
+			if config.DirectIDFlag != "" && !config.ResolveApp {
+				return d.RequiredFlagError("--"+parentFlagName, fmt.Sprintf("--%s or --%s is required", parentFlagName, config.DirectIDFlag))
 			}
 			return missingBuilderInput(d, config.ResolveApp, parentFlagName)
 		}
