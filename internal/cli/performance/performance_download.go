@@ -1,6 +1,7 @@
 package performance
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -242,11 +243,12 @@ Examples:
 }
 
 func preparePerformanceDownloadReader(reader io.Reader, decompress bool) (io.Reader, bool, error) {
-	buffered, err := shared.RequireReportBody(reader)
+	reader, err := shared.RequireReportBody(reader)
 	if err != nil || !decompress {
-		return buffered, false, err
+		return reader, false, err
 	}
 
+	buffered := bufio.NewReader(reader)
 	header, err := buffered.Peek(2)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, false, err
