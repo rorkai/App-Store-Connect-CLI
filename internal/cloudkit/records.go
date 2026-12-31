@@ -184,9 +184,9 @@ var (
 	listJoiner = &lazyregexp.Regexp{Expr: `^(?:"[^"]*"|'[^']*')[\s)]*[,;]`}
 	// nextCondition matches a further condition: an optional NOT or ANY, a field
 	// and an operator, as in `region == US` or `NOT (region == US)`. IN counts
-	// only with a list and Apple's predicate words only in capitals or before a
-	// quoted value, so "Jack and Jill in Paris" stays a plain value.
-	nextCondition = &lazyregexp.Regexp{Expr: `^[\s(!]*(?i:(?:NOT|ANY|ALL|SOME|NONE)[\s(!]+)*["'\x60]?[A-Za-z_][\w.]*["'\x60]?(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT[_\s]+)?IN\s*[\[({])|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_?WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s|\s+(?:(?:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)\b|(?i:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)\s*["'{]))`}
+	// only with a list and Apple's predicate words only in capitals before
+	// a value or in any case before a quoted one, so "Jack and Jill in Paris" stays a plain value.
+	nextCondition = &lazyregexp.Regexp{Expr: `^[\s(!]*(?i:(?:NOT|ANY|ALL|SOME|NONE)[\s(!]+)*["'\x60]?[A-Za-z_][\w.]*["'\x60]?(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT[_\s]+)?IN\s*[\[({])|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_?WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s|\s+(?:(?:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)\s+\S|(?i:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)(?:\[\w+\])?\s*["'{]))`}
 )
 
 // hasSecondCondition looks for a second condition anywhere after a bare value,

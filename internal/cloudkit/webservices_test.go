@@ -347,6 +347,7 @@ func TestParseFilterRejectsTwoConditionsInOneExpression(t *testing.T) {
 		{expr: `title == salt and pepper`, want: "salt and pepper"},
 		{expr: `title == say "hi"`, want: `say "hi"`},
 		{expr: `title == cats and dogs like milk`, want: "cats and dogs like milk"},
+		{expr: `title == HOME AND AWAY MATCHES`, want: "HOME AND AWAY MATCHES"},
 		{expr: `title == "Rome", or "Paris"`, want: `Rome", or "Paris`},
 		{expr: `kind == form-data; name="a"; filename="b"`, want: `form-data; name="a"; filename="b"`},
 	} {
