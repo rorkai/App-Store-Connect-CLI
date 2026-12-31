@@ -199,8 +199,14 @@ Examples:
 				return d.RequiredFlag("--webhook-id")
 			}
 
-			if err := d.RejectBlankFlags(fs, "name", "url", "secret", "events"); err != nil {
-				return err
+			for _, flagName := range []string{"name", "url", "secret", "events"} {
+				// RejectBlankFlags splits at commas, which these values may contain.
+				if flagName != "events" && strings.TrimSpace(fs.Lookup(flagName).Value.String()) != "" {
+					continue
+				}
+				if err := d.RejectBlankFlags(fs, flagName); err != nil {
+					return err
+				}
 			}
 
 			attrs := asc.WebhookUpdateAttributes{}

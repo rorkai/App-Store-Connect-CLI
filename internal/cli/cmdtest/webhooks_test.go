@@ -189,26 +189,31 @@ func TestWebhooksValidationErrors(t *testing.T) {
 // TestWebhooksSendTheSecretUnchanged covers a secret that ends in a line break:
 // serve --secret-env checks signatures with the exact value.
 func TestWebhooksSendTheSecretUnchanged(t *testing.T) {
-	for _, args := range [][]string{
-		{"webhooks", "create", "--app", "APP_ID", "--name", "Builds", "--url", "https://example.com/webhook", "--events", "BUILD_UPLOAD_STATE_UPDATED", "--enabled", "true"},
-		{"webhooks", "update", "--webhook-id", "wh-1"},
+	for _, tc := range []struct {
+		request string
+		status  int
+		args    []string
+	}{
+		{"POST /v1/webhooks", http.StatusCreated, []string{"webhooks", "create", "--app", "APP_ID", "--name", "Builds", "--url", "https://example.com/webhook", "--events", "BUILD_UPLOAD_STATE_UPDATED", "--enabled", "true"}},
+		{"PATCH /v1/webhooks/wh-1", http.StatusOK, []string{"webhooks", "update", "--webhook-id", "wh-1"}},
 	} {
-		t.Run(args[1], func(t *testing.T) {
-			var body string
+		t.Run(tc.args[1], func(t *testing.T) {
+			var request, body string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				data, _ := io.ReadAll(r.Body)
-				body = string(data)
+				request, body = r.Method+" "+r.URL.Path, string(data)
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"data":{"type":"webhooks","id":"wh-1","attributes":{}}}`)
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, `{"data":{"type":"webhooks","id":"wh-1","attributes":{}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/webhooks/wh-1"}}`)
 			}))
 			defer server.Close()
 
-			_, stderr, err := runRootWithDeps(t, accessibilityServerClient(t, server), append(args, "--secret", "key\n")...)
+			_, stderr, err := runRootWithDeps(t, accessibilityServerClient(t, server), append(tc.args, "--secret", ",\n")...)
 			if err != nil {
 				t.Fatalf("run error: %v (stderr %q)", err, stderr)
 			}
-			if !strings.Contains(body, `"secret":"key\n"`) {
-				t.Errorf("sent another secret: %s", body)
+			if request != tc.request || !strings.Contains(body, `"secret":",\n"`) {
+				t.Errorf("sent %s %s", request, body)
 			}
 		})
 	}

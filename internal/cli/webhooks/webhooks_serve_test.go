@@ -897,9 +897,12 @@ func TestRunWebhookExecCommandStopsChildProcessesOnTimeout(t *testing.T) {
 		}
 	}()
 
-	command := fmt.Sprintf(`sh -c 'echo > "$1"; sleep 1; echo > "$2"' handler %q %q; true`, started, late)
+	command := fmt.Sprintf(`sh -c 'echo > "$1"; sleep 3; echo > "$2"' handler %q %q; true`, started, late)
 	if err := runWebhookExecCommand(ctx, command, []byte(`{"id":"evt-1"}`)); err == nil {
 		t.Fatal("expected the stopped command to fail")
+	}
+	if _, err := os.Stat(started); err != nil {
+		t.Fatalf("the child process never started: %v", err)
 	}
 	if _, err := os.Stat(late); !os.IsNotExist(err) {
 		t.Fatalf("the handler went on after its delivery was reported as failed: %v", err)
