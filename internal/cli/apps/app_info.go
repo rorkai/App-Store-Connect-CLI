@@ -534,17 +534,20 @@ Examples:
 						string(versionResource.Attributes.Platform),
 					)
 				}
-				return runAppInfoSetSingleLocale(d,
+				err := runAppInfoSetSingleLocale(d,
 					readCtx,
 					client,
-					resolvedAppID,
-					versionResource,
+					versionResource.ID,
 					localeValue,
 					copyFromLocaleValue,
 					inlineAttrs,
 					submitOpts,
 					output,
 				)
+				if line, hint := appInfoEditRecovery(readCtx, client, resolvedAppID, versionResource, err); line != "" {
+					err = shared.WithRecoveryHints(err, line, hint)
+				}
+				return err
 			}
 
 			if fromDirValue == "" {
@@ -604,15 +607,13 @@ func runAppInfoSetSingleLocale(
 	d *shared.Deps,
 	ctx context.Context,
 	client *asc.Client,
-	appID string,
-	version asc.Resource[asc.AppStoreVersionAttributes],
+	versionID string,
 	locale string,
 	copyFromLocale string,
 	attrs asc.AppStoreVersionLocalizationAttributes,
 	submitOpts shared.SubmitReadinessOptions,
 	output shared.OutputFlags,
 ) error {
-	versionID := version.ID
 	localizationOpts := []asc.AppStoreVersionLocalizationsOption{
 		asc.Limit[asc.AppStoreVersionLocalizationsOption](200),
 		asc.WithAppStoreVersionLocalizationLocales(appInfoSetRequestedLocales(locale, copyFromLocale)),
@@ -746,11 +747,7 @@ func runAppInfoSetSingleLocale(
 	}
 	resp, updateErr := client.UpdateAppStoreVersionLocalization(ctx, localizationID, updateAttrs.UpdateAttributes())
 	if updateErr != nil {
-		err := fmt.Errorf("apps info edit: %w", updateErr)
-		if line, hint := appInfoEditRecovery(ctx, client, appID, version, updateErr); line != "" {
-			err = shared.WithRecoveryHints(err, line, hint)
-		}
-		return err
+		return fmt.Errorf("apps info edit: %w", updateErr)
 	}
 	if err := d.PrintOutput(resp, *output.Output, *output.Pretty); err != nil {
 		return err
