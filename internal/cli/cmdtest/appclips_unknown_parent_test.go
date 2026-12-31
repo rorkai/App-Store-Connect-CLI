@@ -23,7 +23,11 @@ func TestAppClipListsReportAnUnknownParent(t *testing.T) {
 		{parent: "appClips", args: []string{"app-clips", "advanced-experiences", "list", "--app-clip-id", "123"}},
 		{parent: "appClips", args: []string{"app-clips", "advanced-experiences", "list", "--app-clip-id", "123", "--paginate"}},
 		{parent: "buildBundles", args: []string{"app-clips", "invocations", "list", "--build-bundle-id", "123"}},
+		{parent: "buildBundles", args: []string{"app-clips", "domain-status", "cache", "--build-bundle-id", "123"}},
+		{parent: "buildBundles", args: []string{"app-clips", "domain-status", "debug", "--build-bundle-id", "123"}},
 		{parent: "betaAppClipInvocations", args: []string{"app-clips", "invocations", "localizations", "list", "--invocation-id", "123"}},
+		{parent: "buildBundles", args: []string{"build-bundles", "app-clip", "cache-status", "view", "--id", "123"}},
+		{parent: "buildBundles", args: []string{"build-bundles", "app-clip", "debug-status", "view", "--id", "123"}},
 		{parent: "buildBundles", args: []string{"build-bundles", "app-clip", "invocations", "list", "--id", "123"}},
 		{parent: "buildBundles", args: []string{"build-bundles", "app-clip", "invocations", "list", "--id", "123", "--paginate"}},
 		{parent: "buildBundles", args: []string{"build-bundles", "app-clip", "invocations", "list", "--id", "123", "--limit", "5"}, firstError: `{"status":"404","code":"NOT_FOUND","title":"Not found","detail":"The request failed."},`},
@@ -36,5 +40,14 @@ func TestAppClipListsReportAnUnknownParent(t *testing.T) {
 				t.Fatalf("exit code = %d, want %d; stdout = %q, stderr = %q", code, rootcmd.ExitNotFound, stdout, stderr)
 			}
 		})
+	}
+}
+
+// An explicit null is no domain status, not an available one.
+func TestAppClipDomainStatusWithoutDataIsUnavailable(t *testing.T) {
+	client := stubClient(t, roundTripFunc(asctest.JSON(http.StatusOK, `{"data":null}`)))
+	stdout, _, err := runRootWithDeps(t, client, "app-clips", "domain-status", "cache", "--build-bundle-id", "123", "--output", "json")
+	if err != nil || !strings.Contains(stdout, `"available":false`) {
+		t.Fatalf("stdout = %q, error = %v; want an unavailable status", stdout, err)
 	}
 }

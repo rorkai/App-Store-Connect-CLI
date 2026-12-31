@@ -174,13 +174,7 @@ Examples:
 		IDUsage: "Build bundle ID",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			resp, err := client.GetBuildBundleAppClipDomainCacheStatus(ctx, id)
-			if err != nil {
-				if asc.IsNotFound(err) {
-					return asc.NewAppClipDomainStatusResult(id, nil), nil
-				}
-				return nil, err
-			}
-			return asc.NewAppClipDomainStatusResult(id, resp), nil
+			return asc.NewAppClipDomainStatusResult(id, resp, err)
 		},
 	})
 }
@@ -214,13 +208,7 @@ Examples:
 		IDUsage: "Build bundle ID",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			resp, err := client.GetBuildBundleAppClipDomainDebugStatus(ctx, id)
-			if err != nil {
-				if asc.IsNotFound(err) {
-					return asc.NewAppClipDomainStatusResult(id, nil), nil
-				}
-				return nil, err
-			}
-			return asc.NewAppClipDomainStatusResult(id, resp), nil
+			return asc.NewAppClipDomainStatusResult(id, resp, err)
 		},
 	})
 }

@@ -85,13 +85,21 @@ type AppClipDomainStatusResult struct {
 	Domains         []AppClipDomainStatusDomain `json:"domains,omitempty"`
 }
 
-// NewAppClipDomainStatusResult builds a CLI-friendly App Clip domain status result.
-func NewAppClipDomainStatusResult(buildBundleID string, resp *AppClipDomainStatusResponse) *AppClipDomainStatusResult {
+// NewAppClipDomainStatusResult turns the answer to a domain status read into a
+// CLI-friendly result. The status is unavailable when App Store Connect has none
+// for the build bundle; a build bundle that does not exist stays an error.
+func NewAppClipDomainStatusResult(buildBundleID string, resp *AppClipDomainStatusResponse, err error) (*AppClipDomainStatusResult, error) {
 	result := &AppClipDomainStatusResult{
 		BuildBundleID: buildBundleID,
 	}
-	if resp == nil {
-		return result
+	if IsNotFoundWithParent(err, ResourceTypeBuildBundles) {
+		return result, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil || resp.Data.ID == "" {
+		return result, nil
 	}
 	result.Available = true
 	result.StatusID = resp.Data.ID
@@ -99,7 +107,7 @@ func NewAppClipDomainStatusResult(buildBundleID string, resp *AppClipDomainStatu
 	if len(resp.Data.Attributes.Domains) > 0 {
 		result.Domains = resp.Data.Attributes.Domains
 	}
-	return result
+	return result, nil
 }
 
 // GetBuildBundlesForBuild retrieves build bundles for a build via include.

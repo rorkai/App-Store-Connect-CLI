@@ -41,13 +41,7 @@ Examples:
 		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, buildBundleID string) (any, error) {
 			resp, err := client.GetBuildBundleAppClipDomainCacheStatus(ctx, buildBundleID)
-			if err != nil {
-				if asc.IsNotFound(err) {
-					return asc.NewAppClipDomainStatusResult(buildBundleID, nil), nil
-				}
-				return nil, err
-			}
-			return asc.NewAppClipDomainStatusResult(buildBundleID, resp), nil
+			return asc.NewAppClipDomainStatusResult(buildBundleID, resp, err)
 		},
 	})
 }
@@ -67,13 +61,7 @@ Examples:
 		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, buildBundleID string) (any, error) {
 			resp, err := client.GetBuildBundleAppClipDomainDebugStatus(ctx, buildBundleID)
-			if err != nil {
-				if asc.IsNotFound(err) {
-					return asc.NewAppClipDomainStatusResult(buildBundleID, nil), nil
-				}
-				return nil, err
-			}
-			return asc.NewAppClipDomainStatusResult(buildBundleID, resp), nil
+			return asc.NewAppClipDomainStatusResult(buildBundleID, resp, err)
 		},
 	})
 }
