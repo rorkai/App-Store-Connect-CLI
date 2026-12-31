@@ -161,6 +161,21 @@ func readScreenshotInventory(ctx context.Context, client *asc.Client, setID stri
 	if err != nil {
 		return nil, nil, err
 	}
+	// The list can leave out a source checksum that the screenshot itself has.
+	for index, item := range response.Data {
+		if state := item.Attributes.AssetDeliveryState; item.ID == "" || state == nil || state.State != "COMPLETE" || strings.TrimSpace(item.Attributes.SourceFileChecksum) != "" {
+			continue
+		}
+		requestCtx, cancel := requestContext(ctx)
+		screenshot, err := client.GetAppScreenshot(requestCtx, item.ID)
+		cancel()
+		if err != nil && !asc.IsNotFound(err) {
+			return nil, nil, err
+		}
+		if err == nil {
+			response.Data[index].Attributes.SourceFileChecksum = screenshot.Data.Attributes.SourceFileChecksum
+		}
+	}
 	order, err := GetOrderedAppScreenshotIDs(ctx, client, setID)
 	if err != nil {
 		return nil, nil, err
@@ -261,12 +276,15 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	if set.ID != "" {
 		existing, order, err = readScreenshotInventory(ctx, cfg.Client, set.ID, cfg.RequestContext)
 		for range screenshotListedTwiceReads {
-			if err != nil || previous != nil || !screenshotListedTwice(existing, plan.Checksums) {
+			if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || previous != nil || !screenshotListedTwice(existing, plan.Checksums) {
 				break
 			}
 			if err = waitToReadScreenshotsAgain(ctx, cfg.Deps); err == nil {
 				existing, order, err = readScreenshotInventory(ctx, cfg.Client, set.ID, cfg.RequestContext)
 			}
+		}
+		if err == nil {
+			err = unclearScreenshotTwin(existing, plan.Checksums)
 		}
 		if err != nil {
 			return asc.AppScreenshotUploadResult{}, err
@@ -488,7 +506,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	progress.OrderedIDs = desired
 	inventory, current, err := replacementInventory(uploadCtx, cfg, set.ID)
 	for range screenshotListedTwiceReads {
-		if err != nil || len(current) <= len(desired) || !screenshotListedTwice(inventory, plan.Checksums) {
+		if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || err == nil && len(current) <= len(desired) || !screenshotListedTwice(inventory, plan.Checksums) {
 			break
 		}
 		if err = waitToReadScreenshotsAgain(uploadCtx, cfg.Deps); err == nil {
@@ -556,7 +574,6 @@ func screenshotListedTwice(inventory []asc.Resource[asc.AppScreenshotAttributes]
 	for _, checksum := range localChecksums {
 		seen[strings.ToLower(checksum)] = false
 	}
-	names := make(map[string]bool)
 	for _, item := range inventory {
 		checksum := strings.ToLower(strings.TrimSpace(item.Attributes.SourceFileChecksum))
 		found, local := seen[checksum]
@@ -565,12 +582,29 @@ func screenshotListedTwice(inventory []asc.Resource[asc.AppScreenshotAttributes]
 		}
 		if local {
 			seen[checksum] = true
-			names[item.Attributes.FileName] = true
 		}
 	}
-	return slices.ContainsFunc(inventory, func(item asc.Resource[asc.AppScreenshotAttributes]) bool {
-		return strings.TrimSpace(item.Attributes.SourceFileChecksum) == "" && names[item.Attributes.FileName]
-	})
+	return unclearScreenshotTwin(inventory, localChecksums) != nil
+}
+
+// unclearScreenshotTwin refuses a screenshot without a source checksum that has
+// the file name of one that matches a local file. Both IDs may stand for one
+// picture, so deleting the first could delete the one to keep.
+func unclearScreenshotTwin(inventory []asc.Resource[asc.AppScreenshotAttributes], localChecksums map[string]string) error {
+	matches := make(map[string]string)
+	for _, item := range inventory {
+		for _, checksum := range localChecksums {
+			if strings.EqualFold(checksum, strings.TrimSpace(item.Attributes.SourceFileChecksum)) {
+				matches[item.Attributes.FileName] = item.ID
+			}
+		}
+	}
+	for _, item := range inventory {
+		if own := matches[item.Attributes.FileName]; own != "" && strings.TrimSpace(item.Attributes.SourceFileChecksum) == "" {
+			return screenshotStateConflict(fmt.Errorf("the set lists %q as %q and %q, and the second has no source checksum, so both may be one picture; list the set again later, and if both stay, delete %q by hand and check the set before retrying", item.Attributes.FileName, own, item.ID, item.ID))
+		}
+	}
+	return nil
 }
 
 // screenshotsListedTwice names each screenshot that is not in desired but has

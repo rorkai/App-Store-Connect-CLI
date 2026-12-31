@@ -1646,6 +1646,7 @@ func TestScreenshotReplacementHandlesUnclearRemoteScreenshots(t *testing.T) {
 		// twinReads is how many reads list the local picture under a second ID.
 		twinReads    int
 		twinHasNoSum bool
+		listHasNoSum bool
 		wantDeleted  []string
 		wantErr      string
 	}{
@@ -1654,6 +1655,8 @@ func TestScreenshotReplacementHandlesUnclearRemoteScreenshots(t *testing.T) {
 		{name: "second ID goes away", before: []string{"by-hand"}, twinReads: 2, wantDeleted: []string{"by-hand"}},
 		{name: "second ID stays", before: []string{"by-hand"}, twinReads: 100, wantDeleted: []string{"by-hand"}, wantErr: `"01-home.png" as "new" and "twin"`},
 		{name: "second ID without a checksum goes away", before: []string{"new"}, twinReads: 2, twinHasNoSum: true},
+		{name: "second ID without a checksum stays", before: []string{"new"}, twinReads: 100, twinHasNoSum: true, wantErr: `"01-home.png" as "new" and "twin"`},
+		{name: "checksum only on the screenshot itself", before: []string{"new"}, listHasNoSum: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			filePath := writeAssetsTestPNGWithSize(t, t.TempDir(), "01-home.png", 1242, 2688)
@@ -1698,7 +1701,7 @@ func TestScreenshotReplacementHandlesUnclearRemoteScreenshots(t *testing.T) {
 					var items []string
 					for _, item := range listed() {
 						sum := "null"
-						if item.checksum != "" {
+						if item.checksum != "" && !test.listHasNoSum {
 							sum = strconv.Quote(item.checksum)
 						}
 						items = append(items, fmt.Sprintf(`{"type":"appScreenshots","id":%q,"attributes":{"fileName":%q,"sourceFileChecksum":%s,"assetDeliveryState":{"state":"COMPLETE"}}}`, item.id, item.name, sum))
@@ -1727,6 +1730,8 @@ func TestScreenshotReplacementHandlesUnclearRemoteScreenshots(t *testing.T) {
 					w.WriteHeader(http.StatusOK)
 				case "PATCH /v1/appScreenshots/new", "GET /v1/appScreenshots/new":
 					writeAssetsTestJSON(w, http.StatusOK, asctest.CompletedScreenshot(t, "new", filePath))
+				case "GET /v1/appScreenshots/by-hand", "GET /v1/appScreenshots/by-hand-2", "GET /v1/appScreenshots/twin":
+					writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":%q,"attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`, strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")))
 				default:
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
 					http.Error(w, "unexpected request", http.StatusNotFound)
