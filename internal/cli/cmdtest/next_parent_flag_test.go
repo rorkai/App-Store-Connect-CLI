@@ -8,6 +8,7 @@ import "testing"
 func TestListsAcceptParentFlagWithNext(t *testing.T) {
 	runPaginateFromNextCases(t, []paginateFromNextCase{
 		{args: []string{"accessibility", "list", "--app", "app-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/accessibilityDeclarations?cursor=AQ&limit=200", dataType: "accessibilityDeclarations", deps: true},
+		{args: []string{"accessibility", "list", "--app", "com.example.app"}, firstURL: "https://api.appstoreconnect.apple.com/v1/apps/123456789/accessibilityDeclarations?cursor=AQ&limit=200", dataType: "accessibilityDeclarations", deps: true},
 		{args: []string{"asset-library", "placements", "list", "--event-localization-id", "loc-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/appEventLocalizations/loc-1/placements?cursor=AQ&limit=200", dataType: "appAssetLibraryPlacements", deps: true},
 		{args: []string{"asset-library", "images", "list", "--library-id", "lib-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/appAssetLibraries/lib-1/images?cursor=AQ&limit=200", dataType: "appAssetLibraryImages", deps: true},
 		{args: []string{"asset-library", "placements", "list", "--image-id", "img-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/appAssetLibraryImages/img-1/placements?cursor=AQ&limit=200", dataType: "appAssetLibraryPlacements", deps: true},

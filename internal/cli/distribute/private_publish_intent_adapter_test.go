@@ -557,3 +557,15 @@ func adapterTestIntentReceipt(intent core.PrivatePublishIntent) core.PublishRece
 type noOpVerifier struct{}
 
 func (noOpVerifier) Verify(context.Context, core.VerifyRequest) error { return nil }
+
+func TestValidatePrivateIntentDestinationURLAcceptsPathLinksOfABucketWithADot(t *testing.T) {
+	binding := privatePublishIntentBinding{DownloadEndpoint: "https://s3.example.com", Bucket: "builds.example", AddressingStyle: "virtual"}
+	const link = "https://s3.example.com/builds.example/app/a.ipa?X-Amz-Signature=one"
+	if err := validatePrivateIntentDestinationURL(link, "app/a.ipa", binding); err != nil {
+		t.Fatal(err)
+	}
+	binding.Bucket = "other.example"
+	if err := validatePrivateIntentDestinationURL(link, "app/a.ipa", binding); err == nil {
+		t.Fatal("accepted a link to another bucket")
+	}
+}

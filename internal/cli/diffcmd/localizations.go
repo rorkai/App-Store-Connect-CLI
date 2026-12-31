@@ -3,6 +3,7 @@ package diffcmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -190,6 +191,9 @@ Modes:
 
 func readAndValidateLocalLocalizations(inputPath string) (map[string]map[string]string, error) {
 	valuesByLocale, err := shared.ReadLocalizationStrings(inputPath, nil)
+	if errors.Is(err, shared.ErrLocaleNotInferred) {
+		return nil, fmt.Errorf("%w from %q; name the file after its locale, such as en-US.strings", shared.ErrLocaleNotInferred, inputPath)
+	}
 	if err != nil {
 		return nil, err
 	}
