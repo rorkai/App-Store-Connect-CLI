@@ -1258,12 +1258,12 @@ func waitForUploadedPreview(ctx context.Context, client *asc.Client, result asc.
 	return result, nil
 }
 
-// waitForReplacementVideo waits until App Store Connect processed the video of
-// a delivered preview. The asset delivery state turns COMPLETE minutes earlier
-// and says nothing about the video.
+// waitForReplacementVideo waits until App Store Connect reports the video of a
+// delivered preview as COMPLETE. The asset delivery state turns COMPLETE minutes
+// earlier and says nothing about the video, so a missing video state is no proof.
 func waitForReplacementVideo(ctx context.Context, client *asc.Client, item asc.AssetUploadResultItem) (asc.AssetUploadResultItem, error) {
 	tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker)
-	if video := tracker.observed(item.AssetID); video == nil || video.State == "COMPLETE" {
+	if video := tracker.observed(item.AssetID); video != nil && video.State == "COMPLETE" {
 		return item, nil
 	}
 	state, err := waitForAssetDeliveryState(ctx, item.AssetID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
@@ -1272,10 +1272,19 @@ func waitForReplacementVideo(ctx context.Context, client *asc.Client, item asc.A
 			return nil, err
 		}
 		tracker.observe(item.AssetID, resp.Data.Attributes)
-		return tracker.observed(item.AssetID), nil
+		if delivery := resp.Data.Attributes.AssetDeliveryState; delivery != nil && strings.EqualFold(strings.TrimSpace(delivery.State), "FAILED") {
+			return &asc.AssetDeliveryState{State: "FAILED", Errors: delivery.Errors}, nil
+		}
+		return previewVideoState(resp.Data.Attributes), nil
 	})
 	if err != nil {
-		item.State = cmp.Or(state, item.State)
+		// A stale or missing video state does not undo the confirmed upload.
+		if state == "FAILED" || previewCommitted(state) {
+			item.State = state
+		}
+		if state == "" {
+			err = fmt.Errorf("App Store Connect did not report whether the video is processed: %w", err)
+		}
 		return item, asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("wait for preview %s video processing: %w", item.AssetID, err))
 	}
 	return item, nil
@@ -1619,6 +1628,7 @@ type previewUploadFailure struct {
 	Item     asc.AssetUploadResultItem
 	Err      error
 	Left     []asc.Resource[asc.AppPreviewAttributes] // replaced previews still in the set
+	Kept     bool                                     // the new previews were not rolled back
 }
 
 func (e *previewUploadFailure) Error() string {
@@ -1729,7 +1739,7 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 		results = append(results, item...)
 	}
 	if failure, ok := errors.AsType[*previewUploadFailure](err); ok {
-		if len(deleted) > 0 || keepProcessing && previewCommitted(failure.Item.State) {
+		if len(deleted) > 0 || failure.Kept || keepProcessing && previewCommitted(failure.Item.State) {
 			failure.Err, failure.Left = explain(failure.Err), left
 		}
 		return results, err
@@ -1737,6 +1747,15 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 	if finish != nil {
 		if err := finish(uploadCtx, results); err != nil {
 			return results, explain(err)
+		}
+		// finish set the poster frames, but only the video state proves that a
+		// replaced preview can go.
+		if mode, _ := uploadCtx.Value(previewUploadModeKey{}).(previewUploadMode); len(left) > 0 && !mode.noWait {
+			for i := range results {
+				if results[i], err = waitForReplacementVideo(uploadCtx, client, results[i]); err != nil {
+					return results, explain(err)
+				}
+			}
 		}
 	}
 	remaining, err := deleteExistingPreviews(uploadCtx, client, left)
@@ -1887,6 +1906,10 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 		for i := range results {
 			var err error
 			if results[i], err = waitForReplacementVideo(uploadCtx, client, results[i]); err != nil {
+				if mode.posterFrame {
+					// With --time-code, delivered previews stay even if a video fails.
+					return results, &previewUploadFailure{FilePath: files[i], Item: results[i], Err: err, Kept: true}
+				}
 				return fail(files[i], results[i], err, results)
 			}
 		}

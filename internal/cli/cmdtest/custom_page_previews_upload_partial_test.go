@@ -98,7 +98,7 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 					return conflict("preview commit conflict"), nil
 				case (req.Method == http.MethodPatch || req.Method == http.MethodGet) && strings.HasPrefix(req.URL.Path, "/v1/appPreviews/preview-"):
 					id := strings.TrimPrefix(req.URL.Path, "/v1/appPreviews/")
-					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appPreviews","id":%q,"attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`, id)), nil
+					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appPreviews","id":%q,"attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`, id)), nil
 				case req.Method == http.MethodDelete:
 					deletions = append(deletions, req.URL.Path)
 					switch req.URL.Path {

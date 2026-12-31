@@ -485,6 +485,11 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 		{name: "refused with errors but no video state", members: []string{"old-1"}, states: []string{"COMPLETE", "ERRORS_ONLY"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "SPEC_MISMATCH"},
 		{name: "video still processing after delivery", members: []string{"old-1"}, states: []string{"VIDEO_PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "not replaced yet: old-1"},
 		{name: "video still processing in a full set with a poster frame", members: []string{"old-1", "old-2"}, states: []string{"VIDEO_PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "not replaced yet: old-1, old-2"},
+		{name: "video state never reported", files: 1, members: []string{"old-1"}, states: []string{"UNREPORTED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "did not report whether the video is processed"},
+		{name: "video state never reported with a poster frame", files: 1, members: []string{"old-1"}, states: []string{"UNREPORTED"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1"},
+		{name: "video state only reported at the reservation", files: 1, members: []string{"old-1"}, states: []string{"STALE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1"},
+		{name: "refused later without a video state", files: 1, members: []string{"old-1"}, states: []string{"LEGACY_FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "delivery failed"},
+		{name: "refused before the next slot with a poster frame", files: 3, members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "SPEC_MISMATCH"},
 		{name: "refused in a full set", members: []string{"old-1", "old-2"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "existing previews already deleted: old-2; previews not replaced yet: old-1"},
 		{name: "first of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"FAILED", "COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2"}, wantErr: "already deleted: old-3; previews still in the set: old-1, old-2", notInErr: "once the new ones"},
 		{name: "last of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"COMPLETE", "COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}, wantErr: "already deleted: old-3, old-2, old-1"},
@@ -506,6 +511,7 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 				writePreviewFile(t, filepath.Join(dir, fmt.Sprintf("0%d.mov", i+1)))
 			}
 			members, created, frames := slices.Clone(tc.members), 0, 0
+			reads := map[string]int{}
 			preview := func(id string) string {
 				state, assetState, checksum := "COMPLETE", "COMPLETE", ""
 				if id == tc.reuses {
@@ -519,6 +525,18 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 				}
 				if state == "PROCESSING" {
 					assetState = "UPLOAD_COMPLETE"
+				}
+				noVideo := state == "UNREPORTED"
+				if state == "STALE" { // only the reservation reports a video state
+					state, noVideo = "AWAITING_UPLOAD", reads[id] > 0
+				}
+				if state == "LEGACY_FAILED" { // fails later, without a video state
+					if state, noVideo = "PROCESSING", reads[id] > 1; noVideo {
+						assetState = "FAILED"
+					}
+				}
+				if noVideo {
+					return fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"previewFrameTimeCode":"00:00:01:00","assetDeliveryState":{"state":%q},"uploadOperations":[{"method":"PUT","url":"https://upload.example/part","length":1,"offset":0}]}}`, id, assetState)
 				}
 				videoState := fmt.Sprintf(`"state":%q,`, strings.TrimPrefix(state, "VIDEO_"))
 				if state == "ERRORS_ONLY" {
@@ -566,6 +584,9 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 					members = slices.DeleteFunc(members, func(member string) bool { return member == id })
 					return jsonHTTPResponse(http.StatusNoContent, ""), nil
 				case slices.Contains(members, id):
+					if req.Method == http.MethodGet {
+						reads[id]++
+					}
 					if req.Method == http.MethodPatch {
 						body, _ := io.ReadAll(req.Body)
 						if strings.Contains(string(body), "previewFrameTimeCode") {
