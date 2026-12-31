@@ -2,6 +2,8 @@ package xcode
 
 import (
 	"debug/macho"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -62,11 +64,13 @@ func (app *simulatorAppSnapshot) incompatibilities(list simulatorInventory, targ
 			reasons = append(reasons, "it is built for iPad only and the simulator is an iPhone")
 		}
 	}
-	built := machOArchitectures(app.executable)
-	if len(built) > 0 && len(architectures) > 0 && !slices.ContainsFunc(built, func(architecture string) bool {
-		return slices.Contains(architectures, architecture)
-	}) {
-		reasons = append(reasons, fmt.Sprintf("it is built for %s and the simulator runs %s", strings.Join(built, ", "), strings.Join(architectures, ", ")))
+	if len(architectures) > 0 {
+		built := machOArchitectures(app.executable)
+		if len(built) > 0 && !slices.ContainsFunc(built, func(architecture string) bool {
+			return slices.Contains(architectures, architecture)
+		}) {
+			reasons = append(reasons, fmt.Sprintf("it is built for %s and the simulator runs %s", strings.Join(built, ", "), strings.Join(architectures, ", ")))
+		}
 	}
 	return reasons
 }
@@ -94,16 +98,32 @@ func systemVersionParts(version string) ([]uint64, bool) {
 	return parts, true
 }
 
-// machOArchitectures names the architectures of an executable, or none when it
-// cannot be read or holds one this check does not know.
+// machOArchitectures names the architectures of an executable from its first
+// bytes, or none when it is not one or holds one this check does not know.
 func machOArchitectures(executable io.ReaderAt) []string {
+	const (
+		fatHeaderSize = 8
+		fatEntrySize  = 20
+		maxFatEntries = 16
+	)
+	header := make([]byte, fatHeaderSize+maxFatEntries*fatEntrySize)
+	n, err := executable.ReadAt(header, 0)
+	if err != nil && !errors.Is(err, io.EOF) || n < fatHeaderSize {
+		return nil
+	}
+
 	var cpus []macho.Cpu
-	if fat, err := macho.NewFatFile(executable); err == nil {
-		for _, architecture := range fat.Arches {
-			cpus = append(cpus, architecture.Cpu)
+	switch magic := binary.LittleEndian.Uint32(header); {
+	case magic == macho.Magic64 || magic == macho.Magic32:
+		cpus = append(cpus, macho.Cpu(binary.LittleEndian.Uint32(header[4:])))
+	case binary.BigEndian.Uint32(header) == macho.MagicFat:
+		count := binary.BigEndian.Uint32(header[4:])
+		if count > maxFatEntries {
+			return nil
 		}
-	} else if file, err := macho.NewFile(executable); err == nil {
-		cpus = append(cpus, file.Cpu)
+		for entry := range int(count) {
+			cpus = append(cpus, macho.Cpu(binary.BigEndian.Uint32(header[fatHeaderSize+entry*fatEntrySize:])))
+		}
 	}
 	var names []string
 	for _, cpu := range cpus {

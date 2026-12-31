@@ -115,10 +115,11 @@ func InstallSimulator(ctx context.Context, options SimulatorInstallOptions) (*as
 		result.Boot = &asc.XcodeSimulatorInstallBoot{AlreadyBooted: booted}
 		// bootstatus -b boots the simulator when needed and returns once it is
 		// ready. It does not open the Simulator app.
-		if _, err := simulatorInstallRun(ctx, "simctl", "bootstatus", options.UDID, "-b"); err != nil {
-			if contextErr := ctx.Err(); contextErr != nil {
-				return result, contextErr
-			}
+		_, err := simulatorInstallRun(ctx, "simctl", "bootstatus", options.UDID, "-b")
+		if contextErr := ctx.Err(); contextErr != nil {
+			return result, contextErr
+		}
+		if err != nil {
 			return result, fmt.Errorf("simulator could not be booted")
 		}
 		result.Boot.Booted = true
@@ -173,10 +174,11 @@ func InstallSimulator(ctx context.Context, options SimulatorInstallOptions) (*as
 	result.Verified = true
 	if options.Launch {
 		result.Launch = &asc.XcodeInstallLaunch{}
-		if _, err := simulatorInstallRun(ctx, "simctl", "launch", options.UDID, installed.BundleID); err != nil {
-			if contextErr := ctx.Err(); contextErr != nil {
-				return result, contextErr
-			}
+		_, err := simulatorInstallRun(ctx, "simctl", "launch", options.UDID, installed.BundleID)
+		if contextErr := ctx.Err(); contextErr != nil {
+			return result, contextErr
+		}
+		if err != nil {
 			return result, fmt.Errorf("the app was installed and verified, but the simulator could not launch it")
 		}
 		result.Launch.Started = true
@@ -347,6 +349,14 @@ func runSimulatorInstallCommand(ctx context.Context, args ...string) ([]byte, er
 	cmd, err := trustedXcodeCommand(ctx, "xcrun", args, nil)
 	if err != nil {
 		return nil, err
+	}
+	if len(args) > 1 && args[1] == "bootstatus" {
+		// A slow boot repeats its progress for as long as it takes, so the
+		// output is dropped instead of limited. The deadline still applies.
+		if runXcodeCommand(cmd) != nil {
+			return nil, errors.New("simctl operation failed")
+		}
+		return nil, nil
 	}
 	stop := func() {
 		if cmd.Cancel != nil {
