@@ -108,7 +108,7 @@ func TestSubscriptionsAllTerritories(t *testing.T) {
 				reg.Register(asctest.GET("/v1/subscriptions/sub-1/subscriptionAvailability"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":false}}}`))
 				reg.Register(asctest.GET("/v1/subscriptionAvailabilities/avail-1/availableTerritories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+monthlyTerritory+`],"links":{}}`))
 			},
-			wantErr: "asc subscriptions pricing availability edit --app 123456789 --subscription-id sub-1 --all-territories --available-in-new-territories=false`",
+			wantErr: "asc subscriptions pricing availability edit --app 123456789 --subscription-id sub-1 --all-territories`",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
