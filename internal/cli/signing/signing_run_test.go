@@ -609,6 +609,28 @@ func TestWithSigningRunInputDataClearsMutableInputs(t *testing.T) {
 	}
 }
 
+func TestWithSigningRunInputDataLimitsProfilesTogether(t *testing.T) {
+	profile := make([]byte, signingRunInputLimit)
+	reads := 0
+	err := withSigningRunInputData(
+		signingRunOptions{IdentityPath: "identity", ProfilePaths: slices.Repeat([]string{"profile"}, 100)},
+		func(path string, _ int64, _ bool) ([]byte, error) {
+			if path == "identity" {
+				return nil, nil
+			}
+			reads++
+			return profile, nil
+		},
+		func(_, _ []byte, _ [][]byte) error {
+			t.Fatal("operation must not run after the limit is exceeded")
+			return nil
+		},
+	)
+	if !errors.Is(err, errSigningInputUnsupported) || reads != signingRunProfilesLimit/signingRunInputLimit+1 {
+		t.Fatalf("error = %v after %d reads, want the total limit to stop reading", err, reads)
+	}
+}
+
 func TestWithSigningRunInputDataClearsEarlierInputsOnReadFailure(t *testing.T) {
 	identity := []byte("private-pkcs12")
 	profileErr := errors.New("profile read failed")

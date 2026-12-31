@@ -159,7 +159,7 @@ func TestInstallSigningRunProfileRejectsCanceledContextBeforeDiscovery(t *testin
 	}
 	t.Cleanup(func() { signingRunProfileInstallDirFn = previous })
 
-	_, err := installSigningRunProfile(ctx, "A7EFEF21-3432-404F-A488-083800B570FF", []byte("profile"), strings.Repeat("A", sha256.Size*2), func(signingRunProfileInstall) error {
+	_, err := newSigningRunProfileInstaller()(ctx, "A7EFEF21-3432-404F-A488-083800B570FF", []byte("profile"), strings.Repeat("A", sha256.Size*2), func(signingRunProfileInstall) error {
 		t.Fatal("canceled installation must not journal a profile")
 		return nil
 	})
@@ -538,7 +538,7 @@ func TestInstallSigningRunProfileReusesAndProtectsExistingFiles(t *testing.T) {
 	digest := strings.ToUpper(hex.EncodeToString(digestBytes[:]))
 	journaled := signingRunProfileInstall{}
 	var stagedDigests []string
-	installed, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(planned signingRunProfileInstall) error {
+	installed, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(planned signingRunProfileInstall) error {
 		journaled = planned
 		stagedDigests = append(stagedDigests, planned.StagedDigest)
 		return nil
@@ -554,14 +554,14 @@ func TestInstallSigningRunProfileReusesAndProtectsExistingFiles(t *testing.T) {
 	if !reflect.DeepEqual(stagedDigests, wantStagedDigests) {
 		t.Fatalf("staged journal digests = %v, want %v", stagedDigests, wantStagedDigests)
 	}
-	reused, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error {
+	reused, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error {
 		t.Fatal("reused profile must not create a new journal entry")
 		return nil
 	})
 	if err != nil || reused.Created {
 		t.Fatalf("reuse = %+v, %v", reused, err)
 	}
-	if _, err := installSigningRunProfile(context.Background(), uuid, []byte("different"), strings.Repeat("A", 64), func(signingRunProfileInstall) error { return nil }); err == nil {
+	if _, err := newSigningRunProfileInstaller()(context.Background(), uuid, []byte("different"), strings.Repeat("A", 64), func(signingRunProfileInstall) error { return nil }); err == nil {
 		t.Fatal("expected different existing profile conflict")
 	}
 	if err := removeSigningRunProfile(installed); err != nil {
@@ -652,7 +652,8 @@ func TestSigningRunOwnsOnlyTheProfilesItInstalled(t *testing.T) {
 				signingRunProfileInstallDirFn, signingRunStateAnchorFn = previousInstallDir, previousStateAnchor
 				signingRunRecoveryRemoveSearchEntryFn, signingRunRecoveryDeleteKeychainFn = previousRemoveSearch, previousDeleteKeychain
 			})
-			signingRunProfileInstallDirFn = func(context.Context) (string, error) { return profileDir, nil }
+			lookups := 0
+			signingRunProfileInstallDirFn = func(context.Context) (string, error) { lookups++; return profileDir, nil }
 			signingRunStateAnchorFn = func() (*signingRunStateAnchor, error) {
 				root, err := rootfs.New(stateDir)
 				return &signingRunStateAnchor{root: root, relative: "."}, err
@@ -669,8 +670,9 @@ func TestSigningRunOwnsOnlyTheProfilesItInstalled(t *testing.T) {
 			if test.crash {
 				deps.RemoveProfile = func(signingRunProfileInstall) error { return cleanupErr }
 			}
+			installProfile := newSigningRunProfileInstaller()
 			deps.InstallProfile = func(ctx context.Context, uuid string, data []byte, digest string, record func(signingRunProfileInstall) error) (signingRunProfileInstall, error) {
-				install, err := installSigningRunProfile(ctx, uuid, data, digest, record)
+				install, err := installProfile(ctx, uuid, data, digest, record)
 				if test.interrupt && uuid == widgetUUID {
 					cancel()
 				}
@@ -686,6 +688,9 @@ func TestSigningRunOwnsOnlyTheProfilesItInstalled(t *testing.T) {
 			receipt, runErr := runSigningEnvironment(ctx, deps, signingRunOptions{Child: []string{"tool"}}, profiles, inspection, nil)
 			if test.wantErr == nil && runErr != nil || test.wantErr != nil && (runErr == nil || !strings.Contains(runErr.Error(), test.wantErr.Error())) {
 				t.Fatalf("error = %v, want %v", runErr, test.wantErr)
+			}
+			if lookups != 1 {
+				t.Fatalf("profile directory lookups = %d, want 1", lookups)
 			}
 			if childRan != test.wantChild {
 				t.Fatalf("child ran = %t, want %t", childRan, test.wantChild)
@@ -726,7 +731,7 @@ func TestInstallSigningRunProfileRetainsOwnershipAfterJournalFailure(t *testing.
 	digest := hex.EncodeToString(digestBytes[:])
 	journalErr := errors.New("journal unavailable")
 
-	installed, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error {
+	installed, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error {
 		return journalErr
 	})
 	if !errors.Is(err, journalErr) {
@@ -774,7 +779,7 @@ func TestInstallSigningRunProfilePreservesStagedReplacementAfterJournalFailure(t
 	journalErr := errors.New("journal unavailable")
 	var planned signingRunProfileInstall
 
-	installed, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(candidate signingRunProfileInstall) error {
+	installed, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(candidate signingRunProfileInstall) error {
 		planned = candidate
 		if removeErr := os.Remove(candidate.StagedPath); removeErr != nil {
 			t.Fatalf("remove original staged profile: %v", removeErr)
@@ -815,7 +820,7 @@ func TestInstallSigningRunProfileRejectsStagedReplacementBeforePublish(t *testin
 	digest := hex.EncodeToString(digestBytes[:])
 	var planned signingRunProfileInstall
 
-	installed, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(candidate signingRunProfileInstall) error {
+	installed, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(candidate signingRunProfileInstall) error {
 		planned = candidate
 		if removeErr := os.Remove(candidate.StagedPath); removeErr != nil {
 			t.Fatalf("remove original staged profile: %v", removeErr)
@@ -882,7 +887,7 @@ func TestInstallSigningRunProfileRejectsOversizedExistingFile(t *testing.T) {
 	if err := file.Close(); err != nil {
 		t.Fatalf("close oversized profile: %v", err)
 	}
-	_, err = installSigningRunProfile(context.Background(), uuid, []byte("profile"), strings.Repeat("A", sha256.Size*2), func(signingRunProfileInstall) error {
+	_, err = newSigningRunProfileInstaller()(context.Background(), uuid, []byte("profile"), strings.Repeat("A", sha256.Size*2), func(signingRunProfileInstall) error {
 		t.Fatal("oversized existing profile must not create a journal entry")
 		return nil
 	})
@@ -900,7 +905,7 @@ func TestRemoveSigningRunProfileRefusesReplacement(t *testing.T) {
 	data := []byte("signed-profile")
 	digestBytes := sha256.Sum256(data)
 	digest := strings.ToUpper(hex.EncodeToString(digestBytes[:]))
-	installed, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error { return nil })
+	installed, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error { return nil })
 	if err != nil {
 		t.Fatalf("installSigningRunProfile: %v", err)
 	}
@@ -925,7 +930,7 @@ func TestRemoveSigningRunProfileSupportsFullInputLimit(t *testing.T) {
 	digestBytes := sha256.Sum256(data)
 	digest := hex.EncodeToString(digestBytes[:])
 
-	installed, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error {
+	installed, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error {
 		return nil
 	})
 	if err != nil {
@@ -1237,7 +1242,7 @@ func TestRemoveSigningRunProfilePreservesReplacementDuringCleanup(t *testing.T) 
 	replacement := []byte("replacement")
 	digestBytes := sha256.Sum256(data)
 	digest := strings.ToUpper(hex.EncodeToString(digestBytes[:]))
-	installed, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error { return nil })
+	installed, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error { return nil })
 	if err != nil {
 		t.Fatalf("installSigningRunProfile: %v", err)
 	}
@@ -1269,7 +1274,7 @@ func TestRemoveSigningRunProfileRecoversQuarantinedProfile(t *testing.T) {
 	data := []byte("signed-profile")
 	digestBytes := sha256.Sum256(data)
 	digest := strings.ToUpper(hex.EncodeToString(digestBytes[:]))
-	installed, err := installSigningRunProfile(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error { return nil })
+	installed, err := newSigningRunProfileInstaller()(context.Background(), uuid, data, digest, func(signingRunProfileInstall) error { return nil })
 	if err != nil {
 		t.Fatalf("installSigningRunProfile: %v", err)
 	}

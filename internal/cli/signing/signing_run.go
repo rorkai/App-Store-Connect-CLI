@@ -37,6 +37,7 @@ const (
 	signingRunPurposeReleaseTesting  = "release-testing"
 	signingRunPurposeAppStoreConnect = "app-store-connect"
 	signingRunInputLimit             = 16 << 20
+	signingRunProfilesLimit          = 32 << 20
 	signingRunPasswordLimit          = 64 << 10
 )
 
@@ -540,12 +541,18 @@ func withSigningRunInputData(
 	}
 	defer clear(identityData)
 	profiles := make([][]byte, 0, len(options.ProfilePaths))
+	profilesSize := 0
 	for _, path := range options.ProfilePaths {
 		profileData, err := readFile(path, signingRunInputLimit, false)
 		if err != nil {
 			return signingInputReadError("--profile", fmt.Errorf("signing run: read profile: %w", err))
 		}
 		defer clear(profileData)
+		profilesSize += len(profileData)
+		if profilesSize > signingRunProfilesLimit {
+			return signingInputReadError("--profile", fmt.Errorf("signing run: read profile: %w",
+				signingInputCheckErrorf(errSigningInputUnsupported, "the provisioning profiles together exceed the %d-byte limit", signingRunProfilesLimit)))
+		}
 		profiles = append(profiles, profileData)
 	}
 	var passwordData []byte

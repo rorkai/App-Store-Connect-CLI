@@ -73,7 +73,7 @@ func platformSigningRunDeps(d *shared.Deps) signingRunDeps {
 		SetKeychainSearchList:     setKeychainSearchList,
 		RemoveKeychainSearchEntry: removeKeychainSearchEntry,
 		DeleteKeychain:            deleteSigningRunKeychain,
-		InstallProfile:            installSigningRunProfile,
+		InstallProfile:            newSigningRunProfileInstaller(),
 		RemoveProfile:             removeSigningRunProfile,
 		RunChild:                  func(ctx context.Context, argv []string) error { return runSigningRunChild(ctx, d.After, argv) },
 	}
@@ -665,14 +665,26 @@ func deleteSigningRunKeychain(ctx context.Context, keychainPath string) error {
 	return nil
 }
 
-func installSigningRunProfile(ctx context.Context, uuid string, data []byte, digest string, recordCreate func(signingRunProfileInstall) error) (result signingRunProfileInstall, resultErr error) {
-	if err := ctx.Err(); err != nil {
-		return signingRunProfileInstall{}, err
+// newSigningRunProfileInstaller returns an installer for one run. It looks up
+// the profile directory, which starts xcodebuild, only for the first profile.
+func newSigningRunProfileInstaller() func(context.Context, string, []byte, string, func(signingRunProfileInstall) error) (signingRunProfileInstall, error) {
+	installDir := ""
+	return func(ctx context.Context, uuid string, data []byte, digest string, recordCreate func(signingRunProfileInstall) error) (signingRunProfileInstall, error) {
+		if err := ctx.Err(); err != nil {
+			return signingRunProfileInstall{}, err
+		}
+		if installDir == "" {
+			dir, err := signingRunProfileInstallDirFn(ctx)
+			if err != nil {
+				return signingRunProfileInstall{}, err
+			}
+			installDir = dir
+		}
+		return installSigningRunProfile(ctx, installDir, uuid, data, digest, recordCreate)
 	}
-	installDir, err := signingRunProfileInstallDirFn(ctx)
-	if err != nil {
-		return signingRunProfileInstall{}, err
-	}
+}
+
+func installSigningRunProfile(ctx context.Context, installDir, uuid string, data []byte, digest string, recordCreate func(signingRunProfileInstall) error) (result signingRunProfileInstall, resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return signingRunProfileInstall{}, err
 	}
