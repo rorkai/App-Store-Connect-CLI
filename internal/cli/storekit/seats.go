@@ -63,8 +63,12 @@ func unknownClaimError(requestID string, err error) error {
 	if apiErr, ok := errors.AsType[*storekitapi.APIError](err); ok && apiErr.StatusCode < http.StatusInternalServerError && apiErr.StatusCode != http.StatusRequestTimeout {
 		return err
 	}
-	const hint = "The seat may be claimed. Run the same command again with the same --request-id%s: Apple then returns the existing claim instead of claiming another seat."
-	return shared.WithRecoveryHints(err, fmt.Sprintf(hint, " ("+asc.SanitizeTerminalText(requestID)+")"), shared.JSONHint(fmt.Sprintf(hint, "")))
+	const placeholder = "REQUEST_ID"
+	value, ok := shared.ShellQuote(requestID)
+	if !ok {
+		value = placeholder
+	}
+	return shared.WithRecoveryTemplate(err, "The seat may be claimed. Run the same command again with the same --request-id "+placeholder+": Apple then returns the existing claim instead of claiming another seat.", placeholder, value)
 }
 
 func groupsSeatsUnclaimCommand(d *shared.Deps) *ffcli.Command {
