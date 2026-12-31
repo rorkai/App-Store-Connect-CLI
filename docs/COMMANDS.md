@@ -79,7 +79,7 @@ asc <subcommand> [flags]
 - `accessibility` - Manage accessibility declarations.
 - `encryption` - Manage app encryption declarations and documents.
 - `eula` - Manage End User License Agreements (EULA).
-- `agreements` - Manage agreements in App Store Connect.
+- `agreements` - List EULA territories.
 - `app-clips` - Manage App Clip experiences and invocations.
 - `android-ios-mapping` - Manage Android-to-iOS app mapping details.
 - `marketplace` - Manage marketplace resources.

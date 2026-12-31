@@ -51,7 +51,7 @@ func TestAnalyticsHierarchyListCommands(t *testing.T) {
 			args:      []string{"analytics", "requests", "list", "--app", "123456789", "--limit", "50", "--paginate"},
 			wantPath:  "/v1/apps/123456789/analyticsReportRequests",
 			wantQuery: url.Values{"limit": {"50"}},
-			body:      `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/123456789/analyticsReportRequests?limit=50"}}`,
+			body:      `{"data":[{"type":"analyticsReportRequests","id":"REQ-1","attributes":{"accessType":"ONGOING"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/123456789/analyticsReportRequests?limit=50"}}`,
 		},
 		{
 			name:      "segments list continues the instance it names",
@@ -151,5 +151,28 @@ func TestAnalyticsRequestsListChecksThatTheRequestBelongsToTheApp(t *testing.T) 
 				t.Fatalf("exit = %d, stdout = %q, stderr = %q, want exit %d", code, stdout, stderr, test.wantCode)
 			}
 		})
+	}
+}
+
+func TestAnalyticsRequestsNamesRequestWhenAppHasNone(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const want = "asc analytics request --app 123456789 --access-type ONE_TIME_SNAPSHOT"
+	for _, test := range []struct {
+		query []string
+		args  []string
+		links string
+		note  bool
+	}{
+		{nil, nil, `{}`, true},
+		{[]string{"limit=200"}, []string{"--paginate"}, `{}`, true},
+		{[]string{"filter[accessType]=ONGOING"}, []string{"--access-type", "ONGOING"}, `{}`, false},
+		{nil, nil, `{"next":"https://api.appstoreconnect.apple.com/v1/apps/123456789/analyticsReportRequests?cursor=AQ"}`, false},
+	} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/apps/123456789/analyticsReportRequests", test.query...), asctest.JSON(http.StatusOK, `{"data":[],"links":`+test.links+`}`))
+		stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"analytics", "requests", "--app", "123456789", "--output", "json"}, test.args...)...)
+		if code != rootcmd.ExitSuccess || !strings.HasPrefix(stdout, `{"data":[]`) || strings.Contains(stderr, want) != test.note {
+			t.Errorf("%v: exit = %d, stdout = %q, stderr = %q", test.args, code, stdout, stderr)
+		}
 	}
 }

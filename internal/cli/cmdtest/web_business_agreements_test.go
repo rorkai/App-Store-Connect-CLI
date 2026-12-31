@@ -315,3 +315,15 @@ func TestWebBusinessAgreementsAcceptRetainsCancellation(t *testing.T) {
 		})
 	}
 }
+
+func TestWebBusinessAgreementsListNamesNextStepForNewAgreement(t *testing.T) {
+	response := `{"data":{"agreements":[{"contractId":"","contractDisplayName":"Paid Applications","status":"ITC.ATB.Agmnt.Status.New","isInEffect":false,"availableNewContractConfigId":"config-new","applicableActions":{"view":[]}}]}}`
+	installBusinessAgreementsSession(t, "provider-public", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(response))
+	})
+	stdout, stderr, code := runWithDeps(t, nil, "web", "business", "agreements", "list", "--output", "json")
+	if code != cmd.ExitSuccess || !strings.Contains(stdout, "config-new") || !strings.Contains(stderr, "Paid Applications has the status New") || !strings.Contains(stderr, "https://appstoreconnect.apple.com/business") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}

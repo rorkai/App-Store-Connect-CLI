@@ -18,8 +18,13 @@ func NewAgreementsCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "agreements",
 		ShortUsage: "asc agreements <subcommand> [flags]",
-		ShortHelp:  "Manage agreements in App Store Connect.",
-		LongHelp: `Manage agreements in App Store Connect.
+		ShortHelp:  "List EULA territories.",
+		LongHelp: `List the territories of an end user license agreement (EULA).
+
+The contracts between your team and Apple are in other commands, which need an
+Apple Account web session:
+  asc web business agreements list   Paid Applications and other Business agreements
+  asc web agreements status          Apple Developer Program License Agreement
 
 Examples:
   asc agreements territories list --id "EULA_ID"`,

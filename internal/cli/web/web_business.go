@@ -1,14 +1,17 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -119,7 +122,8 @@ func newWebBusinessAgreementsListCommand(d *shared.Deps) *ffcli.Command {
 including Paid Applications. JSON preserves Apple's complete response envelope.
 An agreement can be active while an updated agreement awaits acceptance.
 availableNewContractConfigId identifies that update; configId and configVersion
-describe the current agreement.
+describe the current agreement. An agreement with the status New has not been
+started; the Account Holder starts it in App Store Connect under Business.
 
 Example:
   asc web business agreements list --output json
@@ -150,6 +154,9 @@ Example:
 				}
 				if agreement.AvailableNewContractConfigID != nil {
 					outstandingID = *agreement.AvailableNewContractConfigID
+				}
+				if agreement.NeedsBusinessPage() {
+					fmt.Fprintf(d.IO.ErrOut, "Note: %s has the status New and cannot be accepted with asc. The Account Holder continues in App Store Connect under Business: https://appstoreconnect.apple.com/business\n", asc.SanitizeTerminalText(cmp.Or(agreement.ContractDisplayName, "an agreement")))
 				}
 				rows = append(rows, []string{agreement.ContractID, agreement.ContractDisplayName, agreement.Status, version, outstandingID})
 			}

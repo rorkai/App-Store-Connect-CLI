@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -160,7 +161,13 @@ func (c *Client) applyAgreementHistory(result *asc.WebAgreementsStatusResult, en
 	}
 	result.Agreements = agreements
 	if len(result.ContractMessages) > 0 && !hasPending {
-		result.Warnings = append(result.Warnings, "App Store Connect reports an agreement alert, but the available Developer Portal history and notification evidence does not identify a pending agreement. Review the alert in App Store Connect.")
+		warning := "App Store Connect reports an agreement alert, but the available Developer Portal history and notification evidence does not identify a pending agreement. Review the alert in App Store Connect."
+		if !slices.ContainsFunc(result.ContractMessages, func(message asc.WebAgreementContractMessage) bool {
+			return !strings.Contains(strings.ToLower(message.Subject), "membership expired")
+		}) {
+			warning = "App Store Connect reports an expired Apple Developer Program membership, not an agreement to accept. The Account Holder renews it at https://developer.apple.com/account."
+		}
+		result.Warnings = append(result.Warnings, warning)
 	}
 }
 
