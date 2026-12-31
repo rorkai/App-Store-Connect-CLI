@@ -1487,14 +1487,14 @@ Examples:
 					)
 				}
 				if !membership.satisfied() {
-					onlyEmail := ""
-					if len(testerEmails) == 1 && len(testerIDs) == 1 {
-						onlyEmail = testerEmails[0]
+					onlyTester := ""
+					if len(membership.missing) == 1 {
+						onlyTester = membership.missing[0]
 					}
 					refusal := fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic(emailsByID))
-					explained := explainInternalGroupRefusal(ctx, d, client, refusal, onlyEmail, []string{groupID})
+					explained := explainGroupRefusal(ctx, d, client, refusal, onlyTester, emailsByID[onlyTester], []string{groupID})
 					if _, hinted := errors.AsType[*shared.HintedError](explained); !hinted {
-						return explainBatchRefusal(refusal, addErr, membership)
+						return explainBatchRefusal(explained, addErr, membership)
 					}
 					return explained
 				}

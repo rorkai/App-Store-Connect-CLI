@@ -49,6 +49,13 @@ func newBetaTesterAddGroupsServer(
 			}
 			return
 		}
+		if req.URL.Path == "/v1/betaTesters/tester-1" {
+			w.Header().Set("Content-Type", "application/json")
+			if _, err := io.WriteString(w, `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"firstName":"Anonymous"}}}`); err != nil {
+				t.Errorf("write tester: %v", err)
+			}
+			return
+		}
 		if req.URL.Path != "/v1/betaTesters/tester-1/relationships/betaGroups" {
 			t.Errorf("unexpected request path %q", req.URL.Path)
 			http.Error(w, "unexpected path", http.StatusNotFound)
@@ -181,8 +188,8 @@ func TestBetaTestersAddGroupsConflictWithoutMembershipStillFails(t *testing.T) {
 	if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || !strings.Contains(hinted.Hint, `"Beta" (group-2) is an internal group`) || !strings.Contains(hinted.Hint, "--email EMAIL.") {
 		t.Fatalf("expected the refusal to name the internal group, got %v", err)
 	}
-	if got := *requests; len(got) != 3 {
-		t.Fatalf("expected one POST, one read-back and one read of the missing group, got %v", got)
+	if got := *requests; len(got) != 4 {
+		t.Fatalf("expected one POST, one read-back, one read of the missing group and one of the tester, got %v", got)
 	}
 }
 
