@@ -1344,9 +1344,9 @@ func TestSubscriptionsSetupRejectsInitialPricePatchWhenExistingPricesMismatch(t 
 // The app can come from ASC_APP_ID and not own the group. The result must not
 // name it, and setup must still work with the group alone.
 func TestSubscriptionsSetupNamesOnlyTheAppThatOwnsTheGroup(t *testing.T) {
-	for _, tc := range []struct{ name, ownGroup, wantStdout, wantStderr string }{
-		{name: "owner", ownGroup: "22222222", wantStdout: `"appId":"1111111111"`},
-		{name: "another app", ownGroup: "33333333", wantStdout: `{"status":"ok","groupId":"22222222"`, wantStderr: `subscription group "22222222" does not belong to app "1111111111"`},
+	for _, tc := range []struct{ name, ownGroup, wantApp, wantStderr string }{
+		{name: "owner", ownGroup: "22222222", wantApp: "1111111111"},
+		{name: "another app", ownGroup: "33333333", wantStderr: `subscription group "22222222" does not belong to app "1111111111"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -1365,7 +1365,14 @@ func TestSubscriptionsSetupNamesOnlyTheAppThatOwnsTheGroup(t *testing.T) {
 				"subscriptions", "setup", "--group-id", "22222222", "--reference-name", "Pro", "--product-id", "com.example.pro",
 				"--subscription-period", "ONE_MONTH", "--no-verify", "--output", "json",
 			)
-			if code != rootcmd.ExitSuccess || !strings.Contains(stdout, tc.wantStdout) || !strings.Contains(stderr, tc.wantStderr) || (tc.wantStderr == "") != (stderr == "") {
+			var result struct {
+				AppID          string `json:"appId"`
+				SubscriptionID string `json:"subscriptionId"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("exit=%d stdout=%s stderr=%q: %v", code, stdout, stderr, err)
+			}
+			if code != rootcmd.ExitSuccess || result.AppID != tc.wantApp || result.SubscriptionID != "8000000001" || !strings.Contains(stderr, tc.wantStderr) || (tc.wantStderr == "") != (stderr == "") {
 				t.Fatalf("exit=%d stdout=%s stderr=%q", code, stdout, stderr)
 			}
 		})
