@@ -1187,11 +1187,11 @@ Examples:
 					}
 					buildIDValue = resolved.Data.ID
 				} else if err := requireBuildOfApp(requestCtx, client, resolveOpts.AppID, buildIDValue); err != nil {
-					return withBuildInfoIDRecovery(fmt.Errorf("builds info: %w", err), true)
+					return withBuildInfoIDRecovery(requestCtx, client, buildIDValue, fmt.Errorf("builds info: %w", err))
 				}
 				build, err := client.GetBuild(requestCtx, buildIDValue, asc.WithBuildInclude(includeValues), asc.WithIncludedFields[asc.BuildOption](included))
 				if err != nil {
-					return withBuildInfoIDRecovery(fmt.Errorf("builds info: failed to fetch build %s: %w", buildIDValue, err), resolveOpts.BuildID != "")
+					return withBuildInfoIDRecovery(requestCtx, client, resolveOpts.BuildID, fmt.Errorf("builds info: failed to fetch build %s: %w", buildIDValue, err))
 				}
 				return d.PrintOutput(build, *output.Output, *output.Pretty)
 			}
@@ -1200,7 +1200,7 @@ Examples:
 			if build == nil {
 				build, err = ResolveBuild(requestCtx, d, client, resolveOpts)
 				if err != nil {
-					return withBuildInfoIDRecovery(fmt.Errorf("builds info: %w", err), resolveOpts.BuildID != "")
+					return withBuildInfoIDRecovery(requestCtx, client, resolveOpts.BuildID, fmt.Errorf("builds info: %w", err))
 				}
 			}
 			if err := attachBuildInfoPreReleaseVersion(requestCtx, client, build); err != nil {
@@ -1212,13 +1212,6 @@ Examples:
 			return d.PrintOutput(build, format, *output.Pretty)
 		},
 	}
-}
-
-func withBuildInfoIDRecovery(err error, directLookup bool) error {
-	if !directLookup {
-		return err
-	}
-	return withBuildIDNotFoundRecovery(err)
 }
 
 // withBuildIDNotFoundRecovery names --build-id and how to find a build's ID
