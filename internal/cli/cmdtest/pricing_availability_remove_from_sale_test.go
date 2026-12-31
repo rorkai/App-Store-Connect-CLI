@@ -186,6 +186,49 @@ func TestPricingAvailabilityRemoveFromSaleFinalReadbackIncludesInitiallyUnavaila
 	}
 }
 
+// France's write is refused, and the final read cannot prove its state.
+func TestPricingAvailabilityRemoveFromSaleReportsUnprovenTerritories(t *testing.T) {
+	usaOff := territoryAvailabilityBody(false, false)
+	for _, test := range []struct {
+		name         string
+		finalRead    asctest.Responder
+		wantVerified int
+		wantReadErr  bool
+	}{
+		{name: "final read leaves out availability", finalRead: asctest.JSON(http.StatusOK, strings.Replace(usaOff, `"id":"ta-fra","attributes":{"available":false}`, `"id":"ta-fra","attributes":{}`, 1)), wantVerified: 1},
+		{name: "final read fails", finalRead: asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`), wantReadErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			registerRemoveFromSaleReads(reg, singlePlatformAppStoreVersions, false, territoryAvailabilityBody(true, true))
+			registerRemoveFromSalePatch(reg, "ta-usa", http.StatusOK)
+			registerRemoveFromSalePatch(reg, "ta-fra", http.StatusUnprocessableEntity)
+			reg.Register(asctest.GET("/v2/appAvailabilities/availability-1/territoryAvailabilities"), test.finalRead)
+
+			stdout, _, err := runCommand(t, []string{"pricing", "availability", "remove-from-sale", "--app", "app-1", "--confirm", "--output", "json"})
+			if err == nil {
+				t.Fatal("expected an incomplete removal to fail")
+			}
+			var result struct {
+				Status                         string   `json:"status"`
+				UpdatedTerritories             int      `json:"updatedTerritories"`
+				VerifiedUnavailableTerritories int      `json:"verifiedUnavailableTerritories"`
+				FailedTerritories              []string `json:"failedTerritories"`
+				VerificationError              string   `json:"verificationError"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("decode receipt %q: %v", stdout, err)
+			}
+			if result.Status != "partialFailure" || result.UpdatedTerritories != 1 || result.VerifiedUnavailableTerritories != test.wantVerified ||
+				strings.Join(result.FailedTerritories, ",") != "FRA" || (result.VerificationError != "") != test.wantReadErr {
+				t.Fatalf("unexpected receipt: %+v", result)
+			}
+		})
+	}
+}
+
 func territoryAvailabilityBody(usaAvailable, fraAvailable bool) string {
 	return fmt.Sprintf(`{"data":[{"type":"territoryAvailabilities","id":"ta-usa","attributes":{"available":%t},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},{"type":"territoryAvailabilities","id":"ta-fra","attributes":{"available":%t},"relationships":{"territory":{"data":{"type":"territories","id":"FRA"}}}}],"links":{"next":""}}`, usaAvailable, fraAvailable)
 }

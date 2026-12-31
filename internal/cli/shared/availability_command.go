@@ -216,7 +216,7 @@ Examples:
 
 				removalConfirmed: true,
 			})
-			if updateErr != nil && len(summary.FailedTerritories) == 0 {
+			if updateErr != nil && len(summary.FailedTerritories) == 0 && summary.VerificationError == "" {
 				return updateErr
 			}
 
@@ -238,6 +238,7 @@ Examples:
 				AlreadyUnavailableTerritories:     summary.SkippedTerritories,
 				VerifiedUnavailableTerritories:    summary.VerifiedTerritories,
 				FailedTerritories:                 append([]string{}, summary.FailedTerritories...),
+				VerificationError:                 summary.VerificationError,
 				PlatformListingsVerified:          platformListingsVerified,
 				PlatformListingsVerificationError: platformListingsVerificationError,
 				RemovedPlatformListings:           removedPlatformListings,
@@ -288,6 +289,22 @@ type availabilityUpdateSummary struct {
 	SkippedTerritories        int
 	VerifiedTerritories       int
 	FailedTerritories         []string
+	// VerificationError is set when the writes were sent but the final state
+	// could not be read.
+	VerificationError string
+}
+
+// recordUnverified reports the writes by their own answers, because the final
+// state could not be read.
+func (s *availabilityUpdateSummary) recordUnverified(pending []availabilityEditTarget, patchErrors map[string]error, err error) {
+	s.VerificationError = err.Error()
+	for _, target := range pending {
+		if patchErrors[target.TerritoryID] != nil {
+			s.FailedTerritories = append(s.FailedTerritories, target.TerritoryID)
+			continue
+		}
+		s.UpdatedTerritories++
+	}
 }
 
 // CreateAppAvailabilityHint is the next step for an app without availability.
@@ -379,7 +396,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 		targets = make([]availabilityEditTarget, 0, len(territoryIDs))
 		for _, territoryID := range territoryIDs {
 			availability := territoryMap[territoryID]
-			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available})
+			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available, Unreported: !availability.Attributes.AvailabilityReported()})
 		}
 	} else {
 		missingTerritories := make([]string, 0)
@@ -390,7 +407,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 				missingTerritories = append(missingTerritories, territoryID)
 				continue
 			}
-			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available})
+			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available, Unreported: !availability.Attributes.AvailabilityReported()})
 		}
 		if len(missingTerritories) > 0 {
 			return nil, summary, fmt.Errorf("%s: %w", request.ErrorPrefix, MissingTerritoryAvailabilityError(missingTerritories))
@@ -400,7 +417,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 	summary.TotalTerritories = len(targets)
 	pending := make([]availabilityEditTarget, 0, len(targets))
 	for _, target := range targets {
-		if target.Available == request.Available {
+		if target.Available == request.Available && !target.Unreported {
 			summary.SkippedTerritories++
 			continue
 		}
@@ -433,6 +450,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 	}
 	verifiedResp, err := getAllTerritoryAvailabilities(ctx, client, availabilityID)
 	if err != nil {
+		summary.recordUnverified(pending, patchErrors, err)
 		return nil, summary, fmt.Errorf(
 			"%s: attempted %d territory updates (%d request failures, %d skipped); final verification failed: %w",
 			request.ErrorPrefix,
@@ -444,14 +462,15 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 	}
 	verifiedMap, err := mapTerritoryAvailabilities(verifiedResp)
 	if err != nil {
+		summary.recordUnverified(pending, patchErrors, err)
 		return nil, summary, fmt.Errorf("%s: verify territory availabilities: %w", request.ErrorPrefix, err)
 	}
 
 	failureDetails := make([]string, 0)
 	for _, target := range targets {
 		verified, ok := verifiedMap[target.TerritoryID]
-		if ok && verified.Attributes.Available == request.Available {
-			if target.Available != request.Available {
+		if ok && verified.Attributes.Available == request.Available && verified.Attributes.AvailabilityReported() {
+			if target.Available != request.Available || target.Unreported {
 				summary.UpdatedTerritories++
 			}
 			continue
@@ -461,6 +480,8 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: %v", target.TerritoryID, patchErr))
 		} else if !ok {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: missing from verification response", target.TerritoryID))
+		} else if !verified.Attributes.AvailabilityReported() {
+			failureDetails = append(failureDetails, fmt.Sprintf("%s: verification response did not say whether it is available", target.TerritoryID))
 		} else if target.Available == request.Available {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: state changed during verification", target.TerritoryID))
 		} else {
@@ -695,6 +716,8 @@ type availabilityEditTarget struct {
 	TerritoryID    string
 	AvailabilityID string
 	Available      bool
+	// Unreported is set when Apple's answer left out the current value.
+	Unreported bool
 }
 
 type territoryAvailabilityUpdateResult struct {
