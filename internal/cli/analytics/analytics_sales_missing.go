@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -12,14 +11,8 @@ import (
 )
 
 // salesReportPacific is Pacific Time, in which Apple dates and publishes Sales
-// and Trends reports. Without a time zone database it is standard time all
-// year, so in summer a report counts as published an hour late.
-var salesReportPacific = sync.OnceValue(func() *time.Location {
-	if location, err := time.LoadLocation("America/Los_Angeles"); err == nil {
-		return location
-	}
-	return time.FixedZone("PST", -8*60*60)
-})
+// and Trends reports.
+var salesReportPacific = shared.PacificLocation
 
 // salesReportPublishHour is the Pacific hour by which Apple says its Sales and
 // Trends reports are generally available.
