@@ -282,18 +282,24 @@ func readMetadataKeywordsPushEntries(d *shared.Deps, path string) ([]metadataKey
 		return nil, fmt.Errorf("read input %q: %w", path, err)
 	}
 
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(payload, &raw); err != nil {
+	// Read the members one by one: a map would keep only the last of two equal
+	// locales.
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	if _, err := decoder.Token(); err != nil {
 		return nil, fmt.Errorf("parse input %q: %w", path, err)
 	}
-	if len(raw) == 0 {
-		return nil, fmt.Errorf("input %q must include at least one locale entry", path)
-	}
-
-	entries := make([]metadataKeywordsPushEntry, 0, len(raw))
-	seen := make(map[string]string, len(raw))
-
-	for locale, value := range raw {
+	var entries []metadataKeywordsPushEntry
+	seen := make(map[string]string)
+	for decoder.More() {
+		var value json.RawMessage
+		key, err := decoder.Token()
+		if err == nil {
+			err = decoder.Decode(&value)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("parse input %q: %w", path, err)
+		}
+		locale, _ := key.(string)
 		normalizedLocale := strings.TrimSpace(locale)
 		if normalizedLocale == "" {
 			return nil, fmt.Errorf("locale keys must not be empty")
@@ -305,6 +311,9 @@ func readMetadataKeywordsPushEntries(d *shared.Deps, path string) ([]metadataKey
 
 		lower := strings.ToLower(canonicalLocale)
 		if previous, ok := seen[lower]; ok {
+			if previous == canonicalLocale {
+				return nil, fmt.Errorf("duplicate locale %q: list each locale once in %q", canonicalLocale, path)
+			}
 			return nil, fmt.Errorf("duplicate locale %q conflicts with %q", canonicalLocale, previous)
 		}
 		seen[lower] = canonicalLocale
@@ -325,6 +334,10 @@ func readMetadataKeywordsPushEntries(d *shared.Deps, path string) ([]metadataKey
 			Locale:   canonicalLocale,
 			Keywords: trimmedKeywords,
 		})
+	}
+
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("input %q must include at least one locale entry", path)
 	}
 
 	sort.Slice(entries, func(i, j int) bool {

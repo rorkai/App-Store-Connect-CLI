@@ -302,6 +302,48 @@ func TestMetadataClearOnlyFileRejectsMissingLocaleBeforeMutation(t *testing.T) {
 	}
 }
 
+func TestMetadataApplyRejectsClearAddedToCreateAfterApproval(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	dir, reviewDir := t.TempDir(), t.TempDir()
+	path := []string{"version", "1.2.3", "ja.json"}
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	run := func(command string, extra ...string) (string, string, int) {
+		reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"),
+			asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`))
+		reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
+		args := append([]string{"metadata", command, "--app", "123456789", "--version", "1.2.3", "--platform", "IOS", "--dir", dir, "--if-exists", "update", "--review-dir", reviewDir, "--output", "json"}, extra...)
+		var code int
+		stdout, stderr := captureOutput(t, func() { code = cmd.Run(args, "1.2.3") })
+		return stdout, stderr, code
+	}
+
+	writeMetadataFile(t, dir, path, `{"description":"New description"}`)
+	if _, stderr, code := run("plan"); code != cmd.ExitSuccess {
+		t.Fatalf("plan exit code = %d, stderr %q", code, stderr)
+	}
+	captureOutput(t, func() {
+		if code := cmd.Run([]string{"metadata", "approve", "--review-dir", reviewDir, "--all"}, "1.2.3"); code != cmd.ExitSuccess {
+			t.Fatalf("approve exit code = %d", code)
+		}
+	})
+
+	writeMetadataFile(t, dir, path, `{"description":"New description","promotionalText":null}`)
+	if _, stderr, code := run("apply", "--confirm"); code != cmd.ExitUsage || !strings.Contains(stderr, "approved metadata plan drifted") {
+		t.Fatalf("apply exit code = %d, stderr %q, want a drift error", code, stderr)
+	}
+	if mutations := metadataMutationCount(reg); mutations != 0 {
+		t.Fatalf("mutation count = %d, want 0", mutations)
+	}
+	if stdout, _, _ := run("plan"); !strings.Contains(stdout, `"conditionalClears":[{"key":"version:1.2.3:ja:promotionalText"`) {
+		t.Fatalf("new plan does not show the clear: %s", stdout)
+	}
+}
+
 func TestMetadataPlanAndApplyRejectClearFieldsInDefaultFilesBeforeRequests(t *testing.T) {
 	cases := []struct {
 		name    string

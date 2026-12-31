@@ -104,26 +104,29 @@ type ApplyAction struct {
 
 // PushPlanResult is the push dry-run output artifact.
 type PushPlanResult struct {
-	AssetResults         []asc.StoreAssetResult `json:"assetResults,omitempty"`
-	AppID                string                 `json:"appId"`
-	AppInfoID            string                 `json:"appInfoId"`
-	Version              string                 `json:"version"`
-	VersionID            string                 `json:"versionId"`
-	Dir                  string                 `json:"dir"`
-	DryRun               bool                   `json:"dryRun"`
-	Applied              bool                   `json:"applied,omitempty"`
-	Includes             []string               `json:"includes"`
-	Adds                 []PlanItem             `json:"adds"`
-	Updates              []PlanItem             `json:"updates"`
-	Deletes              []PlanItem             `json:"deletes"`
-	APICalls             []PlanAPICall          `json:"apiCalls,omitempty"`
-	Actions              []ApplyAction          `json:"actions,omitempty"`
-	Total                int                    `json:"total,omitempty"`
-	Succeeded            int                    `json:"succeeded,omitempty"`
-	Skipped              int                    `json:"skipped,omitempty"`
-	Failed               int                    `json:"failed,omitempty"`
-	FailureArtifactPath  string                 `json:"failureArtifactPath,omitempty"`
-	FailureArtifactError string                 `json:"failureArtifactError,omitempty"`
+	AssetResults []asc.StoreAssetResult `json:"assetResults,omitempty"`
+	AppID        string                 `json:"appId"`
+	AppInfoID    string                 `json:"appInfoId"`
+	Version      string                 `json:"version"`
+	VersionID    string                 `json:"versionId"`
+	Dir          string                 `json:"dir"`
+	DryRun       bool                   `json:"dryRun"`
+	Applied      bool                   `json:"applied,omitempty"`
+	Includes     []string               `json:"includes"`
+	Adds         []PlanItem             `json:"adds"`
+	Updates      []PlanItem             `json:"updates"`
+	Deletes      []PlanItem             `json:"deletes"`
+	// ConditionalClears lists the fields that --if-exists update clears when a
+	// localization planned as a create turns out to exist.
+	ConditionalClears    []PlanItem    `json:"conditionalClears,omitempty"`
+	APICalls             []PlanAPICall `json:"apiCalls,omitempty"`
+	Actions              []ApplyAction `json:"actions,omitempty"`
+	Total                int           `json:"total,omitempty"`
+	Succeeded            int           `json:"succeeded,omitempty"`
+	Skipped              int           `json:"skipped,omitempty"`
+	Failed               int           `json:"failed,omitempty"`
+	FailureArtifactPath  string        `json:"failureArtifactPath,omitempty"`
+	FailureArtifactError string        `json:"failureArtifactError,omitempty"`
 }
 
 type metadataPushFailureArtifact struct {
@@ -2764,6 +2767,9 @@ func buildPlanRows(result PushPlanResult) [][]string {
 			sanitizePlanCell(item.From),
 			"",
 		})
+	}
+	for _, item := range result.ConditionalClears {
+		rows = append(rows, []string{"clear", item.Key, item.Scope, item.Locale, item.Version, item.Field, item.Reason, "", ""})
 	}
 	if len(rows) == 0 {
 		rows = append(rows, []string{"none", "", "", "", "", "", "no changes", "", ""})

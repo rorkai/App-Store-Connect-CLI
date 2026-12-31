@@ -62,6 +62,18 @@ func TestReadMetadataKeywordsPushEntriesRejectsJSONNullKeywords(t *testing.T) {
 	}
 }
 
+func TestReadMetadataKeywordsPushEntriesRejectsRepeatedLocale(t *testing.T) {
+	inputPath := filepath.Join(t.TempDir(), "keywords.json")
+	if err := os.WriteFile(inputPath, []byte(`{"en-US":"first","ja":"nihon","en-US":"second"}`), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	_, err := readMetadataKeywordsPushEntries(metadataTestDeps(), inputPath)
+	if err == nil || !strings.Contains(err.Error(), `duplicate locale "en-US"`) {
+		t.Fatalf("expected a duplicate locale error, got %v", err)
+	}
+}
+
 func TestReadMetadataKeywordsPushEntriesRejectsUnsupportedLocale(t *testing.T) {
 	inputPath := filepath.Join(t.TempDir(), "keywords.json")
 	if err := os.WriteFile(inputPath, []byte(`{"en-ZZ":"alpha,beta"}`), 0o600); err != nil {
