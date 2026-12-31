@@ -3,10 +3,12 @@ package shared
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -53,7 +55,7 @@ func TestReportFilesUnderDarwinTmpAlias(t *testing.T) {
 	if _, err := DefaultDeps().WriteStreamToFile(source, &compressed); err != nil {
 		t.Fatalf("WriteStreamToFile() error = %v", err)
 	}
-	if _, err := DefaultDeps().DecompressGzipFile(source, destination); err != nil {
+	if _, err := DefaultDeps().DecompressGzipFile(context.Background(), source, destination); err != nil {
 		t.Fatalf("DecompressGzipFile() error = %v", err)
 	}
 	if got, err := os.ReadFile(destination); err != nil || string(got) != "payload" {
@@ -87,7 +89,7 @@ func TestDecompressGzipFileRejectsSymlinkedOutputParent(t *testing.T) {
 	}
 
 	destination := filepath.Join(link, "artifact.txt")
-	if _, err := DefaultDeps().DecompressGzipFile(source, destination); err == nil {
+	if _, err := DefaultDeps().DecompressGzipFile(context.Background(), source, destination); err == nil {
 		t.Fatal("DecompressGzipFile() succeeded through a symlinked output parent")
 	}
 	if _, err := os.Stat(filepath.Join(outside, "artifact.txt")); !errors.Is(err, os.ErrNotExist) {
@@ -116,7 +118,7 @@ func TestDecompressGzipFileRejectsSymlinkedSourceParent(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	destination := filepath.Join(root, "artifact.txt")
-	if _, err := DefaultDeps().DecompressGzipFile(filepath.Join(link, "source.gz"), destination); err == nil {
+	if _, err := DefaultDeps().DecompressGzipFile(context.Background(), filepath.Join(link, "source.gz"), destination); err == nil {
 		t.Fatal("DecompressGzipFile() read through a symlinked source parent")
 	}
 	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
@@ -124,29 +126,85 @@ func TestDecompressGzipFileRejectsSymlinkedSourceParent(t *testing.T) {
 	}
 }
 
-func TestDecompressGzipFileClassifiesCorruptDeflatePayload(t *testing.T) {
-	root := t.TempDir()
-	source := filepath.Join(root, "corrupt.gz")
-	// Valid 10-byte gzip header followed by an invalid deflate block type (0b11).
-	payload := []byte{0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x06, 0x00}
-	if err := os.WriteFile(source, payload, 0o600); err != nil {
+func TestDecompressGzipFileClassifiesDamagedDownloads(t *testing.T) {
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write([]byte("payload")); err != nil {
+		t.Fatalf("gzip.Write() error = %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("gzip.Close() error = %v", err)
+	}
+	badChecksum := bytes.Clone(compressed.Bytes())
+	badChecksum[len(badChecksum)-8] ^= 0xff
+
+	for _, test := range []struct {
+		name     string
+		payload  []byte
+		wantHint string
+	}{
+		// Valid 10-byte gzip header followed by an invalid deflate block type (0b11).
+		{name: "corrupt deflate", payload: []byte{0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x06, 0x00}, wantHint: "Download a fresh copy"},
+		{name: "bad checksum", payload: badChecksum, wantHint: "Download a fresh copy"},
+		{name: "truncated", payload: compressed.Bytes()[:compressed.Len()-10], wantHint: "Download a fresh copy"},
+		{name: "not gzip", payload: []byte("Provider\tSKU\nAPPLE\tcom.example.app\n"), wantHint: "report.tsv.gz"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := filepath.Join(t.TempDir(), "report.tsv.gz")
+			if err := os.WriteFile(source, test.payload, 0o600); err != nil {
+				t.Fatalf("WriteFile() error = %v", err)
+			}
+			_, err := DefaultDeps().DecompressGzipFile(context.Background(), source, strings.TrimSuffix(source, ".gz"))
+			if !IsValidationError(err) {
+				t.Fatalf("IsValidationError(%v) = false, want true", err)
+			}
+			diagnostic, ok := DiagnosticFromError(err)
+			if !ok || diagnostic.Code != DiagnosticFileInvalidFormat || diagnostic.Parameter != "--decompress" {
+				t.Fatalf("DiagnosticFromError() = %+v, %v; want %s on --decompress", diagnostic, ok, DiagnosticFileInvalidFormat)
+			}
+			hinted, ok := errors.AsType[*HintedError](err)
+			if !ok || !strings.Contains(hinted.Hint, test.wantHint) {
+				t.Fatalf("hint = %+v (ok=%v), want it to contain %q", hinted, ok, test.wantHint)
+			}
+		})
+	}
+}
+
+// cancelingContext is canceled once its Err was read a few times, which is in
+// the middle of a copy.
+type cancelingContext struct {
+	context.Context
+	reads int
+}
+
+func (c *cancelingContext) Err() error {
+	if c.reads++; c.reads > 3 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestDecompressGzipFileStopsWhenCanceled(t *testing.T) {
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write(bytes.Repeat([]byte{0}, 64<<20)); err != nil {
+		t.Fatalf("gzip.Write() error = %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("gzip.Close() error = %v", err)
+	}
+	dir := t.TempDir()
+	source := filepath.Join(dir, "report.tsv.gz")
+	if err := os.WriteFile(source, compressed.Bytes(), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	destination := filepath.Join(root, "artifact.tsv")
-	_, err := DefaultDeps().DecompressGzipFile(source, destination)
-	if err == nil {
-		t.Fatal("DecompressGzipFile() error = nil, want corrupt deflate error")
+	_, err := DefaultDeps().DecompressGzipFile(&cancelingContext{Context: context.Background()}, source, filepath.Join(dir, "report.tsv"))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("DecompressGzipFile() error = %v, want context.Canceled", err)
 	}
-	if !IsValidationError(err) {
-		t.Fatalf("IsValidationError(%v) = false, want true", err)
-	}
-	diagnostic, ok := DiagnosticFromError(err)
-	if !ok || diagnostic.Code != DiagnosticFileInvalidFormat || diagnostic.Parameter != "--decompress" {
-		t.Fatalf("DiagnosticFromError() = %+v, %v; want %s on --decompress", diagnostic, ok, DiagnosticFileInvalidFormat)
-	}
-	hinted, ok := errors.AsType[*HintedError](err)
-	if !ok || !bytes.Contains([]byte(hinted.Hint), []byte("Download a fresh copy")) {
-		t.Fatalf("hint = %+v (ok=%v), want guidance to download a fresh copy", hinted, ok)
+	entries, readErr := os.ReadDir(dir)
+	if readErr != nil || len(entries) != 1 {
+		t.Fatalf("files after cancellation = %v, %v; want only the compressed report", entries, readErr)
 	}
 }

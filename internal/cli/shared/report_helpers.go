@@ -148,29 +148,50 @@ func (d *Deps) WriteStreamToFile(path string, reader io.Reader) (int64, error) {
 }
 
 // DecompressGzipFile inflates a gzip file to the destination path, with
-// relative paths resolved against d's working directory.
-func (d *Deps) DecompressGzipFile(sourcePath, destPath string) (int64, error) {
+// relative paths resolved against d's working directory. Canceling ctx stops it
+// before destPath is written.
+func (d *Deps) DecompressGzipFile(ctx context.Context, sourcePath, destPath string) (int64, error) {
 	workingDir, _ := d.Getwd()
 	in, err := rootfs.OpenFileIn(workingDir, d.OSPath(sourcePath))
 	if err != nil {
 		return 0, err
 	}
 	defer in.Close()
-	size, err := decompressGzipTo(d.Abs, d.Getwd, in, destPath)
-	if _, corrupt := errors.AsType[flate.CorruptInputError](err); corrupt {
+	size, err := decompressGzipTo(d.Abs, d.Getwd, contextReader{ctx, in}, destPath)
+	if ctx.Err() != nil && err != nil {
+		return 0, fmt.Errorf("decompress %q: %w", sourcePath, ctx.Err())
+	}
+	_, corrupt := errors.AsType[flate.CorruptInputError](err)
+	if corrupt || errors.Is(err, gzip.ErrChecksum) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
 		const hint = "The downloaded gzip report is corrupted and could not be decompressed. Download a fresh copy to a new --output path and rerun."
 		err = &HintedError{Err: NewValidationError(fmt.Errorf("decompress %q: %w", sourcePath, err)), Hint: hint}
 		return 0, WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticFileInvalidFormat, "--decompress")
 	}
-	if errors.Is(err, gzip.ErrHeader) || errors.Is(err, gzip.ErrChecksum) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
-		const hint = "The downloaded report is not complete gzip data. It was kept at the --output path; read that file directly instead of using --decompress."
-		err = &HintedError{Err: NewValidationError(fmt.Errorf("decompress %q: %w", sourcePath, err)), Hint: hint}
+	if errors.Is(err, gzip.ErrHeader) {
+		const hint = "The downloaded report is not gzip data. Read the downloaded file directly instead of using --decompress."
+		err = &HintedError{
+			Err:  NewValidationError(fmt.Errorf("decompress %q: %w", sourcePath, err)),
+			Hint: fmt.Sprintf("The downloaded report is not gzip data. It was kept as %q; read that file directly instead of using --decompress.", sourcePath),
+		}
 		return 0, WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticFileInvalidFormat, "--decompress")
 	}
 	if err != nil {
 		return 0, reportOutputError(err, "The compressed report was saved, but its decompressed copy was not, and the existing file was left unchanged. Pass a new file path to --output and rerun.")
 	}
 	return size, nil
+}
+
+// contextReader stops a local copy once ctx is canceled.
+type contextReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
 }
 
 // reportOutputError types a local failure to write the report file that
