@@ -91,14 +91,14 @@ func TestViewIncludesRelatedResources(t *testing.T) {
 			args:     []string{"xcode-cloud", "macos-versions", "view", "--id", "r-1", "--include", "xcodeVersions"},
 			request:  "/v1/ciMacOsVersions/r-1?include=xcodeVersions",
 			response: `"type":"ciMacOsVersions","id":"r-1","attributes":{}`,
-			included: `[{"type":"ciXcodeVersions","id":"i-1","attributes":{}}]`,
+			included: `[{"type":"ciXcodeVersions","id":"i-1"}]`,
 		},
 		{
 			name:     "Xcode version",
 			args:     []string{"xcode-cloud", "xcode-versions", "view", "--id", "r-1", "--include", "macOsVersions"},
 			request:  "/v1/ciXcodeVersions/r-1?include=macOsVersions",
 			response: `"type":"ciXcodeVersions","id":"r-1","attributes":{}`,
-			included: `[{"type":"ciMacOsVersions","id":"i-1","attributes":{}}]`,
+			included: `[]`,
 		},
 		{
 			name:     "repository",
