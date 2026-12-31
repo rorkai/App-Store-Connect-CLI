@@ -123,3 +123,35 @@ func TestScreenshotsDownloadVersionRoundTripsThroughUpload(t *testing.T) {
 		t.Fatalf("upload order = %v, want the set's order", uploaded)
 	}
 }
+
+// A blank or repeated selection must stop the command, not widen the download
+// to the whole version or drop part of what was asked for.
+func TestScreenshotsDownloadVersionRejectsBlankAndRepeatedFlags(t *testing.T) {
+	for name, test := range map[string]struct {
+		args []string
+		want string
+	}{
+		"blank locale":            {[]string{"--version", "1.0", "--locale", ""}, "--locale must not be empty"},
+		"only commas in locale":   {[]string{"--version", "1.0", "--locale", ","}, "--locale must not be empty"},
+		"blank device type":       {[]string{"--version", "1.0", "--device-type", " "}, "--device-type must not be empty"},
+		"blank platform":          {[]string{"--version", "1.0", "--platform", ""}, "--platform must not be empty"},
+		"blank version":           {[]string{"--version-id", "11111111-1111-1111-1111-111111111111", "--version", ""}, "--version must not be empty"},
+		"blank screenshot ID":     {[]string{"--version", "1.0", "--id", ""}, "--id must not be empty"},
+		"blank localization ID":   {[]string{"--version", "1.0", "--version-localization", ""}, "--version-localization must not be empty"},
+		"locale given twice":      {[]string{"--version", "1.0", "--locale", "en-US", "--locale", "de-DE"}, "--locale specified multiple times"},
+		"device type given twice": {[]string{"--version", "1.0", "--device-type", "IPHONE_65", "--device-type", "IPHONE_67"}, "--device-type specified multiple times"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setupAuth(t)
+			rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				t.Errorf("unexpected request %s %s", req.Method, req.URL)
+				return jsonResponse(http.StatusNotFound, "")
+			})
+			args := append([]string{"screenshots", "download", "--app", "123456789", "--output-dir", t.TempDir()}, test.args...)
+			_, stderr, code := runWithDeps(t, stubClient(t, rt), args...)
+			if code != 2 || !strings.Contains(stderr, test.want) {
+				t.Fatalf("exit code = %d, stderr = %q, want 2 and %q", code, stderr, test.want)
+			}
+		})
+	}
+}

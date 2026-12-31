@@ -94,8 +94,8 @@ func NewAssetsScreenshotsDownloadCommand(d *shared.Deps) *ffcli.Command {
 	version := fs.String("version", "", "App Store version string or version ID (download the screenshots of the whole version)")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID (download the screenshots of the whole version)")
 	platform := fs.String("platform", "", "Platform of the version: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS for version strings; IDs use their actual platform)")
-	locale := fs.String("locale", "", "Comma-separated locales to download from the version (default: every localization)")
-	deviceType := fs.String("device-type", "", "Comma-separated device types to download from the version, e.g. IPHONE_65,IPAD_PRO_3GEN_129 (default: all)")
+	locale := shared.BindOnceCSVFlag(fs, "locale", "Comma-separated locales to download from the version (default: every localization)")
+	deviceType := shared.BindOnceCSVFlag(fs, "device-type", "Comma-separated device types to download from the version, e.g. IPHONE_65,IPAD_PRO_3GEN_129 (default: all)")
 	overwrite := fs.Bool("overwrite", false, "Overwrite existing files")
 	format := shared.BindOutputFlagsWith(fs, "format", "json", "Summary output format: json (default), table, markdown")
 
@@ -145,9 +145,18 @@ Examples:
 			locID := strings.TrimSpace(*localizationID)
 
 			versionOptions := screenshotVersionDownloadOptions{
-				App: *appID, Version: *version, VersionID: *versionID, Platform: *platform, Locales: *locale, DeviceTypes: *deviceType,
+				App: *appID, Version: *version, VersionID: *versionID, Platform: *platform, Locales: locale.String(), DeviceTypes: deviceType.String(),
 			}
 			versionMode := versionOptions.requested()
+			if err := d.RejectBlankFlags(fs, "app", "version", "version-id", "platform", "locale", "device-type"); err != nil {
+				return err
+			}
+			if versionMode {
+				// A blank ID must not turn the download of one screenshot or localization into a whole version.
+				if err := d.RejectBlankFlags(fs, "id", "version-localization"); err != nil {
+					return err
+				}
+			}
 
 			if idValue == "" && locID == "" && !versionMode {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --id, --version-localization, or --app with --version is required")
