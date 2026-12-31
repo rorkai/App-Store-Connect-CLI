@@ -503,3 +503,27 @@ func buildLinkagesPage(count int, prefix, next string) string {
 	}
 	return string(encoded)
 }
+
+// A bundle ID in --app is compared with the build's app by app ID.
+func TestTestFlightGroupsListBuildMembershipLooksUpBundleID(t *testing.T) {
+	for _, appID := range []string{"1001", "1002"} {
+		t.Run(appID, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/builds/build-1/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"`+appID+`"}}`))
+			reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.app", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"1001","attributes":{"bundleId":"com.example.app"}}]}`))
+			if appID == "1001" {
+				for _, filter := range []string{"filter[app]=1001", "filter[builds]=build-1"} {
+					reg.Register(asctest.GET("/v1/betaGroups", "fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds", filter, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+				}
+			}
+			_, _, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "groups", "list", "--build-id", "build-1", "--app", "com.example.app")
+			if appID == "1001" && err != nil {
+				t.Fatal(err)
+			}
+			if appID == "1002" && (err == nil || !strings.Contains(err.Error(), `belongs to app "1002", not requested app "1001"`)) {
+				t.Fatalf("error = %v, want the app mismatch", err)
+			}
+		})
+	}
+}

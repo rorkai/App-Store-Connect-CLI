@@ -37,8 +37,8 @@ func lookupAppID(ctx context.Context, d *shared.Deps, client *asc.Client, app st
 // lookupAppIDs is lookupAppID for a value that may be a comma-separated list.
 func lookupAppIDs(ctx context.Context, d *shared.Deps, client *asc.Client, apps string) (string, error) {
 	values := shared.SplitCSV(apps)
-	if len(values) < 2 {
-		return lookupAppID(ctx, d, client, apps)
+	if len(values) == 0 {
+		return apps, nil
 	}
 	for i, app := range values {
 		id, err := lookupAppID(ctx, d, client, app)

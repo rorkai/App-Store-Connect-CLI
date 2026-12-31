@@ -193,36 +193,40 @@ func TestAppBundleIDIsLookedUpBeforeUse(t *testing.T) {
 		args, app string
 		want      asctest.Matcher
 		body      string
+		extra     []string
 	}{
-		{"testflight groups list", "", asctest.GET("/v1/apps/1001/betaGroups"), empty},
-		{"testflight groups create --name Beta", "", asctest.POST("/v1/betaGroups").JSONBody(`{"data":{"type":"betaGroups","attributes":{"name":"Beta"},"relationships":{"app":{"data":{"type":"apps","id":"1001"}}}}}`), `{"data":{"type":"betaGroups","id":"g1"}}`},
-		{"testflight review view", "", asctest.GET("/v1/betaAppReviewDetails", "filter[app]=1001"), empty},
-		{"testflight agreements view", "", asctest.GET("/v1/apps/1001/betaLicenseAgreement"), `{"data":{"type":"betaLicenseAgreements","id":"a1"}}`},
-		{"testflight agreements list", both, asctest.GET("/v1/betaLicenseAgreements", "filter[app]=1001,1002"), empty},
-		{"testflight metrics app-testers", "", asctest.GET("/v1/apps/1001/metrics/betaTesterUsages", "groupBy=betaTesters"), empty},
-		{"testflight app-localizations list", "", asctest.GET("/v1/betaAppLocalizations", "filter[app]=1001"), empty},
-		{"testflight app-localizations create --locale en-US", "", asctest.POST("/v1/betaAppLocalizations").JSONBody(`{"data":{"type":"betaAppLocalizations","attributes":{"locale":"en-US"},"relationships":{"app":{"data":{"type":"apps","id":"1001"}}}}}`), `{"data":{"type":"betaAppLocalizations","id":"l1"}}`},
-		{"testflight pre-release list", "", asctest.GET("/v1/preReleaseVersions", "filter[app]=1001"), empty},
-		{"testflight feedback list", "", asctest.GET("/v1/apps/1001/betaFeedbackScreenshotSubmissions"), empty},
-		{"testflight testers list", both, asctest.GET("/v1/betaTesters", "filter[apps]=1001,1002"), empty},
-		{"testflight testers export --output " + filepath.Join(t.TempDir(), "out.csv"), both, asctest.GET("/v1/betaTesters", "filter[apps]=1001,1002", "limit=200"), empty},
-		{"builds uploads list", "", asctest.GET("/v1/apps/1001/buildUploads"), empty},
-		{"builds expire-all --keep-latest 1 --confirm", "", asctest.GET("/v1/builds", "filter[app]=1001", "limit=200", "sort=-uploadedDate"), empty},
+		{"testflight groups list", "", asctest.GET("/v1/apps/1001/betaGroups"), empty, nil},
+		{"testflight groups create --name Beta", "", asctest.POST("/v1/betaGroups").JSONBody(`{"data":{"type":"betaGroups","attributes":{"name":"Beta"},"relationships":{"app":{"data":{"type":"apps","id":"1001"}}}}}`), `{"data":{"type":"betaGroups","id":"g1"}}`, nil},
+		{"testflight review view", "", asctest.GET("/v1/betaAppReviewDetails", "filter[app]=1001"), empty, nil},
+		{"testflight agreements view", "", asctest.GET("/v1/apps/1001/betaLicenseAgreement"), `{"data":{"type":"betaLicenseAgreements","id":"a1"}}`, nil},
+		{"testflight agreements list", both, asctest.GET("/v1/betaLicenseAgreements", "filter[app]=1001,1002"), empty, nil},
+		{"testflight metrics app-testers", "", asctest.GET("/v1/apps/1001/metrics/betaTesterUsages", "groupBy=betaTesters"), empty, nil},
+		{"testflight app-localizations list", "", asctest.GET("/v1/betaAppLocalizations", "filter[app]=1001"), empty, nil},
+		{"testflight app-localizations create --locale en-US", "", asctest.POST("/v1/betaAppLocalizations").JSONBody(`{"data":{"type":"betaAppLocalizations","attributes":{"locale":"en-US"},"relationships":{"app":{"data":{"type":"apps","id":"1001"}}}}}`), `{"data":{"type":"betaAppLocalizations","id":"l1"}}`, nil},
+		{"testflight pre-release list", "", asctest.GET("/v1/preReleaseVersions", "filter[app]=1001"), empty, nil},
+		{"testflight feedback list", "", asctest.GET("/v1/apps/1001/betaFeedbackScreenshotSubmissions"), empty, nil},
+		{"testflight testers list", both, asctest.GET("/v1/betaTesters", "filter[apps]=1001,1002"), empty, nil},
+		{"testflight testers export", both, asctest.GET("/v1/betaTesters", "filter[apps]=1001,1002", "limit=200"), empty, []string{"--output", filepath.Join(t.TempDir(), "out.csv")}},
+		{"testflight testers list", "com.example.app,", asctest.GET("/v1/betaTesters", "filter[apps]=1001"), empty, nil},
+		{"testflight agreements list", "", asctest.GET("/v1/betaLicenseAgreements", "filter[app]=1001"), empty, []string{"--next", " "}},
+		{"builds uploads list", "", asctest.GET("/v1/apps/1001/buildUploads"), empty, nil},
+		{"builds expire-all --keep-latest 1 --confirm", "", asctest.GET("/v1/builds", "filter[app]=1001", "limit=200", "sort=-uploadedDate"), empty, nil},
 	} {
 		t.Run(test.args, func(t *testing.T) {
 			app := cmp.Or(test.app, "com.example.app")
+			args := append(strings.Fields(test.args), test.extra...)
 			reg := asctest.NewRegistry(t)
-			for id := range strings.SplitSeq(app, ",") {
+			for id := range strings.SplitSeq(strings.TrimSuffix(app, ","), ",") {
 				reg.Register(asctest.GET("/v1/apps", "filter[bundleId]="+id, "limit=200"), asctest.JSON(http.StatusOK, apps[id]))
 			}
 			reg.Register(test.want, asctest.JSON(http.StatusOK, test.body))
-			if _, _, err := runRootWithDeps(t, stubClient(t, reg), append(strings.Fields(test.args), "--app", app)...); err != nil {
+			if _, _, err := runRootWithDeps(t, stubClient(t, reg), append(args, "--app", app)...); err != nil {
 				t.Fatal(err)
 			}
 
 			missing := asctest.NewRegistry(t)
 			missing.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.missing", "limit=200"), asctest.JSON(http.StatusOK, apps["com.example.app"]))
-			_, _, err := runRootWithDeps(t, stubClient(t, missing), append(strings.Fields(test.args), "--app", "com.example.missing")...)
+			_, _, err := runRootWithDeps(t, stubClient(t, missing), append(args, "--app", "com.example.missing")...)
 			if err == nil || !strings.Contains(err.Error(), `no app found for bundle ID "com.example.missing"`) {
 				t.Fatalf("error = %v, want the app lookup to fail", err)
 			}

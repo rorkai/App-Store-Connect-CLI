@@ -62,7 +62,7 @@ Examples:
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, _ string, limit int, next string) (asc.PaginatedResponse, error) {
 			apps := *appIDs
-			if next == "" {
+			if strings.TrimSpace(next) == "" {
 				var err error
 				if apps, err = lookupAppIDs(ctx, d, client, apps); err != nil {
 					return nil, err
