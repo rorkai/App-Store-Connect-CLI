@@ -671,6 +671,10 @@ Examples:
 				// group that gets the build by itself, so add only the others.
 				plan := shared.PlanBuildBetaGroupAssignment(groupsToAssign, shared.AddBuildBetaGroupsOptions{SkipInternalWithAllBuilds: true})
 				if covered := plan.SkippedInternalAllBuildsGroups; len(covered) > 0 {
+					if addOptions.Notify && len(plan.GroupsToAdd) == 0 {
+						addOptions.Notify = false
+						result.NotificationRecovery = publishNotificationRecovery(buildResp.Data.ID)
+					}
 					if addResult, err = addGroups(plan.GroupsToAdd); err == nil {
 						for _, group := range covered {
 							result.AlreadyCoveredGroupIDs = append(result.AlreadyCoveredGroupIDs, group.ID)

@@ -486,22 +486,27 @@ func TestPublishTestflightExistingBuildAcceptsInternalGroupThatGetsAllBuilds(t *
 	for _, test := range []struct {
 		name, groups, requested, firstPost, detail string
 		retry                                      bool
+		notify                                     bool
 		wantErr                                    bool
 	}{
 		{name: "alone", groups: internalGroup, requested: "group-internal", firstPost: `{"type":"betaGroups","id":"group-internal"}`, detail: allBuilds},
 		{name: "with another group", groups: internalGroup + "," + otherGroup, requested: "group-internal,group-other", firstPost: `{"type":"betaGroups","id":"group-internal"},{"type":"betaGroups","id":"group-other"}`, detail: allBuilds, retry: true},
-		{name: "refused for another reason", groups: internalGroup, requested: "group-internal", firstPost: `{"type":"betaGroups","id":"group-internal"}`, detail: "Build is not in an internally testable state.", wantErr: true},
+		{name: "alone with a notification", groups: internalGroup, requested: "group-internal", firstPost: `{"type":"betaGroups","id":"group-internal"}`, detail: allBuilds, notify: true},
+		{name: "refused for another reason", groups: internalGroup, requested: "group-internal", firstPost: `{"type":"betaGroups","id":"group-internal"}`, detail: "Build is not ready for this internal group.", wantErr: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			t.Setenv("ASC_APP_ID", "")
 			reg := asctest.NewRegistry(t)
-			registerAddGroupsLookups(reg, `{"data":[`+test.groups+`]}`)
+			reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+			reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.groups+`]}`))
 			reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
 			reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"), asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
 			for _, id := range strings.Split(test.requested, ",") {
-				reg.Register(asctest.GET("/v1/betaGroups/"+id+"/relationships/builds", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
-				if !test.wantErr {
+				if !test.notify {
+					reg.Register(asctest.GET("/v1/betaGroups/"+id+"/relationships/builds", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+				}
+				if !test.wantErr && !test.notify {
 					registerGroupTester(reg, id)
 				}
 			}
@@ -510,8 +515,15 @@ func TestPublishTestflightExistingBuildAcceptsInternalGroupThatGetsAllBuilds(t *
 				registerAddGroupsPost(reg, "group-other")
 			}
 
-			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "publish", "testflight", "--app", "app-1", "--build-id", "build-1", "--group", test.requested, "--output", "json")
-			if (err != nil) != test.wantErr || strings.Contains(stdout, `"alreadyCoveredGroupIds":["group-internal"]`) == test.wantErr {
+			args := []string{"publish", "testflight", "--app", "123", "--build-id", "build-1", "--group", test.requested, "--output", "json"}
+			if test.notify {
+				args = append(args, "--notify")
+			}
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if strings.Contains(stdout, `"notificationRecovery"`) != test.notify {
+				t.Fatalf("stdout = %q, want an unresolved notification reported only when one was asked for", stdout)
+			}
+			if (err != nil) != (test.wantErr || test.notify) || strings.Contains(stdout, `"alreadyCoveredGroupIds":["group-internal"]`) == test.wantErr {
 				t.Fatalf("stdout = %q, stderr = %q, err = %v", stdout, stderr, err)
 			}
 			if strings.Contains(stderr, `Internal group "Internal" (group-internal) has access to all builds`) == test.wantErr {

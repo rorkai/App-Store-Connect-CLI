@@ -297,16 +297,20 @@ func AddBuildBetaGroups(ctx context.Context, client buildBetaGroupsMutationClien
 	}, nil
 }
 
-// IsInternalGroupRefusal reports whether err is Apple's 422 that names an
-// internal group, as it does when the request includes an internal group with
-// access to all builds.
+// IsInternalGroupRefusal reports whether err is Apple's 422 for a request that
+// includes an internal group with access to all builds. Every entry has to say
+// so, because another cause means that the build may not reach the group.
 func IsInternalGroupRefusal(err error) bool {
-	apiErr, ok := errors.AsType[*asc.APIError](err)
-	if !ok || apiErr.StatusCode != http.StatusUnprocessableEntity {
+	if _, partial := errors.AsType[*asc.BuildBetaGroupsPartialError](err); partial {
 		return false
 	}
-	return slices.ContainsFunc(append([]string{apiErr.Title, apiErr.Detail}, apiErr.AllDetails...), func(text string) bool {
-		return strings.Contains(strings.ToLower(text), "internal group")
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusUnprocessableEntity || len(apiErr.Entries) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(apiErr.Entries, func(entry asc.APIErrorEntry) bool {
+		text := strings.ToLower(entry.Title + " " + entry.Detail)
+		return !strings.Contains(text, "cannot be assigned to this internal group") && !strings.Contains(text, "cannot add internal group to a build")
 	})
 }
 
