@@ -2,10 +2,8 @@ package builds
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -140,19 +138,13 @@ JSON output has betaReviewSubmitted, betaReviewSubmissionId and betaReviewState.
 				// Apple rejects explicit assignment to an internal group that receives
 				// all builds, except for Xcode Cloud builds, which must be added manually.
 				allBuildsResult, err := shared.AddBuildBetaGroups(requestCtx, client, buildID, allBuildsGroups, shared.AddBuildBetaGroupsOptions{})
-				var apiErr *asc.APIError
 				switch {
 				case err == nil:
 					addResult.AddedGroupIDs = append(addResult.AddedGroupIDs, allBuildsResult.AddedGroupIDs...)
-				case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnprocessableEntity && rejectsInternalGroup(apiErr):
+				case shared.IsInternalGroupRefusal(err):
 					for _, group := range allBuildsGroups {
 						alreadyCoveredGroupIDs = append(alreadyCoveredGroupIDs, group.ID)
-						fmt.Fprintf(
-							d.IO.ErrOut,
-							"Internal group %q (%s) has access to all builds, so App Store Connect adds builds to it automatically\n",
-							group.NameForDisplay(),
-							shared.SanitizeTerminal(group.ID),
-						)
+						shared.NoteInternalGroupCovered(d.IO.ErrOut, group)
 					}
 				default:
 					err = reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, appID, buildID, allBuildsGroups, err)

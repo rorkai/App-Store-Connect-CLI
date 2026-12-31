@@ -81,17 +81,6 @@ func reportBuildBetaGroupAssignmentFailure(
 		"Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying.")
 }
 
-// rejectsInternalGroup reports whether Apple's 422 names an internal group, as
-// it does when the request includes an internal group with access to all builds.
-func rejectsInternalGroup(apiErr *asc.APIError) bool {
-	for _, text := range append([]string{apiErr.Title, apiErr.Detail}, apiErr.AllDetails...) {
-		if strings.Contains(strings.ToLower(text), "internal group") {
-			return true
-		}
-	}
-	return false
-}
-
 func reportBuildBetaGroupAssignmentDryRun(
 	ctx context.Context,
 	d *shared.Deps,
