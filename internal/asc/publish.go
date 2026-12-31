@@ -88,6 +88,7 @@ type TestFlightPublishResult struct {
 	BuildVersion           string                            `json:"buildVersion,omitempty"`
 	BuildNumber            string                            `json:"buildNumber,omitempty"`
 	GroupIDs               []string                          `json:"groupIds,omitempty"`
+	AlreadyCoveredGroupIDs []string                          `json:"alreadyCoveredGroupIds,omitempty"`
 	Uploaded               bool                              `json:"uploaded"`
 	UploadOnly             bool                              `json:"uploadOnly,omitempty"`
 	ProcessingState        string                            `json:"processingState,omitempty"`

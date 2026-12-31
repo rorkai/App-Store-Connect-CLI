@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -293,6 +295,29 @@ func AddBuildBetaGroups(ctx context.Context, client buildBetaGroupsMutationClien
 		SkippedInternalAllBuildsGroups: plan.SkippedInternalAllBuildsGroups,
 		NotificationAction:             notificationAction,
 	}, nil
+}
+
+// IsInternalGroupRefusal reports whether err is Apple's 422 for a request that
+// includes an internal group with access to all builds. Every entry has to say
+// so, because another cause means that the build may not reach the group.
+func IsInternalGroupRefusal(err error) bool {
+	if _, partial := errors.AsType[*asc.BuildBetaGroupsPartialError](err); partial {
+		return false
+	}
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusUnprocessableEntity || len(apiErr.Entries) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(apiErr.Entries, func(entry asc.APIErrorEntry) bool {
+		text := strings.ToLower(entry.Title + " " + entry.Detail)
+		return !strings.Contains(text, "cannot be assigned to this internal group") && !strings.Contains(text, "cannot add internal group to a build")
+	})
+}
+
+// NoteInternalGroupCovered says why a refused internal group needs no build.
+func NoteInternalGroupCovered(stderr io.Writer, group ResolvedBetaGroup) {
+	fmt.Fprintf(stderr, "Internal group %q (%s) has access to all builds, so App Store Connect adds builds to it automatically\n",
+		group.NameForDisplay(), SanitizeTerminal(group.ID))
 }
 
 // NoteBetaGroupsWithoutTesters prints a note for each group that has no

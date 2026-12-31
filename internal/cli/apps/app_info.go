@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -1069,7 +1070,9 @@ func parseAppInfoSetLocaleJSON(data []byte, fileName string) (asc.AppStoreVersio
 
 	attrs := asc.AppStoreVersionLocalizationAttributes{}
 	unknownKeys := make([]string, 0)
-	for key, raw := range payload {
+	spellings := make(map[string]string, len(payload))
+	for _, key := range slices.Sorted(maps.Keys(payload)) {
+		raw := payload[key]
 		value, ok := raw.(string)
 		if !ok {
 			return asc.AppStoreVersionLocalizationAttributes{}, fmt.Errorf("field %q in %q must be a string", key, fileName)
@@ -1082,6 +1085,10 @@ func parseAppInfoSetLocaleJSON(data []byte, fileName string) (asc.AppStoreVersio
 		normalizedKey := strings.ToLower(strings.TrimSpace(key))
 		normalizedKey = strings.ReplaceAll(normalizedKey, "-", "")
 		normalizedKey = strings.ReplaceAll(normalizedKey, "_", "")
+		if other, exists := spellings[normalizedKey]; exists {
+			return asc.AppStoreVersionLocalizationAttributes{}, fmt.Errorf("%q and %q in %q set the same field; keep one", other, key, fileName)
+		}
+		spellings[normalizedKey] = key
 		switch normalizedKey {
 		case "description":
 			attrs.Description = value
@@ -1100,7 +1107,6 @@ func parseAppInfoSetLocaleJSON(data []byte, fileName string) (asc.AppStoreVersio
 		}
 	}
 	if len(unknownKeys) > 0 {
-		sort.Strings(unknownKeys)
 		return asc.AppStoreVersionLocalizationAttributes{}, fmt.Errorf("unsupported keys in %q: %s", fileName, strings.Join(unknownKeys, ", "))
 	}
 	if !appInfoSetHasAnyUpdates(attrs) {

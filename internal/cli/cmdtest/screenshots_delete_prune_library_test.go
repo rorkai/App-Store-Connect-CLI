@@ -171,3 +171,29 @@ func TestScreenshotsDeletePruneLibraryKeepsImageOnUnclearAnswer(t *testing.T) {
 		})
 	}
 }
+
+// With several IDs every ID is tried, also after one fails, and the receipt
+// has an entry for each.
+func TestScreenshotsDeleteSeveralGoesOnAfterAFailure(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.DELETE("/v1/appScreenshots/shot-1"), asctest.JSON(http.StatusNoContent, ""))
+	reg.Register(asctest.DELETE("/v1/appScreenshots/shot-2"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found","detail":"No such screenshot."}]}`))
+	reg.Register(asctest.DELETE("/v1/appScreenshots/shot-3"), asctest.JSON(http.StatusNoContent, ""))
+
+	link := "https://api.appstoreconnect.apple.com/v1/appScreenshots/shot-3"
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "screenshots", "delete", "--id", "shot-1, shot-2,"+link+",shot-1", "--confirm", "--output", "json")
+	if code != cmd.ExitNotFound || !strings.Contains(stderr, "screenshot shot-2: ") {
+		t.Fatalf("exit %d, stderr %q, want the not-found failure of shot-2", code, stderr)
+	}
+	const want = `{"total":3,"deleted":2,"failed":1,"results":[{"id":"shot-1","deleted":true},{"id":"shot-2","deleted":false,"error":"Not found: No such screenshot."},{"id":"shot-3","deleted":true}]}`
+	if strings.TrimSpace(stdout) != want {
+		t.Fatalf("stdout = %s, want %s", stdout, want)
+	}
+
+	_, stderr, code = runWithDeps(t, stubClient(t, reg), "screenshots", "delete", "--id", "shot-1,,shot-3", "--confirm")
+	if code != cmd.ExitUsage || !strings.Contains(stderr, "empty ID") || len(reg.Requests()) != 3 {
+		t.Fatalf("exit %d, stderr %q, requests %v, want a usage error before any request", code, stderr, reg.Requests())
+	}
+}

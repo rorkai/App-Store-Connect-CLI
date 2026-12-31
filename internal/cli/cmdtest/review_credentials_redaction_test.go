@@ -18,6 +18,7 @@ const (
 	appStoreDemoPasswordSentinel   = "asc-red-sentinel-appstore-demo-pw-9f31c7"
 	testFlightDemoPasswordSentinel = "asc-red-sentinel-testflight-demo-pw-4b82ad"
 	redactedDemoPasswordText       = "(redacted)"
+	hiddenDemoPasswordNoteText     = `Note: demoAccountPassword is hidden; "(redacted)" is not the password.`
 	includeSensitiveWarningText    = "Warning: --include-sensitive prints secrets"
 )
 
@@ -88,6 +89,9 @@ func TestReviewDetailsGetRedactsDemoAccountPasswordInEveryFormat(t *testing.T) {
 					t.Fatalf("expected %q placeholder in output, got %q", redactedDemoPasswordText, stdout)
 				}
 			}
+			if printed := strings.Contains(stdout, redactedDemoPasswordText); printed != strings.Contains(stderr, hiddenDemoPasswordNoteText) {
+				t.Fatalf("placeholder printed = %t, stderr = %q", printed, stderr)
+			}
 		})
 	}
 }
@@ -118,8 +122,8 @@ func TestReviewDetailsGetIncludesDemoAccountPasswordWithIncludeSensitive(t *test
 	if payload.Data.Attributes.DemoAccountPassword != appStoreDemoPasswordSentinel {
 		t.Fatalf("expected real password with --include-sensitive, got %q", payload.Data.Attributes.DemoAccountPassword)
 	}
-	if !strings.Contains(stderr, includeSensitiveWarningText) {
-		t.Fatalf("expected plaintext-secret warning on stderr, got %q", stderr)
+	if !strings.Contains(stderr, includeSensitiveWarningText) || strings.Contains(stderr, hiddenDemoPasswordNoteText) {
+		t.Fatalf("expected only the plaintext-secret warning on stderr, got %q", stderr)
 	}
 }
 
@@ -229,6 +233,9 @@ func TestIncludedReviewDetailsRedactDemoAccountPasswordByDefault(t *testing.T) {
 			assertNoSentinel(t, "stderr", appStoreDemoPasswordSentinel, stderr)
 			if !strings.Contains(stdout, redactedDemoPasswordText) {
 				t.Fatalf("expected redaction placeholder, got %q", stdout)
+			}
+			if strings.Count(stderr, hiddenDemoPasswordNoteText) != 1 {
+				t.Fatalf("expected one hidden password note, got %q", stderr)
 			}
 		})
 	}
