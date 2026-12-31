@@ -315,7 +315,7 @@ func subscriptionOfferCodesQueryHasModifiers(query *subscriptionOfferCodesQuery)
 }
 
 func subscriptionOfferCodePricesQueryHasModifiers(query *subscriptionOfferCodePricesQuery) bool {
-	return query.limit != 0 || len(query.pricePointFields) != 0 || len(query.include) != 0
+	return query.limit != 0 || len(query.territoryIDs) != 0 || len(query.pricePointFields) != 0 || len(query.include) != 0
 }
 
 func subscriptionGroupLocalizationsQueryHasModifiers(query *subscriptionGroupLocalizationsQuery) bool {

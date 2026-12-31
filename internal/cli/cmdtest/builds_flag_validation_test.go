@@ -54,6 +54,18 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			wantErr:  "Error: builds upload: --wait is not supported with --reserve-only",
 		},
 		{
+			name:     "upload timeout without a wait",
+			args:     []string{"builds", "upload", "--app", "123456789", "--ipa", ipaPath, "--version", "1.0.0", "--build-number", "42", "--timeout", "10m"},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: builds upload: --timeout requires --wait, --test-notes, or --from-dir; ASC_UPLOAD_TIMEOUT bounds the file transfer",
+		},
+		{
+			name:     "upload zero timeout",
+			args:     []string{"builds", "upload", "--app", "123456789", "--ipa", ipaPath, "--version", "1.0.0", "--build-number", "42", "--wait", "--timeout", "0"},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: builds upload: --timeout must be greater than 0",
+		},
+		{
 			name:     "test-notes update invalid locale",
 			args:     []string{"builds", "test-notes", "update", "--build-id", "build-1", "--locale", "!!!bad!!!", "--whats-new", "test"},
 			wantExit: rootcmd.ExitUsage,

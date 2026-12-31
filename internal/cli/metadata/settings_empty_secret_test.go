@@ -15,7 +15,7 @@ func TestReviewInformationEmptyDemoPasswordReportsEmptyNotSecretRef(t *testing.T
 	if err := os.WriteFile(path, []byte(`{"demoAccountPassword": ""}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := readMetadataSettingFile(shared.DefaultDeps(), dir, reviewInformationSettingScope, "--file", "--file requires")
+	_, err := readMetadataSettingFile(shared.DefaultDeps(), dir, reviewInformationSettingScope, "--file", "--file requires", metadataSecretsResolved)
 	if err == nil {
 		t.Fatal("expected error for empty demoAccountPassword")
 	}

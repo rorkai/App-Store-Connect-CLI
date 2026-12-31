@@ -180,6 +180,14 @@ func TestStrayReadVerbOnLeafSuggestsTheLeafWithoutIt(t *testing.T) {
 			want: "Error: unexpected argument \"validate\"\nDid you mean: asc validate --app APP_ID --version-id VERSION_ID\nFor help:\n  asc version --help\n",
 		},
 		{
+			args: []string{"localizations", "list", "--version", "--output", "json"},
+			want: "Error: --version has no value: the next word was --output; is a shell variable empty?\nFor help:\n  asc localizations list --help\n",
+		},
+		{
+			args: []string{"apps", "list", "--name=--output", "list"},
+			want: "Error: unexpected argument \"list\"\nDid you mean: asc apps list --name=NAME\nFor help:\n  asc apps list --help\n",
+		},
+		{
 			args: []string{"apps", "view", "get"},
 			want: "Error: unexpected argument \"get\"\nDid you mean: asc apps view\nFor help:\n  asc apps view --help\n",
 		},

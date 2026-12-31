@@ -765,7 +765,22 @@ be combined with skip, which would leave the build unattached.`,
 			}
 
 			var copySummary *asc.AppStoreVersionMetadataCopySummary
+			if action != asc.IdempotentWriteActionSkipped {
+				warnVersionSettingsDiffer(d.IO.ErrOut, resp.Data.ID, asc.AppStoreVersionUpdateAttributes{
+					Copyright:           &attrs.Copyright,
+					ReleaseType:         &attrs.ReleaseType,
+					EarliestReleaseDate: &attrs.EarliestReleaseDate,
+					ReviewType:          &attrs.ReviewType,
+				}, resp.Data.Attributes)
+			}
+
 			printReceipt := func() error {
+				buildVersion, buildNumber := "", ""
+				if buildIDValue != "" {
+					readCtx, readCancel := d.Timeout(ctx)
+					defer readCancel()
+					buildVersion, buildNumber = readAttachedBuild(readCtx, client, buildIDValue)
+				}
 				receipt := asc.IdempotentWriteReceipt{}
 				if ifExistsMode != shared.IfExistsFail {
 					receipt = asc.IdempotentWriteReceipt{
@@ -780,8 +795,15 @@ be combined with skip, which would leave the build unattached.`,
 					Platform:               string(resp.Data.Attributes.Platform),
 					State:                  shared.ResolveAppStoreVersionState(resp.Data.Attributes),
 					BuildID:                buildIDValue,
+					BuildVersion:           buildVersion,
+					BuildNumber:            buildNumber,
+					Copyright:              resp.Data.Attributes.Copyright,
+					ReleaseType:            resp.Data.Attributes.ReleaseType,
+					ReviewType:             resp.Data.Attributes.ReviewType,
+					EarliestReleaseDate:    resp.Data.Attributes.EarliestReleaseDate,
 					IdempotentWriteReceipt: receipt,
 					MetadataCopy:           copySummary,
+					Data:                   asc.ResourceData{Type: asc.ResourceTypeAppStoreVersions, ID: resp.Data.ID},
 				}
 
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
@@ -800,6 +822,10 @@ be combined with skip, which would leave the build unattached.`,
 					resp.Data.ID,
 					selectedCopyFields,
 				)
+				if copySummary != nil && len(copySummary.WhatsNewLocales) > 0 && !slices.Contains(copyFieldsValue, "whatsNew") {
+					fmt.Fprintf(d.IO.ErrOut, "Note: What's New was copied from %s (%s); to write the text for %s: asc localizations update --app %q --version %q --locale LOCALE --whats-new TEXT\n",
+						copyMetadataFromValue, strings.Join(copySummary.WhatsNewLocales, ", "), attrs.VersionString, resolvedAppID, resp.Data.ID)
+				}
 				if err != nil {
 					err = fmt.Errorf("versions create: %w", err)
 					if action == asc.IdempotentWriteActionCreated {
@@ -968,6 +994,8 @@ the attribute for versions that never carried the setting. --paginate matters
 here because the oldest versions, the ones this setting usually targets, fall
 past the first page.
 
+This command does not change the build; use asc versions attach-build.
+
 --app checks that --version-id belongs to that app before anything is sent;
 a version of another app is refused.
 
@@ -1070,12 +1098,19 @@ Examples:
 				return fmt.Errorf("versions update: %w", err)
 			}
 
+			warnVersionSettingsDiffer(d.IO.ErrOut, resp.Data.ID, attrs, resp.Data.Attributes)
+
 			result := &asc.AppStoreVersionDetailResult{
-				ID:            resp.Data.ID,
-				VersionString: resp.Data.Attributes.VersionString,
-				Platform:      string(resp.Data.Attributes.Platform),
-				State:         shared.ResolveAppStoreVersionState(resp.Data.Attributes),
-				Downloadable:  resp.Data.Attributes.Downloadable,
+				ID:                  resp.Data.ID,
+				VersionString:       resp.Data.Attributes.VersionString,
+				Platform:            string(resp.Data.Attributes.Platform),
+				State:               shared.ResolveAppStoreVersionState(resp.Data.Attributes),
+				Downloadable:        resp.Data.Attributes.Downloadable,
+				Copyright:           resp.Data.Attributes.Copyright,
+				ReleaseType:         resp.Data.Attributes.ReleaseType,
+				ReviewType:          resp.Data.Attributes.ReviewType,
+				EarliestReleaseDate: resp.Data.Attributes.EarliestReleaseDate,
+				Data:                asc.ResourceData{Type: asc.ResourceTypeAppStoreVersions, ID: resp.Data.ID},
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
@@ -1132,6 +1167,7 @@ version's app, version string, and platform from that exact version resource,
 so --app is optional. Select the build with --build-id, or with --build-number or
 --latest, which only match builds of the version's app, version string, and
 platform. A selected build must be VALID; --wait waits for processing first.
+A build that is already attached is reported as attached without a write.
 Right after an upload, prefer --build-number: --latest picks the newest build
 App Store Connect lists, which can still be the previous upload.
 
@@ -1191,9 +1227,9 @@ Examples:
 			resolvedVersionID := versionIDValue
 			var scope builds.VersionBuildScope
 			var (
-				prefetchedBuildProof    *asc.BuildResponse
-				prefetchedBuildProofErr error
-				hasPrefetchedBuildProof bool
+				buildProof    *asc.BuildResponse
+				buildProofErr error
+				hasBuildProof bool
 			)
 			if needsScope {
 				if explicitBuildID, ok := build.ExplicitBuildIDWithoutWait(); ok {
@@ -1212,8 +1248,8 @@ Examples:
 						proofCtx, proofCancel := d.Timeout(parallelCtx)
 						defer proofCancel()
 						proofCtx = asc.WithNoRedirectReads(proofCtx)
-						prefetchedBuildProof, prefetchedBuildProofErr = client.GetBuild(proofCtx, explicitBuildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
-						hasPrefetchedBuildProof = true
+						buildProof, buildProofErr = client.GetBuild(proofCtx, explicitBuildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
+						hasBuildProof = true
 					}()
 					wg.Wait()
 					parallelCancel()
@@ -1239,12 +1275,10 @@ Examples:
 			defer cancel()
 			if needsScope {
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
-				var scopeErr error
-				if hasPrefetchedBuildProof {
-					scopeErr = builds.CheckVersionBuildResponse(prefetchedBuildProof, prefetchedBuildProofErr, buildID, scope)
-				} else {
-					scopeErr = builds.CheckVersionBuild(requestCtx, client, buildID, scope)
+				if !hasBuildProof {
+					buildProof, buildProofErr = client.GetBuild(requestCtx, buildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
 				}
+				scopeErr := builds.CheckVersionBuildResponse(buildProof, buildProofErr, buildID, scope)
 				if !build.NeedsScope() {
 					scopeErr = builds.ExplainBuildIDScopeMismatch(scopeErr)
 				}
@@ -1253,7 +1287,12 @@ Examples:
 				}
 			}
 
-			if err := client.AttachBuildToVersion(requestCtx, resolvedVersionID, buildID); err != nil {
+			// App Store Connect refuses to attach a build again once the version is
+			// in review, so a build that is already there needs no write.
+			linked, linkErr := client.GetAppStoreVersionBuildRelationship(requestCtx, resolvedVersionID)
+			if linkErr == nil && linked.Data.ID == buildID {
+				fmt.Fprintf(d.IO.ErrOut, "Build %s is already attached to version %s; nothing changed.\n", buildID, resolvedVersionID)
+			} else if err := client.AttachBuildToVersion(requestCtx, resolvedVersionID, buildID); err != nil {
 				err = fmt.Errorf("versions attach-build: %w", err)
 				if !needsScope {
 					// Apple answers a missing build with 409, so a 404 here is
@@ -1263,10 +1302,17 @@ Examples:
 				return withAttachBuildConflictHint(requestCtx, client, resolvedVersionID, buildID, err)
 			}
 
+			buildVersion, buildNumber := attachedBuildNames(buildProof)
+			if !needsScope {
+				buildVersion, buildNumber = readAttachedBuild(requestCtx, client, buildID)
+			}
 			result := &asc.AppStoreVersionAttachBuildResult{
-				VersionID: resolvedVersionID,
-				BuildID:   buildID,
-				Attached:  true,
+				VersionID:    resolvedVersionID,
+				BuildID:      buildID,
+				BuildVersion: buildVersion,
+				BuildNumber:  buildNumber,
+				Attached:     true,
+				Data:         asc.ResourceData{Type: asc.ResourceTypeAppStoreVersions, ID: resolvedVersionID},
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)

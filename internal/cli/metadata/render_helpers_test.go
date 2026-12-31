@@ -3,6 +3,7 @@ package metadata
 import (
 	"bytes"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -153,6 +154,37 @@ func TestPushPlanPartialRenderersExposeRecoveryDetails(t *testing.T) {
 	if !strings.Contains(markdownOut, "**Failure Artifact Error:**") || !strings.Contains(markdownOut, "not a directory") {
 		t.Fatalf("markdown output missing artifact write failure: %s", markdownOut)
 	}
+}
+
+func TestKeywordsPlanActionTableNamesEveryColumn(t *testing.T) {
+	result := MetadataKeywordsPlanResult{Actions: []ApplyAction{{Scope: versionDirName, Locale: "ja", Version: "1.2.3", Action: "create", Status: "succeeded", LocalizationID: "loc-ja"}}}
+	for name, print := range map[string]func(*shared.Deps, MetadataKeywordsPlanResult) error{"table": printMetadataKeywordsPlanTable, "markdown": printMetadataKeywordsPlanMarkdown} {
+		out := captureStdout(t, func(d *shared.Deps) {
+			if err := print(d, result); err != nil {
+				t.Fatal(err)
+			}
+		})
+		header, row := -1, -1
+		for line := range strings.Lines(out) {
+			if strings.Contains(strings.ToLower(line), "localizationid") {
+				header = slices.Index(tableCells(strings.ToLower(line)), "localizationid")
+			}
+			if strings.Contains(line, "loc-ja") {
+				row = slices.Index(tableCells(line), "loc-ja")
+			}
+		}
+		if header < 0 || header != row {
+			t.Fatalf("%s: localization ID is in column %d, its header in column %d:\n%s", name, row, header, out)
+		}
+	}
+}
+
+func tableCells(line string) []string {
+	cells := strings.FieldsFunc(line, func(r rune) bool { return r == '|' || r == '│' })
+	for i := range cells {
+		cells[i] = strings.TrimSpace(cells[i])
+	}
+	return cells
 }
 
 func captureStdout(t *testing.T, fn func(d *shared.Deps)) string {

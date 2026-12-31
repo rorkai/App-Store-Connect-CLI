@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -28,7 +29,7 @@ func TestResumedScreenshotPollReadsSelectedSet(t *testing.T) {
 	const members = "/v1/appScreenshotSets/set-1/appScreenshots"
 	const asset = `{"type":"appScreenshots","id":"existing","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"sourceFileChecksum":"abc"}}`
 	var trace []string
-	present := true
+	present, listed := true, asset
 	client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		trace = append(trace, req.Method+" "+req.URL.Path)
 		switch req.URL.Path {
@@ -37,7 +38,7 @@ func TestResumedScreenshotPollReadsSelectedSet(t *testing.T) {
 				writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
 				return
 			}
-			writeAssetsTestJSON(w, 200, `{"data":[`+asset+`]}`)
+			writeAssetsTestJSON(w, 200, `{"data":[`+listed+`]}`)
 		case "/v1/appScreenshots/existing":
 			writeAssetsTestJSON(w, 200, `{"data":`+asset+`}`)
 		default:
@@ -56,6 +57,12 @@ func TestResumedScreenshotPollReadsSelectedSet(t *testing.T) {
 	}
 	if !slices.Equal(trace, []string{"GET " + members}) {
 		t.Fatalf("one settled-state poll issued %d requests: %v", len(trace), trace)
+	}
+	// Catches a resume that times out because only the screenshot itself has its checksum.
+	listed = strings.Replace(asset, `,"sourceFileChecksum":"abc"`, "", 1)
+	result, err = waitForScreenshotSettlement(withScreenshotNoWait(ctx, true), nil, client, "existing", "abc")
+	if err != nil || result.Attributes.SourceFileChecksum != "abc" {
+		t.Fatalf("checksum missing from the set read: result %+v, error %v", result, err)
 	}
 	present, trace = false, nil
 	_, err = waitForScreenshotSettlement(ctx, nil, client, "existing", "abc")

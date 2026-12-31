@@ -88,7 +88,7 @@ func TestResolveAppStoreVersionIDAndStateNotFoundListsExistingVersions(t *testin
 		`  1.2.0  IOS  PREPARE_FOR_SUBMISSION     ver-120`,
 		`  1.1.0  IOS  READY_FOR_DISTRIBUTION     ver-110`,
 		`  1.0.0  IOS  REPLACED_WITH_NEW_VERSION  ver-100`,
-		`Retry with one of the listed version strings, or, if editable version 1.2.0 is the release you meant, rename it: asc versions update --version-id "ver-120" --version "1.0"`,
+		`1.0.0 is the same version number written differently. Retry with version 1.0.0 on IOS.`,
 	}, "\n")
 	if err.Error() != want {
 		t.Fatalf("error =\n%s\nwant\n%s", err.Error(), want)
