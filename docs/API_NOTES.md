@@ -384,6 +384,7 @@ Live-verified on 2026-12-28 on a test app:
 
 ## Subscription Plan Availability
 
+- `POST /v1/subscriptionPrices` accepts a price for a territory where the subscription is not available. With only `USA` and `CAN` available, prices were set in all 175 territories and the availability did not change (live-verified 2027-01-01).
 - `GET /v1/subscriptions/{id}/planAvailabilities?include=availableTerritories` caps `limit[availableTerritories]` at 50; complete territory lists require `GET /v1/subscriptionPlanAvailabilities/{id}/relationships/availableTerritories` or `GET /v1/subscriptionPlanAvailabilities/{id}/availableTerritories` (`limit=200`, cursor-paginated; the latter backs `plan-availability available-territories`).
 - `PATCH /v1/subscriptionPlanAvailabilities/{id}` replaces `availableTerritories` wholesale and allows only `availableInNewTerritories` as a mutable attribute (`planType` is create-only, and `availableInNewTerritories` is unsupported for `MONTHLY`). `set` verifies territories via the paginated relationship endpoint and `availableInNewTerritories` via a fresh resource GET.
 - Removing an approved subscription from sale (emptying `availableTerritories`) requires the Account Holder web session (`asc web subscriptions availability remove-from-sale` on `/iris/v1`).
