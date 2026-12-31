@@ -42,10 +42,10 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			name:       "misspelling of a type the API accepts",
 			wantJSON:   "--capability HEALTHKIT",
 			bundle:     "BUNDLE1234",
-			capability: "HEALTH_KIT",
-			body:       fmt.Sprintf(notInEnum, "HEALTH_KIT"),
-			want: fmt.Sprintf(wrongType, "HEALTH_KIT") +
-				`Hint: HEALTH_KIT is not a capability type the App Store Connect API recognizes; the closest one it accepts is HEALTHKIT: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability HEALTHKIT` + "\n",
+			capability: "HEALTKIT",
+			body:       fmt.Sprintf(notInEnum, "HEALTKIT"),
+			want: fmt.Sprintf(wrongType, "HEALTKIT") +
+				`Hint: HEALTKIT is not a capability type the App Store Connect API recognizes; the closest one it accepts is HEALTHKIT: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability HEALTHKIT` + "\n",
 		},
 		{
 			name:       "longer name that starts with a type the API accepts",
@@ -78,10 +78,10 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			name:       "type rejection reported after another errors entry",
 			wantJSON:   "--capability GAME_CENTER",
 			bundle:     "BUNDLE1234",
-			capability: "GAMECENTER",
-			body:       `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"The request entity is invalid"},{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.TYPE","title":"An attribute in the provided entity has the wrong type","detail":"'GAMECENTER' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'"}]}`,
-			want: "Error: bundle-ids capabilities add: failed to create: There is a problem with the request entity: The request entity is invalid\n\nAdditional errors:\n  - 'GAMECENTER' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'\n" +
-				`Hint: GAMECENTER is not a capability type the App Store Connect API recognizes; the closest one it accepts is GAME_CENTER: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability GAME_CENTER` + "\n",
+			capability: "GAME_CENTR",
+			body:       `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"The request entity is invalid"},{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.TYPE","title":"An attribute in the provided entity has the wrong type","detail":"'GAME_CENTR' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'"}]}`,
+			want: "Error: bundle-ids capabilities add: failed to create: There is a problem with the request entity: The request entity is invalid\n\nAdditional errors:\n  - 'GAME_CENTR' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'\n" +
+				`Hint: GAME_CENTR is not a capability type the App Store Connect API recognizes; the closest one it accepts is GAME_CENTER: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability GAME_CENTER` + "\n",
 		},
 		{
 			name:       "Developer Portal-only type with a web command",
