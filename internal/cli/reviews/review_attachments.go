@@ -402,7 +402,10 @@ func withDeletedReviewAttachments(err error, nextStep, detailID string, deleted 
 		names = append(names, describeReviewAttachment(attachment))
 	}
 	hint := strings.TrimSpace("--replace had already deleted " + strings.Join(names, ", ") + ". " + withReviewDetailID(nextStep, detailID))
-	recovery := shared.JSONHint(strings.TrimSpace("--replace had already deleted the previous attachment. " + nextStep))
+	recovery := reviewAttachmentDeletedJSONHint
+	if nextStep != "" {
+		recovery = reviewAttachmentDeletedNextStepJSONHint
+	}
 	if inner, ok := errors.AsType[*shared.HintedError](err); ok && inner.Hint != "" {
 		hint = inner.Hint + " " + hint
 	}
@@ -506,6 +509,11 @@ func reviewAttachmentState(resp *asc.AppStoreReviewAttachmentResponse) string {
 	}
 	return strings.ToUpper(strings.TrimSpace(*delivery.State))
 }
+
+const (
+	reviewAttachmentDeletedJSONHint         shared.JSONHint = "--replace had already deleted the previous attachment."
+	reviewAttachmentDeletedNextStepJSONHint shared.JSONHint = reviewAttachmentDeletedJSONHint + " " + reviewAttachmentAfterReplaceHint
+)
 
 const (
 	reviewAttachmentAfterReplaceHint    = "See what the review detail holds with `asc review attachments-list --review-detail REVIEW_DETAIL_ID`, then upload a file again."
