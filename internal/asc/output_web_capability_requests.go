@@ -136,13 +136,13 @@ func webCapabilityRequestFormTables(w io.Writer, form *WebCapabilityRequestForm,
 }
 
 func webCapabilityRequestResultRows(result *WebCapabilityRequestResult) ([]string, [][]string) {
-	headers := []string{"Form", "Outcome", "Field", "Message"}
+	headers := []string{"Form", "Team ID", "Outcome", "Field", "Message"}
 	if result == nil {
 		return headers, nil
 	}
-	rows := [][]string{{result.Form, result.Outcome, "", result.Message}}
+	rows := [][]string{{result.Form, result.TeamID, result.Outcome, "", result.Message}}
 	for _, issue := range result.Errors {
-		rows = append(rows, []string{result.Form, result.Outcome, issue.Field, issue.Message})
+		rows = append(rows, []string{result.Form, result.TeamID, result.Outcome, issue.Field, issue.Message})
 	}
 	return headers, rows
 }

@@ -6,6 +6,16 @@ import (
 	"testing"
 )
 
+func TestWebCapabilityRequestResultTableNamesTheTeam(t *testing.T) {
+	var out bytes.Buffer
+	if err := PrintTableTo(&out, &WebCapabilityRequestResult{Form: "example", Outcome: "ready", TeamID: "TEAM123456"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "TEAM123456") {
+		t.Errorf("table misses the team:\n%s", out.String())
+	}
+}
+
 func TestWebCapabilityRequestFormTextOutputShowsWhatConfirmAccepts(t *testing.T) {
 	form := WebCapabilityRequestForm{
 		Form: "example", Version: "v1", Unsupported: "No button.", Text: []string{"These are the terms."},
