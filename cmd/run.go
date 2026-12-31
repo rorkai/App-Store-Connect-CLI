@@ -1582,7 +1582,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc web business dsa status", "app"}:                                 "Omit --app: the Digital Services Act status belongs to the account, not to one app.",
 	{"asc web analytics product-pages experiments results", "app"}:         "Pass --experiment EXPERIMENT_ID. Find experiments with asc web analytics product-pages experiments list --app APP_ID.",
 	{"asc ads apps eligibility find", "app"}:                               `Filter by app in the JSON query passed to --file: {"filters":[{"field":"adamId","operator":"EQUALS","value":APP_ID}]}.`,
-	{"asc asset-library placements list", "app"}:                           "Placements belong to a localization or an asset, not to an app. Find localization IDs with asc localizations list --app APP_ID --version VERSION, then pass --version-localization-id LOCALIZATION_ID.",
 	{"asc asset-library placements list", "localization-id"}:               "Name the kind of localization: --version-localization-id, --custom-page-localization-id, --event-localization-id, or --treatment-localization-id.",
 	{iapPricingScheduleManualPrices, "territory"}:                          iapPriceScheduleTerritoryHint,
 	{iapPricingScheduleAutomaticPrices, "territory"}:                       iapPriceScheduleTerritoryHint,

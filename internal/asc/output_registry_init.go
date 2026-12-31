@@ -216,6 +216,7 @@ func registerAllOutputRenderers() {
 	registerSingleLinkageRows(func(v *InAppPurchaseVersionImageLinkageResponse) ResourceData { return v.Data })
 	registerRows(inAppPurchasePricePointsRows)
 	registerRowsErr(inAppPurchasePricesRows)
+	registerRowsErr(versionPlacementsRows)
 	registerRowsErr(inAppPurchaseOfferCodePricesRows)
 	registerRowsWithSingleResourceAdapter(inAppPurchaseOfferCodesRows)
 	registerRowsWithSingleResourceAdapter(inAppPurchaseOfferCodeCustomCodesRows)
