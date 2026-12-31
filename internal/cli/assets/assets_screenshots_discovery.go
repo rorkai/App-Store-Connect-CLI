@@ -315,6 +315,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 			RootPath:       cfg.RootPath,
 			Files:          item.Files,
 			SkipExisting:   cfg.SkipExisting,
+			SkipFinished:   cfg.SkipFinished,
 			Replace:        cfg.Replace,
 			DryRun:         cfg.DryRun,
 			MaxScreenshots: cfg.MaxScreenshots,

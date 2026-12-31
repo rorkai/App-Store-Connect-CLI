@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"bytes"
+	"crypto/md5"
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
@@ -18,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -363,6 +365,45 @@ func TestRunScreenshotsUploadWarnsWhenFileNamesAlreadyInSet(t *testing.T) {
 	want := "Warning: screenshots upload: 1 file(s) already in the target screenshot set (01-home.png); uploading them again creates duplicates. Use --skip-existing to upload only missing files, --replace --confirm to replace the set, or --resume with the failure artifact to finish a failed upload. If the set already holds copies of the same file, --skip-existing keeps them and names them, and --replace stops and lists them.\n"
 	if stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+// Catches a repeated upload that adds a second copy of a finished picture, and
+// a copy that can no longer be added on purpose.
+func TestRunScreenshotsUploadSkipsFinishedPictures(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	dir := t.TempDir()
+	data, err := os.ReadFile(writeCmdtestScreenshotPNG(t, dir, "01-home.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCmdtestScreenshotPNG(t, dir, "02-settings.png")
+	for _, test := range []struct {
+		state string
+		args  []string
+		want  int
+	}{
+		{state: "COMPLETE", want: 1},
+		{state: "COMPLETE", args: []string{"--skip-existing=false"}, want: 0},
+		{state: "UPLOAD_COMPLETE", want: 0},
+	} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets"),
+			asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`))
+		reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/appScreenshots"),
+			asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"old-1","attributes":{"fileName":"home.png","sourceFileChecksum":"%x","assetDeliveryState":{"state":%q}}}],"links":{}}`, md5.Sum(data), test.state)))
+		args := append([]string{"screenshots", "upload", "--version-localization", "LOC_123", "--path", dir, "--device-type", "IPHONE_65", "--dry-run", "--output", "json"}, test.args...)
+		stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
+		if err != nil {
+			t.Fatalf("%s %v: %v", test.state, test.args, err)
+		}
+		var result asc.AppScreenshotUploadResult
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Skipped != test.want || len(result.Results) != 2 || strings.Contains(stderr, "skipped 1 file(s)") != (test.want == 1) {
+			t.Fatalf("%s %v: result = %+v, stderr = %q, want %d skipped", test.state, test.args, result, stderr, test.want)
+		}
 	}
 }
 
