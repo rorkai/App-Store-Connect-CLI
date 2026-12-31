@@ -62,13 +62,16 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 			want: "offer-1",
 		},
 		{
-			name: "crash reports of a build",
-			args: []string{"testflight", "crashes", "list", "--build-id", "build-1"},
+			name: "crash reports of two builds",
+			args: []string{"testflight", "crashes", "list", "--build-id", "build-1,build-2"},
 			read: []stub{{
 				asctest.GET("/v1/builds/build-1/relationships/app"),
 				`{"data":{"type":"apps","id":"` + ownerApp + `"}}`,
 			}, {
-				asctest.GET("/v1/apps/"+ownerApp+"/betaFeedbackCrashSubmissions", "filter[build]=build-1"),
+				asctest.GET("/v1/builds/build-2/relationships/app"),
+				`{"data":{"type":"apps","id":"` + ownerApp + `"}}`,
+			}, {
+				asctest.GET("/v1/apps/"+ownerApp+"/betaFeedbackCrashSubmissions", "filter[build]=build-1,build-2"),
 				`{"data":[{"type":"betaFeedbackCrashSubmissions","id":"crash-1"}]}`,
 			}},
 			want: "crash-1",

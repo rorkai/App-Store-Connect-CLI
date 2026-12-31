@@ -69,7 +69,8 @@ Examples:
 				return fmt.Errorf("iap pricing availability view: %w", err)
 			}
 
-			iapValue, err = resolveIAPReadIDWithTimeout(ctx, d, client, *appID, iapValue)
+			typedID := iapValue
+			iapValue, err = resolveIAPReadIDWithTimeout(ctx, d, client, *appID, typedID)
 			if err != nil {
 				return err
 			}
@@ -83,7 +84,7 @@ Examples:
 			if err != nil {
 				if asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
 					appArg := ""
-					if appValue := strings.TrimSpace(d.ResolveAppID(*appID)); appValue != "" {
+					if appValue := strings.TrimSpace(d.ResolveAppSelector(*appID).ForProductRead(typedID).Value); appValue != "" {
 						appArg = "--app " + shared.ShellQuoteFlagValueOr(appValue, "APP_ID") + " "
 					}
 					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --all-territories, or choose territories with --territories \"USA\"\n", asc.SanitizeTerminalText(iapValue), appArg, shared.ShellQuoteFlagValueOr(iapValue, "IAP_ID"))

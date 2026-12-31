@@ -94,7 +94,7 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, detailValue, versionValue)
+			requestCtx = reviewDetailsReadContext(requestCtx, d.ResolveAppSelector(explicitAppValue), detailValue, versionValue)
 
 			if detailValue != "" {
 				if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, versionValue, "review details-get"); err != nil {
@@ -170,8 +170,9 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			appSelector := d.ResolveAppSelector(*appID).ForRead(versionValue)
+			appSelector := d.ResolveAppSelector(*appID)
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, "", versionValue)
+			appSelector = appSelector.ForRead(versionValue)
 
 			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-for-version"); err != nil {
 				return err

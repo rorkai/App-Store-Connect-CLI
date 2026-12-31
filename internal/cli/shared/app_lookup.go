@@ -268,21 +268,28 @@ func ResolveAppStoreVersionForRead(ctx context.Context, client *asc.Client, appS
 	return appID, version, err
 }
 
-// ResolveBuildReadApp returns the app of a read that names builds: the app of
-// the first of the comma-separated buildIDs in place of a default one, otherwise
+// ResolveBuildReadApp returns the app of a read that names builds: the one app
+// of the comma-separated buildIDs in place of a default one, otherwise
 // appSelector unchanged.
 func ResolveBuildReadApp(ctx context.Context, client *asc.Client, appSelector AppSelector, buildIDs string) (AppSelector, error) {
-	buildID, _, _ := strings.Cut(buildIDs, ",")
-	buildID = strings.TrimSpace(buildID)
-	if appSelector.ForRead(buildID) == appSelector {
+	ids := SplitUniqueCSV(buildIDs)
+	if appSelector.ForRead(ids...) == appSelector {
 		return appSelector, nil
 	}
-	owner, err := client.GetBuildAppRelationship(ctx, buildID)
-	if err != nil {
-		return AppSelector{}, fmt.Errorf("read app for build %q: %w", buildID, err)
+	appID := ""
+	for _, buildID := range ids {
+		owner, err := client.GetBuildAppRelationship(ctx, buildID)
+		if err != nil {
+			return AppSelector{}, fmt.Errorf("read app for build %q: %w", buildID, err)
+		}
+		ownerID := strings.TrimSpace(owner.Data.ID)
+		if owner.Data.Type != asc.ResourceTypeApps || ownerID == "" {
+			return AppSelector{}, fmt.Errorf("build %q returned no owning app", buildID)
+		}
+		if appID != "" && ownerID != appID {
+			return AppSelector{}, UsageErrorf("--build-id names builds of apps %s and %s; pass builds of one app", appID, ownerID)
+		}
+		appID = ownerID
 	}
-	if owner == nil || owner.Data.Type != asc.ResourceTypeApps || strings.TrimSpace(owner.Data.ID) == "" {
-		return AppSelector{}, fmt.Errorf("build %q returned no owning app", buildID)
-	}
-	return AppSelector{Value: strings.TrimSpace(owner.Data.ID)}, nil
+	return AppSelector{Value: appID}, nil
 }

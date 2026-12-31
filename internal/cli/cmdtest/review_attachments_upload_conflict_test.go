@@ -301,6 +301,19 @@ func TestReviewAttachmentsListTakesVersionSelectors(t *testing.T) {
 	if code == 0 || stdout != "" || !strings.Contains(stderr, `review detail "detail-1" belongs to version "version-1", not "version-9"`) {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
+
+	// --version is looked up in the configured app also next to --review-detail.
+	t.Setenv("ASC_APP_ID", "100000001")
+	reg = asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[versionString]=1.2", "filter[platform]=IOS", "limit=10"),
+		asctest.JSON(200, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2","platform":"IOS"}}]}`))
+	reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1", "fields[appStoreReviewDetails]=appStoreVersion", "include=appStoreVersion"),
+		asctest.JSON(200, `{"data":{"type":"appStoreReviewDetails","id":"detail-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`))
+	reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1/appStoreReviewAttachments"), asctest.JSON(200, attachments))
+	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "review", "attachments-list", "--review-detail", "detail-1", "--version", "1.2")
+	if code != 0 || !strings.Contains(stdout, `"id":"att-1"`) {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
 }
 
 // Catches a file name that ends in a space uploading the file without the space.

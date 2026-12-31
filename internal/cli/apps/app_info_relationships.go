@@ -119,7 +119,7 @@ Examples:
 				}
 			}
 
-			if resolvedAppID != "" {
+			if d.ResolveAppID(*appID) != "" {
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 			}
 			resolvedInfoID, err := d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, infoIDValue, "--info-id")
@@ -196,7 +196,7 @@ Examples:
 				}
 			}
 
-			if resolvedAppID != "" {
+			if d.ResolveAppID(*appID) != "" {
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 			}
 			resolvedInfoID, err := d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, infoIDValue, "--info-id")

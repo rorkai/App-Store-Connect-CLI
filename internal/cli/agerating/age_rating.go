@@ -137,6 +137,9 @@ Examples:
 				}
 			}
 
+			if d.ResolveAppID(*appID) != "" {
+				requestCtx = asc.WithNoRedirectReads(requestCtx)
+			}
 			resp, err := fetchAgeRatingDeclaration(requestCtx, d, client, appValue, appInfoValue, versionValue, fieldValues)
 			if err != nil {
 				return fmt.Errorf("age-rating view: %w", err)

@@ -38,11 +38,12 @@ func TestReviewDetailsSelectedReadsRefuseRedirects(t *testing.T) {
 			wantRequests: []string{"GET /v1/appStoreVersions/version-1", "GET /v1/appStoreVersions/version-1/appStoreReviewDetail"},
 		},
 		{
-			name:         "selected app for-version detail",
+			name:         "configured version detail",
 			wantCode:     cmd.ExitError,
-			args:         []string{"review", "details-for-version", "--app", "100000001", "--version-id", "version-1", "--output", "json"},
+			appEnv:       "100000001",
+			args:         []string{"review", "details-for-version", "--version-id", "version-1", "--output", "json"},
 			redirectPath: "/v1/appStoreVersions/version-1/appStoreReviewDetail",
-			wantRequests: []string{"GET /v1/appStoreVersions/version-1", "GET /v1/appStoreVersions/version-1/appStoreReviewDetail"},
+			wantRequests: []string{"GET /v1/appStoreVersions/version-1/appStoreReviewDetail"},
 		},
 		{
 			name:                "direct detail content",
