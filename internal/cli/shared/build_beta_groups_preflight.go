@@ -217,13 +217,14 @@ func preflightBuildBetaGroupAssignmentTo(
 		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s cannot be submitted for beta app review: %s", buildID, OtherBuildInBetaReviewSummary(*other)),
 			Fix: fmt.Sprintf(
-				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q; or add the groups now with asc builds add-groups --build-id %q --group %q, and submit once that review finishes: asc testflight review submit --build-id %q --confirm",
+				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q; or add the groups now with asc builds add-groups --build-id %q --group %q, and submit once that review finishes: asc testflight review submit --build-id %q --confirm. %s",
 				strings.TrimSpace(other.ID),
 				buildID,
 				strings.Join(plan.GroupIDsToAdd(), ","),
 				buildID,
+				ExpireOtherBuildInBetaReviewAdvice(other.ID),
 			),
-			Hint: "Another build of the same version is already waiting for or in beta app review, so no groups were added. Wait for that review to finish, then run again, or add the groups now with asc builds add-groups --build-id BUILD_ID --group GROUP_ID and submit once the review finishes with asc testflight review submit --build-id BUILD_ID --confirm.",
+			Hint: "Another build of the same version is already waiting for or in beta app review, so no groups were added. Wait for that review to finish, then run again, or add the groups now with asc builds add-groups --build-id BUILD_ID --group GROUP_ID and submit once the review finishes with asc testflight review submit --build-id BUILD_ID --confirm. " + expireOtherBuildInBetaReviewJSONHint,
 		})
 	}
 	return nil
@@ -296,7 +297,14 @@ func OtherBuildInBetaReviewSummary(other asc.Resource[asc.BuildAttributes]) stri
 	if number := strings.TrimSpace(other.Attributes.Version); number != "" {
 		label += " (build number " + number + ")"
 	}
-	return label + " of the same version is already waiting for or in beta app review, and App Store Connect accepts no other submission for that version until that review finishes"
+	return label + " of the same version is already waiting for or in beta app review, and App Store Connect accepts no other submission for that version while that review is open"
+}
+
+// ExpireOtherBuildInBetaReviewAdvice offers to expire a build in beta app
+// review that nobody needs any more. Apple does not document that this unblocks
+// the next submission, and the text has to say so because expiring is permanent.
+func ExpireOtherBuildInBetaReviewAdvice(otherBuildID string) string {
+	return strings.Replace(string(expireOtherBuildInBetaReviewJSONHint), "OTHER_BUILD_ID", fmt.Sprintf("%q", strings.TrimSpace(otherBuildID)), 1)
 }
 
 func evaluateBuildBetaGroupBuildState(buildID string, attributes asc.BuildAttributes, includesExternal bool) (buildBetaGroupPrecondition, bool) {
