@@ -905,7 +905,7 @@ func TestParseTestResultSummaryBoundsFailureMessage(t *testing.T) {
 func TestParseTestMessagesStayValidUTF8AtByteCap(t *testing.T) {
 	for _, suffix := range []string{"é", "☃", "😀"} {
 		t.Run(suffix, func(t *testing.T) {
-			message := strings.Repeat("a", maxTestFailureMessage-1) + suffix
+			message := strings.Repeat("a", maxTestFailureMessage-len(" [truncated]")-1) + suffix + strings.Repeat("b", 20)
 
 			casesJSON := []byte(fmt.Sprintf(`{
   "testNodes":[{
