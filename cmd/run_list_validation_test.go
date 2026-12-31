@@ -141,7 +141,7 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 		},
 		{
 			name:               "localizations app-info without type app-info",
-			args:               []string{"localizations", "list", "--app", "123456789", "--app-info", "info-demo"},
+			args:               []string{"localizations", "list", "--app", "123456789", "--type", "version", "--app-info", "info-demo"},
 			wantError:          "--app-info requires --type app-info",
 			wantParameter:      "--app-info",
 			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),

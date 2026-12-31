@@ -101,7 +101,7 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			args:          []string{"pre-orders", "view", "--app", "100000001"},
 			path:          "/v1/apps/100000001/appAvailabilityV2",
 			missingType:   "appAvailabilities",
-			wantHint:      "Hint: App 100000001 has no availability yet. Create it with asc pricing availability create --app 100000001 --territory USA --available true --available-in-new-territories true.\n",
+			wantHint:      "Hint: App 100000001 has no availability yet. Create it with asc pricing availability create --app 100000001 --territory TERRITORIES --available true --available-in-new-territories TRUE_OR_FALSE.\n",
 			wantParameter: "--app",
 		},
 		{

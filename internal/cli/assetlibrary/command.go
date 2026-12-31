@@ -193,6 +193,12 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 			} else if selector != "" && next == "" && resourceID == "" {
 				return d.RequiredFlagError("--"+selector, "asset-library: --"+selector+" is required")
 			}
+			if next != "" && resourceID != "" && selector != "app" {
+				page, err := url.Parse(next)
+				if err != nil || page.EscapedPath() != fmt.Sprintf(path, url.PathEscape(resourceID)) {
+					return d.InvalidUsageErrorf("asset-library: --next is not a page of --%s %q", selector, resourceID)
+				}
+			}
 			query := url.Values{}
 			var err error
 			switch {

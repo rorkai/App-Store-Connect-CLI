@@ -63,7 +63,7 @@ Examples:
 				asc.NextURL[asc.AppClipDefaultExperienceLocalizationsOption](next),
 				asc.WithAppClipDefaultExperienceLocalizationsLocales(shared.SplitCSV(*locale)),
 			)
-			if isFirstPageNotFound(err, next, userNext) {
+			if isFirstPageNotFound(err, asc.ResourceTypeAppClipDefaultExperiences, next, userNext) {
 				return &asc.AppClipDefaultExperienceLocalizationsResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceLocalizationAttributes]{}}, nil
 			}
 			return resp, err

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -184,14 +185,6 @@ func ReadPreviews(base string) (previews []PreviewLayout, err error) {
 						return nil, err
 					}
 				}
-				poster := filepath.Join(deviceDir, strings.TrimSuffix(preview.FileName, filepath.Ext(preview.FileName))+".poster_frame.txt")
-				preview.PosterFrame, _, err = readText(root, poster)
-				if err != nil {
-					return nil, err
-				}
-				if preview.PosterFrame != "" && !assets.ValidPreviewFrameTimeCode(preview.PosterFrame) {
-					return nil, fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF, where FF is a frame number", poster)
-				}
 				if names[preview.FileName] {
 					return nil, fmt.Errorf("%s has more than one preview named %q", deviceDir, preview.FileName)
 				}
@@ -200,6 +193,11 @@ func ReadPreviews(base string) (previews []PreviewLayout, err error) {
 			}
 			if len(group) > 3 {
 				return nil, fmt.Errorf("%s contains more than three preview files", deviceDir)
+			}
+			for i := range group {
+				if group[i].PosterFrame, err = readPosterFrame(root, deviceDir, group[i].FileName, slices.Collect(maps.Keys(names))); err != nil {
+					return nil, err
+				}
 			}
 			orderText, exists, err := readText(root, filepath.Join(deviceDir, "order.json"))
 			if err != nil {
@@ -235,6 +233,68 @@ func ReadPreviews(base string) (previews []PreviewLayout, err error) {
 		keep = true
 	}
 	return previews, nil
+}
+
+const posterFrameSuffix = ".poster_frame.txt"
+
+func plainPosterFrameFile(name string) string {
+	return strings.TrimSuffix(name, filepath.Ext(name)) + posterFrameSuffix
+}
+
+// posterFrameFile names the poster frame sidecar of one video in a device
+// folder. It keeps the video's extension only when the name without it would
+// also fit another video.
+func posterFrameFile(name string, names []string) string {
+	plain := plainPosterFrameFile(name)
+	for _, other := range names {
+		if other != name && fitsPosterFrame(other, plain) {
+			return name + posterFrameSuffix
+		}
+	}
+	return plain
+}
+
+func fitsPosterFrame(name, poster string) bool {
+	return strings.EqualFold(plainPosterFrameFile(name), poster) || strings.EqualFold(name+posterFrameSuffix, poster)
+}
+
+// readPosterFrame also accepts a video's other sidecar name, which remains when
+// videos are added to or removed from the folder.
+func readPosterFrame(root rootfs.Root, dir, name string, names []string) (string, error) {
+	poster, other := posterFrameFile(name, names), plainPosterFrameFile(name)
+	if other == poster {
+		other = name + posterFrameSuffix
+	}
+	frame, exists, err := readText(root, filepath.Join(dir, poster))
+	if err != nil {
+		return "", err
+	}
+	claimed, ambiguous := false, false
+	for _, sibling := range names {
+		if sibling != name && fitsPosterFrame(sibling, other) {
+			ambiguous = true
+			claimed = claimed || strings.EqualFold(posterFrameFile(sibling, names), other)
+		}
+	}
+	if !claimed {
+		otherFrame, otherExists, err := readText(root, filepath.Join(dir, other))
+		if err != nil {
+			return "", err
+		}
+		if otherExists && ambiguous {
+			return "", fmt.Errorf("poster frame %s fits more than one video; name it after its own video with the extension, such as %s", filepath.Join(dir, other), poster)
+		}
+		if otherExists && exists && otherFrame != frame {
+			return "", fmt.Errorf("poster frames %s and %s in %s are for the same video but differ; keep one", poster, other, dir)
+		}
+		if otherExists && !exists {
+			poster, frame = other, otherFrame
+		}
+	}
+	if frame != "" && !assets.ValidPreviewFrameTimeCode(frame) {
+		return "", fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF, where FF is a frame number", filepath.Join(dir, poster))
+	}
+	return frame, nil
 }
 
 // PreviewsOutsideDeviceFolders lists, relative to base, the video files kept

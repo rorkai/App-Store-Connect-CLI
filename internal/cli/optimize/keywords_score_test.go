@@ -196,7 +196,7 @@ func TestKeywordsScoreComposesCompetitionRankAndDegradesPopularity(t *testing.T)
 	stdout := captureSearchPlanStdout(t, d, func() error {
 		return newKeywordsScoreCommand(d).ParseAndRun(context.Background(), []string{
 			"--keywords", "focus timer,tiny niche,broken keyword",
-			"--app", "1234567890",
+			"--app", "001234567890",
 			"--output", "json",
 		})
 	})

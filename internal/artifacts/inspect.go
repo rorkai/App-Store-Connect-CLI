@@ -97,6 +97,9 @@ type ProfileSummary struct {
 	UUID           string
 	ExpirationDate string
 	ProfileType    string
+	// BundleID is the bundle ID the profile's App ID covers. A wildcard App ID
+	// keeps its asterisk.
+	BundleID string
 }
 
 // PKGManifest is the offline manifest for a flat component package or a
@@ -647,11 +650,17 @@ func readEmbeddedProfile(file *zip.File) (*ProfileSummary, map[string]any, error
 	if date, ok := payload["ExpirationDate"].(time.Time); ok {
 		expirationDate = date.UTC().Format(time.RFC3339)
 	}
+	appID, _ := entitlements["application-identifier"].(string)
+	if appID == "" {
+		appID, _ = entitlements["com.apple.application-identifier"].(string)
+	}
+	_, bundleID, _ := strings.Cut(appID, ".")
 	summary := &ProfileSummary{
 		Name:           stringValue(payload["Name"]),
 		UUID:           stringValue(payload["UUID"]),
 		ExpirationDate: expirationDate,
 		ProfileType:    profileType(payload),
+		BundleID:       bundleID,
 	}
 	return summary, entitlements, nil
 }

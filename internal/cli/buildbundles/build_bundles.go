@@ -290,7 +290,7 @@ Examples:
 				paginateOpts := append(opts, asc.Limit[asc.BetaAppClipInvocationsOption](200))
 				firstPage, err := client.GetBuildBundleBetaAppClipInvocations(requestCtx, buildBundleValue, paginateOpts...)
 				if err != nil {
-					if asc.IsNotFound(err) {
+					if asc.IsNotFoundWithParent(err, asc.ResourceTypeBuildBundles) {
 						empty := &asc.BetaAppClipInvocationsResponse{Data: []asc.Resource[asc.BetaAppClipInvocationAttributes]{}}
 						return d.PrintOutput(empty, *output.Output, *output.Pretty)
 					}
@@ -309,7 +309,7 @@ Examples:
 
 			resp, err := client.GetBuildBundleBetaAppClipInvocations(requestCtx, buildBundleValue, opts...)
 			if err != nil {
-				if asc.IsNotFound(err) {
+				if asc.IsNotFoundWithParent(err, asc.ResourceTypeBuildBundles) {
 					empty := &asc.BetaAppClipInvocationsResponse{Data: []asc.Resource[asc.BetaAppClipInvocationAttributes]{}}
 					return d.PrintOutput(empty, *output.Output, *output.Pretty)
 				}

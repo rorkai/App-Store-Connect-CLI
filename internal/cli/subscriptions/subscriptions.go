@@ -815,7 +815,7 @@ func newSubscriptionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	var groupLevel optionalInt
 	fs.Var(&groupLevel, "group-level", "Subscription ordering level (positive integer)")
 	familySharable := fs.Bool("family-sharable", false, "Enable Family Sharing (cannot be undone)")
-	marketSettings := fs.String("market-settings", "", "Markets (comma-separated): APP_STORE, APPLE_SCHOOL, APPLE_BUSINESS")
+	marketSettings := shared.OnceCSVFlag(fs, "market-settings", "", "Markets (comma-separated): APP_STORE, APPLE_SCHOOL, APPLE_BUSINESS")
 	multiSeatStatus := fs.String("multi-seat-status", "", "Multi-seat status: ENABLED, DISABLED (Apple default: ENABLED)")
 	output := d.BindOutputFlags(fs)
 
@@ -1957,7 +1957,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 			}
 			if err != nil {
 				if replayReadFailed {
-					return fmt.Errorf("subscriptions prices add: could not verify current prices after a rate-limited write; read current prices before retrying: %w", err)
+					return fmt.Errorf("subscriptions prices add: could not verify current prices after a rejected write; read current prices before retrying: %w", err)
 				}
 				return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to create", attrs.StartDate, err)
 			}
@@ -2123,10 +2123,12 @@ Examples:
 // Apple's missing-availability 404 into the not-configured error with the
 // command that creates it.
 func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, typedApp, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
-	requestCtx, cancel := d.Timeout(ctx)
-	defer cancel()
+	resp, err := shared.WaitOutRateLimit(ctx, func() (*asc.SubscriptionAvailabilityResponse, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
 
-	resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
+		return client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
+	})
 	if err != nil {
 		if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
 			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, typedApp, subscriptionID)
@@ -2302,7 +2304,7 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 
 	subID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
-	territories := fs.String("territories", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
+	territories := shared.OnceCSVFlag(fs, "territories", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
 	lastBool := &lastVisitedBoolFlag{}
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
 	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically; without this flag, the subscription's current setting is kept")

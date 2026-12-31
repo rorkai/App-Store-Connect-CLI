@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -245,6 +246,25 @@ func TestPathEnvOverride(t *testing.T) {
 	expected := filepath.Clean(override)
 	if path != expected {
 		t.Fatalf("Path() mismatch: got %q want %q", path, expected)
+	}
+}
+
+func TestPathEnvOverrideKeepsAnExistingFileNameWithSpaces(t *testing.T) {
+	trimmed := filepath.Join(t.TempDir(), "team.json")
+	t.Setenv("ASC_CONFIG_PATH", trimmed+" ")
+	if path, err := Path(); err != nil || path != trimmed {
+		t.Fatalf("Path() = %q, %v; want %q while no file has the spaced name", path, err, trimmed)
+	}
+
+	want := trimmed + " "
+	if runtime.GOOS == "windows" {
+		want = trimmed // Windows drops trailing spaces, so both names are one file.
+	}
+	if err := SaveAt(want, &Config{}); err != nil {
+		t.Fatal(err)
+	}
+	if path, err := Path(); err != nil || path != want {
+		t.Fatalf("Path() = %q, %v; want the file named exactly by ASC_CONFIG_PATH", path, err)
 	}
 }
 

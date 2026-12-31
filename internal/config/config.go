@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -312,9 +313,17 @@ func Path() (string, error) {
 
 // OverridePath returns the ASC_CONFIG_PATH override and true when it is set.
 func OverridePath() (string, bool, error) {
-	envPath := strings.TrimSpace(os.Getenv(configPathEnvVar))
+	raw := os.Getenv(configPathEnvVar)
+	envPath := strings.TrimSpace(raw)
 	if envPath == "" {
 		return "", false, nil
+	}
+	// Surrounding spaces are usually a slip, unless a file has that exact name.
+	// Windows drops trailing spaces, so both spellings are one file there.
+	if raw != envPath && filepath.IsAbs(raw) && runtime.GOOS != "windows" {
+		if _, err := os.Lstat(raw); err == nil {
+			envPath = raw
+		}
 	}
 	path, err := cleanConfigPath(envPath)
 	if err != nil {
@@ -572,6 +581,16 @@ func parseOptionalDuration(field, raw string) (time.Duration, bool, error) {
 // SaveAt replaces the configuration at the provided path, holding the same
 // lock as UpdateAt. To change part of an existing config, use UpdateAt.
 func SaveAt(path string, cfg *Config) error {
+	return saveAt(path, cfg, false)
+}
+
+// CreateAt is SaveAt for a config that must not exist yet: it returns
+// os.ErrExist when the file is there once the lock is held.
+func CreateAt(path string, cfg *Config) error {
+	return saveAt(path, cfg, true)
+}
+
+func saveAt(path string, cfg *Config, mustCreate bool) error {
 	if err := checkWritablePath(path); err != nil {
 		return err
 	}
@@ -584,6 +603,13 @@ func SaveAt(path string, cfg *Config) error {
 		return err
 	}
 	defer unlock()
+	if mustCreate {
+		if _, err := os.Lstat(path); err == nil {
+			return os.ErrExist
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("failed to check config: %w", err)
+		}
+	}
 	if err := writeConfigFile(path, data); err != nil {
 		return fmt.Errorf("failed to write config: %w", err)
 	}

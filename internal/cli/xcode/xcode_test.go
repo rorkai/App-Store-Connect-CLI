@@ -372,7 +372,7 @@ func TestXcodeInjectGeneratesPlistTextAndCopiesAsset(t *testing.T) {
 		]
 	}`)
 
-	result, err := runXcodeInject(xcodeInjectOptions{
+	result, err := runXcodeInject(t.Context(), xcodeInjectOptions{
 		ManifestPath: manifestPath,
 		SetValues:    []string{"version=1.2.4"},
 	})
@@ -421,6 +421,61 @@ func TestXcodeInjectGeneratesPlistTextAndCopiesAsset(t *testing.T) {
 	}
 }
 
+func TestXcodeInjectOverwriteKeepsFilePermissions(t *testing.T) {
+	if os.PathSeparator == '\\' {
+		t.Skip("POSIX permissions")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secrets.env")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(dir, "deployment.json")
+	writeXcodeInjectTestManifest(t, manifestPath, `{"outputs": [{"type": "text", "path": "secrets.env", "contents": "new"}]}`)
+	if _, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Fatalf("mode = %o, want 600", got)
+	}
+}
+
+func TestXcodeInjectCanceledWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "deployment.json")
+	writeXcodeInjectTestManifest(t, manifestPath, `{"outputs": [{"type": "text", "path": "out.txt", "contents": "new"}]}`)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := runXcodeInject(ctx, xcodeInjectOptions{ManifestPath: manifestPath}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("runXcodeInject() error = %v, want context.Canceled", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "out.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("canceled inject wrote its output: %v", err)
+	}
+}
+
+func TestXcodeInjectRejectsNullPlistValues(t *testing.T) {
+	for values, want := range map[string]string{
+		`{"CFBundleVersion": null}`: `plist value "CFBundleVersion" is null`,
+		`{"Items": [1, null, 2]}`:   "plist values cannot be null",
+	} {
+		dir := t.TempDir()
+		manifestPath := filepath.Join(dir, "deployment.json")
+		writeXcodeInjectTestManifest(t, manifestPath, `{"outputs": [{"type": "plist", "path": "Info.plist", "values": `+values+`}]}`)
+		_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("runXcodeInject(%s) error = %v, want %q", values, err, want)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "Info.plist")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("rejected plist was written: %v", err)
+		}
+	}
+}
+
 func TestXcodeInjectDryRunDoesNotWriteFiles(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := filepath.Join(dir, "deployment.json")
@@ -435,7 +490,7 @@ func TestXcodeInjectDryRunDoesNotWriteFiles(t *testing.T) {
 		]
 	}`)
 
-	result, err := runXcodeInject(xcodeInjectOptions{
+	result, err := runXcodeInject(t.Context(), xcodeInjectOptions{
 		ManifestPath: manifestPath,
 		DryRun:       true,
 	})
@@ -469,7 +524,7 @@ func TestXcodeInjectDryRunRejectsExistingOutputWithoutOverwrite(t *testing.T) {
 		t.Fatalf("WriteFile() existing output error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
 	if err == nil {
 		t.Fatal("expected dry-run existing output error")
 	}
@@ -498,7 +553,7 @@ func TestXcodeInjectDryRunOverwriteRejectsSymlinkDestination(t *testing.T) {
 		t.Fatalf("Symlink() error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true, Overwrite: true})
 	if err == nil {
 		t.Fatal("expected dry-run symlink destination error")
 	}
@@ -520,7 +575,7 @@ func TestXcodeInjectDryRunOverwriteRejectsDirectoryDestination(t *testing.T) {
 		t.Fatalf("Mkdir() error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true, Overwrite: true})
 	if err == nil {
 		t.Fatal("expected dry-run directory destination error")
 	}
@@ -539,7 +594,7 @@ func TestXcodeInjectRejectsDuplicateDestinationsBeforeWriting(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected duplicate destination error")
 	}
@@ -561,7 +616,7 @@ func TestXcodeInjectRejectsLaterRenderErrorBeforeWriting(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected missing placeholder error")
 	}
@@ -583,7 +638,7 @@ func TestXcodeInjectRejectsLaterCopySourceErrorBeforeWriting(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected missing copy source error")
 	}
@@ -605,7 +660,7 @@ func TestXcodeInjectRejectsCopySourceFromManifestOutput(t *testing.T) {
 		t.Fatalf("WriteFile() stale source error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("expected copy source/output conflict error")
 	}
@@ -627,7 +682,7 @@ func TestXcodeInjectDryRunOverwriteRejectsDuplicateDestinations(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true, Overwrite: true})
 	if err == nil {
 		t.Fatal("expected duplicate dry-run overwrite destination error")
 	}
@@ -646,7 +701,7 @@ func TestXcodeInjectRejectsCaseOnlyDuplicateDestinations(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
 	if err == nil {
 		t.Fatal("expected case-only duplicate destination error")
 	}
@@ -665,7 +720,7 @@ func TestXcodeInjectRejectsCaseOnlyNestedDestinationConflicts(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
 	if err == nil {
 		t.Fatal("expected case-only nested destination conflict error")
 	}
@@ -684,7 +739,7 @@ func TestXcodeInjectRejectsNestedDestinationConflictsBeforeWriting(t *testing.T)
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected nested destination conflict error")
 	}
@@ -710,7 +765,7 @@ func TestXcodeInjectRejectsFileParentBeforeWriting(t *testing.T) {
 		t.Fatalf("WriteFile() parent error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected file parent validation error")
 	}
@@ -735,7 +790,7 @@ func TestXcodeInjectDryRunRejectsFileParent(t *testing.T) {
 		t.Fatalf("WriteFile() parent error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
 	if err == nil {
 		t.Fatal("expected dry-run file parent validation error")
 	}
@@ -760,7 +815,7 @@ func TestXcodeInjectAllowsDirectorySymlinkParent(t *testing.T) {
 		]
 	}`)
 
-	result, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	result, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err != nil {
 		t.Fatalf("runXcodeInject() error: %v", err)
 	}
@@ -793,7 +848,7 @@ func TestXcodeInjectRejectsSymlinkedParentAliasDestinations(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
 	if err == nil {
 		t.Fatal("expected symlinked parent alias conflict error")
 	}
@@ -818,7 +873,7 @@ func TestXcodeInjectRejectsFileSymlinkParent(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, DryRun: true})
 	if err == nil {
 		t.Fatal("expected file symlink parent validation error")
 	}
@@ -840,7 +895,7 @@ func TestXcodeInjectOverwriteRejectsSymlinkDestination(t *testing.T) {
 		t.Fatalf("Symlink() error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("expected symlink destination error")
 	}
@@ -862,7 +917,7 @@ func TestXcodeInjectOverwriteRejectsDirectoryDestination(t *testing.T) {
 		t.Fatalf("Mkdir() error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("expected directory destination error")
 	}
@@ -888,7 +943,7 @@ func TestXcodeInjectExpandsNestedPlaceholders(t *testing.T) {
 		]
 	}`)
 
-	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath}); err != nil {
+	if _, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath}); err != nil {
 		t.Fatalf("runXcodeInject() error: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "Generated.xcconfig"))
@@ -918,7 +973,7 @@ func TestXcodeInjectKeepsManifestNumbers(t *testing.T) {
 		]
 	}`)
 
-	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath}); err != nil {
+	if _, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath}); err != nil {
 		t.Fatalf("runXcodeInject() error: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "Info.plist"))
@@ -946,7 +1001,7 @@ func TestXcodeInjectRejectsUnclosedPlaceholder(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected unclosed placeholder error")
 	}
@@ -967,7 +1022,7 @@ func TestXcodeInjectRejectsInvalidOutputType(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected invalid output type error")
 	}
@@ -981,7 +1036,7 @@ func TestXcodeInjectRejectsMultipleJSONValues(t *testing.T) {
 	manifestPath := filepath.Join(dir, "deployment.json")
 	writeXcodeInjectTestManifest(t, manifestPath, `{"outputs": []} {"outputs": []}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected multiple JSON values error")
 	}
@@ -1003,7 +1058,7 @@ func TestXcodeInjectRejectsExistingOutputWithoutOverwrite(t *testing.T) {
 		t.Fatalf("WriteFile() existing output error: %v", err)
 	}
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err == nil {
 		t.Fatal("expected existing output error")
 	}

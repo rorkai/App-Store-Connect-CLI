@@ -113,8 +113,13 @@ Examples:
 				bundleID: strings.TrimSpace(*bundleID), environment: wantEnvironment,
 				execSem: make(chan struct{}, notificationsListenMaxConcurrentExec),
 			}
+			// Commands run in a process group of their own, which an interrupt in
+			// the terminal does not reach, so they are stopped here.
+			requestCtx, stopCommands := context.WithCancel(context.Background())
+			defer stopCommands()
 			server := &http.Server{
 				Handler:           receiver,
+				BaseContext:       func(net.Listener) context.Context { return requestCtx },
 				ReadHeaderTimeout: 5 * time.Second,
 				ReadTimeout:       15 * time.Second,
 				IdleTimeout:       60 * time.Second,
@@ -129,9 +134,17 @@ Examples:
 			case err := <-serveErr:
 				return fmt.Errorf("storekit notifications listen: %w", err)
 			case <-ctx.Done():
-				shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				// A second interrupt ends the wait for running commands.
+				interruptCtx, stopInterrupt := shared.NotifyTerminationContext(context.Background())
+				defer stopInterrupt()
+				shutdownCtx, cancel := context.WithTimeout(interruptCtx, 5*time.Second)
 				defer cancel()
-				_ = server.Shutdown(shutdownCtx)
+				if server.Shutdown(shutdownCtx) != nil {
+					stopCommands()
+					stoppedCtx, cancelStopped := context.WithTimeout(context.Background(), 2*notificationsListenExecWaitDelay)
+					defer cancelStopped()
+					_ = server.Shutdown(stoppedCtx)
+				}
 				if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
 					return fmt.Errorf("storekit notifications listen: %w", err)
 				}
@@ -151,7 +164,8 @@ type notificationReceiver struct {
 	execTimeout        time.Duration
 	bundleID           string
 	environment        storekitapi.Environment
-	seen               shared.RecentIDSet
+	pending            shared.RecentIDSet // being printed or handled by the command
+	done               shared.RecentIDSet // answered with 200
 	execSemOnce        sync.Once
 	execSem            chan struct{}
 }
@@ -211,16 +225,21 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 	}
 	trackReplay := r.roots != nil && notification.NotificationUUID != ""
 	if trackReplay {
-		if _, duplicate := r.seen.Reserve(notification.NotificationUUID, notificationsListenSeenLimit, nil); duplicate {
+		_, duplicate := r.pending.Reserve(notification.NotificationUUID, 0, nil)
+		if !duplicate {
+			defer r.pending.Forget(notification.NotificationUUID)
+		}
+		if r.done.Contains(notification.NotificationUUID) {
 			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if duplicate {
+			http.Error(w, "notification is still being processed", http.StatusServiceUnavailable)
 			return
 		}
 	}
 	line, err := json.Marshal(notification)
 	if err != nil {
-		if trackReplay {
-			r.seen.Forget(notification.NotificationUUID)
-		}
 		http.Error(w, "encode notification", http.StatusInternalServerError)
 		return
 	}
@@ -236,9 +255,6 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 	}
 	r.mu.Unlock()
 	if err != nil {
-		if trackReplay {
-			r.seen.Forget(notification.NotificationUUID)
-		}
 		r.logf("storekit notifications listen: could not print notification %s: %s\n", safeUUID, asc.SanitizeTerminalText(err.Error()))
 		http.Error(w, "write notification", http.StatusInternalServerError)
 		return
@@ -248,9 +264,6 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 		select {
 		case sem <- struct{}{}:
 		case <-req.Context().Done():
-			if trackReplay {
-				r.seen.Forget(notification.NotificationUUID)
-			}
 			http.Error(w, "request canceled", http.StatusServiceUnavailable)
 			return
 		}
@@ -259,13 +272,13 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 		cancel()
 		<-sem
 		if err != nil {
-			if trackReplay {
-				r.seen.Forget(notification.NotificationUUID)
-			}
 			r.logf("storekit notifications listen: exec failed for notification %s: %s\n", safeUUID, asc.SanitizeTerminalText(err.Error()))
 			http.Error(w, "exec failed", http.StatusInternalServerError)
 			return
 		}
+	}
+	if trackReplay {
+		r.done.Reserve(notification.NotificationUUID, notificationsListenSeenLimit, nil)
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -282,6 +295,7 @@ func runNotificationExec(ctx context.Context, command string, payload []byte) er
 	cmd.Stdin = bytes.NewReader(payload)
 	cmd.Stdout = io.Discard
 	cmd.WaitDelay = notificationsListenExecWaitDelay
+	shared.StopProcessTreeOnCancel(cmd)
 	stderr := shared.NewLimitedOutputBuffer(notificationsListenMaxExecStderrBytes)
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {

@@ -50,7 +50,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"crashes":     {"asc testflight crashes list --app APP_ID --output json", "asc testflight crashes log --submission-id SUBMISSION_ID"},
 		"assets": {
 			"asc screenshots list --app APP_ID --version VERSION",
-			"asc video-previews list --version-localization VERSION_LOCALIZATION_ID",
+			"asc video-previews list --app APP_ID --version VERSION",
 		},
 		"phased-release": {"asc versions phased-release view --version-id VERSION_ID"},
 		"offers": {
