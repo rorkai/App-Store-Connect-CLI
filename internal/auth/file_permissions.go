@@ -46,6 +46,9 @@ func FilePermissionRemediationCommand(path string) (command string, safe bool) {
 	return shellquote.Join("chmod", "600", target), true
 }
 
+// takeOwnershipCommand precedes the quoted path of a file another user owns.
+const takeOwnershipCommand = `sudo chown "$(id -un)" `
+
 func remediationTarget(path string) (string, bool) {
 	if path == "" || !utf8.ValidString(path) || containsNonDisplayableRune(path) {
 		return "", false
@@ -88,7 +91,7 @@ func privateKeyFileFixForUID(path string, uid int) (PrivateKeyFileFix, error) {
 	}
 	if !fix.CanChangeMode {
 		target, _ := remediationTarget(path)
-		fix.Commands = append(fix.Commands, `sudo chown "$(id -un)" `+shellquote.Join(target))
+		fix.Commands = append(fix.Commands, takeOwnershipCommand+shellquote.Join(target))
 	}
 	fix.Commands = append(fix.Commands, chmod)
 	return fix, nil

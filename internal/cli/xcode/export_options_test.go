@@ -213,12 +213,12 @@ func TestXcodeExportOptionsGenerateRejectsInvalidValues(t *testing.T) {
 		{
 			name:    "manual debugging",
 			args:    []string{"--archive-path", "Demo.xcarchive", "--method", "debugging", "--signing-style", "manual"},
-			message: "Error: manual signing export options generation does not support method \"debugging\"; write an ExportOptions.plist and pass it to asc xcode export --export-options",
+			message: "Error: manual signing export options generation does not support method \"debugging\"; write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: asc xcode signing plan --project APP.xcodeproj --configuration CONFIGURATION --profile APP.mobileprovision --export-method development --export-options-out ExportOptions.plist",
 		},
 		{
 			name:    "manual enterprise",
 			args:    []string{"--archive-path", "Demo.xcarchive", "--method", "enterprise", "--signing-style", "manual"},
-			message: "Error: manual signing export options generation does not support method \"enterprise\"; write an ExportOptions.plist and pass it to asc xcode export --export-options",
+			message: "Error: manual signing export options generation does not support method \"enterprise\"; write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: asc xcode signing plan --project APP.xcodeproj --configuration CONFIGURATION --profile APP.mobileprovision --export-method enterprise --export-options-out ExportOptions.plist",
 		},
 	}
 

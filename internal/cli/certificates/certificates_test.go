@@ -754,3 +754,40 @@ func TestMerchantIDCertificatesCreateCommand_OmitsPassTypeFlag(t *testing.T) {
 		}
 	}
 }
+
+// canceledLater is a context that is canceled after its first check.
+type canceledLater struct {
+	context.Context
+	checks int
+}
+
+func (c *canceledLater) Err() error {
+	c.checks++
+	if c.checks == 1 {
+		return nil
+	}
+	return context.Canceled
+}
+
+func TestCSRGenerateKeepsExistingFilesWhenCanceled(t *testing.T) {
+	dir := t.TempDir()
+	keyPath, csrPath := filepath.Join(dir, "cert.key"), filepath.Join(dir, "cert.csr")
+	for _, path := range []string{keyPath, csrPath} {
+		if err := os.WriteFile(path, []byte("existing"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, ctx := range map[string]context.Context{"before the key": before, "after the key": &canceledLater{Context: context.Background()}} {
+		_, _, err := generateCSRFiles(ctx, certificatesTestDeps(nil), csrGenerateOptions{KeyOut: keyPath, CSROut: csrPath, KeySize: 2048, Force: true})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled %s: error = %v, want the cancellation", name, err)
+		}
+		for _, path := range []string{keyPath, csrPath} {
+			if content, err := os.ReadFile(path); err != nil || string(content) != "existing" {
+				t.Fatalf("canceled %s: %s = %q (%v), want it unchanged", name, path, content, err)
+			}
+		}
+	}
+}

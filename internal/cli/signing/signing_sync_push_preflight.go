@@ -30,6 +30,7 @@ type signingStoredArtifact struct {
 	importedBundleID    string
 	importedProfileType string
 	importedTeamID      string
+	importedMacProfile  bool
 }
 
 // fetchSigningPushRepository fetches the encrypted store and authenticates
@@ -59,6 +60,12 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 				digest := sha256.Sum256(plaintext)
 				artifact.importedProfileSHA = hex.EncodeToString(digest[:])
 				artifact.importedProfileType = inferSigningCheckProfileType(profile)
+				if signingPullProfilePlatformMatches(profile, "MAC_") {
+					// A profile for several platforms gets its type from its
+					// identity contexts only.
+					artifact.importedProfileType = ""
+					artifact.importedMacProfile = !signingPullProfilePlatformMatches(profile, "IOS_") && !signingPullProfilePlatformMatches(profile, "TVOS_")
+				}
 				if len(profile.TeamIdentifier) > 0 {
 					artifact.importedTeamID = strings.TrimSpace(profile.TeamIdentifier[0])
 				}
@@ -94,6 +101,27 @@ func (stored signingPushRepository) addImportedProfileTypes() {
 			stored[file] = artifact
 		}
 	}
+}
+
+// checkImportedProfile refuses to replace an imported profile of another bundle
+// ID or type at the same path. Its own scope is not in the metadata, and an
+// identity context that points at it would make every later pull fail.
+func (stored signingPushRepository) checkImportedProfile(profilePath, bundleID, profileType string) error {
+	for file, artifact := range stored {
+		if artifact.importedProfileUUID == "" || canonicalSigningPullPath(file) != canonicalSigningPullPath(profilePath) {
+			continue
+		}
+		if artifact.importedBundleID != "" && artifact.importedBundleID != bundleID {
+			return fmt.Errorf("the signing repository stores a profile of %s at %s; use a profile with another name for %s", artifact.importedBundleID, file, bundleID)
+		}
+		if artifact.importedProfileType != "" && !strings.EqualFold(artifact.importedProfileType, profileType) {
+			return fmt.Errorf("the signing repository stores a %s profile at %s; use a %s profile with another name", artifact.importedProfileType, file, profileType)
+		}
+		if artifact.importedMacProfile && !strings.HasPrefix(profileType, "MAC_") {
+			return fmt.Errorf("the signing repository stores a Mac profile at %s; use a %s profile with another name", file, profileType)
+		}
+	}
+	return nil
 }
 
 // signingPushFileCount counts the files a push would leave in the repository,

@@ -98,7 +98,7 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 					return conflict("preview commit conflict"), nil
 				case (req.Method == http.MethodPatch || req.Method == http.MethodGet) && strings.HasPrefix(req.URL.Path, "/v1/appPreviews/preview-"):
 					id := strings.TrimPrefix(req.URL.Path, "/v1/appPreviews/")
-					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appPreviews","id":%q,"attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`, id)), nil
+					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appPreviews","id":%q,"attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`, id)), nil
 				case req.Method == http.MethodDelete:
 					deletions = append(deletions, req.URL.Path)
 					switch req.URL.Path {
@@ -214,5 +214,37 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 				t.Fatalf("set cleanup cause missing: %s", stdout)
 			}
 		})
+	}
+}
+
+// A sync that reads one page of the set keeps the previews on the later pages.
+func TestCustomPagePreviewsSyncReplacesEveryPageOfTheSet(t *testing.T) {
+	setupAuth(t)
+	var deleted []string
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/appCustomProductPageLocalizations/loc-1/appPreviewSets":
+			return statusJSONResponse(`{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}],"links":{}}`), nil
+		case "GET /v1/appPreviewSets/set-1/appPreviews":
+			if req.URL.Query().Get("cursor") == "" {
+				return statusJSONResponse(`{"data":[{"type":"appPreviews","id":"old-1"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/appPreviewSets/set-1/appPreviews?cursor=two"}}`), nil
+			}
+			return statusJSONResponse(`{"data":[{"type":"appPreviews","id":"old-2"}],"links":{}}`), nil
+		case "POST /v1/appPreviews":
+			return statusJSONResponse(`{"data":{"type":"appPreviews","id":"new-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/new-1","length":13,"offset":0}]}}}`), nil
+		case "PUT /new-1":
+			return statusJSONResponse(`{}`), nil
+		case "PATCH /v1/appPreviews/new-1", "GET /v1/appPreviews/new-1":
+			return statusJSONResponse(`{"data":{"type":"appPreviews","id":"new-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`), nil
+		case "DELETE /v1/appPreviews/old-1", "DELETE /v1/appPreviews/old-2":
+			deleted = append(deleted, filepath.Base(req.URL.Path))
+			return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody, Header: http.Header{}}, nil
+		}
+		t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+		return statusJSONResponse(`{}`), nil
+	}))
+	stdout, stderr, err := runCommand(t, []string{"product-pages", "custom-pages", "localizations", "preview-sets", "sync", "--localization-id", "loc-1", "--path", writePreviewUploadFile(t), "--device-type", "IPHONE_65", "--confirm", "--output", "json"})
+	if err != nil || !reflect.DeepEqual(deleted, []string{"old-1", "old-2"}) {
+		t.Fatalf("deleted = %v, want old-1 and old-2; stdout=%s stderr=%s err=%v", deleted, stdout, stderr, err)
 	}
 }
