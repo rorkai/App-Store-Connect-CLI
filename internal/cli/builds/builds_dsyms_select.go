@@ -84,6 +84,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 			Platform:       strings.TrimSpace(input.Platform),
 			Latest:         input.Latest,
 			ExcludeExpired: input.ExcludeExpired,
+			InferPlatform:  true,
 		},
 		All:        input.All,
 		MinVersion: strings.TrimSpace(input.MinVersion),

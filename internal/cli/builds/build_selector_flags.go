@@ -19,6 +19,7 @@ type buildSelectorFlags struct {
 	platform       *string
 	excludeExpired *bool
 	notExpired     *bool
+	reads          bool
 }
 
 type buildSelectorFlagOptions struct {
@@ -28,7 +29,12 @@ type buildSelectorFlagOptions struct {
 	versionUsage     string
 	buildNumberUsage string
 	platformUsage    string
+	// reads marks a command that changes nothing: it may leave out --platform
+	// with --build-number when the app has one platform.
+	reads bool
 }
+
+const readPlatformUsage = "Platform filter for --app selectors (required with --build-number when the app has several platforms): IOS, MAC_OS, TV_OS, VISION_OS"
 
 func bindBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet, opts buildSelectorFlagOptions) buildSelectorFlags {
 	buildIDUsage := strings.TrimSpace(opts.buildIDUsage)
@@ -54,6 +60,9 @@ func bindBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet, opts buildSelector
 	platformUsage := strings.TrimSpace(opts.platformUsage)
 	if platformUsage == "" {
 		platformUsage = "Platform filter for --app selectors (required with --build-number): IOS, MAC_OS, TV_OS, VISION_OS"
+		if opts.reads {
+			platformUsage = readPlatformUsage
+		}
 	}
 
 	flags := buildSelectorFlags{
@@ -66,6 +75,7 @@ func bindBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet, opts buildSelector
 		platform:       fs.String("platform", "", platformUsage),
 		excludeExpired: fs.Bool("exclude-expired", false, "Exclude expired builds when selecting --latest"),
 		notExpired:     fs.Bool("not-expired", false, "Alias for --exclude-expired"),
+		reads:          opts.reads,
 	}
 	shared.BindBuildFlagAlias(fs)
 	return flags
@@ -81,6 +91,7 @@ func (s buildSelectorFlags) resolveOptions() ResolveBuildOptions {
 		Latest:      s.latest != nil && *s.latest,
 		ExcludeExpired: (s.excludeExpired != nil && *s.excludeExpired) ||
 			(s.notExpired != nil && *s.notExpired),
+		InferPlatform: s.reads,
 	}
 }
 
@@ -155,15 +166,15 @@ func (s buildSelectorFlags) value(ptr *string) string {
 	return *ptr
 }
 
-// BuildSelector selects a build for a command outside this package by
-// --build-id, or by --app with --latest or --build-number and --platform.
+// BuildSelector selects a build for a command outside this package that only
+// reads, by --build-id, or by --app with --latest or --build-number.
 type BuildSelector struct {
 	flags buildSelectorFlags
 }
 
 // BindBuildSelector binds the build selector flags, including --build, on fs.
 func BindBuildSelector(d *shared.Deps, fs *flag.FlagSet, buildIDUsage string) BuildSelector {
-	return BuildSelector{flags: bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{buildIDUsage: buildIDUsage})}
+	return BuildSelector{flags: bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{buildIDUsage: buildIDUsage, reads: true})}
 }
 
 // Validate checks the selector flags before any request.

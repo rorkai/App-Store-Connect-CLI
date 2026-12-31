@@ -43,6 +43,11 @@ func waitForBuildInfo(
 		return nil, err
 	}
 	selector.AppID = appID
+	if selector.BuildNumber != "" && selector.Platform == "" {
+		if selector.Platform, err = inferBuildPlatform(waitCtx, d, client, appID); err != nil {
+			return nil, err
+		}
+	}
 
 	var observed buildWaitObservation
 	buildResp, err := waitForBuildDiscovery(waitCtx, d, client, selector, pollInterval, &observed)

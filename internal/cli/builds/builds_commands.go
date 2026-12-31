@@ -1013,7 +1013,7 @@ func newBuildsInfoCommand(d *shared.Deps) *ffcli.Command {
 	version := fs.String("version", "", "Optional marketing version filter (CFBundleShortVersionString) for --app selectors")
 	buildNumber := fs.String("build-number", "", "Build number (CFBundleVersion) for --app unique lookup")
 	shared.BindBuildFlagAlias(fs)
-	platform := fs.String("platform", "", "Platform filter for app-scoped selectors (required with --build-number): IOS, MAC_OS, TV_OS, VISION_OS")
+	platform := fs.String("platform", "", readPlatformUsage)
 	processingState := fs.String("processing-state", "", "Optional processing state filter for --latest: VALID, PROCESSING, FAILED, INVALID, or all")
 	excludeExpired := fs.Bool("exclude-expired", false, "Exclude expired builds when resolving --latest")
 	notExpired := fs.Bool("not-expired", false, "Alias for --exclude-expired")
@@ -1070,6 +1070,7 @@ Examples:
 				Latest:                *latest,
 				ProcessingStateValues: processingStateValues,
 				ExcludeExpired:        excludeExpiredValue,
+				InferPlatform:         true,
 			}
 			if err := validateResolveBuildOptions(d, resolveOpts); err != nil {
 				return err
