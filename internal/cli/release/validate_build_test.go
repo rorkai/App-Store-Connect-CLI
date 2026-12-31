@@ -494,11 +494,11 @@ func TestExecuteStageRejectsInternalOnlyBuildBeforeMutating(t *testing.T) {
 }
 
 func TestExecuteStageRejectsUnusableBuildBeforeMutating(t *testing.T) {
-	for _, test := range []struct{ name, old, new, want string }{
-		{"failed", `"version":"42"`, `"version":"42","processingState":"FAILED"`, "processingState FAILED"},
-		{"invalid", `"version":"42"`, `"version":"42","processingState":"INVALID"`, "processingState INVALID"},
-		{"processing", `"version":"42"`, `"version":"42","processingState":"PROCESSING"`, "still processing build BUILD_123"},
-		{"other version", `"version":"2.4.0"`, `"version":"2.3.0"`, `build of version "2.3.0", not "2.4.0"`},
+	for _, test := range []struct{ name, old, new, want, remediation string }{
+		{"failed", `"version":"42"`, `"version":"42","processingState":"FAILED"`, "processingState FAILED", "asc builds list"},
+		{"invalid", `"version":"42"`, `"version":"42","processingState":"INVALID"`, "processingState INVALID", "asc builds list"},
+		{"processing", `"version":"42"`, `"version":"42","processingState":"PROCESSING"`, "still processing build BUILD_123", "asc builds wait --build-id"},
+		{"other version", `"version":"2.4.0"`, `"version":"2.3.0"`, `build of version "2.3.0", not "2.4.0"`, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := releaseTestDeps()
@@ -517,6 +517,9 @@ func TestExecuteStageRejectsUnusableBuildBeforeMutating(t *testing.T) {
 			})
 			if err == nil || !strings.Contains(err.Error(), test.want) || result.FailedStep != stepValidateBuild {
 				t.Fatalf("failed step = %q, error = %v; want %q from %s", result.FailedStep, err, test.want, stepValidateBuild)
+			}
+			if got := result.Steps[len(result.Steps)-1].Remediation; !strings.Contains(got, test.remediation) {
+				t.Fatalf("remediation = %q, want %q", got, test.remediation)
 			}
 		})
 	}

@@ -392,14 +392,15 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 		}
 
 		if state := strings.ToUpper(strings.TrimSpace(build.Data.Attributes.ProcessingState)); state == asc.BuildProcessingStateFailed || state == asc.BuildProcessingStateInvalid {
-			return stepOutcome{}, shared.WithDiagnostic(shared.WithRecoveryHints(
+			return stepOutcome{Remediation: unprocessedBuildHint}, shared.WithDiagnostic(shared.WithRecoveryHints(
 				shared.NewValidationError(fmt.Errorf("validate build: App Store Connect could not process build %s (processingState %s), so it cannot be attached", strings.TrimSpace(opts.BuildID), state)),
 				unprocessedBuildHint, unprocessedBuildHint,
 			), shared.DiagnosticStateNotReady, "--build-id")
 		} else if state == asc.BuildProcessingStateProcessing {
-			return stepOutcome{}, shared.WithDiagnostic(shared.WithRecoveryHints(
+			waitHint := fmt.Sprintf("Wait with %s builds wait --build-id %q, then rerun the command.", shared.NextCommandPrefix(), strings.TrimSpace(opts.BuildID))
+			return stepOutcome{Remediation: waitHint}, shared.WithDiagnostic(shared.WithRecoveryHints(
 				shared.NewValidationError(fmt.Errorf("validate build: App Store Connect is still processing build %s, so it cannot be attached yet", strings.TrimSpace(opts.BuildID))),
-				fmt.Sprintf("Wait with asc builds wait --build-id %q, then rerun the command.", strings.TrimSpace(opts.BuildID)),
+				waitHint,
 				"Wait with asc builds wait --build-id BUILD_ID, then rerun the command.",
 			), shared.DiagnosticStateNotReady, "--build-id")
 		}
