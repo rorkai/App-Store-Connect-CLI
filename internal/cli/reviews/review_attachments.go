@@ -306,7 +306,9 @@ Examples:
 			if info.Size() <= 0 {
 				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("review attachments-upload: file size must be greater than 0")), shared.DiagnosticFileInvalidFormat, "--file")
 			}
-			source, err := os.Open(pathValue)
+			// The same open file is checked and uploaded, so a file that changes
+			// place after --replace deleted the old attachment does no harm.
+			source, err := shared.OpenExistingNoFollow(pathValue)
 			if err != nil {
 				code := shared.DiagnosticFileInvalidFormat
 				switch {
@@ -317,14 +319,20 @@ Examples:
 				}
 				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("review attachments-upload: upload failed: %w", err)), code, "--file")
 			}
-			_ = source.Close()
+			defer source.Close()
+			if info, err = source.Stat(); err != nil {
+				return fmt.Errorf("review attachments-upload: %w", err)
+			}
+			if !info.Mode().IsRegular() || info.Size() <= 0 {
+				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("review attachments-upload: %q changed while it was opened; run the command again", pathValue)), shared.DiagnosticFileInvalidFormat, "--file")
+			}
 
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("review attachments-upload: %w", err)
 			}
 
-			checksum, err := asc.ComputeFileChecksum(pathValue, asc.ChecksumAlgorithmMD5)
+			checksum, err := asc.ComputeFileChecksumFromFile(source, asc.ChecksumAlgorithmMD5)
 			if err != nil {
 				return fmt.Errorf("review attachments-upload: checksum failed: %w", err)
 			}
@@ -343,7 +351,7 @@ Examples:
 				}
 			}
 
-			resp, err := uploadReviewAttachment(ctx, d, client, detailID, pathValue, info.Size(), checksum.Hash, *replace)
+			resp, err := uploadReviewAttachment(ctx, d, client, detailID, filepath.Base(pathValue), source, info.Size(), checksum.Hash, *replace)
 			if err != nil {
 				return withDeletedReviewAttachments(fmt.Errorf("review attachments-upload: %w", err), reviewAttachmentAfterReplaceHint, detailID, replaced)
 			}
@@ -425,11 +433,11 @@ func withReviewDetailID(hint, detailID string) string {
 	return hint
 }
 
-func uploadReviewAttachment(ctx context.Context, d *shared.Deps, client *asc.Client, detailID, path string, size int64, checksum string, replace bool) (*asc.AppStoreReviewAttachmentResponse, error) {
+func uploadReviewAttachment(ctx context.Context, d *shared.Deps, client *asc.Client, detailID, fileName string, source *os.File, size int64, checksum string, replace bool) (*asc.AppStoreReviewAttachmentResponse, error) {
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
-	resp, err := client.CreateAppStoreReviewAttachment(requestCtx, detailID, filepath.Base(path), size)
+	resp, err := client.CreateAppStoreReviewAttachment(requestCtx, detailID, fileName, size)
 	if err != nil {
 		err = fmt.Errorf("failed to create: %w", err)
 		if replace {
@@ -446,7 +454,7 @@ func uploadReviewAttachment(ctx context.Context, d *shared.Deps, client *asc.Cli
 	}
 
 	uploadCtx, uploadCancel := d.UploadTimeout(ctx)
-	err = asc.ExecuteUploadOperations(uploadCtx, path, resp.Data.Attributes.UploadOperations)
+	err = asc.ExecuteUploadOperationsFromFile(uploadCtx, source, resp.Data.Attributes.UploadOperations)
 	uploadCancel()
 	if err != nil {
 		return nil, discardReviewAttachmentReservation(ctx, d, client, resp.Data.ID, fmt.Errorf("upload failed: %w", err))
