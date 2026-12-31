@@ -220,7 +220,7 @@ func (c *Client) GetAllAppPreviews(ctx context.Context, setID string, requestCon
 		return nil, err
 	}
 	expectedPath := fmt.Sprintf("/v1/appPreviewSets/%s/appPreviews", url.PathEscape(setID))
-	var previews []Resource[AppPreviewAttributes]
+	previews := []Resource[AppPreviewAttributes]{}
 	err = PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (PaginatedResponse, error) {
 		canonicalURL, err := c.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
 		if err != nil {
