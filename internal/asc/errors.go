@@ -526,3 +526,10 @@ func IsMissingResourceOfType(err error, resourceType string) bool {
 	// "No appAvailabilities resource exists"
 	return strings.Contains(detail, "no "+resourceType+" resource")
 }
+
+// IsNotFoundWithParent reports a 404 from a list below a parentType resource
+// that does not name that parent as the missing resource. A 404 that names it
+// means the given ID does not exist, so the list must not be shown as empty.
+func IsNotFoundWithParent(err error, parentType ResourceType) bool {
+	return IsNotFound(err) && !IsMissingResourceOfType(err, string(parentType))
+}
