@@ -100,6 +100,9 @@ func reviewItemsListCommand(d *shared.Deps, name, errorPrefix, shortUsage, examp
 		ShortHelp:  "List items in a review submission.",
 		LongHelp: `List items in a review submission.
 
+Table and markdown output show the type and ID of each item. JSON shows them
+only for the relationships named in --include.
+
 ` + reviewProductIncludeHint + `
 
 Examples:
@@ -113,11 +116,22 @@ Examples:
 			if strings.TrimSpace(*submissionID) == "" && strings.TrimSpace(*next) == "" {
 				return d.RequiredFlag("--submission")
 			}
-			opts, err := reviewItemsListOptions(d, *limit, *next, *fields, *include, *iapVersionFields, *subscriptionVersionFields, *subscriptionGroupVersionFields)
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageErr(err)
+			}
+			// The Item Type and Item ID columns come from the relationships,
+			// which App Store Connect only fills in when asked.
+			includeValue := *include
+			defaultSelection := strings.TrimSpace(*include+*fields+*next) == ""
+			if format != "json" && defaultSelection {
+				includeValue = strings.Join(reviewSubmissionItemIncludes, ",")
+			}
+			opts, err := reviewItemsListOptions(d, *limit, *next, *fields, includeValue, *iapVersionFields, *subscriptionVersionFields, *subscriptionGroupVersionFields)
 			if err != nil {
 				return fmt.Errorf("%s: %w", errorPrefix, err)
 			}
-			included, err := includedFields.ResolveWith(d, errorPrefix, *next, shared.SplitCSV(*include))
+			included, err := includedFields.ResolveWith(d, errorPrefix, *next, shared.SplitCSV(includeValue))
 			if err != nil {
 				return err
 			}
@@ -153,6 +167,9 @@ Examples:
 					return fmt.Errorf("%s: %w", errorPrefix, err)
 				}
 
+				if items, ok := resp.(*asc.ReviewSubmissionItemsResponse); ok {
+					noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, items)
+				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
@@ -160,10 +177,27 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("%s: %w", errorPrefix, err)
 			}
+			noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, resp)
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// noteReviewItemsWithoutTarget names the --include values that were not asked
+// for when JSON items do not show what they are.
+func noteReviewItemsWithoutTarget(d *shared.Deps, format, fields, next, include string, resp *asc.ReviewSubmissionItemsResponse) {
+	if format != "json" || strings.TrimSpace(fields+next) != "" || resp == nil || !slices.ContainsFunc(resp.Data, func(item asc.ReviewSubmissionItemResource) bool {
+		return !item.Relationships.HasTarget()
+	}) {
+		return
+	}
+	asked := shared.SplitCSV(include)
+	missing := slices.DeleteFunc(slices.Clone(reviewSubmissionItemIncludes), func(name string) bool { return slices.Contains(asked, name) })
+	if len(missing) == 0 {
+		return
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Note: some items do not show what they are; use --output table, or --include %s\n", strings.Join(append(asked, missing...), ","))
 }
 
 var reviewSubmissionItemFields = []string{
