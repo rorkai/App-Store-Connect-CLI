@@ -127,7 +127,7 @@ func newPreOrdersEnableCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pre-orders enable", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
-	territory := fs.String("territory", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
+	territory := shared.OnceCSVFlag(fs, "territory", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
 	releaseDate := fs.String("release-date", "", "Release date (YYYY-MM-DD)")
 	output := d.BindOutputFlags(fs)
 
@@ -464,7 +464,7 @@ Examples:
 func newPreOrdersEndCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pre-orders end", flag.ExitOnError)
 
-	territoryAvailabilityIDs := fs.String("territory-availability", "", "Territory availability IDs (comma-separated)")
+	territoryAvailabilityIDs := shared.OnceCSVFlag(fs, "territory-availability", "", "Territory availability IDs (comma-separated)")
 	confirm := fs.Bool("confirm", false, "Confirm ending pre-orders (required)")
 	output := d.BindOutputFlags(fs)
 

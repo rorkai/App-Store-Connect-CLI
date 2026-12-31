@@ -493,8 +493,8 @@ the existing primary App ID and Sign in with Apple enabled state.
 func newWebServiceIDsDomainsSetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web service-ids domains set", flag.ExitOnError)
 	serviceID := fs.String("service-id", "", "Services ID resource ID")
-	domain := fs.String("domain", "", "Complete comma-separated list of DNS hostnames")
-	returnURL := fs.String("return-url", "", "Complete comma-separated list of HTTPS return URLs")
+	domain := shared.OnceCSVFlag(fs, "domain", "", "Complete comma-separated list of DNS hostnames")
+	returnURL := shared.OnceCSVFlag(fs, "return-url", "", "Complete comma-separated list of HTTPS return URLs")
 	confirm := fs.Bool("confirm", false, "Confirm replacing the domain and return URL lists")
 	authFlags := bindWebSessionFlags(fs)
 	portalFlags := bindDeveloperPortalFlags(fs)
