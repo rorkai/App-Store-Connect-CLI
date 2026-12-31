@@ -125,6 +125,10 @@ type TestCase struct {
 	Message    string `json:"message,omitempty"`
 	File       string `json:"file,omitempty"`
 	Line       int    `json:"line,omitempty"`
+
+	// attributed reports that Message lists every diagnostic with its device,
+	// configuration, argument, or repetition.
+	attributed bool
 }
 
 // TestFailure describes a failed test without including its complete log.
@@ -942,15 +946,24 @@ func readTestResultSummary(ctx context.Context, resultBundlePath string) (*TestS
 	if err := validateTestSummary(summary); err != nil {
 		return summary, err
 	}
+	failedCases := map[string]int{}
+	for _, testCase := range cases {
+		if normalizeTestStatus(testCase.Status) == "failed" {
+			failedCases[testCase.Identifier]++
+		}
+	}
 	for _, testCase := range cases {
 		if normalizeTestStatus(testCase.Status) != "failed" {
 			continue
 		}
 		// The summary can keep one message of several and never names its device
-		// or configuration. The case has every message, attributed.
-		for i, failure := range summary.Failures {
-			if failure.Identifier == testCase.Identifier && strings.Contains(testCase.Message, failure.Message) {
-				summary.Failures[i].Message = testCase.Message
+		// or configuration. The case has every message, attributed. Two targets
+		// can hold the same test; then the entry's case is unknown.
+		if testCase.attributed && failedCases[testCase.Identifier] == 1 {
+			for i := range summary.Failures {
+				if summary.Failures[i].Identifier == testCase.Identifier {
+					summary.Failures[i].Message = testCase.Message
+				}
 			}
 		}
 		if len(summary.Failures) < maxTestFailureCount && !containsTestFailure(summary.Failures, testCase.Identifier) {
@@ -1443,6 +1456,7 @@ func parseRawTestNode(node rawTestNode) (TestCase, error) {
 		Message:    boundTestMessage(message),
 		File:       file,
 		Line:       line,
+		attributed: attributed,
 	}, nil
 }
 

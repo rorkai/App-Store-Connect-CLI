@@ -684,7 +684,8 @@ const (
 ]}]}`
 )
 
-func TestReadTestResultSummaryNamesTheFailedConfiguration(t *testing.T) {
+func readConfigurationFixture(t *testing.T, summary, tests string) *TestSummary {
+	t.Helper()
 	originalCommandContext := commandContextFn
 	originalLookPath := lookPathFn
 	useLookPathAsTrustedResolver(t)
@@ -694,9 +695,9 @@ func TestReadTestResultSummaryNamesTheFailedConfiguration(t *testing.T) {
 	})
 	lookPathFn = func(string) (string, error) { return "/usr/bin/xcrun", nil }
 	commandContextFn = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-		output := configurationSummaryFixture
+		output := summary
 		if len(args) > 3 && args[3] == "tests" {
-			output = configurationTestsFixture
+			output = tests
 		}
 		return exec.CommandContext(ctx, "printf", "%s", output)
 	}
@@ -705,16 +706,56 @@ func TestReadTestResultSummaryNamesTheFailedConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readTestResultSummary() error = %v", err)
 	}
+	return got
+}
+
+func TestReadTestResultSummaryNamesTheFailedConfiguration(t *testing.T) {
+	got := readConfigurationFixture(t, configurationSummaryFixture, configurationTestsFixture)
 	const message = "Turkish: failed - first problem\nTurkish: failed - second problem"
 	wantCases := []TestCase{{
 		Identifier: "ShotTests/testHome()", Name: "testHome()", Classname: "ShotTests", Status: "failed",
-		Message: message, File: "/tmp/UITests.swift", Line: 14,
+		Message: message, File: "/tmp/UITests.swift", Line: 14, attributed: true,
 	}}
 	if got.Total != 1 || got.Failed != 1 || !reflect.DeepEqual(got.Cases, wantCases) {
 		t.Errorf("summary = %+v, want one failed test with cases %+v", got, wantCases)
 	}
 	if want := []TestFailure{{Identifier: "ShotTests/testHome()", Message: message}}; !reflect.DeepEqual(got.Failures, want) {
 		t.Errorf("failures = %+v, want %+v", got.Failures, want)
+	}
+}
+
+func TestReadTestResultSummaryNamesTheConfigurationOfALongFailure(t *testing.T) {
+	long := "failed - " + strings.Repeat("x", maxTestFailureMessage)
+	got := readConfigurationFixture(t,
+		strings.Replace(configurationSummaryFixture, "failed - first problem", long, 1),
+		strings.Replace(configurationTestsFixture, "failed - first problem", long, 1))
+	if len(got.Failures) != 1 || !strings.HasPrefix(got.Failures[0].Message, "Turkish: failed - xxx") || len(got.Failures[0].Message) > maxTestFailureMessage {
+		t.Errorf("failures = %+v, want one bounded message that starts with the configuration", got.Failures)
+	}
+}
+
+// Two test targets can hold the same test. The summary entry does not say which
+// test case it belongs to, so naming a configuration could name the wrong one.
+func TestReadTestResultSummaryLeavesAmbiguousFailuresUnattributed(t *testing.T) {
+	bundle := func(target, configuration string) string {
+		return `{"nodeType":"UI test bundle","name":"` + target + `","children":[{"nodeType":"Test Case","nodeIdentifier":"ShotTests/testHome()","name":"testHome()","result":"Failed","children":[
+  {"nodeType":"Test Plan Configuration","name":"` + configuration + `","result":"Failed","children":[{"nodeType":"Failure Message","name":"same problem"}]}]}]}`
+	}
+	failure := func(target string) string {
+		return `{"failureText":"same problem","targetName":"` + target + `","testIdentifierString":"ShotTests/testHome()"}`
+	}
+	got := readConfigurationFixture(t,
+		`{"totalTestCount":2,"passedTests":0,"failedTests":2,"skippedTests":0,"testFailures":[`+failure("PhoneTests")+","+failure("PadTests")+`]}`,
+		`{"testNodes":[`+bundle("PhoneTests", "English")+","+bundle("PadTests", "Turkish")+`]}`)
+	want := []TestFailure{
+		{Identifier: "ShotTests/testHome()", Message: "same problem"},
+		{Identifier: "ShotTests/testHome()", Message: "same problem"},
+	}
+	if !reflect.DeepEqual(got.Failures, want) {
+		t.Errorf("failures = %+v, want %+v", got.Failures, want)
+	}
+	if len(got.Cases) != 2 || got.Cases[0].Message != "English: same problem" || got.Cases[1].Message != "Turkish: same problem" {
+		t.Errorf("cases = %+v, want each case to name its own configuration", got.Cases)
 	}
 }
 
