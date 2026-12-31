@@ -212,6 +212,9 @@ func newBuildsTestNotesCreateCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale (e.g., en-US)")
 	whatsNew := fs.String("whats-new", "", "What to Test notes")
 	fromDir := fs.String("from-dir", "", "Directory with one UTF-8 text file per App Store language (en-US.txt), instead of --locale and --whats-new")
+	from := shared.BindResourceIDFlag(fs, "from", "builds", "ID of an earlier build whose notes to copy in every language, instead of --locale and --whats-new")
+	overwrite := fs.Bool("overwrite", false, "With --from, replace notes the build already has")
+	dryRun := fs.Bool("dry-run", false, "With --from, show what would be written without writing it")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -225,14 +228,28 @@ Build selector modes (one of):
   --app APP --latest [--version VER] [--platform PLATFORM]
   --app APP --build-number NUM --platform PLATFORM [--version VER]
 
+--from copies the notes of an earlier build in every language. A language that
+already has other notes in the selected build is kept, unless --overwrite is set.
+--dry-run shows the text and what would happen for each language.
+
 Examples:
   asc builds test-notes create --build-id "BUILD_ID" --locale "en-US" --whats-new "Test instructions"
   asc builds test-notes create --app "123456789" --latest --locale "en-US" --whats-new "Test instructions"
   asc builds test-notes create --app "123456789" --build-number "42" --platform IOS --version "1.2.3" --locale "en-US" --whats-new "Test instructions"
-  asc builds test-notes create --build-id "BUILD_ID" --from-dir "./test-notes"`,
+  asc builds test-notes create --build-id "BUILD_ID" --from-dir "./test-notes"
+  asc builds test-notes create --build-id "BUILD_ID" --from "EARLIER_BUILD_ID" --dry-run`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if shared.FlagProvided(fs, "from") {
+				if shared.FlagProvided(fs, "locale", "whats-new", "from-dir") {
+					return d.InvalidUsageError("--from cannot be used with --locale, --whats-new, or --from-dir")
+				}
+				return copyTestNotes(ctx, d, fs, selectors, testNotesCopyOptions{sourceBuildID: *from, overwrite: *overwrite, dryRun: *dryRun}, output)
+			}
+			if *overwrite || *dryRun {
+				return d.InvalidUsageError("--overwrite and --dry-run need --from")
+			}
 			if shared.FlagProvided(fs, "from-dir") {
 				if shared.FlagProvided(fs, "locale", "whats-new") {
 					return d.InvalidUsageError("--from-dir cannot be used with --locale or --whats-new")

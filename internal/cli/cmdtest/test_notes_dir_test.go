@@ -213,6 +213,8 @@ func TestTestNotesFromDirChecksEveryFileBeforeAnyRequest(t *testing.T) {
 		{"upload with --locale", append(slices.Clone(upload), "--from-dir", bad, "--locale", "en-US"), []string{"--from-dir cannot be used with --test-notes or --locale"}},
 		{"publish with --test-notes", append(slices.Clone(publish), "--from-dir", bad, "--test-notes", "Hi"), []string{"--from-dir cannot be used with --test-notes or --locale"}},
 		{"create with --whats-new", append(slices.Clone(create), "--from-dir", bad, "--whats-new", "Hi"), []string{"--from-dir cannot be used with --locale or --whats-new"}},
+		{"create with --from and --locale", append(slices.Clone(create), "--from", "build-0", "--locale", "en-US"), []string{"--from cannot be used with --locale, --whats-new, or --from-dir"}},
+		{"create with --dry-run alone", append(slices.Clone(create), "--dry-run", "--locale", "en-US", "--whats-new", "Hi"), []string{"--overwrite and --dry-run need --from"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := func() (*asc.Client, error) {
@@ -229,5 +231,57 @@ func TestTestNotesFromDirChecksEveryFileBeforeAnyRequest(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTestNotesFromBuildKeepsExistingLanguagesUnlessOverwrite(t *testing.T) {
+	fake := &testNotesDirFake{notes: map[string]string{"en-US": "", "de-DE": "Eigener Text", "it": "Uguale"}}
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-0/betaBuildLocalizations" {
+			return jsonResponse(http.StatusOK, `{"data":[
+				{"type":"betaBuildLocalizations","id":"old-en","attributes":{"locale":"en-US","whatsNew":"Try it"}},
+				{"type":"betaBuildLocalizations","id":"old-de","attributes":{"locale":"de-DE","whatsNew":"Probieren"}},
+				{"type":"betaBuildLocalizations","id":"old-it","attributes":{"locale":"it","whatsNew":"Uguale"}},
+				{"type":"betaBuildLocalizations","id":"old-fr","attributes":{"locale":"fr-FR","whatsNew":"Essayez"}},
+				{"type":"betaBuildLocalizations","id":"old-ja","attributes":{"locale":"ja","whatsNew":null}}]}`)
+		}
+		if locale, ok := strings.CutPrefix(req.URL.Path, "/v1/betaBuildLocalizations/notes-"); ok && req.Method == http.MethodPatch {
+			var body asc.BetaBuildLocalizationUpdateRequest
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+				return nil, err
+			}
+			fake.notes[locale] = *body.Data.Attributes.WhatsNew
+			fake.writes = append(fake.writes, "notes "+locale)
+			return jsonResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"betaBuildLocalizations","id":"notes-%s","attributes":{"locale":%q}}}`, locale, locale))
+		}
+		return fake.RoundTrip(req)
+	}))
+	for _, step := range []struct {
+		flags   []string
+		actions string
+		writes  []string
+	}{
+		{[]string{"--dry-run"}, "de-DE=kept en-US=would-save fr-FR=would-save it=unchanged", nil},
+		{nil, "de-DE=kept en-US=saved fr-FR=saved it=unchanged", []string{"notes en-US", "notes fr-FR"}},
+		{[]string{"--overwrite", "--dry-run"}, "de-DE=would-replace en-US=unchanged fr-FR=unchanged it=unchanged", nil},
+		{[]string{"--overwrite"}, "de-DE=replaced en-US=unchanged fr-FR=unchanged it=unchanged", []string{"notes de-DE"}},
+	} {
+		fake.writes = nil
+		args := append([]string{"builds", "test-notes", "create", "--build-id", "build-1", "--from", "build-0", "--output", "json"}, step.flags...)
+		stdout, stderr, code := runWithDeps(t, client, args...)
+		var receipt asc.TestNotesCopyResult
+		if err := json.Unmarshal([]byte(stdout), &receipt); err != nil || code != 0 {
+			t.Fatalf("%v: exit %d, %v; stdout %q, stderr %q", step.flags, code, err, stdout, stderr)
+		}
+		var actions []string
+		for _, item := range receipt.Locales {
+			actions = append(actions, item.Locale+"="+item.Action)
+		}
+		if got := strings.Join(actions, " "); got != step.actions || !slices.Equal(fake.writes, step.writes) {
+			t.Errorf("%v: actions %q, writes %v, want %q and %v", step.flags, got, fake.writes, step.actions, step.writes)
+		}
+	}
+	if want := "Probieren"; fake.notes["de-DE"] != want || fake.notes["en-US"] != "Try it" {
+		t.Errorf("notes = %v, want the source build's text", fake.notes)
 	}
 }
