@@ -340,8 +340,8 @@ func TestStatusAllAppsBoundsConcurrentRequests(t *testing.T) {
 		if peak > workerLimit {
 			t.Fatalf("peak concurrent facet requests = %d, want at most %d", peak, workerLimit)
 		}
-		if requests != appCount*3 {
-			t.Fatalf("facet requests = %d, want %d", requests, appCount*3)
+		if requests != appCount*4 {
+			t.Fatalf("facet requests = %d, want %d", requests, appCount*4)
 		}
 	})
 }
