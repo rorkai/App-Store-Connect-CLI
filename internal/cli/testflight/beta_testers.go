@@ -653,6 +653,8 @@ Examples:
 			switch {
 			case *testerIDFlag != "" && strings.TrimSpace(*email) != "":
 				return shared.WithDiagnostic(d.InvalidUsageError("--email and --id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
+			case strings.Contains(*testerIDFlag, ","):
+				return shared.WithDiagnostic(d.InvalidUsageError("--id takes one tester ID, not a comma-separated list"), shared.DiagnosticInvalidInput, "--id")
 			case *testerIDFlag != "":
 			case strings.TrimSpace(*email) == "":
 				return d.RequiredFlagError("--email", "--email or --id is required")
@@ -693,6 +695,11 @@ Examples:
 			resolvedAppID, err = lookupAppID(ctx, d, client, resolvedAppID)
 			if err != nil {
 				return fmt.Errorf("beta-testers remove: %w", err)
+			}
+
+			// The app is the only thing that limits an ID lookup, so it has to be one app.
+			if *testerIDFlag != "" && (strings.TrimSpace(resolvedAppID) == "" || strings.Contains(resolvedAppID, ",")) {
+				return shared.WithDiagnostic(d.InvalidUsageError("--app must name one app"), shared.DiagnosticInvalidInput, "--app")
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

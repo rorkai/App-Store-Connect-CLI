@@ -384,6 +384,18 @@ func TestTestFlightBetaTestersSelectorUsageErrors(t *testing.T) {
 			wantErr: "Error: invalid email format",
 		},
 		{
+			name:    "RemoveRejectsTesterIDList",
+			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--id", "tester-1,tester-2", "--confirm"},
+			deps:    true,
+			wantErr: "Error: --id takes one tester ID, not a comma-separated list",
+		},
+		{
+			name:    "RemoveRejectsAppList",
+			args:    []string{"testflight", "testers", "remove", "--app", "1,2", "--id", "tester-1", "--confirm"},
+			deps:    true,
+			wantErr: "Error: --app must name one app",
+		},
+		{
 			name:    "RemoveRejectsEmailList",
 			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--email", "a@example.com,b@example.com", "--confirm"},
 			deps:    true,
