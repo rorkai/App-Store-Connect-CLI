@@ -106,7 +106,7 @@ func checkLocalIPAMatchesVersion(ipa *LocalIPA, platform, appBundleID, versionSt
 	if appBundleID != "" && !strings.EqualFold(ipa.BundleID, appBundleID) {
 		return fmt.Errorf("--ipa bundle ID %q does not match the app's bundle ID %q", ipa.BundleID, appBundleID)
 	}
-	if versionString = strings.TrimSpace(versionString); versionString != "" && !shared.IsEquivalentAppStoreVersion(versionString, ipa.Version) {
+	if versionString = strings.TrimSpace(versionString); versionString != "" && !shared.IsEquivalentAppStoreVersion(ipa.Version, versionString) {
 		return fmt.Errorf("--ipa version (CFBundleShortVersionString) %q does not match App Store version %q", ipa.Version, versionString)
 	}
 	if build != nil {
