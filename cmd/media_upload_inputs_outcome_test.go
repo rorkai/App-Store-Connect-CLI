@@ -158,14 +158,14 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 		{
 			name:             "screenshots WebP data named .png",
 			args:             screenshots(webp),
-			wantStderrPrefix: "Error: screenshots upload: \"" + webp + "\": decode image format: image: unknown format; the file holds WEBP data, so export it again as PNG or JPEG\n",
+			wantStderrPrefix: fmt.Sprintf("Error: screenshots upload: %q", webp) + ": decode image format: image: unknown format; the file holds WEBP data, so export it again as PNG or JPEG\n",
 			wantDiagnosis:    shared.DiagnosticFileInvalidFormat,
 			wantParameter:    "--path",
 		},
 		{
 			name:             "screenshots HEIC data named .png",
 			args:             screenshots(heic),
-			wantStderrPrefix: "Error: screenshots upload: \"" + heic + "\": decode image format: image: unknown format; the file holds HEIC data, so export it again as PNG or JPEG\n",
+			wantStderrPrefix: fmt.Sprintf("Error: screenshots upload: %q", heic) + ": decode image format: image: unknown format; the file holds HEIC data, so export it again as PNG or JPEG\n",
 			wantDiagnosis:    shared.DiagnosticFileInvalidFormat,
 			wantParameter:    "--path",
 		},
