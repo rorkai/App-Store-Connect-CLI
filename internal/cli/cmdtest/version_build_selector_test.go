@@ -50,6 +50,8 @@ func (tr *versionTrainTransport) RoundTrip(req *http.Request) (*http.Response, e
 		}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/reviewSubmissions" && (query.Get("filter[state]") == "UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW" || query.Get("filter[state]") == "READY_FOR_REVIEW"):
 		return jsonResponse(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/123456789/reviewSubmissions"}}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/buildUploads":
+		return jsonResponse(http.StatusOK, `{"data":[],"links":{}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/preReleaseVersions":
 		if query.Get("filter[app]") != "123456789" || query.Get("filter[version]") != "1.2.0" || query.Get("filter[platform]") != tr.platform {
 			tr.t.Fatalf("pre-release lookup must be scoped to the version train, got %s", req.URL.RawQuery)
@@ -1011,5 +1013,49 @@ func TestVersionsAttachBuildWaitNamesBuildUploadedAsOtherVersion(t *testing.T) {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr misses %q, got %q", want, stderr)
 		}
+	}
+}
+
+// Another version's build with the same number says nothing about an upload
+// that App Store Connect already shows for the wanted version.
+func TestBuildNumberWaitNamesUploadOrOtherVersion(t *testing.T) {
+	const upload = `{"data":[{"type":"buildUploads","id":"upload-46","attributes":{"cfBundleShortVersionString":"1.2.0","cfBundleVersion":"46","platform":"IOS","createdDate":"2026-10-01T10:00:00Z","state":{"state":"PROCESSING"}}}],"links":{}}`
+	for _, test := range []struct {
+		name, uploads string
+		args          []string
+		want          string
+		otherVersion  bool
+	}{
+		{
+			name: "attach-build with an upload", uploads: upload,
+			args: []string{"versions", "attach-build", "--wait"},
+			want: "build upload of version 1.2.0 is PROCESSING, ",
+		},
+		{
+			name: "builds wait without an upload", uploads: `{"data":[],"links":{}}`,
+			args:         []string{"builds", "wait", "--platform", "IOS"},
+			want:         `no build 46 of version 1.2.0 is visible yet, but build 46 exists as version 1.1.0; if you mean that one, rerun with --version "1.1.0"`,
+			otherVersion: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			transport := &versionTrainTransport{t: t, platform: "IOS", builds: func(*http.Request) string { return `{"data":[],"links":{}}` }}
+			flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if strings.HasSuffix(req.URL.Path, "/buildUploads") {
+					return jsonResponse(http.StatusOK, test.uploads)
+				}
+				if req.URL.Path == "/v1/builds" && req.URL.Query().Get("include") == "preReleaseVersion" {
+					return jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-46","attributes":{"version":"46","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-9"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-9","attributes":{"version":"1.1.0","platform":"IOS"}}]}`)
+				}
+				return transport.RoundTrip(req)
+			})
+			_, _, stderr := runVersionBuildSelector(t, flow, append(test.args, "--app", "123456789", "--version", "1.2.0", "--build-number", "46", "--timeout", "2m")...)
+			if !strings.Contains(stderr, test.want) {
+				t.Errorf("stderr misses %q, got %q", test.want, stderr)
+			}
+			if got := strings.Count(stderr, "Build 46 exists as version 1.1.0, not 1.2.0"); (got == 1) != test.otherVersion {
+				t.Errorf("other version named %d times, got %q", got, stderr)
+			}
+		})
 	}
 }
