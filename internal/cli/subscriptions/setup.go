@@ -184,14 +184,14 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	description := fs.String("description", "", fmt.Sprintf("Description for the first subscription localization (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the subscription")
 
-	priceTerritory := fs.String("price-territory", "", "Territory used to resolve and verify the initial subscription price (accepts alpha-2, alpha-3, or exact English country name)")
+	priceTerritory := fs.String("price-territory", "", "Territory used to resolve and verify the initial subscription price (accepts alpha-2, alpha-3, or exact English country name); without --territories or --all-territories, the subscription is sold only there")
 	pricePointID := shared.BindResourceIDFlag(fs, "price-point-id", "subscriptionPricePoints", "Explicit price point ID for the initial subscription price")
 	tier := fs.Int("tier", 0, "Pricing tier number for the initial subscription price")
 	price := fs.String("price", "", "Customer price for the initial subscription price")
 	startDate := fs.String("start-date", "", "Start date for the initial subscription price (YYYY-MM-DD)")
 	refresh := &bindVisitedBoolFlag(fs, lastBool, "refresh", "Force refresh of the subscription price-point tier cache when resolving --tier or --price").value
 
-	territories := shared.OnceCSVFlag(fs, "territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
+	territories := shared.OnceCSVFlag(fs, "territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names); without it or --all-territories, only --price-territory")
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
 	availableInNewTerritories := &bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically when creating availability").value
 	enableMonthlyCommitment := &bindVisitedBoolFlag(fs, lastBool, "enable-monthly-commitment", "Also configure Monthly with 12-Month Commitment availability for ONE_YEAR subscriptions").value
@@ -675,6 +675,9 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 			Status: "completed",
 			ID:     result.SubscriptionID,
 		})
+		if got := subResp.Data.Attributes.GroupLevel; subAttrs.GroupLevel != nil && got != 0 && got != *subAttrs.GroupLevel {
+			fmt.Fprintf(d.IO.ErrOut, "Warning: App Store Connect created the subscription with group level %d, not %d. Change it with `asc subscriptions update --id %s --group-level %d`.\n", got, *subAttrs.GroupLevel, shared.SanitizeTerminal(result.SubscriptionID), *subAttrs.GroupLevel)
+		}
 	}
 
 	var preflightPricePointID string
@@ -837,6 +840,9 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				Status: "completed",
 				ID:     result.LocalizationID,
 			})
+			if opts.Description == "" {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: the %s localization has no description, so the subscription is not ready for review. Find the version with `asc subscriptions versions list --subscription-id %s` and its localization with `asc subscriptions versions localizations list --version-id VERSION_ID`, then add one with `asc subscriptions versions localizations update --id LOCALIZATION_ID --description TEXT`.\n", shared.SanitizeTerminal(opts.Locale), shared.SanitizeTerminal(result.SubscriptionID))
+			}
 		}
 	}
 
@@ -1045,6 +1051,9 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				ID:      result.AvailabilityID,
 				Message: subscriptionsSetupAvailabilityMessage(opts, availabilityTerritories),
 			})
+			if len(opts.Territories) == 0 {
+				fmt.Fprintf(d.IO.ErrOut, "Note: the subscription is available only in %s, its price territory, because no --territories or --all-territories was given. To sell it everywhere: asc subscriptions pricing availability edit --subscription-id %s --all-territories\n", opts.PriceTerritory, shared.SanitizeTerminal(result.SubscriptionID))
+			}
 		}
 	}
 
@@ -1920,7 +1929,7 @@ func validateExistingSubscriptionSetupSubscription(subscription asc.Resource[asc
 		return newSubscriptionsSetupConflictError("existing subscription %q has a different review note; update it or choose a different product ID", strings.TrimSpace(subscription.ID))
 	}
 	if target.GroupLevel != nil && subscription.Attributes.GroupLevel != *target.GroupLevel {
-		return newSubscriptionsSetupConflictError("existing subscription %q has a different group level; update it or choose a different product ID", strings.TrimSpace(subscription.ID))
+		return newSubscriptionsSetupConflictError("existing subscription %q has a different group level (%d, not %d); change it with `asc subscriptions update --id %s --group-level %d`, then run the same setup again", strings.TrimSpace(subscription.ID), subscription.Attributes.GroupLevel, *target.GroupLevel, strings.TrimSpace(subscription.ID), *target.GroupLevel)
 	}
 	if subscription.Attributes.FamilySharable != expectedFamilySharable {
 		return newSubscriptionsSetupConflictError("existing subscription %q has a different family sharing setting; update it or choose a different product ID", strings.TrimSpace(subscription.ID))
@@ -1986,7 +1995,13 @@ func resolveExpectedSubscriptionSetupPricePoint(ctx context.Context, d *shared.D
 	}
 	id, err := shared.ResolvePricePointByPrice(tiers, opts.Price)
 	if err != nil {
-		return "", fmt.Errorf("subscriptions setup: %w", err)
+		err = fmt.Errorf("subscriptions setup: %w", err)
+		// Apple lists prices per subscription, so an unknown price shows only
+		// now that the subscription exists.
+		if hint := closestSubscriptionPriceHint(tiers, opts.Price, subID, opts.PriceTerritory); hint != "" {
+			err = &shared.HintedError{Err: err, Hint: hint + " The subscription exists already; run the same setup again with an available price to continue."}
+		}
+		return "", err
 	}
 	return id, nil
 }

@@ -269,7 +269,7 @@ func TestSubscriptionsSetupRejectsOverlongDescriptionBeforeRequests(t *testing.T
 		"--display-name", "Pro Monthly",
 		"--description", strings.Repeat("x", 56),
 	}
-	assertUsageExitWithDeps(t, stubClient(t, registry), args, "--description must be at most 55 characters")
+	assertUsageExitWithDeps(t, stubClient(t, registry), args, "--description must be at most 55 characters (got 56)")
 	if got := registry.Requests(); len(got) != 0 {
 		t.Fatalf("received %d API requests before validation", len(got))
 	}
@@ -1055,6 +1055,40 @@ func TestSubscriptionsSetupReusesExistingPriceAndAvailability(t *testing.T) {
 	}
 }
 
+// Apple lists prices per subscription, so setup learns that a price does not
+// exist only after it created one. Its answer has to say how to go on.
+func TestSubscriptionsSetupNamesTheNearestPricesAndTheMissingDescription(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("HOME", t.TempDir())
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/subscriptionGroups/group-1/subscriptions":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{"next":""}}`), nil
+		case "POST /v1/subscriptions":
+			return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro","productId":"com.example.pro"}}}`), nil
+		case "POST /v1/subscriptionLocalizations":
+			return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionLocalizations","id":"loc-1","attributes":{"name":"Pro","locale":"en-US"}}}`), nil
+		case "GET /v1/subscriptions/sub-1/pricePoints":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"point-1","attributes":{"customerPrice":"4.99"}},{"type":"subscriptionPricePoints","id":"point-2","attributes":{"customerPrice":"5.99"}}],"links":{"next":""}}`), nil
+		default:
+			return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+		}
+	}))
+	_, stderr, code := runWithDeps(t, client,
+		"subscriptions", "setup", "--group-id", "group-1", "--reference-name", "Pro", "--product-id", "com.example.pro",
+		"--subscription-period", "ONE_MONTH", "--locale", "en-US", "--display-name", "Pro", "--price", "5.50", "--price-territory", "USA", "--no-verify",
+	)
+	if code == rootcmd.ExitSuccess {
+		t.Fatalf("a price that does not exist must fail; stderr=%q", stderr)
+	}
+	for _, want := range []string{"Closest available prices in USA: 4.99, 5.99.", "run the same setup again with an available price", "the en-US localization has no description"} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("stderr = %q, want %q", stderr, want)
+		}
+	}
+}
+
 func TestSubscriptionsSetupMapsPricePointFromAnotherSubscription(t *testing.T) {
 	subscriptionPricePointID := func(subscriptionID, tier string) string {
 		return base64.RawURLEncoding.EncodeToString([]byte(`{"s":"` + subscriptionID + `","t":"USA","p":"` + tier + `"}`))
@@ -1527,8 +1561,8 @@ func TestSubscriptionsSetupPricingAutoEnablesPriceTerritoryAvailability(t *testi
 		}
 	})
 
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if !strings.Contains(stderr, "available only in NOR") || !strings.Contains(stderr, "asc subscriptions pricing availability edit --subscription-id sub-1 --all-territories\n") || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("stderr = %q, want one note about the only territory", stderr)
 	}
 	if requestCount != 6 {
 		t.Fatalf("expected create, price, and auto-availability requests, got %d", requestCount)
