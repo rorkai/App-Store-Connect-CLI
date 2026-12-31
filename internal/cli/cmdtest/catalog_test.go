@@ -420,11 +420,12 @@ func TestCatalogSubscriptionPricingPreservesAdditionalTiers(t *testing.T) {
 // about to end is not the open-ended price the manifest asks for.
 func TestCatalogReapplyKeepsInAppPurchasePriceInEffect(t *testing.T) {
 	for _, tc := range []struct {
-		name, startDate, endDate string
+		name, startDate, endDate, other string
 	}{
 		{name: "starts today", startDate: "2026-10-02"},
 		{name: "started earlier", startDate: "2026-10-01"},
 		{name: "ends tomorrow", startDate: "2026-10-02", endDate: `,"endDate":"2026-10-03"`},
+		{name: "another territory ends tomorrow", startDate: "2026-10-02", other: `,{"type":"inAppPurchasePrices","id":"price-2","attributes":{"startDate":null,"endDate":"2026-10-03"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"override"}}}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := catalogServer(t, map[string]string{
@@ -432,11 +433,11 @@ func TestCatalogReapplyKeepsInAppPurchasePriceInEffect(t *testing.T) {
 				"/v1/apps/app-1/inAppPurchasesV2":                         `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"productId":"p","name":"Coins","inAppPurchaseType":"NON_CONSUMABLE"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
 				"/v2/inAppPurchases/iap-1/pricePoints":                    `{"data":[{"type":"inAppPurchasePricePoints","id":"price","attributes":{"customerPrice":"9.99"}}],"links":{}}`,
 				"/v2/inAppPurchases/iap-1/iapPriceSchedule":               `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}}}`,
-				"/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null` + tc.endDate + `},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"price"}}}}],"links":{}}`,
+				"/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null` + tc.endDate + `},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"price"}}}}` + tc.other + `],"links":{}}`,
 			})
 			out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"inAppPurchases":[{"productId":"p","name":"Coins","type":"NON_CONSUMABLE","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"`+tc.startDate+`"}}]}`), "--output", "json")
-			if tc.endDate != "" {
-				if err == nil || out != "" || !strings.Contains(err.Error(), "bounded price periods") {
+			if tc.endDate != "" || tc.other != "" {
+				if err == nil || out != "" || !strings.Contains(err.Error(), "must be preserved") {
 					t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
 				}
 				return

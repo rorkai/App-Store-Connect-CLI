@@ -405,14 +405,16 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 	// App Store Connect drops the startDate of a price that is already in effect.
 	if p.StartDate != "" && p.StartDate <= today {
 		for territory, price := range inEffect {
-			if _, ok := current[territory]; !ok && price.date == "" && price.endDate == "" {
+			if _, ok := current[territory]; !ok && price.date == "" {
 				current[territory] = price
 			}
 		}
 	}
 	result.matches = baseMatches
 	for territory, point := range points {
-		if current[territory].point != point {
+		price := current[territory]
+		endsLater := p.StartDate != "" && price.date != p.StartDate && price.endDate != ""
+		if price.point != point || endsLater {
 			result.matches = false
 		}
 	}
