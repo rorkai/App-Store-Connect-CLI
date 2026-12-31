@@ -801,18 +801,16 @@ Examples:
 			defer cancel()
 
 			existing, err := client.GetBetaGroupBetaRecruitmentCriteria(requestCtx, trimmedGroupID)
-			if err == nil {
-				criteriaID := strings.TrimSpace(existing.Data.ID)
-				if validationErr := validateBetaRecruitmentCriteriaID(criteriaID); validationErr != nil {
-					return validationErr
-				}
-				criteria, err := client.UpdateBetaRecruitmentCriteria(requestCtx, criteriaID, filterValues)
+			if err != nil && !asc.IsNotFound(err) {
+				return fmt.Errorf("testflight recruitment set: failed to fetch existing criteria: %w", err)
+			}
+			// A group without criteria answers 200 with "data": null.
+			if err == nil && existing.Data.ID != "" {
+				criteria, err := client.UpdateBetaRecruitmentCriteria(requestCtx, existing.Data.ID, filterValues)
 				if err != nil {
 					return fmt.Errorf("testflight recruitment set: failed to update: %w", err)
 				}
 				return d.PrintOutput(criteria, *output.Output, *output.Pretty)
-			} else if !asc.IsNotFound(err) {
-				return fmt.Errorf("testflight recruitment set: failed to fetch existing criteria: %w", err)
 			}
 
 			criteria, createErr := client.CreateBetaRecruitmentCriteria(requestCtx, trimmedGroupID, filterValues)
@@ -823,17 +821,6 @@ Examples:
 			return d.PrintOutput(criteria, *output.Output, *output.Pretty)
 		},
 	}
-}
-
-func validateBetaRecruitmentCriteriaID(value string) error {
-	if strings.TrimSpace(value) == "" {
-		return shared.WithDiagnostic(
-			shared.NewValidationError(fmt.Errorf("testflight recruitment set: criteria id is empty")),
-			shared.DiagnosticStateNotReady,
-			"--group",
-		)
-	}
-	return nil
 }
 
 func parseDeviceFamilyOsVersionFilters(value string) ([]asc.DeviceFamilyOsVersionFilter, error) {

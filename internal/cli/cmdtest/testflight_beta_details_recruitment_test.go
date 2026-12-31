@@ -93,7 +93,7 @@ func TestTestFlightRecruitmentSetCreatesWhenMissing(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/betaGroups/group-2/betaRecruitmentCriteria"),
-		asctest.JSON(http.StatusNotFound, `{"errors":[{"code":"NOT_FOUND","title":"Not Found"}]}`))
+		asctest.JSON(http.StatusOK, `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaGroups/group-2/betaRecruitmentCriteria"}}`))
 	reg.Register(asctest.POST("/v1/betaRecruitmentCriteria").JSONBody(`{"data":{"type":"betaRecruitmentCriteria","attributes":{"deviceFamilyOsVersionFilters":[{"deviceFamily":"IPHONE","minimumOsInclusive":"26"}]},"relationships":{"betaGroup":{"data":{"type":"betaGroups","id":"group-2"}}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"betaRecruitmentCriteria","id":"criteria-2","attributes":{"deviceFamilyOsVersionFilters":[{"deviceFamily":"IPHONE","minimumOsInclusive":"26"}]}}}`))
 
