@@ -270,3 +270,50 @@ func TestMetadataAgeRatingValidatesResultingStateBeforeMutation(t *testing.T) {
 		})
 	}
 }
+
+// App Store Connect returns the deprecated override next to the one that
+// replaced it, but one update cannot carry both.
+func TestMetadataAgeRatingDeprecatedOverride(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	var patches []map[string]any
+	metadataAgeRatingHTTP(t, map[string]any{"gambling": false, "ageRatingOverride": "SEVENTEEN_PLUS", "ageRatingOverrideV2": "EIGHTEEN_PLUS"}, true, &patches)
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "age-rating.json")
+	common := []string{"--app", "123456789", "--version", "1.2.3", "--dir", dir, "--include", "age-rating", "--output", "json"}
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A file from an earlier pull holds both fields and is still refreshed.
+	write(`{"gambling":false,"ageRatingOverride":"SEVENTEEN_PLUS","ageRatingOverrideV2":"EIGHTEEN_PLUS"}`)
+	runMetadataReviewCommand(t, append([]string{"metadata", "pull"}, common...))
+	pulled, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(pulled), `"ageRatingOverride"`) || !strings.Contains(string(pulled), `"ageRatingOverrideV2": "EIGHTEEN_PLUS"`) {
+		t.Fatalf("pulled age rating = %s", pulled)
+	}
+
+	// Unchanged overrides are not sent, so the pair does not block other edits.
+	write(`{"gambling":true,"ageRatingOverride":"SEVENTEEN_PLUS","ageRatingOverrideV2":"EIGHTEEN_PLUS"}`)
+	runMetadataReviewCommand(t, append([]string{"metadata", "push"}, common...))
+	if len(patches) != 1 || len(patches[0]) != 1 || patches[0]["gambling"] != true {
+		t.Fatalf("PATCH attributes = %v, want only gambling", patches)
+	}
+
+	write(`{"ageRatingOverride":"SEVENTEEN_PLUS","ageRatingOverrideV2":"SIXTEEN_PLUS"}`)
+	stdout, _, runErr := runRootCommand(t, []string{"metadata", "validate", "--dir", dir, "--output", "json"})
+	if runErr != nil || !strings.Contains(stdout, "ageRatingOverride cannot be combined with ageRatingOverrideV2") {
+		t.Fatalf("validate err=%v stdout=%s", runErr, stdout)
+	}
+	stdout, stderr, runErr := runRootCommand(t, append([]string{"metadata", "push"}, common...))
+	if !errors.Is(runErr, flag.ErrHelp) || stdout != "" || !strings.Contains(stderr, "ageRatingOverride cannot be combined with ageRatingOverrideV2; keep only ageRatingOverrideV2") || len(patches) != 1 {
+		t.Fatalf("push err=%v stdout=%q stderr=%q patches=%v", runErr, stdout, stderr, patches)
+	}
+}

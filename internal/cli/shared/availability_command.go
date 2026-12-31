@@ -2,8 +2,6 @@ package shared
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -384,7 +382,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			"Check asc pricing availability view --app APP_ID. On an existing record, --available-in-new-territories only verifies the policy. It cannot change it.")
 	}
 
-	territoryResp, err := getAllTerritoryAvailabilities(ctx, client, availabilityID)
+	territoryResp, err := FetchAllTerritoryAvailabilities(ctx, client, availabilityID, 200)
 	if err != nil {
 		return nil, summary, fmt.Errorf("%s: %w", request.ErrorPrefix, err)
 	}
@@ -460,7 +458,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			return nil, summary, NewBatchWriteError(fmt.Sprintf("%s: updated 0, skipped %d, failed %d (%s): %v", request.ErrorPrefix, summary.SkippedTerritories, len(pending), strings.Join(summary.FailedTerritories, ", "), refused), refused)
 		}
 	}
-	verifiedResp, err := getAllTerritoryAvailabilities(ctx, client, availabilityID)
+	verifiedResp, err := FetchAllTerritoryAvailabilities(ctx, client, availabilityID, 200)
 	if err != nil {
 		summary.recordUnverified(pending, patchErrors, err)
 		return nil, summary, fmt.Errorf(
@@ -794,8 +792,10 @@ func updateTerritoryAvailabilityTargets(ctx context.Context, client *asc.Client,
 	return errs
 }
 
-func getAllTerritoryAvailabilities(ctx context.Context, client *asc.Client, availabilityID string) (*asc.TerritoryAvailabilitiesResponse, error) {
-	firstPage, err := client.GetTerritoryAvailabilities(ctx, availabilityID, asc.Limit[asc.TerritoryAvailabilitiesOption](200))
+// FetchAllTerritoryAvailabilities reads every page of an app availability's
+// territories, limit per page.
+func FetchAllTerritoryAvailabilities(ctx context.Context, client *asc.Client, availabilityID string, limit int) (*asc.TerritoryAvailabilitiesResponse, error) {
+	firstPage, err := client.GetTerritoryAvailabilities(ctx, availabilityID, asc.Limit[asc.TerritoryAvailabilitiesOption](limit))
 	if err != nil {
 		return nil, err
 	}
@@ -823,7 +823,7 @@ func FetchAvailableTerritoryIDs(ctx context.Context, client *asc.Client, appID s
 	if availabilityID == "" {
 		return nil, fmt.Errorf("app availability response did not include an ID")
 	}
-	resp, err := getAllTerritoryAvailabilities(ctx, client, availabilityID)
+	resp, err := FetchAllTerritoryAvailabilities(ctx, client, availabilityID, 200)
 	if err != nil {
 		return nil, fmt.Errorf("fetch territory availabilities: %w", err)
 	}
@@ -839,10 +839,6 @@ func FetchAvailableTerritoryIDs(ctx context.Context, client *asc.Client, appID s
 	}
 	sort.Strings(territoryIDs)
 	return territoryIDs, nil
-}
-
-type territoryAvailabilityIDPayload struct {
-	Territory string `json:"t"`
 }
 
 // MapTerritoryAvailabilityIDs maps territory IDs to territory-availability IDs.
@@ -864,53 +860,13 @@ func mapTerritoryAvailabilities(resp *asc.TerritoryAvailabilitiesResponse) (map[
 	}
 	availabilities := make(map[string]asc.Resource[asc.TerritoryAvailabilityAttributes], len(resp.Data))
 	for _, item := range resp.Data {
-		territoryID := ""
-		if len(item.Relationships) > 0 {
-			var relationships asc.TerritoryAvailabilityRelationships
-			if err := json.Unmarshal(item.Relationships, &relationships); err != nil {
-				return nil, fmt.Errorf("decode territory availability relationships for %q: %w", item.ID, err)
-			}
-			territoryID = strings.ToUpper(strings.TrimSpace(relationships.Territory.Data.ID))
-		}
-		if territoryID == "" {
-			var ok bool
-			territoryID, ok = territoryIDFromAvailabilityID(item.ID)
-			if !ok {
-				return nil, fmt.Errorf("territory availability %q missing territory id", item.ID)
-			}
+		territoryID, err := asc.TerritoryOfAvailability(item)
+		if err != nil {
+			return nil, err
 		}
 		availabilities[territoryID] = item
 	}
 	return availabilities, nil
-}
-
-func territoryIDFromAvailabilityID(availabilityID string) (string, bool) {
-	trimmed := strings.TrimSpace(availabilityID)
-	if trimmed == "" {
-		return "", false
-	}
-	decoded, err := base64.RawStdEncoding.DecodeString(trimmed)
-	if err != nil {
-		decoded, err = base64.StdEncoding.DecodeString(trimmed)
-		if err != nil {
-			decoded, err = base64.RawURLEncoding.DecodeString(trimmed)
-			if err != nil {
-				decoded, err = base64.URLEncoding.DecodeString(trimmed)
-				if err != nil {
-					return "", false
-				}
-			}
-		}
-	}
-	var payload territoryAvailabilityIDPayload
-	if err := json.Unmarshal(decoded, &payload); err != nil {
-		return "", false
-	}
-	territoryID := strings.TrimSpace(payload.Territory)
-	if territoryID == "" {
-		return "", false
-	}
-	return strings.ToUpper(territoryID), true
 }
 
 // TerritoryAvailabilityUpdateRequest describes a territory availability change

@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -593,6 +594,10 @@ type sessionProviderInfo struct {
 	ProviderID       int64  `json:"providerId"`
 	PublicProviderID string `json:"publicProviderId"`
 	Name             string `json:"name"`
+}
+
+func (p sessionProviderInfo) named() bool {
+	return p.ProviderID != 0 || strings.TrimSpace(p.PublicProviderID) != ""
 }
 
 type sessionInfo struct {
@@ -1587,6 +1592,9 @@ func getSessionInfoAt(ctx context.Context, client *http.Client, endpoint string)
 	var result sessionInfo
 	if err := json.Unmarshal(respBody, &result); err != nil {
 		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to decode session info: %w", err)}
+	}
+	if strings.TrimSpace(result.User.EmailAddress) == "" && !result.Provider.named() && !slices.ContainsFunc(result.AvailableProviders, sessionProviderInfo.named) {
+		return nil, &UnreadableResponseError{Err: errors.New("session info names no account or provider")}
 	}
 	return &result, nil
 }

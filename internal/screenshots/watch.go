@@ -1,11 +1,13 @@
 package screenshots
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -58,12 +60,34 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 	}
 
 	// Also watch every unique raw-asset directory referenced by the config.
-	assetDirs := collectAssetDirs(absConfig)
-	for _, dir := range assetDirs {
-		if err := watcher.Add(dir); err != nil {
-			fmt.Fprintf(stderr, "watch: could not add asset dir %q: %v\n", dir, err)
+	var assetDirs []string
+	watched := map[string]bool{}
+	watchAssetDirs := func() {
+		current, ok := readAssetDirs(absConfig)
+		if !ok {
+			return
 		}
+		for dir := range watched {
+			if !slices.Contains(current, dir) {
+				if dir != configDir {
+					_ = watcher.Remove(dir)
+				}
+				delete(watched, dir)
+			}
+		}
+		for _, dir := range current {
+			if watched[dir] {
+				continue
+			}
+			if err := watcher.Add(dir); err != nil {
+				fmt.Fprintf(stderr, "watch: could not add asset dir %q: %v\n", dir, err)
+				continue
+			}
+			watched[dir] = true
+		}
+		assetDirs = current
 	}
+	watchAssetDirs()
 
 	if debounce <= 0 {
 		debounce = 500 * time.Millisecond
@@ -72,29 +96,14 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 	fmt.Fprintf(stderr, "Watching %s for changes (debounce %s)…\n", absConfig, debounce)
 	fmt.Fprintf(stderr, "Press Ctrl-C to stop.\n")
 
-	// Resolve review options once up front.
-	var reviewReq *ReviewRequest
 	if opts != nil && opts.ReviewOutputDir != "" {
-		framedDir := resolveKoubouOutputDir(absConfig)
-		rawDir := opts.ReviewRawDir
-		if strings.TrimSpace(rawDir) == "" {
-			// Fall back to the first asset dir collected from the config.
-			if len(assetDirs) > 0 {
-				rawDir = assetDirs[0]
-			}
-		}
-		reviewReq = &ReviewRequest{
-			FramedDir: framedDir,
-			RawDir:    rawDir,
-			OutputDir: opts.ReviewOutputDir,
-		}
 		fmt.Fprintf(stderr, "Review HTML will auto-regenerate in %s\n", opts.ReviewOutputDir)
 	}
 
 	// Run one initial generation so the user sees output immediately.
-	runGeneration(ctx, stderr, absConfig, reviewReq, onCycle)
+	runGeneration(ctx, stderr, absConfig, opts, onCycle)
 	coalescer := newGenerationCoalescer(func() {
-		runGeneration(ctx, stderr, absConfig, reviewReq, onCycle)
+		runGeneration(ctx, stderr, absConfig, opts, onCycle)
 	})
 
 	var (
@@ -123,6 +132,7 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 			if !isRelevantChange(event, absConfig, assetDirs) {
 				continue
 			}
+			watchAssetDirs()
 			// Debounce: reset the timer on every qualifying event so rapid
 			// saves trigger only one generation.
 			if timer != nil {
@@ -205,7 +215,7 @@ type WatchCycleResult struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func runGeneration(ctx context.Context, stderr io.Writer, configPath string, reviewReq *ReviewRequest, onCycle func([]WatchCycleResult, error)) {
+func runGeneration(ctx context.Context, stderr io.Writer, configPath string, opts *WatchOptions, onCycle func([]WatchCycleResult, error)) {
 	results, err := runKoubouGenerate(ctx, configPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "generation error: %v\n", err)
@@ -229,8 +239,8 @@ func runGeneration(ctx context.Context, stderr io.Writer, configPath string, rev
 	}
 
 	// Auto-regenerate review HTML/manifest when at least one screenshot succeeded.
-	if anySuccess && reviewReq != nil {
-		reviewResult, reviewErr := GenerateReview(ctx, *reviewReq)
+	if anySuccess && opts != nil && opts.ReviewOutputDir != "" {
+		reviewResult, reviewErr := GenerateReview(ctx, watchReviewRequest(configPath, opts))
 		if reviewErr != nil {
 			fmt.Fprintf(stderr, "  review error: %v\n", reviewErr)
 		} else {
@@ -241,6 +251,18 @@ func runGeneration(ctx context.Context, stderr io.Writer, configPath string, rev
 	if onCycle != nil {
 		onCycle(cycleResults, nil)
 	}
+}
+
+// watchReviewRequest reads the directories from the config on every cycle, so a
+// config edit also moves the review. An explicit raw directory wins.
+func watchReviewRequest(configPath string, opts *WatchOptions) ReviewRequest {
+	rawDir := opts.ReviewRawDir
+	if strings.TrimSpace(rawDir) == "" {
+		if assetDirs := collectAssetDirs(configPath); len(assetDirs) > 0 {
+			rawDir = assetDirs[0]
+		}
+	}
+	return ReviewRequest{FramedDir: resolveKoubouOutputDir(configPath), RawDir: rawDir, OutputDir: opts.ReviewOutputDir}
 }
 
 // isRelevantChange returns true when the fsnotify event affects either the
@@ -302,6 +324,13 @@ func resolveKoubouOutputDir(configPath string) string {
 // collectAssetDirs parses a Koubou YAML config and returns the unique parent
 // directories of every referenced asset path.
 func collectAssetDirs(configPath string) []string {
+	dirs, _ := readAssetDirs(configPath)
+	return dirs
+}
+
+// readAssetDirs also reports whether the config could be read. A file that is
+// still being saved can be empty.
+func readAssetDirs(configPath string) ([]string, bool) {
 	type contentItem struct {
 		Type  string `yaml:"type"`
 		Asset string `yaml:"asset"`
@@ -314,12 +343,12 @@ func collectAssetDirs(configPath string) []string {
 	}
 
 	data, err := os.ReadFile(configPath)
-	if err != nil {
-		return nil
+	if err != nil || len(bytes.TrimSpace(data)) == 0 {
+		return nil, false
 	}
 	var cfg parsed
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		return nil
+		return nil, false
 	}
 
 	seen := make(map[string]bool)
@@ -345,5 +374,6 @@ func collectAssetDirs(configPath string) []string {
 			dirs = append(dirs, abs)
 		}
 	}
-	return dirs
+	slices.Sort(dirs)
+	return dirs, true
 }

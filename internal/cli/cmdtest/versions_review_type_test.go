@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 func TestVersionsReviewTypeValidationBeforeAuth(t *testing.T) {
@@ -156,5 +157,37 @@ func TestVersionsCreateIfExistsUpdateAppliesReviewType(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"action":"updated"`) {
 		t.Fatalf("stdout = %q, want action=updated", stdout)
+	}
+}
+
+// A create or update can succeed while App Store Connect keeps another value.
+// The receipt shows what it returned, and stderr names the difference.
+func TestVersionsReceiptShowsReturnedSettings(t *testing.T) {
+	settings := []string{"--copyright", "2026 Example LLC", "--release-type", "SCHEDULED", "--earliest-release-date", "2027-03-11T13:00:00+05:30", "--output", "json"}
+	for _, command := range [][]string{
+		{"versions", "create", "--app", "app-1", "--version", "2.0.0"},
+		{"versions", "update", "--version-id", "version-1"},
+	} {
+		t.Run(command[1], func(t *testing.T) {
+			stdout, stderr, _, runErr := runIfExistsCommand(t, append(command, settings...), func(ifExistsRequest) (*http.Response, error) {
+				return jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"2.0.0","platform":"IOS","copyright":"2026 Example Inc","releaseType":"SCHEDULED","reviewType":"APP_STORE","earliestReleaseDate":"2027-03-10T23:30:00-08:00"}}}`)
+			})
+			if runErr != nil {
+				t.Fatalf("run error: %v", runErr)
+			}
+			var receipt asc.AppStoreVersionDetailResult
+			if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+				t.Fatalf("unmarshal stdout: %v; stdout=%q", err, stdout)
+			}
+			if receipt.Copyright != "2026 Example Inc" || receipt.ReleaseType != "SCHEDULED" || receipt.ReviewType != "APP_STORE" || receipt.EarliestReleaseDate != "2027-03-10T23:30:00-08:00" ||
+				receipt.Data.Type != asc.ResourceTypeAppStoreVersions || receipt.Data.ID != "version-1" {
+				t.Fatalf("receipt = %+v", receipt)
+			}
+			// The same moment in another time zone is not a difference.
+			want := `Warning: App Store Connect returned copyright "2026 Example Inc" instead of the requested "2026 Example LLC"; check the version with: asc versions view --version-id "version-1" --output json` + "\n"
+			if stderr != want {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		})
 	}
 }

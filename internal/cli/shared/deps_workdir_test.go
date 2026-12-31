@@ -3,6 +3,7 @@ package shared
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -135,9 +136,9 @@ func TestDepsReportWritersMatchProcessVariants(t *testing.T) {
 			name: "DecompressGzipFile",
 			write: func(d *Deps, _ []byte) (int64, error) {
 				if d == nil {
-					return DefaultDeps().DecompressGzipFile("report.tsv.gz", "report.tsv")
+					return DefaultDeps().DecompressGzipFile(context.Background(), "report.tsv.gz", "report.tsv")
 				}
-				return d.DecompressGzipFile("report.tsv.gz", "report.tsv")
+				return d.DecompressGzipFile(context.Background(), "report.tsv.gz", "report.tsv")
 			},
 			output: "report.tsv",
 			source: true,

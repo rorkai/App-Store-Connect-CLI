@@ -48,6 +48,14 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			wantParameter: "--device-type",
 		},
 		{
+			name:          "iPad size names its one current display type",
+			args:          []string{"screenshots", "upload", "--version-localization", "LOC_123", "--path", "./shots", "--device-type", "IPAD_13"},
+			wantMessage:   `unsupported screenshot display type "APP_IPAD_13"; use APP_IPAD_PRO_3GEN_129`,
+			wantExit:      rootcmd.ExitUsage,
+			wantCode:      shared.DiagnosticInvalidInput,
+			wantParameter: "--device-type",
+		},
+		{
 			name:          "concurrency out of range",
 			args:          []string{"screenshots", "upload", "--version-localization", "LOC_123", "--path", "./shots", "--device-type", "IPHONE_65", "--concurrency", "0"},
 			wantMessage:   "Error: screenshots upload: --concurrency must be between 1 and",

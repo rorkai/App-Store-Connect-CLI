@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"golang.org/x/term"
@@ -329,9 +330,8 @@ func readHiddenTerminalLine(ctx context.Context, terminal *os.File, writer io.Wr
 			}
 			return string(line), nil
 		case 8, 127:
-			if len(line) > 0 {
-				line = line[:len(line)-1]
-			}
+			_, size := utf8.DecodeLastRune(line)
+			line = line[:len(line)-size]
 		case 21:
 			line = line[:0]
 		default:

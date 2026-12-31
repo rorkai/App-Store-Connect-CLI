@@ -150,11 +150,11 @@ func TestMetadataRepullWithMediaRefreshesUnchangedFilesAndRefusesEdits(t *testin
 	dir := filepath.Join(t.TempDir(), "metadata")
 	empty := false
 	installMetadataAssetExportTransport(t, &empty)
-	pull := func() (string, string, error) {
+	pull := func(extra ...string) (string, string, error) {
 		t.Helper()
 		var err error
 		stdout, stderr := captureOutput(t, func() {
-			err = RootCommand("test").ParseAndRun(context.Background(), []string{"metadata", "pull", "--app", "123456789", "--version", "1.0", "--dir", dir, "--include", "localizations,app-clip,previews", "--output", "json"})
+			err = RootCommand("test").ParseAndRun(context.Background(), append([]string{"metadata", "pull", "--app", "123456789", "--version", "1.0", "--dir", dir, "--include", "localizations,app-clip,previews", "--output", "json"}, extra...))
 		})
 		return stdout, stderr, err
 	}
@@ -194,5 +194,12 @@ func TestMetadataRepullWithMediaRefreshesUnchangedFilesAndRefusesEdits(t *testin
 	}
 	if _, err := os.Stat(localization); !os.IsNotExist(err) {
 		t.Fatalf("refused pull wrote %s: %v", localization, err)
+	}
+
+	if _, stderr, err := pull("--force"); err != nil || strings.Contains(stderr, "preserving") {
+		t.Fatalf("pull --force: %v; stderr=%s", err, stderr)
+	}
+	if got, _ := os.ReadFile(header); string(got) != "delivered media" {
+		t.Fatalf("header image after --force = %q, want the App Store Connect value", got)
 	}
 }
