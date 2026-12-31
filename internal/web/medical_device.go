@@ -205,8 +205,9 @@ func medicalDeviceRegionsFromConstraints(constraints map[string]complianceConstr
 
 	seen := map[string]struct{}{}
 	regions := make([]string, 0, 4)
-	for _, constraint := range constraints {
-		if strings.TrimSpace(constraint.AttributeName) != "countriesOrRegions" {
+	for key, constraint := range constraints {
+		// Nested contact and registration selectors describe their own rows.
+		if key != "$[*].countriesOrRegions" || strings.TrimSpace(constraint.AttributeName) != "countriesOrRegions" {
 			continue
 		}
 		for _, option := range constraint.Options {

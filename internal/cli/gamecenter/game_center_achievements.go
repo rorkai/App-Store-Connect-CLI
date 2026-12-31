@@ -467,7 +467,7 @@ func newGameCenterAchievementsSubmitCommand(d *shared.Deps) *ffcli.Command {
 	percentage := fs.Int("percentage", -1, "Percentage achieved (0-100)")
 	bundleID := fs.String("bundle-id", "", "App bundle ID")
 	scopedPlayerID := fs.String("scoped-player-id", "", "Scoped player ID")
-	challengeIDs := fs.String("challenge-ids", "", "Challenge ID(s), comma-separated")
+	challengeIDs := shared.OnceCSVFlag(fs, "challenge-ids", "", "Challenge ID(s), comma-separated")
 	preReleased := fs.String("pre-released", "", "Apply the submission to the prerelease version (true/false)")
 	submittedDate := fs.String("submitted-date", "", "Submission date (RFC3339)")
 	output := d.BindOutputFlags(fs)

@@ -98,7 +98,7 @@ func newMetadataPlanCommand(d *shared.Deps) *ffcli.Command {
 	version := fs.String("version", "", "App version string (for example 1.2.3)")
 	platform := fs.String("platform", "", "Optional platform: IOS, MAC_OS, TV_OS, or VISION_OS")
 	dir := fs.String("dir", "", "Metadata root directory (required)")
-	include := fs.String("include", includeLocalizations, metadataIncludeFlagUsage())
+	include := shared.OnceCSVFlag(fs, "include", includeLocalizations, metadataIncludeFlagUsage())
 	allowDeletes := fs.Bool("allow-deletes", false, "Plan destructive delete operations (disables default locale fallback for missing locales)")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip, shared.IfExistsUpdate)
 	reviewDir := fs.String("review-dir", defaultMetadataReviewDir, "Directory for metadata review artifacts")
@@ -156,8 +156,8 @@ func newMetadataApproveCommand(d *shared.Deps) *ffcli.Command {
 
 	reviewDir := fs.String("review-dir", defaultMetadataReviewDir, "Directory containing metadata review artifacts")
 	all := fs.Bool("all", false, "Approve every planned metadata change")
-	key := fs.String("key", "", "Approve specific plan key(s), comma-separated")
-	scope := fs.String("scope", "", "Approve all changes in scope(s): "+strings.Join(metadataApprovalScopes(), ", "))
+	key := shared.OnceCSVFlag(fs, "key", "", "Approve specific plan key(s), comma-separated")
+	scope := shared.OnceCSVFlag(fs, "scope", "", "Approve all changes in scope(s): "+strings.Join(metadataApprovalScopes(), ", "))
 	note := fs.String("note", "", "Optional reviewer note written to approved.json")
 	output := d.BindOutputFlags(fs)
 

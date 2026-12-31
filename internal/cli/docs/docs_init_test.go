@@ -128,6 +128,14 @@ func TestPlanAgentsLink_RewritesLegacyReference(t *testing.T) {
 	}
 }
 
+func TestPlanAgentsLink_KeepsReferencesToOtherFiles(t *testing.T) {
+	const other = "See `OTHER.md` for the command catalog and workflows."
+	content, changed, err := planAgentsLinkContent("# Agents\n\n"+other+"\n", ascReferenceFile)
+	if err != nil || !changed || !strings.Contains(content, other) || !strings.Contains(content, "See `ASC.md` for") {
+		t.Fatalf("content = %q, changed = %t, err = %v; want both references", content, changed, err)
+	}
+}
+
 func TestPlanClaudeLink_RewritesLegacyReference(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "CLAUDE.md")

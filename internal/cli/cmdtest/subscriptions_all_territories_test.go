@@ -102,6 +102,7 @@ func TestSubscriptionsAllTerritories(t *testing.T) {
 			name: "setup stops at an availability missing a territory",
 			args: setupCommand + " --app 123456789 --all-territories --no-verify",
 			stub: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/apps/123456789/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Main"}}],"links":{}}`))
 				catalog(reg)
 				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "filter[productId]=com.example.pro", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro","productId":"com.example.pro","subscriptionPeriod":"ONE_MONTH","familySharable":false}}],"links":{}}`))
 				reg.Register(asctest.GET("/v1/subscriptions/sub-1/subscriptionAvailability"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":false}}}`))

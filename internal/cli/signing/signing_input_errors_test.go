@@ -15,9 +15,9 @@ import (
 func TestSigningInputReadFailureIsClassifiedOnlyByCommandEntryPoints(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.p12")
 	err := withSigningRunInputData(
-		signingRunOptions{IdentityPath: missing, ProfilePath: missing},
+		signingRunOptions{IdentityPath: missing, ProfilePaths: []string{missing}},
 		readBoundedSigningRunFile,
-		func(_, _, _ []byte) error {
+		func(_, _ []byte, _ [][]byte) error {
 			t.Fatal("operation ran despite a missing identity")
 			return nil
 		},

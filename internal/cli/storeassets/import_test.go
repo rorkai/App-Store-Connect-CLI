@@ -109,3 +109,114 @@ func TestResolvePreviewMatchRejectsFailedPreview(t *testing.T) {
 		}
 	}
 }
+
+// Catches a preview App Store Connect rejects after preflight being reported
+// as skipped when its poster frame needs no update.
+func TestUnchangedPreviewRejectedAfterPreflightFails(t *testing.T) {
+	const failed, processing, omitted = `,"videoDeliveryState":{"state":"FAILED"}`, `,"videoDeliveryState":{"state":"PROCESSING"}`, ""
+	for _, tc := range []struct {
+		name   string
+		states []string // one per read of the preview set
+	}{
+		{"before any write", []string{failed}},
+		{"before the receipt", []string{processing, failed}},
+		{"while another preview was handled", []string{processing, failed, omitted}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads := 0
+			client := importTestClient(t, exportRoundTripper(func(*http.Request) (*http.Response, error) {
+				state := tc.states[reads]
+				reads++
+				return importTestResponse(http.StatusOK, `{"data":[{"type":"appPreviews","id":"OTHER","attributes":{"sourceFileChecksum":"b"}},{"type":"appPreviews","id":"VIDEO","attributes":{"sourceFileChecksum":"a"`+state+`}}]}`), nil
+			}))
+			ctx := assets.WithPreviewVideoStateTracking(context.Background())
+			preview := PreviewLayout{Locale: "en-US", DeviceType: "IPHONE_65", FileName: "one.mov", existingID: "VIDEO", sourceChecksum: "a"}
+			plan := &ImportPlan{deps: testDeps(), previewGroups: map[string]*previewGroup{"en-US/IPHONE_65": {SetID: "SET"}}, Previews: []PreviewLayout{preview}}
+			err := plan.checkPreviewMatches(ctx, ctx, client)
+			if len(tc.states) == 3 {
+				other := PreviewLayout{existingID: "OTHER", sourceChecksum: "b"}
+				if _, _, err := uploadPreview(ctx, ctx, plan.deps, client, "SET", other); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(tc.states) > 1 {
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _, err = uploadPreview(ctx, ctx, plan.deps, client, "SET", preview)
+			}
+			if err == nil || !strings.Contains(err.Error(), "was rejected") {
+				t.Fatalf("err = %v, want the rejected preview", err)
+			}
+		})
+	}
+}
+
+// Catches a poster frame file applied to another video, ignored after a folder
+// change, or chosen silently from two that disagree.
+func TestReadPreviewsPosterFrameOwner(t *testing.T) {
+	const suffix = ".poster_frame.txt"
+	for _, tc := range []struct {
+		name, wantErr string
+		videos        []string
+		posters, want map[string]string
+	}{
+		{
+			name: "names stay unique over the whole folder", videos: []string{"demo.mov", "demo.mp4", "demo.mov.mp4"},
+			posters: map[string]string{"demo.mov": "00:00:01:00", "demo.mov.mp4": "00:00:02:00"},
+			want:    map[string]string{"demo.mov": "00:00:01:00", "demo.mov.mp4": "00:00:02:00"},
+		},
+		{
+			name: "file kept after its sibling is removed", videos: []string{"demo.mov"},
+			posters: map[string]string{"demo.mov": "00:00:01:00"}, want: map[string]string{"demo.mov": "00:00:01:00"},
+		},
+		{
+			name: "older file fits two videos", videos: []string{"demo.mov", "demo.mp4"},
+			posters: map[string]string{"demo": "00:00:01:00"}, wantErr: "fits more than one video",
+		},
+		{
+			name: "two files disagree", videos: []string{"demo.mov"},
+			posters: map[string]string{"demo": "00:00:01:00", "demo.mov": "00:00:02:00"},
+			wantErr: "poster frames demo.poster_frame.txt and demo.mov.poster_frame.txt",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "app_previews", "en-US", "iphone_65")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			files := map[string]string{}
+			for _, video := range tc.videos {
+				files[video] = "video"
+				if frame := tc.want[video]; frame != "" && len(tc.videos) > 1 && posterFrameFile(video, tc.videos) != video+suffix {
+					t.Errorf("poster frame file of %s = %s", video, posterFrameFile(video, tc.videos))
+				}
+			}
+			for poster, frame := range tc.posters {
+				files[poster+suffix] = frame
+			}
+			for name, content := range files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			previews, err := ReadPreviews(root)
+			defer ClosePreviews(previews)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, preview := range previews {
+				if preview.PosterFrame != tc.want[preview.FileName] {
+					t.Errorf("poster frame of %s = %q, want %q", preview.FileName, preview.PosterFrame, tc.want[preview.FileName])
+				}
+			}
+		})
+	}
+}

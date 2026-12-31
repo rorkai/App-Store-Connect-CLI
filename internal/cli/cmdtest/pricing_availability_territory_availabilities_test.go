@@ -213,7 +213,7 @@ func TestPricingAvailabilityTerritoryAvailabilitiesAppAvailabilityNotFoundHint(t
 		body string
 		hint string
 	}{
-		{name: "availability not configured", body: appAvailabilityNotConfiguredBody, hint: "Hint: App app-1 has no availability yet. Create it with asc pricing availability create --app app-1 --territory USA --available true --available-in-new-territories true.\n"},
+		{name: "availability not configured", body: appAvailabilityNotConfiguredBody, hint: "Hint: App app-1 has no availability yet. Create it with asc pricing availability create --app app-1 --territory TERRITORIES --available true --available-in-new-territories TRUE_OR_FALSE.\n"},
 		{name: "app missing", body: appNotFoundBody, hint: "Hint: Verify the app ID with asc apps list --output json.\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

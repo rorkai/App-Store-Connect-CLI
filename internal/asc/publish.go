@@ -101,6 +101,11 @@ type TestFlightPublishResult struct {
 	// UploadWarnings lists the warnings App Store Connect attached to the
 	// build upload. They do not stop the build.
 	UploadWarnings []StateDetail `json:"uploadWarnings,omitempty"`
+	// These list the languages of --from-dir whose What to Test notes were
+	// saved, were not saved, and were sent without a confirming answer.
+	SavedTestNotesLocales       []string `json:"savedTestNotesLocales,omitempty"`
+	FailedTestNotesLocales      []string `json:"failedTestNotesLocales,omitempty"`
+	UnconfirmedTestNotesLocales []string `json:"unconfirmedTestNotesLocales,omitempty"`
 }
 
 // ReviewSubmissionReceiptItem names one item a review submission sends to App

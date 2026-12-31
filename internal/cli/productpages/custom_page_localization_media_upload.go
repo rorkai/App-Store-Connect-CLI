@@ -275,8 +275,9 @@ func executeCustomPagePreviewUpload(
 		sync:           sync,
 		confirm:        confirm,
 		access: localizationPreviewSetAccess{
-			list: func(ctx context.Context, client *asc.Client, localizationID string) (*asc.AppPreviewSetsResponse, error) {
-				return client.GetAppCustomProductPageLocalizationPreviewSets(ctx, localizationID)
+			parent: "appCustomProductPageLocalizations",
+			list: func(ctx context.Context, client *asc.Client, localizationID, next string) (*asc.AppPreviewSetsResponse, error) {
+				return client.GetAppCustomProductPageLocalizationPreviewSets(ctx, localizationID, asc.NextURL[asc.AppCustomProductPageLocalizationPreviewSetsOption](next))
 			},
 			create: func(ctx context.Context, client *asc.Client, localizationID, previewType string) (*asc.AppPreviewSetResponse, error) {
 				return client.CreateAppPreviewSetForCustomProductPageLocalization(ctx, localizationID, previewType)
@@ -296,7 +297,8 @@ func executeCustomPagePreviewUpload(
 }
 
 type localizationPreviewSetAccess struct {
-	list   func(ctx context.Context, client *asc.Client, localizationID string) (*asc.AppPreviewSetsResponse, error)
+	parent string // resource type of the localization
+	list   func(ctx context.Context, client *asc.Client, localizationID, next string) (*asc.AppPreviewSetsResponse, error)
 	create func(ctx context.Context, client *asc.Client, localizationID, previewType string) (*asc.AppPreviewSetResponse, error)
 }
 
@@ -365,11 +367,10 @@ func uploadLocalizationPreviews(ctx context.Context, d *shared.Deps, opts locali
 	}
 	var replaced []asc.Resource[asc.AppPreviewAttributes]
 	if opts.sync {
-		existing, err := client.GetAppPreviews(requestCtx, set.ID)
+		replaced, err = assets.GetAllAppPreviews(requestCtx, client, set.ID)
 		if err != nil {
 			return nil, err
 		}
-		replaced = existing.Data
 	}
 
 	// A rerun of sync replaces kept previews; a rerun of upload would duplicate them.
@@ -395,7 +396,9 @@ func collectCustomPageMediaFiles(path string) ([]string, error) {
 }
 
 func ensureLocalizationPreviewSet(ctx context.Context, client *asc.Client, access localizationPreviewSetAccess, localizationID, previewType string) (asc.Resource[asc.AppPreviewSetAttributes], bool, error) {
-	resp, err := access.list(ctx, client, localizationID)
+	resp, err := assets.AllPreviewSets(ctx, client, access.parent, localizationID, func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error) {
+		return access.list(ctx, client, localizationID, next)
+	})
 	if err != nil {
 		return asc.Resource[asc.AppPreviewSetAttributes]{}, false, err
 	}

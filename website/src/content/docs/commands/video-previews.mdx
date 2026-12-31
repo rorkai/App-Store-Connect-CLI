@@ -16,6 +16,15 @@ List all app preview videos for a version localization:
 asc video-previews list --version-localization "LOC_ID"
 ```
 
+List every localization of a version, or one of them with `--locale`:
+
+```bash
+asc video-previews list --app "APP_ID" --version "1.2.3"
+asc video-previews list --version-id "VERSION_ID" --locale "en-US"
+```
+
+Without `--locale`, JSON output has one entry per locale in `localizations`.
+
 The response includes preview sets organized by device type, with details about each video preview including upload state and preview frame time.
 
 ## Upload Video Previews

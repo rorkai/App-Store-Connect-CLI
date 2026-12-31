@@ -43,6 +43,7 @@ func TestProductPagesPreviewSetsUploadRequests(t *testing.T) {
 		wantFirst    []string
 		wantLast     []string
 		wantIDField  string
+		setsPages    int
 	}{
 		{
 			name:         "custom page upload creates the missing set",
@@ -81,6 +82,25 @@ func TestProductPagesPreviewSetsUploadRequests(t *testing.T) {
 			existingSets: iphone65Set,
 			wantIDField:  "experimentTreatmentLocalizationId",
 		},
+		{
+			name:         "custom page sync finds the set on a later page",
+			command:      []string{"product-pages", "custom-pages", "localizations", "preview-sets", "sync"},
+			extraArgs:    []string{"--confirm"},
+			setsPath:     "/v1/appCustomProductPageLocalizations/loc-1/appPreviewSets",
+			existingSets: iphone65Set,
+			setsPages:    2,
+			wantFirst:    []string{`GET /v1/appPreviewSets/set-1/appPreviews `},
+			wantLast:     []string{`DELETE /v1/appPreviews/old-1 `},
+			wantIDField:  "customProductPageLocalizationId",
+		},
+		{
+			name:         "treatment upload finds the set on a later page",
+			command:      []string{"product-pages", "experiments", "treatments", "localizations", "preview-sets", "upload"},
+			setsPath:     "/v1/appStoreVersionExperimentTreatmentLocalizations/loc-1/appPreviewSets",
+			existingSets: iphone65Set,
+			setsPages:    2,
+			wantIDField:  "experimentTreatmentLocalizationId",
+		},
 	}
 
 	for _, tc := range tests {
@@ -92,6 +112,8 @@ func TestProductPagesPreviewSetsUploadRequests(t *testing.T) {
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				got = append(got, previewUploadRequestLine(t, req))
 				switch {
+				case req.Method == http.MethodGet && req.URL.Path == tc.setsPath && tc.setsPages == 2 && req.URL.Query().Get("cursor") == "":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"set-0","attributes":{"previewType":"IPAD_PRO_3GEN_129"}}],"links":{"next":"https://api.appstoreconnect.apple.com`+tc.setsPath+`?cursor=page-2"}}`), nil
 				case req.Method == http.MethodGet && req.URL.Path == tc.setsPath:
 					return jsonHTTPResponse(http.StatusOK, tc.existingSets), nil
 				case req.Method == http.MethodPost && req.URL.Path == "/v1/appPreviewSets":
@@ -132,6 +154,9 @@ func TestProductPagesPreviewSetsUploadRequests(t *testing.T) {
 			}
 
 			want := []string{"GET " + tc.setsPath + " "}
+			if tc.setsPages == 2 {
+				want = append(want, "GET "+tc.setsPath+"?cursor=page-2 ")
+			}
 			want = append(want, tc.wantFirst...)
 			want = append(want, previewUploadCreateAppPreview, previewUploadPutBytes, previewUploadCommit, previewUploadPoll)
 			want = append(want, tc.wantLast...)

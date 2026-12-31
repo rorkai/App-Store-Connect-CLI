@@ -52,8 +52,8 @@ func (*resourceIDValue) commandFlagMetadata() FlagMetadata {
 	return FlagMetadata{Type: "string", DefaultKind: "static", Default: new(string)}
 }
 
-func (*OnceCSVValue) commandFlagMetadata() FlagMetadata {
-	return FlagMetadata{Type: "string", DefaultKind: "static", Default: new(string)}
+func (v *OnceCSVValue) commandFlagMetadata() FlagMetadata {
+	return FlagMetadata{Type: "string", DefaultKind: "static", Default: new(v.defaultValue)}
 }
 
 func (v *validatedOutputValue) commandFlagMetadata() FlagMetadata {

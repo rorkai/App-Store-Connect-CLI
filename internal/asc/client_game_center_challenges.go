@@ -122,22 +122,3 @@ func (c *Client) UploadGameCenterChallengeImage(ctx context.Context, localizatio
 
 	return result, nil
 }
-
-// CreateGameCenterChallengeVersionRelease creates a new challenge version release.
-func (c *Client) CreateGameCenterChallengeVersionRelease(ctx context.Context, versionID string) (*GameCenterChallengeVersionReleaseResponse, error) {
-	payload := GameCenterChallengeVersionReleaseCreateRequest{
-		Data: GameCenterChallengeVersionReleaseCreateData{
-			Type: ResourceTypeGameCenterChallengeVersionReleases,
-			Relationships: &GameCenterChallengeVersionReleaseRelationships{
-				Version: &Relationship{
-					Data: ResourceData{
-						Type: ResourceTypeGameCenterChallengeVersions,
-						ID:   strings.TrimSpace(versionID),
-					},
-				},
-			},
-		},
-	}
-
-	return sendJSON[GameCenterChallengeVersionReleaseResponse](ctx, c, writeRequest{Method: http.MethodPost, Path: "/v1/gameCenterChallengeVersionReleases", Payload: payload})
-}

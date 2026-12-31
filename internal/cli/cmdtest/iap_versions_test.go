@@ -704,7 +704,8 @@ func TestIAPVersionImagesCreateReportsReservedIDOnPostReservationFailures(t *tes
 		t.Fatal(err)
 	}
 
-	for _, stage := range []string{"no operations", "upload", "commit", "final fetch"} {
+	const failedDelivery = `{"data":{"type":"inAppPurchaseImages","id":"image-reserved","attributes":{"assetDeliveryState":{"state":"FAILED"}}}}`
+	for _, stage := range []string{"no operations", "upload", "commit", "commit delivery", "final fetch", "final delivery"} {
 		t.Run(stage, func(t *testing.T) {
 			requestCount := 0
 			var server *httptest.Server
@@ -741,10 +742,18 @@ func TestIAPVersionImagesCreateReportsReservedIDOnPostReservationFailures(t *tes
 						return
 					}
 					w.WriteHeader(http.StatusOK)
+					if stage == "commit delivery" {
+						_, _ = io.WriteString(w, failedDelivery)
+						return
+					}
 					_, _ = io.WriteString(w, `{"data":{"type":"inAppPurchaseImages","id":"image-reserved"}}`)
 				case 4:
 					if req.Method != http.MethodGet || req.URL.Path != "/v2/inAppPurchaseImages/image-reserved" {
 						t.Fatalf("unexpected final request: %s %s", req.Method, req.URL)
+					}
+					if stage == "final delivery" {
+						_, _ = io.WriteString(w, failedDelivery)
+						return
 					}
 					w.WriteHeader(http.StatusInternalServerError)
 					_, _ = io.WriteString(w, `{"errors":[{"status":"500","detail":"fetch failed"}]}`)
@@ -759,6 +768,9 @@ func TestIAPVersionImagesCreateReportsReservedIDOnPostReservationFailures(t *tes
 			}
 			if !strings.Contains(runErr.Error(), "image-reserved") {
 				t.Fatalf("error must include reserved image ID: %v", runErr)
+			}
+			if strings.HasSuffix(stage, " delivery") && !strings.Contains(runErr.Error(), "delivery failed") {
+				t.Fatalf("error must name the failed delivery: %v", runErr)
 			}
 		})
 	}

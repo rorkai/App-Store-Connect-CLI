@@ -37,10 +37,14 @@ const (
 	testFlightComplianceTemplate = "asc builds update --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --uses-non-exempt-encryption ANSWER"
 	testFlightContinueTemplate   = "asc publish testflight --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --group GROUP_ID --wait"
 
+	testNotesDirRetryHint                 = "This run added the build to no beta group. Fix the cause, then run the same command again; languages that are already saved are not written again."
+	testNotesDirJSONHint  shared.JSONHint = "Not every language's What to Test notes are known to be saved, so this run added the build to no beta group. Fix the cause, then continue without uploading again: " + testFlightContinueTemplate + " --from-dir NOTES_DIR."
+
 	committedUploadLead     = "The build is already uploaded, so do not run this command again. "
 	uploadedBuildLead       = "The build is already uploaded, and running this command again uploads a second one. Only where this says to run the command again or retry, do this instead. "
 	landedUploadLead        = "If that upload is a different build, upload this one with a higher build number. If it is this build, do not upload it again. "
-	testFlightStepsJSONHint = "Wait for it with " + testFlightWaitTemplate + ". To add it to beta groups, run " + testFlightContinueTemplate + ". To answer export compliance, read the answer with " + testFlightInfoTemplate + ". Only if usesNonExemptEncryption has no value and externalBuildState is no longer PROCESSING, run " + testFlightComplianceTemplate + "."
+	testFlightStepsJSONLead = "Wait for it with " + testFlightWaitTemplate + ". To add it to beta groups, run " + testFlightContinueTemplate
+	testFlightStepsJSONTail = ". To answer export compliance, read the answer with " + testFlightInfoTemplate + ". Only if usesNonExemptEncryption has no value and externalBuildState is no longer PROCESSING, run " + testFlightComplianceTemplate + "."
 )
 
 // explainTestFlightUpload adds the commands that continue with a build App
@@ -53,13 +57,31 @@ func explainTestFlightUpload(d *shared.Deps, err error, fs *flag.FlagSet, appID,
 		}
 		err = fmt.Errorf("build upload %q for version %s build %s is committed, but its build was not found yet: %w", committed.uploadID, committed.version, committed.buildNumber, err)
 		steps := testFlightNextSteps(d, fs, appID, committed.version, committed.buildNumber, platform, uploadOnly, false)
-		return shared.WithRecoveryHints(err, committedUploadLead+steps, committedUploadLead+testFlightStepsJSONHint)
+		return shared.WithRecoveryHints(err, committedUploadLead+steps, committedUploadLead+testFlightStepsHint(fs))
 	}
 	if refused, ok := errors.AsType[*landedUploadError](err); ok {
 		steps := testFlightNextSteps(d, fs, appID, refused.version, refused.buildNumber, platform, uploadOnly, refused.landed.BuildID != "")
-		return shared.WithRecoveryHints(err, landedUploadLead+steps, landedUploadLead+testFlightStepsJSONHint)
+		return shared.WithRecoveryHints(err, landedUploadLead+steps, landedUploadLead+testFlightStepsHint(fs))
 	}
 	return err
+}
+
+// testNotesDirFlag follows testFlightContinueTemplate when the caller gave
+// --from-dir: without it the build goes out without its notes.
+const testNotesDirFlag = " --from-dir NOTES_DIR"
+
+func testFlightContinueCommand(fs *flag.FlagSet) string {
+	if shared.FlagProvided(fs, "from-dir") {
+		return testFlightContinueTemplate + testNotesDirFlag
+	}
+	return testFlightContinueTemplate
+}
+
+func testFlightStepsHint(fs *flag.FlagSet) shared.JSONHint {
+	if shared.FlagProvided(fs, "from-dir") {
+		return testFlightStepsJSONLead + testNotesDirFlag + testFlightStepsJSONTail
+	}
+	return testFlightStepsJSONLead + testFlightStepsJSONTail
 }
 
 // buildUploadRejected reports whether App Store Connect rejected a committed
@@ -86,7 +108,7 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 	}
 
 	args := append([]string{"publish", "testflight"}, selector...)
-	for _, name := range []string{"group", "test-notes", "locale", publishEncryptionFlag, "poll-interval", "timeout", "output"} {
+	for _, name := range []string{"group", "test-notes", "locale", "from-dir", publishEncryptionFlag, "poll-interval", "timeout", "output"} {
 		if set[name] {
 			args = append(args, "--"+name, d.TypedFlagValue(fs.Lookup(name)))
 		}
@@ -96,7 +118,7 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 			args = append(args, "--"+name)
 		}
 	}
-	next := renderPublishCommand(testFlightContinueTemplate, append(args, "--wait"))
+	next := renderPublishCommand(testFlightContinueCommand(fs), append(args, "--wait"))
 	if buildExists {
 		return fmt.Sprintf("Continue with `%s`.", next)
 	}

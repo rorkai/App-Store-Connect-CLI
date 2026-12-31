@@ -384,6 +384,30 @@ func TestKeywordsDiscoverFailsWhenOneSuggestionSourceIsUnavailable(t *testing.T)
 	}
 }
 
+func TestKeywordsDiscoverReturnsParentCancellationAfterPartialSuccess(t *testing.T) {
+	d := newOptimizeTestDeps(nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stubKeywordsAdsCollector(t, func(context.Context, *shared.Deps, string, string, ads.SearchOptimizationRequest) (ads.SearchOptimizationData, error) {
+		cancel()
+		return ads.SearchOptimizationData{
+			Suggestions: []ads.SearchSuggestion{{Text: "daily habits", Kind: "keyword"}},
+			Sources: []ads.SearchOptimizationSourceStatus{
+				{Name: "keyword_suggestions", Status: "available", Count: 1},
+				{Name: "phrase_suggestions", Status: "unavailable", Error: context.Canceled.Error(), Err: context.Canceled},
+			},
+		}, nil
+	})
+
+	err := newKeywordsDiscoverCommand(d).ParseAndRun(ctx, []string{"--app", "1234567890", "--output", "json"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context cancellation", err)
+	}
+	if stdout := d.IO.Out.(*bytes.Buffer).String(); stdout != "" {
+		t.Fatalf("stdout = %q, want no partial report", stdout)
+	}
+}
+
 func TestKeywordsDiscoverReportsSourceScopes(t *testing.T) {
 	d := newOptimizeTestDeps(nil)
 	stubKeywordsAdsCollector(t, func(context.Context, *shared.Deps, string, string, ads.SearchOptimizationRequest) (ads.SearchOptimizationData, error) {
