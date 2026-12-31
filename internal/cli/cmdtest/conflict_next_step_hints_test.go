@@ -194,7 +194,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 		{
 			args:     []string{"versions", "delete", "--version-id", "version-1", "--confirm"},
 			request:  asctest.DELETE("/v1/appStoreVersions/version-1"),
-			wantHint: "Hint: App Store Connect does not delete a version in its current state. Check the state with `asc versions view --version-id VERSION_ID`.",
+			wantHint: "Hint: App Store Connect did not delete this version. It may delete only an editable version of a platform that never had a build. To use another version number instead, rename this one while it is editable: `asc versions update --version-id VERSION_ID --version VERSION`.",
 		},
 		{
 			args:      []string{"localizations", "update", "--id", "loc-1", "--description", "Description"},
@@ -320,6 +320,39 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			}
 			if got := strings.Count(stderr, test.wantHint+"\n"); got != 1 {
 				t.Fatalf("stderr has %d copies of %q, want 1:\n%s", got, test.wantHint, stderr)
+			}
+		})
+	}
+}
+
+// The version's state, not a first release, explains the refusal here, even
+// though App Store Connect names only whatsNew.
+func TestAppsInfoEditExplainsLockedVersion(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const locked = `{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.0","appVersionState":"PENDING_DEVELOPER_RELEASE"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}`
+	for _, localeFlag := range []string{"--locale", "--locales"} {
+		t.Run(localeFlag, func(t *testing.T) {
+			_, stderr, _ := runWithDeps(t, stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appStoreVersions/version-1":
+					return jsonResponse(http.StatusOK, `{"data":`+locked+`,"included":[{"type":"apps","id":"100000001"}]}`)
+				case "GET /v1/apps/100000001/appStoreVersions":
+					return jsonResponse(http.StatusOK, `{"data":[`+locked+`]}`)
+				case "GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+					return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`)
+				case "PATCH /v1/appStoreVersionLocalizations/loc-1":
+					return jsonResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Attribute 'whatsNew' cannot be edited at this time"}]}`)
+				}
+				return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
+			})), "apps", "info", "edit", "--app", "100000001", "--version-id", "version-1", localeFlag, "en-US", "--whats-new", "Fixes")
+
+			for _, want := range []string{"Version 1.0 (IOS, id version-1) is PENDING_DEVELOPER_RELEASE.", `asc versions release --version-id "version-1" --confirm. To change or drop it instead, you may be able to choose Cancel This Release`} {
+				if strings.Count(stderr, want) != 1 {
+					t.Fatalf("stderr = %q, want %q once", stderr, want)
+				}
+			}
+			if strings.Contains(stderr, "first version") {
+				t.Fatalf("stderr = %q blames the first version", stderr)
 			}
 		})
 	}
