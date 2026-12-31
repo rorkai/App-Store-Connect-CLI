@@ -351,6 +351,8 @@ func newPreOrdersUpdateCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Update pre-order settings for a territory availability.
 
 At least one of --release-date, --pre-order-enabled, or --available is required.
+App Store Connect refuses --pre-order-enabled true for a territory without a
+release date, so pass --release-date with it.
 
 Examples:
   asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --pre-order-enabled true --release-date "2026-03-01"
