@@ -712,9 +712,7 @@ Examples:
 
 			// App info is optional, but a selected localization collection must be complete.
 			var appInfoLocalizations []asc.Resource[asc.AppInfoLocalizationAttributes]
-			requestCtx, cancel = migrateRequestContext(ctx, d)
-			appInfos, err := client.GetAppInfos(requestCtx, resolvedAppID)
-			cancel()
+			appInfos, err := fetchAppInfosForExport(ctx, d, client, resolvedAppID)
 			if err != nil {
 				return fmt.Errorf("migrate export: failed to fetch app info: %w", err)
 			}
@@ -1036,6 +1034,31 @@ func readMetadataFile(root rootfs.Root, name string) (string, error) {
 		return "", nil
 	}
 	return metadataFileText(data), nil
+}
+
+// fetchAppInfosForExport reads every app info of the app, because the current
+// one may follow older ones on a later page.
+func fetchAppInfosForExport(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (*asc.AppInfosResponse, error) {
+	fetch := func(ctx context.Context, opts ...asc.AppInfoOption) (*asc.AppInfosResponse, error) {
+		requestCtx, cancel := migrateRequestContext(ctx, d)
+		defer cancel()
+		return client.GetAppInfos(requestCtx, appID, opts...)
+	}
+	firstPage, err := fetch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return fetch(ctx, asc.NextURL[asc.AppInfoOption](nextURL))
+	})
+	if err != nil {
+		return nil, err
+	}
+	appInfos, ok := all.(*asc.AppInfosResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected app info pagination response type: %T", all)
+	}
+	return appInfos, nil
 }
 
 // metadataFileText is the text of a metadata file without surrounding

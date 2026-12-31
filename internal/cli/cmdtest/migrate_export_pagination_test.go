@@ -53,7 +53,10 @@ func TestMigrateExportMetadataPagination(t *testing.T) {
 					if scenario == "optional app info absent" {
 						return cloudKitJSONResponse(200, `{"data":[]}`), nil
 					}
-					return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+					if req.URL.Query().Get("page") == "2" {
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+					}
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_OLD","attributes":{"state":"REPLACED_WITH_NEW_INFO"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/APP_ID/appInfos?page=2"}}`), nil
 				case "/v1/appInfos/INFO_ID/appInfoLocalizations":
 					if req.URL.Query().Get("page") == "2" {
 						if strings.Contains(scenario, "app info") {
