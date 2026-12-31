@@ -87,7 +87,7 @@ func betaReviewStateSuffix(state string) string {
 
 func checkBetaReviewSubmissionState(buildID, state string) error {
 	if strings.EqualFold(strings.TrimSpace(state), "REJECTED") {
-		err := fmt.Errorf("beta app review rejected build %q. Resolve the rejection in App Store Connect before trying again", buildID)
+		err := fmt.Errorf("beta app review rejected build %q. %s", buildID, RejectedBetaBuildNextStep)
 		return WithDiagnostic(NewValidationError(err), DiagnosticStateNotReady, "")
 	}
 	return nil
