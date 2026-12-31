@@ -811,6 +811,21 @@ func TestListCredentialsReturnsTheCredentialCommandsUse(t *testing.T) {
 	}
 }
 
+func TestListCredentialsReportsConfigThatStopsCommands(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	if err := os.WriteFile(configPath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	useAdsKeychain(t, "work")
+	if _, _, err := GetCredentialsWithSource("work"); err == nil {
+		t.Fatal("commands resolved credentials, want the config error")
+	}
+	if listed, err := ListCredentials(); err == nil {
+		t.Fatalf("listed %+v, want the config error that commands return", listed)
+	}
+}
+
 func TestLocalProfileChangesLeaveGlobalDefaultAlone(t *testing.T) {
 	tests := map[string]func(t *testing.T) error{
 		"logout of the last local profile": func(t *testing.T) error {
