@@ -314,3 +314,41 @@ func TestAppTagsListMarkdownOutput(t *testing.T) {
 		t.Fatalf("expected markdown output to contain app tag id, got %q", stdout)
 	}
 }
+
+func TestAppTagsViewReadsEveryTerritoryUnlessLimited(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		extra []string
+		limit string
+		want  int
+	}{
+		{name: "every page", limit: "limit=200", want: 2},
+		{name: "explicit limit", extra: []string{"--territory-limit", "1"}, limit: "limit=1", want: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/app-1/appTags", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"appTags","id":"tag-1","attributes":{"name":"Featured"}}],"links":{}}`))
+			reg.Register(asctest.GET("/v1/appTags/tag-1/territories", test.limit),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/appTags/tag-1/territories?cursor=two"}}`))
+			if test.want == 2 {
+				reg.Register(asctest.GET("/v1/appTags/tag-1/territories", "cursor=two"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"CAN"}],"links":{}}`))
+			}
+
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"app-tags", "view", "--app", "app-1", "--id", "tag-1", "--include", "territories"}, test.extra...)...)
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			var out struct{ Included []struct{ ID string } }
+			if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout: %s", err, stdout)
+			}
+			if len(out.Included) != test.want {
+				t.Fatalf("included = %+v, want %d territories", out.Included, test.want)
+			}
+		})
+	}
+}

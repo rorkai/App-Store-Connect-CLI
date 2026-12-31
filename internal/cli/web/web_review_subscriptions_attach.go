@@ -171,6 +171,18 @@ func requireReviewSubscriptionDraft(d *shared.Deps, drafts submitcli.ReviewSubsc
 	return nil
 }
 
+// requireReviewSubscriptionOnDraft refuses a subscription that is already on
+// another draft than the one --submission or --platform asks for.
+func requireReviewSubscriptionOnDraft(d *shared.Deps, subscriptionID string, existing submitcli.ReviewSubscriptionDraftItem, drafts submitcli.ReviewSubscriptionDrafts, opts reviewSubscriptionDraftFlags) error {
+	if opts.SubmissionID != "" && existing.SubmissionID != opts.SubmissionID {
+		return d.InvalidUsageErrorf("subscription %q is already on review submission %s; drop --submission or remove it there first with `asc review items remove --id %q --confirm`", subscriptionID, existing.SubmissionID, existing.ItemID)
+	}
+	if platform := drafts.Platforms[existing.SubmissionID]; opts.PlatformSet && platform != opts.Platform {
+		return d.InvalidUsageErrorf("subscription %q is already on review submission %s (%s), not on --platform %s; drop --platform or remove it there first with `asc review items remove --id %q --confirm`", subscriptionID, existing.SubmissionID, platform, opts.Platform, existing.ItemID)
+	}
+	return nil
+}
+
 // selectReviewSubscriptionDraft picks the draft to add items to: --submission
 // when given; for a first subscription, the one draft that already holds an
 // app version; the only draft (on --platform when it is set); or a new one for
@@ -304,11 +316,8 @@ func runReviewSubscriptionAttachWithReviewItems(ctx context.Context, d *shared.D
 
 	var draft submitcli.ReviewSubscriptionDraftChoice
 	if existing, ok := drafts.Items[submitcli.ReviewItemKey(asc.ReviewSubmissionItemTypeSubscriptionVersion, versionID)]; ok {
-		if req.Draft.SubmissionID != "" && existing.SubmissionID != req.Draft.SubmissionID {
-			return d.InvalidUsageErrorf("subscription %q is already on review submission %s; drop --submission or remove it there first with `asc review items remove --id %q --confirm`", subscription.ID, existing.SubmissionID, existing.ItemID)
-		}
-		if platform := drafts.Platforms[existing.SubmissionID]; req.Draft.PlatformSet && platform != req.Draft.Platform {
-			return d.InvalidUsageErrorf("subscription %q is already on review submission %s (%s), not on --platform %s; drop --platform or remove it there first with `asc review items remove --id %q --confirm`", subscription.ID, existing.SubmissionID, platform, req.Draft.Platform, existing.ItemID)
+		if err := requireReviewSubscriptionOnDraft(d, subscription.ID, existing, drafts, req.Draft); err != nil {
+			return err
 		}
 		draft = submitcli.ReviewSubscriptionDraftChoice{ID: existing.SubmissionID}
 	}
@@ -416,6 +425,9 @@ func runReviewSubscriptionAttachGroupWithReviewItems(ctx context.Context, d *sha
 			continue
 		}
 		if existing, ok := drafts.Items[submitcli.ReviewItemKey(asc.ReviewSubmissionItemTypeSubscriptionVersion, versionID)]; ok {
+			if err := requireReviewSubscriptionOnDraft(d, subscription.ID, existing, drafts, req.Draft); err != nil {
+				return err
+			}
 			skipped = append(skipped, reviewSubscriptionAPISkip{Subscription: apiSubscription(subscription), Reason: "already on review submission " + existing.SubmissionID})
 			continue
 		}

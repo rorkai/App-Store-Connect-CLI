@@ -313,12 +313,13 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 	tailTasks := make([]readinessTask, 0, 3)
 	if appInfoData.response != nil && len(appInfoData.response.Data) > 1 {
 		tailTasks = append(tailTasks, func(taskCtx context.Context) error {
-			return resolveMultipleAppInfoAgeRating(
+			return resolveMultipleAppInfos(
 				taskCtx,
 				client,
 				&appInfoData,
 				opts.AppID,
 				shared.ResolveAppStoreVersionState(versionData.response.Data.Attributes),
+				false,
 			)
 		})
 	}

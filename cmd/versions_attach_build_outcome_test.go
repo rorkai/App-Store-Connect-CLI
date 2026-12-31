@@ -25,7 +25,7 @@ func TestRunVersionsAttachBuildTypesExplicitBuildRefusals(t *testing.T) {
 		wantJSONHint  string
 	}{
 		{name: "another app", proof: proof("987654321", "1.2.0", "IOS", "VALID"), args: args, wantErr: `build "build-46" belongs to app "987654321", not "123456789"`, wantCode: "invalid_input", wantParameter: "--build-id"},
-		{name: "another version", proof: proof("123456789", "9.9.9", "IOS", "VALID"), args: args, wantErr: `build "build-46" belongs to marketing train "prv-1", not version "1.2.0"`, wantCode: "invalid_input", wantParameter: "--build-id"},
+		{name: "another version", proof: proof("123456789", "9.9.9", "IOS", "VALID"), args: args, wantErr: `(build-46) was uploaded as version "9.9.9", not "1.2.0"`, wantCode: "invalid_input", wantParameter: "--build-id"},
 		{name: "another platform", proof: proof("123456789", "1.2.0", "MAC_OS", "VALID"), args: args, wantErr: `build "build-46" belongs to platform "MAC_OS", not "IOS"`, wantCode: "invalid_input", wantParameter: "--build-id"},
 		{name: "app linkage omitted", proof: strings.Replace(proof("123456789", "1.2.0", "IOS", "VALID"), `"app":{"data":{"type":"apps","id":"123456789"}}`, `"app":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/builds/build-46/app"}}`, 1), args: args, wantErr: `build "build-46" belongs to app "", not "123456789"`, wantKind: "internal_error"},
 		{name: "marketing train version omitted", proof: proof("123456789", "", "IOS", "VALID"), args: args, wantErr: `build "build-46" belongs to marketing train "prv-1", not version "1.2.0"`, wantKind: "internal_error"},
