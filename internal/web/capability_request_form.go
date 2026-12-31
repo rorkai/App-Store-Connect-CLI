@@ -54,6 +54,10 @@ type capabilityRequestPage struct {
 	teams    []developerPortalTeam
 	// visible holds the text shown on the page, to tell new messages from it.
 	visible map[string]bool
+	// markedFields and markedTexts hold what the page marks like an error
+	// before anything is sent.
+	markedFields map[string]bool
+	markedTexts  map[string]bool
 }
 
 type capabilityRequestBlock struct {
@@ -80,7 +84,15 @@ func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityR
 	if err != nil {
 		return nil, fmt.Errorf("invalid request form URL: %w", err)
 	}
-	page := &capabilityRequestPage{visible: map[string]bool{}}
+	page := &capabilityRequestPage{visible: map[string]bool{}, markedFields: map[string]bool{}, markedTexts: map[string]bool{}}
+	for node := range htmlLiveNodes(document) {
+		if htmlMarkedAsError(node) {
+			page.markedFields[htmlAttr(node, "name")] = true
+			if !htmlInHidden(node) {
+				page.markedTexts[htmlText(node, base, htmlHidden)] = true
+			}
+		}
+	}
 	for _, block := range htmlBlocks(htmlMain(document), base, htmlHidden) {
 		page.visible[block.text] = true
 	}
@@ -99,10 +111,13 @@ func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityR
 		page.form.Unsupported = page.unsupported(document, form, base, listed)
 	}
 
-	// The version also covers what is sent without being a question.
+	// The version also covers what is sent without being a question and the
+	// text of every button.
 	var fixed [][]string
 	for _, control := range page.controls {
-		if control.name != "" && isAccountControl(control) && !slices.Contains(capabilityRequestAccount, control.name) {
+		if control.kind == "submit" {
+			fixed = append(fixed, []string{control.kind, control.name, control.value, submitLabel(control)})
+		} else if control.name != "" && isAccountControl(control) && !slices.Contains(capabilityRequestAccount, control.name) {
 			fixed = append(fixed, []string{control.kind, control.name, control.value})
 		}
 	}
@@ -154,6 +169,13 @@ func (page *capabilityRequestPage) unsupported(document, form *html.Node, base *
 		}
 		kinds[control.name] = control.kind
 	}
+	fields := map[string]bool{}
+	for _, field := range page.form.Fields {
+		if fields[field.Name] {
+			return fmt.Sprintf("Apple's form spreads the options of %q over several questions; fill it in on Apple's page.", field.Name)
+		}
+		fields[field.Name] = true
+	}
 	// A form attribute ties a control to a form it is not inside of.
 	for node := range htmlLiveNodes(document) {
 		switch node.DataAtom {
@@ -164,6 +186,15 @@ func (page *capabilityRequestPage) unsupported(document, form *html.Node, base *
 		}
 	}
 	return ""
+}
+
+// submitLabel returns the text on a button that sends the form.
+func submitLabel(control capabilityRequestControl) string {
+	text := control.value
+	if control.node.DataAtom == atom.Button {
+		text = htmlRawText(control.node)
+	}
+	return strings.Join(strings.Fields(text), " ")
 }
 
 func findCapabilityRequestForm(document *html.Node) *html.Node {
@@ -226,7 +257,7 @@ func (page *capabilityRequestPage) collectControls(form *html.Node) {
 			continue
 		}
 		if control.kind == "submit" {
-			if label := strings.TrimSpace(control.value); page.form.SubmitLabel == "" && node.DataAtom == atom.Input && label != "" {
+			if label := submitLabel(control); page.form.SubmitLabel == "" {
 				page.form.SubmitLabel = label
 			}
 		} else if _, disabled := htmlAttrValue(node, "disabled"); disabled {
@@ -596,43 +627,55 @@ func htmlRawText(node *html.Node) string {
 	return text.String()
 }
 
+// htmlOptions returns the options of a select that a browser lets one choose.
 func htmlOptions(node *html.Node) []asc.WebCapabilityRequestOption {
 	var options []asc.WebCapabilityRequestOption
 	for child := range node.Descendants() {
-		if child.DataAtom != atom.Option {
-			continue
+		if child.DataAtom == atom.Option && !htmlOptionDisabled(child) {
+			options = append(options, htmlOption(child))
 		}
-		label := strings.Join(strings.Fields(htmlRawText(child)), " ")
-		value, set := htmlAttrValue(child, "value")
-		if !set {
-			value = label
-		}
-		options = append(options, asc.WebCapabilityRequestOption{Value: value, Label: label})
 	}
 	return options
 }
 
-// selectedHTMLOptions returns what a browser sends for an untouched select.
+func htmlOption(node *html.Node) asc.WebCapabilityRequestOption {
+	label := strings.Join(strings.Fields(htmlRawText(node)), " ")
+	value, set := htmlAttrValue(node, "value")
+	if !set {
+		value = label
+	}
+	return asc.WebCapabilityRequestOption{Value: value, Label: label}
+}
+
+func htmlOptionDisabled(node *html.Node) bool {
+	_, disabled := htmlAttrValue(node, "disabled")
+	if parent := node.Parent; !disabled && parent != nil && parent.DataAtom == atom.Optgroup {
+		_, disabled = htmlAttrValue(parent, "disabled")
+	}
+	return disabled
+}
+
+// selectedHTMLOptions returns what a browser sends for an untouched select. A
+// selected option that is disabled, such as "Select", sends nothing.
 func selectedHTMLOptions(node *html.Node) []string {
-	options := htmlOptions(node)
+	_, multiple := htmlAttrValue(node, "multiple")
 	var selected []string
-	index := 0
+	chosen := false
 	for child := range node.Descendants() {
-		if child.DataAtom != atom.Option {
+		if _, set := htmlAttrValue(child, "selected"); child.DataAtom != atom.Option || !set {
 			continue
 		}
-		if _, set := htmlAttrValue(child, "selected"); set {
-			selected = append(selected, options[index].Value)
+		if chosen = true; !multiple {
+			selected = nil // the last one wins
 		}
-		index++
+		if !htmlOptionDisabled(child) {
+			selected = append(selected, htmlOption(child).Value)
+		}
 	}
-	if _, multiple := htmlAttrValue(node, "multiple"); multiple || len(options) == 0 {
-		return selected
-	}
-	if len(selected) == 0 {
+	if options := htmlOptions(node); !chosen && !multiple && len(options) > 0 {
 		return []string{options[0].Value}
 	}
-	return selected[len(selected)-1:]
+	return selected
 }
 
 // htmlText returns all text of a node on one line, without skipped elements.

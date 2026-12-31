@@ -218,6 +218,9 @@ func checkCapabilityRequestAnswers(fields []asc.WebCapabilityRequestField, answe
 		}
 		values, answered := answers[field.Name]
 		given := filesOf[field.Name]
+		if !answered && !field.Conditional && len(field.Default) > 0 {
+			continue // the page's own choice, which view shows
+		}
 		empty := len(values) == 0 || (len(values) == 1 && strings.TrimSpace(values[0]) == "")
 		if field.Type == "file" && len(given) > 0 {
 			if len(given) > 1 {
@@ -395,7 +398,11 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 	response, err := httpClient.Do(request)
 	logWebAuthHTTP("capability_request", request, response, nil, err)
 	if err != nil {
-		if _, refused := errors.AsType[*BrokerError](err); refused {
+		if refusal, ok := errors.AsType[*BrokerError](err); ok {
+			// A server error can follow a request the broker has passed on.
+			if refusal.Status >= http.StatusInternalServerError {
+				return unknown("The web session broker answered with HTTP status %d.", refusal.Status)
+			}
 			return err
 		}
 		if errors.Is(err, ErrWebBrokerRequest) || (connecting.Load() && !connected.Load()) {
@@ -411,8 +418,8 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 	if err != nil {
 		return unknown("Apple's answer was cut off.")
 	}
-	final := request.URL
-	switch response.StatusCode {
+	final, status := request.URL, response.StatusCode
+	switch status {
 	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther:
 		target, err := response.Location()
 		if err != nil {
@@ -421,17 +428,18 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 		if !sameURLOrigin(request.URL, target) {
 			return unknown("Apple redirected to %s, which usually means that the web session expired.", target.Host)
 		}
-		answer, response, err = c.doDeveloperPortalHTTP(ctx, http.MethodGet, target.String(), nil, capabilityRequestHeaders(formURL))
+		// The response is nil when the page cannot be read.
+		next, landed, err := c.doDeveloperPortalHTTP(ctx, http.MethodGet, target.String(), nil, capabilityRequestHeaders(formURL))
 		if err != nil {
 			return unknown("The page after it could not be read.")
 		}
-		final = target
-		if response.Request != nil && response.Request.URL != nil {
-			final = response.Request.URL
+		answer, final, status = next, target, landed.StatusCode
+		if landed.Request != nil && landed.Request.URL != nil {
+			final = landed.Request.URL
 		}
 	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return unknown("Apple answered with HTTP status %d.", response.StatusCode)
+	if status < 200 || status >= 300 {
+		return unknown("Apple answered with HTTP status %d.", status)
 	}
 	verdict := judgeCapabilityRequestAnswer(page, final, answer)
 	if verdict.outcome == CapabilityRequestUnknown {
@@ -448,7 +456,7 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 var (
 	capabilityRequestThanks    = &lazyregexp.Regexp{Expr: `(?i)\bthank(s| you) for (your (submission|request|application)|submitting)\b|\b(request|submission|application|form) (has been|have been|was) (successfully )?(received|submitted|sent)\b|\bwe(['’]ve| have) received your (request|submission|application)\b|\b(entitlement|capability)\b.* (has|have) been (assigned|added|granted|enabled)\b`}
 	capabilityRequestCondition = &lazyregexp.Regexp{Expr: `(?i)\b(if|once|when|until|unless|before|after)\b`}
-	capabilityRequestFailed    = &lazyregexp.Regexp{Expr: `(?i)\b(errors?|problems?|unable|unavailable|try again|went wrong|fail(ed|s|ures?)?|den(y|ied)|declined|reject(ed)?|refused|invalid|incomplete|missing|unsuccessful(ly)?|unauthori[sz]ed|sorry|unfortunately|cannot|not|never|sign in|expired|maintenance|be back)\b|n['’]t\b`}
+	capabilityRequestFailed    = &lazyregexp.Regexp{Expr: `(?i)\b(errors?|problems?|unable|unavailable|try again|went wrong|fail(ed|s|ures?)?|den(y|ied)|declined|reject(ed)?|refused|invalid|incomplete|missing|unsuccessful(ly)?|neither|no (\w+ ){0,2}(request|submission|application|form)s?|unauthori[sz]ed|sorry|unfortunately|cannot|not|never|sign in|expired|maintenance|be back)\b|n['’]t\b`}
 	capabilityRequestSentence  = &lazyregexp.Regexp{Expr: `[^.!?]+`}
 	capabilityErrorClass       = regexp.MustCompile(`(?i)^(text-red|color-red|invalid|(.*[-_])?(error|errors|alert|warning)([-_].*)?)$`)
 )
@@ -465,6 +473,10 @@ type capabilityRequestVerdict struct {
 // with errors that were not on it before. Anything else is unknown.
 func judgeCapabilityRequestAnswer(page *capabilityRequestPage, final *url.URL, body []byte) capabilityRequestVerdict {
 	unknown := capabilityRequestVerdict{outcome: CapabilityRequestUnknown, message: "Apple's page did not say what happened."}
+	// Other pages, such as the account's, can show personal details.
+	if !strings.HasPrefix(final.Path, "/contact/") {
+		return unknown
+	}
 	document, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		return unknown
@@ -497,7 +509,7 @@ func judgeCapabilityRequestAnswer(page *capabilityRequestPage, final *url.URL, b
 		unknown.message = "Apple showed the form again without an error. " + unknown.message
 		return unknown
 	}
-	if !strings.HasPrefix(final.Path, "/contact/") || !confirmed {
+	if !confirmed {
 		return unknown
 	}
 	return capabilityRequestVerdict{outcome: CapabilityRequestSent, message: message}
@@ -514,9 +526,7 @@ func capabilityRequestErrors(page *capabilityRequestPage, document *html.Node, b
 		if htmlHidden(node) || node.DataAtom == atom.Nav {
 			return
 		}
-		marked := node.Type == html.ElementNode && (htmlAttr(node, "role") == "alert" ||
-			slices.ContainsFunc(strings.Fields(htmlAttr(node, "class")), capabilityErrorClass.MatchString))
-		if marked {
+		if htmlMarkedAsError(node) {
 			field := ""
 			for near := node; near != nil && field == ""; near = near.Parent {
 				if name := htmlAttr(near, "for"); names[name] {
@@ -526,11 +536,11 @@ func capabilityRequestErrors(page *capabilityRequestPage, document *html.Node, b
 			name := htmlAttr(node, "name")
 			text := htmlText(node, base, htmlHidden)
 			switch {
-			case names[name]:
+			case names[name] && !page.markedFields[name]:
 				issues = append(issues, asc.WebCapabilityRequestIssue{Field: name, Message: "Apple marked this field."})
 				return
 			// A marked question holds its own label; look inside for the error.
-			case text != "" && !page.visible[text] && !htmlHasControl(node):
+			case text != "" && !page.visible[text] && !page.markedTexts[text] && !htmlHasControl(node):
 				issues = append(issues, asc.WebCapabilityRequestIssue{Field: field, Message: text})
 				return
 			}
@@ -541,6 +551,11 @@ func capabilityRequestErrors(page *capabilityRequestPage, document *html.Node, b
 	}
 	walk(htmlMain(document))
 	return issues
+}
+
+func htmlMarkedAsError(node *html.Node) bool {
+	return node.Type == html.ElementNode && (htmlAttr(node, "role") == "alert" ||
+		slices.ContainsFunc(strings.Fields(htmlAttr(node, "class")), capabilityErrorClass.MatchString))
 }
 
 func htmlHasControl(node *html.Node) bool {

@@ -185,6 +185,10 @@ func TestCapabilityRequestFormVersionFollowsOnlyWhatAPersonAnswers(t *testing.T)
 			t.Errorf("version did not change with a changed %s", name)
 		}
 	}
+	const input = `<input type="submit" class="button" id="submit" value="Agree">`
+	if version(input, `<button>Agree</button>`) == version(input, `<button>Agree to more</button>`) {
+		t.Error("version did not change with the text of the button")
+	}
 }
 
 func TestSubmitCapabilityRequestSendsTheFormOnceLikeABrowser(t *testing.T) {
@@ -362,8 +366,10 @@ func TestSubmitCapabilityRequestVerdicts(t *testing.T) {
 			_, _ = io.WriteString(w, strings.NewReplacer(edit...).Replace(fixture))
 		}
 	}
+	marked := page(`name="bundle_id"`, `name="bundle_id" class="warning"`, `Your app is not eligible.</p>`, `</p><p>Read <span class="alert">this first</span>.</p>`)
 	tests := []struct {
 		name        string
+		form        http.HandlerFunc // the page before the POST, if not the fixture
 		post, other http.HandlerFunc
 		outcome     string
 		message     string
@@ -383,7 +389,10 @@ func TestSubmitCapabilityRequestVerdicts(t *testing.T) {
 		{name: "form again without errors", post: page(), outcome: CapabilityRequestUnknown, message: "without an error"},
 		{name: "unclear page", post: html(http.StatusOK, "<h1>Contact Us</h1>"), outcome: CapabilityRequestUnknown, message: "Contact Us"},
 		{name: "error page with thanks", post: html(http.StatusOK, "<h1>Something went wrong</h1><p>Thank you for contacting us.</p>"), outcome: CapabilityRequestUnknown, message: "Something went wrong"},
-		{name: "confirmation outside the contact section", post: redirect(http.StatusFound, "/account/"), other: thanks, outcome: CapabilityRequestUnknown},
+		{name: "confirmation outside the contact section", post: redirect(http.StatusFound, "/account/"), other: thanks, outcome: CapabilityRequestUnknown, message: "did not say what happened"},
+		{name: "sign-in after the redirect", post: redirect(http.StatusSeeOther, "/contact/request/thanks/"), other: redirect(http.StatusFound, "https://idmsa.apple.com/IDMSWebAuth/signin.html"), outcome: CapabilityRequestUnknown, message: "could not be read"},
+		{name: "no request", post: html(http.StatusOK, "<p>No request was submitted.</p>"), outcome: CapabilityRequestUnknown, message: "No request"},
+		{name: "marks the form already had", form: marked, post: marked, outcome: CapabilityRequestUnknown, message: "without an error"},
 		{name: "server error", post: html(http.StatusBadGateway, "<h1>Thank you for your submission.</h1>"), outcome: CapabilityRequestUnknown, message: "502"},
 		{name: "sign-in redirect", post: redirect(http.StatusFound, "https://idmsa.apple.com/IDMSWebAuth/signin.html"), outcome: CapabilityRequestUnknown, message: "idmsa.apple.com"},
 		{name: "redirect that repeats the POST", post: redirect(http.StatusTemporaryRedirect, "/contact/request/other/"), other: thanks, outcome: CapabilityRequestUnknown, message: "307"},
@@ -392,6 +401,11 @@ func TestSubmitCapabilityRequestVerdicts(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newCapabilityRequestServer(t)
 			fake.post, fake.other = test.post, test.other
+			if test.form != nil {
+				recorder := httptest.NewRecorder()
+				test.form(recorder, nil)
+				fake.page = recorder.Body.String()
+			}
 			result := fake.submit(t, nil)
 			if result.Outcome != test.outcome || !strings.Contains(result.Message, test.message) || !reflect.DeepEqual(result.Errors, test.errors) {
 				t.Errorf("result = %+v", result)
@@ -460,6 +474,7 @@ func TestCapabilityRequestFormThatCannotBeSent(t *testing.T) {
 		"input in a button":     {submit, `<div class="button"><input type="text" name="extra" value="1"></div>` + submit, `"extra"`},
 		"unknown read-only":     {submit, `<label>Plan<input name="extra" value="1" readonly></label>` + submit, `"extra"`},
 		"repeated question":     {submit, `<label>Again<input name="bundle_id"></label>` + submit, "more than once"},
+		"options in questions":  {submit, `<label>One<input type="radio" name="extra" value="1"></label><label>Two<input type="radio" name="extra" value="2"></label>` + submit, "several questions"},
 		"input outside":         {`<main id="main"`, `<input name="extra" form="contactForm"><main id="main"`, "outside"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -482,21 +497,28 @@ func TestSubmitCapabilityRequestShowsAndSendsDefaults(t *testing.T) {
 		`id="website" maxlength="100"`, `id="website" maxlength="100" value="https://example.com"`,
 		`name="manager_email"`, `name="manager_email" value="team@example.com"`,
 		`value="iOS"`, `value="iOS" checked`,
-		`<input type="submit"`, `<template><input name="unused" value="1"></template><label>Regions<select name="regions" multiple><option selected>EU</option><option selected>US</option></select></label><input type="submit"`,
+		`<option value="audio">`, `<option value="video" disabled>Video</option><option value="audio" selected>`,
+		`<input type="submit"`, `<template><input name="unused" value="1"></template><label>Regions<select name="regions" multiple><option selected>EU</option><option selected>US</option></select></label><label>Plan<select name="plan"><option value="x" disabled selected>Select</option><option>Basic</option></select></label><input type="submit"`,
 	).Replace(fake.page)
 	defaults := map[string][]string{}
 	for _, field := range fake.view(t).Fields {
+		if slices.ContainsFunc(field.Options, func(option asc.WebCapabilityRequestOption) bool {
+			return option.Value == "video" || option.Value == "x"
+		}) {
+			t.Errorf("%s offers a disabled option: %+v", field.Name, field.Options)
+		}
 		if field.Default != nil {
 			defaults[field.Name] = field.Default
 		}
 	}
-	want := map[string][]string{"website": {"https://example.com"}, "manager_email": {"team@example.com"}, "platform[]": {"iOS"}, "regions": {"EU", "US"}}
+	want := map[string][]string{"app_type": {"audio"}, "website": {"https://example.com"}, "manager_email": {"team@example.com"}, "platform[]": {"iOS"}, "regions": {"EU", "US"}}
 	if !reflect.DeepEqual(defaults, want) {
 		t.Errorf("defaults = %v, want %v", defaults, want)
 	}
 	fake.post = func(http.ResponseWriter, *http.Request) {}
 	fake.submit(t, func(s *CapabilityRequestSubmission) {
 		delete(s.Answers, "platform[]")
+		delete(s.Answers, "app_type")
 		s.Answers["manager_email"] = []string{""}
 	})
 	sent := map[string][]string{}
@@ -509,24 +531,30 @@ func TestSubmitCapabilityRequestShowsAndSendsDefaults(t *testing.T) {
 			t.Errorf("sent %s = %q, want %q", name, sent[name], values)
 		}
 	}
-	if _, ok := sent["unused"]; ok {
-		t.Error("sent an input of a template")
+	for _, name := range []string{"unused", "plan"} {
+		if _, ok := sent[name]; ok {
+			t.Errorf("sent %s, which a browser does not", name)
+		}
 	}
 }
 
 func TestSubmitCapabilityRequestThatDidNotReachAppleIsAnError(t *testing.T) {
 	fake := newCapabilityRequestServer(t)
 	submission := CapabilityRequestSubmission{Form: "example", Version: fake.view(t).Version, Answers: capabilityRequestAnswers()}
-	next := fake.client.httpClient.Transport
+	next, status := fake.client.httpClient.Transport, http.StatusForbidden
 	fake.client.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodPost {
-			return nil, &BrokerError{Status: http.StatusForbidden}
+			return nil, &BrokerError{Status: status}
 		}
 		return next.RoundTrip(r)
 	})
 	result, err := fake.client.SubmitCapabilityRequest(context.Background(), submission)
 	if _, refused := errors.AsType[*BrokerError](err); !refused || result != nil {
 		t.Errorf("refused by the broker: result = %+v, error = %v", result, err)
+	}
+	status = http.StatusGatewayTimeout
+	if result, err := fake.client.SubmitCapabilityRequest(context.Background(), submission); err != nil || result.Outcome != CapabilityRequestUnknown {
+		t.Errorf("broker timeout: result = %+v, error = %v", result, err)
 	}
 
 	fake.client.httpClient.Transport = next
