@@ -222,9 +222,26 @@ func NormalizeExportOptionsMethod(value string) (string, error) {
 // manual signing options cannot resolve profiles for.
 func ValidateExportOptionsMethodSigningStyle(method, signingStyle string) error {
 	if signingStyle == exportOptionsSigningStyleManual && (method == exportOptionsMethodDebugging || method == exportOptionsMethodEnterprise) {
-		return fmt.Errorf("manual signing export options generation does not support method %q; write an ExportOptions.plist and pass it to asc xcode export --export-options", method)
+		return fmt.Errorf("manual signing export options generation does not support method %q; %s", method, manualExportOptionsAdvice(method))
 	}
 	return nil
+}
+
+// manualExportOptionsAdvice names the ways to get manual export options for an
+// archive the generator cannot resolve. The signing plan covers iOS, tvOS, and
+// visionOS profiles for every method. It leaves out macOS, which has no
+// enterprise profiles and whose development export makes neither an IPA nor a
+// PKG.
+func manualExportOptionsAdvice(method string) string {
+	planMethod := map[string]string{
+		exportOptionsMethodAppStoreConnect: "app-store",
+		exportOptionsMethodReleaseTesting:  "ad-hoc",
+		exportOptionsMethodDebugging:       "development",
+		exportOptionsMethodEnterprise:      "enterprise",
+	}[method]
+	return "write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: " +
+		"asc xcode signing plan --project APP.xcodeproj --profile APP.mobileprovision --export-method " + planMethod +
+		" --export-options-out ExportOptions.plist (repeat --profile for each extension)"
 }
 
 func normalizeExportOptionsGenerateOptions(opts ExportOptionsGenerateOptions) ExportOptionsGenerateOptions {
