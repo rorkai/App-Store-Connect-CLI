@@ -14,6 +14,7 @@
   "operations": [
     {"operation":"appInfoLocalizations_createInstance","name":"CreateAppInfoLocalization","params":["appInfoID"],"check":"raw","links":["appInfo"]},
     {"operation":"appInfoLocalizations_deleteInstance","name":"DeleteAppInfoLocalization","params":["localizationID"],"check":"require"},
+    {"operation":"appInfoLocalizations_getInstance","name":"GetAppInfoLocalization","params":["localizationID"],"check":"require"},
     {"operation":"appInfoLocalizations_updateInstance","name":"UpdateAppInfoLocalization","params":["localizationID"],"check":"raw","attrs":"value"}
   ]
 }
