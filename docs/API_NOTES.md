@@ -10,7 +10,7 @@ Dated maintainer canary transcripts, authenticated browser/source captures, and 
 - `asset-library manifest apply` accepts this explicit null only with a complete, dimensioned poster and an observable time code matching the requested or retained frame. Missing or empty-string URI fields do not qualify. Standalone video uploads and native preview uploads retain their existing URI-based readiness.
 - The library does not expose an original upload checksum. Manifest source keys describe local bytes and poster choices. Remote reuse requires an acknowledged-transfer checkpoint in the retained journal, owned library, generated transaction reference, processing metadata, and observed poster; filename or size matches alone cannot establish content identity.
 
-- Placement lists accept only `PENDING`, `ACTIVE`, `INACTIVE` and `INVALID` for `filter[state]` (live-verified 2026-12-30 on a version localization). The states in the published schema, such as `FAILED` and `PARENT_IN_REVIEW`, are refused with HTTP 400, and Apple's error lists the accepted ones.
+- Placement lists accept only `PENDING`, `ACTIVE`, `INACTIVE` and `INVALID` for `filter[state]` (live-verified 2026-12-30 on a version localization). The states in the published schema, such as `FAILED` and `PARENT_IN_REVIEW`, are refused with HTTP 400, and Apple's error lists the accepted ones. Finished placements read `ACTIVE`, and replaced placements of a live version read `INACTIVE` (seen live 2027-01-01).
 - Manifest apply requires native identity-checked atomic journal replacement. Windows is currently unsupported and fails before provider mutations.
 
 ## Enterprise Program API
