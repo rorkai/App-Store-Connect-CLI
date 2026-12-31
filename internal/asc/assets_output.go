@@ -44,10 +44,22 @@ type AppPreviewSetWithPreviews struct {
 	Previews []Resource[AppPreviewAttributes]  `json:"previews"`
 }
 
-// AppPreviewListResult represents preview list output by localization.
-type AppPreviewListResult struct {
+// AppPreviewLocalizationListResult groups one App Store version localization
+// with its preview sets.
+type AppPreviewLocalizationListResult struct {
+	Locale                string                      `json:"locale"`
 	VersionLocalizationID string                      `json:"versionLocalizationId"`
 	Sets                  []AppPreviewSetWithPreviews `json:"sets"`
+}
+
+// AppPreviewListResult represents preview list output by localization.
+// Localizations is populated instead of VersionLocalizationID and Sets when a
+// caller lists every localization of a version without selecting a locale.
+type AppPreviewListResult struct {
+	VersionLocalizationID string                             `json:"versionLocalizationId"`
+	Locale                string                             `json:"locale,omitempty"`
+	Sets                  []AppPreviewSetWithPreviews        `json:"sets"`
+	Localizations         []AppPreviewLocalizationListResult `json:"localizations,omitempty"`
 }
 
 // AssetUploadResultItem represents a single uploaded asset.
@@ -272,12 +284,21 @@ func appScreenshotListResultRows(result *AppScreenshotListResult) ([]string, [][
 }
 
 func appScreenshotLocalizationListResultRows(localizations []AppScreenshotLocalizationListResult) ([]string, [][]string) {
-	setHeaders, _ := appScreenshotSetsWithScreenshotsRows(nil)
+	return localizedMediaRows(localizations, func(item AppScreenshotLocalizationListResult) (string, []AppScreenshotSetWithScreenshots) {
+		return item.Locale, item.Sets
+	}, appScreenshotSetsWithScreenshotsRows)
+}
+
+// localizedMediaRows puts a Locale column in front of each localization's set
+// rows; a localization without sets keeps one row.
+func localizedMediaRows[L, S any](localizations []L, split func(L) (string, []S), setsRows func([]S) ([]string, [][]string)) ([]string, [][]string) {
+	setHeaders, _ := setsRows(nil)
 	headers := append([]string{"Locale"}, setHeaders...)
 	var rows [][]string
 	for _, localization := range localizations {
-		locale := SanitizeTerminalText(localization.Locale)
-		_, setRows := appScreenshotSetsWithScreenshotsRows(localization.Sets)
+		locale, sets := split(localization)
+		locale = SanitizeTerminalText(locale)
+		_, setRows := setsRows(sets)
 		if len(setRows) == 0 {
 			placeholder := make([]string, len(headers))
 			placeholder[0] = locale
@@ -320,9 +341,18 @@ func appScreenshotSetsWithScreenshotsRows(sets []AppScreenshotSetWithScreenshots
 }
 
 func appPreviewListResultRows(result *AppPreviewListResult) ([]string, [][]string) {
+	if len(result.Localizations) == 0 {
+		return appPreviewSetsWithPreviewsRows(result.Sets)
+	}
+	return localizedMediaRows(result.Localizations, func(item AppPreviewLocalizationListResult) (string, []AppPreviewSetWithPreviews) {
+		return item.Locale, item.Sets
+	}, appPreviewSetsWithPreviewsRows)
+}
+
+func appPreviewSetsWithPreviewsRows(sets []AppPreviewSetWithPreviews) ([]string, [][]string) {
 	headers := []string{"Set ID", "Preview Type", "Preview ID", "File Name", "File Size", "Poster Frame", "State"}
 	var rows [][]string
-	for _, set := range result.Sets {
+	for _, set := range sets {
 		setID := SanitizeTerminalText(set.Set.ID)
 		previewType := SanitizeTerminalText(set.Set.Attributes.PreviewType)
 		if len(set.Previews) == 0 {

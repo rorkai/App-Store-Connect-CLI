@@ -261,3 +261,55 @@ func TestVideoPreviewsListReadsEveryPreviewSetPage(t *testing.T) {
 		t.Fatalf("set-2 previews = %#v, want preview-2", payload.Sets[1].Previews)
 	}
 }
+
+func TestVideoPreviewsListReadsAWholeVersion(t *testing.T) {
+	client := screenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/v1/apps/123456789/appStoreVersions":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{}}`)
+		case "/v1/appStoreVersions/version-1":
+			writeScreenshotsListJSON(t, w, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`)
+		case "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}},{"type":"appStoreVersionLocalizations","id":"loc-de","attributes":{"locale":"de-DE"}}],"links":{}}`)
+		case "/v1/appStoreVersionLocalizations/loc-en/appPreviewSets":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviewSets","id":"set-en","attributes":{"previewType":"IPHONE_65"},"relationships":{"appPreviews":{"data":[{"type":"appPreviews","id":"preview-en"}]}}}],"included":[{"type":"appPreviews","id":"preview-en","attributes":{"fileName":"home.mov"}}],"links":{}}`)
+		case "/v1/appStoreVersionLocalizations/loc-de/appPreviewSets":
+			writeScreenshotsListJSON(t, w, `{"data":[],"links":{}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			http.Error(w, "unexpected request", http.StatusNotFound)
+		}
+	})
+	const set = `[{"set":{"type":"appPreviewSets","id":"set-en","attributes":{"previewType":"IPHONE_65"},"relationships":{"appPreviews":{}}},"previews":[{"type":"appPreviews","id":"preview-en","attributes":{"fileSize":0,"fileName":"home.mov"}}]}]`
+	version := []string{"--app", "123456789", "--version", "1.2.3"}
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"every locale", version, `{"versionLocalizationId":"","sets":[],"localizations":[{"locale":"de-DE","versionLocalizationId":"loc-de","sets":[]},{"locale":"en-US","versionLocalizationId":"loc-en","sets":` + set + `}]}`},
+		{"one locale", append(version, "--locale", "en-US"), `{"versionLocalizationId":"loc-en","locale":"en-US","sets":` + set + `}`},
+		{"version ID", []string{"--version-id", "version-1", "--locale", "de-DE"}, `{"versionLocalizationId":"loc-de","locale":"de-DE","sets":[]}`},
+		{"localization", []string{"--version-localization", "loc-en"}, `{"versionLocalizationId":"loc-en","sets":` + set + `}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stdout, stderr, err := runRootWithDeps(t, client, append([]string{"video-previews", "list", "--output", "json"}, test.args...)...)
+			if err != nil {
+				t.Fatalf("video-previews list error: %v (stderr %q)", err, stderr)
+			}
+			if got := strings.TrimSpace(stdout); got != test.want {
+				t.Fatalf("stdout = %s\nwant %s", got, test.want)
+			}
+		})
+	}
+
+	stdout, _, err := runRootWithDeps(t, client, append([]string{"video-previews", "list", "--output", "table"}, version...)...)
+	if err != nil || !strings.Contains(stdout, "Locale") || !strings.Contains(stdout, "de-DE") || !strings.Contains(stdout, "home.mov") {
+		t.Fatalf("table = %q (error %v), want a Locale column with both locales", stdout, err)
+	}
+
+	_, stderr, code := runWithDeps(t, client, append([]string{"video-previews", "list", "--locale", ""}, version...)...)
+	if code != 2 || !strings.Contains(stderr, "--locale must not be empty") {
+		t.Fatalf("empty --locale exit = %d, stderr %q, want a usage error", code, stderr)
+	}
+}
