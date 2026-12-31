@@ -259,7 +259,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--confirm")
 				}
 				if *confirm && !*submit {
-					return shared.WithDiagnostic(d.InvalidUsageError("--confirm requires --submit. Leave out --confirm to only distribute the build, or add --submit to also submit it for beta app review."), shared.DiagnosticInvalidInput, "--confirm")
+					return d.ConfirmWithoutSubmitError(false, "Leave out --confirm to only distribute the build, or add --submit to also submit it for beta app review.")
 				}
 
 				if setFlags["from-dir"] {
@@ -878,7 +878,7 @@ Examples:
 				return shared.MissingRequiredUsageError("--confirm")
 			}
 			if *confirm && !*submit {
-				return shared.WithDiagnostic(d.InvalidUsageError("--confirm requires --submit. Leave out --confirm to publish without a review submission, or add --submit to also submit the version."), shared.DiagnosticInvalidInput, "--confirm")
+				return d.ConfirmWithoutSubmitError(*dryRun, "Leave out --confirm to publish without a review submission, or add --submit to also submit the version.")
 			}
 
 			appSelector := d.ResolveAppSelector(*appID)

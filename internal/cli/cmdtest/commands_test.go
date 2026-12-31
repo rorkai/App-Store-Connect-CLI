@@ -2717,7 +2717,7 @@ func TestPublishValidationErrors(t *testing.T) {
 		{
 			name:    "publish appstore confirm requires submit",
 			args:    []string{"publish", "appstore", "--app", "APP_123", "--ipa", "app.ipa", "--version", "1.0.0", "--dry-run", "--confirm"},
-			wantErr: "Error: --confirm requires --submit. Leave out --confirm to publish without a review submission, or add --submit to also submit the version.",
+			wantErr: "Error: --confirm requires --submit. Leave out --confirm: a --dry-run needs none.",
 		},
 		{
 			name:    "publish testflight invalid poll interval",

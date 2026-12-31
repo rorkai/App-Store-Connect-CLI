@@ -86,7 +86,7 @@ JSON output has betaReviewSubmitted, betaReviewSubmissionId and betaReviewState.
 				return shared.MissingRequiredUsageError("--confirm")
 			}
 			if *confirm && !*submit {
-				return shared.WithDiagnostic(d.InvalidUsageError("--confirm requires --submit. Leave out --confirm to only add the groups, or add --submit to also submit the build for beta app review."), shared.DiagnosticInvalidInput, "--confirm")
+				return d.ConfirmWithoutSubmitError(*dryRun, "Leave out --confirm to only add the groups, or add --submit to also submit the build for beta app review.")
 			}
 
 			client, err := d.Client()
