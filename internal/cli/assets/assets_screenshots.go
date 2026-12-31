@@ -1060,8 +1060,9 @@ it exits non-zero, prints the receipt, and writes a failure artifact for --resum
 
 A file whose picture is already COMPLETE in the target set is skipped and named
 on stderr; it keeps its place. To upload a second copy on purpose, add
---skip-existing=false. --skip-existing also waits for pictures that App Store
-Connect still processes, and puts the set into file order.
+--skip-existing=false. --skip-existing also skips pictures still in processing,
+waits for a source checksum that is still missing, and puts the set into file
+order.
 
 Files are uploaded in name order. Numbers in names count as numbers, so 2.png
 comes before 10.png.
