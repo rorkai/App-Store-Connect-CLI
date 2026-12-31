@@ -254,3 +254,77 @@ func TestWatchAndRegenerate_DebounceCallbackAfterReturnDoesNothing(t *testing.T)
 		t.Fatalf("expected no stderr writes after WatchAndRegenerate returned, got %q", stderr.String())
 	}
 }
+
+// Catches a config edit leaving the watcher on the old asset directory and the
+// review on the old output directory.
+func TestWatchAndRegenerate_ConfigEditMovesAssetAndReviewDirectories(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	resetKoubouVersionCacheForTest()
+	t.Cleanup(resetKoubouVersionCacheForTest)
+	binDir, dir := t.TempDir(), t.TempDir()
+	writeExecutable(t, filepath.Join(binDir, "kou"), `#!/bin/sh
+case "$1" in
+--version) echo "kou 0.20.0" ;;
+generate) echo '[{"name":"home","path":"home.png","success":true}]' ;;
+esac
+`)
+	t.Setenv("PATH", binDir)
+	for _, name := range []string{"raw-a", "raw-b", "out-a", "out-b"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configPath := filepath.Join(dir, "config.yaml")
+	writeConfig := func(suffix string) {
+		config := "project:\n  output_size: iPhone6_9\n  output_dir: out-" + suffix + "\nscreenshots:\n  home:\n    content:\n      - type: image\n        asset: raw-" + suffix + "/home.png\n"
+		if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeConfig("a")
+
+	callbacks := make(chan func(), 64)
+	originalAfterFunc := watchAfterFunc
+	watchAfterFunc = func(_ time.Duration, callback func()) *time.Timer {
+		callbacks <- callback
+		return time.AfterFunc(time.Hour, func() {})
+	}
+	t.Cleanup(func() { watchAfterFunc = originalAfterFunc })
+
+	ready := make(chan struct{})
+	var once sync.Once
+	var stderr bytes.Buffer
+	ctx, cancel := context.WithCancel(t.Context())
+	errCh := make(chan error, 1)
+	reviewDir := filepath.Join(dir, "review")
+	go func() {
+		errCh <- WatchAndRegenerate(ctx, configPath, time.Millisecond, func([]WatchCycleResult, error) { once.Do(func() { close(ready) }) }, &WatchOptions{ReviewOutputDir: reviewDir, Stderr: &stderr})
+	}()
+	<-ready
+
+	writeConfig("b")
+	fire := <-callbacks
+	fire()
+	manifest, err := LoadReviewManifest(filepath.Join(reviewDir, defaultReviewManifestName))
+	if err != nil || manifest.FramedDir != filepath.Join(dir, "out-b") || manifest.RawDir != filepath.Join(dir, "raw-b") {
+		t.Fatalf("review after the config edit = %+v, %v, want out-b and raw-b", manifest, err)
+	}
+
+	// Rewrite the image until an event names it: the watcher adds the new
+	// directory in its own goroutine.
+	image := filepath.Join(dir, "raw-b", "home.png")
+	for deadline := time.After(10 * time.Second); !strings.Contains(stderr.String(), "change detected: "+image); {
+		if err := os.WriteFile(image, []byte("image"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case fire := <-callbacks:
+			fire()
+		case <-time.After(50 * time.Millisecond):
+		case <-deadline:
+			t.Fatal("an image change in the new asset directory did not regenerate")
+		}
+	}
+	cancel()
+	<-errCh
+}

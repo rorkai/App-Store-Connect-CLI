@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -58,12 +59,24 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 	}
 
 	// Also watch every unique raw-asset directory referenced by the config.
-	assetDirs := collectAssetDirs(absConfig)
-	for _, dir := range assetDirs {
-		if err := watcher.Add(dir); err != nil {
-			fmt.Fprintf(stderr, "watch: could not add asset dir %q: %v\n", dir, err)
+	var assetDirs []string
+	watchAssetDirs := func() {
+		current := collectAssetDirs(absConfig)
+		// A config that is being saved can read as empty; keep the last dirs.
+		if len(current) == 0 {
+			return
 		}
+		for _, dir := range current {
+			if slices.Contains(assetDirs, dir) {
+				continue
+			}
+			if err := watcher.Add(dir); err != nil {
+				fmt.Fprintf(stderr, "watch: could not add asset dir %q: %v\n", dir, err)
+			}
+		}
+		assetDirs = current
 	}
+	watchAssetDirs()
 
 	if debounce <= 0 {
 		debounce = 500 * time.Millisecond
@@ -72,29 +85,14 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 	fmt.Fprintf(stderr, "Watching %s for changes (debounce %s)…\n", absConfig, debounce)
 	fmt.Fprintf(stderr, "Press Ctrl-C to stop.\n")
 
-	// Resolve review options once up front.
-	var reviewReq *ReviewRequest
 	if opts != nil && opts.ReviewOutputDir != "" {
-		framedDir := resolveKoubouOutputDir(absConfig)
-		rawDir := opts.ReviewRawDir
-		if strings.TrimSpace(rawDir) == "" {
-			// Fall back to the first asset dir collected from the config.
-			if len(assetDirs) > 0 {
-				rawDir = assetDirs[0]
-			}
-		}
-		reviewReq = &ReviewRequest{
-			FramedDir: framedDir,
-			RawDir:    rawDir,
-			OutputDir: opts.ReviewOutputDir,
-		}
 		fmt.Fprintf(stderr, "Review HTML will auto-regenerate in %s\n", opts.ReviewOutputDir)
 	}
 
 	// Run one initial generation so the user sees output immediately.
-	runGeneration(ctx, stderr, absConfig, reviewReq, onCycle)
+	runGeneration(ctx, stderr, absConfig, opts, onCycle)
 	coalescer := newGenerationCoalescer(func() {
-		runGeneration(ctx, stderr, absConfig, reviewReq, onCycle)
+		runGeneration(ctx, stderr, absConfig, opts, onCycle)
 	})
 
 	var (
@@ -123,6 +121,7 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 			if !isRelevantChange(event, absConfig, assetDirs) {
 				continue
 			}
+			watchAssetDirs()
 			// Debounce: reset the timer on every qualifying event so rapid
 			// saves trigger only one generation.
 			if timer != nil {
@@ -205,7 +204,7 @@ type WatchCycleResult struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func runGeneration(ctx context.Context, stderr io.Writer, configPath string, reviewReq *ReviewRequest, onCycle func([]WatchCycleResult, error)) {
+func runGeneration(ctx context.Context, stderr io.Writer, configPath string, opts *WatchOptions, onCycle func([]WatchCycleResult, error)) {
 	results, err := runKoubouGenerate(ctx, configPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "generation error: %v\n", err)
@@ -229,8 +228,8 @@ func runGeneration(ctx context.Context, stderr io.Writer, configPath string, rev
 	}
 
 	// Auto-regenerate review HTML/manifest when at least one screenshot succeeded.
-	if anySuccess && reviewReq != nil {
-		reviewResult, reviewErr := GenerateReview(ctx, *reviewReq)
+	if anySuccess && opts != nil && opts.ReviewOutputDir != "" {
+		reviewResult, reviewErr := GenerateReview(ctx, watchReviewRequest(configPath, opts))
 		if reviewErr != nil {
 			fmt.Fprintf(stderr, "  review error: %v\n", reviewErr)
 		} else {
@@ -241,6 +240,18 @@ func runGeneration(ctx context.Context, stderr io.Writer, configPath string, rev
 	if onCycle != nil {
 		onCycle(cycleResults, nil)
 	}
+}
+
+// watchReviewRequest reads the directories from the config on every cycle, so a
+// config edit also moves the review. An explicit raw directory wins.
+func watchReviewRequest(configPath string, opts *WatchOptions) ReviewRequest {
+	rawDir := opts.ReviewRawDir
+	if strings.TrimSpace(rawDir) == "" {
+		if assetDirs := collectAssetDirs(configPath); len(assetDirs) > 0 {
+			rawDir = assetDirs[0]
+		}
+	}
+	return ReviewRequest{FramedDir: resolveKoubouOutputDir(configPath), RawDir: rawDir, OutputDir: opts.ReviewOutputDir}
 }
 
 // isRelevantChange returns true when the fsnotify event affects either the
@@ -345,5 +356,6 @@ func collectAssetDirs(configPath string) []string {
 			dirs = append(dirs, abs)
 		}
 	}
+	slices.Sort(dirs)
 	return dirs
 }
