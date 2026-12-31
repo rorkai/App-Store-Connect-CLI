@@ -346,9 +346,6 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc review details-get" && flagName == "version":
 				diagnosticHint = "Use --version-id with an App Store version ID. To find the ID, run asc versions list --app APP_ID --version VERSION."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
-			case commandName == "asc video-previews list" && flagName == "app":
-				diagnosticHint = "App IDs are not version localization IDs. Find data[].id with " + versionLocalizationLookup + ", then run asc video-previews list --version-localization VERSION_LOCALIZATION_ID."
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc localizations update" && flagName == "version-localization":
 				diagnosticHint = "Find the localization with " + versionLocalizationLookup + ". For an app-scoped update, use --app APP_ID --version VERSION --locale LOCALE. For direct selection, use --id with the localization's data[].id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
@@ -1480,7 +1477,6 @@ const (
 	profilesBundleHint            = "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	testFlightReviewBuildHint     = "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
 	reviewAttachmentsVersionHint  = "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
-	videoPreviewsVersionHint      = "Pass --version-localization VERSION_LOCALIZATION_ID. Find it with asc localizations list --version VERSION_ID."
 	iapPriceScheduleTerritoryHint = "Omit --territory: the price lists have no territory filter. Pass --resolved for the current price per territory."
 )
 
@@ -1580,8 +1576,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc subscriptions versions localizations create", "subscription-id"}: "Pass --version-id SUBSCRIPTION_VERSION_ID. Find the versions of a subscription with asc subscriptions versions list --subscription-id SUBSCRIPTION_ID.",
 	{"asc localizations view", "app"}:                                      "Pass --id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION, or for app info localizations with asc localizations list --app APP_ID --type app-info; view those with --type app-info --id LOCALIZATION_ID.",
 	{"asc localizations screenshot-sets list", "app"}:                      "Pass --localization-id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION.",
-	{"asc video-previews list", "version"}:                                 videoPreviewsVersionHint,
-	{"asc video-previews list", "version-id"}:                              videoPreviewsVersionHint,
 	{"asc game-center details view", "app"}:                                "Use asc game-center details list --app APP_ID. asc game-center details view reads one detail by --id DETAIL_ID.",
 	{"asc game-center achievements list", "v2"}:                            "Use asc game-center achievements v2 list --app APP_ID.",
 	{"asc game-center leaderboards list", "v2"}:                            "Use asc game-center leaderboards v2 list --app APP_ID.",

@@ -556,7 +556,7 @@ func resolveMediaListTarget(ctx context.Context, opts screenshotListCommandOptio
 	if locID == "" {
 		if versionValue == "" && versionIDValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version or --version-id is required")
-			return nil, shared.MissingRequiredUsageError("")
+			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError(""), "Pass --app APP_ID with --version VERSION, or --version-id VERSION_ID.")
 		}
 		if versionValue != "" || (versionIDValue != "" && platformValue != "") {
 			appValue = strings.TrimSpace(appSelector.Value)
