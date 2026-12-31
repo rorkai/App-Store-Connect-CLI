@@ -247,7 +247,7 @@ Examples:
 				}
 				return copyTestNotes(ctx, d, fs, selectors, testNotesCopyOptions{sourceBuildID: *from, overwrite: *overwrite, dryRun: *dryRun}, output)
 			}
-			if *overwrite || *dryRun {
+			if shared.FlagProvided(fs, "overwrite", "dry-run") {
 				return d.InvalidUsageError("--overwrite and --dry-run need --from")
 			}
 			if shared.FlagProvided(fs, "from-dir") {

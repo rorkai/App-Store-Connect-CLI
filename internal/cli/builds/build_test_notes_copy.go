@@ -51,7 +51,10 @@ func copyTestNotes(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, select
 	for i := range source {
 		normalized, err := shared.NormalizeTestNotes(source[i].Notes)
 		if err != nil {
-			return fmt.Errorf("builds test-notes create: %s notes of build %q: %w", source[i].Locale, opts.sourceBuildID, err)
+			return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("builds test-notes create: %s notes of build %q: %w", source[i].Locale, opts.sourceBuildID, err)), shared.DiagnosticInvalidInput, "--from")
+		}
+		if notice := normalized.Notice(); notice != "" {
+			fmt.Fprintln(d.IO.ErrOut, source[i].Locale+": "+notice)
 		}
 		source[i].Notes = normalized.Notes
 	}
