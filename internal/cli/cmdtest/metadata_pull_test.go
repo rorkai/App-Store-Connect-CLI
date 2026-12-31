@@ -289,7 +289,7 @@ func TestMetadataPullExistingFiles(t *testing.T) {
 			name:       "different values are kept",
 			existing:   `{"name":"Local edit"}`,
 			wantErr:    true,
-			wantStderr: "Error: refusing to overwrite 1 file that differs from App Store Connect: APPINFO (name, subtitle)\nHint: Compare first with `asc metadata push --dry-run` and the same --app, --version, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values.\n",
+			wantStderr: "Error: refusing to overwrite 1 file that differs from App Store Connect: APPINFO (name, subtitle)\nHint: Compare first with `asc metadata push --dry-run --version 1.2.3` and the same --app, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values.\n",
 			wantFile:   `{"name":"Local edit"}`,
 		},
 		{

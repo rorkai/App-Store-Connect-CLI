@@ -104,4 +104,7 @@ func TestMetadataPullAndValidateVersionWithoutTexts(t *testing.T) {
 	if err != nil || stderr != "Note: "+dir+" has no version directory, so no version texts were checked.\n" || !strings.Contains(stdout, `"valid":true`) {
 		t.Fatalf("validate err=%v stderr=%q stdout=%s", err, stderr, stdout)
 	}
+	if _, stderr, err = runRootWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "metadata", "validate", "--dir", dir, "--version", "1.0/IOS"); err == nil || !strings.Contains(stderr, `invalid version "1.0/IOS"`) {
+		t.Fatalf("validate with a malformed version: err=%v stderr=%q", err, stderr)
+	}
 }

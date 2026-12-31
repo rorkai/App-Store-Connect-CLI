@@ -375,7 +375,7 @@ Examples:
 			}
 
 			if !*force {
-				if err := ensureNoExistingPullTargets(plans, differingAssets); err != nil {
+				if err := ensureNoExistingPullTargets(plans, differingAssets, pullExistingTargetsHint(versionValue, platformValue, strings.TrimSpace(*appInfoID))); err != nil {
 					return err
 				}
 			}
@@ -451,14 +451,28 @@ Examples:
 	}
 }
 
-const metadataPullExistingTargetsHint = "Compare first with `asc metadata push --dry-run` and the same --app, --version, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values."
+// pullExistingTargetsHint names the read-only way to compare first. Push needs
+// a version string, so before the first version only another pull can compare.
+func pullExistingTargetsHint(version, platform, appInfoID string) string {
+	if version == "" {
+		return "Pull into a new --dir to compare, or rerun with --force to replace the local files with the App Store Connect values."
+	}
+	selectors := " --version " + shared.SanitizeTerminal(version)
+	if platform != "" {
+		selectors += " --platform " + platform
+	}
+	if appInfoID != "" {
+		selectors += " --app-info " + shared.SanitizeTerminal(appInfoID)
+	}
+	return fmt.Sprintf("Compare first with `asc metadata push --dry-run%s` and the same --app, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values.", selectors)
+}
 
 // ensureNoExistingPullTargets refuses to replace a file whose JSON values
 // differ from what pull would write. A file that already holds the same values
 // is an earlier pull's output, or an edit pushed since, so refreshing it loses
 // nothing; a re-pull into the same --dir then needs no --force. differingAssets
 // are the App Clip and preview files the asset export already refused.
-func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) error {
+func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string, hint string) error {
 	var differing []string
 	for _, plan := range plans {
 		info, err := os.Lstat(plan.Path)
@@ -494,7 +508,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 	message := fmt.Sprintf("refusing to overwrite %s from App Store Connect: %s", noun, strings.Join(differing, ", "))
 	refusal := shared.NewValidationError(errors.New(message))
 	return shared.WithDiagnostic(
-		shared.WithRecoveryHints(refusal, metadataPullExistingTargetsHint, metadataPullExistingTargetsHint),
+		shared.WithRecoveryHints(refusal, hint, shared.JSONHint(hint)),
 		shared.DiagnosticStateNotReady,
 		"",
 	)

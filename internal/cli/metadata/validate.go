@@ -307,6 +307,9 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 		}
 	}
 	if options.version != "" && err != nil {
+		if _, err := validatePathSegment("version", options.version); err != nil {
+			return ValidateResult{}, d.UsageErr(err)
+		}
 		// Push accepts a --dir without version/, so validate does too.
 		fmt.Fprintf(d.IO.ErrOut, "Note: %s has no %s directory, so no version texts were checked.\n", dir, versionDirName)
 	}
