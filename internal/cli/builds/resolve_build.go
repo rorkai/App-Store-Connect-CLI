@@ -412,14 +412,55 @@ const buildNumberMatchesShown = 5
 // filters excluded the build sees which selector finds it. Lookup failures
 // and an empty result leave notFound unchanged.
 func withBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber string, notFound error) error {
+	matches := listBuildNumberMatches(ctx, client, appID, buildNumber)
+	if len(matches) == 0 {
+		return notFound
+	}
+	lines := []string{fmt.Sprintf("Builds with build number %q for app %s (newest first):", buildNumber, appID)}
+	for _, match := range matches {
+		lines = append(lines, asc.SanitizeTerminalText(fmt.Sprintf("  version %s  platform %s  %s  --build-id %s",
+			valueOrDash(match.train.Version), valueOrDash(string(match.train.Platform)), valueOrDash(match.build.Attributes.ProcessingState), match.build.ID)))
+	}
+	lines = append(lines, "Retry with the listed --version and --platform, or pass the listed --build-id.")
+	return shared.WithJSONRecoveryHint(shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound), buildNumberOtherTrainJSONHint)
+}
+
+type buildNumberMatch struct {
+	build asc.Resource[asc.BuildAttributes]
+	train asc.PrereleaseVersionAttributes
+}
+
+// findOtherVersionOfBuildNumber returns the marketing version of the newest
+// build with selector's number and platform when none of them has selector's
+// version, and "" otherwise.
+func findOtherVersionOfBuildNumber(ctx context.Context, client *asc.Client, selector appBuildWaitSelector) string {
+	other := ""
+	for _, match := range listBuildNumberMatches(ctx, client, selector.AppID, selector.BuildNumber) {
+		version := strings.TrimSpace(match.train.Version)
+		if version == "" || !strings.EqualFold(string(match.train.Platform), selector.Platform) {
+			continue
+		}
+		if shared.IsEquivalentAppStoreVersion(selector.Version, version) {
+			return ""
+		}
+		if other == "" {
+			other = version
+		}
+	}
+	return other
+}
+
+// listBuildNumberMatches returns the app's newest builds that carry buildNumber
+// with their versions, or nothing when the read fails.
+func listBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber string) []buildNumberMatch {
 	resp, err := client.GetBuilds(ctx, appID,
 		asc.WithBuildsBuildNumber(buildNumber),
 		asc.WithBuildsInclude([]string{"preReleaseVersion"}),
 		asc.WithBuildsSort("-uploadedDate"),
 		asc.Limit[asc.BuildsOption](buildNumberMatchesShown),
 	)
-	if err != nil || resp == nil || len(resp.Data) == 0 {
-		return notFound
+	if err != nil || resp == nil {
+		return nil
 	}
 	var included []asc.Resource[asc.PrereleaseVersionAttributes]
 	_ = json.Unmarshal(resp.Included, &included)
@@ -429,18 +470,15 @@ func withBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buil
 			trains[item.ID] = item.Attributes
 		}
 	}
-	lines := []string{fmt.Sprintf("Builds with build number %q for app %s (newest first):", buildNumber, appID)}
+	matches := make([]buildNumberMatch, 0, len(resp.Data))
 	for _, build := range resp.Data {
 		var relationships struct {
 			PreReleaseVersion asc.Relationship `json:"preReleaseVersion"`
 		}
 		_ = json.Unmarshal(build.Relationships, &relationships)
-		train := trains[relationships.PreReleaseVersion.Data.ID]
-		lines = append(lines, asc.SanitizeTerminalText(fmt.Sprintf("  version %s  platform %s  %s  --build-id %s",
-			valueOrDash(train.Version), valueOrDash(string(train.Platform)), valueOrDash(build.Attributes.ProcessingState), build.ID)))
+		matches = append(matches, buildNumberMatch{build: build, train: trains[relationships.PreReleaseVersion.Data.ID]})
 	}
-	lines = append(lines, "Retry with the listed --version and --platform, or pass the listed --build-id.")
-	return shared.WithJSONRecoveryHint(shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound), buildNumberOtherTrainJSONHint)
+	return matches
 }
 
 func valueOrDash(value string) string {
