@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -343,5 +345,36 @@ func TestVersionRatingResetSubcommandsAcceptWebSessionFlags(t *testing.T) {
 				t.Fatalf("%s missing --%s", subcommand.Name, flagName)
 			}
 		}
+	}
+}
+
+func TestWebChangeWithoutAnswerIsUnconfirmed(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		status      int
+		err         error
+		unconfirmed bool
+	}{
+		{name: "connection closed", err: io.ErrUnexpectedEOF, unconfirmed: true},
+		{name: "server error", status: http.StatusBadGateway, unconfirmed: true},
+		{name: "refused", status: http.StatusConflict},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requests := 0
+			stubWebSessionTransport(t, func(req *http.Request) (*http.Response, error) {
+				requests++
+				if test.err != nil {
+					return nil, test.err
+				}
+				return webJSONResponse(req, test.status, `{}`), nil
+			})
+			d, _, _ := newWebTestDeps()
+			err := newVersionRatingResetDeleteCommand(d).ParseAndRun(context.Background(), []string{"--id", "RESET", "--confirm"})
+			_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
+			named := strings.Contains(shared.JSONRecoveryHint(err), "asc versions rating-reset view")
+			if err == nil || unknown != test.unconfirmed || named != test.unconfirmed || requests != 1 {
+				t.Fatalf("error = %+v, unknown = %t, read named = %t, %d requests", err, unknown, named, requests)
+			}
+		})
 	}
 }

@@ -96,7 +96,7 @@ func (c *Client) doSandboxRequest(ctx context.Context, method, path string, body
 
 func (c *Client) validateSandboxAccountFields(ctx context.Context, body map[string]string) error {
 	if _, err := c.doSandboxRequest(ctx, http.MethodPost, "/sandbox/v2/account/validateFields", body); err != nil {
-		return err
+		return withoutChange(err)
 	}
 	return nil
 }

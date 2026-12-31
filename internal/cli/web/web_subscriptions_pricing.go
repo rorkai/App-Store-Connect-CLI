@@ -219,7 +219,7 @@ resolution but does not mutate App Store Connect.
 				})
 			}
 			if err != nil {
-				runErr := fmt.Errorf("monthly availability ready, but paired price creation failed: %w", err)
+				runErr := fmt.Errorf("monthly availability ready, but paired price creation failed: %w", withUnconfirmedWebChange(err, "web subscriptions pricing monthly-commitment prices"))
 				result.Failure = runErr.Error()
 				return printMonthlyCommitmentBootstrapReceipt(d, result, *output.Output, *output.Pretty, runErr)
 			}

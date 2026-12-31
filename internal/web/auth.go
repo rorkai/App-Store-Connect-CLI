@@ -2247,7 +2247,7 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 		return nil, err
 	}
 	// Reads are retried on transient failures; writes are sent once.
-	return asc.RetryIdempotent(ctx, method, func() ([]byte, error) {
+	answer, err := asc.RetryIdempotent(ctx, method, func() ([]byte, error) {
 		body, err := send()
 		// A redacted DSA error is marked already. Marked twice, it would still
 		// look retryable after the last attempt.
@@ -2256,6 +2256,19 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 		}
 		return body, err
 	})
+	if err != nil && readonly.IsMutatingMethod(method) && !readonly.HasReadIntent(ctx) {
+		return nil, &ChangeRequestError{Err: err}
+	}
+	return answer, err
+}
+
+// withoutChange takes the mark of a request that makes a change off the
+// failure of one that only checks a form.
+func withoutChange(err error) error {
+	if change, ok := errors.AsType[*ChangeRequestError](err); ok {
+		return change.Err
+	}
+	return err
 }
 
 // requestContext bounds one web request, retries included, by the request
