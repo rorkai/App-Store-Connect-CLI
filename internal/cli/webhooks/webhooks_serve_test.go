@@ -842,7 +842,14 @@ func (failingWriter) Write([]byte) (int, error) {
 	return 0, errors.New("broken stdout")
 }
 
-func TestWebhooksServeClosesServerOnJSONOutputError(t *testing.T) {
+func TestWebhooksServeClosesServerOnOutputError(t *testing.T) {
+	for _, format := range []string{"json", "text"} {
+		t.Run(format, func(t *testing.T) { testWebhooksServeClosesServerOnOutputError(t, format) })
+	}
+}
+
+func testWebhooksServeClosesServerOnOutputError(t *testing.T, format string) {
+	t.Helper()
 	port := freeLocalPort(t)
 	var stderr bytes.Buffer
 	d := &shared.Deps{
@@ -855,26 +862,28 @@ func TestWebhooksServeClosesServerOnJSONOutputError(t *testing.T) {
 	if err := cmd.Parse([]string{
 		"--host", "127.0.0.1",
 		"--port", fmt.Sprintf("%d", port),
-		"--output", "json",
+		"--output", format,
 	}); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
 
-	err := cmd.Run(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := cmd.Run(ctx)
 	if err == nil || !strings.Contains(err.Error(), "broken stdout") {
 		t.Fatalf("Run() error = %v, want broken stdout", err)
 	}
 
 	rebound, listenErr := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if listenErr != nil {
-		t.Fatalf("expected server on port %d to be closed after early JSON output error: %v", port, listenErr)
+		t.Fatalf("expected server on port %d to be closed after early output error: %v", port, listenErr)
 	}
 	_ = rebound.Close()
 
 	stackBuf := make([]byte, 1<<20)
 	stack := string(stackBuf[:runtime.Stack(stackBuf, true)])
 	if strings.Contains(stack, "(*webhookServeRuntime).startWorkers.func1") {
-		t.Fatalf("expected webhook worker goroutines to stop after early JSON output error")
+		t.Fatalf("expected webhook worker goroutines to stop after early output error")
 	}
 }
 

@@ -222,14 +222,15 @@ Examples:
 			}()
 
 			if outputFormat == "json" {
-				if err := asc.PrintJSONTo(d.IO.Out, startup); err != nil {
-					_ = server.Close()
-					<-serveErrCh
-					runtime.stopWorkers()
-					return fmt.Errorf("webhooks serve: %w", err)
-				}
+				err = asc.PrintJSONTo(d.IO.Out, startup)
 			} else {
-				fmt.Fprintf(d.IO.Out, "Listening for webhook events on %s\n", startup.URL)
+				_, err = fmt.Fprintf(d.IO.Out, "Listening for webhook events on %s\n", startup.URL)
+			}
+			if err != nil {
+				_ = server.Close()
+				<-serveErrCh
+				runtime.stopWorkers()
+				return fmt.Errorf("webhooks serve: %w", err)
 			}
 
 			select {
