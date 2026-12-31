@@ -105,7 +105,7 @@ func TestReviewItemsAddConflictHintNamesTheNextStep(t *testing.T) {
 		{
 			name:     "compliance requirement on a later error",
 			wantJSON: "asc web apps compliance list --app APP_ID",
-			body:     strings.Replace(reviewItemsAddAssociatedBody("/v1/appInfos/info-1", "Cannot submit version due to unfulfilled compliance requirement."), `{"errors":[`, `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"appStoreVersions with id 'version-1' is not in valid state."},`, 1),
+			body:     strings.Replace(reviewItemsAddAssociatedBody("/v1/appInfos/info-1", "Cannot submit version due to unfulfilled compliance requirement."), `{"errors":[`, `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"appStoreVersions with id 'version-1' is not in valid state.","detail":"This resource cannot be reviewed."},`, 1),
 			wantHint: " App Store Connect does not review the app until every compliance requirement has an answer.",
 		},
 		{
