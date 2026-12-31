@@ -1465,9 +1465,7 @@ const (
 	metadataVersionIDHint      = "Pass --version VERSION (the marketing version string matching version/<VERSION> under --dir, for example 1.2.3), not a version ID. Look up versionString with asc versions view --version-id VERSION_ID --output json."
 	localizationsUpdateFiles   = "asc localizations update sets fields via flags directly. To upload localization files, use asc localizations upload --version VERSION_ID --path FILE_OR_DIR, or sync canonical metadata files with asc metadata push --app APP_ID --version VERSION --dir ./metadata."
 	phasedReleaseVersionIDHint = "Find the App Store version ID with asc versions list --app APP_ID, then run asc versions phased-release view --version-id VERSION_ID."
-	xcodeCloudWorkflowsProduct = "List workflows for a product with asc xcode-cloud products workflows --id PRODUCT_ID."
-	xcodeCloudBuildRunsProduct = "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
-	xcodeCloudBuildRunsApp     = "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	xcodeCloudProductIDHint    = "Pass --product-id PRODUCT_ID, or --app APP_ID. Find product IDs with asc xcode-cloud products list --app APP_ID."
 	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
 	adsNegativeCampaignHint    = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}]}. For negative keywords in the campaign's ad groups, use operator IS_NOT_NULL.`
 	appInfoListIDHint          = "asc apps info list lists the app infos of an app: pass --app APP_ID. To view one app info by its ID, run asc apps info view --info-id APP_INFO_ID."
@@ -1533,16 +1531,10 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc versions phased-release view", "id"}:                                      phasedReleaseVersionIDHint,
 	{"asc versions update", "platform"}:                                             "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform.",
 	{"asc apps info edit", "privacy-policy-url"}:                                    "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push.",
-	{"asc xcode-cloud workflows", "product-id"}:                                     xcodeCloudWorkflowsProduct,
-	{"asc xcode-cloud workflows", "product"}:                                        xcodeCloudWorkflowsProduct,
-	{"asc xcode-cloud workflows list", "product-id"}:                                xcodeCloudWorkflowsProduct,
-	{"asc xcode-cloud workflows list", "product"}:                                   xcodeCloudWorkflowsProduct,
-	{"asc xcode-cloud build-runs", "product-id"}:                                    xcodeCloudBuildRunsProduct,
-	{"asc xcode-cloud build-runs", "product"}:                                       xcodeCloudBuildRunsProduct,
-	{"asc xcode-cloud build-runs list", "product-id"}:                               xcodeCloudBuildRunsProduct,
-	{"asc xcode-cloud build-runs list", "product"}:                                  xcodeCloudBuildRunsProduct,
-	{"asc xcode-cloud build-runs", "app"}:                                           xcodeCloudBuildRunsApp,
-	{"asc xcode-cloud build-runs list", "app"}:                                      xcodeCloudBuildRunsApp,
+	{"asc xcode-cloud workflows", "product"}:                                        xcodeCloudProductIDHint,
+	{"asc xcode-cloud workflows list", "product"}:                                   xcodeCloudProductIDHint,
+	{"asc xcode-cloud build-runs", "product"}:                                       xcodeCloudProductIDHint,
+	{"asc xcode-cloud build-runs list", "product"}:                                  xcodeCloudProductIDHint,
 	{"asc ads ad-groups find", "campaign"}:                                          adsFindCampaignHint,
 	{"asc ads ad-groups find", "campaign-id"}:                                       adsFindCampaignHint,
 	{"asc ads targeting-keywords find", "campaign"}:                                 adsFindCampaignHint,
