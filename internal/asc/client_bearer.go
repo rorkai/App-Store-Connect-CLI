@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -66,6 +67,8 @@ type bearerTokenSource struct {
 	token     string
 	keyID     string
 	expiresAt time.Time
+
+	expiryNoticed atomic.Bool
 }
 
 func newBearerTokenSource(renew BearerTokenRenewer) *bearerTokenSource {
@@ -122,6 +125,21 @@ func (c *Client) BearerTokenInfo() (info BearerTokenInfo, ok bool) {
 		return BearerTokenInfo{}, false
 	}
 	return c.bearer.info(), true
+}
+
+// UnrenewableTokenExpiry reports when the token signed elsewhere expires. ok is
+// false for a client that renews its token or signs its own.
+func (c *Client) UnrenewableTokenExpiry() (expiresAt time.Time, ok bool) {
+	if c == nil || c.bearer == nil || c.bearer.renew != nil {
+		return time.Time{}, false
+	}
+	return c.bearer.info().ExpiresAt, true
+}
+
+// FirstTokenExpiryNotice reports true once, so that a command with several
+// waits announces the end of its token only once.
+func (c *Client) FirstTokenExpiryNotice() bool {
+	return c != nil && c.bearer != nil && c.bearer.expiryNoticed.CompareAndSwap(false, true)
 }
 
 func (s *bearerTokenSource) renewToken(ctx context.Context, now time.Time) error {

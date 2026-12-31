@@ -137,8 +137,10 @@ Examples:
 				return fmt.Errorf("builds wait: %w", err)
 			}
 
-			requestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, *timeout)
+			timeoutCtx, cancel := shared.ContextWithTimeoutDuration(ctx, *timeout)
 			defer cancel()
+			requestCtx, cancelToken := shared.WaitWithinToken(timeoutCtx, d.IO.ErrOut, client)
+			defer cancelToken()
 
 			var buildResp *asc.BuildResponse
 			failureContext := shared.BuildProcessingFailureContext{
@@ -178,7 +180,7 @@ Examples:
 				if buildNumberValue != "" && normalizedPlatform == "" {
 					if normalizedPlatform, err = inferBuildPlatform(requestCtx, d, client, lookupAppID); err != nil {
 						if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-							return timedOut.discoveryTimeout()
+							return timedOut.discoveryTimeout(requestCtx)
 						}
 						return fmt.Errorf("builds wait: %w", err)
 					}
@@ -189,7 +191,7 @@ Examples:
 				buildResp, err = waitForBuildDiscovery(requestCtx, d, client, timedOut.selector, *pollInterval, &timedOut.observed)
 				if err != nil {
 					if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-						return timedOut.discoveryTimeout()
+						return timedOut.discoveryTimeout(requestCtx)
 					}
 					return fmt.Errorf("builds wait: %w", err)
 				}
@@ -206,7 +208,7 @@ Examples:
 				var uploaded *asc.BuildResponse
 				uploaded, err = waitForUploadedBuild(requestCtx, d, client, buildValue, *pollInterval, &timedOut.observed, err)
 				if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-					return timedOut.uploadTimeout(buildValue)
+					return timedOut.uploadTimeout(requestCtx, buildValue)
 				}
 				if err == nil {
 					waitBuildID = uploaded.Data.ID
@@ -220,7 +222,7 @@ Examples:
 			}
 			if err != nil {
 				if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-					return timedOut.processingTimeout(waitBuildID)
+					return timedOut.processingTimeout(requestCtx, waitBuildID)
 				}
 				shared.PrintUploadWarnings(d.IO.ErrOut, timedOut.observed.uploadWarnings())
 				return fmt.Errorf("builds wait: %w", err)

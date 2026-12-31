@@ -53,6 +53,9 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 	}
 	uploadID = strings.TrimSpace(uploadID)
 
+	ctx, cancel := WaitWithinToken(ctx, stderr, client)
+	defer cancel()
+
 	preReleaseID := ""
 	answered := false
 	var failedUpload *asc.BuildUploadResponse
@@ -118,6 +121,9 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 		// Details are fetched after polling: the poller reports an expired
 		// context in place of the failure when their lookup outlasts the wait.
 		return nil, enrichBuildUploadFailure(ctx, client, appID, failedUpload, uploadFailure)
+	}
+	if end := WaitTokenEnd(ctx); end != nil && errors.Is(err, context.DeadlineExceeded) {
+		err = fmt.Errorf("stopped waiting for build %q to appear: %w", SanitizeTerminal(buildNumber), end)
 	}
 	if answered {
 		err = markDeadline(err, errBuildStateRead)
@@ -666,7 +672,12 @@ func BuildProcessingFailureWithDetails(ctx context.Context, client *asc.Client, 
 }
 
 func waitForBuildProcessingWithDetailsTo(ctx context.Context, stderr io.Writer, client *asc.Client, appID, buildID string, pollInterval time.Duration) (*asc.BuildResponse, error) {
-	build, err := client.WaitForBuildProcessingTo(ctx, stderr, buildID, pollInterval)
+	waitCtx, cancel := WaitWithinToken(ctx, stderr, client)
+	defer cancel()
+	build, err := client.WaitForBuildProcessingTo(waitCtx, stderr, buildID, pollInterval)
+	if end := WaitTokenEnd(waitCtx); end != nil && errors.Is(err, context.DeadlineExceeded) {
+		return build, fmt.Errorf("stopped waiting for build %q, which had not finished processing: %w", SanitizeTerminal(buildID), end)
+	}
 	if err == nil || !asc.IsBuildProcessingFailure(err) {
 		return build, err
 	}

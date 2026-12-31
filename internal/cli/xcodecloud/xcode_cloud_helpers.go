@@ -46,7 +46,10 @@ func statusRecovery(ctx context.Context, err error, runID string, wait bool) err
 	case errors.Is(err, context.Canceled):
 		hint = "The status check was canceled."
 	case errors.Is(err, context.DeadlineExceeded):
+		_, tokenEnded := errors.AsType[*shared.WaitTokenEndError](err)
 		switch {
+		case tokenEnded:
+			hint = "The token in ASC_BEARER_TOKEN ended during the wait. Set ASC_BEARER_TOKEN_COMMAND to a command that prints a new token, or set a new ASC_BEARER_TOKEN."
 		case ctx.Err() == nil:
 			hint = "A status request timed out. ASC_TIMEOUT controls each request."
 			if wait {
@@ -74,11 +77,15 @@ func statusRecovery(ctx context.Context, err error, runID string, wait bool) err
 	return shared.WithRecoveryHints(err, text, hint)
 }
 
-// buildRunWaitTimeout classifies an expired --timeout as state_not_ready when
-// Apple had reported the run as pending or running. Otherwise the run's state
-// is not known.
-func buildRunWaitTimeout(err error, lastStatus string) error {
-	err = shared.MarkTimeoutFlagDeadline(err)
+// buildRunWaitTimeout reports a wait on a run that --timeout or its token
+// ended. It is state_not_ready when Apple had reported the run as pending or
+// running. Otherwise the run's state is not known.
+func buildRunWaitTimeout(ctx context.Context, err error, runID, lastStatus string) error {
+	if end := shared.WaitTokenEnd(ctx); end != nil {
+		err = fmt.Errorf("stopped waiting for build run %s (last status: %s): %w", runID, lastStatus, end)
+	} else {
+		err = shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", runID, lastStatus, err))
+	}
 	switch asc.CiBuildRunExecutionProgress(lastStatus) {
 	case asc.CiBuildRunExecutionProgressPending, asc.CiBuildRunExecutionProgressRunning:
 		return shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
@@ -90,6 +97,8 @@ func buildRunWaitTimeout(err error, lastStatus string) error {
 // waitForBuildCompletion polls until the build run completes or times out.
 func waitForBuildCompletion(ctx context.Context, d *shared.Deps, client *asc.Client, buildRunID string, pollInterval time.Duration, outputFormat string, pretty bool) error {
 	lastStatus := "unknown"
+	ctx, cancel := shared.WaitWithinToken(ctx, d.IO.ErrOut, client)
+	defer cancel()
 	_, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (struct{}, bool, error) {
 		resp, err := getCiBuildRun(ctx, client, buildRunID)
 		if err != nil {
@@ -121,7 +130,7 @@ func waitForBuildCompletion(ctx context.Context, d *shared.Deps, client *asc.Cli
 			return fmt.Errorf("xcode-cloud: canceled waiting for build run %s (last status: %s): %w", buildRunID, lastStatus, err)
 		}
 		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-			return buildRunWaitTimeout(fmt.Errorf("xcode-cloud: timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", buildRunID, lastStatus, err), lastStatus)
+			return fmt.Errorf("xcode-cloud: %w", buildRunWaitTimeout(ctx, err, buildRunID, lastStatus))
 		}
 		return err
 	}

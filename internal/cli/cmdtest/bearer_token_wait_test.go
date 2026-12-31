@@ -1,0 +1,73 @@
+package cmdtest
+
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+)
+
+// A wait that outlives a token asc cannot renew ends like a timeout and names
+// the token, instead of failing like a wrong key.
+func TestWaitsEndWithUnrenewableToken(t *testing.T) {
+	const processing = `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds/build-1"}}`
+	const running = `{"data":{"type":"ciBuildRuns","id":"run-1","attributes":{"number":7,"executionProgress":"RUNNING"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/ciBuildRuns/run-1"}}`
+	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		body := processing
+		if strings.Contains(req.URL.Path, "/ciBuildRuns/") {
+			body = running
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}))
+
+	for _, test := range []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"builds wait", []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m"}, cmd.ExitError, `build "build-1" is PROCESSING; processing has not finished; resume with: asc builds wait --build-id build-1`},
+		{"report pending", []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --build-id build-1"},
+		{"xcode cloud", []string{"xcode-cloud", "status", "--run-id", "run-1", "--wait", "--timeout", "30m"}, cmd.ExitError, "last status: RUNNING"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				end := time.Now().Add(20 * time.Minute)
+				token := signedTestToken(t, end)
+				_, stderr, err := runRootWithDeps(t, func() (*asc.Client, error) {
+					return asc.NewClientFromBearerToken(t.Context(), token, nil, 0)
+				}, test.args...)
+				if code := cmd.ExitCodeFromError(err); code != test.code || err == nil || !strings.Contains(err.Error(), test.want) {
+					t.Fatalf("exit code = %d, error = %v; want %d and %q", code, err, test.code, test.want)
+				}
+				reason := "the token in ASC_BEARER_TOKEN expires at " + end.UTC().Format(time.RFC3339)
+				if !strings.HasPrefix(stderr, "Note: this wait can end early: "+reason) || !strings.Contains(strings.SplitN(stderr, "\n", 2)[1]+err.Error(), reason) || !strings.Contains(stderr, "ASC_BEARER_TOKEN_COMMAND") {
+					t.Fatalf("stderr = %q, error = %v; want the token end named at the start and at the end", stderr, err)
+				}
+				if time.Now().After(end) {
+					t.Fatalf("the wait ended at %s, after its token", time.Now())
+				}
+			})
+		})
+	}
+
+	t.Run("publish and upload", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			client, err := asc.NewClientFromBearerToken(t.Context(), signedTestToken(t, time.Now().Add(20*time.Minute)), nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, _, stderr := newTestDeps(t, nil)
+			_, err = d.WaitForBuildProcessingWithDetails(t.Context(), client, "", "build-1", 30*time.Second)
+			if cmd.ExitCodeFromError(err) != cmd.ExitError || err == nil || !strings.Contains(err.Error(), `build "build-1", which had not finished processing: the token in ASC_BEARER_TOKEN expires at`) || strings.Count(stderr.String(), "Note:") != 1 {
+				t.Fatalf("error = %v, stderr = %q", err, stderr)
+			}
+		})
+	})
+}

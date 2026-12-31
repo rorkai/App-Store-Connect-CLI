@@ -484,8 +484,12 @@ Examples:
 						return err
 					}
 					waitError := func(err error) error {
-						if errors.Is(err, context.DeadlineExceeded) && errors.Is(waitCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-							notReady := fmt.Sprintf("upload %s is committed, but build %s (%s) was not ready within %s", uploadResp.Data.ID, buildNumberValue, versionValue, waitTimeout)
+						_, tokenEnded := errors.AsType[*shared.WaitTokenEndError](err)
+						if errors.Is(err, context.DeadlineExceeded) && (tokenEnded || errors.Is(waitCtx.Err(), context.DeadlineExceeded)) && ctx.Err() == nil {
+							notReady := fmt.Sprintf("upload %s is committed, but build %s (%s) was not ready", uploadResp.Data.ID, buildNumberValue, versionValue)
+							if !tokenEnded {
+								notReady += fmt.Sprintf(" within %s", waitTimeout)
+							}
 							if resume, ok := buildsWaitCommand(append(resumeSelector, "--fail-on-invalid", "--timeout", "30m")); ok {
 								notReady += "; keep waiting with: " + resume
 							}

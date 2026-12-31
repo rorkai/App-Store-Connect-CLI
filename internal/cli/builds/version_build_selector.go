@@ -151,8 +151,10 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 		return strings.TrimSpace(buildResp.Data.ID), nil
 	}
 
-	waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, *s.timeout)
+	timeoutCtx, cancel := shared.ContextWithTimeoutDuration(ctx, *s.timeout)
 	defer cancel()
+	waitCtx, cancelToken := shared.WaitWithinToken(timeoutCtx, s.d.IO.ErrOut, client)
+	defer cancelToken()
 
 	failure := shared.BuildProcessingFailureContext{
 		AppID:        selector.AppID,
@@ -173,7 +175,7 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 			}
 		}
 		buildResp, err := waitForBuildDiscovery(waitCtx, s.d, client, selector, *s.pollInterval, nil)
-		if err != nil && otherVersion != "" && waitCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+		if err != nil && otherVersion != "" && waitCtx.Err() != nil && shared.WaitTokenEnd(waitCtx) == nil && errors.Is(err, context.DeadlineExceeded) {
 			return "", shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out after %s waiting for a build %s of version %s; build %s was uploaded as version %s: %s: %w",
 				*s.timeout, selector.BuildNumber, selector.Version, selector.BuildNumber, otherVersion, otherVersionRecovery(selector.Version, otherVersion), err))
 		}
@@ -204,6 +206,9 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 
 func (s *VersionBuildSelector) waitError(waitCtx context.Context, err error, target string) error {
 	if waitCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+		if end := shared.WaitTokenEnd(waitCtx); end != nil {
+			return fmt.Errorf("stopped waiting for %s: %w", target, end)
+		}
 		return shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out after %s waiting for %s; rerun with a longer --timeout: %w", *s.timeout, target, err))
 	}
 	return err

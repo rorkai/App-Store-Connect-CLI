@@ -21,8 +21,10 @@ func waitForBuildInfo(
 	timeout time.Duration,
 	pollInterval time.Duration,
 ) (*asc.BuildResponse, error) {
-	waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
+	timeoutCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
 	defer cancel()
+	waitCtx, cancelToken := shared.WaitWithinToken(timeoutCtx, d.IO.ErrOut, client)
+	defer cancelToken()
 
 	selector := appBuildWaitSelector{
 		Latest:           opts.Latest,
@@ -57,6 +59,9 @@ func waitForBuildInfo(
 	}
 
 	prefix := fmt.Sprintf("timed out after %s waiting for a matching build to appear", timeout)
+	if end := shared.WaitTokenEnd(waitCtx); end != nil {
+		prefix = fmt.Sprintf("stopped waiting for a matching build to appear: %v", end)
+	}
 	if failure := shared.BuildUploadFailureError(observed.upload); failure != nil {
 		return nil, fmt.Errorf("%s; %w", prefix, failure)
 	}

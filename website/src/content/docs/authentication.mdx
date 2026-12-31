@@ -187,7 +187,7 @@ asc apps list
 
 `ASC_BEARER_TOKEN` takes precedence over every stored profile and private-key variable. `asc` sends the token as is: Apple caps a token at 20 minutes, and once it expires commands exit `3`, the authentication failure code, with an error naming `ASC_BEARER_TOKEN` before sending a request; mint a new one. A malformed token, or one with no expiry, exits `3` the same way.
 
-A long command, such as a screenshot upload waiting for Apple to process the files, can outlive one token. Set `ASC_BEARER_TOKEN_COMMAND` to a command that prints a new token to stdout, and `asc` runs it whenever it needs one: at the start when `ASC_BEARER_TOKEN` is unset, and again a minute before the current token expires. It works like a Git credential helper:
+A long command, such as a screenshot upload waiting for Apple to process the files, can outlive one token. Set `ASC_BEARER_TOKEN_COMMAND` to a command that prints a new token to stdout, and `asc` runs it whenever it needs one: at the start when `ASC_BEARER_TOKEN` is unset, and again a minute before the current token expires. Without it, `builds wait` and the other commands that wait for a build or an Xcode Cloud run say at the start when the token ends first, and then stop like a timeout, with the last known state and exit `1` (or `7` with `builds wait --report-pending`). The command works like a Git credential helper:
 
 ```bash
 export ASC_BEARER_TOKEN_COMMAND="my-signer token --team TEAM_ID"
