@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"slices"
 	"sort"
 	"strconv"
@@ -134,7 +135,7 @@ type searchPlanAccumulator struct {
 	bestInstalls        int64
 	hasPopularity       bool
 	popularityPeriod    string
-	spendValue          float64
+	spendValue          *big.Rat
 	spendCurrency       string
 	spendValid          bool
 	spendUnknown        bool
@@ -249,19 +250,18 @@ func buildSearchPlan(input searchPlanBuildInput) SearchPlanReport {
 		spend := strings.TrimSpace(performance.SpendAmount)
 		if !entry.spendUnknown && (spend != "" || performance.Taps > 0) {
 			currency := strings.ToUpper(strings.TrimSpace(performance.SpendCurrency))
-			amount, err := strconv.ParseFloat(spend, 64)
-			valid := err == nil && amount >= 0
+			amount, valid := parseSpend(spend)
 			switch {
 			case valid && !entry.spendValid:
 				entry.spendValid = true
 				entry.spendCurrency = currency
 				entry.spendValue = amount
 			case valid && entry.spendCurrency == currency:
-				entry.spendValue += amount
+				entry.spendValue.Add(entry.spendValue, amount)
 			default:
 				entry.spendValid = false
 				entry.spendUnknown = true
-				entry.spendValue = 0
+				entry.spendValue = nil
 				entry.spendCurrency = ""
 			}
 		}
@@ -271,9 +271,9 @@ func buildSearchPlan(input searchPlanBuildInput) SearchPlanReport {
 	for _, entry := range terms {
 		entry.row.MetadataFields = metadataCoverage(input.Metadata, entry.row.Term)
 		if entry.spendValid {
-			entry.row.Spend = &SearchPlanMoney{Amount: formatMoney(entry.spendValue), Currency: entry.spendCurrency}
+			entry.row.Spend = &SearchPlanMoney{Amount: entry.spendValue.FloatString(2), Currency: entry.spendCurrency}
 			if entry.row.TotalInstalls != nil && *entry.row.TotalInstalls > 0 {
-				entry.row.CPA = &SearchPlanMoney{Amount: formatMoney(entry.spendValue / float64(*entry.row.TotalInstalls)), Currency: entry.spendCurrency}
+				entry.row.CPA = &SearchPlanMoney{Amount: new(big.Rat).Quo(entry.spendValue, new(big.Rat).SetInt64(*entry.row.TotalInstalls)).FloatString(2), Currency: entry.spendCurrency}
 			}
 		}
 		classifySearchPlanRow(entry, evidence)
@@ -642,6 +642,11 @@ func pointerInt64Value(value *int64, fallback int64) int64 {
 	return *value
 }
 
-func formatMoney(value float64) string {
-	return strconv.FormatFloat(value, 'f', 2, 64)
+// parseSpend reads a decimal amount exactly, so that sums and costs per
+// install do not depend on how Apple Ads splits the rows.
+func parseSpend(value string) (*big.Rat, bool) {
+	if len(value) > 64 || strings.Trim(value, "+.0123456789") != "" {
+		return nil, false
+	}
+	return new(big.Rat).SetString(value)
 }

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -610,6 +611,13 @@ func xcodeInjectPlistValue(value any) (any, error) {
 		return nil, newXcodeInjectUsageError("plist values cannot be null; remove the null or give it a value")
 	case json.Number:
 		if integer, err := typed.Int64(); err == nil {
+			return integer, nil
+		}
+		if !strings.ContainsAny(typed.String(), ".eE") {
+			integer, err := strconv.ParseUint(typed.String(), 10, 64)
+			if err != nil {
+				return nil, newXcodeInjectUsageError("integer %s is out of range for a plist; write it as a string", typed)
+			}
 			return integer, nil
 		}
 		number, err := typed.Float64()

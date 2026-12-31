@@ -460,8 +460,9 @@ func TestXcodeInjectCanceledWritesNothing(t *testing.T) {
 
 func TestXcodeInjectRejectsNullPlistValues(t *testing.T) {
 	for values, want := range map[string]string{
-		`{"CFBundleVersion": null}`: `plist value "CFBundleVersion" is null`,
-		`{"Items": [1, null, 2]}`:   "plist values cannot be null",
+		`{"CFBundleVersion": null}`:    `plist value "CFBundleVersion" is null`,
+		`{"Items": [1, null, 2]}`:      "plist values cannot be null",
+		`{"ID": 18446744073709551616}`: "integer 18446744073709551616 is out of range",
 	} {
 		dir := t.TempDir()
 		manifestPath := filepath.Join(dir, "deployment.json")
@@ -967,6 +968,7 @@ func TestXcodeInjectKeepsManifestNumbers(t *testing.T) {
 				"values": {
 					"CFBundleVersion": "${build_number}",
 					"UIDeviceFamily": [1, 2],
+					"Large": 9223372036854775809,
 					"Scale": 1.5
 				}
 			}
@@ -984,6 +986,7 @@ func TestXcodeInjectKeepsManifestNumbers(t *testing.T) {
 		"<string>2026122301</string>",
 		"<integer>1</integer>",
 		"<integer>2</integer>",
+		"<integer>9223372036854775809</integer>",
 		"<real>1.5</real>",
 	} {
 		if !strings.Contains(string(data), want) {

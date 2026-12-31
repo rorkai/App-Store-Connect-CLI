@@ -490,8 +490,13 @@ Examples:
 			if vendorValue == "" {
 				return d.RequiredFlag("--vendor-id")
 			}
-			if *percentage < 0 {
+			percentageSet := false
+			fs.Visit(func(f *flag.Flag) { percentageSet = percentageSet || f.Name == "percentage" })
+			if !percentageSet {
 				return d.RequiredFlag("--percentage")
+			}
+			if *percentage < 0 || *percentage > 100 {
+				return d.InvalidUsageError("--percentage must be between 0 and 100")
 			}
 			bundleValue := strings.TrimSpace(*bundleID)
 			if bundleValue == "" {

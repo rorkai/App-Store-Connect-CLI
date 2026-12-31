@@ -163,11 +163,19 @@ func TestBuildSearchPlanReportsSpendOnlyWhenEveryPaidRowHasIt(t *testing.T) {
 		{Term: "missing spend", Taps: 5, TotalInstalls: 3},
 		{Term: "no taps", Taps: 4, TotalInstalls: 2, SpendAmount: "10", SpendCurrency: "USD"},
 		{Term: "no taps", Impressions: 9},
+		{Term: "two rows", Taps: 2, TotalInstalls: 2, SpendAmount: "0.10", SpendCurrency: "USD"},
+		{Term: "two rows", Taps: 2, TotalInstalls: 2, SpendAmount: "0.20", SpendCurrency: "USD"},
+		{Term: "one row", Taps: 4, TotalInstalls: 4, SpendAmount: "0.30", SpendCurrency: "USD"},
 	}}})
+	for _, term := range []string{"two rows", "one row"} {
+		if row := findSearchPlanRow(t, report.Rows, term); row.Spend == nil || row.Spend.Amount != "0.30" || row.CPA == nil || row.CPA.Amount != "0.08" {
+			t.Errorf("%s: spend = %+v, CPA = %+v, want 0.30 and 0.08 however the rows are split", term, row.Spend, row.CPA)
+		}
+	}
 	if row := findSearchPlanRow(t, report.Rows, "missing spend"); row.Spend != nil || row.CPA != nil {
 		t.Errorf("spend = %+v, CPA = %+v, want neither while a row with taps has no spend", row.Spend, row.CPA)
 	}
-	if row := findSearchPlanRow(t, report.Rows, "no taps"); row.Spend == nil || row.CPA == nil || row.CPA.Amount != formatMoney(5) {
+	if row := findSearchPlanRow(t, report.Rows, "no taps"); row.Spend == nil || row.CPA == nil || row.CPA.Amount != "5.00" {
 		t.Errorf("spend = %+v, CPA = %+v, want 10 USD over 2 installs", row.Spend, row.CPA)
 	}
 }

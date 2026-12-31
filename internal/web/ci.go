@@ -940,7 +940,7 @@ func SetWorkflowDisabled(content json.RawMessage, disabled bool) (json.RawMessag
 // Both the existing content and the patch must be JSON objects.
 func ApplyJSONMergePatch(content json.RawMessage, patch json.RawMessage) (json.RawMessage, bool, error) {
 	var contentValue any
-	if err := json.Unmarshal(content, &contentValue); err != nil {
+	if err := unmarshalExactNumbers(content, &contentValue); err != nil {
 		return nil, false, fmt.Errorf("failed to decode workflow content: %w", err)
 	}
 	if _, ok := contentValue.(map[string]any); !ok {
@@ -948,7 +948,7 @@ func ApplyJSONMergePatch(content json.RawMessage, patch json.RawMessage) (json.R
 	}
 
 	var patchValue any
-	if err := json.Unmarshal(patch, &patchValue); err != nil {
+	if err := unmarshalExactNumbers(patch, &patchValue); err != nil {
 		return nil, false, fmt.Errorf("failed to decode workflow patch: %w", err)
 	}
 	if _, ok := patchValue.(map[string]any); !ok {
@@ -968,6 +968,14 @@ func ApplyJSONMergePatch(content json.RawMessage, patch json.RawMessage) (json.R
 
 	changed := !reflect.DeepEqual(contentValue, mergedValue)
 	return buf.Bytes(), changed, nil
+}
+
+// unmarshalExactNumbers decodes one JSON document and keeps its numbers as
+// written, because float64 rounds large integers.
+func unmarshalExactNumbers(data []byte, value any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	return decoder.Decode(value)
 }
 
 func applyJSONMergePatchValue(target, patch any) any {
