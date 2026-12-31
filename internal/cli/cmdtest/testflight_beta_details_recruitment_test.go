@@ -133,6 +133,19 @@ func TestTestFlightRecruitmentSetReturnsErrorOnFetchFailure(t *testing.T) {
 	}
 }
 
+func TestTestFlightRecruitmentSetNamesPublicLinkCommand(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/betaGroups/group-4/betaRecruitmentCriteria"),
+		asctest.JSON(http.StatusOK, `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaGroups/group-4/betaRecruitmentCriteria"}}`))
+	reg.Register(asctest.POST("/v1/betaRecruitmentCriteria"),
+		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"betaGroup is required to be external and have public link enabled for this operation"}]}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "recruitment", "set", "--group", "group-4", "--os-version-filter", "IPHONE=26")
+	if want := "testflight groups edit --id group-4 --public-link-enabled"; code != 5 || !strings.Contains(stderr, want) {
+		t.Fatalf("exit %d, stderr %q, want exit 5 and %q", code, stderr, want)
+	}
+}
+
 func TestTestFlightDistributionAndRecruitmentSendRequest(t *testing.T) {
 	runTestFlightRequestCases(t, []testFlightRequestCase{
 		{

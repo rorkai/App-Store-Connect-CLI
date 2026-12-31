@@ -772,7 +772,8 @@ func newTestFlightRecruitmentSetCommand(d *shared.Deps) *ffcli.Command {
 		Name:       "set",
 		ShortUsage: "asc testflight recruitment set --group GROUP_ID --os-version-filter FILTERS",
 		ShortHelp:  "Set recruitment criteria for a group.",
-		LongHelp: `Set recruitment criteria for a group.
+		LongHelp: `Set recruitment criteria for a group. The first call creates them, and later
+calls replace them. The group must be external and have its public link on.
 
 Examples:
   asc testflight recruitment set --group "GROUP_ID" --os-version-filter "IPHONE=26,IPAD=26"`,
@@ -805,22 +806,37 @@ Examples:
 				return fmt.Errorf("testflight recruitment set: failed to fetch existing criteria: %w", err)
 			}
 			// A group without criteria answers 200 with "data": null.
-			if err == nil && existing.Data.ID != "" {
+			if err == nil && !existing.HasNullData() {
+				if existing.Data.ID == "" {
+					return fmt.Errorf("testflight recruitment set: the existing criteria came without an ID")
+				}
 				criteria, err := client.UpdateBetaRecruitmentCriteria(requestCtx, existing.Data.ID, filterValues)
 				if err != nil {
-					return fmt.Errorf("testflight recruitment set: failed to update: %w", err)
+					return withRecruitmentPublicLinkHint(fmt.Errorf("testflight recruitment set: failed to update: %w", err), trimmedGroupID)
 				}
 				return d.PrintOutput(criteria, *output.Output, *output.Pretty)
 			}
 
 			criteria, createErr := client.CreateBetaRecruitmentCriteria(requestCtx, trimmedGroupID, filterValues)
 			if createErr != nil {
-				return fmt.Errorf("testflight recruitment set: failed to set: %w", createErr)
+				return withRecruitmentPublicLinkHint(fmt.Errorf("testflight recruitment set: failed to set: %w", createErr), trimmedGroupID)
 			}
 
 			return d.PrintOutput(criteria, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// withRecruitmentPublicLinkHint names the next step when App Store Connect
+// refuses criteria because the group is internal or has no public link.
+func withRecruitmentPublicLinkHint(err error, groupID string) error {
+	if !strings.Contains(err.Error(), "required to be external and have public link enabled") {
+		return err
+	}
+	const hint = "Recruitment criteria need an external group with its public link on, which lets anyone with the link join. An internal group cannot have one. Turn the link on with: "
+	return shared.WithRecoveryHints(err,
+		fmt.Sprintf("%s%s testflight groups edit --id %s --public-link-enabled", hint, shared.NextCommandPrefix(), shared.ShellQuoteFlagValueOr(groupID, "GROUP_ID")),
+		hint+"asc testflight groups edit --id GROUP_ID --public-link-enabled")
 }
 
 func parseDeviceFamilyOsVersionFilters(value string) ([]asc.DeviceFamilyOsVersionFilter, error) {
