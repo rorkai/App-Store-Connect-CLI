@@ -753,6 +753,11 @@ func buildOptionalOfferDiagnosticRow(key, label string, count int, skipped bool,
 		Blocking: false,
 	}
 
+	if skipped && count > 0 {
+		row.Status = DiagnosticStatusYes
+		row.Evidence = "configured; the number of offers could not be verified"
+		return row
+	}
 	if skipped {
 		row.Status = DiagnosticStatusUnverified
 		row.Remediation = fallbackString(skipReason, "Validation could not verify offer configuration automatically")

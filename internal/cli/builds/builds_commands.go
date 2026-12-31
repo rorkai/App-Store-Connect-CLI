@@ -889,6 +889,7 @@ Examples:
 					return fmt.Errorf("builds: %w", err)
 				}
 				if len(preReleaseVersionIDs) == 0 {
+					noteEmptyBuildNumberList(d, resolvedAppID, versionValue, buildNumberValue, platformValue)
 					return d.PrintOutput(&asc.BuildsResponse{Data: []asc.Resource[asc.BuildAttributes]{}}, *output.Output, *output.Pretty)
 				}
 			}
@@ -940,6 +941,10 @@ Examples:
 					return fmt.Errorf("builds: %w", err)
 				}
 
+				if page, ok := builds.(*asc.BuildsResponse); ok && len(page.Data) == 0 {
+					noteEmptyBuildNumberList(d, resolvedAppID, versionValue, buildNumberValue, platformValue)
+				}
+
 				format := *output.Output
 				return d.PrintOutput(builds, format, *output.Pretty)
 			}
@@ -948,12 +953,29 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("builds: failed to fetch: %w", err)
 			}
+			if len(builds.Data) == 0 && strings.TrimSpace(builds.Links.Next) == "" {
+				noteEmptyBuildNumberList(d, resolvedAppID, versionValue, buildNumberValue, platformValue)
+			}
 
 			format := *output.Output
 
 			return d.PrintOutput(builds, format, *output.Pretty)
 		},
 	}
+}
+
+// noteEmptyBuildNumberList names the wait command when a list for one build
+// number is empty: App Store Connect lists a new upload only after a while, and
+// the empty answer alone reads like a wrong number.
+func noteEmptyBuildNumberList(d *shared.Deps, appID, version, buildNumber, platform string) {
+	if buildNumber == "" || shared.RequireSingleFilterValue("--build-number", buildNumber) != nil {
+		return
+	}
+	hint := shared.BuildsWaitHint(appID, version, buildNumber, platform)
+	if platform == "" {
+		hint += " and --platform PLATFORM"
+	}
+	fmt.Fprintf(d.IO.ErrOut, "No build %s matches these filters; %s\n", shared.SanitizeTerminal(buildNumber), hint)
 }
 
 func normalizeBuildProcessingStateFilter(d *shared.Deps, raw string) ([]string, error) {

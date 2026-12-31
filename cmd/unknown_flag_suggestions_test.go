@@ -795,6 +795,36 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "  --dir\n",
 		},
 		{
+			name: "page size maps to limit",
+			args: []string{"builds", "list", "--app", "1234567890", "--max-results", "5"},
+			want: "Try:\n  --limit\n",
+		},
+		{
+			name: "order maps to sort",
+			args: []string{"builds", "list", "--app", "1234567890", "--order", "-version"},
+			want: "Try:\n  --sort\n",
+		},
+		{
+			name: "build status maps to processing-state",
+			args: []string{"builds", "list", "--app", "1234567890", "--status", "VALID"},
+			want: "Try:\n  --processing-state\n",
+		},
+		{
+			name: "beta-group maps to the beta group's ID",
+			args: []string{"testflight", "groups", "builds", "list", "--beta-group", "Staff"},
+			want: "Try:\n  --group-id\n",
+		},
+		{
+			name: "beta-group is not a subscription group",
+			args: []string{"subscriptions", "list", "--beta-group", "Staff"},
+			want: "for `asc subscriptions list`\nFor help:",
+		},
+		{
+			name: "status is not the state filter that needs --latest",
+			args: []string{"builds", "info", "--build-id", "build-1", "--status", "VALID"},
+			want: "for `asc builds info`\nFor help:",
+		},
+		{
 			name: "localizations list asc-app-id maps to app",
 			args: []string{"localizations", "list", "--type", "app-info", "--asc-app-id", "1234567890"},
 			want: "Try:\n  --app\n",
