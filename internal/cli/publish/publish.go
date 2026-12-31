@@ -724,6 +724,7 @@ Examples:
 			reportSkippedInternalAllBuildsGroups(d, addResult.SkippedInternalAllBuildsGroups)
 			result.BetaReviewSubmitted = betaReviewSubmitted
 			result.BetaReviewSubmissionID = submissionResult.SubmissionID
+			result.BetaReviewState = submissionResult.ReviewState
 			if result.NotificationRecovery != nil {
 				if submissionResult.Created {
 					hasProgress = true
@@ -732,6 +733,16 @@ Examples:
 				return reportPartialFailure(publishFailureStageNotification, errors.New(result.NotificationRecovery.Message))
 			}
 			populateBuildVersion()
+			if hasExternalGroups && !*submit {
+				detailCtx, cancelDetail := context.WithTimeout(requestCtx, 5*time.Second)
+				if detail, err := client.GetBuildBuildBetaDetail(detailCtx, buildResp.Data.ID); err == nil {
+					result.ExternalBuildState = detail.Data.Attributes.ExternalBuildState
+					// A notification sent here released an approved build already.
+					detail.Data.Attributes.AutoNotifyEnabled = detail.Data.Attributes.AutoNotifyEnabled || result.NotificationAction == asc.BuildBetaGroupsNotificationActionManual
+					shared.NoteExternalTestersWait(d.IO.ErrOut, buildResp.Data.ID, detail.Data.Attributes)
+				}
+				cancelDetail()
+			}
 			shared.NoteBetaGroupsWithoutTesters(requestCtx, d, client, resolvedPublishAppID, resolvedGroups)
 			attachTestFlightLocalPublishResult(result, localBuildResult)
 

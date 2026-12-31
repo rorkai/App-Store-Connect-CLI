@@ -70,6 +70,7 @@ func TestPublishTestFlightLocalBuildJSONIncludesNestedStages(t *testing.T) {
 	scriptPublishRequests(t,
 		publishListExternalBetaGroups,
 		publishRequest{http.MethodPost, "/v1/builds/build-123/relationships/betaGroups", http.StatusNoContent, ""},
+		publishReadBetaDetail,
 	)
 
 	stdout, stderr, runErr := runPublishCommand(t, newPublishTestFlightCommand, []string{
@@ -329,6 +330,7 @@ func TestPublishTestFlightLocalBuildRetriesPostUploadBuildPropagationWithoutRepe
 		publishRequest{http.MethodPost, "/v1/builds/build-123/relationships/betaGroups", http.StatusNotFound, publishBuildNotFoundBody},
 		publishRequest{http.MethodGet, "/v1/builds/build-123", http.StatusOK, `{"data":{"type":"builds","id":"build-123","attributes":{"version":"42","processingState":"VALID"}}}`},
 		publishRequest{http.MethodPost, "/v1/builds/build-123/relationships/betaGroups", http.StatusNoContent, ""},
+		publishReadBetaDetail,
 	)
 
 	stdout, stderr, runErr := runPublishCommand(t, newPublishTestFlightCommand, publishTestFlightLocalBuildArgs)
@@ -338,8 +340,8 @@ func TestPublishTestFlightLocalBuildRetriesPostUploadBuildPropagationWithoutRepe
 	if stages.archiveCalls != 1 || stages.exportCalls != 1 || *uploadCalls != 1 {
 		t.Fatalf("build stage calls = archive:%d export:%d upload:%d, want each exactly once", stages.archiveCalls, stages.exportCalls, *uploadCalls)
 	}
-	if *requestCount != 4 {
-		t.Fatalf("request count = %d, want 4", *requestCount)
+	if *requestCount != 5 {
+		t.Fatalf("request count = %d, want 5", *requestCount)
 	}
 	if !strings.Contains(stdout, `"buildId":"build-123"`) {
 		t.Fatalf("expected uploaded build ID in output, got %q", stdout)
@@ -360,6 +362,7 @@ func TestPublishTestFlightLocalBuildReportsStructuredRecoveryResultAfterNotifica
 	scriptPublishRequests(t,
 		publishListExternalBetaGroups,
 		publishRequest{http.MethodPost, "/v1/builds/build-123/relationships/betaGroups", http.StatusNoContent, ""},
+		publishReadBetaDetail,
 		publishRequest{http.MethodGet, "/v1/builds/build-123/buildBetaDetail", http.StatusNotFound, publishBuildNotFoundBody},
 	)
 
@@ -745,6 +748,8 @@ func TestPublishTestFlightLocalBuildTableIncludesArchiveAndExportSections(t *tes
 			return publishCommandJSONResponse(http.StatusOK, publishGroup1BetaGroupsBody)
 		case "/v1/builds/build-123/relationships/betaGroups":
 			return publishCommandJSONResponse(http.StatusNoContent, "")
+		case publishReadBetaDetail.path:
+			return publishCommandJSONResponse(http.StatusOK, publishReadBetaDetail.body)
 		default:
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
 			return nil, nil
@@ -799,6 +804,7 @@ func TestPublishTestFlightLocalBuildUsesDefaultExportOptionsPath(t *testing.T) {
 	scriptPublishRequests(t,
 		publishListGroup1BetaGroups,
 		publishRequest{http.MethodPost, "/v1/builds/build-123/relationships/betaGroups", http.StatusNoContent, ""},
+		publishReadBetaDetail,
 	)
 
 	_, _, runErr := runPublishCommand(t, newPublishTestFlightCommand, []string{
@@ -1501,6 +1507,7 @@ const (
 )
 
 var (
+	publishReadBetaDetail         = publishRequest{http.MethodGet, "/v1/builds/build-123/buildBetaDetail", http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"IN_BETA_TESTING"}}}`}
 	publishListExternalBetaGroups = publishRequest{http.MethodGet, "/v1/apps/app-123/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false,"publicLinkEnabled":true}}]}`}
 	publishListGroup1BetaGroups   = publishRequest{http.MethodGet, "/v1/apps/app-123/betaGroups", http.StatusOK, publishGroup1BetaGroupsBody}
 
@@ -2027,6 +2034,8 @@ func TestPublishTestflightRefreshesRequestContextAroundProcessingWait(t *testing
 				t.Fatalf("expected fresh post-wait distribution deadline, remaining=%s", time.Until(deadline))
 			}
 			return publishCommandJSONResponse(http.StatusNoContent, "")
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-42/buildBetaDetail":
+			return publishCommandJSONResponse(http.StatusOK, publishReadBetaDetail.body)
 		default:
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
 			return nil, nil

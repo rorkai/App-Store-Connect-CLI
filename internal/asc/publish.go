@@ -95,6 +95,8 @@ type TestFlightPublishResult struct {
 	NotificationAction     BuildBetaGroupsNotificationAction `json:"notificationAction,omitempty"`
 	BetaReviewSubmitted    *bool                             `json:"betaReviewSubmitted,omitempty"`
 	BetaReviewSubmissionID string                            `json:"betaReviewSubmissionId,omitempty"`
+	BetaReviewState        string                            `json:"betaReviewState,omitempty"`
+	ExternalBuildState     string                            `json:"externalBuildState,omitempty"`
 	Archive                *PublishArchiveStageResult        `json:"archive,omitempty"`
 	Export                 *PublishExportStageResult         `json:"export,omitempty"`
 	Publish                *TestFlightPublishStageResult     `json:"publish,omitempty"`
