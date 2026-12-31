@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1249,11 +1250,12 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 	}
 
 	if err := json.Unmarshal(body, &errResp); err == nil && len(errResp.Errors) > 0 {
-		associatedErrors := parseAssociatedErrors(errResp.Errors[0].Meta)
+		var associatedErrors map[string][]APIAssociatedError
 		allCodes := make([]string, 0, len(errResp.Errors))
 		allDetails := make([]string, 0, len(errResp.Errors))
 		entries := make([]APIErrorEntry, 0, len(errResp.Errors))
 		for _, entry := range errResp.Errors {
+			associatedErrors = mergeAssociatedErrors(associatedErrors, parseAssociatedErrors(entry.Meta))
 			if code := strings.TrimSpace(entry.Code); code != "" {
 				allCodes = append(allCodes, code)
 			}
@@ -1288,6 +1290,22 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 		Detail:     sanitized,
 		StatusCode: statusCode,
 	}
+}
+
+// mergeAssociatedErrors adds the associated errors of a later entry, which can
+// repeat those of an earlier one.
+func mergeAssociatedErrors(all, more map[string][]APIAssociatedError) map[string][]APIAssociatedError {
+	if all == nil {
+		return more
+	}
+	for resource, entries := range more {
+		for _, entry := range entries {
+			if !slices.Contains(all[resource], entry) {
+				all[resource] = append(all[resource], entry)
+			}
+		}
+	}
+	return all
 }
 
 func parseAssociatedErrors(metaRaw json.RawMessage) map[string][]APIAssociatedError {
