@@ -121,6 +121,32 @@ func ExternalStateSettlingFix(buildID string) string {
 	return fmt.Sprintf("Wait a few minutes, then run the same command again. Watch externalBuildState with: asc builds build-beta-detail view --build-id %q", buildID)
 }
 
+// NoteExternalTestersWait prints a note when a build's beta detail says that
+// external testers cannot install the build yet, with what moves it on.
+func NoteExternalTestersWait(stderr io.Writer, buildID string, detail asc.BuildBetaDetailAttributes) {
+	buildID = SanitizeTerminal(strings.TrimSpace(buildID))
+	switch state := strings.ToUpper(strings.TrimSpace(detail.ExternalBuildState)); state {
+	case externalBetaStateReadyForBetaSubmission:
+		fmt.Fprintf(stderr, "Note: external testers cannot install build %s yet, because it has not been submitted for beta app review (externalBuildState %s). Submit it with: asc testflight review submit --build-id %q --confirm\n", buildID, state, buildID)
+	case externalBetaStateWaitingForBetaReview, externalBetaStateInBetaReview:
+		fmt.Fprintf(stderr, "Note: external testers cannot install build %s until beta app review approves it (externalBuildState %s). Check it with: asc builds build-beta-detail view --build-id %q\n", buildID, state, buildID)
+	case externalBetaStateBetaApproved:
+		NoteApprovedBuildNotReleased(stderr, buildID, detail)
+	}
+}
+
+// NoteApprovedBuildNotReleased prints a note when beta app review approved a
+// build but, with auto-notify off, nothing releases it to external testers.
+func NoteApprovedBuildNotReleased(stderr io.Writer, buildID string, detail asc.BuildBetaDetailAttributes) {
+	state := strings.ToUpper(strings.TrimSpace(detail.ExternalBuildState))
+	autoNotify, known := detail.AutoNotifyValue()
+	if state != externalBetaStateBetaApproved || autoNotify || !known {
+		return
+	}
+	buildID = SanitizeTerminal(strings.TrimSpace(buildID))
+	fmt.Fprintf(stderr, "Note: beta app review approved build %s, but auto-notify is off, so external testers may not be able to install it yet (externalBuildState %s). Release it to them with: asc testflight notifications send --build-id %q\n", buildID, state, buildID)
+}
+
 type buildBetaGroupPrecondition struct {
 	Summary string
 	Fix     string
@@ -143,14 +169,15 @@ const (
 // state cannot prove that the relationship is acceptable; this keeps an
 // unavailable or incomplete read from turning into an avoidable POST. The
 // pure state checks are shared with the diagnostic wording used by callers.
-// The "Error:" lines go to d's stderr.
+// The "Error:" lines go to d's stderr. It returns the build's beta
+// detail, or nil when the plan has no external group.
 func (d *Deps) PreflightBuildBetaGroupAssignment(
 	ctx context.Context,
 	client buildBetaGroupPreflightClient,
 	buildID string,
 	plan BuildBetaGroupAssignmentPlan,
 	opts BuildBetaGroupPreflightOptions,
-) error {
+) (*asc.BuildBetaDetailAttributes, error) {
 	return preflightBuildBetaGroupAssignmentTo(ctx, d.IO.ErrOut, client, buildID, plan, opts)
 }
 
@@ -161,25 +188,25 @@ func preflightBuildBetaGroupAssignmentTo(
 	buildID string,
 	plan BuildBetaGroupAssignmentPlan,
 	opts BuildBetaGroupPreflightOptions,
-) error {
+) (*asc.BuildBetaDetailAttributes, error) {
 	buildID = strings.TrimSpace(buildID)
 	if buildID == "" || len(plan.GroupsToAdd) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	build, err := client.GetBuild(ctx, buildID)
 	if err != nil {
-		return reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "build state", err)
+		return nil, reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "build state", err)
 	}
 	if build == nil {
-		return reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "build state", nil)
+		return nil, reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "build state", nil)
 	}
 
 	if precondition, ok := evaluateBuildBetaGroupBuildState(buildID, build.Data.Attributes, plan.IncludesExternalGroup()); ok {
-		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, precondition)
+		return nil, reportBuildBetaGroupPrecondition(stderr, opts.OperationName, precondition)
 	}
 	if !plan.IncludesExternalGroup() {
-		return nil
+		return nil, nil
 	}
 
 	detail, err := WaitForSettledExternalBuildState(ctx, stderr, client, buildID, build.Data.Attributes.UsesNonExemptEncryption, opts.ExternalStatePollInterval)
@@ -188,7 +215,7 @@ func preflightBuildBetaGroupAssignmentTo(
 		if operation := strings.TrimSpace(opts.OperationName); operation != "" {
 			wrapped = fmt.Errorf("%s: %w", operation, wrapped)
 		}
-		return DiagnoseBuildBetaGroupNotFound(wrapped, BuildBetaGroupNotFoundOptions{
+		return nil, DiagnoseBuildBetaGroupNotFound(wrapped, BuildBetaGroupNotFoundOptions{
 			BuildID:            buildID,
 			ProcessingState:    build.Data.Attributes.ProcessingState,
 			Groups:             plan.GroupsToAdd,
@@ -196,25 +223,26 @@ func preflightBuildBetaGroupAssignmentTo(
 		})
 	}
 	if err != nil {
-		return reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "external beta state", err)
+		return nil, reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "external beta state", err)
 	}
 	if detail == nil {
-		return reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "external beta state", nil)
+		return nil, reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "external beta state", nil)
 	}
 
-	if precondition, ok := evaluateBuildBetaGroupExternalState(buildID, build.Data.Attributes, detail.Data.Attributes.ExternalBuildState); ok {
-		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, precondition)
+	state := strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState))
+	if precondition, ok := evaluateBuildBetaGroupExternalState(buildID, build.Data.Attributes, state); ok {
+		return nil, reportBuildBetaGroupPrecondition(stderr, opts.OperationName, precondition)
 	}
-	if !opts.Submit || !strings.EqualFold(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState), externalBetaStateReadyForBetaSubmission) {
-		return nil
+	if !opts.Submit || state != externalBetaStateReadyForBetaSubmission {
+		return &detail.Data.Attributes, nil
 	}
 
 	other, err := FindOtherBuildInBetaReview(ctx, client, buildID)
 	if err != nil {
-		return reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "beta app review state of the other builds of its version", err)
+		return nil, reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "beta app review state of the other builds of its version", err)
 	}
 	if other != nil {
-		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, buildBetaGroupPrecondition{
+		return nil, reportBuildBetaGroupPrecondition(stderr, opts.OperationName, buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s cannot be submitted for beta app review: %s", buildID, OtherBuildInBetaReviewSummary(*other)),
 			Fix: fmt.Sprintf(
 				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q; or add the groups now with asc builds add-groups --build-id %q --group %q, and submit once that review finishes: asc testflight review submit --build-id %q --confirm. %s",
@@ -227,7 +255,7 @@ func preflightBuildBetaGroupAssignmentTo(
 			Hint: "Another build of the same version is already waiting for or in beta app review, so no groups were added. Wait for that review to finish, then run again, or add the groups now with asc builds add-groups --build-id BUILD_ID --group GROUP_ID and submit once the review finishes with asc testflight review submit --build-id BUILD_ID --confirm. " + expireOtherBuildInBetaReviewJSONHint,
 		})
 	}
-	return nil
+	return &detail.Data.Attributes, nil
 }
 
 type buildTrainReviewClient interface {

@@ -65,6 +65,16 @@ func TestAnalyticsInputValidationReturnsUsageExitCode(t *testing.T) {
 			appEnv:  "123456789",
 		},
 		{
+			name:    "requests request id with next",
+			args:    []string{"analytics", "requests", "--request-id", analyticsUsageExitRequestID, "--next", "https://api.appstoreconnect.apple.com/v1/apps/6759231657/analyticsReportRequests?cursor=AQ"},
+			wantErr: "analytics requests: --next cannot be combined with --request-id",
+		},
+		{
+			name:    "segments list next points at instances",
+			args:    []string{"analytics", "segments", "list", "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReports/REP-1/instances?cursor=AQ"},
+			wantErr: "analytics segments list: --next must be a URL of /v1/analyticsReportInstances/ID/segments",
+		},
+		{
 			name:    "requests invalid request id",
 			args:    []string{"analytics", "requests", "--request-id", "not-a-uuid"},
 			wantErr: "analytics requests: --request-id must be a valid UUID",

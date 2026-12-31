@@ -666,7 +666,12 @@ Remove screenshots from a version localization:
 
 ```bash
 asc screenshots delete --id "SCREENSHOT_ID" --confirm
+asc screenshots delete --id "FIRST_ID,SECOND_ID" --confirm
 ```
+
+With several IDs every ID is tried, also after one fails. The JSON receipt has
+`total`, `deleted` and `failed` counts and one entry per ID in `results`, and
+the command exits non-zero if any ID failed.
 
 Deleting the last screenshot in a set leaves the empty set behind, and
 `asc validate` and `asc review doctor` block on it

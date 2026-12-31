@@ -2,10 +2,8 @@ package builds
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -53,7 +51,14 @@ also verify encryption, audience, and beta-review state. With --submit, the
 command also stops when another build of the same version is waiting for or in
 beta app review, since App Store Connect accepts one submission per version at
 a time. If App Store Connect does not provide enough state to prove
-readiness, the command stops without sending that request.`,
+readiness, the command stops without sending that request.
+
+External testers can install a build only after beta app review approves it and
+the build is released to them: by TestFlight itself when auto-notify is on, else
+with asc testflight notifications send. When an external group is added without
+--submit, externalBuildState in the JSON output has the build's state, and a note
+on stderr names the next command while a step is missing. With --submit, the
+JSON output has betaReviewSubmitted, betaReviewSubmissionId and betaReviewState.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -111,10 +116,11 @@ readiness, the command stops without sending that request.`,
 			if *dryRun {
 				return reportBuildBetaGroupAssignmentDryRun(requestCtx, d, client, buildID, plan, output)
 			}
-			if err := d.PreflightBuildBetaGroupAssignment(requestCtx, client, buildID, plan, shared.BuildBetaGroupPreflightOptions{
+			betaDetail, err := d.PreflightBuildBetaGroupAssignment(requestCtx, client, buildID, plan, shared.BuildBetaGroupPreflightOptions{
 				OperationName: "builds add-groups",
 				Submit:        *submit,
-			}); err != nil {
+			})
+			if err != nil {
 				return err
 			}
 
@@ -131,19 +137,13 @@ readiness, the command stops without sending that request.`,
 				// Apple rejects explicit assignment to an internal group that receives
 				// all builds, except for Xcode Cloud builds, which must be added manually.
 				allBuildsResult, err := shared.AddBuildBetaGroups(requestCtx, client, buildID, allBuildsGroups, shared.AddBuildBetaGroupsOptions{})
-				var apiErr *asc.APIError
 				switch {
 				case err == nil:
 					addResult.AddedGroupIDs = append(addResult.AddedGroupIDs, allBuildsResult.AddedGroupIDs...)
-				case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnprocessableEntity && rejectsInternalGroup(apiErr):
+				case shared.IsInternalGroupRefusal(err):
 					for _, group := range allBuildsGroups {
 						alreadyCoveredGroupIDs = append(alreadyCoveredGroupIDs, group.ID)
-						fmt.Fprintf(
-							d.IO.ErrOut,
-							"Internal group %q (%s) has access to all builds, so App Store Connect adds builds to it automatically\n",
-							group.NameForDisplay(),
-							shared.SanitizeTerminal(group.ID),
-						)
+						shared.NoteInternalGroupCovered(d.IO.ErrOut, group)
 					}
 				default:
 					err = reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, appID, buildID, allBuildsGroups, err)
@@ -194,6 +194,18 @@ readiness, the command stops without sending that request.`,
 				GroupIDs:               addResult.AddedGroupIDs,
 				Action:                 "added",
 				AlreadyCoveredGroupIDs: alreadyCoveredGroupIDs,
+			}
+			if *submit {
+				result.BetaReviewSubmitted = &submissionResult.Submitted
+				result.BetaReviewSubmissionID = submissionResult.SubmissionID
+				result.BetaReviewState = submissionResult.ReviewState
+			}
+			// A submission made here outdates the state read before it.
+			if betaDetail != nil && !submissionResult.Submitted {
+				result.ExternalBuildState = betaDetail.ExternalBuildState
+				shared.NoteExternalTestersWait(d.IO.ErrOut, buildID, *betaDetail)
+			} else if betaDetail != nil && !submissionResult.Created {
+				shared.NoteApprovedBuildNotReleased(d.IO.ErrOut, buildID, *betaDetail)
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)

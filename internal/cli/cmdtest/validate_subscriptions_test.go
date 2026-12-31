@@ -1211,3 +1211,61 @@ func findSubscriptionDiagnosticRow(t *testing.T, rows []validation.SubscriptionD
 	}
 	return validation.SubscriptionDiagnosticRow{}, false
 }
+
+func TestValidateSubscriptionsComparesOnlyKnownFutureTerritorySettings(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		attributes string
+		want       validation.DiagnosticStatus
+	}{
+		{name: "setting not returned", attributes: `{}`, want: validation.DiagnosticStatusYes},
+		{name: "setting differs", attributes: `{"availableInNewTerritories":false}`, want: validation.DiagnosticStatusNo},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := validValidateSubscriptionsFixture()
+			fixture.subscriptionsByGroup["group-1"] = `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","productId":"com.example.monthly","state":"MISSING_METADATA"}}]}`
+			fixture.subscriptionAvailabilityBySub = map[string]string{
+				"sub-1": `{"data":{"type":"subscriptionAvailabilities","id":"sub-avail-1","attributes":` + test.attributes + `}}`,
+			}
+			fixture.availabilityTerritoriesByAvailability = map[string]string{"sub-avail-1": `{"data":[{"type":"territories","id":"USA"}]}`}
+			fixture.planAvailabilitiesBySubscription = map[string]string{
+				"sub-1": `{"data":[{"type":"subscriptionPlanAvailabilities","id":"plan-upfront","attributes":{"planType":"UPFRONT","availableInNewTerritories":true}}]}`,
+			}
+			fixture.planTerritoriesByAvailability = map[string]string{"plan-upfront": `{"data":[{"type":"territories","id":"USA"}]}`}
+
+			report := runValidateSubscriptionsReport(t, fixture)
+			if len(report.Diagnostics) != 1 {
+				t.Fatalf("expected one diagnostics entry, got %+v", report.Diagnostics)
+			}
+			row, ok := findSubscriptionDiagnosticRow(t, report.Diagnostics[0].Rows, "availability_surface_consistency")
+			if !ok || row.Status != test.want {
+				t.Fatalf("availability row = %+v, want status %s", row, test.want)
+			}
+		})
+	}
+}
+
+func TestValidateSubscriptionsKeepsAKnownOfferWhenItsCountFails(t *testing.T) {
+	for _, test := range []struct {
+		name, linkage string
+		want          validation.DiagnosticStatus
+	}{
+		{name: "linked offer", linkage: `[{"type":"winBackOffers","id":"offer-1"}]`, want: validation.DiagnosticStatusYes},
+		{name: "no linkage", linkage: `null`, want: validation.DiagnosticStatusUnverified},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := validValidateSubscriptionsFixture()
+			fixture.subscriptionsByGroup["group-1"] = `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","productId":"com.example.monthly","state":"MISSING_METADATA"},"relationships":{"winBackOffers":{"data":` + test.linkage + `}}}]}`
+			fixture.winBackOffersStatusBySub = map[string]int{"sub-1": http.StatusForbidden}
+
+			report := runValidateSubscriptionsReport(t, fixture)
+			if len(report.Diagnostics) != 1 {
+				t.Fatalf("expected one diagnostics entry, got %+v", report.Diagnostics)
+			}
+			row, ok := findSubscriptionDiagnosticRow(t, report.Diagnostics[0].Rows, "win_back_offers")
+			if !ok || row.Status != test.want {
+				t.Fatalf("win-back row = %+v, want status %s", row, test.want)
+			}
+		})
+	}
+}

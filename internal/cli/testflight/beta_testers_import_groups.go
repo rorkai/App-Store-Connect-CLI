@@ -50,12 +50,15 @@ func planBetaTesterImportGroups(resolver *betaGroupResolver, rows []betaTestersC
 			continue
 		}
 		if found := resolver.semicolonGroupsIn(row.groupList, planned); len(found) > 0 {
-			row.failure = fmt.Sprintf("the groups value %q can mean several groups or %s; write the IDs of the groups you mean", row.groupList, strings.Join(found, " or "))
-			if !continueOnError {
-				rows = rows[:i+1]
-				break
+			// A selector that matches several groups still aborts the import below.
+			if err := collectMissingBetaGroups(resolver, row.groups, true, make(map[string]string)); err == nil {
+				row.failure = fmt.Sprintf("the groups value %q can mean several groups or %s; write the IDs of the groups you mean", row.groupList, strings.Join(found, " or "))
+				if !continueOnError {
+					rows = rows[:i+1]
+					break
+				}
+				continue
 			}
-			continue
 		}
 		if row.wholeGroup != "" {
 			if _, err := resolver.Resolve(row.wholeGroup); !errors.Is(err, errBetaGroupNotFound) {

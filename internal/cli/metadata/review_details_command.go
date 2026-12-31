@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -46,7 +47,10 @@ func newReviewDetailsFileCommand(d *shared.Deps, apply bool) *ffcli.Command {
 metadata's review-information.json: contactFirstName, contactLastName,
 contactPhone, contactEmail, demoAccountRequired, demoAccountName,
 demoAccountPassword, and notes. Only supplied fields are managed; omitted
-fields stay unchanged. Nulls, empty strings, unknown and duplicate fields fail.
+fields stay unchanged. Empty strings, unknown and duplicate fields fail.
+
+The attributes printed by "asc review details-get" can be the file: a null field
+and the "(redacted)" password placeholder leave the saved value unchanged.
 
 Example file:
   {"contactFirstName":"Dev","contactPhone":"+1 408 555 0100","demoAccountRequired":false,"notes":"Use the guest flow."}
@@ -61,6 +65,11 @@ plan reads Apple state and prints the difference. set validates the entire file,
 reads current state, writes only changed fields, and verifies them by reading
 back. An identical second set reports noop and sends no mutation. Concurrent
 edits can still conflict; inspect the error and plan again.
+
+The JSON output has versionId, reviewDetailId, action, status and changes, one
+{field, from, to} for each field that differs. set also prints notesLength, the
+number of characters in the saved notes. asc review details-get --version-id
+VERSION_ID prints the whole record.
 
 When --app, ASC_APP_ID, or the configured default selects an app, the version
 must belong to it before details are read or changed. Without a selected app,
@@ -89,12 +98,34 @@ Examples:
 			}
 			scope := reviewInformationSettingScope
 			scope.fileName = filepath.Base(path)
+			var nullFields []string
+			hiddenPassword := false
+			scope.skipUnset = func(field metadataSettingField, hidden bool) {
+				if hidden {
+					hiddenPassword = true
+				} else {
+					nullFields = append(nullFields, field.name)
+				}
+			}
+			detailID, savedNotes := "", ""
+			scope.fetch = func(ctx context.Context, d *shared.Deps, client *asc.Client, target metadataSettingTarget) (map[string]string, error) {
+				resp, err := fetchReviewDetail(ctx, d, client, target.versionID)
+				if err != nil || resp == nil {
+					return nil, err
+				}
+				detailID, savedNotes = resp.Data.ID, resp.Data.Attributes.Notes
+				return reviewInformationValues(resp.Data.Attributes), nil
+			}
 			local, err := readMetadataSettingFile(d, filepath.Dir(path), scope, "--file", "--file does not exist:")
 			if err != nil {
 				return err
 			}
 			if len(local) == 0 {
-				err := d.InvalidUsageError("invalid review details file: --file must contain at least one field")
+				message := "invalid review details file: --file must contain at least one field"
+				if len(nullFields) > 0 || hiddenPassword {
+					message += " with a value; null and the hidden password placeholder leave the saved value unchanged"
+				}
+				err := d.InvalidUsageError(message)
 				d.PrintHint(reviewDetailsFileSchemaHint)
 				return settingsSchemaError{
 					error:     shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, "--file"),
@@ -126,6 +157,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("review details %s: %w", name, err)
 			}
+			noteUnsetReviewDetailFields(d, nullFields, hiddenPassword, remote)
 			desired := map[string]string{}
 			maps.Copy(desired, remote)
 			maps.Copy(desired, local)
@@ -144,7 +176,11 @@ Examples:
 			sortPlanItems(changes)
 			result := asc.ReviewDetailsResult{VersionID: id, Action: plan.action, Status: "planned", Changes: make([]asc.ReviewDetailsChange, 0, len(changes))}
 			for _, change := range changes {
-				result.Changes = append(result.Changes, asc.ReviewDetailsChange{Field: change.Field, From: change.From, To: change.To})
+				result.Changes = append(result.Changes, asc.ReviewDetailsChange{
+					Field: change.Field,
+					From:  reviewDetailsRedaction(change.Field, change.From),
+					To:    reviewDetailsRedaction(change.Field, change.To),
+				})
 			}
 			var applyErr error
 			if len(plan.changed) == 0 {
@@ -155,6 +191,11 @@ Examples:
 				result.Action, result.Status, result.Error = receipt.Action, receipt.Status, receipt.Error
 				applyErr = err
 			}
+			result.ReviewDetailID = detailID
+			if apply && applyErr == nil {
+				length := validation.ReviewNotesLength(savedNotes)
+				result.NotesLength = &length
+			}
 			if err := d.PrintOutput(&result, *output.Output, *output.Pretty); err != nil {
 				return err
 			}
@@ -164,6 +205,32 @@ Examples:
 			return nil
 		},
 	}
+}
+
+// noteUnsetReviewDetailFields says which fields the file named without a value
+// that could be set. A null is only worth a line when a saved value stays.
+func noteUnsetReviewDetailFields(d *shared.Deps, nullFields []string, hiddenPassword bool, remote map[string]string) {
+	kept := slices.DeleteFunc(nullFields, func(name string) bool { return remote[name] == "" })
+	if len(kept) > 0 {
+		fmt.Fprintf(d.IO.ErrOut, "Note: null in --file leaves the saved value unchanged: %s\n", strings.Join(kept, ", "))
+	}
+	if !hiddenPassword {
+		return
+	}
+	if remote["demoAccountPassword"] == "" {
+		fmt.Fprintln(d.IO.ErrOut, "Note: demoAccountPassword in --file is the hidden placeholder, not a password, and this version has no saved password; use @env:NAME or @file:PATH to set one")
+		return
+	}
+	fmt.Fprintln(d.IO.ErrOut, "Note: demoAccountPassword in --file is the hidden placeholder; the saved password stays unchanged")
+}
+
+// reviewDetailsRedaction prints the marker of command output in place of the
+// one that saved metadata plans hold.
+func reviewDetailsRedaction(field, value string) string {
+	if rest, ok := strings.CutPrefix(value, asc.RedactedPlanValue); ok && field == "demoAccountPassword" {
+		return asc.RedactedValuePlaceholder + rest
+	}
+	return value
 }
 
 func validateReviewInformation(values map[string]string, complete bool) error {

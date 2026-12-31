@@ -46,11 +46,12 @@ func TestFetchMediaDelivery_ReadsEveryPageAndPrefersVideoState(t *testing.T) {
 			}
 			return buildsJSONResponse(http.StatusOK, fmt.Sprintf(`{
 				"data":[{"type":"appPreviewSets","id":"set-inlined","attributes":{"previewType":"IPHONE_67"},
-					"relationships":{"appPreviews":{"data":[{"type":"appPreviews","id":"video"},{"type":"appPreviews","id":"legacy"}]}}}],
+					"relationships":{"appPreviews":{"data":[{"type":"appPreviews","id":"video"},{"type":"appPreviews","id":"legacy"},{"type":"appPreviews","id":"no-state"}]}}}],
 				"included":[
 					{"type":"appPreviews","id":"video","attributes":{"fileName":"video.mov",
 						"assetDeliveryState":{"state":"COMPLETE"},
 						"videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_BAD","description":"Bad codec"}]}}},
+					{"type":"appPreviews","id":"no-state","attributes":{"fileName":"bad.mov","assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"errors":[{"code":"VIDEO_BAD"}]}}},
 					{"type":"appPreviews","id":"legacy","attributes":{"fileName":"legacy.mov","assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}
 				],
 				"links":{"next":%q}}`, nextSets))
@@ -88,7 +89,7 @@ func TestFetchMediaDelivery_ReadsEveryPageAndPrefersVideoState(t *testing.T) {
 			got[preview.ID] = preview
 		}
 	}
-	wantStates := map[string]string{"video": "FAILED", "legacy": "UPLOAD_COMPLETE", "first-page": "", "second-page": "PROCESSING"}
+	wantStates := map[string]string{"video": "FAILED", "legacy": "UPLOAD_COMPLETE", "no-state": "FAILED", "first-page": "", "second-page": "PROCESSING"}
 	if len(got) != len(wantStates) {
 		t.Fatalf("previews = %+v, want %v", got, wantStates)
 	}
