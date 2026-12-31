@@ -182,7 +182,9 @@ Examples:
 				basePricePointID := baseResolution.PricePointID
 				price = baseResolution.CustomerPrice
 				fmt.Fprintln(d.IO.ErrOut, "Fetching equalized prices for all territories...")
-				equalizations, err := fetchEqualizations(ctx, d, client, basePricePointID, territory)
+				equalizations, err := shared.WaitOutRateLimit(ctx, func() ([]equalization, error) {
+					return fetchEqualizations(ctx, d, client, basePricePointID, territory)
+				})
 				if err != nil {
 					return nil, fmt.Errorf("subscriptions pricing ppp: %w", err)
 				}

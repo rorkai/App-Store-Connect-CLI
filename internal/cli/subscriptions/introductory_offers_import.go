@@ -166,9 +166,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			stateIndex, err := shared.WaitOutRateLimit(ctx, func() (*subscriptionIntroductoryOfferImportStateIndex, error) {
-				return fetchSubscriptionIntroductoryOfferImportState(ctx, d, client, summary.SubscriptionID)
-			})
+			stateIndex, err := fetchSubscriptionIntroductoryOfferImportState(ctx, d, client, summary.SubscriptionID)
 			if err != nil {
 				return fmt.Errorf("subscriptions introductory-offers import: fetch existing offers: %w", err)
 			}
@@ -537,11 +535,11 @@ func fetchSubscriptionIntroductoryOfferImportState(ctx context.Context, d *share
 			if err != nil {
 				return nil, err
 			}
-			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
+			return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
 				return client.GetSubscriptionIntroductoryOffers(requestCtx, subscriptionID, asc.NextURL[asc.SubscriptionIntroductoryOffersOption](mergedNext))
 			})
 		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
 			return client.GetSubscriptionIntroductoryOffers(
 				requestCtx,
 				subscriptionID,

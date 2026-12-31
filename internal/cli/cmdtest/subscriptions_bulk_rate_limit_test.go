@@ -93,6 +93,20 @@ func TestSubscriptionBulkCommandsWaitOutRateLimit(t *testing.T) {
 			write:   "POST /v1/subscriptionPrices",
 			want:    `"applied":1`,
 		},
+		{
+			name: "pricing ppp",
+			args: []string{"subscriptions", "pricing", "ppp", "--subscription-id", "8000000002", "--base-territory", "SWE", "--base-price", "89", "--start-date", "2030-01-01", "--output", "json", "--confirm"},
+			answers: map[string]string{
+				"GET /v1/subscriptionPriceTiers":                              noData,
+				"GET /v1/subscriptions/8000000002/prices":                     subscriptionPriceDerivePricesFixture([]deriveHTTPPrice{{priceID: "old", pricePointID: "target-swe-129", territory: "SWE", currency: "SEK", customerPrice: "129"}}),
+				"GET /v1/subscriptions/8000000002/pricePoints":                subscriptionPriceDerivePricePointsFixture([]deriveHTTPPricePoint{{id: "target-swe-89", territory: "SWE", customerPrice: "89"}}),
+				"GET /v1/subscriptionPricePoints/target-swe-89/equalizations": noData,
+				"POST /v1/subscriptionPrices":                                 `{"data":{"type":"subscriptionPrices","id":"new"}}`,
+			},
+			limited: []string{"GET /v1/subscriptionPricePoints/target-swe-89/equalizations"},
+			write:   "POST /v1/subscriptionPrices",
+			want:    `"applied":1`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupAuth(t)
@@ -133,5 +147,59 @@ func TestSubscriptionBulkCommandsWaitOutRateLimit(t *testing.T) {
 				t.Errorf("waited %d times, want %d\nstderr: %s", got, len(tc.limited), stderr)
 			}
 		})
+	}
+}
+
+// The pause ends after midnight in Pacific time, when the scheduled price is in
+// effect and must be kept.
+func TestSubscriptionPricesDeleteKeepsPriceThatTookEffectDuringWait(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	// The fake clock starts on 2000-01-01 at 00:00 UTC, eight hours before.
+	t.Cleanup(setRootNow(func() time.Time { return time.Now().Add(8*time.Hour - 15*time.Second) }))
+	var limitedUntil time.Time
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet {
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-usa","attributes":{"startDate":"2000-01-01"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`), nil
+		}
+		if limitedUntil.IsZero() {
+			limitedUntil = time.Now().Add(20 * time.Second)
+		}
+		if time.Now().Before(limitedUntil) {
+			return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`), nil
+		}
+		t.Error("deleted a price that is in effect")
+		return jsonHTTPResponse(http.StatusNoContent, ""), nil
+	}))
+
+	stdout, stderr, err := runCommandOnFakeClock(t, []string{"subscriptions", "pricing", "prices", "delete", "--subscription-id", "8000000001", "--territory", "USA", "--confirm", "--output", "json"})
+	if err == nil || !strings.Contains(stdout, "it took effect on 2000-01-01") || strings.Contains(stdout+stderr+err.Error(), "remainingTerritories") {
+		t.Fatalf("error %v, stdout %s, stderr %s; want the price reported as in effect", err, stdout, stderr)
+	}
+}
+
+// A rate limit must not hide the offer of a create that got no clear answer.
+func TestIntroductoryOfferImportReadbackWaitsOutRateLimit(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	creates := 0
+	var limitedUntil time.Time
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodPost:
+			creates++
+			limitedUntil = time.Now().Add(20 * time.Second)
+			return jsonHTTPResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`), nil
+		case creates == 0:
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		case time.Now().Before(limitedUntil):
+			return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`), nil
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-usa","attributes":{"startDate":"1999-12-31","duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`), nil
+	}))
+
+	stdout, stderr, err := runCommandOnFakeClock(t, []string{"subscriptions", "offers", "introductory", "import", "--subscription-id", "8000000001", "--input", writeTempIntroOffersCSV(t, "territory\nUSA\n"), "--offer-duration", "ONE_WEEK", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1", "--confirm", "--output", "json"})
+	if err != nil || creates != 1 || !strings.Contains(stdout, `"reconciled":1`) {
+		t.Fatalf("error %v, %d creates, stdout %s, stderr %s; want one create found again", err, creates, stdout, stderr)
 	}
 }
