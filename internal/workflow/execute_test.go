@@ -2134,9 +2134,10 @@ func TestRun_ResumeRestoresOutputsInOrder(t *testing.T) {
 // outputs must still be those of its last call, not of the last key in the
 // alphabet or of a call that a later one replaced.
 func TestRun_ResumeRestoresSkippedSubWorkflowLikeItRan(t *testing.T) {
-	for name, tc := range map[string]struct{ steps, want string }{
-		"tenth step after second": {`"true", {"workflow": "find", "with": {"ID": "two"}}, "true", "true", "true", "true", "true", "true", "true", {"workflow": "find", "with": {"ID": "ten"}}`, "ten"},
-		"last call found nothing": {`{"workflow": "find", "with": {"ID": "old"}}, {"workflow": "find", "with": {"ID": ""}}`, ""},
+	for name, tc := range map[string]struct{ steps, findTail, want string }{
+		"tenth step after second": {`"true", {"workflow": "find", "with": {"ID": "two"}}, "true", "true", "true", "true", "true", "true", "true", {"workflow": "find", "with": {"ID": "ten"}}`, `, "true"`, "ten"},
+		"last call found nothing": {`{"workflow": "find", "with": {"ID": "old"}}, {"workflow": "find", "with": {"ID": ""}}`, `, "true"`, ""},
+		"last call skipped all":   {`{"workflow": "find", "with": {"ID": "old"}}, {"workflow": "find", "with": {"ID": ""}}`, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -2144,10 +2145,9 @@ func TestRun_ResumeRestoresSkippedSubWorkflowLikeItRan(t *testing.T) {
 				"ship": {"steps": [{"workflow": "many", "if": "WF_TEST_MANY"}, "exit 7"]},
 				"many": {"steps": [%s]},
 				"find": {"steps": [
-					{"name": "lookup", "if": "ID != ''", "run": "echo '{\"id\":\"'$ID'\"}'", "outputs": {"ID": "$.id"}},
-					"true"
+					{"name": "lookup", "if": "ID != ''", "run": "echo '{\"id\":\"'$ID'\"}'", "outputs": {"ID": "$.id"}}%s
 				]}
-			}}`, tc.steps))
+			}}`, tc.steps, tc.findTail))
 			opts := runOpts("ship")
 			opts.WorkflowFile = workflowPath
 			opts.StateDir = filepath.Join(dir, "runs")

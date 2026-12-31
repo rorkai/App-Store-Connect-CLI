@@ -603,6 +603,39 @@ func TestRun_ResumeReplaysToleratedSubWorkflowSteps(t *testing.T) {
 	}
 }
 
+// The condition of a call between the failed step and the tolerating one can
+// read false on resume. The steps after that call must stay unrun.
+func TestRun_ResumeReplaysToleratedFailureBehindSkippedCall(t *testing.T) {
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "ledger")
+	def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{"env": {"LEDGER": %q}, "workflows": {
+		"ship": {"steps": [{"workflow": "stage", "continue_on_error": true}, "test \"$WF_TEST_CHECK\" = 0"]},
+		"stage": {"steps": [{"workflow": "verify", "if": "WF_TEST_CHECK"}, "echo deployed >> \"$LEDGER\""]},
+		"verify": {"steps": ["exit 4"]}
+	}}`, ledger))
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(dir, "runs")
+	t.Setenv("WF_TEST_CHECK", "1")
+	first, err := Run(context.Background(), def, opts)
+	if err == nil || !first.Recoverable {
+		t.Fatalf("err = %v, result = %+v", err, first)
+	}
+
+	t.Setenv("WF_TEST_CHECK", "0")
+	opts.ResumeRunID = first.RunID
+	resumed, err := Run(context.Background(), def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileOrEmpty(t, ledger); got != "" {
+		t.Errorf("resume ran a step after the failed one: %q", got)
+	}
+	if replayed := resumed.Steps[0]; replayed.Status != "resumed" || !replayed.ContinuedOnError {
+		t.Errorf("first step = %+v, want the recorded failure", replayed)
+	}
+}
+
 func TestRun_TimeoutConfiguredCommandFailureNeedsRecoveryCheckpoint(t *testing.T) {
 	t.Run("first step is diagnostic only", func(t *testing.T) {
 		dir := t.TempDir()

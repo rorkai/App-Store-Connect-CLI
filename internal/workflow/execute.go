@@ -396,13 +396,29 @@ func (r *runner) restoreOutputs(step Step, stepKey string) {
 		r.recordOutputs(stepKey, persisted.Name, persisted.Outputs)
 	}
 	ref := strings.TrimSpace(step.Workflow)
-	if ref == "" || !r.hasChildState(stepKey) {
+	if ref == "" || (r.state.Steps[stepKey].Status != statusCalled && !r.hasChildState(stepKey)) {
 		return
 	}
 	r.resetOutputs(ref)
 	for i, child := range r.def.Workflows[ref].Steps {
 		r.restoreOutputs(child, appendStepKey(stepKey, ref, i+1))
 	}
+}
+
+// failedInside reports whether a tolerated failure recorded inside this
+// sub-workflow call also stopped the workflow that made the call.
+func (r *runner) failedInside(step Step, stepKey string) bool {
+	ref := strings.TrimSpace(step.Workflow)
+	if r.state == nil || ref == "" || step.ContinueOnError || !r.hasChildState(stepKey) {
+		return false
+	}
+	for i, child := range r.def.Workflows[ref].Steps {
+		childKey := appendStepKey(stepKey, ref, i+1)
+		if r.failedInside(child, childKey) || (!child.ContinueOnError && r.state.Steps[childKey].ContinuedOnError) {
+			return true
+		}
+	}
+	return false
 }
 
 // resetOutputs forgets what earlier calls of a sub-workflow produced, also in
@@ -499,7 +515,8 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 			}
 		}
 
-		if strings.TrimSpace(step.If) != "" {
+		// The same holds for a failure inside a call: enter it to replay it.
+		if strings.TrimSpace(step.If) != "" && !r.failedInside(step, stepKey) {
 			ifEnv := runEnv
 			if len(step.Env) > 0 {
 				ifEnv = r.opts.childEnv(mergeEnv(env, resolveKnownStepOutputs(step.Env, r.outputs)))
@@ -594,6 +611,9 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 			}
 
 			r.resetOutputs(ref)
+			if err := r.persistCall(stepKey, sr); err != nil {
+				return err
+			}
 			if err := r.executeSteps(ctx, ref, subWf.Steps, subEnv, stepKey, depth+1); err != nil {
 				if errors.Is(err, errToleratedFailureReplayed) && step.ContinueOnError {
 					continue
@@ -717,6 +737,21 @@ func (r *runner) persistStep(stepKey string, sr StepResult, retryEnabled bool) e
 		ContinuedOnError: sr.ContinuedOnError,
 	}
 	return saveRunState(r.statePath, *r.state)
+}
+
+// statusCalled marks a sub-workflow call that was entered. A call whose steps
+// were all skipped leaves nothing else, yet it forgot earlier outputs.
+const statusCalled = "called"
+
+func (r *runner) persistCall(stepKey string, sr StepResult) error {
+	if r.state == nil {
+		return nil
+	}
+	if _, saved := r.state.Steps[stepKey]; saved {
+		return nil
+	}
+	sr.Status = statusCalled
+	return r.persistStep(stepKey, sr, false)
 }
 
 func cloneAttemptResults(in []AttemptResult) []AttemptResult {
