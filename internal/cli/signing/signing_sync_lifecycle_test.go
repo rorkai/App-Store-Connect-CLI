@@ -807,6 +807,30 @@ func TestResolveSigningAssetsDistrustsALeftoverCopy(t *testing.T) {
 			wantMutations: []string{},
 		},
 		{
+			name: "names a profile with another name, listed second",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.RenewExpired = true
+				old, current := fmt.Sprintf(profile, "OLD1", "Development", "ACTIVE"), fmt.Sprintf(profile, "CURRENT1", "QA", "ACTIVE")
+				api.bundleProfiles = `{"data":[` + current + `,` + old + `,` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.QA", "ACTIVE") + `]}`
+				api.answers["/v1/profiles/OLD1"] = `{"data":` + old + `}`
+				api.answers["/v1/profiles/OLD1/bundleId"] = `{"data":{"type":"bundleIds","id":"bundle-1"}}`
+			},
+			wantStderr:    "profiles OLD1 and profile-standby",
+			wantMutations: []string{},
+		},
+		{
+			name: "names a profile with another name, listed first",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.RenewExpired = true
+				old, current := fmt.Sprintf(profile, "OLD1", "Development", "ACTIVE"), fmt.Sprintf(profile, "CURRENT1", "QA", "ACTIVE")
+				api.bundleProfiles = `{"data":[` + old + `,` + current + `,` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.QA", "ACTIVE") + `]}`
+				api.answers["/v1/profiles/OLD1"] = `{"data":` + old + `}`
+				api.answers["/v1/profiles/OLD1/bundleId"] = `{"data":{"type":"bundleIds","id":"bundle-1"}}`
+			},
+			wantStderr:    "profiles OLD1 and profile-standby",
+			wantMutations: []string{},
+		},
+		{
 			name: "has other devices while the old profile is there",
 			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
 				options.ForceForNewDevices = true

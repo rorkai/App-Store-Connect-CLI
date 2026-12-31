@@ -1244,8 +1244,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				if (!options.ForceForNewDevices && !options.RenewExpired) || !isStandbyFor(standby, profileResource, options.ProfileType) {
 					continue
 				}
-				replacedID, _, _ := parseStandbyProfileName(standby.Attributes.Name, options.ProfileType)
-				if replacedID == profileResource.ID || ownsReplacedProfile(ctx, client, options, standby) {
+				if standbyProfileName(profileResource.ID, options.ProfileType, profileResource.Attributes.Name) == standby.Attributes.Name || ownsReplacedProfile(ctx, client, options, standby) {
 					leftovers = append(leftovers, standby)
 				}
 			}
