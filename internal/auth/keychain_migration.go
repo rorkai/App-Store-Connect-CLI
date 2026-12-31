@@ -382,10 +382,13 @@ func nameDisplacedCredential(cfg *config.Config, migrated []config.Credential) s
 		PrivateKeyPath: cfg.PrivateKeyPath,
 		KeyType:        normalizedStoredKeyType(cfg.KeyType),
 	}
-	if slices.ContainsFunc(migrated, func(cred config.Credential) bool { return cred.KeyID == unnamed.KeyID }) ||
+	if slices.ContainsFunc(migrated, func(cred config.Credential) bool {
+		return cred.KeyID == unnamed.KeyID && isCompleteConfigCredential(cred)
+	}) ||
 		slices.ContainsFunc(cfg.Keys, func(cred config.Credential) bool {
-			cred.Name = ""
-			return cred == unnamed
+			named := strings.TrimSpace(cred.Name) != ""
+			cred.Name, cred.KeyType = "", normalizedStoredKeyType(cred.KeyType)
+			return named && cred == unnamed
 		}) {
 		return ""
 	}
