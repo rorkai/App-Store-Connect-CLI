@@ -156,7 +156,7 @@ func (p placementParents) listParent(next, version bool) (placementParent, strin
 		if next {
 			return placementParent{}, "", nil, nil
 		}
-		return placementParent{}, "", nil, WithDiagnostic(fmt.Errorf("%w; for a whole version use --version-id, or --app with --version", required), DiagnosticRequiredInputMissing, "")
+		return placementParent{}, "", nil, WithDiagnostic(required, DiagnosticRequiredInputMissing, "")
 	case len(owners) == 0:
 		return p.options[assets[0]], strings.TrimSpace(*p.ids[assets[0]]), nil, nil
 	}
@@ -204,7 +204,7 @@ Supply exactly one parent flag, or select a whole App Store version with --versi
 Examples:
   asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-type PRODUCT_PAGE_HEADER_ASSET
   asc asset-library placements list --version-localization-id LOCALIZATION_ID --include image,video --paginate
-  asc asset-library placements list --app APP_ID --version 1.2.3
+  asc asset-library placements list --app 123456789 --version 1.2.3
   asc asset-library placements list --version-id VERSION_ID --locale en-US --state INVALID
   asc asset-library placements list --custom-page-localization-id LOCALIZATION_ID --state INVALID --sort -lastModifiedDate
   asc asset-library placements list --event-localization-id LOCALIZATION_ID --placement-type EVENT_CARD_ASSET

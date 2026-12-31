@@ -25,15 +25,23 @@ type placementVersion struct {
 }
 
 // placementLocale is a --locale flag that refuses a second value.
-type placementLocale string
+type placementLocale struct {
+	target *string
+	set    bool
+}
 
-func (l *placementLocale) String() string { return string(*l) }
+func (l *placementLocale) String() string {
+	if l.target == nil {
+		return ""
+	}
+	return *l.target
+}
 
 func (l *placementLocale) Set(value string) error {
-	if *l != "" {
+	if l.set {
 		return errors.New("--locale accepts exactly one locale; omit it to list every localization of the version")
 	}
-	*l = placementLocale(value)
+	*l.target, l.set = value, true
 	return nil
 }
 
@@ -43,7 +51,7 @@ func bindPlacementVersion(fs *flag.FlagSet) *placementVersion {
 	fs.StringVar(&v.version, "version", "", "App Store version string or ID: list every localization of the version (strings require --app or ASC_APP_ID)")
 	fs.Var(&resourceIDValue{target: &v.versionID, resourceType: "appStoreVersions"}, "version-id", "App Store version ID: list every localization of the version")
 	fs.StringVar(&v.platform, "platform", "", "Platform of the version: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS with version strings; with version IDs requires --app or ASC_APP_ID)")
-	fs.Var((*placementLocale)(&v.locale), "locale", "List only this locale of the version")
+	fs.Var(&placementLocale{target: &v.locale}, "locale", "List only this locale of the version")
 	return v
 }
 
@@ -160,16 +168,16 @@ func readLocalizationPlacements(ctx context.Context, d *Deps, client *asc.Client
 	if err != nil {
 		return err
 	}
+	if _, _, err := asc.CreativePlacementRows(raw); err != nil {
+		return err
+	}
 	var response struct {
-		Data     *[]json.RawMessage `json:"data"`
-		Included []json.RawMessage  `json:"included"`
+		Data     []json.RawMessage `json:"data"`
+		Included []json.RawMessage `json:"included"`
 	}
 	if err := json.Unmarshal(raw, &response); err != nil {
 		return fmt.Errorf("placements: invalid response: %w", err)
 	}
-	if response.Data == nil {
-		return errors.New("placements: expected a data collection")
-	}
-	into.Placements, into.Included = *response.Data, response.Included
+	into.Placements, into.Included = response.Data, response.Included
 	return nil
 }

@@ -411,7 +411,7 @@ func TestPlacementListReadsAWholeVersion(t *testing.T) {
 }
 
 func TestPlacementListRefusesARepeatedLocale(t *testing.T) {
-	_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "asset-library", "placements", "list", "--version-id", "ver", "--locale", "en-US", "--locale", "de-DE")
+	_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "asset-library", "placements", "list", "--version-id", "ver", "--locale", "", "--locale", "de-DE")
 	if code != 2 || !strings.Contains(stderr, "exactly one locale") {
 		t.Fatalf("exit = %d, stderr = %q, want a usage error", code, stderr)
 	}
