@@ -131,7 +131,11 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("%s: %w", errorPrefix, err)
 			}
-			included, err := includedFields.ResolveWith(d, errorPrefix, *next, shared.SplitCSV(*include))
+			includeNames, err := shared.NormalizeSelection(*include, reviewSubmissionItemIncludes, "--include")
+			if err != nil {
+				return d.UsageErr(err)
+			}
+			included, err := includedFields.ResolveWith(d, errorPrefix, *next, includeNames)
 			if err != nil {
 				return err
 			}
@@ -295,7 +299,7 @@ func reviewItemsListOptions(d *shared.Deps, limit int, next, fields, include, ia
 		for _, name := range shared.SplitCSV(include) {
 			switch name {
 			case "inAppPurchase", "subscription", "subscriptionGroup":
-				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(fmt.Errorf("%w. %s", err, reviewProductIncludeHint)), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
+				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(fmt.Errorf("--include must be one of: %s. %s", strings.Join(reviewSubmissionItemIncludes, ", "), reviewProductIncludeHint)), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
 			}
 		}
 		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--include")
