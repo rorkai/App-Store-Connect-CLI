@@ -584,11 +584,12 @@ func localMacUDID(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("--udid-from-system is only supported on macOS")
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, localUDIDCommandTimeout)
+	commandCtx, cancel := context.WithTimeout(ctx, localUDIDCommandTimeout)
 	defer cancel()
 
-	output, err := runLocalUDIDCommand(ctx)
+	output, err := runLocalUDIDCommand(commandCtx)
 	if err != nil {
+		// The helper's own timeout is not the request timeout, so it stays out.
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = ctxErr
 		}
