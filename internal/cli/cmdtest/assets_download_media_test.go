@@ -154,11 +154,11 @@ func TestMediaDownload_ByID_WritesFile(t *testing.T) {
 }
 
 func TestMediaDownloadDirectoryTakesAFormatInOutput(t *testing.T) {
-	for command, sets := range map[string]string{"screenshots": "appScreenshotSets", "video-previews": "appPreviewSets"} {
+	for command, media := range map[string]string{"screenshots": "appScreenshot", "video-previews": "appPreview"} {
 		t.Run(command, func(t *testing.T) {
 			setupAuth(t)
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-1/"+sets), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
+			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-1/"+media+"Sets", "include="+media+"s", "limit["+media+"s]=50"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
 			args := []string{command, "download", "--version-localization", "loc-1", "--output-dir", t.TempDir(), "--output", "markdown"}
 			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
 			if err != nil || !strings.HasPrefix(stdout, "|") {
