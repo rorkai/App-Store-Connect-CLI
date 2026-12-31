@@ -154,6 +154,7 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 	waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, *s.timeout)
 	defer cancel()
 
+	var observed *buildWaitObservation
 	if buildID == "" {
 		buildResp, err := waitForBuildDiscovery(waitCtx, s.d, client, selector, *s.pollInterval, nil)
 		if err != nil {
@@ -164,6 +165,7 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 		}
 		reportSelectedVersionBuild(s.d.IO.ErrOut, buildResp, selector)
 		buildID = strings.TrimSpace(buildResp.Data.ID)
+		observed = &buildWaitObservation{discovered: true, build: buildResp}
 	}
 
 	failure := shared.BuildProcessingFailureContext{
@@ -171,7 +173,7 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 		ShortVersion: selector.Version,
 		Platform:     selector.Platform,
 	}
-	buildResp, err := waitForBuildProcessingState(waitCtx, s.d, client, buildID, *s.pollInterval, true, failure, nil)
+	buildResp, err := waitForBuildProcessingState(waitCtx, s.d, client, buildID, *s.pollInterval, true, failure, observed)
 	if err != nil {
 		return "", s.waitError(waitCtx, err, fmt.Sprintf("build %s to finish processing", buildID))
 	}

@@ -54,7 +54,9 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 	uploadID = strings.TrimSpace(uploadID)
 
 	preReleaseID := ""
-	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
+	var failedUpload *asc.BuildUploadResponse
+	var uploadFailure error
+	build, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
 		var upload *asc.BuildUploadResponse
 		if uploadID != "" {
 			var err error
@@ -65,7 +67,8 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 				}
 			} else {
 				if err := BuildUploadFailureError(upload); err != nil {
-					return nil, false, enrichBuildUploadFailure(ctx, client, appID, upload, err)
+					failedUpload, uploadFailure = upload, err
+					return nil, false, err
 				}
 				buildID, err := buildIDForUpload(upload)
 				if err != nil {
@@ -108,6 +111,12 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 		}
 		return nil, false, nil
 	}, asc.PollOptions{Tolerate: isTransientBuildWaitError, Stderr: stderr})
+	if uploadFailure != nil {
+		// Details are fetched after polling: the poller reports an expired
+		// context in place of the failure when their lookup outlasts the wait.
+		return nil, enrichBuildUploadFailure(ctx, client, appID, failedUpload, uploadFailure)
+	}
+	return build, err
 }
 
 // getBuildUploadWithLinkedBuild reads a build upload including its build

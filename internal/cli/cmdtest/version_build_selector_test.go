@@ -912,3 +912,27 @@ func TestReviewSubmitBuildNumberSelectsBuildFromVersionTrain(t *testing.T) {
 		t.Fatalf("expected selection note on stderr, got %q", stderr)
 	}
 }
+
+func TestVersionsAttachBuildWaitContinuesUntilListedBuildIsReadableByID(t *testing.T) {
+	transport := &versionTrainTransport{t: t, platform: "IOS", builds: func(*http.Request) string {
+		return buildsCollection("build-46", "46", "PROCESSING")
+	}, build: func(id string) string { return buildResource(id, "46", "VALID") }}
+	reads := 0
+	flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds" && !req.URL.Query().Has("filter[preReleaseVersion]") {
+			// The wait reads the found build from the list again, by number.
+			return jsonResponse(http.StatusOK, buildsCollection("build-46", "46", "PROCESSING"))
+		}
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-46" {
+			if reads++; reads == 1 {
+				return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-46'"}]}`)
+			}
+		}
+		return transport.RoundTrip(req)
+	})
+	code, _, stderr := runVersionBuildSelector(t, flow,
+		"versions", "attach-build", "--app", "123456789", "--version", "1.2.0", "--build-number", "46", "--wait", "--output", "json")
+	if code != rootcmd.ExitSuccess || len(transport.attached) != 1 || transport.attached[0] != "build-46" {
+		t.Fatalf("exit=%d attached=%v stderr=%q, want build-46 attached once it is readable", code, transport.attached, stderr)
+	}
+}
