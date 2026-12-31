@@ -109,7 +109,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	settingScopes := selectedMetadataSettingScopes(includes)
 	localSettings := make([]map[string]string, len(settingScopes))
 	for i, scope := range settingScopes {
-		localSettings[i], err = readMetadataSettingFile(d, dirValue, scope, "--include", "--include "+scope.name+" requires")
+		localSettings[i], err = readMetadataSettingFile(d, dirValue, scope, "--include", "--include "+scope.name+" requires", metadataSecretsPulled)
 		if err != nil {
 			return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
 		}
@@ -313,6 +313,9 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		if err != nil {
 			return PushPlanResult{}, warnings, fmt.Errorf("%s: read %s: %w", errorPrefix, scope.name, err)
 		}
+		if err := keepUnresolvedMetadataSecrets(d, dirValue, scope, localSettings[i], remote); err != nil {
+			return PushPlanResult{}, warnings, fmt.Errorf("%s: %w", errorPrefix, err)
+		}
 		plan, adds, updates := buildMetadataSettingPlan(scope, localSettings[i], remote)
 		result.Adds = append(result.Adds, adds...)
 		result.Updates = append(result.Updates, updates...)
@@ -323,6 +326,9 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 						return PushPlanResult{}, warnings, d.MissingUsageErrorf("%s: %s must set %s, because version %s has no %s yet and App Store Connect refuses to create it without %s", errorPrefix, scope.fileName, field, versionValue, scope.name, strings.Join(scope.requiredOnCreate, " and "))
 					}
 				}
+			}
+			if err := rejectReplacedMetadataSetting(scope, localSettings[i], plan.changed); err != nil {
+				return PushPlanResult{}, warnings, d.InvalidUsageErrorf("%s: invalid %s: %v", errorPrefix, scope.fileName, err)
 			}
 			if scope.validate != nil {
 				desired := make(map[string]string, len(remote)+len(localSettings[i]))

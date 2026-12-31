@@ -1,7 +1,7 @@
 package asc
 
 import (
-	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -75,9 +75,13 @@ func reviewsRows(resp *ReviewsResponse) ([]string, [][]string) {
 	headers := []string{"Created", "Rating", "Territory", "Title"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
+		rating := "" // Ratings start at 1, so 0 means Apple did not send one.
+		if item.Attributes.Rating != 0 {
+			rating = strconv.Itoa(item.Attributes.Rating)
+		}
 		rows = append(rows, []string{
 			SanitizeTerminalText(item.Attributes.CreatedDate),
-			fmt.Sprintf("%d", item.Attributes.Rating),
+			rating,
 			SanitizeTerminalText(item.Attributes.Territory),
 			compactWhitespace(item.Attributes.Title),
 		})

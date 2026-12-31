@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,6 +55,7 @@ type screenshotUploadPreparedState struct {
 	Files          []string
 	SkippedResults []asc.AssetUploadResultItem
 	OrderedIDs     []string
+	ExistingCount  int
 }
 
 func buildAppScreenshotUploadResult(localizationID string, set asc.Resource[asc.AppScreenshotSetAttributes], dryRun bool, results []asc.AssetUploadResultItem) asc.AppScreenshotUploadResult {
@@ -114,6 +116,10 @@ func appendScreenshotUploadFailure(result *asc.AppScreenshotUploadResult, progre
 		return
 	}
 
+	if len(progress.Refused) > 0 {
+		result.Failures = append(result.Failures, progress.Refused...)
+		return
+	}
 	if strings.TrimSpace(progress.FailedFile) != "" {
 		result.Failures = append(result.Failures, asc.AssetUploadFailureItem{
 			FileName: filepath.Base(progress.FailedFile),
@@ -193,6 +199,8 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 		summary = fmt.Sprintf("screenshots upload: %d of %d file(s) not uploaded", result.Pending, result.Total)
 	case len(progress.CleanupFailures) > 0:
 		summary = fmt.Sprintf("screenshots upload: %d remote asset(s) pending cleanup", len(progress.CleanupFailures))
+	case len(progress.Refused) > 0:
+		summary = "screenshots upload: an uploaded screenshot is not processed yet"
 	default:
 		summary = "screenshots upload: retry needed to sync screenshot ordering"
 	}
@@ -237,7 +245,99 @@ func warnScreenshotFileNamesAlreadyInSet(d *shared.Deps, files []string, existin
 	if len(duplicates) == 0 {
 		return
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Warning: screenshots upload: %d file(s) already in the target screenshot set (%s); uploading them again creates duplicates. Use --skip-existing to upload only missing files, --replace --confirm to replace the set, or --resume with the failure artifact to finish a failed upload. If the set already holds copies of the same file, --skip-existing and --replace stop and list them; delete the extra copies with asc screenshots delete --id SCREENSHOT_ID --confirm, then rerun.\n", len(duplicates), shared.SanitizeTerminal(strings.Join(duplicates, ", ")))
+	fmt.Fprintf(d.IO.ErrOut, "Warning: screenshots upload: %d file(s) already in the target screenshot set (%s); uploading them again creates duplicates. Use --skip-existing to upload only missing files, --replace --confirm to replace the set, or --resume with the failure artifact to finish a failed upload. If the set already holds copies of the same file, --skip-existing keeps them and names them, and --replace stops and lists them.\n", len(duplicates), shared.SanitizeTerminal(strings.Join(duplicates, ", ")))
+}
+
+// recordScreenshotSets keeps the screenshot sets of the localization that an
+// upload lists to find its target.
+func recordScreenshotSets(access ScreenshotSetAccess, sets *[]asc.Resource[asc.AppScreenshotSetAttributes]) ScreenshotSetAccess {
+	list := access.List
+	if list == nil {
+		return access
+	}
+	access.List = func(ctx context.Context, client *asc.Client, localizationID string, requestContext asc.RequestContextFunc) (*asc.AppScreenshotSetsResponse, error) {
+		resp, err := list(ctx, client, localizationID, requestContext)
+		if err == nil && resp != nil {
+			*sets = resp.Data
+		}
+		return resp, err
+	}
+	return access
+}
+
+// countOtherScreenshots counts the screenshots that match no selected file by
+// name or content. Pass no files to match by content only.
+func countOtherScreenshots(existing []asc.Resource[asc.AppScreenshotAttributes], files []string, skipped []asc.AssetUploadResultItem) int {
+	names := make(map[string]bool, len(files))
+	for _, file := range files {
+		names[filepath.Base(file)] = true
+	}
+	matchedIDs := make(map[string]bool, len(skipped))
+	for _, item := range skipped {
+		matchedIDs[item.AssetID] = true
+	}
+	checksums := make(map[string]bool, len(skipped))
+	for _, screenshot := range existing {
+		if matchedIDs[screenshot.ID] {
+			checksums[strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum))] = true
+		}
+	}
+	count := 0
+	for _, screenshot := range existing {
+		if !names[screenshot.Attributes.FileName] && !checksums[strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum))] {
+			count++
+		}
+	}
+	return count
+}
+
+var screenshotDeviceFamilies = []string{"APP_IPHONE_", "APP_IPAD_", "APP_WATCH_", "IMESSAGE_APP_IPHONE_", "IMESSAGE_APP_IPAD_"}
+
+func sameScreenshotDeviceFamily(left, right string) bool {
+	return slices.ContainsFunc(screenshotDeviceFamilies, func(family string) bool {
+		return strings.HasPrefix(left, family) && strings.HasPrefix(right, family)
+	})
+}
+
+// warnOtherScreenshots names the screenshots of the device family that the
+// localization keeps next to the uploaded ones: others in the target set, and
+// those in the sets of other sizes. A new version starts with the screenshots
+// of the previous one, so they are easy to miss.
+func warnOtherScreenshots(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult], target asc.Resource[asc.AppScreenshotSetAttributes], sets []asc.Resource[asc.AppScreenshotSetAttributes], others int) {
+	var kept, advice []string
+	if others > 0 {
+		kept = append(kept, fmt.Sprintf("%d in %s", others, screenshotSetName(target.ID, cfg.DisplayType)))
+		if cfg.SkipExisting {
+			advice = append(advice, "to show only the files in --path there, first delete the extra copies if this command named any, then rerun with --replace --dry-run in place of --skip-existing, then with --replace --confirm")
+		} else {
+			advice = append(advice, "to show only the new ones there, rerun with --replace --dry-run, then with --replace --confirm")
+		}
+	}
+	otherSizes := false
+	for _, set := range sets {
+		displayType := set.Attributes.ScreenshotDisplayType
+		if set.ID == "" || set.ID == target.ID || strings.EqualFold(displayType, cfg.DisplayType) || !sameScreenshotDeviceFamily(displayType, cfg.DisplayType) {
+			continue
+		}
+		// The warning is extra: a failed read must not stop the upload.
+		screenshots, err := cfg.Client.GetAllAppScreenshots(ctx, set.ID, asc.WithAppScreenshotsRequestContext(cfg.RequestContext))
+		if err != nil || len(screenshots.Data) == 0 {
+			continue
+		}
+		kept = append(kept, fmt.Sprintf("%d in %s", len(screenshots.Data), screenshotSetName(set.ID, displayType)))
+		otherSizes = true
+	}
+	if len(kept) == 0 {
+		return
+	}
+	if otherSizes {
+		advice = append(advice, "check another size with asc screenshots list --set-id SET_ID and delete what should not show with asc screenshots delete --id SCREENSHOT_ID --confirm")
+	}
+	language := cfg.Locale
+	if language == "" {
+		language = fmt.Sprintf("localization %q", cfg.LocalizationID)
+	}
+	fmt.Fprintf(cfg.Deps.IO.ErrOut, "Warning: %s keeps screenshots that this upload does not change: %s; %s.\n", language, strings.Join(kept, ", "), strings.Join(advice, "; "))
 }
 
 func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult]) (screenshotUploadPreparedState, error) {
@@ -259,9 +359,11 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 
 	var (
 		set     asc.Resource[asc.AppScreenshotSetAttributes]
+		sets    []asc.Resource[asc.AppScreenshotSetAttributes]
 		created bool
 		err     error
 	)
+	cfg.Access = recordScreenshotSets(cfg.Access, &sets)
 	if cfg.DryRun {
 		set, err = findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
 	} else {
@@ -297,14 +399,21 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	files := cfg.Files
 	if cfg.SkipExisting {
 		var filterErr error
-		files, skippedResults, filterErr = filterExistingScreenshotFiles(cfg.Files, existingScreenshots, cfg.InspectCommand)
+		files, skippedResults, filterErr = filterExistingScreenshotFiles(cfg.Deps.IO.ErrOut, cfg.Files, existingScreenshots, cfg.InspectCommand)
 		if filterErr != nil {
 			return screenshotUploadPreparedState{}, filterErr
 		}
 	}
-	files, err = limitScreenshotUploadFilesForExistingSet(files, cfg.MaxScreenshots, existingScreenshots, false, set.ID, cfg.InspectCommand, cfg.ReplaceCommand, cfg.JSONRecovery)
+	files, err = limitScreenshotUploadFilesForExistingSet(files, cfg.MaxScreenshots, existingScreenshots, false, set.ID, cfg.DisplayType, cfg.InspectCommand, cfg.ReplaceCommand, cfg.JSONRecovery)
 	if err != nil {
 		return screenshotUploadPreparedState{}, err
+	}
+	if len(files) > 0 {
+		sameNameFiles := cfg.Files
+		if cfg.SkipExisting {
+			sameNameFiles = nil // a changed file is uploaded next to the old one
+		}
+		warnOtherScreenshots(ctx, cfg, set, sets, countOtherScreenshots(existingScreenshots, sameNameFiles, skippedResults))
 	}
 	if err := cfg.WriteTurn.begin(ctx); err != nil {
 		return screenshotUploadPreparedState{}, err
@@ -348,6 +457,7 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 		Files:          files,
 		SkippedResults: skippedResults,
 		OrderedIDs:     orderedIDs,
+		ExistingCount:  len(existingScreenshots),
 	}, nil
 }
 
@@ -383,7 +493,9 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 			})
 		}
 		results = append(results, prepared.SkippedResults...)
-		return buildAppScreenshotUploadResult(cfg.LocalizationID, prepared.Set, true, results), nil
+		result := buildAppScreenshotUploadResult(cfg.LocalizationID, prepared.Set, true, results)
+		result.ExistingCount = &prepared.ExistingCount
+		return result, nil
 	}
 
 	uploadCtx, cancel := cfg.UploadContext(withAssetUploadWork(ctx, prepared.Files))
@@ -398,13 +510,18 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 				progress.OrderedIDs = desiredIDs
 			}
 			uploadErr = err
+		} else {
+			progress.OrderedIDs = desiredIDs
 		}
 	}
 
 	results := append(append([]asc.AssetUploadResultItem{}, prepared.SkippedResults...), progress.Results...)
 	result := buildAppScreenshotUploadResult(cfg.LocalizationID, prepared.Set, false, results)
+	result.ExistingCount = &prepared.ExistingCount
 
 	if uploadErr == nil {
+		setCount := len(progress.OrderedIDs)
+		result.SetCount = &setCount
 		return result, nil
 	}
 
@@ -577,6 +694,9 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 		}
 	}
 	if uploadErr == nil {
+		uploadErr = settleRecordedScreenshots(uploadCtx, d.IO.ErrOut, client, len(artifact.Results), &result, &progress)
+	}
+	if uploadErr == nil {
 		finalizeAppScreenshotUploadResult(&result)
 		return result, nil
 	}
@@ -615,6 +735,41 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	result.FailureArtifactPath = writtenPath
 	return result, screenshotUploadRetryError(d, result, progress, artifact.Replace, uploadErr)
+}
+
+// settleRecordedScreenshots checks the screenshots among the first recorded
+// results that an earlier run uploaded but did not see processed. FAILED ones
+// move from the results to the pending assets. Others that are not delivered
+// stay in the results, so the next resume checks them again.
+func settleRecordedScreenshots(ctx context.Context, stderr io.Writer, client *asc.Client, recorded int, result *asc.AppScreenshotUploadResult, progress *screenshotUploadProgress) error {
+	var errs []error
+	kept := make([]asc.AssetUploadResultItem, 0, len(result.Results))
+	for i, item := range result.Results {
+		if i >= recorded || item.Skipped || !strings.EqualFold(strings.TrimSpace(item.State), "UPLOAD_COMPLETE") {
+			kept = append(kept, item)
+			continue
+		}
+		state, err := waitForScreenshotDelivery(ctx, stderr, client, item.AssetID, "")
+		if err == nil {
+			item.State = state
+			kept = append(kept, item)
+			continue
+		}
+		errs = append(errs, err)
+		progress.Refused = append(progress.Refused, asc.AssetUploadFailureItem{FileName: item.FileName, FilePath: item.FilePath, Error: err.Error()})
+		if !strings.EqualFold(state, "FAILED") {
+			kept = append(kept, item)
+			if ctx.Err() != nil {
+				kept = append(kept, result.Results[i+1:]...)
+				break
+			}
+			continue
+		}
+		progress.PendingFiles = append(progress.PendingFiles, item.FilePath)
+		progress.PendingAssets = append(progress.PendingAssets, screenshotPendingAsset{AssetID: item.AssetID, FileName: item.FileName, FilePath: item.FilePath, State: "FAILED"})
+	}
+	result.Results = kept
+	return errors.Join(errs...)
 }
 
 func splitSkippedScreenshotResults(results []asc.AssetUploadResultItem) ([]asc.AssetUploadResultItem, []asc.AssetUploadResultItem) {

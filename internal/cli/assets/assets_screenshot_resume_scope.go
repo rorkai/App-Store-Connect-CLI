@@ -287,6 +287,13 @@ func getScreenshotDelivery(ctx context.Context, client *asc.Client, assetID stri
 	if found == nil {
 		return nil, screenshotStateConflict(fmt.Errorf("screenshot %q is missing from the selected set", assetID))
 	}
+	if screenshotSetState(found.Data) == "COMPLETE" && strings.TrimSpace(found.Data.Attributes.SourceFileChecksum) == "" {
+		read, err := getScopedAppScreenshot(ctx, client, assetID)
+		if err == nil && (read.Data.ID != assetID || read.Data.Type != asc.ResourceTypeAppScreenshots) {
+			err = screenshotUnverifiableResponse(fmt.Errorf("cannot verify screenshot %q in its own response", assetID))
+		}
+		return read, err
+	}
 	return found, nil
 }
 

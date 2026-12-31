@@ -39,7 +39,7 @@ func TestBuildsAddGroupsInternalGroupAddsGroup(t *testing.T) {
 	reg.Install()
 	registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Friends & Family","isInternalGroup":true}}]}`)
 	reg.Register(asctest.GET("/v1/builds/build-1"),
-		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`))
+		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false,"usesNonExemptEncryption":false}}}`))
 	registerGroupTester(reg, "group-internal")
 	registerAddGroupsPost(reg, "group-internal")
 
@@ -118,7 +118,7 @@ func TestBuildsAddGroupsNotesGroupsWithoutTesters(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{`+test.attributes+`}}]}`)
 			if strings.Contains(test.attributes, "isInternalGroup") {
-				reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`))
+				reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false,"usesNonExemptEncryption":false}}}`))
 			} else {
 				registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_TESTING")
 			}

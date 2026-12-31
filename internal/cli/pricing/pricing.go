@@ -724,6 +724,7 @@ func newPricingAvailabilityCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs.Var(&availableInNewTerritories, "available-in-new-territories", "Automatically make app available in new territories: true or false (required)")
 	territory := shared.OnceCSVFlag(fs, "territory", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names, e.g., US,USA,France; required unless --all-territories)")
 	allTerritories := fs.Bool("all-territories", false, "Apply --available to every territory in Apple's current territory catalog (mutually exclusive with --territory)")
+	excludeTerritories := shared.BindExcludeTerritoriesFlag(fs)
 	var available shared.OptionalBool
 	fs.Var(&available, "available", "Set availability for specified territories: true or false (required)")
 	releaseDate := fs.String("release-date", "", "Pre-order release date for the selected territories (YYYY-MM-DD); requires --available true and --pre-order-enabled true")
@@ -742,7 +743,8 @@ Creates the initial app availability record through the public App Store Connect
 API. Every current territory is included: selected territories use --available,
 and unselected territories are initialized as unavailable. --all-territories
 selects every territory in Apple's current territory catalog instead of a
---territory list. Once created, use "asc pricing availability edit" to update
+--territory list, and --exclude-territories leaves some of them out, so they are
+initialized as unavailable. Once created, use "asc pricing availability edit" to update
 the record.
 
 --release-date and --pre-order-enabled set those attributes on the selected
@@ -754,6 +756,7 @@ follow-up. Both require --available true, and --release-date also requires
 Examples:
   asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available true --available-in-new-territories true
   asc pricing availability create --app "123456789" --all-territories --available true --available-in-new-territories true
+  asc pricing availability create --app "123456789" --all-territories --exclude-territories "CHN" --available true --available-in-new-territories true
   asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available true --available-in-new-territories true --release-date "2026-12-01" --pre-order-enabled true
   asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available false --available-in-new-territories false
   asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available true --available-in-new-territories true --if-exists skip
@@ -762,8 +765,9 @@ Examples:
 the app already has an availability record. fail (default) returns the error.
 skip reads the existing record back, prints it, and exits 0 without changing
 it. update applies --territory (or, with --all-territories, every territory in
-the existing record) and --available to the existing record through the same
-path as "asc pricing availability edit"; Apple exposes no update for
+the existing record except --exclude-territories, which stay as they are) and
+--available to the existing record through the same path as
+"asc pricing availability edit"; Apple exposes no update for
 availableInNewTerritories, so on update that flag is only verified against the
 existing policy. Any other 409, including Apple's rejection of public-API
 bootstrap, keeps failing.`,
@@ -815,6 +819,11 @@ bootstrap, keeps failing.`,
 				return shared.MissingRequiredUsageError("--available")
 			}
 
+			excluded, err := excludeTerritories.Resolve(d, *allTerritories)
+			if err != nil {
+				return err
+			}
+
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip, shared.IfExistsUpdate)
 			if err != nil {
 				return err
@@ -855,7 +864,7 @@ bootstrap, keeps failing.`,
 			defer cancel()
 
 			availableInNewTerritoriesValue := availableInNewTerritories.Value()
-			territoryAvailabilities, err := initialTerritoryAvailabilities(requestCtx, client, territories, *allTerritories, selection)
+			territoryAvailabilities, err := initialTerritoryAvailabilities(requestCtx, client, territories, *allTerritories, excluded, selection)
 			if err != nil {
 				return fmt.Errorf("pricing availability create: %w", err)
 			}
@@ -892,6 +901,7 @@ bootstrap, keeps failing.`,
 						AppID:                             resolvedAppID,
 						Territories:                       territories,
 						AllTerritories:                    *allTerritories,
+						ExcludedTerritories:               excluded,
 						Available:                         selection.Available,
 						ExpectedAvailableInNewTerritories: &availableInNewTerritoriesValue,
 						ErrorPrefix:                       "pricing availability create",
@@ -941,8 +951,16 @@ func newPricingAvailabilitySetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc pricing availability edit --app "123456789" --territory "US,France,DEU" --available true
   asc pricing availability edit --app "123456789" --all-territories --available true
+  asc pricing availability edit --app "123456789" --all-territories --exclude-territories "CHN" --available true
+
+To sell only in some territories, turn those on first and then the others off:
+  asc pricing availability edit --app "123456789" --territory "US,Canada" --available true
+  asc pricing availability edit --app "123456789" --all-territories --exclude-territories "US,Canada" --available false
 
 Note:
+  An edit changes only the territories it selects. --territory does not turn
+  the others off, and --exclude-territories leaves those territories as they
+  are now.
   This command only updates an existing app availability. If the app has no
   availability record yet, use "asc pricing availability create" first.
   An edit that would leave a live app unavailable in every territory is

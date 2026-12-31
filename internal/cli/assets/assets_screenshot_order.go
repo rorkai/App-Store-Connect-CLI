@@ -101,6 +101,14 @@ func resumeScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 		if len(remainingFiles) > 0 {
 			progress.FailedFile = remainingFiles[0]
 		}
+		for _, pending := range pendingAssets {
+			if strings.EqualFold(strings.TrimSpace(pending.State), "FAILED") {
+				progress.Refused = append(progress.Refused, asc.AssetUploadFailureItem{FileName: pending.FileName, FilePath: pending.FilePath, Error: fmt.Sprintf("screenshot %s failed processing; %v", pending.AssetID, errScreenshotReceiptCannotDelete)})
+			}
+		}
+		if len(progress.Refused) > 0 {
+			return progress, errScreenshotReceiptCannotDelete
+		}
 		return progress, screenshotStateConflict(fmt.Errorf("resume artifact contains multiple in-flight screenshot assets"))
 	}
 	if len(pendingAssets) == 1 {

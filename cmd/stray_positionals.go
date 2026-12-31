@@ -64,6 +64,29 @@ func strayPositionalOperands(analysis invocationAnalysis, commandName string) []
 	return operands
 }
 
+// flagThatTookAFlag returns the flag whose value is the spelling of another flag
+// of the same command, and that spelling. An unquoted empty shell variable does
+// this: in `--version-id $ID --output json`, --version-id takes --output and
+// json is left over. A value joined with = or read from an indirection was
+// meant, so the two spellings must follow each other in args.
+func flagThatTookAFlag(flagSet *flag.FlagSet, args []string) (string, string) {
+	name, taken := "", ""
+	flagSet.Visit(func(item *flag.Flag) {
+		value := item.Value.String()
+		other, ok := strings.CutPrefix(value, "--")
+		if !ok || name != "" || flagSet.Lookup(other) == nil {
+			return
+		}
+		for i := 1; i < len(args); i++ {
+			if args[i] == value && strings.HasPrefix(args[i-1], "-") && strings.TrimLeft(args[i-1], "-") == item.Name {
+				name, taken = "--"+item.Name, value
+				return
+			}
+		}
+	})
+	return name, taken
+}
+
 // commandAcceptsOperands reports whether a resolved leaf command takes
 // positional operands, from the reviewed list or from its own declared usage.
 // Consulting the usage string too means a command that documents an operand is

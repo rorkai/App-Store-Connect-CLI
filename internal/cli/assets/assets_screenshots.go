@@ -97,6 +97,7 @@ type screenshotUploadConfig[T any] struct {
 	Client         *asc.Client
 	AppID          string
 	LocalizationID string
+	Locale         string // names the language in warnings; empty if unknown
 	DisplayType    string
 	RootPath       string
 	Files          []string
@@ -104,6 +105,7 @@ type screenshotUploadConfig[T any] struct {
 	Replace        bool
 	DryRun         bool
 	MaxScreenshots int
+	ReportDeleted  bool // list replaced screenshots in successful results too
 	InspectCommand string
 	ReplaceCommand string
 	RequestContext func(context.Context) (context.Context, context.CancelFunc)
@@ -272,6 +274,8 @@ func buildFanoutLocalizationUploadResult(locale string, uploadResult asc.AppScre
 		SetID:                 uploadResult.SetID,
 		DisplayType:           uploadResult.DisplayType,
 		DryRun:                uploadResult.DryRun,
+		ExistingCount:         uploadResult.ExistingCount,
+		SetCount:              uploadResult.SetCount,
 		Total:                 uploadResult.Total,
 		Uploaded:              uploadResult.Uploaded,
 		Skipped:               uploadResult.Skipped,
@@ -338,6 +342,9 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 	}
 	if err := validateScreenshotDimensions(files, apiDisplayType); err != nil {
 		return zero, ClassifyMediaInputError(err, "--path")
+	}
+	if _, err := limitScreenshotUploadFiles(files, 0, trimmedPath); err != nil {
+		return zero, ClassifyMediaInputError(markMediaInput(err, shared.DiagnosticInvalidInput), "--path")
 	}
 
 	client, err := opts.ClientFactory()

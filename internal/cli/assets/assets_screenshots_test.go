@@ -631,7 +631,7 @@ func TestLimitScreenshotUploadFilesForExistingSetValidatesReplaceBeforeDelete(t 
 		files[i] = fmt.Sprintf("%02d.png", i+1)
 	}
 
-	_, err := limitScreenshotUploadFilesForExistingSet(files, 0, nil, true, "set-1", "", "", ScreenshotSetJSONRecovery{})
+	_, err := limitScreenshotUploadFilesForExistingSet(files, 0, nil, true, "set-1", "", "", "", ScreenshotSetJSONRecovery{})
 	if err == nil {
 		t.Fatal("expected replacement upload above Apple maximum to fail")
 	}
@@ -655,6 +655,7 @@ func TestLimitScreenshotUploadFilesForFullSetRejectsExplicitLimitWithUsableRemed
 		existing,
 		false,
 		"set-1",
+		"APP_IPHONE_65",
 		screenshotInspectionCommand("LOC_123"),
 		"",
 		ScreenshotSetJSONRecovery{},

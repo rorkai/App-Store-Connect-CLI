@@ -2224,6 +2224,26 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 	}
 }
 
+// Setup compares only what the caller gave, before it writes and when it
+// verifies the result.
+func TestIAPSetupRerunKeepsADescriptionThatWasNotGiven(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	fake := newExistingIAPSetupCatalog(t)
+	asctest.SwapDefaultTransport(t, fake)
+
+	stdout, stderr, err := runCommand(t, []string{
+		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
+		"--locale", "en-US", "--display-name", "Coins", "--output", "json",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v\nstdout=%s\nstderr=%s", err, stdout, stderr)
+	}
+	if len(fake.writes) != 0 || !strings.Contains(stdout, `"localizationId":"loc-1"`) {
+		t.Fatalf("writes = %v, stdout = %s", fake.writes, stdout)
+	}
+}
+
 func TestIAPSetupRerunCreatesOnlyMissingAvailability(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

@@ -286,11 +286,11 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("metadata pull: read %s: %w", scope.name, err)
 				}
-				data, err := encodeMetadataSettingFile(scope, values)
+				plan, err := pulledMetadataSettingPlan(dirValue, scope, values)
 				if err != nil {
 					return fmt.Errorf("metadata pull: %w", err)
 				}
-				plans = append(plans, WritePlan{Path: filepath.Join(dirValue, scope.fileName), Contents: data})
+				plans = append(plans, plan)
 			} else if len(settingScopes) > 1 {
 				settingCtx, cancelSettings := context.WithCancel(ctx)
 				defer cancelSettings()
@@ -331,11 +331,11 @@ Examples:
 					return canceledErr
 				}
 				for index, scope := range settingScopes {
-					data, err := encodeMetadataSettingFile(scope, settingValues[index])
+					plan, err := pulledMetadataSettingPlan(dirValue, scope, settingValues[index])
 					if err != nil {
 						return fmt.Errorf("metadata pull: %w", err)
 					}
-					plans = append(plans, WritePlan{Path: filepath.Join(dirValue, scope.fileName), Contents: data})
+					plans = append(plans, plan)
 				}
 			}
 			var assetFiles []storeassets.ExportFile
@@ -460,7 +460,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 			if err != nil {
 				return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: failed to inspect %s: %w", plan.Path, err), "--dir", "")
 			}
-			if sameJSONValues(existing, plan.Contents) {
+			if sameJSONValues(existing, plan.Contents) || sameJSONValues(existing, plan.earlierContents) {
 				continue
 			}
 		}

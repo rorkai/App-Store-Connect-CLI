@@ -50,7 +50,7 @@ Examples:
 func newBuildsTestNotesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
-	selectors := bindTestNotesBuildSelectorFlags(d, fs)
+	selectors := bindTestNotesBuildSelectorFlags(d, fs, true)
 	locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
@@ -147,7 +147,7 @@ Examples:
 func newBuildsTestNotesViewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("view", flag.ExitOnError)
 
-	selectors := bindTestNotesBuildSelectorFlags(d, fs)
+	selectors := bindTestNotesBuildSelectorFlags(d, fs, true)
 	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "betaBuildLocalizations", "Localization ID (low-level escape hatch)")
 	shared.BindFlagAlias(fs, "id", "localization-id")
 	locale := fs.String("locale", "", "Locale (e.g., en-US, required with build selectors)")
@@ -208,7 +208,7 @@ Examples:
 func newBuildsTestNotesCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("create", flag.ExitOnError)
 
-	selectors := bindTestNotesBuildSelectorFlags(d, fs)
+	selectors := bindTestNotesBuildSelectorFlags(d, fs, false)
 	locale := fs.String("locale", "", "Locale (e.g., en-US)")
 	whatsNew := fs.String("whats-new", "", "What to Test notes")
 	fromDir := fs.String("from-dir", "", "Directory with one UTF-8 text file per App Store language (en-US.txt), instead of --locale and --whats-new")
@@ -321,7 +321,7 @@ func createTestNotesFromDir(ctx context.Context, d *shared.Deps, fs *flag.FlagSe
 func newBuildsTestNotesUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("update", flag.ExitOnError)
 
-	selectors := bindTestNotesBuildSelectorFlags(d, fs)
+	selectors := bindTestNotesBuildSelectorFlags(d, fs, false)
 	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "betaBuildLocalizations", "Localization ID (low-level escape hatch)")
 	shared.BindFlagAlias(fs, "id", "localization-id")
 	locale := fs.String("locale", "", "Locale (e.g., en-US, required with build selectors)")
@@ -412,7 +412,7 @@ Examples:
 func newBuildsTestNotesDeleteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("delete", flag.ExitOnError)
 
-	selectors := bindTestNotesBuildSelectorFlags(d, fs)
+	selectors := bindTestNotesBuildSelectorFlags(d, fs, false)
 	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "betaBuildLocalizations", "Localization ID (low-level escape hatch)")
 	shared.BindFlagAlias(fs, "id", "localization-id")
 	locale := fs.String("locale", "", "Locale (e.g., en-US, required with build selectors)")
@@ -482,7 +482,11 @@ Examples:
 	}
 }
 
-func bindTestNotesBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet) testNotesBuildSelectorFlags {
+func bindTestNotesBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet, reads bool) testNotesBuildSelectorFlags {
+	platformUsage := "Platform (required with --build-number): IOS, MAC_OS, TV_OS, VISION_OS"
+	if reads {
+		platformUsage = readPlatformUsage
+	}
 	return testNotesBuildSelectorFlags{
 		buildSelectorFlags: bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{
 			buildIDUsage:     "Build ID",
@@ -490,7 +494,8 @@ func bindTestNotesBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet) testNotes
 			latestUsage:      "Resolve the latest matching build for --app context",
 			versionUsage:     "App version string (e.g., 1.2.3)",
 			buildNumberUsage: "Build number (CFBundleVersion)",
-			platformUsage:    "Platform (required with --build-number): IOS, MAC_OS, TV_OS, VISION_OS",
+			platformUsage:    platformUsage,
+			reads:            reads,
 		}),
 	}
 }

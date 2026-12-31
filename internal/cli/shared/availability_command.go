@@ -59,6 +59,7 @@ func NewAvailabilitySetCommand(config AvailabilitySetCommandConfig) *ffcli.Comma
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
 	territory := BindOnceCSVFlag(fs, "territory", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names, e.g., US,USA,France)")
 	allTerritories := fs.Bool("all-territories", false, "Apply to all territories (overrides --territory)")
+	excludeTerritories := BindExcludeTerritoriesFlag(fs)
 	var available OptionalBool
 	fs.Var(&available, "available", "Set availability: true or false")
 	var availableInNewTerritories OptionalBool
@@ -87,6 +88,10 @@ func NewAvailabilitySetCommand(config AvailabilitySetCommandConfig) *ffcli.Comma
 			if !available.IsSet() {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --available is required (true or false)")
 				return MissingRequiredUsageError("--available")
+			}
+			excluded, err := excludeTerritories.Resolve(d, *allTerritories)
+			if err != nil {
+				return err
 			}
 			var territories []string
 			if !*allTerritories {
@@ -120,6 +125,7 @@ func NewAvailabilitySetCommand(config AvailabilitySetCommandConfig) *ffcli.Comma
 				AppID:                             resolvedAppID,
 				Territories:                       territories,
 				AllTerritories:                    *allTerritories,
+				ExcludedTerritories:               excluded,
 				Available:                         availableValue,
 				ExpectedAvailableInNewTerritories: expectedAvailableInNewTerritories,
 				ErrorPrefix:                       config.ErrorPrefix,
@@ -274,6 +280,7 @@ type availabilityUpdateRequest struct {
 	AppID                             string
 	Territories                       []string
 	AllTerritories                    bool
+	ExcludedTerritories               []string
 	Available                         bool
 	ExpectedAvailableInNewTerritories *bool
 	ErrorPrefix                       string
@@ -393,6 +400,11 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			territoryIDs = append(territoryIDs, territoryID)
 		}
 		sort.Strings(territoryIDs)
+		territoryIDs, err = ExcludeTerritoryIDs(territoryIDs, request.ExcludedTerritories)
+		if err != nil {
+			return nil, summary, fmt.Errorf("%s: %w", request.ErrorPrefix, err)
+		}
+		noteExcludedAvailableTerritories(stderr, territoryMap, request)
 		targets = make([]availabilityEditTarget, 0, len(territoryIDs))
 		for _, territoryID := range territoryIDs {
 			availability := territoryMap[territoryID]
@@ -525,6 +537,23 @@ func availabilityWord(available bool) string {
 		return "available"
 	}
 	return "unavailable"
+}
+
+// noteExcludedAvailableTerritories names the excluded territories that stay on
+// sale, because leaving one out of an edit does not turn it off.
+func noteExcludedAvailableTerritories(stderr io.Writer, territories map[string]asc.Resource[asc.TerritoryAvailabilityAttributes], request availabilityUpdateRequest) {
+	available := make([]string, 0, len(request.ExcludedTerritories))
+	for _, territoryID := range request.ExcludedTerritories {
+		if territories[territoryID].Attributes.Available {
+			available = append(available, territoryID)
+		}
+	}
+	if !request.Available || len(available) == 0 {
+		return
+	}
+	list := strings.Join(available, ",")
+	fmt.Fprintf(stderr, "Note: excluded territories are not changed, and the app is available in %s now. To make it unavailable there: asc pricing availability edit --app %s --territory %s --available false\n",
+		list, ShellQuoteFlagValueOr(request.AppID, "APP_ID"), list)
 }
 
 // endsSales reports whether making targets unavailable takes the app from being
@@ -905,6 +934,8 @@ type TerritoryAvailabilityUpdateRequest struct {
 	Territories []string
 	// AllTerritories applies the change to every territory in the record.
 	AllTerritories bool
+	// ExcludedTerritories lists the territories AllTerritories leaves unchanged.
+	ExcludedTerritories []string
 	// Available is the availability value applied to the selected territories.
 	Available bool
 	// ExpectedAvailableInNewTerritories, when set, verifies the record's
