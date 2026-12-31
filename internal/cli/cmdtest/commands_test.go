@@ -446,7 +446,7 @@ func TestBuildsGroupValidationErrors(t *testing.T) {
 		{
 			name:    "builds add-groups confirm requires submit",
 			args:    []string{"builds", "add-groups", "--build-id", "BUILD_123", "--group", "GROUP_123", "--confirm"},
-			wantErr: "Error: --confirm requires --submit",
+			wantErr: "Error: --confirm requires --submit. Leave out --confirm to only add the groups, or add --submit to also submit the build for beta app review.",
 		},
 		{
 			name:    "builds remove-groups missing build id",
@@ -2692,7 +2692,7 @@ func TestPublishValidationErrors(t *testing.T) {
 		{
 			name:    "publish testflight confirm requires submit",
 			args:    []string{"publish", "testflight", "--app", "APP_123", "--build-id", "BUILD_123", "--group", "GROUP_ID", "--confirm"},
-			wantErr: "Error: --confirm requires --submit",
+			wantErr: "Error: --confirm requires --submit. Leave out --confirm to only distribute the build, or add --submit to also submit it for beta app review.",
 		},
 		{
 			name:    "publish testflight confirm invalid value",
@@ -2717,7 +2717,7 @@ func TestPublishValidationErrors(t *testing.T) {
 		{
 			name:    "publish appstore confirm requires submit",
 			args:    []string{"publish", "appstore", "--app", "APP_123", "--ipa", "app.ipa", "--version", "1.0.0", "--dry-run", "--confirm"},
-			wantErr: "Error: --confirm requires --submit",
+			wantErr: "Error: --confirm requires --submit. Leave out --confirm to publish without a review submission, or add --submit to also submit the version.",
 		},
 		{
 			name:    "publish testflight invalid poll interval",

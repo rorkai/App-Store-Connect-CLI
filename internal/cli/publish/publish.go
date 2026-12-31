@@ -259,8 +259,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--confirm")
 				}
 				if *confirm && !*submit {
-					fmt.Fprintln(d.IO.ErrOut, "Error: --confirm requires --submit")
-					return flag.ErrHelp
+					return shared.WithDiagnostic(d.InvalidUsageError("--confirm requires --submit. Leave out --confirm to only distribute the build, or add --submit to also submit it for beta app review."), shared.DiagnosticInvalidInput, "--confirm")
 				}
 
 				if setFlags["from-dir"] {
@@ -879,8 +878,7 @@ Examples:
 				return shared.MissingRequiredUsageError("--confirm")
 			}
 			if *confirm && !*submit {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm requires --submit")
-				return flag.ErrHelp
+				return shared.WithDiagnostic(d.InvalidUsageError("--confirm requires --submit. Leave out --confirm to publish without a review submission, or add --submit to also submit the version."), shared.DiagnosticInvalidInput, "--confirm")
 			}
 
 			appSelector := d.ResolveAppSelector(*appID)
