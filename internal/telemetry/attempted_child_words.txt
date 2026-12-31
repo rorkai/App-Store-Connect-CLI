@@ -134,6 +134,7 @@ export-options
 export-to-config
 external-beta-releases
 external-purchase
+extract
 feedback
 file-sizes
 finance

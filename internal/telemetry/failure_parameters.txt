@@ -580,6 +580,7 @@
 --local
 --local-build-number-floor
 --locale
+--locale-map
 --locales
 --localization-fields
 --localization-id
@@ -630,6 +631,7 @@
 --multi-seat-status
 --multiplier
 --name
+--name-pattern
 --negative-keyword
 --network
 --new-password-file
@@ -1067,6 +1069,7 @@
 --territory-availability
 --territory-fields
 --territory-limit
+--test-id
 --test-iterations
 --test-notes
 --test-plan

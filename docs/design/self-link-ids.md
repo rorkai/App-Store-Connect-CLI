@@ -256,6 +256,7 @@ carried past flag parsing on purpose, so callers keep a plain `*string`.
   type-dependent flags above.
 - `asc versions rating-reset` runs against a web session, so it is excluded
   with the other `asc web` surfaces.
+- `asc screenshots extract --test-id` names a test in an Xcode result bundle.
 - `asc screenshots review-approve --id` names an entry in the local review
   manifest, and `asc reviews ratings --app` and the `asc apps public`
   commands query the public App Store rather than the App Store Connect API.
