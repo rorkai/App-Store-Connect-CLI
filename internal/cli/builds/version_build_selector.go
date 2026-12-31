@@ -154,6 +154,11 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 	waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, *s.timeout)
 	defer cancel()
 
+	failure := shared.BuildProcessingFailureContext{
+		AppID:        selector.AppID,
+		ShortVersion: selector.Version,
+		Platform:     selector.Platform,
+	}
 	if buildID == "" {
 		otherVersion := ""
 		if selector.BuildNumber != "" {
@@ -180,13 +185,11 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 		}
 		reportSelectedVersionBuild(s.d.IO.ErrOut, buildResp, selector)
 		buildID = strings.TrimSpace(buildResp.Data.ID)
+		if _, err := finalBuildState(buildResp, true); err != nil {
+			return "", buildProcessingFailureError(waitCtx, client, buildID, buildResp, buildProcessingState(buildResp), failure)
+		}
 	}
 
-	failure := shared.BuildProcessingFailureContext{
-		AppID:        selector.AppID,
-		ShortVersion: selector.Version,
-		Platform:     selector.Platform,
-	}
 	// The scope check after this wait reads the build by ID as well.
 	observed := &buildWaitObservation{needsID: s.buildIDValue() == ""}
 	buildResp, err := waitForBuildProcessingState(waitCtx, s.d, client, buildID, *s.pollInterval, true, failure, observed)

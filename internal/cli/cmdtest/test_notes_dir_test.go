@@ -33,6 +33,7 @@ func writeTestNotesDir(t *testing.T, files map[string]string) string {
 type testNotesDirFake struct {
 	refuse  map[string]bool
 	lost    map[string]bool
+	noApp   map[string]bool // languages the app lacks and cannot get: that answer is cut off
 	notes   map[string]string
 	writes  []string
 	uploads int
@@ -63,7 +64,12 @@ func (f *testNotesDirFake) RoundTrip(req *http.Request) (*http.Response, error) 
 		return jsonResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`)
 	case "GET /v1/betaGroups/group-1/relationships/builds":
 		return jsonResponse(http.StatusOK, `{"data":[]}`)
+	case "POST /v1/betaAppLocalizations":
+		return jsonResponse(http.StatusCreated, `{"data":`)
 	case "GET /v1/betaAppLocalizations":
+		if f.noApp[req.URL.Query().Get("filter[locale]")] {
+			return jsonResponse(http.StatusOK, `{"data":[]}`)
+		}
 		return jsonResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"betaAppLocalizations","id":"bal-1","attributes":{"locale":%q}}]}`, req.URL.Query().Get("filter[locale]")))
 	case "GET /v1/builds/build-1/betaBuildLocalizations":
 		data := []string{}
@@ -131,6 +137,22 @@ func TestPublishTestflightFromDirSavesEveryLanguageBeforeGroups(t *testing.T) {
 	}
 	if got := fake.notes["en-US"]; got != "Try the new editor\nand sharing" {
 		t.Fatalf("en-US notes = %q", got)
+	}
+}
+
+func TestTestNotesFromDirReceiptFollowsTheNotesWrite(t *testing.T) {
+	dir := writeTestNotesDir(t, map[string]string{"de-DE.txt": "Probieren", "en-US.txt": "Try it", "fr-FR.txt": "Essayez"})
+	fake := &testNotesDirFake{refuse: map[string]bool{"en-US": true}, lost: map[string]bool{"de-DE": true}, noApp: map[string]bool{"fr-FR": true}, notes: map[string]string{}}
+	stdout, stderr, code := runWithDeps(t, stubClient(t, fake), "publish", "testflight", "--app", "123456789", "--build-id", "build-1", "--group", "group-1", "--from-dir", dir, "--output", "json")
+	var receipt asc.TestFlightPublishResult
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatalf("decode receipt: %v; stdout %q, stderr %q", err, stdout, stderr)
+	}
+	if code == 0 || receipt.Status != "partial" || !slices.Equal(receipt.SavedTestNotesLocales, []string{"de-DE"}) {
+		t.Fatalf("exit %d, receipt %+v, want a partial result for the confirmed language", code, receipt)
+	}
+	if !slices.Equal(receipt.FailedTestNotesLocales, []string{"en-US", "fr-FR"}) || len(receipt.UnconfirmedTestNotesLocales) != 0 {
+		t.Fatalf("receipt %+v, want fr-FR failed because its notes were never sent", receipt)
 	}
 }
 

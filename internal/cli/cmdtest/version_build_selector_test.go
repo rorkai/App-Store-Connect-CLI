@@ -965,6 +965,26 @@ func TestVersionsAttachBuildWaitContinuesUntilListedBuildIsReadableByID(t *testi
 	}
 }
 
+func TestVersionsAttachBuildWaitStopsWhenListedBuildAlreadyFailed(t *testing.T) {
+	transport := &versionTrainTransport{t: t, platform: "IOS", builds: func(*http.Request) string {
+		return buildsCollection("build-46", "46", "FAILED")
+	}}
+	flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case strings.HasPrefix(req.URL.Path, "/v1/builds/build-46"):
+			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-46'"}]}`)
+		case req.URL.Query().Get("include") == "buildUpload" || strings.HasSuffix(req.URL.Path, "/buildUploads"):
+			return jsonResponse(http.StatusOK, `{"data":[]}`)
+		}
+		return transport.RoundTrip(req)
+	})
+	code, _, stderr := runVersionBuildSelector(t, flow,
+		"versions", "attach-build", "--app", "123456789", "--version", "1.2.0", "--build-number", "46", "--wait")
+	if code == rootcmd.ExitSuccess || !strings.Contains(stderr, "build processing failed with state FAILED") || strings.Contains(stderr, "timed out") {
+		t.Fatalf("exit=%d stderr=%q, want the rejection without a wait", code, stderr)
+	}
+}
+
 // No wait can turn a build of another version into one of this version, so the
 // wait has to name it at once and again when it times out.
 func TestVersionsAttachBuildWaitNamesBuildUploadedAsOtherVersion(t *testing.T) {

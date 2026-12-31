@@ -1775,6 +1775,9 @@ func resumeCommittedUpload(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if err == nil && !journaledBuildMatches(scoped, appID, version, buildNumber, platform) {
 		return nil, fmt.Sprintf("build %s of journaled build upload %s is not build %s of version %s for %s in app %s", build.Data.ID, uploadID, buildNumber, version, platform, appID), nil
 	}
+	if err == nil && asc.BuildProcessingFailure(scoped) != nil {
+		return scoped, "", nil
+	}
 	return build, "", nil
 }
 
