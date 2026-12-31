@@ -102,6 +102,7 @@ asc testflight testers add --app APP_ID --email user@example.com --group "Beta"
 asc testflight testers add --app APP_ID --email user@example.com --group "Beta" --build-id BUILD_ID1,BUILD_ID2
 asc testflight testers add --email user@example.com --build-id BUILD_ID
 asc testflight testers view --id TESTER_ID
+asc testflight testers view --id TESTER_ID --include betaGroups --output json
 asc testflight testers groups list --id TESTER_ID
 asc testflight testers add-groups --id TESTER_ID --group GROUP_ID
 ```

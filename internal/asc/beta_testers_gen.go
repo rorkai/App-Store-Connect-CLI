@@ -232,8 +232,10 @@ func (c *Client) DeleteBetaTester(ctx context.Context, testerID string) error {
 }
 
 // GetBetaTester sends GET /v1/betaTesters/{id} (betaTesters_getInstance).
-func (c *Client) GetBetaTester(ctx context.Context, testerID string) (*BetaTesterResponse, error) {
+func (c *Client) GetBetaTester(ctx context.Context, testerID string, opts ...ViewOption) (*BetaTesterResponse, error) {
+	query := applyOptions(opts)
 	return getJSON[BetaTesterResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/betaTesters/%s", testerID),
+		Path:  fmt.Sprintf("/v1/betaTesters/%s", testerID),
+		Query: buildViewQuery(query),
 	})
 }

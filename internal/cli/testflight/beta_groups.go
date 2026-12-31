@@ -1204,18 +1204,7 @@ Examples:
 		IDUsage:     "Beta group ID",
 		IDType:      "betaGroups",
 		ErrorPrefix: "beta-groups view",
-		Flags: func(fs *flag.FlagSet) func() error {
-			value := shared.BindOnceCSVFlag(fs, "include", "Include related resources, comma-separated: "+strings.Join(betaGroupIncludeValues, ", "))
-			return func() (err error) {
-				if err := d.RejectBlankFlags(fs, "include"); err != nil {
-					return err
-				}
-				if include, err = shared.NormalizeSelection(value.String(), betaGroupIncludeValues, "--include"); err != nil {
-					return d.UsageErr(err)
-				}
-				return nil
-			}
-		},
+		Flags:       shared.IncludeFlag(d, &include, betaGroupIncludeValues...),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaGroup(ctx, id, asc.WithBetaGroupInclude(include))
 		},

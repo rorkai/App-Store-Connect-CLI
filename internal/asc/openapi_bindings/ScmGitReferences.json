@@ -5,7 +5,7 @@
     "ScmGitReferenceAttributes"
   ],
   "operations": [
-    {"operation":"scmGitReferences_getInstance","name":"GetScmGitReference","params":["referenceID"]}
+    {"operation":"scmGitReferences_getInstance","name":"GetScmGitReference","params":["referenceID"],"options":"ViewOption","query":"buildViewQuery","single":true}
   ],
   "refTypes": [
     {"schema":"CiGitRefKind","type":"string"}

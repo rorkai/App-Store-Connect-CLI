@@ -36,8 +36,9 @@ func (r *AppCategoriesResponse) GetData() any {
 
 // AppCategoryResponse is the response from app category detail endpoints.
 type AppCategoryResponse struct {
-	Data  AppCategory `json:"data"`
-	Links Links       `json:"links"`
+	Data     AppCategory     `json:"data"`
+	Links    Links           `json:"links"`
+	Included json.RawMessage `json:"included,omitempty"`
 }
 
 // appCategoriesQuery holds query parameters for app categories.

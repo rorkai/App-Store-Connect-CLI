@@ -214,14 +214,19 @@ func repositoryListOutput(repo *asc.ScmRepositoryResponse, err error) (*asc.ScmR
 }
 
 func newXcodeCloudScmRepositoriesGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud scm repositories view --id \"REPO_ID\"",
 		ShortHelp:  "View an SCM repository by ID.",
 		LongHelp: `View an SCM repository by ID.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints.
+
 Examples:
-  asc xcode-cloud scm repositories view --id "REPO_ID"`,
+  asc xcode-cloud scm repositories view --id "REPO_ID"
+  asc xcode-cloud scm repositories view --id "REPO_ID" --include defaultBranch --output json`,
 		IDFlag:           "id",
 		IDUsage:          "SCM repository ID",
 		IDType:           "scmRepositories",
@@ -230,8 +235,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, "scmProvider", "defaultBranch"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return repositoryListOutput(client.GetScmRepository(ctx, id))
+			return repositoryListOutput(client.GetScmRepository(ctx, id, asc.WithViewInclude(include)))
 		},
 	})
 }
@@ -400,14 +406,19 @@ Examples:
 }
 
 func newXcodeCloudScmGitReferencesGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud scm git-references view --id \"REF_ID\"",
 		ShortHelp:  "View an SCM git reference by ID.",
 		LongHelp: `View an SCM git reference by ID.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints.
+
 Examples:
-  asc xcode-cloud scm git-references view --id "REF_ID"`,
+  asc xcode-cloud scm git-references view --id "REF_ID"
+  asc xcode-cloud scm git-references view --id "REF_ID" --include repository --output json`,
 		IDFlag:           "id",
 		IDUsage:          "SCM git reference ID",
 		IDType:           "scmGitReferences",
@@ -416,8 +427,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, "repository"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetScmGitReference(ctx, id)
+			return client.GetScmGitReference(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }
@@ -438,14 +450,19 @@ Examples:
 }
 
 func newXcodeCloudScmPullRequestsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud scm pull-requests view --id \"PR_ID\"",
 		ShortHelp:  "View an SCM pull request by ID.",
 		LongHelp: `View an SCM pull request by ID.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints.
+
 Examples:
-  asc xcode-cloud scm pull-requests view --id "PR_ID"`,
+  asc xcode-cloud scm pull-requests view --id "PR_ID"
+  asc xcode-cloud scm pull-requests view --id "PR_ID" --include repository --output json`,
 		IDFlag:           "id",
 		IDUsage:          "SCM pull request ID",
 		IDType:           "scmPullRequests",
@@ -454,8 +471,9 @@ Examples:
 		ContextTimeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
+		Flags: shared.IncludeFlag(d, &include, "repository"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetScmPullRequest(ctx, id)
+			return client.GetScmPullRequest(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }

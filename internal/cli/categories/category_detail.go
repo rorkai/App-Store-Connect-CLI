@@ -14,6 +14,7 @@ import (
 
 // newCategoriesGetCommand returns the category get subcommand.
 func newCategoriesGetCommand(d *shared.Deps) *ffcli.Command {
+	var include []string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		FlagSetName: "categories view",
 		Name:        "view",
@@ -21,15 +22,21 @@ func newCategoriesGetCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:   "View an App Store category by ID.",
 		LongHelp: `View an App Store category by ID.
 
+--include adds the related resources to the response's "included" array, which
+only JSON output prints. For a relationship with many resources, Apple may
+include only some of them.
+
 Examples:
-  asc categories view --category-id "GAMES"`,
+  asc categories view --category-id "GAMES"
+  asc categories view --category-id "GAMES" --include subcategories --output json`,
 		IDFlag:           "category-id",
 		IDUsage:          "App category ID",
 		IDType:           "appCategories",
 		FetchErrorPrefix: "categories view",
 		Deps:             d,
+		Flags:            shared.IncludeFlag(d, &include, "subcategories", "parent"),
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetAppCategory(ctx, id)
+			return client.GetAppCategory(ctx, id, asc.WithViewInclude(include))
 		},
 	})
 }

@@ -1871,11 +1871,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc subscriptions groups versions localizations list --version-id VERSION_ID", "asc subscriptions groups versions localizations update --id LOCALIZATION_ID"},
 		},
 		{
-			name: "testflight testers view include",
-			args: []string{"testflight", "testers", "view", "--id", "TESTER_1", "--include", "DO_NOT_PRINT"},
-			want: []string{"asc testflight testers list", "--include apps,betaGroups,builds"},
-		},
-		{
 			name: "testflight testers builds list app",
 			args: []string{"testflight", "testers", "builds", "list", "--app", "DO_NOT_PRINT"},
 			want: []string{
@@ -2041,11 +2036,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "pricing schedule automatic-prices include",
 			args: []string{"pricing", "schedule", "automatic-prices", "--schedule", "SCHED_1", "--include", "DO_NOT_PRINT"},
 			want: []string{"has no --include", "Pass --resolved", "appPriceSchedules/SCHEDULE_ID/automaticPrices"},
-		},
-		{
-			name: "xcode-cloud workflows view include",
-			args: []string{"xcode-cloud", "workflows", "view", "--id", "WF_1", "--include", "DO_NOT_PRINT"},
-			want: []string{"has no --include", "asc xcode-cloud workflows repository --id WORKFLOW_ID", "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID"},
 		},
 		{
 			name: "root app flag",
