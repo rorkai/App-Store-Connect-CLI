@@ -2089,6 +2089,34 @@ func TestIAPSetupRerunReusesMatchingResourcesWithoutWrites(t *testing.T) {
 	}
 }
 
+// An older approved version with another display name comes first in the list,
+// and the editable version is on the next page.
+func TestIAPSetupRerunReconcilesTheNewestVersion(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	fake := newExistingIAPSetupCatalog(t)
+	const versionsPath = "/v2/inAppPurchases/iap-1/versions"
+	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.URL.Path == versionsPath && req.URL.Query().Get("cursor") == "":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchaseVersions","id":"ver-old","attributes":{"version":1,"state":"APPROVED"}}],"links":{"next":"https://api.appstoreconnect.apple.com`+versionsPath+`?cursor=2"}}`), nil
+		case req.URL.Path == versionsPath:
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchaseVersions","id":"ver-1","attributes":{"version":2,"state":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`), nil
+		case req.URL.Path == "/v1/inAppPurchaseVersions/ver-old/localizations":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchaseLocalizations","id":"loc-old","attributes":{"name":"Old","locale":"en-US"}}],"links":{}}`), nil
+		}
+		return fake.RoundTrip(req)
+	}))
+
+	stdout, stderr, err := runCommand(t, existingIAPSetupArgs(t))
+	if err != nil {
+		t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+	}
+	if !strings.Contains(stdout, `"versionId":"ver-1"`) || len(fake.writes) != 0 {
+		t.Fatalf("expected ver-1 reused without writes, got writes %v and %s", fake.writes, stdout)
+	}
+}
+
 func testIAPSetupRerunReusesMatchingResourcesWithoutWrites(t *testing.T, requestPricePointID string) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
