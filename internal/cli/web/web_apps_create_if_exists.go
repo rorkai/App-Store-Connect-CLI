@@ -86,8 +86,11 @@ func acceptedExistingAppNames(opts AppsCreateRunOptions) []string {
 		if candidate := autoRenameCandidate(opts.Name, suffix, attempt); candidate != "" {
 			names = append(names, candidate)
 		}
-		// Before 7.26.0, the name limit cut the number off a long suffix.
-		names = append(names, formatAppNameWithSuffix(opts.Name, fmt.Sprintf("%s-%d", suffix, attempt+1)))
+		// Before 7.26.0, the name limit cut the number off a long suffix. The
+		// first attempt has no number.
+		if attempt > 0 {
+			names = append(names, formatAppNameWithSuffix(opts.Name, fmt.Sprintf("%s-%d", suffix, attempt+1)))
+		}
 	}
 	return names
 }

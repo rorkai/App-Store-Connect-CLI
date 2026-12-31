@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -201,6 +202,9 @@ func (c *Client) SyncAppClipBundleIDCapability(ctx context.Context, req AppClipB
 
 	payload := buildAppClipBundleIDCapabilityPatchRequest(current, existing, req)
 	body, err = c.doIrisV1Request(ctx, http.MethodPatch, fmt.Sprintf("/bundleIds/%s", url.PathEscape(req.BundleID)), payload)
+	if unreadable, ok := errors.AsType[*UnreadableResponseError](err); ok {
+		return nil, newDeveloperBundleIDUnverifiedError("the update of Bundle ID %s could not be verified: %w", req.BundleID, unreadable)
+	}
 	if err != nil {
 		return nil, err
 	}
