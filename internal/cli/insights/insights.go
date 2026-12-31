@@ -313,6 +313,7 @@ type reportWeekWindow struct {
 type SalesMetrics struct {
 	RowCount                       int
 	UnitsColumnPresent             bool
+	InvalidUnits                   bool
 	DownloadUnitsAvailable         bool
 	DeveloperProceedsColumnPresent bool
 	CustomerPriceColumnPresent     bool
@@ -615,11 +616,11 @@ func dailySalesMetrics(thisData, prevData salesWeekMetrics, availabilityReason s
 	metrics = append(metrics, dailyCountMetricFromOptionalTotals(
 		"renewal_units",
 		thisData.SubscriptionColumnPresent && prevData.SubscriptionColumnPresent &&
-			thisData.UnitsColumnPresent && prevData.UnitsColumnPresent &&
+			thisData.UnitsAvailable() && prevData.UnitsAvailable() &&
 			availabilityReason == "",
 		thisData.RenewalUnitsTotal,
 		prevData.RenewalUnitsTotal,
-		resolveSalesReason("renewal units", availabilityReason, thisData.UnitsColumnPresent && thisData.SubscriptionColumnPresent, prevData.UnitsColumnPresent && prevData.SubscriptionColumnPresent),
+		resolveSalesReason("renewal units", availabilityReason, thisData.UnitsAvailable() && thisData.SubscriptionColumnPresent, prevData.UnitsAvailable() && prevData.SubscriptionColumnPresent),
 	))
 	thisSubscriptionProceedsAvailable := thisData.SubscriptionColumnPresent && developerProceedsAvailable(thisData, byCurrency)
 	prevSubscriptionProceedsAvailable := prevData.SubscriptionColumnPresent && developerProceedsAvailable(prevData, byCurrency)
@@ -642,11 +643,11 @@ func dailySalesMetrics(thisData, prevData salesWeekMetrics, availabilityReason s
 	metrics = append(metrics, dailyCountMetricFromOptionalTotals(
 		"subscription_units",
 		thisData.SubscriptionColumnPresent && prevData.SubscriptionColumnPresent &&
-			thisData.UnitsColumnPresent && prevData.UnitsColumnPresent &&
+			thisData.UnitsAvailable() && prevData.UnitsAvailable() &&
 			availabilityReason == "",
 		thisData.SubscriptionUnitsTotal,
 		prevData.SubscriptionUnitsTotal,
-		resolveSalesReason("subscription units", availabilityReason, thisData.UnitsColumnPresent && thisData.SubscriptionColumnPresent, prevData.UnitsColumnPresent && prevData.SubscriptionColumnPresent),
+		resolveSalesReason("subscription units", availabilityReason, thisData.UnitsAvailable() && thisData.SubscriptionColumnPresent, prevData.UnitsAvailable() && prevData.SubscriptionColumnPresent),
 	))
 	metrics = append(metrics, dailyMoneyMetric(
 		"subscription_developer_proceeds",
@@ -659,10 +660,10 @@ func dailySalesMetrics(thisData, prevData salesWeekMetrics, availabilityReason s
 	))
 	metrics = append(metrics, dailyCountMetricFromOptionalTotals(
 		"monetized_units",
-		thisData.UnitsColumnPresent && prevData.UnitsColumnPresent && availabilityReason == "",
+		thisData.UnitsAvailable() && prevData.UnitsAvailable() && availabilityReason == "",
 		thisData.MonetizedUnitsTotal,
 		prevData.MonetizedUnitsTotal,
-		resolveSalesReason("monetized units", availabilityReason, thisData.UnitsColumnPresent, prevData.UnitsColumnPresent),
+		resolveSalesReason("monetized units", availabilityReason, thisData.UnitsAvailable(), prevData.UnitsAvailable()),
 	))
 	metrics = append(metrics, dailyCountMetricFromOptionalTotals(
 		"report_rows",
@@ -697,17 +698,17 @@ func collectSalesMetrics(thisData salesWeekMetrics, thisErr error, prevData sale
 	))
 	metrics = append(metrics, countMetricFromOptionalTotals(
 		"monetized_units",
-		thisData.UnitsColumnPresent && prevData.UnitsColumnPresent && availabilityReason == "",
+		thisData.UnitsAvailable() && prevData.UnitsAvailable() && availabilityReason == "",
 		thisData.MonetizedUnitsTotal,
 		prevData.MonetizedUnitsTotal,
-		resolveSalesReason("monetized units", availabilityReason, thisData.UnitsColumnPresent, prevData.UnitsColumnPresent),
+		resolveSalesReason("monetized units", availabilityReason, thisData.UnitsAvailable(), prevData.UnitsAvailable()),
 	))
 	metrics = append(metrics, countMetricFromOptionalTotals(
 		"units",
-		thisData.UnitsColumnPresent && prevData.UnitsColumnPresent && availabilityReason == "",
+		thisData.UnitsAvailable() && prevData.UnitsAvailable() && availabilityReason == "",
 		thisData.UnitsTotal,
 		prevData.UnitsTotal,
-		resolveSalesReason("units", availabilityReason, thisData.UnitsColumnPresent, prevData.UnitsColumnPresent),
+		resolveSalesReason("units", availabilityReason, thisData.UnitsAvailable(), prevData.UnitsAvailable()),
 	))
 	thisProceedsAvailable, prevProceedsAvailable := developerProceedsAvailable(thisData, byCurrency), developerProceedsAvailable(prevData, byCurrency)
 	metrics = append(metrics, weeklyMoneyMetric(
@@ -967,6 +968,11 @@ func (a *salesReportAccumulator) add(row []string) {
 			if isRenewalRow {
 				metrics.RenewalUnitsTotal += value
 			}
+		} else {
+			metrics.InvalidUnits = true
+			if isAppRow && isInitialAppDownloadProductType(valueAtIndex(row, a.productTypeIdentifierIdx)) {
+				metrics.DownloadUnitsAvailable = false
+			}
 		}
 	}
 	var exactUnits *big.Rat
@@ -1024,6 +1030,11 @@ func normalizeCurrencyCode(value string) string {
 		}
 	}
 	return code
+}
+
+// UnitsAvailable reports whether every included row had a readable Units value.
+func (m SalesMetrics) UnitsAvailable() bool {
+	return m.UnitsColumnPresent && !m.InvalidUnits
 }
 
 func developerProceedsAvailable(metrics salesWeekMetrics, byCurrency bool) bool {

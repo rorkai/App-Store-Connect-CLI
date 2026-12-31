@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -913,5 +914,30 @@ func insightsGzipResponse(report string) asctest.Responder {
 			Body:       io.NopCloser(bytes.NewReader(compressed.Bytes())),
 			Header:     http.Header{"Content-Type": []string{"application/a-gzip"}},
 		}, nil
+	}
+}
+
+func TestSalesUnitsAreUnavailableWhenARowHasNoValidUnits(t *testing.T) {
+	const app = "foo\tcom.example.app\tapp-1\t\t \t%s\t0\tUSD\tUSD\t0"
+	for _, args := range [][]string{
+		{"analytics", "compare", "--source", "sales", "--from", "2026-02-17", "--to", "2026-02-18", "--frequency", "DAILY", "--by-currency"},
+		{"insights", "daily", "--date", "2026-02-18"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			for units, want := range map[string]string{"": "unavailable", "0": "ok"} {
+				reg := registerInsightsSalesReports(t, "DAILY", "2026-02-18", []string{fmt.Sprintf(app, units)}, "2026-02-17", []string{fmt.Sprintf(app, "5")})
+				stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), append(args, "--app", "app-1", "--vendor", "12345678", "--output", "json")...)
+				if err != nil || stderr != "" {
+					t.Fatalf("run error: %v, stderr=%q", err, stderr)
+				}
+				metrics := decodeInsightsMetrics(t, stdout)
+				if got := findMetric(t, metrics, "monetized_units")["status"]; got != want {
+					t.Fatalf("Units %q: monetized_units status = %v, want %s", units, got, want)
+				}
+				if got := findMetric(t, metrics, "report_rows")["status"]; got != "ok" {
+					t.Fatalf("Units %q: report_rows status = %v, want ok", units, got)
+				}
+			}
+		})
 	}
 }

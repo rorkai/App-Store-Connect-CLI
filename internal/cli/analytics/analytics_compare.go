@@ -455,6 +455,7 @@ func aggregateSalesMetrics(a, b insights.SalesMetrics) insights.SalesMetrics {
 	return insights.SalesMetrics{
 		RowCount:                       a.RowCount + b.RowCount,
 		UnitsColumnPresent:             a.UnitsColumnPresent && b.UnitsColumnPresent,
+		InvalidUnits:                   a.InvalidUnits || b.InvalidUnits,
 		DownloadUnitsAvailable:         a.DownloadUnitsAvailable && b.DownloadUnitsAvailable,
 		DeveloperProceedsColumnPresent: a.DeveloperProceedsColumnPresent && b.DeveloperProceedsColumnPresent,
 		CustomerPriceColumnPresent:     a.CustomerPriceColumnPresent && b.CustomerPriceColumnPresent,
@@ -480,10 +481,10 @@ func buildCompareMetrics(baseline, comparison insights.SalesMetrics, byCurrency 
 			baseline.DownloadUnitsAvailable, comparison.DownloadUnitsAvailable),
 		compareMetricFromValues("monetized_units", "count", "monetized units",
 			baseline.MonetizedUnitsTotal, comparison.MonetizedUnitsTotal,
-			baseline.UnitsColumnPresent, comparison.UnitsColumnPresent),
+			baseline.UnitsAvailable(), comparison.UnitsAvailable()),
 		compareMetricFromValues("units", "count", "units",
 			baseline.UnitsTotal, comparison.UnitsTotal,
-			baseline.UnitsColumnPresent, comparison.UnitsColumnPresent),
+			baseline.UnitsAvailable(), comparison.UnitsAvailable()),
 		compareMoneyMetric("developer_proceeds", "developer proceeds",
 			baseline.DeveloperProceeds, comparison.DeveloperProceeds,
 			baseline.DeveloperProceedsColumnPresent && (!byCurrency || baseline.UnitsColumnPresent),
@@ -494,12 +495,12 @@ func buildCompareMetrics(baseline, comparison insights.SalesMetrics, byCurrency 
 			comparison.CustomerPriceColumnPresent && (!byCurrency || comparison.UnitsColumnPresent), byCurrency),
 		compareMetricFromValues("subscription_units", "count", "subscription units",
 			baseline.SubscriptionUnitsTotal, comparison.SubscriptionUnitsTotal,
-			baseline.SubscriptionColumnPresent && baseline.UnitsColumnPresent,
-			comparison.SubscriptionColumnPresent && comparison.UnitsColumnPresent),
+			baseline.SubscriptionColumnPresent && baseline.UnitsAvailable(),
+			comparison.SubscriptionColumnPresent && comparison.UnitsAvailable()),
 		compareMetricFromValues("renewal_units", "count", "renewal units",
 			baseline.RenewalUnitsTotal, comparison.RenewalUnitsTotal,
-			baseline.SubscriptionColumnPresent && baseline.UnitsColumnPresent,
-			comparison.SubscriptionColumnPresent && comparison.UnitsColumnPresent),
+			baseline.SubscriptionColumnPresent && baseline.UnitsAvailable(),
+			comparison.SubscriptionColumnPresent && comparison.UnitsAvailable()),
 		compareMetricFromValues("report_rows", "count", "report rows",
 			float64(baseline.RowCount), float64(comparison.RowCount),
 			true, true),
@@ -510,11 +511,11 @@ func buildCompareMetrics(baseline, comparison insights.SalesMetrics, byCurrency 
 func compareMetricAvailabilityReason(metricLabel string, baselineAvailable, comparisonAvailable bool) string {
 	switch {
 	case !baselineAvailable && !comparisonAvailable:
-		return fmt.Sprintf("cannot derive %s for either period from the available report columns", metricLabel)
+		return fmt.Sprintf("cannot derive %s for either period from the report data", metricLabel)
 	case !baselineAvailable:
-		return fmt.Sprintf("cannot derive %s for the baseline period from the available report columns", metricLabel)
+		return fmt.Sprintf("cannot derive %s for the baseline period from the report data", metricLabel)
 	default:
-		return fmt.Sprintf("cannot derive %s for the comparison period from the available report columns", metricLabel)
+		return fmt.Sprintf("cannot derive %s for the comparison period from the report data", metricLabel)
 	}
 }
 
