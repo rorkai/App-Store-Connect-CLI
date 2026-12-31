@@ -450,15 +450,13 @@ func (c *Client) postCapabilityRequest(ctx context.Context, page *capabilityRequ
 }
 
 // Apple's confirmation reads "Thank you for your submission. We'll review your
-// request and contact you soon with a status update." The other wordings are
-// those a grant without review would use. A sentence about a condition, such as
-// "once your request has been received", confirms nothing.
+// request and contact you soon with a status update." Only a whole sentence of
+// these shapes confirms a request; a question or an instruction does not.
 var (
-	capabilityRequestThanks    = &lazyregexp.Regexp{Expr: `(?i)\bthank(s| you) for (your (submission|request|application)|submitting)\b|\b(request|submission|application|form) (has been|have been|was) (successfully )?(received|submitted|sent)\b|\bwe(['’]ve| have) received your (request|submission|application)\b|\b(entitlement|capability)\b.* (has|have) been (assigned|added|granted|enabled)\b`}
-	capabilityRequestCondition = &lazyregexp.Regexp{Expr: `(?i)\b(if|once|when|until|unless|before|after)\b`}
-	capabilityRequestFailed    = &lazyregexp.Regexp{Expr: `(?i)\b(errors?|problems?|unable|unavailable|try again|went wrong|fail(ed|s|ures?)?|den(y|ied)|declined|reject(ed)?|refused|invalid|incomplete|missing|unsuccessful(ly)?|neither|no (\w+ ){0,2}(request|submission|application|form)s?|unauthori[sz]ed|sorry|unfortunately|cannot|not|never|sign in|expired|maintenance|be back)\b|n['’]t\b`}
-	capabilityRequestSentence  = &lazyregexp.Regexp{Expr: `[^.!?]+`}
-	capabilityErrorClass       = regexp.MustCompile(`(?i)^(text-red|color-red|invalid|(.*[-_])?(error|errors|alert|warning)([-_].*)?)$`)
+	capabilityRequestThanks   = &lazyregexp.Regexp{Expr: `(?i)^(thank(s| you) for (your (submission|request|application)|submitting your (request|application))|your (request|submission|application) (has been|was) (successfully )?(received|submitted|sent)|we(['’]ve| have) received your (request|submission|application))[.!]?$`}
+	capabilityRequestFailed   = &lazyregexp.Regexp{Expr: `(?i)\b(errors?|problems?|unable|unavailable|try again|went wrong|fail(ed|s|ures?)?|den(y|ied)|declined|reject(ed)?|refused|invalid|incomplete|missing|unsuccessful(ly)?|neither|no (\w+ ){0,2}(request|submission|application|form)s?|unauthori[sz]ed|sorry|unfortunately|cannot|not|never|sign in|expired|maintenance|be back)\b|n['’]t\b`}
+	capabilityRequestSentence = &lazyregexp.Regexp{Expr: `[^.!?]+[.!?]*`}
+	capabilityErrorClass      = regexp.MustCompile(`(?i)^(text-red|color-red|invalid|(.*[-_])?(error|errors|alert|warning)([-_].*)?)$`)
 )
 
 type capabilityRequestVerdict struct {
@@ -489,8 +487,10 @@ func judgeCapabilityRequestAnswer(page *capabilityRequestPage, final *url.URL, b
 	}
 	message := strings.Join(texts, " ")
 	confirmed := !capabilityRequestFailed.MatchString(message) &&
-		slices.ContainsFunc(capabilityRequestSentence.FindAllString(message, -1), func(sentence string) bool {
-			return capabilityRequestThanks.MatchString(sentence) && !capabilityRequestCondition.MatchString(sentence)
+		slices.ContainsFunc(texts, func(text string) bool {
+			return slices.ContainsFunc(capabilityRequestSentence.FindAllString(text, -1), func(sentence string) bool {
+				return capabilityRequestThanks.MatchString(strings.TrimSpace(sentence))
+			})
 		})
 	if runes := []rune(message); len(runes) > 1000 {
 		message = string(runes[:1000]) + "…"
