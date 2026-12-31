@@ -147,26 +147,31 @@ func deleteScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 	if len(failures) == 0 {
 		return printErr
 	}
+	if printErr != nil {
+		return fmt.Errorf("screenshots delete: %w", errors.Join(append(failures, printErr)...))
+	}
 	err := failures[0]
 	if len(failures) > 1 {
 		// Every failure is printed; the first one sets the exit code.
 		_ = localeUploadFailure(d, "screenshots delete", failures)
 		err = shared.NewStderrReportedError(err)
-		var hint shared.JSONHint
-		if result.Failed > 0 {
-			hint = "Read results in the receipt: an entry with deleted false has an error and its screenshot may still exist. Find those screenshots with asc screenshots list, fix the cause, and rerun with only their IDs. "
-		}
-		if result.Failed < len(failures) {
-			hint += "Where results[].libraryImage has an error, the screenshot was deleted but its Asset Library image was not: check it with asc asset-library placements list --image-id IMAGE_ID --paginate, and delete the image only if no placement is listed."
-		}
-		err = shared.WithJSONRecoveryHint(err, shared.JSONHint(strings.TrimSpace(string(hint))))
 	}
-	err = fmt.Errorf("screenshots delete: %w", err)
-	if printErr != nil {
-		return errors.Join(err, printErr)
+	pruneFailed := result.Failed < len(failures)
+	switch {
+	case pruneFailed && result.Failed > 0:
+		err = shared.WithJSONRecoveryHint(err, screenshotsDeleteRetryHint+" "+screenshotsDeletePruneHint)
+	case pruneFailed:
+		err = shared.WithJSONRecoveryHint(err, screenshotsDeletePruneHint)
+	case len(failures) > 1:
+		err = shared.WithJSONRecoveryHint(err, screenshotsDeleteRetryHint)
 	}
-	return shared.NewReportedError(err)
+	return shared.NewReportedError(fmt.Errorf("screenshots delete: %w", err))
 }
+
+const (
+	screenshotsDeleteRetryHint shared.JSONHint = "Read results in the receipt: an entry with deleted false has an error and its screenshot may still exist. Find those screenshots with asc screenshots list, fix the cause, and rerun with only their IDs."
+	screenshotsDeletePruneHint shared.JSONHint = "Where results[].libraryImage has an error, the screenshot was deleted but its Asset Library image may still exist: check it with asc asset-library placements list --image-id IMAGE_ID --paginate, and delete the image only if no placement is listed."
+)
 
 // deleteScreenshot deletes one screenshot and, with pruneLibrary, the unplaced
 // Asset Library image it leaves behind. A non-nil image result means that the

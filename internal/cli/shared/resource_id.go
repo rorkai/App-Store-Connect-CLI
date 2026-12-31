@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -120,15 +119,10 @@ func (v *resourceIDValue) Set(raw string) error {
 
 func (v *resourceIDValue) setList(raw string) error {
 	values := strings.Split(raw, ",")
-	// The commas of one self-link's query, as in ?fields[x]=a,b, do not separate IDs.
-	if looksLikeHTTPURL(strings.TrimSpace(raw)) && strings.Contains(values[0], "?") && !slices.ContainsFunc(values[1:], func(value string) bool {
-		return looksLikeHTTPURL(strings.TrimSpace(value))
-	}) {
-		values = []string{raw}
-	}
 	for i, value := range values {
-		if len(values) > 1 && looksLikeHTTPURL(strings.TrimSpace(value)) && strings.Contains(value, "?") {
-			return fmt.Errorf("remove the query from the self-links in a comma-separated list")
+		// A comma after ? or # may belong to the link or separate the next ID.
+		if len(values) > 1 && looksLikeHTTPURL(strings.TrimSpace(value)) && strings.ContainsAny(value, "?#") {
+			return fmt.Errorf("remove everything from ? or # on from the self-link; commas separate IDs")
 		}
 		id, err := ResourceIDFromValue(value, v.resourceType)
 		switch {

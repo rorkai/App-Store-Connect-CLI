@@ -242,7 +242,9 @@ func TestBindResourceIDListFlag(t *testing.T) {
 	const link = "https://api.appstoreconnect.apple.com/v1/appScreenshots/"
 	for raw, want := range map[string]string{
 		"a, " + link + "b":           "a,b",
-		link + "a?fields[x]=c,d":     "a",
+		link + "a?include=c":         "a",
+		link + "a?include=c, d":      "error",
+		link + "a#c,d":               "error",
 		"":                           "",
 		link + "a%2Cb":               "error",
 		link + "%2C":                 "error",
