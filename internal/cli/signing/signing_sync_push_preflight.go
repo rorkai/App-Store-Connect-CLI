@@ -23,9 +23,9 @@ type signingStoredArtifact struct {
 	signingpkg.EncryptedFileMetadata
 	// importedProfileUUID identifies a stored profile without metadata.
 	importedProfileUUID string
-	// importedProfileName and importedAppID are read from the same content.
+	// importedProfileName and importedBundleID are read from the same content.
 	importedProfileName string
-	importedAppID       string
+	importedBundleID    string
 }
 
 // fetchSigningPushRepository fetches the encrypted store and authenticates
@@ -52,7 +52,9 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 		if metadata.Version == 0 && strings.HasPrefix(canonicalSigningPullPath(file), "profiles/") {
 			if profile, err := parseIdentityMobileProvision(plaintext); err == nil {
 				artifact.importedProfileUUID, artifact.importedProfileName = profile.UUID, profile.Name
-				artifact.importedAppID, _ = profile.Entitlements["application-identifier"].(string)
+				if bundleID, err := signingPullProfileBundleID(profile); err == nil {
+					artifact.importedBundleID = bundleID
+				}
 			}
 		}
 		stored[file] = artifact
@@ -126,7 +128,7 @@ func publishSigningPush(ctx context.Context, transport signingSyncTransport, sto
 
 // withImportedUUIDs fills in the UUID of a replaced profile that App Store
 // Connect no longer has. An imported profile has no resource ID, so its stored
-// copy is found by the name, which is unique in an account, and the app ID.
+// copy is found by its name and bundle ID, unless different profiles match.
 func (stored signingPushRepository) withImportedUUIDs(replaced []asc.Resource[asc.ProfileAttributes], bundleID string) []asc.Resource[asc.ProfileAttributes] {
 	replaced = slices.Clone(replaced)
 	for index := range replaced {
@@ -134,9 +136,15 @@ func (stored signingPushRepository) withImportedUUIDs(replaced []asc.Resource[as
 		if attributes.UUID != "" || attributes.Name == "" {
 			continue
 		}
+		uuids := make(map[string]struct{})
 		for _, artifact := range stored {
-			if artifact.importedProfileName == attributes.Name && strings.HasSuffix(artifact.importedAppID, "."+bundleID) {
-				attributes.UUID = artifact.importedProfileUUID
+			if artifact.importedProfileName == attributes.Name && artifact.importedBundleID == bundleID {
+				uuids[artifact.importedProfileUUID] = struct{}{}
+			}
+		}
+		if len(uuids) == 1 {
+			for uuid := range uuids {
+				attributes.UUID = uuid
 			}
 		}
 	}

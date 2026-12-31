@@ -245,6 +245,52 @@ func TestSigningSyncPushFinishesAnInterruptedReplacement(t *testing.T) {
 	}
 }
 
+func TestFetchSigningPushRepositoryMatchesImportedProfilesExactly(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		imported map[string]map[string]any // entitlements by UUID
+		want     string
+	}{
+		{"mac profile", map[string]map[string]any{"uuid-1": {"com.apple.application-identifier": "TEAM123.com.example.app"}}, "uuid-1"},
+		{"longer bundle ID", map[string]map[string]any{"uuid-1": {"application-identifier": "TEAM123.other.com.example.app"}}, ""},
+		{"two profiles", map[string]map[string]any{
+			"uuid-1": {"application-identifier": "TEAM123.com.example.app"}, "uuid-2": {"application-identifier": "TEAM123.com.example.app"},
+		}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			remoteURL, _ := newSigningSyncBareRemote(t)
+			seed := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "seed"), Branch: "main"}
+			if err := seed.Clone(context.Background(), true); err != nil {
+				t.Fatal(err)
+			}
+			certificate := mustSigningCertificate(t, testSigningRSAKey(t, 1), 1)
+			for uuid, entitlements := range test.imported {
+				content, err := plist.Marshal(map[string]any{
+					"UUID": uuid, "Name": "Dev", "ApplicationIdentifierPrefix": []string{"TEAM123"}, "Entitlements": entitlements,
+				}, plist.XMLFormat)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := seed.WriteEncryptedFile(filepath.Join("profiles", "development", uuid+".mobileprovision"), mustSignedCMS(t, content, certificate, testSigningRSAKey(t, 1)), "password"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := seed.CommitAndPush(context.Background(), "imported profiles"); err != nil {
+				t.Fatal(err)
+			}
+			store := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "push"), Branch: "main"}
+			stored, err := fetchSigningPushRepository(context.Background(), signingSyncGitTransport{repoURL: remoteURL, branch: "main", stderr: io.Discard}, store, "password")
+			if err != nil {
+				t.Fatal(err)
+			}
+			replaced := stored.withImportedUUIDs([]asc.Resource[asc.ProfileAttributes]{{ID: "OLD1", Attributes: asc.ProfileAttributes{Name: "Dev"}}}, "com.example.app")
+			if got := replaced[0].Attributes.UUID; got != test.want {
+				t.Fatalf("UUID = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestSigningSyncDeviceRefreshRefusesToOrphanStoredIdentity(t *testing.T) {
 	alice := mustSigningCertificate(t, testSigningRSAKey(t, 1), 1)
 	bob := mustSigningCertificate(t, testSigningRSAKey(t, 2), 2)
