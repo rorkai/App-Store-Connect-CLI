@@ -26,7 +26,7 @@ func CrashLogRecoveryHint(err error) string {
 		return ""
 	}
 	if failure.logUnavailable {
-		return "App Store Connect may have no crash log for this submission. Inspect the report with asc testflight crashes view --submission-id SUBMISSION_ID."
+		return "App Store Connect has no crash log for this submission. Apple may have removed the log because the report is old. Inspect the report with asc testflight crashes view --submission-id SUBMISSION_ID."
 	}
 	return "List crash submissions with asc testflight crashes list --app APP_ID --output json. Use a data[].id value with --submission-id."
 }
@@ -56,7 +56,7 @@ func crashLogBySubmissionFetchError(err error, submissionID string) error {
 	return shared.WithDiagnostic(
 		&shared.HintedError{
 			Err:  crashLogNotFoundError{error: fmt.Errorf("testflight crashes log: failed to fetch: %w", err), logUnavailable: true},
-			Hint: fmt.Sprintf("This crash submission has no crash log; App Store Connect stores none for it, so retrying will not help. `asc testflight crashes view --submission-id %s` shows the rest of the report.", quoted),
+			Hint: fmt.Sprintf("App Store Connect has no crash log for this submission. Apple may have removed the log because the report is old, so retrying will not help. `asc testflight crashes view --submission-id %s` shows the rest of the report.", quoted),
 		},
 		shared.DiagnosticResourceNotFound,
 		"",
