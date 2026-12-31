@@ -135,7 +135,37 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 	} else {
 		lines = append(lines, fmt.Sprintf("Retry with one of the listed version strings, or create it: %s", versionsCreateCommand(safeAppID, safeVersion, safePlatform)))
 	}
-	return withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines))
+	result := withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines))
+	var exact []appStoreVersionDiagnosticRow
+	for _, row := range listing.Rows {
+		if row.exactReadTarget && row.ID != "" && row.VersionString == version && (platform == "" || row.Platform == platform) {
+			exact = append(exact, row)
+		}
+	}
+	if len(exact) == 1 {
+		return &listedAppStoreVersionError{error: result, row: exact[0]}
+	}
+	return result
+}
+
+// listedAppStoreVersionError is a version that the filtered lookup did not
+// return although the app's version list has exactly one with that version
+// string and platform, as can happen right after it was created.
+type listedAppStoreVersionError struct {
+	error
+	row appStoreVersionDiagnosticRow
+}
+
+func (e *listedAppStoreVersionError) Unwrap() error { return e.error }
+
+// ListedAppStoreVersion returns the version that notFound's listing has under
+// the exact version string and platform the caller asked for.
+func ListedAppStoreVersion(notFound error) (id, state, platform string, ok bool) {
+	listed, ok := errors.AsType[*listedAppStoreVersionError](notFound)
+	if !ok {
+		return "", "", "", false
+	}
+	return listed.row.ID, listed.row.State, listed.row.Platform, true
 }
 
 // appStoreVersionNotFoundJSONHint is the JSON error's fixed recovery for a

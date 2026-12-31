@@ -1,0 +1,45 @@
+package cmdtest
+
+import (
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The version-string filter can miss a version that the app's version list
+// already has. The commands use that one exact match instead of reporting a
+// version they themselves list as not found.
+func TestVersionLookupUsesTheOneListedMatch(t *testing.T) {
+	const listed = `{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.0","appVersionState":"PREPARE_FOR_SUBMISSION"}}`
+	for _, test := range []struct {
+		args []string
+		read string
+	}{
+		{args: []string{"versions", "view", "--app", "123456789", "--version", "1.2.0", "--platform", "IOS"}, read: "/v1/appStoreVersions/version-1"},
+		{args: []string{"localizations", "list", "--app", "123456789", "--version", "1.2.0"}, read: "/v1/appStoreVersions/version-1/appStoreVersionLocalizations"},
+		{args: []string{"validate", "--app", "123456789", "--version", "1.2.0", "--platform", "IOS"}},
+		{args: []string{"review", "status", "--app", "123456789", "--version", "1.2.0"}, read: "/v1/appStoreVersions/version-1"},
+	} {
+		t.Run(test.args[0], func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			var paths []string
+			_, stderr, code := runWithDeps(t, stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				paths = append(paths, req.URL.Path)
+				switch {
+				case req.URL.Path == "/v1/apps/123456789/appStoreVersions" && req.URL.Query().Get("filter[versionString]") != "":
+					return jsonResponse(http.StatusOK, `{"data":[],"links":{}}`)
+				case req.URL.Path == "/v1/apps/123456789/appStoreVersions":
+					return jsonResponse(http.StatusOK, `{"data":[`+listed+`],"links":{}}`)
+				case req.URL.Path == "/v1/appStoreVersions/version-1":
+					return jsonResponse(http.StatusOK, `{"data":`+listed+`}`)
+				}
+				return jsonResponse(http.StatusOK, `{"data":[],"links":{}}`)
+			})), test.args...)
+			if strings.Contains(stderr, "app store version not found") || (test.read != "" && !slices.Contains(paths, test.read)) {
+				t.Fatalf("exit %d, stderr %q, requests %v", code, stderr, paths)
+			}
+		})
+	}
+}

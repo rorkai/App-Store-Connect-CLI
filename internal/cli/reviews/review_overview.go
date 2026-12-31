@@ -414,6 +414,9 @@ func resolveReviewVersion(ctx context.Context, client *asc.Client, appID, versio
 		if strings.TrimSpace(version) != "" {
 			notFound := shared.NewErrorWithCause(fmt.Errorf("app store version not found for version %q", strings.TrimSpace(version)), asc.ErrNotFound)
 			notFound = shared.WithAppStoreVersionNotFoundReadDiagnostics(ctx, client, appID, version, platform, reviewVersionRetryCommand, notFound)
+			if id, _, _, ok := shared.ListedAppStoreVersion(notFound); ok {
+				return resolveReviewVersion(ctx, client, appID, "", id, platform)
+			}
 			return nil, shared.WithDiagnostic(notFound, shared.DiagnosticResourceNotFound, "--version")
 		}
 		return nil, nil
