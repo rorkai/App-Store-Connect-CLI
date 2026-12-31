@@ -759,6 +759,13 @@ encrypted profile. An active profile is reused unchanged. With neither an
 active nor an expired profile, push reports the usual missing-profile error
 unless `--create-missing` is also set.
 
+A Developer ID profile (`MAC_APP_DIRECT` or `MAC_CATALYST_APP_DIRECT`) is
+[valid for 18 years](https://developer.apple.com/support/developer-id/),
+whatever the expiry of its certificate. It outlives the certificate, so
+`--renew-expired` leaves it alone. When none of its certificates is active and
+unexpired, pass `--create-missing` to create a new profile with a current one.
+The old profile stays in App Store Connect.
+
 `push --force-for-new-devices` compares the devices of a development or ad hoc
 profile with `--device`, or with every enabled device of that profile type. An
 unchanged set leaves the profile alone. A different set deletes the profile
