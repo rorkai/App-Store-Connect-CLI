@@ -5,6 +5,7 @@ package types
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 )
 
 // ResourceType represents an ASC resource type.
@@ -251,7 +252,9 @@ func (r *Resource[T]) UnmarshalJSON(data []byte) error {
 		attributesDecoded: true,
 		attributesPresent: decoded.Attributes != nil,
 		attributesNull:    bytes.Equal(bytes.TrimSpace(decoded.Attributes), []byte("null")),
-		attributesJSON:    decoded.Attributes,
+	}
+	if zeroHidesMissing(reflect.TypeFor[T]()) {
+		r.attributesJSON = decoded.Attributes
 	}
 	if !r.attributesPresent {
 		return nil
@@ -265,8 +268,25 @@ func (r Resource[T]) AttributesOmitted() bool {
 	return r.attributesDecoded && !r.attributesPresent
 }
 
+// zeroHidesMissing reports whether attributes has a plain number or boolean,
+// whose zero value looks the same as a value Apple did not send. Only such
+// types keep Apple's object, so large profiles and price lists need no copy.
+func zeroHidesMissing(attributes reflect.Type) bool {
+	if attributes.Kind() != reflect.Struct {
+		return false
+	}
+	for i := range attributes.NumField() {
+		field := attributes.Field(i)
+		if kind := field.Type.Kind(); field.IsExported() && kind >= reflect.Bool && kind <= reflect.Float64 {
+			return true
+		}
+	}
+	return false
+}
+
 // AttributeMissing reports whether Apple sent the resource without a value for
-// the named attribute. It is false for resources built in code.
+// the named number or boolean attribute. It is false for resources built in
+// code.
 func (r Resource[T]) AttributeMissing(name string) bool {
 	if !r.attributesDecoded {
 		return false

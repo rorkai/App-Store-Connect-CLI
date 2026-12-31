@@ -39,6 +39,21 @@ func TestTableCellsMatchReportedValues(t *testing.T) {
 			`{"data":[{"id":"r-1","attributes":{"title":"Slow"}}]}`,
 			[][]string{{"", "", "", "Slow"}},
 		},
+		{
+			"screenshot sizes", &AppScreenshotsResponse{},
+			`{"data":[{"id":"bare"},{"id":"sparse","attributes":{"fileName":"a.png"}},{"id":"zero","attributes":{"fileName":"a.png","fileSize":0}}]}`,
+			[][]string{{"bare", "", "", ""}, {"sparse", "a.png", "", ""}, {"zero", "a.png", "0", ""}},
+		},
+		{
+			"complete phased release without a day", &AppStoreVersionPhasedReleaseResponse{},
+			`{"data":{"id":"r-1","attributes":{"phasedReleaseState":"COMPLETE","currentDayNumber":null}}}`,
+			[][]string{{"r-1", "COMPLETE", "", "", "", ""}},
+		},
+		{
+			"phased release on day zero", &AppStoreVersionPhasedReleaseResponse{},
+			`{"data":{"id":"r-1","attributes":{"phasedReleaseState":"INACTIVE","currentDayNumber":0,"totalPauseDuration":0}}}`,
+			[][]string{{"r-1", "INACTIVE", "", "0", "[----------] 0/7", "0"}},
+		},
 		{"unset linkage", &RetentionMessageLinkageResponse{}, `{"data":null}`, nil},
 		{
 			"build that did not expire", &BuildExpireAllResult{},
