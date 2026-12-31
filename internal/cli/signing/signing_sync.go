@@ -449,7 +449,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			defer func() { _ = store.Cleanup() }()
 
 			var stored signingPushRepository
-			var replacedProfile *asc.Resource[asc.ProfileAttributes]
+			var replacedProfiles []asc.Resource[asc.ProfileAttributes]
 			prepareRepository := onceAfterSuccess(func() error {
 				var err error
 				stored, err = fetchSigningPushRepository(ctx, transport, store, pass)
@@ -560,6 +560,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						if err := prepareRepository(); err != nil {
 							return err
 						}
+						plan.Replaced = stored.withImportedUUIDs(plan.Replaced, bundle)
 						if identity != nil {
 							identityArtifacts, err = prepareSigningIdentityArtifacts(identity, pass, bundle, profType)
 							if err != nil {
@@ -593,7 +594,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 							}
 							ownContextPath = identityArtifacts.BindingPath
 						}
-						replacedProfile = plan.Replaced
+						replacedProfiles = plan.Replaced
 						contexts := stored.identityContexts(plan.Replaced, profilePath, ownContextPath)
 						return checkIdentityContextsKeepCertificate(contexts, bundle, plan.ProfileCertificates)
 					},
@@ -675,7 +676,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if identity != nil {
 				ownContextPath = identityArtifacts.BindingPath
 			}
-			storedContexts, err := rebindIdentityContexts(stored.identityContexts(replacedProfile, profileRelPath, ownContextPath), profile, profileRelPath, profileContent)
+			storedContexts, err := rebindIdentityContexts(stored.identityContexts(replacedProfiles, profileRelPath, ownContextPath), profile, profileRelPath, profileContent)
 			if err != nil {
 				return reportPartial(fmt.Errorf("update stored signing identity: %w", err))
 			}
@@ -727,7 +728,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			}
 
 			if signingLifecycleReplacedProfileID(progress.Lifecycle) != "" {
-				removed, removeErr := removeSupersededProfileArtifacts(store, stored, bundle, profType, replacedProfile, profileRelPath)
+				removed, removeErr := removeSupersededProfileArtifacts(store, stored, bundle, profType, replacedProfiles, profileRelPath)
 				if removeErr != nil {
 					return reportPartial(fmt.Errorf("remove replaced profile artifacts: %w", removeErr))
 				}

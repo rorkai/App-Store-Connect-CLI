@@ -37,6 +37,12 @@ type lifecycleProfileState struct {
 	content func(profileID string) []byte
 	// createdCertificates are the certificate IDs of the last created profile.
 	createdCertificates []string
+	// standbyName is the name of the copy a replacement made, while it exists.
+	standbyName    string
+	standbyDevices []string
+	// failCreate answers the next same-name create with a 500. The profile
+	// exists afterwards when loseAnswer is set too.
+	failCreate, loseAnswer bool
 }
 
 func (state *lifecycleProfileState) profileContent() string {
@@ -70,11 +76,15 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds":
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds/bundle-1/profiles":
-			if state.id == "" {
-				return signingFetchJSONResponse(http.StatusOK, `{"data":[]}`)
+			var profiles []string
+			if state.id != "" {
+				profiles = append(profiles, fmt.Sprintf(`{"type":"profiles","id":%q,"attributes":{"name":%q,"profileType":%q,"profileState":"ACTIVE","expirationDate":%q,"profileContent":%q}}`,
+					state.id, state.name, state.profile, state.expiration, state.profileContent()))
 			}
-			return signingFetchJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"profiles","id":%q,"attributes":{"name":%q,"profileType":%q,"profileState":"ACTIVE","expirationDate":%q,"profileContent":%q}}]}`,
-				state.id, state.name, state.profile, state.expiration, state.profileContent()))
+			if state.standbyName != "" {
+				profiles = append(profiles, fmt.Sprintf(`{"type":"profiles","id":"profile-copy","attributes":{"name":%q,"profileType":%q,"profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z"}}`, state.standbyName, state.profile))
+			}
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[`+strings.Join(profiles, ",")+`]}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/certificates" && state.noCertificates:
 			return signingFetchJSONResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates" && state.noCertificates:
@@ -84,8 +94,12 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/certificates"):
 			return signingFetchJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"certificates","id":"cert-1","attributes":{"serialNumber":"serial-1","certificateType":"IOS_DISTRIBUTION","activated":true,"expirationDate":"2100-01-01T00:00:00Z","certificateContent":%q}}]}`, certificate))
 		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/devices") && strings.HasPrefix(req.URL.Path, "/v1/profiles/"):
-			items := make([]string, 0, len(state.devices))
-			for _, id := range state.devices {
+			devices := state.devices
+			if req.URL.Path == "/v1/profiles/profile-copy/devices" {
+				devices = state.standbyDevices
+			}
+			items := make([]string, 0, len(devices))
+			for _, id := range devices {
 				items = append(items, fmt.Sprintf(`{"type":"devices","id":%q,"attributes":{"deviceClass":"IPHONE","status":"ENABLED"}}`, id))
 			}
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`]}`)
@@ -95,18 +109,27 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 				items = append(items, fmt.Sprintf(`{"type":"devices","id":%q,"attributes":{"deviceClass":"IPHONE","status":"ENABLED"}}`, id))
 			}
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`]}`)
-		case req.Method == http.MethodDelete && req.URL.Path == "/v1/profiles/"+state.id:
+		case req.Method == http.MethodDelete && state.id != "" && req.URL.Path == "/v1/profiles/"+state.id:
 			state.id = ""
 			return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}
-		case req.Method == http.MethodDelete && req.URL.Path == "/v1/profiles/profile-standby":
+		case req.Method == http.MethodDelete && req.URL.Path == "/v1/profiles/profile-copy":
+			state.standbyName = ""
 			return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}
+		case req.Method == http.MethodDelete && strings.HasPrefix(req.URL.Path, "/v1/profiles/"):
+			return signingFetchJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/profiles":
 			var payload asc.ProfileCreateRequest
 			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 				t.Fatalf("decode create: %v", err)
 			}
 			if strings.HasPrefix(payload.Data.Attributes.Name, "asc-standby-") {
-				return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"profiles","id":"profile-standby","attributes":{"name":"Standby"}}}`)
+				state.standbyName, state.standbyDevices = payload.Data.Attributes.Name, createDeviceIDs(t, payload)
+				return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"profiles","id":"profile-copy","attributes":{"profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z"}}}`)
+			}
+			failed := state.failCreate
+			state.failCreate = false
+			if failed && !state.loseAnswer {
+				return signingFetchJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`)
 			}
 			if state.id != "" {
 				t.Fatalf("profile created before the replaced profile %s was deleted", state.id)
@@ -118,6 +141,9 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 			state.createdCertificates = nil
 			for _, certificate := range payload.Data.Relationships.Certificates.Data {
 				state.createdCertificates = append(state.createdCertificates, certificate.ID)
+			}
+			if failed {
+				return signingFetchJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`)
 			}
 			return signingFetchJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"profiles","id":"profile-new","attributes":{"name":%q,"profileType":%q,"profileState":"ACTIVE","expirationDate":%q,"profileContent":%q}}}`,
 				state.name, state.profile, state.expiration, state.profileContent()))
@@ -171,7 +197,7 @@ func TestSigningSyncPushRenewExpiredReplacesProfileAndRepositoryArtifact(t *test
 	if err != nil {
 		t.Fatalf("renew push: %v", err)
 	}
-	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"}; !reflect.DeepEqual(mutationEvents(events), want) {
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-copy"}; !reflect.DeepEqual(mutationEvents(events), want) {
 		t.Fatalf("mutations = %v, want %v", mutationEvents(events), want)
 	}
 	var result map[string]any
@@ -229,7 +255,7 @@ func TestRunSigningSyncBatchForceForNewDevicesReplacesTargetArtifact(t *testing.
 	if err != nil {
 		t.Fatalf("refresh batch: %v", err)
 	}
-	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"}; !reflect.DeepEqual(mutationEvents(events), want) {
+	if want := []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-copy"}; !reflect.DeepEqual(mutationEvents(events), want) {
 		t.Fatalf("mutations = %v, want %v", mutationEvents(events), want)
 	}
 	if !reflect.DeepEqual(state.devices, []string{"device-1", "device-2"}) || state.name != "Ad Hoc" {

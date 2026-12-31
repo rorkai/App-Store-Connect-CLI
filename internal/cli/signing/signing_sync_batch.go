@@ -120,7 +120,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	}
 
 	var stored signingPushRepository
-	replacedProfiles := make(map[string]*asc.Resource[asc.ProfileAttributes])
+	replacedProfiles := make(map[string][]asc.Resource[asc.ProfileAttributes])
 	prepareRepository := onceAfterSuccess(func() error {
 		var err error
 		stored, err = fetchSigningPushRepository(ctx, transport, store, options.Password)
@@ -147,6 +147,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 			if err := prepareRepository(); err != nil {
 				return err
 			}
+			plan.Replaced = stored.withImportedUUIDs(plan.Replaced, bundleID)
 			plannedPaths := []string{signingSyncBatchProfilePath(bundleID, options.ProfileType, "new")}
 			for _, certificate := range plan.Certificates {
 				certificateContent, err := decodeBase64Content("certificate", certificate.Attributes.CertificateContent)

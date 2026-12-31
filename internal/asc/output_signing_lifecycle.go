@@ -21,6 +21,8 @@ const (
 // replaced because its devices differed from the requested device set.
 // ReplacedProfileState is deleted after Apple confirmed the deletion of the
 // replaced profile and unknown when the deletion request failed.
+// TemporaryProfileID and TemporaryProfileName are set while a copy that push
+// made for the replacement is, or may be, still in App Store Connect.
 type SigningSyncProfileLifecycle struct {
 	Action                 string   `json:"action"`
 	ProfileID              string   `json:"profileId,omitempty"`
@@ -28,6 +30,8 @@ type SigningSyncProfileLifecycle struct {
 	ReplacedProfileName    string   `json:"replacedProfileName,omitempty"`
 	ReplacedExpirationDate string   `json:"replacedExpirationDate,omitempty"`
 	ReplacedProfileState   string   `json:"replacedProfileState,omitempty"`
+	TemporaryProfileID     string   `json:"temporaryProfileId,omitempty"`
+	TemporaryProfileName   string   `json:"temporaryProfileName,omitempty"`
 	DevicesAdded           []string `json:"devicesAdded,omitempty"`
 	DevicesRemoved         []string `json:"devicesRemoved,omitempty"`
 }

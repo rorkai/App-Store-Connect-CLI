@@ -23,6 +23,9 @@ type signingStoredArtifact struct {
 	signingpkg.EncryptedFileMetadata
 	// importedProfileUUID identifies a stored profile without metadata.
 	importedProfileUUID string
+	// importedProfileName and importedAppID are read from the same content.
+	importedProfileName string
+	importedAppID       string
 }
 
 // fetchSigningPushRepository fetches the encrypted store and authenticates
@@ -48,7 +51,8 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 		artifact := signingStoredArtifact{EncryptedFileMetadata: metadata}
 		if metadata.Version == 0 && strings.HasPrefix(canonicalSigningPullPath(file), "profiles/") {
 			if profile, err := parseIdentityMobileProvision(plaintext); err == nil {
-				artifact.importedProfileUUID = profile.UUID
+				artifact.importedProfileUUID, artifact.importedProfileName = profile.UUID, profile.Name
+				artifact.importedAppID, _ = profile.Entitlements["application-identifier"].(string)
 			}
 		}
 		stored[file] = artifact
@@ -120,12 +124,31 @@ func publishSigningPush(ctx context.Context, transport signingSyncTransport, sto
 	return transport.Publish(ctx, store, message)
 }
 
+// withImportedUUIDs fills in the UUID of a replaced profile that App Store
+// Connect no longer has. An imported profile has no resource ID, so its stored
+// copy is found by the name, which is unique in an account, and the app ID.
+func (stored signingPushRepository) withImportedUUIDs(replaced []asc.Resource[asc.ProfileAttributes], bundleID string) []asc.Resource[asc.ProfileAttributes] {
+	replaced = slices.Clone(replaced)
+	for index := range replaced {
+		attributes := &replaced[index].Attributes
+		if attributes.UUID != "" || attributes.Name == "" {
+			continue
+		}
+		for _, artifact := range stored {
+			if artifact.importedProfileName == attributes.Name && strings.HasSuffix(artifact.importedAppID, "."+bundleID) {
+				attributes.UUID = artifact.importedProfileUUID
+			}
+		}
+	}
+	return replaced
+}
+
 // identityContexts returns the stored contexts that point at a profile this push
 // replaces: the deleted profile or the artifact at profilePath. Pull rejects the
 // whole repository when such a context still describes the earlier profile. The
 // context at ownPath is written from the identity this push supplies and is
 // left out.
-func (stored signingPushRepository) identityContexts(replaced *asc.Resource[asc.ProfileAttributes], profilePath, ownPath string) []*signingIdentityArtifacts {
+func (stored signingPushRepository) identityContexts(replaced []asc.Resource[asc.ProfileAttributes], profilePath, ownPath string) []*signingIdentityArtifacts {
 	var selected []*signingIdentityArtifacts
 	for _, file := range slices.Sorted(maps.Keys(stored)) {
 		metadata := stored[file].EncryptedFileMetadata
@@ -133,7 +156,9 @@ func (stored signingPushRepository) identityContexts(replaced *asc.Resource[asc.
 			continue
 		}
 		// An imported profile has no resource ID, so its context is found by UUID.
-		points := replaced != nil && (metadata.ProfileResourceID == replaced.ID || sameProfileUUID(metadata.ProfileUUID, replaced.Attributes.UUID))
+		points := slices.ContainsFunc(replaced, func(profile asc.Resource[asc.ProfileAttributes]) bool {
+			return metadata.ProfileResourceID == profile.ID || sameProfileUUID(metadata.ProfileUUID, profile.Attributes.UUID)
+		})
 		points = points || profilePath != "" && canonicalSigningPullPath(metadata.ProfilePath) == canonicalSigningPullPath(profilePath)
 		if !points {
 			continue

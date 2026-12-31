@@ -32,6 +32,8 @@ type lifecycleAPI struct {
 	deleteStatus    int
 	createStatus    int
 	standbyStatus   int
+	standbyState    string
+	keepStandby     bool
 	unexpectedCalls int
 }
 
@@ -45,6 +47,7 @@ func newLifecycleAPI(t *testing.T) *lifecycleAPI {
 		deleteStatus:   http.StatusNoContent,
 		createStatus:   http.StatusCreated,
 		standbyStatus:  http.StatusCreated,
+		standbyState:   "ACTIVE",
 	}
 }
 
@@ -71,8 +74,8 @@ func (api *lifecycleAPI) client() *asc.Client {
 			}
 			return signingFetchJSONResponse(http.StatusOK, api.devices)
 		case req.Method == http.MethodDelete && strings.HasPrefix(req.URL.Path, "/v1/profiles/"):
-			if api.deleteStatus >= 300 {
-				return signingFetchJSONResponse(api.deleteStatus, `{"errors":[{"status":"500","code":"UNEXPECTED","title":"delete failed"}]}`)
+			if api.deleteStatus >= 300 || api.keepStandby && req.URL.Path == "/v1/profiles/profile-standby" {
+				return signingFetchJSONResponse(max(api.deleteStatus, http.StatusInternalServerError), `{"errors":[{"status":"500","code":"UNEXPECTED","title":"delete failed"}]}`)
 			}
 			return &http.Response{StatusCode: api.deleteStatus, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/profiles":
@@ -85,7 +88,7 @@ func (api *lifecycleAPI) client() *asc.Client {
 				if api.standbyStatus >= 300 {
 					return signingFetchJSONResponse(api.standbyStatus, `{"errors":[{"status":"409","code":"CONFLICT","title":"create failed"}]}`)
 				}
-				return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"profiles","id":"profile-standby","attributes":{"name":"Standby"}}}`)
+				return signingFetchJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"profiles","id":"profile-standby","attributes":{"profileState":%q,"expirationDate":"2100-01-01T00:00:00Z"}}}`, api.standbyState))
 			}
 			api.createBodies = append(api.createBodies, payload)
 			if api.createStatus >= 300 {
@@ -662,30 +665,92 @@ func TestResolveSigningAssetsReplacementCreateFailureNamesRecovery(t *testing.T)
 	}
 }
 
-func TestResolveSigningAssetsRefusedReplacementKeepsTheOldProfile(t *testing.T) {
-	api := newLifecycleAPI(t)
-	api.bundleProfiles = activeDevelopmentProfile
-	api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
-	api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
-	api.standbyStatus = http.StatusConflict
-	api.createStatus = http.StatusConflict
-	progress := &signingAssetsProgress{}
-	_, _, _, err := resolveSigningAssets(context.Background(), api.client(), signingAssetsOptions{
-		Now:                time.Now,
-		BundleIDResourceID: "bundle-1",
-		BundleIdentifier:   "com.example.app",
-		ProfileType:        "IOS_APP_DEVELOPMENT",
-		ForceForNewDevices: true,
-		Progress:           progress,
-	})
-	if err == nil || !strings.Contains(err.Error(), `profile profile-old ("Team Dev") was not replaced`) {
-		t.Fatalf("error = %v, want the old profile reported as kept", err)
+func TestResolveSigningAssetsKeepsTheLastProfileThatCanSign(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		configure     func(*lifecycleAPI)
+		wantErr       string
+		wantStderr    string
+		wantMutations []string
+		wantState     string
+		wantTemporary string
+	}{
+		{
+			name:          "copy refused",
+			configure:     func(api *lifecycleAPI) { api.standbyStatus = http.StatusConflict },
+			wantErr:       `profile profile-old ("Team Dev") was not replaced`,
+			wantMutations: []string{"POST /v1/profiles"},
+		},
+		{
+			name:          "copy cannot sign",
+			configure:     func(api *lifecycleAPI) { api.standbyState = "INVALID" },
+			wantErr:       `profile profile-old ("Team Dev") was not replaced`,
+			wantMutations: []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-standby"},
+		},
+		{
+			name: "replacement cannot sign",
+			configure: func(api *lifecycleAPI) {
+				api.createdProfile = strings.Replace(api.createdProfile, "ACTIVE", "INVALID", 1)
+			},
+			wantErr:       "temporary profile profile-standby",
+			wantMutations: []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-new"},
+			wantState:     asc.SigningSyncReplacedProfileDeleted,
+			wantTemporary: "profile-standby",
+		},
+		{
+			name:          "copy not deleted",
+			configure:     func(api *lifecycleAPI) { api.keepStandby = true },
+			wantStderr:    "profile profile-standby",
+			wantMutations: []string{"POST /v1/profiles", "DELETE /v1/profiles/profile-old", "POST /v1/profiles", "DELETE /v1/profiles/profile-standby"},
+			wantState:     asc.SigningSyncReplacedProfileDeleted,
+			wantTemporary: "profile-standby",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := newLifecycleAPI(t)
+			api.bundleProfiles = activeDevelopmentProfile
+			api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
+			api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
+			test.configure(api)
+			progress := &signingAssetsProgress{}
+			var stderr strings.Builder
+			_, _, _, err := resolveSigningAssets(context.Background(), api.client(), signingAssetsOptions{
+				Now:                time.Now,
+				BundleIDResourceID: "bundle-1",
+				BundleIdentifier:   "com.example.app",
+				ProfileType:        "IOS_APP_DEVELOPMENT",
+				ForceForNewDevices: true,
+				Progress:           progress,
+				Stderr:             &stderr,
+			})
+			if (err == nil) != (test.wantErr == "") || err != nil && !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q", err, test.wantErr)
+			}
+			if !strings.Contains(stderr.String(), test.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), test.wantStderr)
+			}
+			if !reflect.DeepEqual(api.mutations(), test.wantMutations) {
+				t.Fatalf("mutations = %v, want %v", api.mutations(), test.wantMutations)
+			}
+			if got := progress.Lifecycle; got.ReplacedProfileState != test.wantState || got.TemporaryProfileID != test.wantTemporary {
+				t.Fatalf("lifecycle = %+v, want state %q and surviving copy %q", got, test.wantState, test.wantTemporary)
+			}
+		})
 	}
-	if want := []string{"POST /v1/profiles"}; !reflect.DeepEqual(api.mutations(), want) {
-		t.Fatalf("mutations = %v, want no deletion after a refused creation", api.mutations())
-	}
-	if progress.Lifecycle.ReplacedProfileState != "" {
-		t.Fatalf("lifecycle = %+v, want no replaced profile state", progress.Lifecycle)
+}
+
+func TestStandbyProfileNameHoldsTheReplacedProfile(t *testing.T) {
+	const profileType = "IOS_APP_DEVELOPMENT"
+	for _, test := range []struct{ name, wantName string }{
+		{"Team Dev 1.0", "Team Dev 1.0"},
+		{"IOS_APP_DEVELOPMENT-20261230-com.example.application", "IOS_APP_DEVELOPMENT-20261230-com.example.application"},
+		{strings.Repeat("n", maxProfileNameLength), ""},
+	} {
+		standby := standbyProfileName("ABCDE12345", profileType, test.name)
+		id, name, ok := parseStandbyProfileName(standby, profileType)
+		if !ok || id != "ABCDE12345" || name != test.wantName || len(standby) > maxProfileNameLength {
+			t.Errorf("standby %q of %q holds %q %q", standby, test.name, id, name)
+		}
 	}
 }
 

@@ -735,11 +735,14 @@ device list, requires `--force-for-new-devices`, and cannot be combined with
 `--device`.
 
 App Store Connect accepts a profile name only once, so the old profile has to
-be deleted before its same-name replacement exists. Push first creates a
-temporary copy of the replacement, named `asc-standby-...`, and deletes it at
-the end. If App Store Connect refuses the copy, the old profile stays. If a
-later step fails, the copy can still sign, the error names it, and running the
-same push again syncs it.
+be deleted before its same-name replacement exists. Push first creates a copy of
+the replacement under a temporary name, `asc-standby-...`, and deletes it at the
+end. If the copy cannot be created or cannot sign, the old profile stays. If a
+later step fails, the copy can still sign, and the error and the receipt name
+it. Run the same command again to finish: it creates the profile under its
+original name, deletes the copy, and updates the repository. An original name
+too long to be kept in the temporary one is replaced with a default name. Until
+then, a push or fetch without these options uses the copy.
 
 ```bash
 asc signing sync push \
@@ -753,7 +756,8 @@ asc signing sync push \
 The push receipt adds a `profileLifecycle` object (per target in multi-target
 JSON) with `action` (`unchanged`, `renewed`, or `devices-refreshed`), the new
 and replaced profile IDs, `replacedProfileState`, `devicesAdded`, and
-`devicesRemoved`.
+`devicesRemoved`. `temporaryProfileId` and `temporaryProfileName` appear only
+while a temporary copy is, or may be, still in App Store Connect.
 
 `sync nuke` deletes every profile of `--profile-type`, revokes every
 certificate of `--certificate-type` (inferred from the profile type when
