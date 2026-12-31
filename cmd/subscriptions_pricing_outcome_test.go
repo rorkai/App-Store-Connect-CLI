@@ -507,7 +507,7 @@ func TestRunSubscriptionsPricesSetIdentifiesFailedReplayRead(t *testing.T) {
 	if run.exitCode != 39 || run.stdout != "" || posts != 1 || priceReads != 5 {
 		t.Fatalf("exit=%d stdout=%q posts=%d priceReads=%d stderr=%q", run.exitCode, run.stdout, posts, priceReads, run.stderr)
 	}
-	for _, want := range []string{"verify current prices after a rate-limited write", "read current prices before retrying", "price read was rate-limited"} {
+	for _, want := range []string{"verify current prices after a rejected write", "read current prices before retrying", "price read was rate-limited"} {
 		if !strings.Contains(run.stderr, want) {
 			t.Fatalf("stderr=%q, want %q", run.stderr, want)
 		}
