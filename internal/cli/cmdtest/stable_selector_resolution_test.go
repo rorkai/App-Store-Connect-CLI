@@ -648,15 +648,19 @@ func TestNumericSubscriptionIDReadsTheGroupsOnce(t *testing.T) {
 		reg.Register(asctest.GET("/v1/apps/1/subscriptionGroups", "include=subscriptions", "limit[subscriptions]=50", "fields[subscriptions]=productId,name", "limit=200"),
 			asctest.JSON(http.StatusOK, `{"data":[
 				{"type":"subscriptionGroups","id":"complete","relationships":{"subscriptions":{"meta":{"paging":{"total":2,"limit":50}},"data":[{"type":"subscriptions","id":"8000000001"},{"type":"subscriptions","id":"8000000002"}]}}},
-				{"type":"subscriptionGroups","id":"large","relationships":{"subscriptions":{"meta":{"paging":{"total":51,"limit":50}},"data":[{"type":"subscriptions","id":"8000000004"}]}}}
+				{"type":"subscriptionGroups","id":"large","relationships":{"subscriptions":{"meta":{"paging":{"total":51,"limit":50}},"data":[{"type":"subscriptions","id":"8000000004"}]}}},
+				{"type":"subscriptionGroups","id":"unnamed","relationships":{"subscriptions":{"meta":{"paging":{"total":1,"limit":50}},"data":[{"type":"subscriptions","id":"8000000005"}]}}}
 			],"included":[
 				{"type":"subscriptions","id":"8000000001","attributes":{"name":"Weekly","productId":"weekly"}},
 				{"type":"subscriptions","id":"8000000002","attributes":{"name":"Monthly","productId":"monthly"}},
 				{"type":"subscriptions","id":"8000000004","attributes":{"name":"Yearly","productId":"yearly"}},
+				{"type":"subscriptions","id":"8000000005"},
 				{"type":"subscriptions","id":"8000000009","attributes":{"name":"Unlinked","productId":"unlinked"}}
 			]}`))
 		reg.Register(asctest.GET("/v1/subscriptionGroups/large/subscriptions", "limit=200"),
 			asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"8000000003","attributes":{"name":"Daily","productId":"daily"}},{"type":"subscriptions","id":"8000000004","attributes":{"name":"Yearly","productId":"yearly"}}]}`))
+		reg.Register(asctest.GET("/v1/subscriptionGroups/unnamed/subscriptions", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"8000000005","attributes":{"name":"Trial","productId":"trial"}}]}`))
 		if member {
 			reg.Register(asctest.GET("/v1/subscriptions/"+selector+"/introductoryOffers"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 		}
