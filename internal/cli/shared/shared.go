@@ -2076,10 +2076,15 @@ type AppSelector struct {
 }
 
 func (d *Deps) ResolveAppSelector(appID string) AppSelector {
-	if strings.TrimSpace(appID) != "" {
-		return AppSelector{Value: d.ResolveAppID(appID), Source: AppSelectorFromFlag}
+	return appSelectorWith(d.ResolveAppID, appID)
+}
+
+func appSelectorWith(resolveApp func(string) string, appID string) AppSelector {
+	source := AppSelectorFromFlag
+	if strings.TrimSpace(appID) == "" {
+		source = AppSelectorFromConfiguration
 	}
-	return AppSelector{Value: d.ResolveAppID(appID), Source: AppSelectorFromConfiguration}
+	return AppSelector{Value: resolveApp(appID), Source: source}
 }
 
 func resolveAppID(appID string) string {

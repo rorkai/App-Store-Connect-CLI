@@ -847,7 +847,7 @@ Examples:
 			defer cancel()
 
 			if resolvedAppID != "" && nextValue == "" {
-				resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(*appID))
 				if err != nil {
 					return fmt.Errorf("builds: %w", err)
 				}
