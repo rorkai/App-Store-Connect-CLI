@@ -253,6 +253,11 @@ func TestReviewDetailsGetSelectsByVersionOrApp(t *testing.T) {
 		matcher: asctest.GET("/v1/appStoreVersions/version-1/appStoreReviewDetail"),
 		body:    `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"notes":"Sign in with the demo account"}}}`,
 	}
+	detailOwner := stub{
+		matcher: asctest.GET("/v1/appStoreReviewDetails/detail-1", "fields[appStoreReviewDetails]=appStoreVersion", "include=appStoreVersion"),
+		body:    `{"data":{"type":"appStoreReviewDetails","id":"detail-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`,
+	}
+	detailByID := stub{matcher: asctest.GET("/v1/appStoreReviewDetails/detail-1"), body: detail.body}
 	versionOf := func(versionID, appID string) stub {
 		return stub{
 			matcher: asctest.GET("/v1/appStoreVersions/"+versionID, "include=app"),
@@ -301,19 +306,33 @@ func TestReviewDetailsGetSelectsByVersionOrApp(t *testing.T) {
 			wantStderr: "Using version 1.1 (PREPARE_FOR_SUBMISSION) for platform IOS; pass --version-id to override",
 		},
 		{
-			name:    "detail ID with explicit app",
+			name:       "detail ID of the app and version",
+			args:       []string{"--id", "detail-1", "--app", "100000001", "--version-id", "version-1"},
+			stubs:      []stub{detailOwner, versionOf("version-1", "100000001"), detailByID},
+			wantStdout: `"id":"detail-1"`,
+		},
+		{
+			name:    "detail ID of another app",
 			args:    []string{"--id", "detail-1", "--app", "100000001"},
-			wantErr: "--app selects the review detail through the app's version; pass --app with or without --version-id, not with --id",
+			stubs:   []stub{detailOwner, versionOf("version-1", "200000002")},
+			wantErr: `version "version-1" belongs to app "200000002", not "100000001"`,
+		},
+		{
+			name:       "detail ID of the version",
+			args:       []string{"--id", "detail-1", "--version-id", "version-1"},
+			stubs:      []stub{detailOwner, detailByID},
+			wantStdout: `"id":"detail-1"`,
 		},
 		{
 			name:    "detail ID with explicit app and platform",
 			args:    []string{"--id", "detail-1", "--app", "100000001", "--platform", "IOS"},
-			wantErr: "--app selects the review detail through the app's version; pass --app with or without --version-id, not with --id",
+			wantErr: "--platform picks the version for --app; pass it with --app and without --id or --version-id",
 		},
 		{
-			name:    "detail ID with version ID",
-			args:    []string{"--id", "detail-1", "--version-id", "version-1"},
-			wantErr: "--id and --version-id are mutually exclusive",
+			name:    "detail ID of another version",
+			args:    []string{"--id", "detail-1", "--version-id", "version-9"},
+			stubs:   []stub{detailOwner},
+			wantErr: `review detail "detail-1" belongs to version "version-1", not "version-9"`,
 		},
 		{
 			name:   "configured bundle miss does not use app name",
@@ -365,12 +384,15 @@ func TestReviewDetailsGetSelectsByVersionOrApp(t *testing.T) {
 
 func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *testing.T) {
 	for _, test := range []struct {
-		name string
-		args []string
+		name           string
+		args           []string
+		hint, jsonHint string
 	}{
 		{
-			name: "for version",
-			args: []string{"review", "details-for-version", "--version-id", "version-1"},
+			name:     "for version",
+			args:     []string{"review", "details-for-version", "--version-id", "version-1"},
+			hint:     "Hint: App 100000001 was selected from ASC_APP_ID because --app was not passed; pass --app 200000002 to use the app that owns it.",
+			jsonHint: "Pass --app OWNER_APP_ID for the app that owns it",
 		},
 		{
 			name: "create",
@@ -378,6 +400,8 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 				"review", "details-create", "--version-id", "version-1",
 				"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100",
 			},
+			hint:     "Hint: App 100000001 was selected from ASC_APP_ID or the default app in your asc config; set ASC_APP_ID=200000002 to use the app that owns it, or set ASC_APP_ID= (empty) to use the ID alone.",
+			jsonHint: "Set ASC_APP_ID=OWNER_APP_ID for the app that owns it",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -391,8 +415,8 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 
 			stdout, stderr, _ := runWithDeps(t, stubClient(t, reg), test.args...)
 			if !strings.Contains(stderr, `version "version-1" belongs to app "200000002", not "100000001"`) ||
-				!strings.Contains(stderr, "Hint: App 100000001 was selected from ASC_APP_ID or the default app in your asc config; set ASC_APP_ID=200000002 to use the app that owns it, or set ASC_APP_ID= (empty) to use the ID alone.") {
-				t.Fatalf("stderr=%q, want the selected-app ownership failure and the ASC_APP_ID fix", stderr)
+				!strings.Contains(stderr, test.hint) {
+				t.Fatalf("stderr=%q, want the selected-app ownership failure and %q", stderr, test.hint)
 			}
 			if stdout != "" {
 				t.Fatalf("expected no output, got %q", stdout)
@@ -402,8 +426,8 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 			}
 
 			_, stderr, _ = runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, test.args...)...)
-			if !strings.Contains(stderr, "Set ASC_APP_ID=OWNER_APP_ID for the app that owns it") || strings.Contains(stderr, "200000002") {
-				t.Fatalf("JSON stderr = %q, want the ASC_APP_ID fix without app IDs", stderr)
+			if !strings.Contains(stderr, test.jsonHint) || strings.Contains(stderr, "200000002") {
+				t.Fatalf("JSON stderr = %q, want %q without app IDs", stderr, test.jsonHint)
 			}
 		})
 	}
@@ -550,6 +574,24 @@ func TestReviewDetailsDirectIDMatchingAppWritesAfterOwnershipCheck(t *testing.T)
 				t.Fatalf("expected two ownership reads and one final operation, got %+v", requests)
 			}
 		})
+	}
+}
+
+// Catches a write to a detail that is not the one of the given version.
+func TestReviewDetailsUpdateChecksTheVersionOfTheDetail(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	for versionID, writes := range map[string]int{"version-1": 1, "version-9": 0} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1", "fields[appStoreReviewDetails]=appStoreVersion", "include=appStoreVersion"), asctest.JSON(http.StatusOK,
+			`{"data":{"type":"appStoreReviewDetails","id":"detail-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`))
+		if writes == 1 {
+			reg.Register(asctest.PATCH("/v1/appStoreReviewDetails/detail-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"notes":"Updated"}}}`))
+		}
+		_, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-update", "--id", "detail-1", "--version-id", versionID, "--notes", "Updated")
+		if (err == nil) != (writes == 1) || len(reg.Requests()) != 1+writes {
+			t.Fatalf("%s: err=%v stderr=%q requests=%d", versionID, err, stderr, len(reg.Requests()))
+		}
 	}
 }
 

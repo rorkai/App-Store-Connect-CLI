@@ -285,7 +285,7 @@ func appPreviewsRows(resp *AppPreviewsResponse) ([]string, [][]string) {
 			SanitizeTerminalText(item.Attributes.FileName),
 			fmt.Sprintf("%d", item.Attributes.FileSize),
 			SanitizeTerminalText(item.Attributes.PreviewFrameTimeCode),
-			SanitizeTerminalText(assetDeliveryStateValue(item.Attributes.AssetDeliveryState)),
+			SanitizeTerminalText(appPreviewDeliveryStateValue(item.Attributes)),
 		})
 	}
 	return headers, rows
@@ -382,7 +382,7 @@ func appPreviewSetsWithPreviewsRows(sets []AppPreviewSetWithPreviews) ([]string,
 				SanitizeTerminalText(item.Attributes.FileName),
 				fmt.Sprintf("%d", item.Attributes.FileSize),
 				SanitizeTerminalText(item.Attributes.PreviewFrameTimeCode),
-				SanitizeTerminalText(assetDeliveryStateValue(item.Attributes.AssetDeliveryState)),
+				SanitizeTerminalText(appPreviewDeliveryStateValue(item.Attributes)),
 			})
 		}
 	}
@@ -592,6 +592,15 @@ func assetDeliveryStateValue(state *AssetDeliveryState) string {
 		return ""
 	}
 	return state.State
+}
+
+// appPreviewDeliveryStateValue prefers the video state, since Apple can report
+// a failed video next to a complete asset.
+func appPreviewDeliveryStateValue(attrs AppPreviewAttributes) string {
+	if video := attrs.VideoDeliveryState; video != nil && video.State != nil && strings.TrimSpace(*video.State) != "" {
+		return *video.State
+	}
+	return assetDeliveryStateValue(attrs.AssetDeliveryState)
 }
 
 func assetUploadItemState(item AssetUploadResultItem) string {

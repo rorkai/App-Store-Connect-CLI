@@ -303,6 +303,12 @@ func TestRequestedHelpArgsRecognizesPositionalPayloadCommands(t *testing.T) {
 			wantArgs: []string{"workflow", "run", "--help", "release"},
 			wantHelp: "asc workflow run",
 		},
+		{
+			name:     "snitch help after an empty argument",
+			args:     []string{"snitch", "--local", "--confirm", "", "--help"},
+			wantArgs: []string{"snitch", "--local", "--confirm", "--help", ""},
+			wantHelp: "asc snitch",
+		},
 	}
 
 	for _, test := range tests {

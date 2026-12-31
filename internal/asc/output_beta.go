@@ -84,6 +84,25 @@ type BuildBetaGroupMembershipResult struct {
 	GroupCount   int                               `json:"groupCount"`
 	Groups       []BuildBetaGroupMembershipGroup   `json:"groups"`
 	Failures     []BuildBetaGroupMembershipFailure `json:"failures,omitempty"`
+	// Data holds the same groups as Groups in the shape of an App Store Connect
+	// betaGroups list, as the other group lists print them.
+	Data []BuildBetaGroupMembershipResource `json:"data"`
+}
+
+// BuildBetaGroupMembershipResource is one group of Groups as a betaGroups
+// resource.
+type BuildBetaGroupMembershipResource struct {
+	Type       ResourceType                       `json:"type"`
+	ID         string                             `json:"id"`
+	Attributes BuildBetaGroupMembershipAttributes `json:"attributes"`
+}
+
+// BuildBetaGroupMembershipAttributes holds the attributes the membership
+// lookup reads.
+type BuildBetaGroupMembershipAttributes struct {
+	Name                 string `json:"name"`
+	IsInternalGroup      bool   `json:"isInternalGroup"`
+	HasAccessToAllBuilds bool   `json:"hasAccessToAllBuilds"`
 }
 
 // BuildBetaGroupMembershipGroup is one group that contains or implicitly
@@ -169,12 +188,20 @@ func betaGroupsRows(resp *BetaGroupsResponse) ([]string, [][]string) {
 		rows = append(rows, []string{
 			item.ID,
 			compactWhitespace(item.Attributes.Name),
-			fmt.Sprintf("%t", item.Attributes.IsInternalGroup),
-			fmt.Sprintf("%t", item.Attributes.PublicLinkEnabled),
+			betaGroupBoolCell(item, item.Attributes.IsInternalGroup, item.Attributes.isInternalGroupJSON),
+			betaGroupBoolCell(item, item.Attributes.PublicLinkEnabled, item.Attributes.publicLinkEnabledJSON),
 			item.Attributes.PublicLink,
 		})
 	}
 	return headers, rows
+}
+
+// betaGroupBoolCell leaves a field blank that Apple's answer did not contain.
+func betaGroupBoolCell(group Resource[BetaGroupAttributes], value bool, original json.RawMessage) string {
+	if !value && len(original) == 0 && (group.Attributes.attributesDecoded || group.AttributesOmitted()) {
+		return ""
+	}
+	return fmt.Sprintf("%t", value)
 }
 
 func buildBetaGroupMembershipRows(result *BuildBetaGroupMembershipResult) ([]string, [][]string) {

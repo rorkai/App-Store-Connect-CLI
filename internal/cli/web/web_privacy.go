@@ -2168,6 +2168,9 @@ Examples:
 					return renderErr
 				}
 				cause := withWebAuthHint(applyErr, "web privacy apply")
+				if refusal, ok := errors.AsType[*webcore.BrokerError](applyErr); ok && refusal.BrokerRefusedRequest() {
+					retryAdvice = "the web session broker does not lend this request, so a rerun gets the same answer"
+				}
 				message := privacyApplyFailureMessage(resolvedAppID, payload, cause, recheckErr, retryAdvice)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", shared.SanitizeTerminal(message))
 				return shared.NewStderrReportedError(

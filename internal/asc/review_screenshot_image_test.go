@@ -93,6 +93,7 @@ func TestCheckReviewScreenshotImageWarnsAboutUndocumentedDimensions(t *testing.T
 	}{
 		{name: "portrait near iPhone 6.3", path: "./paywall.png", width: 1179, height: 2560, nearest: "1179x2556"},
 		{name: "landscape near iPhone 6.9", path: "wide.png", width: 2800, height: 1290, nearest: "2796x1290"},
+		{name: "same ratio as two iPad sizes", path: "ipad.png", width: 2040, height: 2720, nearest: "2064x2752"},
 		{name: "square", path: "icon.png", width: 1024, height: 1024},
 	}
 	for _, tt := range tests {
@@ -114,6 +115,34 @@ func TestCheckReviewScreenshotImageWarnsAboutUndocumentedDimensions(t *testing.T
 			}
 			if tt.nearest != "" && !strings.Contains(warnings[0], "nearest documented size: "+tt.nearest) {
 				t.Fatalf("warning %q does not name nearest size %s", warnings[0], tt.nearest)
+			}
+		})
+	}
+}
+
+func TestCheckReviewScreenshotImageRejectsFarTooSmallImages(t *testing.T) {
+	for _, tt := range []struct {
+		width, height int
+		want          string // empty when the size is only a warning
+	}{
+		{width: 402, height: 874, want: "scale it to 1206x2622"},
+		{width: 874, height: 402, want: "scale it to 2622x1206"},
+		{width: 404, height: 896, want: "scale it to "},
+		{width: 896, height: 404, want: "scale it to "},
+		{width: 638, height: 1386, want: "scale it to 1080x2340"},
+		{width: 1280, height: 720},
+		{width: 1032, height: 1376},
+	} {
+		t.Run(fmt.Sprintf("%dx%d", tt.width, tt.height), func(t *testing.T) {
+			warnings, err := CheckReviewScreenshotImage("paywall.png", bytes.NewReader(encodeOpaquePNG(t, tt.width, tt.height)))
+			if tt.want == "" {
+				if err != nil || len(warnings) != 1 {
+					t.Fatalf("warnings = %q, err = %v, want one warning", warnings, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
 		})
 	}

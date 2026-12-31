@@ -106,9 +106,10 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			wantParam: "--build-number",
 		},
 		{
-			name:             "build-number requires platform",
+			name:             "build-number requires platform for a write",
+			newCommand:       newBuildsExpireCommand,
 			wantPlatformHint: true,
-			args:             []string{"--build-number", "42"},
+			args:             []string{"--build-number", "42", "--confirm"},
 			wantCode:         shared.DiagnosticRequiredInputMissing,
 			wantParam:        "--platform",
 		},
@@ -123,14 +124,6 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			args:      []string{"--exclude-expired"},
 			wantCode:  shared.DiagnosticConflictingInput,
 			wantParam: "--exclude-expired",
-		},
-		{
-			name:             "wait build-number requires platform",
-			newCommand:       newBuildsWaitCommand,
-			wantPlatformHint: true,
-			args:             []string{"--build-number", "42"},
-			wantCode:         shared.DiagnosticRequiredInputMissing,
-			wantParam:        "--platform",
 		},
 		{
 			name:       "wait invalid since",

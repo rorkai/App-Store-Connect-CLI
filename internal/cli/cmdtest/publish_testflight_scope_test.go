@@ -114,6 +114,8 @@ func TestPublishTestflightBindsCollectionPagesAndResourceTypes(t *testing.T) {
 						buildID = "foreign"
 					}
 					payload = map[string]any{"data": map[string]any{"type": "builds", "id": buildID, "attributes": map[string]string{"version": "42", "processingState": "VALID"}}}
+				case "GET /v1/builds/b1/buildBetaDetail":
+					payload = map[string]any{"data": map[string]any{"type": "buildBetaDetails", "id": "detail-1", "attributes": map[string]string{"externalBuildState": "IN_BETA_TESTING"}}}
 				case "GET /v1/betaGroups/g1/relationships/betaTesters":
 					payload = map[string]any{"data": []any{map[string]string{"type": "betaTesters", "id": "t1"}}}
 				case "GET /v1/betaGroups/g1/relationships/builds":

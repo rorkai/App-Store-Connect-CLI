@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -544,5 +545,39 @@ func TestSubscriptionsSetupRechecksReviewScreenshotReplacedAfterValidation(t *te
 	}
 	if want := fmt.Sprintf("review screenshot %q is JPEG data but has a .png extension", path); !strings.Contains(err.Error(), want) {
 		t.Fatalf("error %q does not contain %q", err.Error(), want)
+	}
+}
+
+func TestVersionImageUploadWarnsAboutAScreenshotSize(t *testing.T) {
+	imagePath := filepath.Join(t.TempDir(), "paywall.png")
+	writeOpaquePNG(t, imagePath, 402, 874)
+	reservations := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodPost {
+			reservations++
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = io.WriteString(w, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict"}]}`)
+	}))
+	t.Cleanup(server.Close)
+
+	for _, test := range []struct{ product, action, want string }{
+		{"subscriptions", "upload", "asc subscriptions review screenshots create"},
+		{"iap", "create", "asc iap review-screenshots create"},
+	} {
+		t.Run(test.product, func(t *testing.T) {
+			reservations = 0
+			_, stderr, err := runRootWithDeps(t, stubServerClient(t, server), test.product, "versions", "images", test.action, "--version-id", "version-1", "--file", imagePath)
+			if err == nil {
+				t.Fatal("expected the reservation to fail")
+			}
+			if reservations != 1 {
+				t.Fatalf("reservations = %d, want 1", reservations)
+			}
+			if !strings.Contains(stderr, "is 402x874 pixels, but App Store Connect asks for a promotional image of 1024x1024 pixels") || !strings.Contains(stderr, test.want) {
+				t.Fatalf("stderr = %q", stderr)
+			}
+		})
 	}
 }

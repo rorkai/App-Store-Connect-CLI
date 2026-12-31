@@ -18,6 +18,15 @@ var ErrDownloadDeadline = errors.New("download deadline reached")
 // timeout hint applies.
 var ErrTimeoutFlagDeadline = errors.New("--timeout deadline reached")
 
+// errBuildStateRead marks a build wait deadline that expired after App Store
+// Connect had answered for the upload.
+var errBuildStateRead = errors.New("build state read before the deadline")
+
+// BuildStateWasRead reports whether an expired build wait had an answer about
+// its upload, so the build is known not to be ready. Without one, the requests
+// failed and the state is unknown.
+func BuildStateWasRead(err error) bool { return errors.Is(err, errBuildStateRead) }
+
 type deadlineMarkError struct {
 	error
 	marker error

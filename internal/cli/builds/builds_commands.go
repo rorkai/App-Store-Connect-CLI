@@ -55,6 +55,7 @@ func newBuildsUploadCommand(d *shared.Deps) *ffcli.Command {
 	fromDir := fs.String("from-dir", "", "Directory with What to Test notes, one UTF-8 text file per App Store language (en-US.txt; waits for build discovery)")
 	wait := fs.Bool("wait", false, "Wait for build processing to complete")
 	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait, --test-notes, and --from-dir")
+	timeout := fs.Duration("timeout", 0, "Maximum time for --wait, --test-notes, and --from-dir after the upload is committed (default 30m, or ASC_TIMEOUT when it is longer)")
 	verifyTimeout := fs.Duration("verify-timeout", 0, "How long to watch for immediate post-commit upload failures (0 to disable)")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
@@ -78,8 +79,9 @@ creates or updates the requested localization. Add --wait when the invocation
 must also wait for processing to complete. --from-dir does the same for several
 languages: one UTF-8 text file per App Store language, named after it (en-US.txt,
 de-DE.txt). Every .txt file is checked before the upload starts; other files are
-ignored. These waits last up to 30m, or
-ASC_TIMEOUT when it is longer.
+ignored. These waits last up to 30m, or ASC_TIMEOUT when it is longer; set
+another limit with --timeout. It starts when the upload is committed, and
+ASC_UPLOAD_TIMEOUT bounds the file transfer.
 Use --if-exists skip to make reruns safe: when App Store Connect already accepted
 an upload with the same version, build number, and platform, the command sends
 nothing and prints that upload's receipt with alreadyUploaded set; --wait,
@@ -103,6 +105,7 @@ its platform is automatically set to MAC_OS.
 Examples:
   asc builds upload --app "123456789" --ipa "path/to/app.ipa"
   asc builds upload --app "123456789" --ipa "app.ipa" --version "1.0.0" --build-number "123"
+  asc builds upload --app "123456789" --ipa "app.ipa" --wait --timeout 1h
   asc builds upload --app "123456789" --ipa "app.ipa" --if-exists skip
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only --include-sensitive
@@ -259,6 +262,13 @@ Examples:
 			hasTestNotes := testNotesValue != "" || len(localizedNotes) > 0
 			if (*wait || hasTestNotes) && *pollInterval <= 0 {
 				return d.InvalidUsageError("builds upload: --poll-interval must be greater than 0")
+			}
+			timeoutSet := shared.FlagProvided(fs, "timeout")
+			if timeoutSet && *timeout <= 0 {
+				return d.InvalidUsageError("builds upload: --timeout must be greater than 0")
+			}
+			if timeoutSet && !*wait && !hasTestNotes {
+				return d.InvalidUsageError("builds upload: --timeout requires --wait, --test-notes, or --from-dir; ASC_UPLOAD_TIMEOUT bounds the file transfer")
 			}
 
 			versionValue := strings.TrimSpace(*version)
@@ -455,7 +465,11 @@ Examples:
 
 				buildLookup := fmt.Sprintf("asc builds info --app %q --build-number %q --version %q --platform %s --wait", resolvedAppID, buildNumberValue, versionValue, platformValue)
 				if *wait || hasTestNotes {
-					waitCtx, waitCancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
+					waitTimeout := timeoutValue
+					if timeoutSet {
+						waitTimeout = *timeout
+					}
+					waitCtx, waitCancel := shared.ContextWithTimeoutDuration(ctx, waitTimeout)
 					defer waitCancel()
 					if createdDate := uploadResp.Data.Attributes.CreatedDate; createdDate != nil {
 						if created, err := time.Parse(time.RFC3339Nano, *createdDate); err == nil {
@@ -463,13 +477,23 @@ Examples:
 						}
 					}
 					resumeSelector := []string{"--app", resolvedAppID, "--version", versionValue, "--build-number", buildNumberValue, "--platform", string(platformValue), "--since", uploadStarted.UTC().Format(time.RFC3339)}
+					markWaitDeadline := func(err error) error {
+						if timeoutSet && errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+							return shared.MarkTimeoutFlagDeadline(err)
+						}
+						return err
+					}
 					waitError := func(err error) error {
 						if errors.Is(err, context.DeadlineExceeded) && errors.Is(waitCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-							notReady := fmt.Sprintf("upload %s is committed, but build %s (%s) was not ready within %s", uploadResp.Data.ID, buildNumberValue, versionValue, timeoutValue)
+							notReady := fmt.Sprintf("upload %s is committed, but build %s (%s) was not ready within %s", uploadResp.Data.ID, buildNumberValue, versionValue, waitTimeout)
 							if resume, ok := buildsWaitCommand(append(resumeSelector, "--fail-on-invalid", "--timeout", "30m")); ok {
 								notReady += "; keep waiting with: " + resume
 							}
-							err = fmt.Errorf("%s: %w", notReady, err)
+							stateRead := result.BuildID != "" || shared.BuildStateWasRead(err)
+							err = markWaitDeadline(fmt.Errorf("%s: %w", notReady, err))
+							if stateRead {
+								err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
+							}
 						}
 						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 					}
@@ -488,13 +512,13 @@ Examples:
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes in %d languages...\n", buildResp.Data.ID, len(localizedNotes))
 						upsertOpts := shared.UpsertBetaBuildLocalizationOptions{AppID: resolvedAppID, Diagnostics: d.IO.ErrOut}
 						if _, err := shared.UpsertTestNotes(waitCtx, client, buildResp.Data.ID, localizedNotes, upsertOpts); err != nil {
-							return shared.WithTestNotesDirRetry(fmt.Errorf("builds upload: %w", err), buildResp.Data.ID, strings.TrimSpace(*fromDir))
+							return shared.WithTestNotesDirRetry(fmt.Errorf("builds upload: %w", markWaitDeadline(err)), buildResp.Data.ID, strings.TrimSpace(*fromDir))
 						}
 					} else if testNotesValue != "" {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes...\n", buildResp.Data.ID)
 						upsertOpts := shared.UpsertBetaBuildLocalizationOptions{AppID: resolvedAppID, Diagnostics: d.IO.ErrOut}
 						if _, err := shared.UpsertBetaBuildLocalization(waitCtx, client, buildResp.Data.ID, localeValue, testNotesValue, upsertOpts); err != nil {
-							return fmt.Errorf("builds upload: %w", shared.NewTestNotesRecoveryError(buildResp.Data.ID, localeValue, testNotesValue, true, err))
+							return fmt.Errorf("builds upload: %w", shared.NewTestNotesRecoveryError(buildResp.Data.ID, localeValue, testNotesValue, true, markWaitDeadline(err)))
 						}
 					}
 
@@ -1035,7 +1059,7 @@ func newBuildsInfoCommand(d *shared.Deps) *ffcli.Command {
 	version := fs.String("version", "", "Optional marketing version filter (CFBundleShortVersionString) for --app selectors")
 	buildNumber := fs.String("build-number", "", "Build number (CFBundleVersion) for --app unique lookup")
 	shared.BindBuildFlagAlias(fs)
-	platform := fs.String("platform", "", "Platform filter for app-scoped selectors (required with --build-number): IOS, MAC_OS, TV_OS, VISION_OS")
+	platform := fs.String("platform", "", readPlatformUsage)
 	processingState := fs.String("processing-state", "", "Optional processing state filter for --latest: VALID, PROCESSING, FAILED, INVALID, or all")
 	excludeExpired := fs.Bool("exclude-expired", false, "Exclude expired builds when resolving --latest")
 	notExpired := fs.Bool("not-expired", false, "Alias for --exclude-expired")
@@ -1065,6 +1089,12 @@ not found, then shows it; it does not wait for processing to finish.
 With --latest, an existing older build satisfies the wait; use --build-number
 (or asc builds wait) to wait for a specific upload.
 
+--include buildBetaDetail and betaAppReviewSubmission put the TestFlight state in
+included[] of the JSON output: externalBuildState and internalBuildState are in
+the buildBetaDetails resource, not in data.
+--include betaGroups can leave out groups with access to all builds; asc builds
+groups list --build-id BUILD_ID lists those too.
+
 Examples:
   asc builds info --build-id "BUILD_ID"
   asc builds info --app "123456789" --latest
@@ -1092,6 +1122,7 @@ Examples:
 				Latest:                *latest,
 				ProcessingStateValues: processingStateValues,
 				ExcludeExpired:        excludeExpiredValue,
+				InferPlatform:         !shared.FlagProvided(fs, "platform"),
 			}
 			if err := validateResolveBuildOptions(d, resolveOpts); err != nil {
 				return err

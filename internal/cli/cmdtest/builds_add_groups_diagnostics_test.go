@@ -565,7 +565,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			name:         "rejected all-builds group alongside an external group",
 			groupInput:   "group-1,group-2",
 			internalResp: asctest.JSON(http.StatusUnprocessableEntity, rejectedBody),
-			wantStdout:   `{"buildId":"build-1","groupIds":["group-2"],"action":"added","alreadyCoveredGroupIds":["group-1"]}`,
+			wantStdout:   `{"buildId":"build-1","groupIds":["group-2"],"action":"added","alreadyCoveredGroupIds":["group-1"],"externalBuildState":"READY_FOR_BETA_TESTING"}`,
 			wantText:     `Internal group "QA" (group-1) has access to all builds, so App Store Connect adds builds to it automatically`,
 		},
 		{
@@ -586,7 +586,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			name:         "accepted all-builds group",
 			groupInput:   "group-1,group-2",
 			internalResp: asctest.JSON(http.StatusNoContent, ""),
-			wantStdout:   `{"buildId":"build-1","groupIds":["group-2","group-1"],"action":"added"}`,
+			wantStdout:   `{"buildId":"build-1","groupIds":["group-2","group-1"],"action":"added","externalBuildState":"READY_FOR_BETA_TESTING"}`,
 			wantText:     "Successfully added 2 group(s) to build build-1",
 		},
 		{
@@ -665,7 +665,7 @@ func TestBuildsAddGroupsNon422DoesNotReadPostFailureDiagnostics(t *testing.T) {
 func TestBuildsAddGroupsDiagnosticReadFailurePreserves422(t *testing.T) {
 	fixture := newAddGroupsDiagnosticsFixture(t).
 		groups(addGroupsInternalGroupsBody).
-		build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`).
+		build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false,"usesNonExemptEncryption":false}}}`).
 		post(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"STATE_ERROR.ENTITY_STATE_INVALID","detail":"The build is not ready."}]}`).
 		build(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"Unavailable."}]}`)
 	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
@@ -681,6 +681,35 @@ func TestBuildsAddGroupsDiagnosticReadFailurePreserves422(t *testing.T) {
 	var apiErr *asc.APIError
 	if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("error chain lost original API error: %v", runErr)
+	}
+}
+
+func TestBuildsAddGroupsReportsMissingComplianceForInternalGroup(t *testing.T) {
+	const fix = `asc builds update --build-id "build-1" --uses-non-exempt-encryption=false`
+	for _, test := range []struct {
+		name, state, wantStderr string
+		args                    []string
+		wantCode                int
+	}{
+		{name: "assignment", state: "MISSING_EXPORT_COMPLIANCE", wantStderr: "build build-1 is missing an export-compliance declaration (internalBuildState MISSING_EXPORT_COMPLIANCE)", wantCode: rootcmd.ExitError},
+		{name: "dry run", state: "MISSING_EXPORT_COMPLIANCE", args: []string{"--dry-run"}, wantStderr: "Current internal beta state: internalBuildState=MISSING_EXPORT_COMPLIANCE"},
+		{name: "another state is left to App Store Connect", state: "READY_FOR_BETA_TESTING", wantStderr: "Successfully added 1 group(s)"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t)}).
+				groups(addGroupsInternalGroupsBody).
+				build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`).
+				detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"internalBuildState":"`+test.state+`"}}}`)
+			missing := test.state == "MISSING_EXPORT_COMPLIANCE"
+			if !missing {
+				fixture.post(http.StatusNoContent, "")
+				registerGroupTester(fixture.reg, "group-1")
+			}
+			_, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), append([]string{"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--output", "json"}, test.args...)...)
+			if code != test.wantCode || !strings.Contains(stderr, test.wantStderr) || strings.Contains(stderr, fix) != missing {
+				t.Fatalf("exit %d, stderr %q, want exit %d and %q", code, stderr, test.wantCode, test.wantStderr)
+			}
+		})
 	}
 }
 

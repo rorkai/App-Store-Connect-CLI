@@ -34,6 +34,10 @@ func ValidateIAP(input IAPInput, strict bool) IAPReport {
 	checks := iapReviewReadinessChecks(input.IAPs)
 	summary := summarize(checks, strict)
 
+	if checks == nil {
+		checks = []CheckResult{}
+	}
+
 	return IAPReport{
 		AppID:    strings.TrimSpace(input.AppID),
 		IAPCount: len(input.IAPs),
