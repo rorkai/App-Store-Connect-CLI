@@ -61,6 +61,7 @@ func TestParseSalesReportMetrics(t *testing.T) {
 		"foo\tcom.rudrankriyam.chroma_plus\t1619633372\tChromism12345\tIAY\tRenewal\t3\t0.75\t1.00",
 		"foo\tcom.rudrankriyam.chroma_plus\t1619633372\tChromism12345\tIAY\tNew\t2\t1.25\t2.00",
 		"foo\tother\t999999\tOtherSKU\t1F\tRenewal\t500\t9.99\t9.99",
+		"foo\tother.plus\t999998\t1500196580\tIAY\tRenewal\t7\t9.99\t9.99",
 		"",
 	}, "\n")
 

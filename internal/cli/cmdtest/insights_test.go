@@ -617,6 +617,12 @@ func TestInsightsWeeklySalesDoesNotCompareIncompleteCurrency(t *testing.T) {
 			row:        "foo\tcom.example.app.plus\tiap-1\texample-sku-1\tRenewal\t1\t1.17\tUSD\t\t1.67",
 			wantReason: "a sales report row is missing a currency code",
 		},
+		{
+			name:        "blank units",
+			row:         "foo\tcom.example.app.plus\tiap-1\texample-sku-1\tRenewal\t\t1.17\tUSD\tUSD\t1.67",
+			wantReason:  "a sales report row has no valid Units value",
+			eurComplete: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := registerInsightsSalesReports(t, "WEEKLY", "2026-02-22", []string{
@@ -634,6 +640,10 @@ func TestInsightsWeeklySalesDoesNotCompareIncompleteCurrency(t *testing.T) {
 			metric := findMetric(t, decodeInsightsMetrics(t, stdout), "developer_proceeds")
 			if metric["status"] != "unavailable" || metric["reason"] != tc.wantReason {
 				t.Errorf("expected unavailable proceeds with reason %q, got %v", tc.wantReason, metric)
+			}
+			units := findMetric(t, decodeInsightsMetrics(t, stdout), "units")
+			if known := !strings.Contains(tc.wantReason, "Units value"); known != (units["status"] == "ok") {
+				t.Errorf("units = %v, want a total only when every row has Units", units)
 			}
 			breakdown, ok := metric["byCurrency"].([]any)
 			if !ok || len(breakdown) != 2 {
@@ -690,17 +700,20 @@ func TestSalesCurrencyIncompleteReasonInRenderedOutput(t *testing.T) {
 			if err != nil || stderr != "" {
 				t.Fatalf("run error: %v, stderr=%q", err, stderr)
 			}
+			missing := map[string]bool{tc.metric + " currency": true, "renewal_units count": true}
 			for line := range strings.SplitSeq(stdout, "\n") {
 				cells := strings.Split(strings.Trim(line, tc.separator), tc.separator)
-				if len(cells) != 8 || strings.TrimSpace(cells[0]) != tc.metric || strings.TrimSpace(cells[1]) != "currency" {
+				if len(cells) != 8 || !missing[strings.TrimSpace(cells[0])+" "+strings.TrimSpace(cells[1])] {
 					continue
 				}
+				delete(missing, strings.TrimSpace(cells[0])+" "+strings.TrimSpace(cells[1]))
 				if strings.TrimSpace(cells[6]) != "unavailable" || strings.TrimSpace(cells[7]) != "a sales report row has no valid Units value" {
-					t.Errorf("expected parent metric to explain missing units, got %q", line)
+					t.Errorf("expected metric to explain missing units, got %q", line)
 				}
-				return
 			}
-			t.Fatalf("missing parent metric %q in %s", tc.metric, stdout)
+			if len(missing) != 0 {
+				t.Fatalf("missing metrics %v in %s", missing, stdout)
+			}
 		})
 	}
 }
