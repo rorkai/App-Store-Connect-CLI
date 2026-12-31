@@ -959,8 +959,8 @@ func TestIAPReviewScreenshotViewChecksBothSelectors(t *testing.T) {
 
 			stdout, _, err := runRootCommand(t, []string{"iap", "review-screenshots", "view", "--iap-id", "9000000001", "--screenshot-id", test.screenshotID})
 			if test.wantErr == "" {
-				if err != nil {
-					t.Fatalf("run error: %v", err)
+				if err != nil || !strings.Contains(stdout, `"id":"shot-1"`) {
+					t.Fatalf("error = %v, stdout = %q, want screenshot shot-1", err, stdout)
 				}
 				return
 			}
