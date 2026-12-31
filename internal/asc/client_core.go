@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
@@ -379,6 +380,31 @@ func IsRetryDelayCapped(err error) bool {
 	return ok && delayErr.capped
 }
 
+// rejectedKeyError is a 401 for an API key that App Store Connect accepted
+// earlier in this run. It was seen on long runs with a valid key and a fresh
+// token, so withRetry repeats the request with a newly signed token. HTTP
+// defines a 401 as a request that has not been applied (RFC 9110, section
+// 15.5.2), so writes are repeated too. It is not a RetryableError: loops above
+// the request must keep treating a 401 as final.
+type rejectedKeyError struct {
+	client *Client
+	err    error
+}
+
+func (e *rejectedKeyError) Error() string { return e.err.Error() }
+
+func (e *rejectedKeyError) Unwrap() error { return e.err }
+
+// asRejectedKeyError returns the rejectedKeyError in err's chain, or nil when
+// its retries already ran out.
+func asRejectedKeyError(err error) *rejectedKeyError {
+	rejected, ok := errors.AsType[*rejectedKeyError](err)
+	if !ok || IsRetryBudgetExhausted(err) {
+		return nil
+	}
+	return rejected
+}
+
 // RetryOptions configures retry behavior.
 //   - MaxRetries: Number of retry attempts. 0 = no retries (fail fast),
 //     negative = use DefaultMaxRetries.
@@ -492,7 +518,8 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			return result, nil
 		}
 
-		if IsRetryDelayExceeded(err) || isHourlyLimitUsedUp(err) || !shouldRetry(err) {
+		rejectedKey := asRejectedKeyError(err)
+		if IsRetryDelayExceeded(err) || isHourlyLimitUsedUp(err) || (rejectedKey == nil && !shouldRetry(err)) {
 			return zero, err
 		}
 
@@ -541,7 +568,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			), capped: true}
 		}
 
-		if retryPreservesErrorOnDeadline(err) {
+		if rejectedKey != nil || retryPreservesErrorOnDeadline(err) {
 			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= delay {
 				if ctx.Err() == nil {
 					remaining := time.Until(deadline)
@@ -560,6 +587,9 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 		if retryCount >= opts.MaxRetries {
 			if contextErr := ctx.Err(); contextErr != nil {
 				return zero, &retryCancelledError{contextErr: contextErr, err: err}
+			}
+			if rejectedKey != nil {
+				rejectedKey.client.keyAccepted.Store(false)
 			}
 			return zero, &retryBudgetExceededError{attempts: retryCount + 1, err: err}
 		}
@@ -693,6 +723,9 @@ type Client struct {
 	jwtMu              sync.Mutex
 	cachedJWT          string
 	cachedJWTExpiresAt time.Time
+	// keyAccepted reports that a request of this client succeeded and that no
+	// 401 has outlasted its retries since; see rejectedKeyError.
+	keyAccepted atomic.Bool
 
 	// bearer holds a token signed elsewhere (ASC_BEARER_TOKEN); when set,
 	// the client has no private key.

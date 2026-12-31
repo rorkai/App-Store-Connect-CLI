@@ -294,6 +294,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - Retries (`ASC_MAX_RETRIES`, `ASC_BASE_DELAY`, `ASC_MAX_DELAY`, `ASC_RETRY_LOG`; `ASC_MAX_RETRIES=0` disables):
   - GET/HEAD retry transient 408/429/5xx and transport errors.
   - Ordinary POST/PATCH/PUT/DELETE replay only on 429 (ambiguous 408/5xx and transport errors are not replayed); explicitly idempotent mutations retry transient failures.
+  - HTTP 401 for an API key that was accepted earlier in the same run is retried with a newly signed token, for reads and writes (a 401 means that the request was not applied: RFC 9110, section 15.5.2). A valid key can get this answer in the middle of a long run; the cause on Apple's side is not known. A 401 on the first request fails at once, and so does every 401 after the retries ran out until a request succeeds again. Tokens from `ASC_BEARER_TOKEN` are not retried.
   - `asc subscriptions pricing prices import` and `equalize`, and `asc analytics download --report`, pause all workers when those retries run out on a 429: 30 seconds, then up to three times 60 seconds. A `Retry-After` over 60 seconds or over a changed `ASC_MAX_DELAY`, or a used-up hourly limit, ends the wait at once.
   - Presigned `uploadOperations` PUT parts retry per part on 408/429/500/502/503/504 and transient transport errors within `ASC_UPLOAD_TIMEOUT`.
   - Unauthenticated public storefront GET commands retry 429/5xx and honor seconds or HTTP-date `Retry-After` up to `ASC_MAX_DELAY`.
