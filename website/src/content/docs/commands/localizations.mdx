@@ -454,6 +454,60 @@ asc localizations update --app "APP_ID" --type app-info --locale "ar-SA" --clear
 
 ***
 
+### `asc localizations delete`
+
+Delete one language of an App Store version or app info. One run
+sends one deletion, for the localization it selects, and never for the app's
+primary language. App Store Connect may refuse other deletions, for example
+while the version is in review. A deletion can't be undone, so look at the
+target with `--dry-run` first.
+
+<ParamField path="--id" type="string">
+  Localization ID, instead of a parent and `--locale`
+</ParamField>
+
+<ParamField path="--version" type="string">
+  App Store version ID, or a version string with `--app` (or `ASC_APP_ID`)
+</ParamField>
+
+<ParamField path="--app" type="string">
+  App Store Connect app ID (or `ASC_APP_ID`). It must own the selected record.
+</ParamField>
+
+<ParamField path="--platform" type="string">
+  Platform for a version string: `IOS`, `MAC_OS`, `TV_OS`, or `VISION_OS`
+</ParamField>
+
+<ParamField path="--app-info" type="string">
+  App Info ID (implies `--type app-info`)
+</ParamField>
+
+<ParamField path="--type" type="string" default="version">
+  Localization type: `version` (default) or `app-info`
+</ParamField>
+
+<ParamField path="--locale" type="string">
+  Locale to delete when `--id` is not given
+</ParamField>
+
+<ParamField path="--dry-run" type="boolean">
+  Show the localization that would be deleted, without deleting it
+</ParamField>
+
+<ParamField path="--confirm" type="boolean">
+  Required unless `--dry-run` is set
+</ParamField>
+
+**Examples:**
+
+```bash
+asc localizations delete --app "APP_ID" --version "1.2.3" --locale "ja" --dry-run
+asc localizations delete --app "APP_ID" --version "1.2.3" --locale "ja" --confirm
+asc localizations delete --app "APP_ID" --type app-info --locale "ja" --confirm
+```
+
+***
+
 ## Common Usage Patterns
 
 ### Download all localizations for a version

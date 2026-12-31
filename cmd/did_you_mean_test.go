@@ -573,7 +573,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID", "asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
 		},
 		{
-			args:  []string{"localizations", "delete"},
+			args:  []string{"localizations", "remove"},
 			group: "asc localizations",
 			want:  []string{"asc localizations list --version VERSION_ID", "asc build-localizations delete --id LOCALIZATION_ID --confirm"},
 		},

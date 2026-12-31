@@ -27,6 +27,7 @@ Examples:
   asc localizations list --version "VERSION_ID"
   asc localizations view --id "LOCALIZATION_ID"
   asc localizations create --version "VERSION_ID" --locale "ja"
+  asc localizations delete --app "APP_ID" --version "1.2.3" --locale "ja" --dry-run
   asc localizations supported-locales --version "VERSION_ID"
   asc localizations search-keywords list --localization-id "LOCALIZATION_ID"
   asc localizations preview-sets list --localization-id "LOCALIZATION_ID"
@@ -39,6 +40,7 @@ Examples:
 		newLocalizationsViewCommand(d),
 		newLocalizationsCreateCommand(d),
 		newLocalizationsUpdateCommand(d),
+		newLocalizationsDeleteCommand(d),
 		newLocalizationsSupportedLocalesCommand(d),
 		newLocalizationsSearchKeywordsCommand(d),
 		newLocalizationsPlacementsCommand(d),
