@@ -179,14 +179,14 @@ var (
 	// conditionJoiner matches what leads from a value to a second condition, as
 	// in ` AND region == US`, ` AND(region == US)` or `&&region==US`.
 	conditionJoiner = &lazyregexp.Regexp{Expr: `^(?:["'\s)]+(?i:AND|OR)\b|["'\s)]*(?:&&|\|\|))`}
-	// listJoiner matches a quoted value and the comma or semicolon behind it.
+	// listJoiner matches a closing quote and the comma or semicolon behind it.
 	// Unquoted values such as "text/html; charset=utf-8" may hold one.
-	listJoiner = &lazyregexp.Regexp{Expr: `^(?:"[^"]*"|'[^']*')[\s)]*[,;]`}
+	listJoiner = &lazyregexp.Regexp{Expr: `^["'][\s)]*[,;]`}
 	// nextCondition matches a further condition: an optional NOT or ANY, a field
 	// and an operator, as in `region == US` or `NOT (region == US)`. IN counts
 	// only with a list and Apple's predicate words only in capitals before
 	// a value or in any case before a quoted one, so "Jack and Jill in Paris" stays a plain value.
-	nextCondition = &lazyregexp.Regexp{Expr: `^[\s(!]*(?i:(?:NOT|ANY|ALL|SOME|NONE)[\s(!]+)*["'\x60]?[A-Za-z_][\w.]*["'\x60]?(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT[_\s]+)?IN\s*[\[({])|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_?WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s|\s+(?:(?:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)\s+\S|(?i:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)(?:\[\w+\])?\s*["'{]))`}
+	nextCondition = &lazyregexp.Regexp{Expr: `^[\s(!]*(?i:(?:NOT|ANY|ALL|SOME|NONE)[\s(!]+)*["'\x60]?[A-Za-z_][\w.]*["'\x60]?(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT[_\s]+)?IN\s*[\[({])|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_?WITH(?:\[\w+\])?|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)[\s"']|\s+(?:(?:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)\s+\S|(?i:CONTAINS|ENDSWITH|LIKE|MATCHES|BETWEEN)(?:\[\w+\])?\s*(?:"[^"]*"|'[^']*'|\{)))`}
 )
 
 // hasSecondCondition looks for a second condition anywhere after a bare value,
@@ -196,10 +196,11 @@ func hasSecondCondition(raw string, quoted bool) bool {
 		end := joiner.FindStringIndex(text)
 		return end != nil && nextCondition.MatchString(text[end[1]:])
 	}
-	if follows(listJoiner, raw) {
-		return true
-	}
+	startsQuoted := raw != "" && (raw[0] == '"' || raw[0] == '\'')
 	for i := 1; i < len(raw); i++ {
+		if startsQuoted && raw[i] == raw[0] && follows(listJoiner, raw[i:]) {
+			return true
+		}
 		if (!quoted || raw[i] == raw[0]) && follows(conditionJoiner, raw[i:]) {
 			return true
 		}
