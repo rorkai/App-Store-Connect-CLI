@@ -767,7 +767,8 @@ func TestWaitForBuildByNumberOrUploadFailureFallsBackWhenLinkedBuildLookupFails(
 						"cfBundleVersion": "42",
 						"platform": "IOS",
 						"state": {
-							"state": "PROCESSING"
+							"state": "PROCESSING",
+							"warnings": [{"code": "90000", "description": "Example warning"}]
 						}
 					},
 					"relationships": {
@@ -837,6 +838,9 @@ func TestWaitForBuildByNumberOrUploadFailureFallsBackWhenLinkedBuildLookupFails(
 	}
 	if buildResp.Data.ID != "build-123" {
 		t.Fatalf("expected build ID build-123, got %q", buildResp.Data.ID)
+	}
+	if warnings := UploadWarnings(buildResp); len(warnings) != 1 || warnings[0].Code != "90000" {
+		t.Fatalf("upload warnings = %+v, want 90000", warnings)
 	}
 }
 

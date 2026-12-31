@@ -55,8 +55,10 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 
 	preReleaseID := ""
 	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
+		var upload *asc.BuildUploadResponse
 		if uploadID != "" {
-			upload, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID)
+			var err error
+			upload, err = getBuildUploadWithLinkedBuild(ctx, client, uploadID)
 			if err != nil {
 				if !IsBuildWaitNotVisibleYet(err) {
 					return nil, false, err
@@ -98,6 +100,10 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 			return nil, false, err
 		}
 		if build != nil {
+			// With an upload ID, only the build of that upload is found.
+			if upload != nil {
+				build = includeUpload(build, upload)
+			}
 			return build, true, nil
 		}
 		return nil, false, nil
