@@ -1295,7 +1295,7 @@ func explainScreenshotUploadVersion(ctx context.Context, d *shared.Deps, client 
 		for index := range lines {
 			lines[index] = shared.SanitizeTerminal(lines[index])
 		}
-		fmt.Fprintln(d.IO.ErrOut, "Hint: "+strings.Join(lines, "\n"))
+		fmt.Fprintln(d.IO.ErrOut, "Hint: "+strings.Join(lines, "\n")+"\nA resume keeps this localization; for another one, start a new upload without --resume.")
 	}
 	return explained
 }

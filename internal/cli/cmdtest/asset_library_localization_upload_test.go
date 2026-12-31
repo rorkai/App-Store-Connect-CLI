@@ -465,7 +465,7 @@ func TestScreenshotsUploadAssetLibraryExplainsAReleasedVersion(t *testing.T) {
 	if len(fake.reservedNames) != 1 {
 		t.Fatalf("reserved %v, want App Store Connect to decide", fake.reservedNames)
 	}
-	const facts = `belongs to version 1.0, which is READY_FOR_DISTRIBUTION. Version 1.1 (PREPARE_FOR_SUBMISSION) is editable: use --version-localization "LOC_2".`
+	const facts = `belongs to version 1.0, which is READY_FOR_DISTRIBUTION. Version 1.1 (PREPARE_FOR_SUBMISSION) is editable: use its localization "LOC_2".`
 	if !strings.Contains(stderr, "may refuse to place these files") || !strings.Contains(stderr, facts) {
 		t.Fatalf("stderr = %q, want a warning before the upload", stderr)
 	}

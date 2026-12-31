@@ -153,13 +153,15 @@ func placeLibraryFiles(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		placementID, state, err := d.CreateLibraryPlacement(ctx, client, localizationResource, upload.LocalizationID, relationship, item.AssetID, upload.PlacementType, result.PlacementGroup)
 		if err != nil {
 			item.State, item.Error = "placement-failed", err.Error()
+			var hint shared.JSONHint = "The assets were uploaded. Inspect the existing placements with asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Using the receipt, create only missing placements with asc asset-library placements create --version-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type TYPE --placement-group GROUP. For a video use --video-id VIDEO_ID instead of --image-id."
 			if errors.Is(err, asc.ErrConflict) {
 				if line := lockedVersionLine(ctx, d, client, upload.LocalizationID); line != "" {
 					err = fmt.Errorf("%w. %s", err, line)
+					hint += " The version of this localization is not editable, so take LOCALIZATION_ID from an editable version."
 				}
 			}
 			failure := fmt.Errorf("place %s: %w (%d of %d file(s) uploaded, %d placed; the receipt lists every asset. Inspect with %s before retrying, then place the rest with asc asset-library placements create)", item.FileName, err, len(result.Items), len(result.Items), i, placementInspection(result))
-			return shared.WithJSONRecoveryHint(failure, "The assets were uploaded. Inspect the existing placements with asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Using the receipt, create only missing placements with asc asset-library placements create --version-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type TYPE --placement-group GROUP. For a video use --video-id VIDEO_ID instead of --image-id.")
+			return shared.WithJSONRecoveryHint(failure, hint)
 		}
 		item.PlacementID, item.PlacementState, item.State = placementID, state, "placed"
 		if strings.EqualFold(strings.TrimSpace(state), "FAILED") {
@@ -403,7 +405,7 @@ func lockedVersionLine(ctx context.Context, d *shared.Deps, client *asc.Client, 
 	next := owner.InFlight
 	switch {
 	case owner.EditableLocalizationID != "":
-		next = fmt.Sprintf("Version %s (%s) is editable: use --version-localization %q.", owner.EditableVersionString, owner.EditableState, owner.EditableLocalizationID)
+		next = fmt.Sprintf("Version %s (%s) is editable: use its localization %q.", owner.EditableVersionString, owner.EditableState, owner.EditableLocalizationID)
 	case owner.EditableVersionID != "":
 		next = fmt.Sprintf("Version %s (%s) is editable: find its localizations with asc localizations list --version %q.", owner.EditableVersionString, owner.EditableState, owner.EditableVersionID)
 	case next == "":
