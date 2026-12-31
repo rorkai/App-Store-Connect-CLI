@@ -40,6 +40,42 @@ func FindUniqueBundleID(ctx context.Context, client *asc.Client, identifier, fla
 	return &asc.BundleIDResponse{Data: match}, nil
 }
 
+// ResolveBundleIDResource returns the resource ID of the bundle ID that value
+// names by resource ID or by exact identifier. flag is the option that holds
+// value. Several exact matches are an error that lists them.
+func ResolveBundleIDResource(ctx context.Context, client *asc.Client, value, flag string) (string, error) {
+	bundle, err := client.GetBundleID(ctx, value)
+	if err == nil {
+		if bundle == nil || bundle.Data.ID == "" {
+			return "", fmt.Errorf("bundle ID lookup returned no resource ID: %s", value)
+		}
+		return bundle.Data.ID, nil
+	}
+	if !asc.IsNotFound(err) {
+		return "", err
+	}
+	resp, err := FindUniqueBundleID(ctx, client, value, flag)
+	if errors.Is(err, ErrBundleIDNotFound) {
+		hint := fmt.Sprintf("No bundle ID has the resource ID or identifier %q. List them with asc bundle-ids list --paginate, then rerun with %s set to a data[].id or attributes.identifier.", value, flag)
+		recovery := "No bundle ID has this resource ID or identifier. List them with asc bundle-ids list --paginate and pass a data[].id or attributes.identifier as " + flag + "."
+		return "", WithDiagnostic(WithRecoveryHints(NewErrorWithCause(err, asc.ErrNotFound), hint, JSONHint(recovery)), DiagnosticResourceNotFound, flag)
+	}
+	if err != nil {
+		return "", err
+	}
+	return resp.Data.ID, nil
+}
+
+// ResolveDottedBundleID is ResolveBundleIDResource for a value with a dot, such
+// as com.example.app. It returns any other value unchanged without a request,
+// because Apple's resource IDs have no dots.
+func ResolveDottedBundleID(ctx context.Context, client *asc.Client, value, flag string) (string, error) {
+	if !strings.Contains(value, ".") {
+		return value, nil
+	}
+	return ResolveBundleIDResource(ctx, client, value, flag)
+}
+
 // BundleIDPlatformError reports that identifier is registered only on
 // platforms the caller cannot use. It matches ErrBundleIDNotFound.
 type BundleIDPlatformError struct {

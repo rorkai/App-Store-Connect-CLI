@@ -105,7 +105,7 @@ Examples:
 			}
 
 			if bundleValue != "" && strings.TrimSpace(*next) == "" {
-				bundleValue, err = resolveCapabilityBundleID(requestCtx, client, bundleValue)
+				bundleValue, err = shared.ResolveBundleIDResource(requestCtx, client, bundleValue, "--bundle")
 				if err != nil {
 					return fmt.Errorf("bundle-ids capabilities list: %w", err)
 				}
@@ -218,7 +218,7 @@ the API cannot create, even when that capability is already enabled.`,
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resolvedBundle, err := resolveCapabilityBundleID(requestCtx, client, bundleValue)
+			resolvedBundle, err := shared.ResolveBundleIDResource(requestCtx, client, bundleValue, "--bundle")
 			if err != nil {
 				return fmt.Errorf("bundle-ids capabilities add: %w", err)
 			}

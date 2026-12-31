@@ -46,7 +46,7 @@ func TestResolveCapabilityBundleIDAcceptsDottedResourceID(t *testing.T) {
 		}
 		return reconcileJSON(http.StatusOK, `{"data":{"type":"bundleIds","id":"id.with.dot","attributes":{"identifier":"com.example.app"}}}`)
 	})
-	id, err := resolveCapabilityBundleID(context.Background(), client, "id.with.dot")
+	id, err := shared.ResolveBundleIDResource(context.Background(), client, "id.with.dot", "--bundle")
 	if err != nil || id != "id.with.dot" {
 		t.Fatalf("id=%q error=%v, want dotted resource ID", id, err)
 	}
@@ -64,7 +64,7 @@ func TestResolveCapabilityBundleIDAcceptsIdentifierWithoutDot(t *testing.T) {
 			return nil
 		}
 	})
-	id, err := resolveCapabilityBundleID(context.Background(), client, "example")
+	id, err := shared.ResolveBundleIDResource(context.Background(), client, "example", "--bundle")
 	if err != nil || id != "opaque-id" {
 		t.Fatalf("id=%q error=%v, want resolved resource ID", id, err)
 	}
@@ -86,7 +86,7 @@ func TestResolveCapabilityBundleIDSelectsExactIdentifierAmongExtensions(t *testi
 			return nil
 		}
 	})
-	id, err := resolveCapabilityBundleID(context.Background(), client, "com.acme.app")
+	id, err := shared.ResolveBundleIDResource(context.Background(), client, "com.acme.app", "--bundle")
 	if err != nil || id != "id-app" {
 		t.Fatalf("id=%q error=%v, want the exact com.acme.app resource", id, err)
 	}
@@ -99,7 +99,7 @@ func TestResolveCapabilityBundleIDDoesNotMaskLookupError(t *testing.T) {
 		}
 		return reconcileJSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN"}]}`)
 	})
-	_, err := resolveCapabilityBundleID(context.Background(), client, "example")
+	_, err := shared.ResolveBundleIDResource(context.Background(), client, "example", "--bundle")
 	if err == nil || !strings.Contains(err.Error(), "FORBIDDEN") {
 		t.Fatalf("error=%v, want original forbidden error", err)
 	}

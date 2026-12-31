@@ -40,9 +40,13 @@ func newBundleIDsAppGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids app view --id "BUNDLE_ID"`,
-		IDUsage: "Bundle ID",
+		IDUsage: "Bundle ID resource ID or identifier",
 		IDType:  "bundleIds",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			id, err := shared.ResolveDottedBundleID(ctx, client, id, "--id")
+			if err != nil {
+				return nil, err
+			}
 			// Apple's /v1/bundleIds/{id}/app answers that the relationship does
 			// not exist, so find the app by its identifier.
 			bundle, err := client.GetBundleID(ctx, id)
@@ -86,9 +90,9 @@ func newBundleIDsProfilesListCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids profiles list --id "BUNDLE_ID"
-  asc bundle-ids profiles list --id "BUNDLE_ID" --paginate`,
+  asc bundle-ids profiles list --id "com.example.app" --paginate`,
 		ParentFlag:           "id",
-		ParentUsage:          "Bundle ID",
+		ParentUsage:          "Bundle ID resource ID or identifier",
 		ParentType:           "bundleIds",
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -106,6 +110,12 @@ Examples:
 			}
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
+			if next == "" {
+				var err error
+				if id, err = shared.ResolveDottedBundleID(ctx, client, id, "--id"); err != nil {
+					return nil, err
+				}
+			}
 			return client.GetBundleIDProfiles(ctx, id,
 				asc.Limit[asc.BundleIDProfilesOption](limit),
 				asc.NextURL[asc.BundleIDProfilesOption](next),

@@ -456,7 +456,7 @@ func newProfilesCreateCommand(d *shared.Deps) *ffcli.Command {
 
 	name := fs.String("name", "", "Profile name")
 	profileType := fs.String("profile-type", "", "Profile type (e.g., IOS_APP_DEVELOPMENT)")
-	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle ID")
+	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle ID resource ID or identifier")
 	certificates := shared.BindOnceCSVFlag(fs, "certificate", "Certificate ID(s), comma-separated")
 	devices := shared.BindOnceCSVFlag(fs, "device", "Device ID(s), comma-separated (optional)")
 	output := d.BindOutputFlags(fs)
@@ -469,7 +469,7 @@ func newProfilesCreateCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc profiles create --name "Profile" --profile-type IOS_APP_DEVELOPMENT --bundle "BUNDLE_ID" --certificate "CERT_ID"
-  asc profiles create --name "Profile" --profile-type IOS_APP_DEVELOPMENT --bundle "BUNDLE_ID" --certificate "CERT_ID" --device "DEVICE_ID"`,
+  asc profiles create --name "Profile" --profile-type IOS_APP_DEVELOPMENT --bundle "com.example.app" --certificate "CERT_ID" --device "DEVICE_ID"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -501,6 +501,11 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			bundleValue, err = shared.ResolveDottedBundleID(requestCtx, client, bundleValue, "--bundle")
+			if err != nil {
+				return fmt.Errorf("profiles create: %w", err)
+			}
 
 			attrs := asc.ProfileCreateAttributes{
 				Name:        nameValue,
