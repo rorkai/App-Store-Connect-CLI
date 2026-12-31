@@ -363,6 +363,10 @@ type ReviewApproveRequest struct {
 	ScreenshotID string
 	Locale       string
 	Device       string
+
+	// ImagesBesideManifest is set when the caller selected a manifest and left
+	// OutputDir at its default.
+	ImagesBesideManifest bool
 }
 
 // ReviewApproveResult summarizes approval updates.
@@ -485,7 +489,11 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (_ *ReviewAppr
 	if err != nil {
 		return nil, err
 	}
-	manifest.RelocateFramedPaths(manifestPath, outputDir)
+	imagesDir := outputDir
+	if req.ImagesBesideManifest {
+		imagesDir = ""
+	}
+	manifest.RelocateFramedPaths(manifestPath, imagesDir)
 
 	if strings.TrimSpace(req.ApprovalPath) == "" && manifest.ApprovalPath != "" && !sameMatrixPath(manifest.ApprovalPath, approvalPath) &&
 		!sameMatrixPath(manifest.ApprovalPath, filepath.Join(manifest.OutputDir, defaultReviewApprovalsName)) {

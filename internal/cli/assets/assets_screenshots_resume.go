@@ -431,24 +431,8 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	}
 
 	if previewOrder {
-		position := 0
-		for _, path := range cfg.Files {
-			if slices.Contains(files, path) {
-				position++
-				continue
-			}
-			i := slices.IndexFunc(skippedResults, func(item asc.AssetUploadResultItem) bool { return item.FilePath == path })
-			if i < 0 {
-				continue
-			}
-			current := slices.Index(orderedIDs, skippedResults[i].AssetID)
-			if current < 0 {
-				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(screenshotStateConflict(errSkippedScreenshotMissing), screenshotSetInspectionRecovery)
-			}
-			if current != position {
-				skippedResults[i].State = "would-reorder"
-			}
-			position++
+		if err := markScreenshotReorders(cfg.Files, files, skippedResults, orderedIDs); err != nil {
+			return screenshotUploadPreparedState{}, err
 		}
 	}
 
@@ -459,6 +443,31 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 		OrderedIDs:     orderedIDs,
 		ExistingCount:  len(existingScreenshots),
 	}, nil
+}
+
+// markScreenshotReorders marks the skipped screenshots that an upload would move
+// from their place in orderedIDs.
+func markScreenshotReorders(selected, uploads []string, skippedResults []asc.AssetUploadResultItem, orderedIDs []string) error {
+	position := 0
+	for _, path := range selected {
+		if slices.Contains(uploads, path) {
+			position++
+			continue
+		}
+		i := slices.IndexFunc(skippedResults, func(item asc.AssetUploadResultItem) bool { return item.FilePath == path })
+		if i < 0 {
+			continue
+		}
+		current := slices.Index(orderedIDs, skippedResults[i].AssetID)
+		if current < 0 {
+			return shared.WithJSONRecoveryHint(screenshotStateConflict(errSkippedScreenshotMissing), screenshotSetInspectionRecovery)
+		}
+		if current != position {
+			skippedResults[i].State = "would-reorder"
+		}
+		position++
+	}
+	return nil
 }
 
 func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult], artifactPath string) (asc.AppScreenshotUploadResult, error) {

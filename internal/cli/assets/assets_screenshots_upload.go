@@ -278,6 +278,17 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	}
 
 	if cfg.DryRun {
+		if len(skippedResults) > 0 && len(existingScreenshots)+len(files) > 1 {
+			orderCtx, orderCancel := cfg.UploadContext(ctx)
+			orderedIDs, err := GetOrderedAppScreenshotIDs(orderCtx, cfg.Client, set.ID)
+			orderCancel()
+			if err != nil {
+				return zero, err
+			}
+			if err := markScreenshotReorders(cfg.Files, files, skippedResults, orderedIDs); err != nil {
+				return zero, err
+			}
+		}
 		results := make([]asc.AssetUploadResultItem, 0, len(skippedResults)+len(files)+len(existingScreenshots))
 		if cfg.Replace {
 			for _, screenshot := range existingScreenshots {

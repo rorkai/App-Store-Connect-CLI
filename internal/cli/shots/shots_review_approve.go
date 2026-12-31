@@ -63,6 +63,8 @@ Selectors:
 				ScreenshotID: id,
 				Locale:       localeVal,
 				Device:       deviceVal,
+
+				ImagesBesideManifest: strings.TrimSpace(*manifestPath) != "" && !shared.FlagProvided(fs, "output-dir"),
 			})
 			if err != nil {
 				return fmt.Errorf("screenshots review-approve: %w", err)

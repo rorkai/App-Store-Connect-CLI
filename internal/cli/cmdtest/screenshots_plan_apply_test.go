@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -25,6 +27,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
 )
 
 func TestScreenshotsPlanAndApplyValidationErrors(t *testing.T) {
@@ -1416,4 +1419,111 @@ func markedPNGBytes(t *testing.T, width, height int, marker byte) []byte {
 		t.Fatalf("encode png: %v", err)
 	}
 	return buf.Bytes()
+}
+
+// Catches a plan that hides the new order apply gives the screenshots it skips.
+func TestScreenshotsPlanShowsReorderOfSkippedScreenshots(t *testing.T) {
+	setupAuth(t)
+	reviewDir, imagePath := writeScreenshotReviewArtifacts(t)
+	image, err := os.ReadFile(imagePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reg := asctest.NewRegistry(t)
+	registerReviewVersion(reg)
+	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/appScreenshots"),
+		asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"other","attributes":{"sourceFileChecksum":"other","assetDeliveryState":{"state":"COMPLETE"}}},{"type":"appScreenshots","id":"home","attributes":{"sourceFileChecksum":"%x","assetDeliveryState":{"state":"COMPLETE"}}}],"links":{}}`, md5.Sum(image))))
+	reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/relationships/appScreenshots", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"other"},{"type":"appScreenshots","id":"home"}],"links":{}}`))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "screenshots", "plan", "--app", "123456789", "--version-id", "version-1", "--review-output-dir", reviewDir, "--skip-existing", "--output", "json")
+	if err != nil || !strings.Contains(stdout, `"state":"would-reorder"`) {
+		t.Fatalf("plan = %s, err = %v, want home shown as would-reorder; stderr=%s", stdout, err, stderr)
+	}
+}
+
+func registerReviewVersion(reg *asctest.Registry) {
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_123","attributes":{"locale":"en-US"}}]}`))
+}
+
+// Catches a moved review using the image of another project: the one in the
+// default folder of the current directory, or any image when nothing proves
+// that it is the approved one.
+func TestScreenshotsMovedReviewUsesOnlyItsOwnImages(t *testing.T) {
+	setupAuth(t)
+	source := filepath.Join(t.TempDir(), "source")
+	for _, dir := range []string{"raw", "framed"} {
+		if err := os.MkdirAll(filepath.Join(source, dir, "en-US"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(source, dir, "en-US", "home.png"), string(pngBytes(t, 1284, 2778)))
+	}
+	if _, err := screenshots.GenerateReview(t.Context(), screenshots.ReviewRequest{RawDir: filepath.Join(source, "raw"), FramedDir: filepath.Join(source, "framed"), OutputDir: filepath.Join(source, "review")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := screenshots.ApproveReview(t.Context(), screenshots.ReviewApproveRequest{OutputDir: filepath.Join(source, "review"), AllReady: true}); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(t.TempDir(), "moved")
+	if err := os.Rename(source, moved); err != nil {
+		t.Fatal(err)
+	}
+	manifestPath, approvalPath := filepath.Join(moved, "review", "manifest.json"), filepath.Join(moved, "review", "approved.json")
+
+	work := t.TempDir()
+	other := filepath.Join(work, "screenshots", "framed", "en-US")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(other, "home.png"), string(markedPNGBytes(t, 1284, 2778, 9)))
+	t.Chdir(work)
+
+	version := []string{"--app", "123456789", "--version-id", "version-1"}
+	commands := map[string][]string{
+		"approve": {"screenshots", "review-approve", "--all-ready"},
+		"plan":    append([]string{"screenshots", "plan", "--replace"}, version...),
+		"apply":   append([]string{"screenshots", "apply", "--replace", "--confirm"}, version...),
+	}
+	run := func(t *testing.T, command string, accepted bool) (string, error) {
+		reg := asctest.NewRegistry(t)
+		if command == "plan" && accepted {
+			registerReviewVersion(reg)
+			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+		}
+		stdout, _, err := runRootWithDeps(t, stubClient(t, reg), append(commands[command], "--manifest-path", manifestPath, "--approval-path", approvalPath, "--output", "json")...)
+		return stdout, err
+	}
+
+	for _, command := range []string{"approve", "plan"} {
+		t.Run(command+" with hash", func(t *testing.T) {
+			stdout, err := run(t, command, true)
+			if err != nil || command == "plan" && !strings.Contains(stdout, filepath.Join(moved, "framed", "en-US", "home.png")) {
+				t.Fatalf("%s = %s, %v, want the image next to the manifest", command, stdout, err)
+			}
+		})
+	}
+	hash := regexp.MustCompile(`"framed_sha256": ("[^"]*"|\{[^}]*\}),`)
+	for _, path := range []string{manifestPath, approvalPath} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hash.Match(data) {
+			t.Fatalf("%s has no image hash to remove", path)
+		}
+		writeFile(t, path, hash.ReplaceAllString(string(data), ""))
+	}
+	for command := range commands {
+		t.Run(command+" without hash", func(t *testing.T) {
+			if stdout, err := run(t, command, false); err == nil || !strings.Contains(err.Error(), "generate the review again and approve it again") {
+				t.Fatalf("%s = %s, %v, want the review refused", command, stdout, err)
+			}
+		})
+	}
 }
