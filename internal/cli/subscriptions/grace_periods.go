@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -22,7 +23,7 @@ func newSubscriptionsGracePeriodsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc subscriptions grace-periods view --id "GRACE_PERIOD_ID"
-  asc subscriptions grace-periods update --id "GRACE_PERIOD_ID" --duration SIXTEEN_DAYS --opt-in true`,
+  asc subscriptions grace-periods update --id "GRACE_PERIOD_ID" --duration SIXTEEN_DAYS --opt-in true --sandbox-opt-in true`,
 	},
 		newSubscriptionsGracePeriodsGetCommand(d),
 		newSubscriptionsGracePeriodsUpdateCommand(d),
@@ -69,8 +70,12 @@ func newSubscriptionsGracePeriodsUpdateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Update a subscription grace period.",
 		LongHelp: `Update a subscription grace period.
 
+App Store Connect refuses --opt-in true while the sandbox opt-in is off; pass
+--sandbox-opt-in true with it. Find the ID with
+asc apps subscription-grace-period view --app APP_ID.
+
 Examples:
-  asc subscriptions grace-periods update --id "GRACE_PERIOD_ID" --duration SIXTEEN_DAYS --opt-in true`,
+  asc subscriptions grace-periods update --id "GRACE_PERIOD_ID" --duration SIXTEEN_DAYS --opt-in true --sandbox-opt-in true`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -121,7 +126,12 @@ Examples:
 
 			resp, err := client.UpdateSubscriptionGracePeriod(requestCtx, id, attrs)
 			if err != nil {
-				return fmt.Errorf("subscriptions grace-periods update: failed to update: %w", err)
+				err = fmt.Errorf("subscriptions grace-periods update: failed to update: %w", err)
+				if apiErr, ok := errors.AsType[*asc.APIError](err); ok && strings.Contains(apiErr.Detail, "cannot be enabled in prod and disabled in sandbox") {
+					const hint = "Add --sandbox-opt-in true to enable the grace period in the sandbox as well."
+					return shared.WithRecoveryHints(err, hint, hint)
+				}
+				return err
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

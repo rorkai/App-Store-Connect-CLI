@@ -426,7 +426,10 @@ func newIAPCreateCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc iap create --app "APP_ID" --type CONSUMABLE --ref-name "Pro" --product-id "com.example.pro"
   asc iap create --app "APP_ID" --type NON_CONSUMABLE --ref-name "Lifetime" --product-id "com.example.lifetime" --family-sharable
-  asc iap create --app "APP_ID" --type CONSUMABLE --ref-name "Pro" --product-id "com.example.pro" --review-note "Purchase from Settings > Upgrade"`,
+  asc iap create --app "APP_ID" --type CONSUMABLE --ref-name "Pro" --product-id "com.example.pro" --review-note "Purchase from Settings > Upgrade"
+
+To create it with its localization, price, availability, and review screenshot
+in one step, use asc iap setup.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -576,7 +579,8 @@ Examples:
 		IDUsage: "In-app purchase ID",
 		IDType:  "inAppPurchases",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteInAppPurchaseV2(ctx, id)
+			return shared.WithDeleteRefusalHint(client.DeleteInAppPurchaseV2(ctx, id),
+				"Look at its state and versions with asc iap view --id IAP_ID and asc iap versions list --iap-id IAP_ID. To stop selling an approved in-app purchase instead, remove it from sale in App Store Connect.")
 		},
 		Result: func(id string) any {
 			return &asc.DeleteResult{ID: id, Deleted: true}

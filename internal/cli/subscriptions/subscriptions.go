@@ -640,7 +640,10 @@ Examples:
   asc subscriptions create --group-id "GROUP_ID" --reference-name "Monthly" --product-id "com.example.sub.monthly"
   asc subscriptions create --group-id "GROUP_ID" --reference-name "Monthly" --product-id "com.example.sub.monthly" --subscription-period ONE_MONTH
   asc subscriptions create --group-id "GROUP_ID" --reference-name "Family" --product-id "com.example.sub.family" --family-sharable
-  asc subscriptions create --group-id "GROUP_ID" --reference-name "Yearly" --product-id "com.example.sub.yearly" --group-level 1 --review-note "Same paywall structure, design may differ"`,
+  asc subscriptions create --group-id "GROUP_ID" --reference-name "Yearly" --product-id "com.example.sub.yearly" --group-level 1 --review-note "Same paywall structure, design may differ"
+
+To create it with its group, localizations, price, availability, and review
+screenshot in one step, use asc subscriptions setup.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -698,6 +701,9 @@ Examples:
 			resp, err := client.CreateSubscription(requestCtx, group, attrs)
 			if err != nil {
 				return fmt.Errorf("subscriptions create: failed to create: %w", err)
+			}
+			if strings.EqualFold(strings.TrimSpace(resp.Data.Attributes.State), "MISSING_METADATA") {
+				fmt.Fprintln(d.IO.ErrOut, "Note: the subscription is MISSING_METADATA. To see what it still needs: asc validate subscriptions --app APP_ID")
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -977,7 +983,8 @@ Examples:
 		IDUsage: "Subscription ID",
 		IDType:  "subscriptions",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteSubscription(ctx, id)
+			return shared.WithDeleteRefusalHint(client.DeleteSubscription(ctx, id),
+				"Look at its state and versions with asc subscriptions view --id SUB_ID and asc subscriptions versions list --subscription-id SUB_ID. To stop selling an approved subscription instead, see asc web subscriptions availability remove-from-sale --help.")
 		},
 		Result: func(id string) any {
 			return &asc.DeleteResult{ID: id, Deleted: true}
@@ -1703,6 +1710,10 @@ Examples:
   asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France" --force
   asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID" --territory "Norway" --plan-type MONTHLY --start-date "2026-03-01"
+
+To price many territories, use asc subscriptions pricing prices import with a
+CSV file, asc subscriptions pricing equalize with one base price, or
+asc subscriptions pricing derive with another subscription's prices.
 
 By default, an identical existing price is returned without sending another
 write. Use --force with --territory to rebuild and atomically re-save the full
