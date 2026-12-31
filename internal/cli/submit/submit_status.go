@@ -457,7 +457,7 @@ func findReviewSubmissionForVersion(ctx context.Context, client *asc.Client, app
 		if submission.Attributes.SubmissionState == asc.ReviewSubmissionStateUnresolvedIssues {
 			// App Store Connect keeps appStoreVersionForReview after the
 			// version was removed from a rejected submission.
-			holdsVersion, err := reviewSubmissionHoldsActiveVersion(ctx, client, strings.TrimSpace(submission.ID), versionID)
+			holdsVersion, err := ReviewSubmissionHoldsActiveVersion(ctx, client, strings.TrimSpace(submission.ID), versionID)
 			if err != nil && !shouldIgnoreReviewSubmissionVersionLookupError(err) {
 				return nil, err
 			}
