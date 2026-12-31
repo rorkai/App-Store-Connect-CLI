@@ -399,7 +399,7 @@ func TestConflictNamesMetadataNextStep(t *testing.T) {
 				if mode == "text" {
 					wantHint := test.wantHint
 					if test.body == nameTakenBody {
-						wantHint = `already uses the name "Taken App Name" for en-US, so App Store Connect changed none of the app-info texts there; the actions on stdout show what else was changed. Change "name" in app-info/en-US.json`
+						wantHint = `already uses the name "Taken App Name" for en-US, so App Store Connect changed none of the app-info texts there; the actions on stdout show what else was changed. Change "name" in the language's own file in app-info/ under --dir and run the command again`
 					}
 					if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, wantHint) {
 						t.Fatalf("text stderr = %q, want hint containing %q", stderr, wantHint)
