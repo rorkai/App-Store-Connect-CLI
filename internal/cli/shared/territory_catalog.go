@@ -23,7 +23,7 @@ func FetchTerritoryCatalogIDs(ctx context.Context, client *asc.Client) ([]string
 	}
 	catalog := pages.(*asc.TerritoriesResponse)
 	if len(catalog.Data) == 0 {
-		return nil, fmt.Errorf("territory catalog is empty; availability was not created")
+		return nil, fmt.Errorf("territory catalog is empty; nothing was changed")
 	}
 	ids := make([]string, 0, len(catalog.Data))
 	for _, territory := range catalog.Data {

@@ -98,11 +98,15 @@ func newIAPVersionsCreateCommand(d *shared.Deps) *ffcli.Command {
 		Name:        "create",
 		ShortUsage:  `asc iap versions create --iap-id "IAP_ID"`,
 		ShortHelp:   "Create an in-app purchase version.",
-		LongHelp:    "Create an in-app purchase version.\n\nExamples:\n  asc iap versions create --iap-id \"IAP_ID\"",
+		LongHelp:    "Create an in-app purchase version.\n\nWith --app, the in-app purchase must belong to that app, and --iap-id can be its product ID or exact name.\n\nExamples:\n  asc iap versions create --iap-id \"IAP_ID\"\n  asc iap versions create --app \"APP_ID\" --iap-id \"com.example.lifetime\"",
 		IDFlag:      "iap-id",
-		IDUsage:     "In-app purchase ID",
+		IDUsage:     "In-app purchase ID; with --app also product ID or exact current name",
 		IDType:      "inAppPurchases",
-		Deps:        d,
+		AppUsage:    "App that must own the in-app purchase (app ID, bundle ID, or exact name)",
+		ResolveInApp: func(ctx context.Context, client *asc.Client, app, id string) (string, error) {
+			return resolveIAPLookupIDWithTimeout(ctx, d, client, app, id)
+		},
+		Deps: d,
 		Send: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.CreateInAppPurchaseVersion(ctx, id)
 		},
