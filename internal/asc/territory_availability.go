@@ -19,13 +19,15 @@ func TerritoryOfAvailability(item Resource[TerritoryAvailabilityAttributes]) (st
 			return territoryID, nil
 		}
 	}
-	if territoryID, ok := territoryIDFromAvailabilityID(item.ID); ok {
+	if _, territoryID := ParseTerritoryAvailabilityID(item.ID); territoryID != "" {
 		return territoryID, nil
 	}
 	return "", fmt.Errorf("territory availability %q missing territory id", item.ID)
 }
 
-func territoryIDFromAvailabilityID(availabilityID string) (string, bool) {
+// ParseTerritoryAvailabilityID returns the app ID and the territory ID that a
+// territory availability ID encodes. A part it does not hold is empty.
+func ParseTerritoryAvailabilityID(availabilityID string) (appID, territoryID string) {
 	encoded := strings.TrimSpace(availabilityID)
 	for _, encoding := range []*base64.Encoding{base64.RawStdEncoding, base64.StdEncoding, base64.RawURLEncoding, base64.URLEncoding} {
 		decoded, err := encoding.DecodeString(encoded)
@@ -33,15 +35,15 @@ func territoryIDFromAvailabilityID(availabilityID string) (string, bool) {
 			continue
 		}
 		var payload struct {
+			App       string `json:"s"`
 			Territory string `json:"t"`
 		}
 		if err := json.Unmarshal(decoded, &payload); err != nil {
-			return "", false
+			return "", ""
 		}
-		territoryID := strings.ToUpper(strings.TrimSpace(payload.Territory))
-		return territoryID, territoryID != ""
+		return strings.TrimSpace(payload.App), strings.ToUpper(strings.TrimSpace(payload.Territory))
 	}
-	return "", false
+	return "", ""
 }
 
 // FilterTerritoryAvailabilities returns resp, which must hold every page, with
