@@ -99,6 +99,14 @@ func TestReviewDetailWritesRedactSubmittedPasswordFromAPIError(t *testing.T) {
 			_, err := c.UpdateBetaAppReviewDetail(context.Background(), "detail-1", BetaAppReviewDetailUpdateAttributes{DemoAccountPassword: &password})
 			return err
 		}},
+		{"raw update of app store review detail", func(c *Client) error {
+			_, err := c.RawRequest(context.Background(), http.MethodPatch, "/v1/appStoreReviewDetails/detail-1", []byte(`{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"demoAccountPassword":"`+password+`"}}}`))
+			return err
+		}},
+		{"update webhook", func(c *Client) error {
+			_, err := c.UpdateWebhook(context.Background(), "webhook-1", WebhookUpdateAttributes{Secret: &password})
+			return err
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
