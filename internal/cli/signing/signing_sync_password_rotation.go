@@ -227,7 +227,7 @@ type signingSyncGitRotationTarget struct {
 
 func (t signingSyncGitRotationTarget) Fetch(ctx context.Context, store *signingpkg.GitStore) error {
 	fmt.Fprintln(t.stderr, "Cloning signing repo...")
-	return store.Clone(ctx, false)
+	return store.CloneExistingBranch(ctx)
 }
 
 func (t signingSyncGitRotationTarget) Publish(ctx context.Context, store *signingpkg.GitStore) error {

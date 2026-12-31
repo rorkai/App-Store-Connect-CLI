@@ -276,10 +276,31 @@ func (s *GitLabSecureFilesStore) replace(ctx context.Context, existing gitLabSec
 	if observed, fetched := s.observed[relPath]; !fetched || observed != sha256.Sum256(previous) {
 		return gitLabConflictError(relPath)
 	}
-	if err := s.deleteFile(ctx, existing); err != nil {
-		return err
+	refused, deleteErr := s.deleteFile(ctx, existing)
+	if refused {
+		return deleteErr
 	}
-	if uploadErr := s.upload(ctx, name, ciphertext); uploadErr != nil {
+	uploadErr := deleteErr
+	if deleteErr == nil {
+		uploadErr = s.upload(ctx, name, ciphertext)
+	}
+	if uploadErr != nil {
+		if deleteErr != nil {
+			// GitLab may have deleted the file although the request failed.
+			// The check has its own time limit, so a slow one leaves enough
+			// time for the restoration.
+			checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRemoteRequestTimeout)
+			remote, listErr := s.listPrefixedFiles(checkCtx)
+			cancel()
+			if current, exists := remote[relPath]; exists && current.ID == existing.ID {
+				return fmt.Errorf("%w; the previous secure file %s was left unchanged", deleteErr, name)
+			} else if exists {
+				return fmt.Errorf("%w; %w", deleteErr, gitLabConflictError(relPath))
+			}
+			if listErr != nil {
+				uploadErr = fmt.Errorf("%w; whether GitLab deleted %s could not be checked: %s", deleteErr, name, listErr.Error())
+			}
+		}
 		// Recovery must survive cancellation of the command that deleted
 		// the old file, but still has a bounded lifetime.
 		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRemoteRequestTimeout)
@@ -465,18 +486,21 @@ func (s *GitLabSecureFilesStore) upload(ctx context.Context, name string, cipher
 	return nil
 }
 
-func (s *GitLabSecureFilesStore) deleteFile(ctx context.Context, file gitLabSecureFile) error {
+// deleteFile also reports whether GitLab refused, so this request deleted
+// nothing. After another error, GitLab may have deleted the file.
+func (s *GitLabSecureFilesStore) deleteFile(ctx context.Context, file gitLabSecureFile) (refused bool, err error) {
 	endpoint := s.endpoint(strconv.FormatInt(file.ID, 10))
 	response, cancel, err := s.do(ctx, http.MethodDelete, endpoint, "", nil, "replace secure file")
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer cancel()
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusNoContent && response.StatusCode != http.StatusOK {
-		return s.responseError("replace secure file", response)
+		refused = response.StatusCode >= 400 && response.StatusCode < 500 && response.StatusCode != http.StatusRequestTimeout
+		return refused, s.responseError("replace secure file", response)
 	}
-	return nil
+	return false, nil
 }
 
 func (s *GitLabSecureFilesStore) endpoint(suffix string) *url.URL {

@@ -76,7 +76,7 @@ func setMatrixScreenshotStatuses(result *MatrixCellResult) {
 }
 
 func matrixScreenshotMissingRequestedFrame(result *MatrixCellResult, screenshot MatrixScreenshotResult) bool {
-	return result != nil && result.FailureStage == "framing" && screenshot.FramedPath == ""
+	return result != nil && result.framesRequested && screenshot.FramedPath == ""
 }
 
 func mergeMatrixAttemptResult(result *MatrixCellResult, cell MatrixCell, attempt matrixAttemptResult) {
@@ -205,7 +205,7 @@ func mergeMatrixScreenshots(result *MatrixCellResult, cell MatrixCell, incoming 
 func newMatrixCellResult(cell MatrixCell) MatrixCellResult {
 	result := MatrixCellResult{
 		ID: cell.ID, Device: cell.Device, Locale: cell.Locale, Appearance: cell.Appearance,
-		Content: cell.Content, Status: MatrixCellCanceled,
+		Content: cell.Content, Status: MatrixCellCanceled, framesRequested: cell.framesRequested,
 		Screenshots: make([]MatrixScreenshotResult, 0, len(cell.RawPaths)),
 	}
 	for _, rawPath := range cell.RawPaths {

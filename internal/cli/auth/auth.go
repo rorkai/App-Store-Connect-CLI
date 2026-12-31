@@ -220,6 +220,8 @@ Examples:
 					Fix:        *fix && *confirm,
 					Profile:    shared.ResolveProfileName(),
 					StrictAuth: shared.StrictAuthEnabled(),
+					// Checking the selection does not run the token command.
+					SelectionError: shared.BearerTokenSelectionError(),
 				},
 				doctorMigrationSuggestionResolver(ctx, d),
 			)

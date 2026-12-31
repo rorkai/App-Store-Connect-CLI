@@ -392,6 +392,9 @@ func TestProfilesLocalInstallForceReplacesLegacyPathWithoutDuplicate(t *testing.
 	if !bytes.Equal(got, data) {
 		t.Fatal("legacy profile path was not replaced with the new profile")
 	}
+	if info, err := os.Stat(legacyPath); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("replaced profile = %v (%v), want mode 0600 kept", info, err)
+	}
 	modernPath := filepath.Join(installDir, uuid+".provisionprofile")
 	if _, err := os.Stat(modernPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("force install created duplicate path %q (err=%v)", modernPath, err)
@@ -529,5 +532,45 @@ func TestProfilesLocalCleanRemovesExpiredMacOSProfile(t *testing.T) {
 				t.Fatalf("profile removed = %t, want %t (stat err=%v)", gone, tt.wantProfileGone, statErr)
 			}
 		})
+	}
+}
+
+func TestProfilesLocalCleanStopsWhenCanceled(t *testing.T) {
+	installDir := t.TempDir()
+	for _, uuid := range []string{"11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"} {
+		data, err := plist.Marshal(map[string]any{"UUID": uuid, "ExpirationDate": time.Now().Add(-time.Hour)}, plist.XMLFormat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(installDir, uuid+".mobileprovision"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	original := deleteLocalProfileFile
+	deleteLocalProfileFile = func(path string) error {
+		cancel()
+		return original(path)
+	}
+	t.Cleanup(func() { deleteLocalProfileFile = original })
+
+	deps := newTestDeps()
+	cmd := newProfilesLocalCleanCommand(deps)
+	if err := cmd.Parse([]string{"--install-dir", installDir, "--expired", "--confirm", "--output", "json"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want the cancellation", err)
+	}
+	var result localCleanResult
+	if err := json.Unmarshal(deps.IO.Out.(*bytes.Buffer).Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	left, err := os.ReadDir(installDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Planned != 2 || result.Deleted != 1 || result.Skipped != 1 || len(result.SkippedItems) != 1 || len(left) != 1 {
+		t.Fatalf("result = %+v, left = %d, want 1 of 2 deleted, 1 skipped, and 1 left", result, len(left))
 	}
 }

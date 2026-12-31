@@ -365,7 +365,7 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 					return shared.MissingRequiredUsageError("--csr-out")
 				}
 
-				_, csrPEM, err := generateCSRFiles(d, csrGenerateOptions{
+				_, csrPEM, err := generateCSRFiles(ctx, d, csrGenerateOptions{
 					KeyOut:             keyOutValue,
 					CSROut:             csrOutValue,
 					CommonName:         *commonName,
