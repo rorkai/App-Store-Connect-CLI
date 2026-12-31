@@ -367,7 +367,7 @@ func TestPassTypeIDCertificatesRejectsConflictingPassTypeIDAndNext(t *testing.T)
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
 			}
-			if !strings.Contains(stderr, "--pass-type-id must match the pass type ID in --next") {
+			if !strings.Contains(stderr, `--next is a page of "pass-1", not of --pass-type-id "pass-2"`) {
 				t.Fatalf("unexpected stderr: %q", stderr)
 			}
 		})

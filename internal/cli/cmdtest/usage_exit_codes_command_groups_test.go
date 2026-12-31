@@ -707,6 +707,18 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "localizations download app info rejects version",
+			args:    []string{"localizations", "download", "--type", "app-info", "--app", "app-a", "--version", "version-b", "--path", "localizations"},
+			wantErr: "--version requires --type version",
+			deps:    true,
+		},
+		{
+			name:    "localizations upload app info rejects version",
+			args:    []string{"localizations", "upload", "--type", "app-info", "--app", "app-a", "--version", "version-b", "--path", "localizations"},
+			wantErr: "--version requires --type version",
+			deps:    true,
+		},
+		{
 			name:    "localizations download version rejects app info",
 			args:    []string{"localizations", "download", "--version", "version-a", "--app-info", "info-b", "--path", "localizations"},
 			wantErr: "--app-info requires --type app-info",
@@ -763,7 +775,7 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 		{
 			name:    "performance diagnostics rejects a cursor for another build",
 			args:    []string{"performance", "diagnostics", "list", "--build-id", "build-a", "--next", "https://api.appstoreconnect.apple.com/v1/builds/build-b/diagnosticSignatures?cursor=AQ"},
-			wantErr: "performance diagnostics list: --build-id must match the build in --next",
+			wantErr: `performance diagnostics list: --next is a page of "build-b", not of --build-id "build-a"; use --build-id "build-b" for this page, or pass a links.next URL from the list of "build-a"`,
 			deps:    true,
 		},
 		{

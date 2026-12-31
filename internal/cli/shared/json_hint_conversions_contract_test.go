@@ -29,6 +29,8 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/agerating/age_rating.go:explainAgeRatingEditError":                              "flagName is a value of the source table ageRatingAttributeFlags",
 	"internal/cli/analytics/analytics_compare.go:compareDateUsageError":                           "reportDateError hints hold source flag names and formats, plus dates re-rendered from time.Parse as YYYY-MM-DD, never raw input",
 	"internal/cli/analytics/analytics_sales.go:newAnalyticsSalesCommand":                          "normalizer errors are fixed text listing allowed values, and reportDateError hints add only dates re-rendered from time.Parse as YYYY-MM-DD; salesType is a validated enum and the combinations come from the source table",
+	"internal/cli/analytics/analytics_sales_range.go:runSalesReportRange":                         "reportDateError hints hold source flag names and formats, plus dates re-rendered from time.Parse or the clock, never raw input",
+	"internal/cli/analytics/analytics_sales_range.go:salesReportRangeFailure":                     "the hint is source text around a validated frequency enum and the source flag name",
 	"internal/cli/api/api.go:requestError":                                                        "recovery holds only the resend literal and command templates from firstClassCommands",
 	"internal/cli/assetlibrary/lifecycle_conflict.go:resolveLifecycleConflict":                    "group and idFlag are source constants chosen by resource type",
 	"internal/cli/assets/assets_screenshots.go:NewAssetsScreenshotsListCommand":                   "selected holds only source flag names",

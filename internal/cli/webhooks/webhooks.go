@@ -155,7 +155,7 @@ Examples:
 				Enabled:    enabled.Value(),
 				EventTypes: eventTypes,
 				Name:       strings.TrimSpace(*name),
-				Secret:     strings.TrimSpace(*secret),
+				Secret:     *secret,
 				URL:        strings.TrimSpace(*url),
 			}
 
@@ -200,6 +200,16 @@ Examples:
 				return d.RequiredFlag("--webhook-id")
 			}
 
+			for _, flagName := range []string{"name", "url", "secret", "events"} {
+				// RejectBlankFlags splits at commas, which these values may contain.
+				if flagName != "events" && strings.TrimSpace(fs.Lookup(flagName).Value.String()) != "" {
+					continue
+				}
+				if err := d.RejectBlankFlags(fs, flagName); err != nil {
+					return err
+				}
+			}
+
 			attrs := asc.WebhookUpdateAttributes{}
 			hasUpdate := false
 
@@ -214,8 +224,7 @@ Examples:
 				hasUpdate = true
 			}
 			if strings.TrimSpace(*secret) != "" {
-				value := strings.TrimSpace(*secret)
-				attrs.Secret = &value
+				attrs.Secret = secret
 				hasUpdate = true
 			}
 			if strings.TrimSpace(events.String()) != "" {

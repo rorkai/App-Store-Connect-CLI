@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -42,6 +43,43 @@ func TestWorkflowRun_ResumeCommandKeepsTheRunsProtectionAndVariables(t *testing.
 	}
 }
 
+// TestWorkflowRun_FileFollowsLinkBeforeParentFolder covers --file link/../x: it
+// must run the file the system opens, not one beside the link.
+func TestWorkflowRun_FileFollowsLinkBeforeParentFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows removes link/.. before it follows a link")
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	releases := filepath.Join(dir, "releases")
+	if err := os.MkdirAll(filepath.Join(releases, "v1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(releases, "v1"), filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	writeWorkflowJSON(t, dir, `{"workflows": {"ship": {"steps": ["echo beside-link"]}}}`)
+	writeWorkflowJSON(t, releases, `{"workflows": {"ship": {"steps": ["echo linked"]}}}`)
+
+	stdout, stderr, code := runWithDeps(t, nil, "workflow", "run", "--file", dir+"/current/../.asc/workflow.json", "ship")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if !strings.Contains(stdout, `"echo linked"`) || !strings.Contains(stdout, filepath.Join(releases, ".asc", "runs")) {
+		t.Errorf("ran another workflow file or saved its run elsewhere: %s", stdout)
+	}
+
+	if err := os.RemoveAll(filepath.Join(releases, ".asc")); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _, code = runWithDeps(t, nil, "workflow", "run", "--file", dir+"/current/../.asc/workflow.json", "ship")
+	if code != rootcmd.ExitError || stdout != "" {
+		t.Errorf("a missing workflow was replaced by the one beside the link: exit %d, %s", code, stdout)
+	}
+}
+
 // TestWorkflowRun_EmptyResumeStartsNothing covers --resume "$RUN_ID" with an
 // unset variable, which must not start a new run and repeat finished steps.
 func TestWorkflowRun_EmptyResumeStartsNothing(t *testing.T) {
@@ -55,5 +93,41 @@ func TestWorkflowRun_EmptyResumeStartsNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(ledger); !os.IsNotExist(err) {
 		t.Errorf("a step ran: %v", err)
+	}
+}
+
+// TestWorkflowRun_StepsUseTheSelectedProfile covers --profile over an exported
+// ASC_PROFILE: asc commands in hooks and steps, and the resume command, must
+// not change the account the user did not select.
+func TestWorkflowRun_StepsUseTheSelectedProfile(t *testing.T) {
+	t.Setenv("ASC_PROFILE", "production")
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "ledger")
+	t.Setenv("LEDGER", ledger)
+	record := `echo $ASC_PROFILE $ASC_STRICT_AUTH >> \"$LEDGER\"`
+	path := writeWorkflowJSON(t, dir, `{"before_all": "`+record+`", "workflows": {"ship": {"steps": [
+		"`+record+`",
+		{"env": {"ASC_PROFILE": "pinned"}, "run": "`+record+`"},
+		"exit 7"
+	]}}}`)
+
+	stdout, stderr, code := runWithDeps(t, nil, "--profile", "staging", "--strict-auth", "workflow", "run", "--file", path, "ship")
+	if code != rootcmd.ExitError {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	got, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "staging true\nstaging true\npinned true\n"; string(got) != want {
+		t.Errorf("profiles = %q, want %q", got, want)
+	}
+	if !strings.Contains(stdout, `"command":"asc --profile staging --strict-auth workflow run `) {
+		t.Errorf("resume command loses the profile: %s", stdout)
+	}
+
+	stdout, _, _ = runWithDeps(t, nil, "--profile", "a\x1b[0mb", "workflow", "run", "--file", path, "ship")
+	if !strings.Contains(stdout, `"recoverable":true`) || strings.Contains(stdout, `"resume":`) {
+		t.Errorf("a profile that cannot be quoted needs no resume command: %s", stdout)
 	}
 }

@@ -3,10 +3,13 @@ package cmdtest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -413,5 +416,24 @@ func TestPlacementListRefusesARepeatedLocale(t *testing.T) {
 	_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "asset-library", "placements", "list", "--version-id", "ver", "--locale", "", "--locale", "de-DE")
 	if code != 2 || !strings.Contains(stderr, "exactly one locale") {
 		t.Fatalf("exit = %d, stderr = %q, want a usage error", code, stderr)
+	}
+}
+
+func TestPlacementListStartsNoLocaleAfterAFailure(t *testing.T) {
+	var localizations []string
+	for i := range 12 {
+		localizations = append(localizations, fmt.Sprintf(`{"type":"appStoreVersionLocalizations","id":"loc-%d","attributes":{"locale":"l-%02d"}}`, i, i))
+	}
+	var reads atomic.Int32
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/v1/appStoreVersions/ver/appStoreVersionLocalizations" {
+			return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(localizations, ",")+`]}`), nil
+		}
+		reads.Add(1)
+		return jsonHTTPResponse(http.StatusBadRequest, `{"errors":[{"status":"400","code":"PARAMETER_ERROR.INVALID","title":"Bad filter"}]}`), nil
+	}))
+	_, stderr, code := runWithDeps(t, client, "asset-library", "placements", "list", "--version-id", "ver", "--state", "NOPE")
+	if code == 0 || reads.Load() > 4 {
+		t.Fatalf("exit = %d after %d placement reads, stderr = %q, want a failure after at most 4", code, reads.Load(), stderr)
 	}
 }

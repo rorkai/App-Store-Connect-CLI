@@ -65,6 +65,7 @@ func TestAuthLogoutUsageErrorsRemoveNothing(t *testing.T) {
 		{name: "implicit all without confirm", args: []string{"auth", "logout"}, wantErr: missingConfirm},
 		{name: "explicit all without confirm", args: []string{"auth", "logout", "--all"}, wantErr: missingConfirm},
 		{name: "named without confirm", args: []string{"auth", "logout", "--name", "demo"}, wantErr: missingConfirm},
+		{name: "all turned off without a name", args: []string{"auth", "logout", "--all=false", "--confirm"}, wantErr: "--all=false needs --name"},
 		{name: "profile selector instead of name", args: []string{"--profile", "work", "auth", "logout", "--confirm"}, wantErr: "use --name work to"},
 		{name: "profile name a shell would expand", args: []string{"--profile", "$work", "auth", "logout", "--confirm"}, wantErr: wantExpandable},
 		{name: "profile name no quoting makes safe", args: []string{"--profile", "work\u202e", "auth", "logout", "--confirm"}, wantErr: nameInWords},
@@ -92,5 +93,22 @@ func TestAuthLogoutUsageErrorsRemoveNothing(t *testing.T) {
 				t.Fatalf("expected no removal, got %+v", calls)
 			}
 		})
+	}
+}
+
+func TestAuthExportToConfigRefusesAProfileItWouldIgnore(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	exports := 0
+	t.Cleanup(authcmd.SetMigrateKeychainToConfig(func(authsvc.MigrateKeychainToConfigOptions) (authsvc.MigrateKeychainToConfigResult, error) {
+		exports++
+		return authsvc.MigrateKeychainToConfigResult{}, nil
+	}))
+
+	_, stderr, err := runRootWithDeps(t, nil, "--profile", "work", "auth", "export-to-config", "--remove-keychain", "--confirm")
+	if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, "--profile does not select what auth export-to-config exports") {
+		t.Fatalf("error = %v, stderr = %q; want --profile refused", err, stderr)
+	}
+	if exports != 0 {
+		t.Fatal("exported and removed every profile, although --profile named one")
 	}
 }
