@@ -674,6 +674,9 @@ func withFirstPriceHint(ctx context.Context, d *shared.Deps, client *asc.Client,
 	if !ok || apiErr.StatusCode != http.StatusInternalServerError || summary.Failed != len(summary.Results) {
 		return err
 	}
+	if method, path := apiErr.RejectedRequest(); method != http.MethodPost || path != "/v1/subscriptionPrices" {
+		return err
+	}
 	if priced, readErr := subscriptionHasExistingPrices(ctx, d, client, summary.SubscriptionID); readErr != nil || priced {
 		return err
 	}

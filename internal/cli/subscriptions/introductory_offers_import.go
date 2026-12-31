@@ -181,8 +181,7 @@ Examples:
 				}
 				if existing := precheck.overlapping(row); len(existing) > 0 {
 					overlaps[i] = existing
-				}
-				if !precheck.matches(row) {
+				} else if !precheck.matches(row) {
 					precheck.add(row)
 				}
 			}
@@ -760,12 +759,12 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 		details = append(details, fmt.Sprintf("%s (row %d, %s)", row.territory, row.row, describeSubscriptionIntroductoryOfferImportOverlaps(existing)))
 		// A later start clears the row only when every offer it overlaps ends,
 		// only from the latest of those end dates, and only if the row still
-		// ends after that date. It never clears a second future offer.
+		// ends after that date. It never clears a future offer, because the row
+		// would then need the same future slot.
 		var latest *subscriptionIntroductoryOfferImportResolvedRow
 		for j, offer := range existing {
-			future := bothFutureOffers(offer, row, today)
-			bothFuture = bothFuture || future
-			if offer.endDate == "" || future {
+			bothFuture = bothFuture || bothFutureOffers(offer, row, today)
+			if offer.endDate == "" || offer.startDate > today {
 				latest = nil
 				break
 			}

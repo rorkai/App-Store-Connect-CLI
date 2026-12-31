@@ -210,12 +210,13 @@ func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testi
 			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. Or change these rows' start dates: GBR row 2 on or after 2099-01-01, CAN row 3 on or after 2099-01-01, AUS row 4 on or after 2099-01-01, DEU row 5 on or after 2099-01-01, FRA row 6 on or after 2099-01-01. The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.\n",
 		},
 		{
-			// Both USA offers end, so the row can start once the later one ends.
-			name:        "a row overlaps two offers that both end",
+			// The later USA offer holds the one future slot, so no later start clears
+			// the USA row although both offers end.
+			name:        "a row overlaps a current and a future offer that both end",
 			baseEndDate: "2099-01-01",
 			extraOffers: []string{introductoryOfferBetween("offer-usa-later", "USA", "UPFRONT", "2099-01-01", "2100-01-01")},
 			wantDetail:  "USA (row 1, offer offer-usa-later: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2099-01-01, ends 2100-01-01; offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); ",
-			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. Or change these rows' start dates: USA row 1 on or after 2100-01-01, GBR row 2 on or after 2099-01-01, CAN row 3 on or after 2099-01-01, AUS row 4 on or after 2099-01-01, DEU row 5 on or after 2099-01-01, and 1 more. The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.\n",
+			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. Or change these rows' start dates: GBR row 2 on or after 2099-01-01, CAN row 3 on or after 2099-01-01, AUS row 4 on or after 2099-01-01, DEU row 5 on or after 2099-01-01, FRA row 6 on or after 2099-01-01. The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.\n",
 		},
 		{
 			name:        "another plan type's offer shares a territory",
