@@ -145,10 +145,8 @@ func ValidateEarliestReleaseDate(d *Deps, command, raw string) (string, error) {
 	if !ok {
 		return "", WithDiagnostic(d.InvalidUsageErrorf("%s: --earliest-release-date must be an RFC3339 timestamp (e.g., 2026-02-01T08:00:00+00:00), got %q", command, raw), DiagnosticInvalidInput, "--earliest-release-date")
 	}
-	// App Store Connect takes hours only. Whether it counts them in the given
-	// time zone or in UTC is not known, which matters for half-hour offsets, so
-	// refuse only a time that is not a full hour in either.
-	if date.Second() != 0 || date.Nanosecond() != 0 || (date.Minute() != 0 && date.UTC().Minute() != 0) {
+	// App Store Connect takes full hours only, as written in the given time zone.
+	if date.Minute() != 0 || date.Second() != 0 || date.Nanosecond() != 0 {
 		return "", WithDiagnostic(d.InvalidUsageErrorf("%s: --earliest-release-date must be a full hour, without minutes or seconds (e.g., 2026-02-01T08:00:00+00:00), got %q", command, raw), DiagnosticInvalidInput, "--earliest-release-date")
 	}
 	return value, nil

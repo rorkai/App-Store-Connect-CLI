@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const releaseSettingsVersionPath = "/v1/appStoreVersions/version-1"
@@ -70,6 +72,10 @@ func (s *releaseSettingsServer) write(req *http.Request) {
 	s.writes = append(s.writes, req.Method+" "+string(attributes))
 	if strings.HasPrefix(req.URL.Path, "/v1/appStoreVersions") {
 		for name, value := range request.Data.Attributes {
+			// App Store Connect returns the date in another time zone.
+			if date, ok := shared.ParseRFC3339Date(value); ok && name == "earliestReleaseDate" {
+				value = date.In(time.FixedZone("", -8*60*60)).Format(time.RFC3339)
+			}
 			s.attributes[name] = value
 		}
 	}
@@ -173,8 +179,8 @@ func TestPublishAppStoreAppliesReleaseSettings(t *testing.T) {
 		{
 			name:        "existing version with another release type",
 			server:      newReleaseSettingsServer(true, map[string]string{"releaseType": "AFTER_APPROVAL"}),
-			args:        []string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-02-01T13:30:00+05:30"},
-			wantWrites:  []string{`PATCH {"earliestReleaseDate":"2099-02-01T13:30:00+05:30","releaseType":"SCHEDULED"}`},
+			args:        []string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-02-01T13:00:00+05:30"},
+			wantWrites:  []string{`PATCH {"earliestReleaseDate":"2099-02-01T13:00:00+05:30","releaseType":"SCHEDULED"}`},
 			wantStatus:  "apply_release_settings=done",
 			wantChanges: `["releaseType","earliestReleaseDate"]`,
 		},
@@ -356,6 +362,7 @@ func TestReleaseSettingsUsageErrors(t *testing.T) {
 			{[]string{"--release-type", "MANUAL", "--earliest-release-date", "2099-02-01T08:00:00Z"}, "got --release-type MANUAL"},
 			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-02-01"}, "must be an RFC3339 timestamp"},
 			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-03-10T14:37:00+01:00"}, "must be a full hour"},
+			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-03-11T13:30:00+05:30"}, "must be a full hour"},
 			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2099-03-10T14:00:21Z"}, "must be a full hour"},
 			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2020-02-01T08:00:00Z"}, "must be in the future"},
 			{[]string{"--phased-release=false"}, "--phased-release does not take false"},

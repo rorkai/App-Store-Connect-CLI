@@ -193,7 +193,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 ## App Store version release settings
 
-- `earliestReleaseDate` takes full hours only. A PATCH with `2027-03-10T14:37:21+01:00` is refused with "The attribute 'earliestReleaseDate' only allows hour precision" (seen live 2026-12-31). Whether the hour is counted in the given time zone or in UTC was not tested; it matters only for offsets that are not whole hours.
+- `earliestReleaseDate` takes full hours only. A PATCH with `2027-03-10T14:37:21+01:00` is refused with "The attribute 'earliestReleaseDate' only allows hour precision" (seen live 2026-12-31). It looks at the time as written, not in UTC: `2027-03-11T13:30:00+05:30` is refused, and `2027-03-11T13:00:00+05:30` is accepted and read back as `2027-03-10T23:30:00-08:00`. Changing `SCHEDULED` to `MANUAL` or `AFTER_APPROVAL` clears the date.
 - `POST /v1/appStoreVersionPhasedReleases` accepted the first version of an app in `PREPARE_FOR_SUBMISSION` and returned `INACTIVE` with `currentDayNumber` 0 (seen live 2026-12-31), although Apple's API reference says that the resource is not available for a first version.
 
 ## Web-session app status history
