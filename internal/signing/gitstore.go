@@ -132,25 +132,43 @@ func (g *GitStore) closeFilesystemRoot() error {
 	return err
 }
 
+// branchName returns the short name of the branch, which also accepts its full
+// ref. Git clones only by the short name and pushes only the full ref.
+func (g *GitStore) branchName() (string, error) {
+	branch := strings.TrimPrefix(g.Branch, "refs/heads/")
+	if g.Branch == "" {
+		branch = "main"
+	}
+	if err := validateGitArgument("branch", branch); err != nil {
+		return "", err
+	}
+	if branch == "" || strings.HasPrefix(branch, "refs/") {
+		return "", fmt.Errorf("%q is not a branch; pass a branch name such as main", g.Branch)
+	}
+	return branch, nil
+}
+
 // Clone clones the git repo. If allowCreate is true (push mode), falls back to
 // initializing an empty repo when the branch doesn't exist. If false (pull mode),
 // fails when the branch is missing.
 func (g *GitStore) Clone(ctx context.Context, allowCreate bool) error {
-	branch := g.Branch
-	if branch == "" {
-		branch = "main"
-	}
 	if err := validateGitArgument("repository URL", g.RepoURL); err != nil {
 		return fmt.Errorf("git clone: %w", err)
 	}
-	if err := validateGitArgument("branch", branch); err != nil {
+	branch, err := g.branchName()
+	if err != nil {
 		return fmt.Errorf("git clone: %w", err)
 	}
 
 	// Try cloning with the branch first.
-	err := g.gitRun(ctx, "", "clone", "--single-branch", "--branch", branch, "--depth", "1", "--", g.RepoURL, g.LocalDir)
+	err = g.gitRun(ctx, "", "clone", "--origin", "origin", "--single-branch", "--branch", branch, "--depth", "1", "--", g.RepoURL, g.LocalDir)
 	if err == nil {
-		return nil
+		// The short name of a branch also finds a tag, which is enough to read
+		// unless the full ref asked for the branch.
+		if !allowCreate && !strings.HasPrefix(g.Branch, "refs/heads/") {
+			return nil
+		}
+		return g.checkOnBranch(ctx, branch)
 	}
 
 	// A local Git configuration failure says nothing about the remote, so it
@@ -165,7 +183,7 @@ func (g *GitStore) Clone(ctx context.Context, allowCreate bool) error {
 	}
 
 	// Push mode: may be empty repo — clone without branch and init.
-	if err2 := g.gitRun(ctx, "", "clone", "--", g.RepoURL, g.LocalDir); err2 != nil {
+	if err2 := g.gitRun(ctx, "", "clone", "--origin", "origin", "--", g.RepoURL, g.LocalDir); err2 != nil {
 		return fmt.Errorf("git clone: %w", err2)
 	}
 
@@ -177,13 +195,40 @@ func (g *GitStore) Clone(ctx context.Context, allowCreate bool) error {
 		}
 	} else {
 		// Non-empty repo — switch to or create the target branch.
-		if err3 := g.gitRun(ctx, g.LocalDir, "checkout", branch); err3 != nil {
+		if err3 := g.gitRun(ctx, g.LocalDir, "checkout", branch, "--"); err3 != nil {
 			if err4 := g.gitRun(ctx, g.LocalDir, "checkout", "-b", branch); err4 != nil {
 				return fmt.Errorf("git checkout -b %s: %w", branch, err4)
 			}
 		}
 	}
 
+	return g.checkOnBranch(ctx, branch)
+}
+
+// CloneExistingBranch clones a branch that is changed and pushed later. Clone
+// alone also accepts a tag, which is enough to read.
+func (g *GitStore) CloneExistingBranch(ctx context.Context) error {
+	if err := g.Clone(ctx, false); err != nil {
+		return err
+	}
+	branch, err := g.branchName()
+	if err != nil {
+		return err
+	}
+	return g.checkOnBranch(ctx, branch)
+}
+
+// checkOnBranch refuses a tag or commit. A commit made on a detached HEAD would
+// not be part of the branch that is pushed.
+func (g *GitStore) checkOnBranch(ctx context.Context, branch string) error {
+	head, err := g.gitOutput(ctx, g.LocalDir, "symbolic-ref", "--quiet", "HEAD")
+	var exitErr *exec.ExitError
+	if detached := errors.As(err, &exitErr) && exitErr.ExitCode() == 1; err != nil && !detached {
+		return fmt.Errorf("git symbolic-ref: %w", err)
+	}
+	if strings.TrimSpace(head) != "refs/heads/"+branch {
+		return fmt.Errorf("git clone: %q is not a branch of %s", branch, RedactRepoURL(g.RepoURL))
+	}
 	return nil
 }
 
@@ -505,11 +550,8 @@ const encryptedArtifactPathspec = ":(glob)**/*" + EncryptedArtifactSuffix
 
 // CommitAndPush stages encrypted artifact changes, commits, and pushes.
 func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
-	branch := g.Branch
-	if branch == "" {
-		branch = "main"
-	}
-	if err := validateGitArgument("branch", branch); err != nil {
+	branch, err := g.branchName()
+	if err != nil {
 		return fmt.Errorf("git push: %w", err)
 	}
 
@@ -520,30 +562,48 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 	if err != nil {
 		return fmt.Errorf("git status: %w", err)
 	}
-	if strings.TrimSpace(status) == "" {
-		return nil // nothing to commit
+	changed := strings.TrimSpace(status) != ""
+	if !changed {
+		created, err := g.isNewBranch(ctx, branch)
+		if err != nil {
+			return err
+		}
+		if !created {
+			return nil // nothing to commit or push
+		}
 	}
 	if err := readonly.Check(ctx, http.MethodPost, RedactRepoURL(g.RepoURL)); err != nil {
 		return err
 	}
 
-	if err := g.gitRun(ctx, g.LocalDir, "add", "-A", "-f", "--", encryptedArtifactPathspec); err != nil {
-		return fmt.Errorf("git add: %w", err)
-	}
-	commit := append(g.missingCommitIdentity(ctx), "commit", "-m", message)
-	if err := g.gitRun(ctx, g.LocalDir, commit...); err != nil {
-		return fmt.Errorf("git commit: %w", err)
+	if changed {
+		if err := g.gitRun(ctx, g.LocalDir, "add", "-A", "-f", "--", encryptedArtifactPathspec); err != nil {
+			return fmt.Errorf("git add: %w", err)
+		}
+		commit := append(g.missingCommitIdentity(ctx), "commit", "-m", message)
+		if err := g.gitRun(ctx, g.LocalDir, commit...); err != nil {
+			return fmt.Errorf("git commit: %w", err)
+		}
 	}
 
-	ref := branch
-	if !strings.HasPrefix(ref, "refs/") {
-		ref = "refs/heads/" + ref
-	}
-	if err := g.gitRun(ctx, g.LocalDir, "push", "-u", "origin", ref); err != nil {
+	if err := g.gitRun(ctx, g.LocalDir, "push", "-u", "origin", "refs/heads/"+branch); err != nil {
 		return fmt.Errorf("git push: %w", err)
 	}
 
 	return nil
+}
+
+// isNewBranch reports whether Clone created the branch from commits of another
+// one, so the remote does not have it yet.
+func (g *GitStore) isNewBranch(ctx context.Context, branch string) (bool, error) {
+	local, remote := "refs/heads/"+branch, "refs/remotes/origin/"+branch
+	output, err := g.gitOutput(ctx, g.LocalDir, "for-each-ref", "--format=%(refname)", local, remote)
+	if err != nil {
+		return false, fmt.Errorf("git for-each-ref: %w", err)
+	}
+	refs := strings.Split(output, "\n")
+	// The local ref is missing as long as the repository has no commit.
+	return slices.Contains(refs, local) && !slices.Contains(refs, remote), nil
 }
 
 // missingCommitIdentity returns the Git options that name a committer when Git

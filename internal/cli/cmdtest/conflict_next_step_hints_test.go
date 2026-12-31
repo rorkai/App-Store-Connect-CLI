@@ -245,7 +245,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			request:      asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-1"}}}}}`),
 			lookups:      []conflictLookup{{buildsInBetaReview, `{"data":[],"links":{"self":"/v1/builds"}}`}},
 			body:         noInstallableBuildsBody,
-			wantHint:     "Hint: TestFlight has no valid, non-expired build assigned to a group for this tester. Check recent builds with `asc builds list --app APP_ID` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting.",
+			wantHint:     "Hint: TestFlight has no valid, non-expired build assigned to a group for this tester. Check recent builds with `asc builds list --app APP_ID` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting. An internal group with access to all builds gets new builds by itself, except Xcode Cloud builds, but a new build may not be installable yet: check internalBuildState with `asc builds info --build-id BUILD_ID --include buildBetaDetail --output json` and retry once it is IN_BETA_TESTING.",
 		},
 		{
 			args:         []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com"},

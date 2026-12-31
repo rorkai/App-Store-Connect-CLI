@@ -322,6 +322,9 @@ Examples:
 				skipped = append(skipped, skippedScreenshots...)
 			}
 
+			localizations, emptyLocales := splitEmptyLocalizations(metadataDir, localizations, collectLocales(nil, appInfoLocs, screenshotPlan), previews)
+			skipped = append(skipped, emptyLocales...)
+
 			locales := collectLocales(localizations, appInfoLocs, screenshotPlan)
 			localeSet := map[string]bool{}
 			for _, locale := range locales {
@@ -862,6 +865,7 @@ type FastlaneLocalization struct {
 	MarketingURL    string `json:"marketingUrl,omitempty"`
 
 	defaultFiles []string
+	dirName      string
 }
 
 // AppInfoFastlaneLocalization holds app-level metadata (name, subtitle) from fastlane.
@@ -1111,6 +1115,25 @@ func printMigrateOutput(d *shared.Deps, data any, format string, pretty bool) er
 			}
 		},
 	)
+}
+
+// splitEmptyLocalizations reports locale folders without any value as skipped.
+// Importing one would create an empty localization on the version. A locale
+// that usedLocales or previews name is kept.
+func splitEmptyLocalizations(metadataDir string, localizations []FastlaneLocalization, usedLocales []string, previews []PreviewLayout) ([]FastlaneLocalization, []SkippedItem) {
+	kept := localizations[:0]
+	var skipped []SkippedItem
+	for _, preview := range previews {
+		usedLocales = append(usedLocales, preview.Locale)
+	}
+	for _, loc := range localizations {
+		if countNonEmptyFields(loc) > 0 || loc.Locale == defaultMetadataDirName || slices.Contains(usedLocales, loc.Locale) {
+			kept = append(kept, loc)
+			continue
+		}
+		skipped = append(skipped, SkippedItem{Path: filepath.Join(metadataDir, loc.dirName), Reason: "no metadata values to import"})
+	}
+	return kept, skipped
 }
 
 // countNonEmptyFields counts the number of non-empty fields in a localization.
@@ -1451,7 +1474,7 @@ func readFastlaneMetadataFromLocaleDirs(d *shared.Deps, metadataDir string, loca
 		if ld.Default {
 			continue
 		}
-		loc := FastlaneLocalization{Locale: ld.Locale}
+		loc := FastlaneLocalization{Locale: ld.Locale, dirName: ld.DirName}
 
 		// Read each metadata file (version-level localization fields only)
 		fields := []struct {
@@ -1663,6 +1686,9 @@ Examples:
 				return localInputError("migrate validate", err)
 			}
 			defer cleanup()
+
+			localizations, emptyLocales := splitEmptyLocalizations(metadataDir, localizations, collectLocales(nil, appInfoLocs, nil), previews)
+			skipped = append(skipped, emptyLocales...)
 
 			// Validate and collect issues
 			var issues []ValidationIssue

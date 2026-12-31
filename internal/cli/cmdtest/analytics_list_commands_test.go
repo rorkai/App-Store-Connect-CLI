@@ -47,6 +47,20 @@ func TestAnalyticsHierarchyListCommands(t *testing.T) {
 			body:      `{"data":[{"type":"analyticsReportSegments","id":"SEG-1","attributes":{"checksum":"abc","sizeInBytes":12,"url":"https://example.com/seg.gz"}}],"links":{}}`,
 		},
 		{
+			name:      "requests list keeps the page size with paginate",
+			args:      []string{"analytics", "requests", "list", "--app", "123456789", "--limit", "50", "--paginate"},
+			wantPath:  "/v1/apps/123456789/analyticsReportRequests",
+			wantQuery: url.Values{"limit": {"50"}},
+			body:      `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/123456789/analyticsReportRequests?limit=50"}}`,
+		},
+		{
+			name:      "segments list continues the instance it names",
+			args:      []string{"analytics", "segments", "list", "--instance-id", "INS-1", "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReportInstances/INS-1/segments?cursor=AQ"},
+			wantPath:  "/v1/analyticsReportInstances/INS-1/segments",
+			wantQuery: url.Values{"cursor": {"AQ"}},
+			body:      `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/analyticsReportInstances/INS-1/segments?cursor=AQ"}}`,
+		},
+		{
 			name:       "reports list requires request id",
 			args:       []string{"analytics", "reports", "list", "--category", "APP_USAGE"},
 			wantCode:   rootcmd.ExitUsage,

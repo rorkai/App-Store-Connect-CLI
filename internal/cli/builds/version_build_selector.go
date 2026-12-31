@@ -155,7 +155,23 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 	defer cancel()
 
 	if buildID == "" {
+		otherVersion := ""
+		if selector.BuildNumber != "" {
+			selector.OnMiss = func(ctx context.Context) {
+				if otherVersion != "" {
+					return
+				}
+				if otherVersion = findOtherVersionOfBuildNumber(ctx, client, selector); otherVersion != "" {
+					fmt.Fprintf(s.d.IO.ErrOut, "Build %s exists as version %s, not %s; still waiting for one of version %s\n",
+						shared.SanitizeTerminal(selector.BuildNumber), shared.SanitizeTerminal(otherVersion), selector.Version, selector.Version)
+				}
+			}
+		}
 		buildResp, err := waitForBuildDiscovery(waitCtx, s.d, client, selector, *s.pollInterval, nil)
+		if err != nil && otherVersion != "" && waitCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+			return "", shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out after %s waiting for a build %s of version %s; build %s was uploaded as version %s: %s: %w",
+				*s.timeout, selector.BuildNumber, selector.Version, selector.BuildNumber, otherVersion, otherVersionRecovery(selector.Version, otherVersion), err))
+		}
 		if err != nil {
 			return "", s.waitError(waitCtx, err, "a matching build to appear")
 		}
@@ -171,7 +187,9 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 		ShortVersion: selector.Version,
 		Platform:     selector.Platform,
 	}
-	buildResp, err := waitForBuildProcessingState(waitCtx, s.d, client, buildID, *s.pollInterval, true, failure, nil)
+	// The scope check after this wait reads the build by ID as well.
+	observed := &buildWaitObservation{needsID: s.buildIDValue() == ""}
+	buildResp, err := waitForBuildProcessingState(waitCtx, s.d, client, buildID, *s.pollInterval, true, failure, observed)
 	if err != nil {
 		return "", s.waitError(waitCtx, err, fmt.Sprintf("build %s to finish processing", buildID))
 	}
