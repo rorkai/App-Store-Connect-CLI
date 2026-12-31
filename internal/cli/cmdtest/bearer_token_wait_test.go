@@ -28,17 +28,19 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 
 	for _, test := range []struct {
 		name string
+		left time.Duration
 		args []string
 		code int
 		want string
 	}{
-		{"builds wait", []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m"}, cmd.ExitError, `build "build-1" is PROCESSING; processing has not finished; resume with: asc builds wait --build-id build-1`},
-		{"report pending", []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --build-id build-1"},
-		{"xcode cloud", []string{"xcode-cloud", "status", "--run-id", "run-1", "--wait", "--timeout", "30m"}, cmd.ExitError, "last status: RUNNING"},
+		{"builds wait", 20 * time.Minute, []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m"}, cmd.ExitError, `build "build-1" is PROCESSING; processing has not finished; resume with: asc builds wait --build-id build-1`},
+		{"report pending", 20 * time.Minute, []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --build-id build-1"},
+		{"token about to end", 3 * time.Second, []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --build-id build-1"},
+		{"xcode cloud", 20 * time.Minute, []string{"xcode-cloud", "status", "--run-id", "run-1", "--wait", "--timeout", "30m"}, cmd.ExitError, "last status: RUNNING"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				end := time.Now().Add(20 * time.Minute)
+				end := time.Now().Add(test.left)
 				token := signedTestToken(t, end)
 				_, stderr, err := runRootWithDeps(t, func() (*asc.Client, error) {
 					return asc.NewClientFromBearerToken(t.Context(), token, nil, 0)

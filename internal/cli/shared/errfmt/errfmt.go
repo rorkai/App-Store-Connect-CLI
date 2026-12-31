@@ -870,6 +870,9 @@ func conflictNextStep(path string, err error) string {
 }
 
 func JSONBearerTokenRecoveryHint(err error) string {
+	if _, ok := errors.AsType[*shared.WaitTokenEndError](err); ok {
+		return bearerTokenHint
+	}
 	if errors.Is(err, asc.ErrBearerTokenExpired) || errors.Is(err, asc.ErrInvalidBearerToken) || errors.Is(err, asc.ErrBearerTokenRenewal) {
 		return bearerTokenHint
 	}

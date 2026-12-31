@@ -515,8 +515,10 @@ Examples:
 				if strings.TrimSpace(result.Version) == "" || strings.TrimSpace(result.BuildNumber) == "" {
 					return fmt.Errorf("xcode export: exported archive is missing version/build metadata %w for --wait", inputerror.ErrRequired)
 				}
-				waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, d.ResolveTimeout(shared.RequestTimeoutSetting, xcodeExportWaitDefaultTimeout))
+				timeoutCtx, cancel := shared.ContextWithTimeoutDuration(ctx, d.ResolveTimeout(shared.RequestTimeoutSetting, xcodeExportWaitDefaultTimeout))
 				defer cancel()
+				waitCtx, cancelToken := shared.WaitWithinToken(timeoutCtx, d.IO.ErrOut, client)
+				defer cancelToken()
 				appID, err := resolveAppIDWithExactLookupFn(waitCtx, client, result.BundleID)
 				if err != nil {
 					return fmt.Errorf("xcode export: resolve app for exported bundle ID %q: %w", result.BundleID, err)
@@ -526,6 +528,9 @@ Examples:
 					return fmt.Errorf("xcode export: infer archive platform for --wait: %w", err)
 				}
 				uploadID, err := resolveBuildUploadIDFn(waitCtx, client, appID, result.Version, result.BuildNumber, platform, exportStartedAt, exportCompletedAt, *pollInterval)
+				if end := shared.WaitTokenEnd(waitCtx); end != nil && errors.Is(err, context.DeadlineExceeded) {
+					err = end
+				}
 				if err != nil {
 					return fmt.Errorf("xcode export: resolve build upload for --wait: %w", err)
 				}
