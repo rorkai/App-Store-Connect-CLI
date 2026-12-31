@@ -669,7 +669,7 @@ Examples:
 
 	appID := cmd.FlagSet.String("app", "", "App Store Connect app ID (or ASC_APP_ID); lists its app availability's territories")
 	shared.BindFlagAlias(cmd.FlagSet, "app-id", "app")
-	territory := cmd.FlagSet.String("territory", "", "Show only these territories, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
+	territory := shared.OnceCSVFlag(cmd.FlagSet, "territory", "", "Show only these territories, comma-separated (accepts alpha-2, alpha-3, or exact English country names)")
 	cmd.FlagSet.Var(&filter.available, "available", "Show only territories where the app is set to be available (true) or unavailable (false)")
 
 	originalExec := cmd.Exec
