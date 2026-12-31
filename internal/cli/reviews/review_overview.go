@@ -356,7 +356,11 @@ func completeReviewSnapshot(ctx context.Context, client *asc.Client, appID strin
 	if versionContext != nil {
 		selectedVersionID = strings.TrimSpace(versionContext.ID)
 	}
-	snapshot.LatestSubmission = selectRelevantReviewSubmission(reviewSubmissions, selectedVersionID)
+	latestSubmission, err := selectSubmissionHoldingVersion(ctx, client, reviewSubmissions, selectedVersionID)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.LatestSubmission = latestSubmission
 	snapshot.DraftSubmissionID = selectReusableDraftReviewSubmission(reviewSubmissions, selectedVersionID)
 	if selectedVersionID != "" && shouldInspectReviewSubmissionItems(snapshot.LatestSubmission) {
 		submissionItems, err := summarizeReviewSubmissionItems(ctx, client, snapshot.LatestSubmission.ID, selectedVersionID)
@@ -440,6 +444,31 @@ func mapReviewVersion(item asc.Resource[asc.AppStoreVersionAttributes]) reviewVe
 		Platform:    strings.TrimSpace(string(item.Attributes.Platform)),
 		State:       shared.ResolveAppStoreVersionState(item.Attributes),
 		CreatedDate: strings.TrimSpace(item.Attributes.CreatedDate),
+	}
+}
+
+// selectSubmissionHoldingVersion selects the most relevant submission of
+// versionID, leaving out rejected submissions the version was removed from: App
+// Store Connect keeps their appStoreVersionForReview.
+func selectSubmissionHoldingVersion(ctx context.Context, client *asc.Client, submissions []asc.ReviewSubmissionResource, versionID string) (*reviewSubmissionContext, error) {
+	for {
+		selected := selectRelevantReviewSubmission(submissions, versionID)
+		if selected == nil || versionID == "" || !strings.EqualFold(selected.State, string(asc.ReviewSubmissionStateUnresolvedIssues)) {
+			return selected, nil
+		}
+		items, err := summarizeReviewSubmissionItems(ctx, client, selected.ID, versionID)
+		if asc.IsNotFound(err) || errors.Is(err, asc.ErrForbidden) {
+			return selected, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("fetch review submission items for %q: %w", selected.ID, err)
+		}
+		if items.ActiveCount > 0 {
+			return selected, nil
+		}
+		submissions = slices.DeleteFunc(slices.Clone(submissions), func(submission asc.ReviewSubmissionResource) bool {
+			return strings.TrimSpace(submission.ID) == selected.ID
+		})
 	}
 }
 

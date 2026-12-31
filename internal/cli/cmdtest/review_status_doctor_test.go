@@ -781,6 +781,47 @@ func TestReviewStatusFiltersSubmissionsToSelectedVersion(t *testing.T) {
 	}
 }
 
+// Catches a rejected submission the version was removed from hiding the draft
+// that holds the version now, or losing a rejected submission that still does.
+func TestReviewStatusChecksRejectedSubmissionStillHoldsVersion(t *testing.T) {
+	for _, tt := range []struct{ name, itemState, wantID, wantState string }{
+		{"version was removed", "REMOVED", "draft", "READY_FOR_REVIEW"},
+		{"version is still in it", "REJECTED", "rejected", "UNRESOLVED_ISSUES"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+			const holdsVersion = `"relationships":{"appStoreVersionForReview":{"data":{"type":"appStoreVersions","id":"ver-2"}}}`
+
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appStoreVersions/ver-2", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"ver-2","attributes":{"platform":"IOS","versionString":"2.0.0","appVersionState":"PREPARE_FOR_SUBMISSION"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`))
+			reg.Register(asctest.GET("/v1/appStoreVersions/ver-2/appStoreReviewDetail"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreReviewDetails","id":"detail-2","attributes":{}}}`))
+			reg.Register(asctest.GET("/v1/apps/123456789/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[
+				{"type":"reviewSubmissions","id":"rejected","attributes":{"state":"UNRESOLVED_ISSUES","platform":"IOS","submittedDate":"2026-03-15T01:00:00Z"},`+holdsVersion+`},
+				{"type":"reviewSubmissions","id":"draft","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},`+holdsVersion+`}
+			],"links":{}}`))
+			reg.Register(asctest.GET("/v1/reviewSubmissions/rejected/items", "fields[reviewSubmissionItems]=state,appStoreVersion", "include=appStoreVersion", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","attributes":{"state":"`+tt.itemState+`"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-2"}}}}],"links":{}}`))
+
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "status", "--app", "123456789", "--version-id", "ver-2", "--output", "json")
+			if err != nil {
+				t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+			}
+			var payload struct {
+				ReviewState      string `json:"reviewState"`
+				LatestSubmission struct {
+					ID string `json:"id"`
+				} `json:"latestSubmission"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
+			}
+			if payload.LatestSubmission.ID != tt.wantID || payload.ReviewState != tt.wantState {
+				t.Fatalf("got submission %q in state %q, want %q in %q", payload.LatestSubmission.ID, payload.ReviewState, tt.wantID, tt.wantState)
+			}
+		})
+	}
+}
+
 func TestReviewStatusPaginatesSubmissionsToSelectedVersion(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
