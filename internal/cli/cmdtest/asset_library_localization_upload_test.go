@@ -449,6 +449,26 @@ func TestScreenshotsUploadAssetLibraryRejectsBeforeAnyWrite(t *testing.T) {
 	}
 }
 
+func TestScreenshotsUploadAssetLibraryRefusesAReleasedVersion(t *testing.T) {
+	setupAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	for range 2 {
+		reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/LOC_1", "include=appStoreVersion"),
+			asctest.JSON(200, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_1","attributes":{"locale":"en-US"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"VER_1"}}}}}`))
+		reg.Register(asctest.GET("/v1/appStoreVersions/VER_1", "include=app"),
+			asctest.JSON(200, `{"data":{"type":"appStoreVersions","id":"VER_1","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"READY_FOR_DISTRIBUTION"},"relationships":{"app":{"data":{"type":"apps","id":"APP_1"}}}}}`))
+	}
+	reg.Register(asctest.GET("/v1/apps/APP_1/appStoreVersions"),
+		asctest.JSON(200, `{"data":[{"type":"appStoreVersions","id":"VER_2","attributes":{"versionString":"1.1","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/VER_2/appStoreVersionLocalizations"),
+		asctest.JSON(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_2","attributes":{"locale":"en-US"}}],"links":{}}`))
+	_, _, err := runRootCommand(t, libraryScreenshotArgs(duoScreenshotFolder(t, "01.png"), "--dry-run"))
+	if err == nil || !strings.Contains(err.Error(), "nothing was uploaded") || !strings.Contains(err.Error(), `use --version-localization "LOC_2"`) {
+		t.Fatalf("err = %v, want the editable localization", err)
+	}
+}
+
 func TestLibraryUploadFlagConflicts(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "duo.png")
 	writePNG(t, file, 1398, 2034)

@@ -1256,7 +1256,7 @@ Examples:
 				if errors.Is(err, flag.ErrHelp) {
 					return err
 				}
-				if locID := strings.TrimSpace(*localizationID); locID != "" && *replace && isScreenshotStateError(err) {
+				if locID := strings.TrimSpace(*localizationID); locID != "" && isScreenshotStateError(err) {
 					if client, clientErr := d.Client(); clientErr == nil {
 						requestCtx, cancel := d.Timeout(ctx)
 						defer cancel()
@@ -1271,7 +1271,7 @@ Examples:
 }
 
 // isScreenshotStateError reports an App Store Connect 409 or a screenshot
-// state a replacement could not work with, which a version that is not
+// state an upload could not work with, which a version that is not
 // editable can explain.
 func isScreenshotStateError(err error) bool {
 	if errors.Is(err, asc.ErrConflict) {

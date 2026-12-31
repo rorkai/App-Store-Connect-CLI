@@ -324,9 +324,20 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		}
 	}
 
+	explain := func(item screenshotLocaleAssetFiles, err error) error {
+		if !isScreenshotStateError(err) {
+			return err
+		}
+		requestCtx, cancel := cfg.RequestContext(ctx)
+		defer cancel()
+		localizationID := localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)]
+		return withScreenshotVersionFacts(requestCtx, cfg.Client, "Localization "+localizationID, localizationID, err)
+	}
+
 	if len(localeAssets) == 1 {
 		uploadResult, err := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[0], nil), "")
 		if err != nil {
+			err = explain(localeAssets[0], err)
 			if hasAppScreenshotUploadResultOutput(uploadResult) {
 				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(localeAssets[0].Locale, uploadResult))
 			}
@@ -395,6 +406,9 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 			}
 			// The first failure is the one a sequential run reports. A later
 			// locale is added only if it had started writing.
+			if len(failures) == 0 {
+				slot.err = explain(item, slot.err)
+			}
 			if len(failures) == 0 || turns[index].began.Load() {
 				failures = append(failures, fmt.Errorf("upload locale %s: %w", item.Locale, slot.err))
 			}
