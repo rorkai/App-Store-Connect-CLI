@@ -724,6 +724,12 @@ be combined with skip, which would leave the build unattached.`,
 				// forward onto the existing version.
 				copyMetadata = copyMetadata && ifExistsMode == shared.IfExistsUpdate
 				if ifExistsMode == shared.IfExistsUpdate {
+					if copyMetadata {
+						// The source must be another version than the one found.
+						if err := shared.RequireVersionMetadataCopySource(requestCtx, client, resolvedAppID, normalizedPlatform, copyMetadataFromValue, existing.Data.ID); err != nil {
+							return fmt.Errorf("versions create: %w", err)
+						}
+					}
 					updateAttrs := asc.AppStoreVersionUpdateAttributes{}
 					if *copyright != "" {
 						updateAttrs.Copyright = copyright
@@ -758,6 +764,27 @@ be combined with skip, which would leave the build unattached.`,
 			}
 
 			var copySummary *asc.AppStoreVersionMetadataCopySummary
+			printReceipt := func() error {
+				receipt := asc.IdempotentWriteReceipt{}
+				if ifExistsMode != shared.IfExistsFail {
+					receipt = asc.IdempotentWriteReceipt{
+						AlreadyExists: action != asc.IdempotentWriteActionCreated,
+						Action:        action,
+					}
+				}
+
+				result := &asc.AppStoreVersionDetailResult{
+					ID:                     resp.Data.ID,
+					VersionString:          resp.Data.Attributes.VersionString,
+					Platform:               string(resp.Data.Attributes.Platform),
+					State:                  shared.ResolveAppStoreVersionState(resp.Data.Attributes),
+					BuildID:                buildIDValue,
+					IdempotentWriteReceipt: receipt,
+					MetadataCopy:           copySummary,
+				}
+
+				return d.PrintOutput(result, *output.Output, *output.Pretty)
+			}
 			if copyMetadata {
 				copyCtx := ctx
 				if d.ResolveTimeout(shared.RequestTimeoutSetting, 0) > 0 {
@@ -773,7 +800,19 @@ be combined with skip, which would leave the build unattached.`,
 					selectedCopyFields,
 				)
 				if err != nil {
-					return fmt.Errorf("versions create: %w", err)
+					err = fmt.Errorf("versions create: %w", err)
+					if action == asc.IdempotentWriteActionCreated {
+						err = fmt.Errorf("%w; version %s was created as %s, and --if-exists update copies the metadata onto it", err, attrs.VersionString, resp.Data.ID)
+					} else if copySummary != nil && copySummary.CopiedFieldUpdates > 0 {
+						action = asc.IdempotentWriteActionUpdated
+					}
+					if action == asc.IdempotentWriteActionSkipped {
+						return err
+					}
+					if printErr := printReceipt(); printErr != nil {
+						return errors.Join(err, printErr)
+					}
+					return shared.NewReportedError(err)
 				}
 				if len(copySummary.SkippedLocales) > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: skipped source locales not enabled on destination: %s\n", strings.Join(copySummary.SkippedLocales, ", "))
@@ -793,25 +832,7 @@ be combined with skip, which would leave the build unattached.`,
 					attrs.VersionString, normalizedPlatform, resolvedAppID, resp.Data.ID, ifExistsOutcomeText(action), ifExistsMode)
 			}
 
-			receipt := asc.IdempotentWriteReceipt{}
-			if ifExistsMode != shared.IfExistsFail {
-				receipt = asc.IdempotentWriteReceipt{
-					AlreadyExists: action != asc.IdempotentWriteActionCreated,
-					Action:        action,
-				}
-			}
-
-			result := &asc.AppStoreVersionDetailResult{
-				ID:                     resp.Data.ID,
-				VersionString:          resp.Data.Attributes.VersionString,
-				Platform:               string(resp.Data.Attributes.Platform),
-				State:                  shared.ResolveAppStoreVersionState(resp.Data.Attributes),
-				BuildID:                buildIDValue,
-				IdempotentWriteReceipt: receipt,
-				MetadataCopy:           copySummary,
-			}
-
-			return d.PrintOutput(result, *output.Output, *output.Pretty)
+			return printReceipt()
 		},
 	}
 }
