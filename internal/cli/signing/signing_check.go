@@ -155,9 +155,12 @@ type signingCheckTarget struct {
 	// certificateExpires is the latest end of the certificates that the profile
 	// embeds. In a store, only stored certificates count.
 	certificateExpires time.Time
-	// otherTeam marks a file that the API key cannot judge or replace.
-	otherTeam bool
-	problems  []string
+	// pullRefuses marks an unexpired profile that makes a pull for its bundle
+	// ID fail, even when another profile works.
+	pullRefuses bool
+	// noFix marks a file that no command of this run's API key repairs.
+	noFix    bool
+	problems []string
 }
 
 // signingCheck collects the signing files of one run and judges them together.
@@ -311,7 +314,7 @@ func (check *signingCheck) run(ctx context.Context, d *shared.Deps, command stri
 		target.Detail = strings.Join(target.problems, "; ")
 		if target.State != asc.SigningCheckOK && !target.Unused {
 			failed++
-			if !target.otherTeam {
+			if !target.noFix {
 				target.FixCommands = check.fixCommands(target)
 			}
 		}
@@ -369,6 +372,7 @@ func (check *signingCheck) judgeCertificateFiles() {
 			return target.embeds(fingerprint) && (link == "" || link == fingerprint)
 		}) {
 			target.problem(asc.SigningCheckCertificateMissing, "the store has no matching .cer file, so asc signing sync pull --bundle-id refuses the profile")
+			target.pullRefuses = target.expires.After(check.now)
 		}
 	}
 }
@@ -558,7 +562,7 @@ func (check *signingCheck) judgeMissing(matched map[*signingCheckTarget]bool, na
 			check.gaps = append(check.gaps, asc.SigningCheckGap{Path: target.Path, Reason: reason})
 		}
 		if otherTeam(target) {
-			target.otherTeam = true
+			target.noFix = true
 			unknown(fmt.Sprintf("The file belongs to team %s, but the API key belongs to team %s.", target.TeamID, keyTeams))
 			target.problem(asc.SigningCheckOtherTeam, "the file belongs to team %s and the API key to team %s, so its state at Apple is unknown", target.TeamID, keyTeams)
 			continue
@@ -612,13 +616,15 @@ func (check *signingCheck) markUnused() {
 		if target.profile == nil || target.ProfileType == "" || target.State == asc.SigningCheckOK {
 			continue
 		}
-		target.Unused = slices.ContainsFunc(check.targets, func(other *signingCheckTarget) bool {
+		replaced := slices.ContainsFunc(check.targets, func(other *signingCheckTarget) bool {
 			return other.profile != nil && other.State == asc.SigningCheckOK &&
 				other.BundleID == target.BundleID && other.ProfileType == target.ProfileType && other.TeamID == target.TeamID &&
 				(linked(other) || !linked(target))
 		})
-		if target.Unused {
+		if replaced {
 			target.problems = append(target.problems, "another stored profile for the same bundle ID and type works")
+			// A push stores the certificates of the working profile only.
+			target.Unused, target.noFix = !target.pullRefuses, true
 		}
 	}
 	for _, target := range check.targets {

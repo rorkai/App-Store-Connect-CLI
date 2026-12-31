@@ -45,7 +45,8 @@ A store with files of several teams exits 1 with any API key, because one key
 can judge only its own team. Read state for each file, or use --offline.
 
 A file that a working one replaces, such as the previous profile of a renewed
-one, has unused set and does not fail the check.
+one, has unused set and does not fail the check. An unexpired profile without
+its .cer file still fails it, because a pull for the bundle ID reads it too.
 
 ` + signingCheckLimitsHelp + `
 

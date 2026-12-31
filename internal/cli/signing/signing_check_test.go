@@ -385,6 +385,11 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 		t.Fatalf("state = %q, error = %v, want %s", got, err, asc.SigningCheckCertificateMissing)
 	}
 	write("certs/distribution/current.cer", current.Raw)
+	commit()
+	targets, err = check("ACTIVE")
+	if old := targets["profiles/adhoc/previous.mobileprovision"]; err == nil || old.Unused || len(old.FixCommands) != 0 {
+		t.Fatalf("replaced profile without a certificate file = %+v, error = %v, want it counted because pull still reads it", old, err)
+	}
 	write("certs/distribution/previous.cer", previous.Raw)
 	commit()
 	head := gitOutput(t, remotePath, "rev-parse", "main")

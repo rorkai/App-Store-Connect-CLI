@@ -320,7 +320,7 @@ asc signing sync check \
 | `certificate-missing` | The store has no `.cer` file for the profile, so `sync pull --bundle-id` refuses it |
 | `other-team` | The file belongs to another team than the API key, so its state at Apple is unknown |
 
-Any state but `ok` exits 1 after the report. `fixCommands` lists commands that create a replacement, or that only read when the check cannot tell which one fits; replace the capitalized placeholders in them. None of them deletes or revokes anything. In a store, a file that a working one replaces has `unused` set and does not fail the check.
+Any state but `ok` exits 1 after the report. `fixCommands` lists commands that create a replacement, or that only read when the check cannot tell which one fits; replace the capitalized placeholders in them. None of them deletes or revokes anything. In a store, a file that a working one replaces has `unused` set and does not fail the check. An unexpired profile without its `.cer` file still fails it, because a pull for the bundle ID reads it too.
 
 `notChecked` lists what the check cannot tell. App Store Connect does not give the reason for an invalid profile or a missing certificate, and it does not list Developer ID Installer certificates. If no file belongs to the team of the API key, the command fails without a report and names both teams. A store with files of several teams exits 1 with any API key, because one key can judge only its own team: read `state` for each file, or use `--offline`. `--offline` sends no request to App Store Connect and checks only dates and whether the files match.
 
