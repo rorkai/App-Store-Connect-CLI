@@ -72,6 +72,8 @@ func looksLikeHTTPURL(value string) bool {
 type resourceIDValue struct {
 	target       *string
 	resourceType string
+	listName     string // the flag's name when it takes several IDs
+	set          bool   // such a flag was given once already
 }
 
 // BindResourceIDFlag registers a string flag that accepts a bare App Store
@@ -81,6 +83,15 @@ type resourceIDValue struct {
 func BindResourceIDFlag(fs *flag.FlagSet, name, resourceType, usage string) *string {
 	target := new(string)
 	fs.Var(&resourceIDValue{target: target, resourceType: resourceType}, name, usage)
+	return target
+}
+
+// BindResourceIDListFlag is BindResourceIDFlag for a flag that also accepts
+// several comma-separated IDs or self-links. The target holds the bare IDs
+// joined by commas; an empty entry between commas is rejected.
+func BindResourceIDListFlag(fs *flag.FlagSet, name, resourceType, usage string) *string {
+	target := new(string)
+	fs.Var(&resourceIDValue{target: target, resourceType: resourceType, listName: name}, name, usage)
 	return target
 }
 
@@ -96,11 +107,42 @@ func (v *resourceIDValue) String() string {
 }
 
 func (v *resourceIDValue) Set(raw string) error {
+	if v.listName != "" {
+		return v.setList(raw)
+	}
 	id, err := ResourceIDFromValue(raw, v.resourceType)
 	if err != nil {
 		return err
 	}
 	*v.target = id
+	return nil
+}
+
+func (v *resourceIDValue) setList(raw string) error {
+	if v.set {
+		return fmt.Errorf(
+			"--%s specified multiple times; pass one comma-separated list, for example --%s %q",
+			v.listName, v.listName, *v.target+","+raw,
+		)
+	}
+	values := strings.Split(raw, ",")
+	for i, value := range values {
+		// A comma after ? or # may belong to the link or separate the next ID.
+		if len(values) > 1 && looksLikeHTTPURL(strings.TrimSpace(value)) && strings.ContainsAny(value, "?#") {
+			return fmt.Errorf("remove everything from ? or # on from the self-link; commas separate IDs")
+		}
+		id, err := ResourceIDFromValue(value, v.resourceType)
+		switch {
+		case err != nil:
+			return err
+		case strings.Contains(id, ","):
+			return fmt.Errorf("a self-link names one resource, but its ID contains a comma")
+		case strings.TrimSpace(id) == "" && strings.TrimSpace(raw) != "":
+			return fmt.Errorf("the value contains an empty ID")
+		}
+		values[i] = id
+	}
+	*v.target, v.set = strings.Join(values, ","), true
 	return nil
 }
 
