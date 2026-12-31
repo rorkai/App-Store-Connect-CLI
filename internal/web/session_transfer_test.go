@@ -323,6 +323,41 @@ func TestValidateSessionBundleUsesTemporarySessionWithoutPersisting(t *testing.T
 	}
 }
 
+func TestImportSessionBundleSavesCookiesRenewedByValidation(t *testing.T) {
+	withFileSessionCache(t)
+	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	bundle := validTestBundle(expires)
+	bundle.Cookies = append(bundle.Cookies, SessionBundleCookie{URL: "https://appstoreconnect.apple.com/", Name: "itctx", Value: "kept", Path: "/", Expires: &expires})
+	sessionInfoFetcher = func(_ context.Context, client *http.Client) (*sessionInfo, error) {
+		target, _ := url.Parse("https://appstoreconnect.apple.com/")
+		client.Jar.SetCookies(target, []*http.Cookie{{Name: "myacinfo", Value: "renewed", Path: "/", Expires: expires.Add(time.Hour)}})
+		info := &sessionInfo{}
+		info.User.EmailAddress = "user@example.com"
+		return info, nil
+	}
+	if err := ValidateSessionBundle(context.Background(), bundle); err != nil {
+		t.Fatalf("ValidateSessionBundle() error = %v", err)
+	}
+	summary, err := ImportSessionBundleWithOptions(bundle, false)
+	if err != nil {
+		t.Fatalf("ImportSessionBundleWithOptions() error = %v", err)
+	}
+	if summary.CookieCount != 2 || summary.ExpiresAt == nil || !summary.ExpiresAt.Equal(expires) {
+		t.Fatalf("summary = %+v, want two cookies, the first expiring at %v", summary, expires)
+	}
+	stored, ok, err := readSessionFromFile(webSessionCacheKey("user@example.com"))
+	if err != nil || !ok {
+		t.Fatalf("readSessionFromFile() ok = %t, error = %v", ok, err)
+	}
+	got := map[string]time.Time{}
+	for _, cookie := range stored.Cookies["https://appstoreconnect.apple.com/"] {
+		got[cookie.Name+"="+cookie.Value] = cookie.Expires
+	}
+	if len(got) != 2 || !got["myacinfo=renewed"].Equal(expires.Add(time.Hour)) || !got["itctx=kept"].Equal(expires) {
+		t.Fatalf("saved cookies = %v, want the renewed and the untouched cookie with their own expiry", got)
+	}
+}
+
 func TestValidateSessionBundleRejectsNilBundle(t *testing.T) {
 	if err := ValidateSessionBundle(context.Background(), nil); !errors.Is(err, ErrSessionBundleValidationFailed) {
 		t.Fatalf("ValidateSessionBundle(nil) error = %v, want ErrSessionBundleValidationFailed", err)

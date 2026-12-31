@@ -2225,3 +2225,14 @@ func TestWebRequestsGetTheRequestTimeoutUnlessTheCallerSetADeadline(t *testing.T
 		}
 	}
 }
+
+func TestGetSessionInfoRejectsAnswerWithoutAccountOrProvider(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+	})}
+	info, err := getSessionInfo(context.Background(), client)
+	var unreadable *UnreadableResponseError
+	if !errors.As(err, &unreadable) {
+		t.Fatalf("getSessionInfo() = %+v, %v, want an unreadable response", info, err)
+	}
+}

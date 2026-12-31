@@ -67,6 +67,10 @@ type SessionBundle struct {
 	AppleID    string                `json:"appleId"`
 	ExpiresAt  *time.Time            `json:"expiresAt,omitempty"`
 	Cookies    []SessionBundleCookie `json:"cookies"`
+
+	// refreshed is the session as Apple left it after a validation that
+	// renewed cookies. An import then saves it in place of Cookies.
+	refreshed *persistedSession
 }
 
 // SessionBundleCookie is one cookie in an exported session bundle. URL is the
@@ -522,7 +526,7 @@ func (b *SessionBundle) normalize(now time.Time) (persistedSession, SessionImpor
 // ValidateSessionBundle checks an imported bundle against Apple's live web
 // session endpoint without reading or writing the local session cache. The
 // caller can persist the bundle afterwards with ImportSessionBundleWithOptions
-// when this explicit preflight succeeds.
+// when this explicit preflight succeeds, with any cookies Apple renewed.
 func ValidateSessionBundle(ctx context.Context, bundle *SessionBundle) error {
 	_, err := OpenValidatedSessionBundle(ctx, bundle)
 	return err
@@ -544,6 +548,7 @@ func OpenValidatedSessionBundle(ctx context.Context, bundle *SessionBundle) (*Au
 		return nil, fmt.Errorf("%w: %w", ErrSessionBundleValidationFailed, err)
 	}
 
+	narrowPersistedCookieDomains(&sess)
 	client, info, ok, err := validatePersistedSessionReadOnly(ctx, sess, http.DefaultTransport)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSessionBundleValidationFailed, err)
@@ -560,9 +565,31 @@ func OpenValidatedSessionBundle(ctx context.Context, bundle *SessionBundle) (*Au
 	if !strings.EqualFold(expected, actual) {
 		return nil, fmt.Errorf("%w: Apple %w the bundle", ErrSessionBundleValidationFailed, ErrSessionAccountMismatch)
 	}
+	if bundle.refreshed, err = refreshedPersistedSession(client.Jar, sess); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrSessionBundleValidationFailed, err)
+	}
 	session := &AuthSession{Client: client}
 	applySessionInfo(session, info)
 	return session, nil
+}
+
+// refreshedPersistedSession returns sess with the cookies Apple changed in
+// jar, or nil when it changed none.
+func refreshedPersistedSession(jar http.CookieJar, sess persistedSession) (*persistedSession, error) {
+	tracker, ok := jar.(*sessionCookieTrackingJar)
+	if !ok {
+		return nil, nil
+	}
+	refreshed, updates, err := tracker.serializeWithUpdates(sess.UserEmail)
+	if err != nil || len(updates) == 0 {
+		return nil, err
+	}
+	preserveCachedCookieDeadlines(&refreshed, &sess, updates, refreshed.UpdatedAt)
+	narrowPersistedCookieDomains(&refreshed)
+	if len(refreshed.Cookies) == 0 {
+		return nil, nil
+	}
+	return &refreshed, nil
 }
 
 // ImportSessionBundleWithOptions imports a bundle and optionally permits
@@ -578,6 +605,16 @@ func ImportSessionBundleWithOptions(bundle *SessionBundle, overwrite bool) (Sess
 	sess, summary, err := bundle.normalize(time.Now().UTC())
 	if err != nil {
 		return SessionImportSummary{}, err
+	}
+	if bundle.refreshed != nil {
+		sess = *bundle.refreshed
+		var saved []SessionBundleCookie
+		for _, cookies := range sess.Cookies {
+			for _, cookie := range cookies {
+				saved = append(saved, SessionBundleCookie{Expires: &cookie.Expires})
+			}
+		}
+		summary.CookieCount, summary.ExpiresAt = len(saved), earliestBundleExpiry(saved)
 	}
 
 	selection := resolveWriteSelection()

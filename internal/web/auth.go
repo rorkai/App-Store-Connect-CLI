@@ -1584,6 +1584,9 @@ func getSessionInfoAt(ctx context.Context, client *http.Client, endpoint string)
 	if err := json.Unmarshal(respBody, &result); err != nil {
 		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to decode session info: %w", err)}
 	}
+	if strings.TrimSpace(result.User.EmailAddress) == "" && result.Provider.ProviderID == 0 && len(result.AvailableProviders) == 0 {
+		return nil, &UnreadableResponseError{Err: errors.New("session info names no account or provider")}
+	}
 	return &result, nil
 }
 

@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -146,4 +148,35 @@ func TestDefaultWebSessionLastPointerCleanupByMode(t *testing.T) {
 			t.Fatalf("readLastKeyFromFile() = (%q, ok=%t, err=%v), want %q", lastKey, ok, err, keyA)
 		}
 	})
+}
+
+func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
+	const email = "ci@example.com"
+	withArraySessionKeyring(t)
+	withStubbedSessionSharedLockRoot(t, t.TempDir())
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv(webSessionCacheEnabledEnv, "1")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, t.TempDir())
+	previous := sessionInfoFetcher
+	sessionInfoFetcher = func(context.Context, *http.Client) (*sessionInfo, error) {
+		info := &sessionInfo{}
+		info.User.EmailAddress = email
+		return info, nil
+	}
+	t.Cleanup(func() { sessionInfoFetcher = previous })
+
+	now := time.Now().UTC()
+	key := webSessionCacheKey(email)
+	const origin = "https://appstoreconnect.apple.com/"
+	if err := writeSessionToKeychainUnlocked(key, newTestPersistedSession(email, "gen-2", now, origin, pCookie{Name: "myacinfo", Value: "current", Path: "/", Expires: now.Add(time.Hour)}), keychainSessionWrite{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), origin, pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
+		t.Fatal(err)
+	}
+	session, ok, err := TryResumeSession(context.Background(), email)
+	if err != nil || !ok || session == nil {
+		t.Fatalf("TryResumeSession() ok = %t, error = %v, want the keychain session", ok, err)
+	}
 }

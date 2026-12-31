@@ -391,7 +391,7 @@ func validatePersistedSessionReadOnly(ctx context.Context, sess persistedSession
 	if loaded == 0 {
 		return nil, nil, false, nil
 	}
-	client := newWebHTTPClient(jar, transport)
+	client := newWebHTTPClient(newSessionCookieTrackingJarWithCached(jar, &sess), transport)
 	info, err := sessionInfoFetcher(ctx, client)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -671,7 +671,10 @@ func resumePersistedSessionWithKeychainFallback(
 	allowKeychainFallback bool,
 ) (*AuthSession, sessionEntryOrigin, bool, error) {
 	resumed, ok, err := resumeFromPersistedSession(ctx, sess)
-	if origin != sessionEntryOriginFile || !allowKeychainFallback || strings.TrimSpace(key) == "" || !errors.Is(err, ErrCachedSessionExpired) {
+	// Without an error, a file session that did not resume has no cookie left
+	// that is still valid, unless the context ended.
+	expired := errors.Is(err, ErrCachedSessionExpired) || (err == nil && !ok && ctx.Err() == nil)
+	if origin != sessionEntryOriginFile || !allowKeychainFallback || strings.TrimSpace(key) == "" || !expired {
 		return resumed, origin, ok, err
 	}
 
