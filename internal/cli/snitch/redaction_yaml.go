@@ -385,7 +385,7 @@ func yamlLineBelongsToMapping(line string, mappingIndent int) bool {
 	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 		return true
 	}
-	if yamlDocumentBoundary.MatchString(trimmed) || leadingIndent(content) < mappingIndent {
+	if yamlDocumentBoundary.MatchString(content) || leadingIndent(content) < mappingIndent {
 		return false
 	}
 	return !isYAMLSequenceItemAtIndent(content, leadingIndent(content)) || yamlKeyIndent(content) == mappingIndent
@@ -530,7 +530,7 @@ func redactYAMLAnchorValues(lines []string, aliases map[string]struct{}) (string
 				continue
 			}
 			prefix := content[:match[0]]
-			if strings.LastIndexAny(prefix, "{[") > strings.LastIndexAny(prefix, "}]") {
+			if isInsideYAMLFlow(prefix) {
 				if end := findYAMLFlowDelimiter(content, match[1], ','); end >= 0 {
 					if strings.TrimSpace(content[match[1]:end]) != redactionMarker {
 						content = content[:match[1]] + " " + redactionMarker + content[end:]
@@ -552,6 +552,65 @@ func redactYAMLAnchorValues(lines []string, aliases map[string]struct{}) (string
 		}
 	}
 	return strings.Join(lines, ""), changed
+}
+
+// redactRemovedYAMLAliasAnchors redacts the values that redacted aliases stood
+// for: an alias that a document of original has more often than the same
+// document of redacted was removed as a credential.
+func redactRemovedYAMLAliasAnchors(original, redacted string) (string, bool) {
+	if !yamlAnchor.MatchString(redacted) || !yamlValueAlias.MatchString(original) {
+		return redacted, false
+	}
+	countAliases := func(value string) []map[string]int {
+		var documents []map[string]int
+		redactEachYAMLDocument(value, func(lines []string) (string, bool) {
+			counts := make(map[string]int)
+			for _, alias := range yamlValueAlias.FindAllStringSubmatch(strings.Join(lines, ""), -1) {
+				counts[alias[1]]++
+			}
+			documents = append(documents, counts)
+			return "", false
+		})
+		return documents
+	}
+	before, after := countAliases(original), countAliases(redacted)
+	document := -1
+	return redactEachYAMLDocument(redacted, func(lines []string) (string, bool) {
+		document++
+		removed := make(map[string]struct{})
+		for index, counts := range before {
+			if len(before) == len(after) && index != document {
+				continue // documents correspond unless redaction removed a boundary
+			}
+			for alias, count := range counts {
+				if count > after[document][alias] {
+					removed[alias] = struct{}{}
+				}
+			}
+		}
+		return redactYAMLAnchorValues(lines, removed)
+	})
+}
+
+// isInsideYAMLFlow reports whether prefix ends inside an open flow collection.
+func isInsideYAMLFlow(prefix string) bool {
+	depth := 0
+	var quote byte
+	for index := 0; index < len(prefix); index++ {
+		if quote != 0 {
+			index, quote = stepYAMLQuotedScalar(prefix, index, quote)
+			continue
+		}
+		switch prefix[index] {
+		case '\'', '"':
+			quote = prefix[index]
+		case '{', '[':
+			depth++
+		case '}', ']':
+			depth--
+		}
+	}
+	return depth > 0
 }
 
 // isEmptyYAMLValue reports whether raw, the text behind a key, holds no value:

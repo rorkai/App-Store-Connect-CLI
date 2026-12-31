@@ -994,6 +994,31 @@ status: failed`,
 			want:  "source: &shared plain\n---\nsource: &shared [REDACTED]\nenv: {API_TOKEN: [REDACTED]}",
 		},
 		{
+			name:  "indented document marker inside an aliased scalar",
+			input: "source: &shared |\n  first\n  ---\n  DEMO_VALUE\npassword: *shared\nstatus: failed",
+			want:  "source: &shared [REDACTED]\npassword: [REDACTED]\nstatus: failed",
+		},
+		{
+			name:  "indented document marker inside a Kubernetes Secret scalar",
+			input: "stringData:\n  config: |\n    first\n    ---\n    DEMO_VALUE\nkind: Secret",
+			want:  "stringData:\n  config: [REDACTED]\n    [REDACTED]\n    [REDACTED]\n    [REDACTED]\nkind: Secret",
+		},
+		{
+			name:  "commented alias in a flow mapping",
+			input: "source: &shared DEMO_VALUE\nenv: {name: API_TOKEN, value: *shared # reused\n}",
+			want:  "source: &shared [REDACTED]\nenv: {name: API_TOKEN, value: [REDACTED]\n}",
+		},
+		{
+			name:  "Kubernetes Secret alias of an anchor below its key",
+			input: "kind: Secret\nmetadata:\n  source:\n    &shared DEMO_VALUE\nstringData:\n  config:\n    *shared\nstatus: failed",
+			want:  "kind: Secret\nmetadata:\n  source:\n    &shared [REDACTED]\nstringData:\n  config:\n    [REDACTED]\nstatus: failed",
+		},
+		{
+			name:  "aliased anchor behind a closed flow collection",
+			input: "defaults: {flags: [one], source: &shared DEMO_VALUE, mode: fast}\npassword: *shared",
+			want:  "defaults: {flags: [one], source: &shared [REDACTED], mode: fast}\npassword: [REDACTED]",
+		},
+		{
 			name:  "Kubernetes Secret value on the next line",
 			input: "kind: Secret\nstringData:\n  config:\n    DEMO_VALUE\n  tagged: !!str\n    DEMO_VALUE\nstatus: failed",
 			want:  "kind: Secret\nstringData:\n  config:\n    [REDACTED]\n  tagged: [REDACTED]\n    [REDACTED]\nstatus: failed",

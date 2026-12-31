@@ -19,7 +19,7 @@ func redactEachYAMLDocument(value string, redact func(lines []string) (string, b
 	documentStart := 0
 	for line := 0; line < len(lines); line++ {
 		content, _ := splitLineEnding(lines[line])
-		if !yamlDocumentBoundary.MatchString(strings.TrimSpace(content)) {
+		if !yamlDocumentBoundary.MatchString(content) {
 			continue
 		}
 		boundary := lines[line]
@@ -36,13 +36,9 @@ func redactEachYAMLDocument(value string, redact func(lines []string) (string, b
 
 func redactSensitiveYAMLNameValueDocument(lines []string) (string, bool) {
 	scalarAnchors := collectYAMLScalarAnchors(lines)
-	valueAliases := make(map[string]struct{})
-	blockChanged := redactSensitiveYAMLBlockNameValuePairs(lines, scalarAnchors, valueAliases)
+	blockChanged := redactSensitiveYAMLBlockNameValuePairs(lines, scalarAnchors)
 	redacted := strings.Join(lines, "")
-	redacted, flowChanged := redactSensitiveYAMLFlowNameValuePairs(redacted, scalarAnchors, valueAliases)
-	if len(valueAliases) > 0 {
-		redacted, _ = redactYAMLAnchorValues(strings.SplitAfter(redacted, "\n"), valueAliases)
-	}
+	redacted, flowChanged := redactSensitiveYAMLFlowNameValuePairs(redacted, scalarAnchors)
 	return redacted, blockChanged || flowChanged
 }
 
@@ -68,9 +64,7 @@ func collectYAMLScalarAnchors(lines []string) map[string]string {
 	return anchors
 }
 
-// redactSensitiveYAMLBlockNameValuePairs redacts the values of credentials and
-// adds the anchors that they alias to valueAliases.
-func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[string]string, valueAliases map[string]struct{}) bool {
+func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[string]string) bool {
 	changed := false
 	for line := 0; line < len(lines); line++ {
 		content, _ := splitLineEnding(lines[line])
@@ -107,13 +101,10 @@ func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[st
 				if next == len(lines) || leadingIndent(lines[next]) <= mappingIndent {
 					continue
 				}
-				clearYAMLValueLines(lines, next, mappingIndent, valueAliases)
+				clearYAMLValueLines(lines, next, mappingIndent)
 				lines[candidate] = strings.TrimRight(valueContent[:candidateValueStart], " \t") + " " + redactionMarker + ending
 				changed = true
 				continue
-			}
-			if alias, ok := strings.CutPrefix(scalar, "*"); ok {
-				valueAliases[alias] = struct{}{}
 			}
 			redactYAMLScalarContinuations(lines, candidate, mappingIndent, valueContent, candidateValueStart)
 			lines[candidate] = valueContent[:candidateValueStart] + redactionMarker + ending
@@ -124,8 +115,8 @@ func redactSensitiveYAMLBlockNameValuePairs(lines []string, scalarAnchors map[st
 }
 
 // clearYAMLValueLines clears the value that starts on lines[start], the lines
-// indented beyond indent, and adds the anchors that it aliases to aliases.
-func clearYAMLValueLines(lines []string, start, indent int, aliases map[string]struct{}) {
+// indented beyond indent.
+func clearYAMLValueLines(lines []string, start, indent int) {
 	first, _ := splitLineEnding(lines[start])
 	redactYAMLScalarContinuations(lines, start, indent, first, leadingIndent(first))
 	for line := start; line < len(lines); line++ {
@@ -136,16 +127,13 @@ func clearYAMLValueLines(lines []string, start, indent int, aliases map[string]s
 			}
 			return
 		}
-		for _, alias := range yamlValueAlias.FindAllStringSubmatch(trimmed, -1) {
-			aliases[alias[1]] = struct{}{}
-		}
 		lines[line] = ""
 	}
 }
 
-func redactSensitiveYAMLFlowNameValuePairs(value string, scalarAnchors map[string]string, valueAliases map[string]struct{}) (string, bool) {
+func redactSensitiveYAMLFlowNameValuePairs(value string, scalarAnchors map[string]string) (string, bool) {
 	return redactEachObject(value, nextYAMLFlowObjectStart, findYAMLFlowEnd, false, func(object string) (string, bool) {
-		return redactSensitiveYAMLFlowNameValueObject(object, scalarAnchors, valueAliases)
+		return redactSensitiveYAMLFlowNameValueObject(object, scalarAnchors)
 	})
 }
 
@@ -175,7 +163,7 @@ func nextYAMLFlowObjectStart(value string, start int) int {
 	return -1
 }
 
-func redactSensitiveYAMLFlowNameValueObject(object string, scalarAnchors map[string]string, valueAliases map[string]struct{}) (string, bool) {
+func redactSensitiveYAMLFlowNameValueObject(object string, scalarAnchors map[string]string) (string, bool) {
 	if len(object) < 2 || object[0] != '{' || object[len(object)-1] != '}' {
 		return object, false
 	}
@@ -191,9 +179,6 @@ func redactSensitiveYAMLFlowNameValueObject(object string, scalarAnchors map[str
 		property := properties[index]
 		if !strings.EqualFold(property.key, "value") || property.value == "" {
 			continue
-		}
-		if alias, ok := strings.CutPrefix(property.value, "*"); ok {
-			valueAliases[alias] = struct{}{}
 		}
 		start, end := unquotedYAMLFlowValue(object, property.start, property.end)
 		if object[start:end] != redactionMarker {
