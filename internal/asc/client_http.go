@@ -797,7 +797,7 @@ func sanitizeURLForLog(rawURL string) string {
 // adds to a transport error, and keeps the cause.
 func redactRequestURL(err error) error {
 	urlErr, ok := errors.AsType[*url.Error](err)
-	if !ok || error(urlErr) != err {
+	if !ok {
 		return err
 	}
 	return &url.Error{Op: urlErr.Op, URL: sanitizeURLForLog(urlErr.URL), Err: urlErr.Err}
