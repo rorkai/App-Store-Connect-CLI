@@ -12,6 +12,8 @@ type OnceCSVValue struct {
 	value        string
 	defaultValue string
 	set          bool
+	allowBlank   bool // marked with AllowBlankFlags
+	replaces     bool // marked with ReplacingListFlags
 }
 
 // BindOnceCSVFlag registers a comma-separated list flag that errors when the

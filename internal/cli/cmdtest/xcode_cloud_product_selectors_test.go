@@ -81,7 +81,7 @@ func TestXcodeCloudListSelectorsRejectBlankAndConflictingValues(t *testing.T) {
 		{"--product-id must not be empty", []string{"workflows", "list", "--product-id", ""}},
 		{"--app and --product-id are mutually exclusive", []string{"workflows", "list", "--product-id", "product-1", "--app", "123456789"}},
 		{"--product-id must not be empty", []string{"build-runs", "list", "--product-id", ""}},
-		{"--workflow-id is required", []string{"build-runs", "list", "--workflow-id", ""}},
+		{"--workflow-id must not be empty", []string{"build-runs", "list", "--workflow-id", ""}},
 		{"--workflow-id, --product-id, and --app are mutually exclusive", []string{"build-runs", "list", "--workflow-id", "wf-1", "--app", "123456789"}},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {

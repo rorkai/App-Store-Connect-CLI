@@ -180,11 +180,6 @@ func TestVersionsCustomerReviewsFilterValidationMatchesAppLevelReviews(t *testin
 			wantMessage: "--stars must be a comma-separated list of star ratings: 1, 2, 3, 4, 5",
 		},
 		{
-			name:        "explicitly empty territory",
-			args:        []string{"--territory", ""},
-			wantMessage: "--territory must be a valid App Store territory code",
-		},
-		{
 			name:        "explicitly empty sort",
 			args:        []string{"--sort", ""},
 			wantMessage: "--sort must be one of: rating, -rating, createdDate, -createdDate",
@@ -253,11 +248,6 @@ func TestVersionsCustomerReviewsFilterValidationMatchesAppLevelReviews(t *testin
 			name:        "repeated territory filters",
 			args:        []string{"--territory", "USA", "--territory", "GBR"},
 			wantMessage: `--territory specified multiple times; pass one comma-separated list, for example --territory "USA,GBR"`,
-		},
-		{
-			name:        "explicitly empty review territory",
-			args:        []string{"--review-territory", ""},
-			wantMessage: "--review-territory must be a valid App Store territory code",
 		},
 		{
 			name:        "unsupported review territory",
@@ -346,12 +336,6 @@ func TestCustomerReviewListsRejectQueryFlagsWithNext(t *testing.T) {
 			args:    []string{"reviews", "list", "--next", nextURL, "--response-fields", "responseBody"},
 			deps:    true,
 			wantErr: "--next cannot be combined with --response-fields",
-		},
-		{
-			name:    "explicit empty territory",
-			args:    []string{"versions", "customer-reviews", "list", "--next", nextURL, "--territory", ""},
-			wantErr: "--next cannot be combined with --territory",
-			deps:    true,
 		},
 		{
 			name:    "app review territory",

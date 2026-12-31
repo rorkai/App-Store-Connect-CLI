@@ -10,7 +10,7 @@ func TestParseInterspersedFlagsMarksExplicitFlagsVisited(t *testing.T) {
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
 	fs.String("body", "", "")
 
-	positionals, err := ParseInterspersedFlags(fs, []string{"POST", "/v1/apps", "--body", ""})
+	positionals, err := ParseInterspersedFlags(fs, []string{"POST", "/v1/apps", "--body", "{}"})
 	if err != nil {
 		t.Fatalf("ParseInterspersedFlags() error: %v", err)
 	}

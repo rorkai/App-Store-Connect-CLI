@@ -2014,11 +2014,12 @@ func validateCommandOutputPath(commands []*ffcli.Command) error {
 	return nil
 }
 
-// WrapCommandOutputValidation ensures an --app given on the command line is
-// not blank and shared output flags are valid before command execution, so
-// both fail before side effects. The diagnostic goes to d's stderr.
-func WrapCommandOutputValidation(cmd *ffcli.Command, d *Deps) {
-	wrapCommandOutputValidation(cmd, d, nil)
+// WrapCommandOutputValidation ensures no flag given on the command line, to
+// cmd or to the parents above it, is blank and shared output flags are valid
+// before command execution, so both fail before side effects. The diagnostic
+// goes to d's stderr.
+func WrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents ...*ffcli.Command) {
+	wrapCommandOutputValidation(cmd, d, parents)
 }
 
 func wrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents []*ffcli.Command) {
@@ -2040,7 +2041,7 @@ func wrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents []*ffcli.C
 
 	originalExec := cmd.Exec
 	cmd.Exec = func(ctx context.Context, args []string) error {
-		if err := rejectGivenEmptyAppFlag(path, d.IO.ErrOut); err != nil {
+		if err := rejectGivenBlankFlags(d, path); err != nil {
 			return err
 		}
 		if err := validateCommandOutputPath(path); err != nil {
@@ -2052,28 +2053,6 @@ func wrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents []*ffcli.C
 		}
 		return originalExec(ctx, args)
 	}
-}
-
-// rejectGivenEmptyAppFlag fails when --app was set on the command line, on
-// the command or on any group above it, to a value that is empty after
-// trimming, so a blank value never falls back to ASC_APP_ID or the config and
-// never reaches the API.
-func rejectGivenEmptyAppFlag(path []*ffcli.Command, stderr io.Writer) error {
-	blank := false
-	for _, command := range path {
-		if command.FlagSet == nil {
-			continue
-		}
-		command.FlagSet.Visit(func(f *flag.Flag) {
-			if f.Name == "app" && strings.TrimSpace(f.Value.String()) == "" {
-				blank = true
-			}
-		})
-	}
-	if !blank {
-		return nil
-	}
-	return WithDiagnostic(invalidUsageErrorTo(stderr, "--app must not be empty"), DiagnosticInvalidInput, "--app")
 }
 
 type AppSelectorSource uint8

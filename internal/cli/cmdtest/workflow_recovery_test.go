@@ -88,7 +88,7 @@ func TestWorkflowRun_EmptyResumeStartsNothing(t *testing.T) {
 	path := writeWorkflowJSON(t, dir, `{"workflows": {"ship": {"steps": ["echo sent >> `+ledger+`"]}}}`)
 
 	_, stderr, code := runWithDeps(t, nil, "workflow", "run", "--file", path, "--resume", " ", "ship")
-	if code != rootcmd.ExitUsage || !strings.Contains(stderr, "--resume requires a value") {
+	if code != rootcmd.ExitUsage || !strings.Contains(stderr, "--resume must not be empty") {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
 	if _, err := os.Stat(ledger); !os.IsNotExist(err) {

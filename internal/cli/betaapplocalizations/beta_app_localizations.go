@@ -234,6 +234,7 @@ func newBetaAppLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	marketingURL := fs.String("marketing-url", "", "Marketing URL")
 	privacyPolicyURL := fs.String("privacy-policy-url", "", "Privacy policy URL")
 	tvOsPrivacyPolicy := fs.String("tv-os-privacy-policy", "", "tvOS privacy policy")
+	shared.AllowBlankFlags(fs, "description", "feedback-email", "marketing-url", "privacy-policy-url", "tv-os-privacy-policy")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

@@ -671,10 +671,7 @@ func resumePersistedSessionWithKeychainFallback(
 	allowKeychainFallback bool,
 ) (*AuthSession, sessionEntryOrigin, bool, error) {
 	resumed, ok, err := resumeFromPersistedSession(ctx, sess)
-	// Without an error, a file session that did not resume has no cookie left
-	// that is still valid, unless the context ended.
-	expired := errors.Is(err, ErrCachedSessionExpired) || (err == nil && !ok && ctx.Err() == nil)
-	if origin != sessionEntryOriginFile || !allowKeychainFallback || strings.TrimSpace(key) == "" || !expired {
+	if origin != sessionEntryOriginFile || !allowKeychainFallback || strings.TrimSpace(key) == "" || !errors.Is(err, ErrCachedSessionExpired) {
 		return resumed, origin, ok, err
 	}
 

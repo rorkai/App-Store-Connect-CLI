@@ -18,6 +18,7 @@ func newSandboxListCommand(d *shared.Deps) *ffcli.Command {
 
 	email := fs.String("email", "", "Filter by tester email")
 	territory := fs.String("territory", "", "Filter by territory (accepts alpha-2, alpha-3, or exact English country name)")
+	shared.AllowBlankFlags(fs, "territory")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)

@@ -1,6 +1,7 @@
 package subscriptions
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -456,7 +457,7 @@ func writeSubscriptionsSetupFailure(w io.Writer, result *subscriptionsSetupResul
 			}
 		}
 	}
-	if hint := errfmt.Classify(err).Hint; hint != "" {
+	if hint := cmp.Or(errfmt.ConflictNextStep("asc subscriptions setup", err), errfmt.Classify(err).Hint); hint != "" {
 		fmt.Fprintf(w, "Hint: %s\n", shared.SanitizeTerminal(hint))
 	}
 }

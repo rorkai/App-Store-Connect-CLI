@@ -263,21 +263,16 @@ func TestCommandOwnedProfileFlagIsNotRelocated(t *testing.T) {
 	}
 }
 
-// TestEmptyProfileFlagValueMatchesRootPlacement pins the parity the issue asks
-// for: an explicitly empty selector clears the profile override in either
-// position, so `--profile="$UNSET_VAR"` keeps working in scripts.
-func TestEmptyProfileFlagValueMatchesRootPlacement(t *testing.T) {
+// An empty profile must not fall back to another credential, wherever it is
+// placed.
+func TestEmptyProfileFlagValueIsRefusedInEitherPlacement(t *testing.T) {
 	for _, args := range [][]string{
 		{"--profile=", "auth", "status", "--output", "json"},
 		{"auth", "status", "--output", "json", "--profile="},
 	} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			writeProfileFixtureConfig(t)
-
-			if profile := runProfileSelection(t, args); profile != "" {
-				t.Fatalf("profile = %q, want no profile override", profile)
-			}
-		})
+		if _, stderr, code := runWithDeps(t, nil, args...); code != rootcmd.ExitUsage || stderr != "Error: --profile must not be empty\n" {
+			t.Fatalf("%v: code=%d stderr=%q, want a refusal", args, code, stderr)
+		}
 	}
 }
 

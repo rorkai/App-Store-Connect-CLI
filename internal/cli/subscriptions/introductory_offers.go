@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,11 +34,13 @@ func newSubscriptionsIntroductoryOffersCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Manage subscription introductory offers.
 
 Examples:
+  asc subscriptions offers introductory summary --subscription-id "SUB_ID"
   asc subscriptions offers introductory list --subscription-id "SUB_ID"
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --territory "USA" --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
   asc subscriptions offers introductory import --subscription-id "SUB_ID" --input "./offers.csv" --offer-duration ONE_WEEK --offer-mode FREE_TRIAL --number-of-periods 1 --confirm`,
 	},
 		newSubscriptionsIntroductoryOffersListCommand(d),
+		newSubscriptionsIntroductoryOffersSummaryCommand(d),
 		newSubscriptionsIntroductoryOffersGetCommand(d),
 		newSubscriptionsIntroductoryOffersCreateCommand(d),
 		newSubscriptionsIntroductoryOffersImportCommand(d),
@@ -66,6 +69,9 @@ func newSubscriptionsIntroductoryOffersListCommand(d *shared.Deps) *ffcli.Comman
 		ShortUsage: "asc subscriptions introductory-offers list [flags]",
 		ShortHelp:  "List introductory offers for a subscription.",
 		LongHelp: `List introductory offers for a subscription.
+
+Apple stores one offer per territory. For one row per kind of offer, and the
+territories without one, use asc subscriptions offers introductory summary.
 
 Examples:
   asc subscriptions introductory-offers list --subscription-id "SUB_ID"
@@ -265,13 +271,13 @@ func newSubscriptionsIntroductoryOffersCreateCommand(d *shared.Deps) *ffcli.Comm
 	numberOfPeriods := fs.Int("number-of-periods", 0, "Number of periods (required)")
 	startDate := fs.String("start-date", "", "Start date (YYYY-MM-DD)")
 	endDate := fs.String("end-date", "", "End date (YYYY-MM-DD)")
-	territory := fs.String("territory", "", "Territory for the offer (accepts alpha-2, alpha-3, or exact English country name; required unless --all-territories)")
+	territory := shared.OnceCSVFlag(fs, "territory", "", "Territory for the offer, or several comma-separated for FREE_TRIAL (accepts alpha-2, alpha-3, or exact English country name; required unless --all-territories)")
 	allTerritories := fs.Bool("all-territories", false, "Create introductory offers for all current subscription availability territories")
 	pricePoint := shared.BindResourceIDFlag(fs, "price-point", "subscriptionPricePoints", "Subscription price point ID (required for paid offer modes)")
 	targetPlanType := d.BindTargetSubscriptionPlanTypeFlag(fs)
 	dryRun := fs.Bool("dry-run", false, "Print a summary without creating offers; single-territory mode makes no network requests")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue creating offers after a territory fails")
-	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for --all-territories (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for several territories (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -281,17 +287,19 @@ func newSubscriptionsIntroductoryOffersCreateCommand(d *shared.Deps) *ffcli.Comm
 		LongHelp: `Create an introductory offer.
 
 Paid offer modes (PAY_AS_YOU_GO, PAY_UP_FRONT) require --price-point, so
---all-territories supports only FREE_TRIAL. To create paid offers in several
-territories, use the import command with a price_point_id in each row.
+--all-territories and a --territory list support only FREE_TRIAL. To create paid
+offers in several territories, use the import command with a price_point_id in
+each row.
 
 Examples:
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --territory "USA" --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
+  asc subscriptions offers introductory create --subscription-id "SUB_ID" --territory "USA,CAN,Germany" --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --all-territories --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --territory "USA" --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1 --target-subscription-plan-type MONTHLY
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --all-territories --dry-run --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --territory "USA" --dry-run --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
 
-With --all-territories, territories that already have an introductory offer
+With several territories, those that already have an introductory offer
 whose dates overlap the new offer are skipped; an offer that ends before
 --start-date (or today) does not block the new one. When the new offer starts
 in the future, an existing future offer also blocks it, because a territory
@@ -376,7 +384,22 @@ Timeouts:
 				)
 			}
 
+			selectedTerritories, err := introductoryOfferCreateSelection(territoryID)
+			if err != nil {
+				return shared.WithDiagnostic(
+					subscriptionIntroductoryOfferSelectorUsageError(d, shared.UsageErrorInvalidValue, shared.TerritoryFlagError("--territory", err).Error()),
+					shared.DiagnosticInvalidInput, "--territory",
+				)
+			}
+			if len(selectedTerritories) > 1 && (mode != asc.SubscriptionOfferModeFreeTrial || shared.FlagProvided(fs, "price-point")) {
+				return shared.WithDiagnostic(
+					d.UsageError("--territory takes several territories only for --offer-mode FREE_TRIAL without --price-point, because a price point belongs to one territory; use asc subscriptions offers introductory import with a price_point_id in each row"),
+					shared.DiagnosticConflictingInput, "--territory",
+				)
+			}
+
 			useAllTerritories := *allTerritories
+			bulk := useAllTerritories || len(selectedTerritories) > 1
 			if useAllTerritories && strings.TrimSpace(*pricePoint) != "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --price-point cannot be used with --all-territories")
 				return flag.ErrHelp
@@ -392,18 +415,12 @@ Timeouts:
 					return d.RequiredFlagError("--price-point", "--price-point is required when --offer-mode is "+string(mode))
 				}
 			}
-			if territoryProvided {
-				territoryID, err = ascterritory.Normalize(territoryID)
-				if err != nil {
-					return shared.WithDiagnostic(
-						subscriptionIntroductoryOfferSelectorUsageError(d, shared.UsageErrorInvalidValue, shared.TerritoryFlagError("--territory", err).Error()),
-						shared.DiagnosticInvalidInput, "--territory",
-					)
-				}
+			if len(selectedTerritories) == 1 {
+				territoryID = selectedTerritories[0]
 			}
 
-			if !useAllTerritories && shared.FlagProvided(fs, "workers") {
-				return shared.WithDiagnostic(d.UsageError("--workers requires --all-territories"), shared.DiagnosticConflictingInput, "--workers")
+			if !bulk && shared.FlagProvided(fs, "workers") {
+				return shared.WithDiagnostic(d.UsageError("--workers requires --all-territories or several --territory values"), shared.DiagnosticConflictingInput, "--workers")
 			}
 			if err := validateBulkWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
@@ -413,7 +430,7 @@ Timeouts:
 				return err
 			}
 
-			if *dryRun && !useAllTerritories {
+			if *dryRun && !bulk {
 				if err := ctx.Err(); err != nil {
 					return err
 				}
@@ -434,7 +451,7 @@ Timeouts:
 			operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
 			defer operationCancel()
 
-			if useAllTerritories {
+			if bulk {
 				operationCtx = shared.WithRateLimitWaits(operationCtx, d)
 			}
 			id, err = resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, *appID, id)
@@ -455,13 +472,14 @@ Timeouts:
 				attrs.EndDate = normalizedEndDate
 			}
 
-			if useAllTerritories {
-				return createSubscriptionIntroductoryOffersForAllTerritories(
+			if bulk {
+				return createSubscriptionIntroductoryOffersInTerritories(
 					operationCtx,
 					d,
 					client,
 					d.TypedFlagValue(fs.Lookup("app")),
 					id,
+					selectedTerritories,
 					attrs,
 					*dryRun,
 					*continueOnError,
@@ -490,10 +508,39 @@ Timeouts:
 	}
 }
 
+// introductoryOfferCreateSelection returns the distinct territories of
+// --territory. A single name may itself contain a comma.
+func introductoryOfferCreateSelection(value string) ([]string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	single, singleErr := ascterritory.Normalize(value)
+	if singleErr == nil {
+		return []string{single}, nil
+	}
+	if !strings.Contains(value, ",") {
+		return nil, singleErr
+	}
+	territories, err := shared.NormalizeASCTerritoryCSV(value)
+	if err != nil {
+		return nil, err
+	}
+	if len(territories) == 0 {
+		return nil, singleErr
+	}
+	selected := make([]string, 0, len(territories))
+	for _, territory := range territories {
+		if !slices.Contains(selected, territory) {
+			selected = append(selected, territory)
+		}
+	}
+	return selected, nil
+}
+
 func subscriptionIntroductoryOfferSelectorUsageError(d *shared.Deps, kind shared.UsageErrorKind, message string) error {
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s", strings.TrimSpace(message), subscriptionIntroductoryOfferCreateSelectorGuidance)
 	return shared.WithJSONRecoveryHint(shared.NewReportedUsageError(kind, message),
-		"Choose exactly one of --territory TERRITORY or --all-territories. Use a supported storefront for --territory. Preview the selected scope with --dry-run.")
+		"Choose exactly one of --territory TERRITORY[,TERRITORY] or --all-territories. Use a supported storefront for --territory. Preview the selected scope with --dry-run.")
 }
 
 // summarizeSubscriptionIntroductoryOfferCreateDryRun reports what a single-territory

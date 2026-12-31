@@ -167,18 +167,6 @@ func TestIAPSetupValidationErrors(t *testing.T) {
 			wantErr: "--price-point-id is a CAN price point, but --base-territory is USA",
 		},
 		{
-			name: "blank review note",
-			args: []string{
-				"iap", "setup",
-				"--app", "app-1",
-				"--type", "NON_CONSUMABLE",
-				"--reference-name", "Pro Lifetime",
-				"--product-id", "lifetime",
-				"--review-note", " ",
-			},
-			wantErr: "--review-note cannot be empty",
-		},
-		{
 			name: "invalid territory",
 			args: []string{
 				"iap", "setup",

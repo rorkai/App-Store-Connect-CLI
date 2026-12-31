@@ -311,22 +311,3 @@ func TestAssetLibraryImageUploadRejectsInvalidImageBeforeHTTP(t *testing.T) {
 		})
 	}
 }
-
-func TestAssetLibraryUploadRejectsBlankReferenceNameBeforeHTTP(t *testing.T) {
-	setupAuth(t)
-	imagePath, _ := creativeUploadFile(t)
-	videoPath := filepath.Join(t.TempDir(), "video.mp4")
-	if err := os.WriteFile(videoPath, []byte("video"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	reg := asctest.NewRegistry(t)
-	for _, tc := range []struct{ kind, file string }{{"images", imagePath}, {"videos", videoPath}} {
-		t.Run(tc.kind, func(t *testing.T) {
-			stdout, stderr, err := runAssetLibrary(t, stubClient(t, reg), "asset-library", tc.kind, "upload", "--library-id", "lib", "--file", tc.file, "--reference-name", "  ")
-			want := "asset-library " + tc.kind + " upload: --reference-name must not be blank"
-			if !isUsageClassError(err) || stdout != "" || !strings.Contains(stderr, want) {
-				t.Fatalf("err=%v stdout=%q stderr=%q", err, stdout, stderr)
-			}
-		})
-	}
-}

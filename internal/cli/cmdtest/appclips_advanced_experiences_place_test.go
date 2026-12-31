@@ -106,7 +106,6 @@ func TestAppClipsAdvancedExperiencesPlaceValidatedBeforeClient(t *testing.T) {
 		value      string
 		wantStderr string
 	}{
-		{"empty", "", "--place must be a JSON object"},
 		{"malformed", "{", "--place must be a JSON object"},
 		{"array", "[]", "--place must be a JSON object"},
 		{"null", "null", "--place must be a JSON object"},

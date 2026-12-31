@@ -597,14 +597,6 @@ func TestAppsRegistryPullInvalidFlagExitCode(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name: "empty path",
-			args: []string{
-				"apps", "registry", "pull",
-				"--path", "",
-			},
-			wantErr: "--path is required",
-		},
-		{
 			name: "pretty with table output",
 			args: []string{
 				"apps", "registry", "pull",

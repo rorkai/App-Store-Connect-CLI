@@ -276,6 +276,7 @@ func newWebAppsCreateCommand(d *shared.Deps) *ffcli.Command {
 	appleID := fs.String("apple-id", "", "Apple Account email (defaults to "+webAppleIDEnv+", then the last or only cached session)")
 	fs.String("password", "", "Removed in 6.0.0")
 	shared.HideFlagFromHelp(fs.Lookup("password"))
+	shared.AllowBlankFlags(fs, "password")
 	twoFactorCodeCommand := fs.String("two-factor-code-command", "", "Shell command that prints the 2FA code to stdout if verification is required")
 	twoFactorDelivery := bindTwoFactorDeliveryFlags(fs)
 	autoRename := fs.Bool("auto-rename", true, "Retry with unique name suffix if app name is already taken")

@@ -211,6 +211,7 @@ func newSubscriptionsGroupsVersionLocalizationsUpdateCommand(d *shared.Deps) *ff
 	name := fs.String("name", "", "Localized name")
 	customAppName := fs.String("custom-app-name", "", "Custom app name")
 	clearName := fs.Bool("clear-name", false, "Set the localized name to null")
+	shared.AllowBlankFlags(fs, "name", "custom-app-name")
 	clearCustomAppName := fs.Bool("clear-custom-app-name", false, "Set the custom app name to null")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -53,6 +54,7 @@ func newLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	marketingURL := fs.String("marketing-url", "", "Marketing URL (version)")
 	confirm := fs.Bool("confirm", false, "Confirm clearing nullable localization fields")
 
+	shared.AllowBlankFlags(fs, slices.Concat(appInfoFieldNames, versionFieldNames)...)
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

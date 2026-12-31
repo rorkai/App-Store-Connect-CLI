@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 func agreementsTestClient(t *testing.T, fn roundTripFunc) *Client {
@@ -889,5 +891,23 @@ func TestAcceptAgreementsRejectsMissingResultCode(t *testing.T) {
 	result, err := client.AcceptAgreements(context.Background(), AgreementsAcceptRequest{AgreementIDs: []string{"XG8DNV4HYY"}})
 	if err == nil || !strings.Contains(err.Error(), "missing resultCode") {
 		t.Fatalf("AcceptAgreements() result/error = %+v/%v, want missing resultCode error", result, err)
+	}
+}
+
+func TestAgreementsWarningNamesExpiredMembership(t *testing.T) {
+	expired := asc.WebAgreementContractMessage{Subject: "Developer Program Membership Expired"}
+	other := asc.WebAgreementContractMessage{Subject: "Apple Developer Program License Agreement Updated"}
+	for _, test := range []struct {
+		messages []asc.WebAgreementContractMessage
+		want     string
+	}{
+		{[]asc.WebAgreementContractMessage{expired}, "expired Apple Developer Program membership, not an agreement to accept"},
+		{[]asc.WebAgreementContractMessage{expired, other}, "does not identify a pending agreement"},
+	} {
+		result := &asc.WebAgreementsStatusResult{ContractMessages: test.messages}
+		(&Client{}).applyAgreementHistory(result, &developerAgreementsEnvelope{}, nil)
+		if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], test.want) {
+			t.Errorf("warnings = %q, want %q", result.Warnings, test.want)
+		}
 	}
 }

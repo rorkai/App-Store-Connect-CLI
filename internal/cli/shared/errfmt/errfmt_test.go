@@ -527,6 +527,19 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			notWant:     []string{"one-time-codes list"},
 		},
 		{
+			name:        "offer codes generate for an app that is not live",
+			commandPath: "asc subscriptions offers offer-codes generate",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"Invalid state","detail":"The parent App is not active."}]}`,
+			wantSubstr:  []string{"Hint:", "Production codes need a live app and an approved subscription", "--environment SANDBOX --quantity 10"},
+			notWant:     []string{"one-time-codes list"},
+		},
+		{
+			name:        "product ID of a product that may be deleted",
+			commandPath: "asc subscriptions setup",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate value","detail":"This product ID has already been used.","source":{"pointer":"/data/attributes/productId"}}]}`,
+			wantSubstr:  []string{"Hint:", "asc iap list --app APP_ID --paginate", "it may belong to a deleted product"},
+		},
+		{
 			name:        "offer codes generate unknown conflict",
 			commandPath: "asc subscriptions offers offer-codes generate",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail."}]}`,

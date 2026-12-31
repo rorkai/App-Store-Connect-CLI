@@ -71,11 +71,7 @@ func TestPPPTerritoryScopeValidation(t *testing.T) {
 		{"iap", "pricing", "ppp", "--iap-id", "9000000001"},
 	} {
 		assertUsageExit(t, append(append([]string{}, command...), "--base-price", "4.99", "--dry-run", "--territory", "IN", "--territory", "BR"), "--territory specified multiple times")
-		for _, value := range []string{"", ",,", "Atlantis"} {
-			t.Run(strings.Join(command, " ")+value, func(t *testing.T) {
-				assertUsageExit(t, append(append([]string{}, command...), "--base-price", "4.99", "--dry-run", "--territory", value), "invalid --territory")
-			})
-		}
+		assertUsageExit(t, append(append([]string{}, command...), "--base-price", "4.99", "--dry-run", "--territory", "Atlantis"), "invalid --territory")
 	}
 }
 

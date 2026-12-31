@@ -378,6 +378,7 @@ func newGameCenterActivityAchievementsSetCommand(d *shared.Deps) *ffcli.Command 
 
 	activityID := shared.BindResourceIDFlag(fs, "activity-id", "gameCenterActivities", "Game Center activity ID")
 	ids := shared.BindOnceCSVFlag(fs, "ids", "Comma-separated achievement IDs")
+	shared.ReplacingListFlags(fs, "ids")
 	v2 := fs.Bool("v2", false, "Use v2 relationships endpoint")
 	remove := fs.Bool("remove", false, "Remove relationships instead of adding")
 	confirm := fs.Bool("confirm", false, "Confirm removal (required with --remove)")
@@ -465,6 +466,7 @@ func newGameCenterActivityLeaderboardsSetCommand(d *shared.Deps) *ffcli.Command 
 
 	activityID := shared.BindResourceIDFlag(fs, "activity-id", "gameCenterActivities", "Game Center activity ID")
 	ids := shared.BindOnceCSVFlag(fs, "ids", "Comma-separated leaderboard IDs")
+	shared.ReplacingListFlags(fs, "ids")
 	v2 := fs.Bool("v2", false, "Use v2 relationships endpoint")
 	remove := fs.Bool("remove", false, "Remove relationships instead of adding")
 	confirm := fs.Bool("confirm", false, "Confirm removal (required with --remove)")

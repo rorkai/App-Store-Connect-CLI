@@ -28,11 +28,6 @@ func TestTestFlightMetricsAppTestersValidationErrors(t *testing.T) {
 			wantErr: "Error: --period must be one of: P7D, P30D, P90D, P365D",
 		},
 		{
-			name:    "group-testers blank period",
-			args:    []string{"testflight", "metrics", "group-testers", "--group", "GROUP_ID", "--period", ""},
-			wantErr: "Error: --period must be one of: P7D, P30D, P90D, P365D",
-		},
-		{
 			name:    "unsupported dimension",
 			args:    []string{"testflight", "metrics", "app-testers", "--app", "APP_ID", "--group-by", "builds"},
 			wantErr: "--group-by must be one of: testers",
