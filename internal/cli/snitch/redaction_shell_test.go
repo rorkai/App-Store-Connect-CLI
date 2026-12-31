@@ -123,6 +123,31 @@ func TestRedactSensitiveTextShellPatterns(t *testing.T) {
 			want:  "It doesn't work:\necho [REDACTED] | asc cloudkit auth login --token-stdin",
 		},
 		{
+			name:  "piped token behind a descriptor redirection",
+			input: "printf '%s' DEMO_VALUE 2>&1 | asc cloudkit auth login --token-stdin",
+			want:  "printf '%s' [REDACTED] | asc cloudkit auth login --token-stdin",
+		},
+		{
+			name:  "here-string on a continued line",
+			input: "asc cloudkit auth login --token-stdin <<< \\\n  DEMO_VALUE",
+			want:  "asc cloudkit auth login --token-stdin <<< \\\n  [REDACTED]",
+		},
+		{
+			name:  "quoted here-document with a dollar sign",
+			input: "cat <<'EOF' | asc cloudkit auth login --token-stdin\n$DEMO_VALUE\nEOF",
+			want:  "cat <<'EOF' | asc cloudkit auth login --token-stdin\n[REDACTED]\nEOF",
+		},
+		{
+			name:  "braces in a grouped literal",
+			input: "{ printf '%s' 'DEMO{VALUE}'; } | asc cloudkit auth login --token-stdin",
+			want:  "{ printf '%s' [REDACTED] | asc cloudkit auth login --token-stdin",
+		},
+		{
+			name:  "compound command across lines",
+			input: "for i in 1; do\n  echo DEMO_VALUE\ndone | asc cloudkit auth login --token-stdin\necho done",
+			want:  "for i in 1; do\n  echo [REDACTED] | asc cloudkit auth login --token-stdin\necho done",
+		},
+		{
 			name:  "token in a here-document",
 			input: "cat <<'EOF' | asc cloudkit auth login --token-stdin\nDEMO_VALUE\nEOF\necho done",
 			want:  "cat <<'EOF' | asc cloudkit auth login --token-stdin\n[REDACTED]\nEOF\necho done",
