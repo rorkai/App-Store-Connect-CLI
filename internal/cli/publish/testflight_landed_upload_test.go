@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,6 +28,13 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 	ipaPath := writePublishIPA(t, "iPhoneOS")
 	ipaInfo, err := os.Stat(ipaPath)
 	if err != nil {
+		t.Fatal(err)
+	}
+	notesDir := filepath.Join(t.TempDir(), "notes\u202e")
+	if err := os.Mkdir(notesDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(notesDir, "en-US.txt"), []byte("Try it"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	app := publishRequest{http.MethodGet, "/v1/apps/app-1", http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"bundleId":"com.example.app"}}}`}
@@ -72,6 +81,15 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 			},
 			wantHint: []string{waitCommand, infoCommand + "`. Only if usesNonExemptEncryption has no value and externalBuildState is no longer PROCESSING, answer with `" + updateCommand},
 		},
+		{
+			name: "refused duplicate with a notes folder that cannot be quoted",
+			args: []string{"--from-dir", notesDir},
+			requests: []publishRequest{
+				app, refused, landed,
+				{http.MethodGet, "/v1/buildUploads/upload-1", http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1",` + processing + `}}`},
+			},
+			wantHint: []string{waitCommand, testFlightContinueTemplate + " --from-dir NOTES_DIR"},
+		},
 		{name: "local build committed", local: true, requests: committed, wantHint: []string{waitCommand, continueCommand}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -82,9 +100,9 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 			validatePublishIPAPathFn = shared.ValidateIPAPath
 			args := []string{"--app", "app-1"}
 			requests := tc.requests
-			if tc.args == nil {
+			if !slices.Contains(tc.args, "--upload-only") {
 				args = append(args, "--group", "External", "--notify")
-				requests = append([]publishRequest{{http.MethodGet, "/v1/apps/app-1/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`}}, requests...)
+				requests = append([]publishRequest{{http.MethodGet, "/v1/apps/app-1/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false,"publicLinkEnabled":true}}]}`}}, requests...)
 			}
 			args = append(args, tc.args...)
 			if tc.local {
@@ -116,6 +134,9 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 				if !strings.Contains(hinted.Hint, "`"+command+"`") {
 					t.Fatalf("hint = %q, want %q", hinted.Hint, command)
 				}
+			}
+			if slices.Contains(tc.args, "--from-dir") && !strings.Contains(string(shared.CarriedJSONHint(err)), testFlightContinueTemplate+" --from-dir NOTES_DIR") {
+				t.Fatalf("JSON hint = %q, want it to keep --from-dir", shared.CarriedJSONHint(err))
 			}
 			if len(tc.wantHint) == 1 && strings.Contains(hinted.Hint, "builds wait") {
 				t.Fatalf("hint = %q, want no wait for a build that exists", hinted.Hint)

@@ -63,8 +63,14 @@ func writeSearchPlanArtifacts(directory string, report SearchPlanReport) ([]stri
 		{name: searchPlanExactKeywordsArtifact, data: exactData},
 		{name: searchPlanNegativeKeywordsArtifact, data: negativeData},
 	}
+	// A file that cannot be replaced must not leave the others half new.
 	for _, file := range files {
-		if err := root.WriteFile(file.name, file.data, 0o644); err != nil {
+		if err := root.CheckWriteFilePreservingMode(file.name); err != nil {
+			return nil, fmt.Errorf("write optimization artifact %q: %w", filepath.Join(directory, file.name), err)
+		}
+	}
+	for _, file := range files {
+		if err := root.WriteFilePreservingMode(file.name, file.data, 0o644); err != nil {
 			return nil, fmt.Errorf("write optimization artifact %q: %w", filepath.Join(directory, file.name), err)
 		}
 	}

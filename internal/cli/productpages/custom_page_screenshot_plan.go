@@ -28,7 +28,7 @@ func newCustomPageScreenshotsPlanCommand(d *shared.Deps) *ffcli.Command {
 	app := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
 	page := shared.BindResourceIDFlag(fs, "custom-page-id", "appCustomProductPages", "Custom product page ID")
 	path := fs.String("path", "", "Screenshot tree containing locale-first or device-first folders")
-	devices := fs.String("device-type", "", "Device types, comma-separated (e.g., IPHONE_65,IPAD_PRO_3GEN_129)")
+	devices := shared.OnceCSVFlag(fs, "device-type", "", "Device types, comma-separated (e.g., IPHONE_65,IPAD_PRO_3GEN_129)")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "plan",

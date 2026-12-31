@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -17,7 +18,7 @@ import (
 // stderr buffer.
 func newSubscriptionsTestDeps() (*shared.Deps, *bytes.Buffer) {
 	var stderr bytes.Buffer
-	return &shared.Deps{IO: &shared.IO{Out: &bytes.Buffer{}, ErrOut: &stderr}, LookupEnv: os.LookupEnv}, &stderr
+	return &shared.Deps{IO: &shared.IO{Out: &bytes.Buffer{}, ErrOut: &stderr}, LookupEnv: os.LookupEnv, Now: time.Now}, &stderr
 }
 
 func TestSubscriptionsUsageErrorsWriteToDepsStderr(t *testing.T) {

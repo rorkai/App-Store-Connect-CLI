@@ -72,7 +72,7 @@ Examples:
 				asc.NextURL[asc.AppClipsOption](next),
 				asc.WithAppClipsBundleIDs(shared.SplitCSV(*bundleID)),
 			)
-			if isFirstPageNotFound(err, next, userNext) {
+			if isFirstPageNotFound(err, asc.ResourceTypeApps, next, userNext) {
 				return &asc.AppClipsResponse{Data: []asc.Resource[asc.AppClipAttributes]{}}, nil
 			}
 			return resp, err
@@ -99,8 +99,9 @@ Examples:
 	})
 }
 
-// isFirstPageNotFound reports a 404 on the page the command started from, so
-// a missing parent lists as empty while a 404 on a later page stays an error.
-func isFirstPageNotFound(err error, next string, userNext *flag.Flag) bool {
-	return asc.IsNotFound(err) && (next == "" || next == userNext.Value.String())
+// isFirstPageNotFound reports a 404 on the page the command started from that
+// does not name the parent resource. It lists as empty, while an unknown parent
+// ID and a 404 on a later page stay errors.
+func isFirstPageNotFound(err error, parentType asc.ResourceType, next string, userNext *flag.Flag) bool {
+	return asc.IsNotFoundWithParent(err, parentType) && (next == "" || next == userNext.Value.String())
 }

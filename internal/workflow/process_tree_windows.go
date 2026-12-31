@@ -25,7 +25,9 @@ var newTaskkillProcessFn = func(ctx context.Context, pid int) taskkillProcess {
 	return killer
 }
 
-func configureProcessTree(command *exec.Cmd) {
+// ConfigureProcessTree makes canceling the context of command stop the processes
+// it started too, not only its shell.
+func ConfigureProcessTree(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP,
 		HideWindow:    true,

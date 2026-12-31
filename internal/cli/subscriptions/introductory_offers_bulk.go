@@ -279,6 +279,47 @@ func isSubscriptionIntroductoryOfferRateLimited(err error) bool {
 	return errors.As(err, &statusErr) && statusErr.HTTPStatusCode() == http.StatusTooManyRequests
 }
 
+// introductoryOfferCreateTerritories returns the ID of the availability that
+// covers the plan and its territories. A MONTHLY plan has its own availability,
+// which never includes the United States or Singapore.
+func introductoryOfferCreateTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, typedApp, subscriptionID string, planType asc.SubscriptionPlanType) (string, []string, error) {
+	if planType == asc.SubscriptionPlanTypeMonthly {
+		requestCtx, cancel := d.Timeout(ctx)
+		plans, err := client.GetSubscriptionPlanAvailabilitiesForSubscription(requestCtx, subscriptionID)
+		cancel()
+		if err != nil {
+			return "", nil, fmt.Errorf("subscriptions introductory-offers create: failed to fetch plan availabilities: %w", err)
+		}
+		plan, ok := findMonthlySubscriptionPlanAvailability(plans)
+		if !ok {
+			const hint = "Turn the monthly plan on first; see asc subscriptions pricing monthly-commitment enable --help."
+			return "", nil, shared.WithRecoveryHints(shared.WithDiagnostic(
+				shared.NewValidationError(fmt.Errorf("subscriptions introductory-offers create: subscription %q has no MONTHLY plan availability", subscriptionID)),
+				shared.DiagnosticStateNotReady, "",
+			), hint, hint)
+		}
+		territories, err := subscriptionPlanAvailabilityTerritories(ctx, d, client, plan.ID)
+		if err != nil {
+			return "", nil, fmt.Errorf("subscriptions introductory-offers create: failed to fetch MONTHLY plan territories: %w", err)
+		}
+		return strings.TrimSpace(plan.ID), territories, nil
+	}
+
+	availability, err := readSubscriptionAvailability(ctx, d, client, "subscriptions introductory-offers create", typedApp, subscriptionID)
+	if err != nil {
+		return "", nil, err
+	}
+	availabilityID := strings.TrimSpace(availability.Data.ID)
+	if availabilityID == "" {
+		return "", nil, fmt.Errorf("subscriptions introductory-offers create: subscription availability readback returned empty id")
+	}
+	territories, err := fetchIntroductoryOfferAvailabilityTerritories(ctx, d, client, availabilityID)
+	if err != nil {
+		return "", nil, fmt.Errorf("subscriptions introductory-offers create: %w", err)
+	}
+	return availabilityID, territories, nil
+}
+
 func createSubscriptionIntroductoryOffersForAllTerritories(
 	ctx context.Context,
 	d *shared.Deps,
@@ -294,17 +335,9 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 ) error {
 	ctx = asc.WithBulkMutatingRequestLimit(ctx)
 
-	availability, err := readSubscriptionAvailability(ctx, d, client, "subscriptions introductory-offers create", typedApp, subscriptionID)
+	availabilityID, territories, err := introductoryOfferCreateTerritories(ctx, d, client, typedApp, subscriptionID, attrs.TargetSubscriptionPlanType)
 	if err != nil {
 		return err
-	}
-	availabilityID := strings.TrimSpace(availability.Data.ID)
-	if availabilityID == "" {
-		return fmt.Errorf("subscriptions introductory-offers create: subscription availability readback returned empty id")
-	}
-	territories, err := fetchIntroductoryOfferAvailabilityTerritories(ctx, d, client, availabilityID)
-	if err != nil {
-		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
 	}
 
 	existing, err := fetchOverlappingIntroductoryOfferTerritories(ctx, d, client, subscriptionID, attrs)

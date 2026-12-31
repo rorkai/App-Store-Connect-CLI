@@ -75,3 +75,39 @@ func TestWorkflowRunRefusesFlagsAfterTheTerminator(t *testing.T) {
 		t.Fatalf("exit code = %d, stderr = %q; want the dry run to pass", code, stderr)
 	}
 }
+
+// TestWorkflowRun_StepsUseTheSelectedProfile covers --profile over an exported
+// ASC_PROFILE: asc commands in hooks and steps, and the resume command, must
+// not change the account the user did not select.
+func TestWorkflowRun_StepsUseTheSelectedProfile(t *testing.T) {
+	t.Setenv("ASC_PROFILE", "production")
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "ledger")
+	t.Setenv("LEDGER", ledger)
+	record := `echo $ASC_PROFILE $ASC_STRICT_AUTH >> \"$LEDGER\"`
+	path := writeWorkflowJSON(t, dir, `{"before_all": "`+record+`", "workflows": {"ship": {"steps": [
+		"`+record+`",
+		{"env": {"ASC_PROFILE": "pinned"}, "run": "`+record+`"},
+		"exit 7"
+	]}}}`)
+
+	stdout, stderr, code := runWithDeps(t, nil, "--profile", "staging", "--strict-auth", "workflow", "run", "--file", path, "ship")
+	if code != rootcmd.ExitError {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	got, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "staging true\nstaging true\npinned true\n"; string(got) != want {
+		t.Errorf("profiles = %q, want %q", got, want)
+	}
+	if !strings.Contains(stdout, `"command":"asc --profile staging --strict-auth workflow run `) {
+		t.Errorf("resume command loses the profile: %s", stdout)
+	}
+
+	stdout, _, _ = runWithDeps(t, nil, "--profile", "a\x1b[0mb", "workflow", "run", "--file", path, "ship")
+	if !strings.Contains(stdout, `"recoverable":true`) || strings.Contains(stdout, `"resume":`) {
+		t.Errorf("a profile that cannot be quoted needs no resume command: %s", stdout)
+	}
+}

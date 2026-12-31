@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -440,7 +441,10 @@ Examples:
 				})
 			}
 			if isFreeTrial {
-				for _, territory := range freeTrialTerritories {
+				for i, territory := range freeTrialTerritories {
+					if slices.Contains(freeTrialTerritories[:i], territory) {
+						continue
+					}
 					appendInlinePrice(&asc.WinBackOfferPriceRelationships{
 						Territory: asc.Relationship{
 							Data: asc.ResourceData{
@@ -451,11 +455,19 @@ Examples:
 					})
 				}
 			} else {
+				priceByTerritory := map[string]string{}
 				for _, priceID := range prices {
 					territory, err := territoryFromPricePointID(priceID)
 					if err != nil {
 						return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 					}
+					if prior, ok := priceByTerritory[territory]; ok {
+						if prior == priceID {
+							continue
+						}
+						return d.InvalidUsageErrorCtx(ctx, fmt.Sprintf("win-back-offers create: --price has more than one price for %s: %q and %q; pass one price point per territory", territory, prior, priceID))
+					}
+					priceByTerritory[territory] = priceID
 					appendInlinePrice(&asc.WinBackOfferPriceRelationships{
 						Territory: asc.Relationship{
 							Data: asc.ResourceData{

@@ -523,7 +523,8 @@ func parseSubscriptionPricesIncluded(raw json.RawMessage) (map[string]subscripti
 		switch item.Type {
 		case "subscriptionPricePoints":
 			var attrs asc.SubscriptionPricePointAttributes
-			if err := json.Unmarshal(item.Attributes, &attrs); err != nil {
+			// A price point without an amount is left out, so its price counts as unreadable.
+			if err := json.Unmarshal(item.Attributes, &attrs); err != nil || strings.TrimSpace(attrs.CustomerPrice) == "" {
 				continue
 			}
 			values[item.ID] = subscriptionPricePointValue{

@@ -181,6 +181,7 @@ func TestAssetLibraryLibrarySelectorUsageErrors(t *testing.T) {
 		{[]string{"videos", "list", "--app", "123456789", "--library-id", "lib"}, "Error: asset-library videos list: --library-id and --app are mutually exclusive\n"},
 		{[]string{"images", "upload", "--app", "123456789", "--library-id", "lib", "--file", "a.png"}, "Error: asset-library images upload: --library-id and --app are mutually exclusive\n"},
 		{[]string{"videos", "upload", "--app", "123456789", "--library-id", "lib", "--file", "a.mp4"}, "Error: asset-library videos upload: --library-id and --app are mutually exclusive\n"},
+		{[]string{"images", "list", "--library-id", "lib", "--next", "https://api.appstoreconnect.apple.com/v1/appAssetLibraries/other/images?cursor=next"}, "Error: asset-library: --next is not a page of --library-id \"lib\"\n"},
 		{[]string{"images", "upload", "--file", "a.png"}, "Error: asset-library images upload: --library-id or --app is required\n"},
 		{[]string{"videos", "upload", "--file", "a.mp4"}, "Error: asset-library videos upload: --library-id or --app is required\n"},
 	} {
