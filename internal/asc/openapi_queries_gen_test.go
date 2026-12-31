@@ -485,7 +485,8 @@ var generatedQueries = map[string]generatedQuery{
 	"ciProducts_buildRuns_getToManyRelated": {
 		build: buildCiBuildRunsQuery,
 		options: map[string]any{
-			"sort": WithCiBuildRunsSort,
+			"filter[builds]": WithCiBuildRunsBuilds,
+			"sort":           WithCiBuildRunsSort,
 		},
 	},
 	"ciProducts_primaryRepositories_getToManyRelated": {
@@ -499,7 +500,8 @@ var generatedQueries = map[string]generatedQuery{
 	"ciWorkflows_buildRuns_getToManyRelated": {
 		build: buildCiBuildRunsQuery,
 		options: map[string]any{
-			"sort": WithCiBuildRunsSort,
+			"filter[builds]": WithCiBuildRunsBuilds,
+			"sort":           WithCiBuildRunsSort,
 		},
 	},
 	"ciXcodeVersions_getCollection": {

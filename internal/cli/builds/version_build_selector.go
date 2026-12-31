@@ -171,7 +171,9 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 		ShortVersion: selector.Version,
 		Platform:     selector.Platform,
 	}
-	buildResp, err := waitForBuildProcessingState(waitCtx, s.d, client, buildID, *s.pollInterval, true, failure, nil)
+	// The scope check after this wait reads the build by ID as well.
+	observed := &buildWaitObservation{needsID: s.buildIDValue() == ""}
+	buildResp, err := waitForBuildProcessingState(waitCtx, s.d, client, buildID, *s.pollInterval, true, failure, observed)
 	if err != nil {
 		return "", s.waitError(waitCtx, err, fmt.Sprintf("build %s to finish processing", buildID))
 	}

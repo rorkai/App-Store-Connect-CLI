@@ -1357,6 +1357,7 @@ func TestCloudKitRecordsUpsertUploadsAssetFiles(t *testing.T) {
 		name        string
 		setup       func(t *testing.T)
 		viaFlag     bool
+		assetValue  string // the asset field's "value" beside its "file"
 		lookup      string
 		uploadURL   string
 		wantWrite   string
@@ -1379,6 +1380,15 @@ func TestCloudKitRecordsUpsertUploadsAssetFiles(t *testing.T) {
 			wantAsset:   `"cover":{"type":"assetType","value":{"fileChecksum":"AQ","receipt":"r1"`,
 			writeAnswer: `{"record":{"recordName":"n1","recordType":"Note","recordChangeTag":"t1","fields":{}}}`,
 		},
+		{
+			name: "replacement beside the asset an export holds", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			assetValue:  `"value":{"fileChecksum":"OLD","size":5},`,
+			lookup:      `{"records":[{"recordName":"n1","recordType":"Note","recordChangeTag":"t0","fields":{"title":{"value":"x"},"cover":{"type":"ASSETID","value":{"fileChecksum":"OLD","size":5}}}}]}`,
+			uploadURL:   `{"tokens":[{"recordName":"n1","fieldName":"cover","url":"https://` + ckAssetHost + `/upload/1"}]}`,
+			wantWrite:   "api.apple-cloudkit.com/database/1/iCloud.com.example.app/development/public/records/modify",
+			wantAsset:   `"cover":{"type":"ASSETID","value":{"fileChecksum":"AQ","receipt":"r1"`,
+			writeAnswer: `{"records":[{"recordName":"n1","recordType":"Note","recordChangeTag":"t1","fields":{}}]}`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.setup(t)
@@ -1386,7 +1396,7 @@ func TestCloudKitRecordsUpsertUploadsAssetFiles(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "cover.png"), png, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			record := `[{"recordName":"n1","recordType":"Note","fields":{"title":"x","cover":{"type":"ASSETID","file":"cover.png"}}}]`
+			record := `[{"recordName":"n1","recordType":"Note","fields":{"title":"x","cover":{"type":"ASSETID",` + tc.assetValue + `"file":"cover.png"}}}]`
 			args := []string{}
 			if tc.viaFlag {
 				record = `[{"recordName":"n1","recordType":"Note","fields":{"title":"x"}}]`

@@ -18,7 +18,7 @@ func newSubmitCancelCommand(d *shared.Deps) *ffcli.Command {
 
 	submissionID := shared.BindResourceIDFlag(fs, "id", "reviewSubmissions", "Submission ID")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID); used with --version-id for modern API lookup")
+	appID := fs.String("app", "", "App Store Connect app ID: require --id/--version-id to be this app's (ASC_APP_ID only helps the --version-id lookup)")
 	confirm := fs.Bool("confirm", false, "Confirm cancellation (required)")
 	output := d.BindOutputFlags(fs)
 
@@ -30,11 +30,12 @@ func newSubmitCancelCommand(d *shared.Deps) *ffcli.Command {
 
 Cancels an active review submission. Use --id for a known submission ID,
 or --version-id to find and cancel the submission for a specific version.
-When supplied with --version-id, --app must match the version owner.
+With --app, a submission or version of another app is refused.
 The command tries the modern reviewSubmissions API before the legacy endpoint.
 
 Examples:
   asc submit cancel --id "SUBMISSION_ID" --confirm
+  asc submit cancel --id "SUBMISSION_ID" --app "APP_ID" --confirm
   asc submit cancel --version-id "VERSION_ID" --confirm
   asc submit cancel --version-id "VERSION_ID" --app "APP_ID" --confirm`,
 		FlagSet:   fs,
@@ -49,6 +50,9 @@ Examples:
 			}
 			if strings.TrimSpace(*submissionID) != "" && strings.TrimSpace(*versionID) != "" {
 				return d.InvalidUsageError("--id and --version-id are mutually exclusive")
+			}
+			if err := d.RejectBlankFlags(fs, "app"); err != nil {
+				return err
 			}
 
 			client, err := d.Client()
@@ -72,6 +76,11 @@ Examples:
 
 			resolvedSubmissionID := strings.TrimSpace(*submissionID)
 			if resolvedSubmissionID != "" {
+				if appValue := strings.TrimSpace(*appID); appValue != "" {
+					if err := requireSubmissionOfApp(requestCtx, client, resolvedSubmissionID, appValue); err != nil {
+						return fmt.Errorf("submit cancel: %w", err)
+					}
+				}
 				_, err := client.CancelReviewSubmission(requestCtx, resolvedSubmissionID)
 				if err != nil {
 					if asc.IsNotFound(err) {
@@ -215,6 +224,26 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// requireSubmissionOfApp reads a submission and refuses one that is not proven
+// to belong to the app the user named.
+func requireSubmissionOfApp(ctx context.Context, client *asc.Client, submissionID, appValue string) error {
+	appID, err := shared.ResolveAppIDWithLookup(ctx, client, appValue)
+	if err != nil {
+		return err
+	}
+	submission, err := client.GetReviewSubmissionStrict(ctx, submissionID, asc.WithReviewSubmissionInclude([]string{"app"}))
+	if asc.IsNotFound(err) {
+		return shared.WithDiagnostic(shared.NewErrorWithCause(fmt.Errorf("no review submission found for ID %q", submissionID), err), shared.DiagnosticResourceNotFound, "--id")
+	}
+	if err != nil {
+		return fmt.Errorf("could not verify the app of review submission %q: %w", submissionID, err)
+	}
+	if submission.Data.Type != asc.ResourceTypeReviewSubmissions || strings.TrimSpace(submission.Data.ID) != submissionID {
+		return fmt.Errorf("could not verify the app of review submission %q: App Store Connect returned %s %q instead", submissionID, submission.Data.Type, submission.Data.ID)
+	}
+	return requireSubmissionApp(&submission.Data, appID)
 }
 
 // cancelErrorOrCanceling treats a refused cancel as success when the
