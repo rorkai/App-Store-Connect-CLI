@@ -486,12 +486,16 @@ func setCookieLogSummary(resp *http.Response) string {
 }
 
 func sanitizeWebAuthDiagnosticValue(value string) string {
+	return sanitizeWebDiagnosticText(value, webAuthDiagnosticValueMaxBytes)
+}
+
+func sanitizeWebDiagnosticText(value string, maxBytes int) string {
 	value = strings.TrimSpace(asc.SanitizeTerminalText(value))
-	if len(value) <= webAuthDiagnosticValueMaxBytes {
+	if len(value) <= maxBytes {
 		return value
 	}
 
-	prefixLimit := webAuthDiagnosticValueMaxBytes - len(webAuthDiagnosticMarker)
+	prefixLimit := maxBytes - len(webAuthDiagnosticMarker)
 	for prefixLimit > 0 && !utf8.ValidString(value[:prefixLimit]) {
 		prefixLimit--
 	}

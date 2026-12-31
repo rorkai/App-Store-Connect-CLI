@@ -104,6 +104,7 @@ type screenshotUploadConfig[T any] struct {
 	Replace        bool
 	DryRun         bool
 	MaxScreenshots int
+	ReportDeleted  bool // list replaced screenshots in successful results too
 	InspectCommand string
 	ReplaceCommand string
 	RequestContext func(context.Context) (context.Context, context.CancelFunc)
@@ -338,6 +339,9 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 	}
 	if err := validateScreenshotDimensions(files, apiDisplayType); err != nil {
 		return zero, ClassifyMediaInputError(err, "--path")
+	}
+	if _, err := limitScreenshotUploadFiles(files, 0, trimmedPath); err != nil {
+		return zero, ClassifyMediaInputError(markMediaInput(err, shared.DiagnosticInvalidInput), "--path")
 	}
 
 	client, err := opts.ClientFactory()

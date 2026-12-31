@@ -50,6 +50,12 @@ func reviewSubmissionItemCount(rel *ReviewSubmissionRelationships) string {
 	if rel == nil || rel.Items == nil {
 		return ""
 	}
+	if total, ok := ParsePagingTotalOK(rel.Items.Meta); ok {
+		return strconv.Itoa(total)
+	}
+	if rel.Items.Data == nil {
+		return ""
+	}
 	return strconv.Itoa(len(rel.Items.Data))
 }
 

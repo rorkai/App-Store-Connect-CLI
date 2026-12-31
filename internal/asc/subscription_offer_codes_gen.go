@@ -103,8 +103,16 @@ type SubscriptionOfferCodePricesOption func(*subscriptionOfferCodePricesQuery)
 
 type subscriptionOfferCodePricesQuery struct {
 	listQuery
+	territoryIDs     []string
 	pricePointFields []string
 	include          []string
+}
+
+// WithSubscriptionOfferCodePricesTerritoryFilter sets filter[territory].
+func WithSubscriptionOfferCodePricesTerritoryFilter(ids []string) SubscriptionOfferCodePricesOption {
+	return func(q *subscriptionOfferCodePricesQuery) {
+		q.territoryIDs = normalizeList(ids)
+	}
 }
 
 // WithSubscriptionOfferCodePricesPricePointFields sets fields[subscriptionPricePoints].
@@ -123,6 +131,7 @@ func WithSubscriptionOfferCodePricesInclude(include []string) SubscriptionOfferC
 
 func buildSubscriptionOfferCodePricesQuery(query *subscriptionOfferCodePricesQuery) string {
 	values := url.Values{}
+	addCSV(values, "filter[territory]", query.territoryIDs)
 	addCSV(values, "fields[subscriptionPricePoints]", query.pricePointFields)
 	addCSV(values, "include", query.include)
 	addLimit(values, query.limit)

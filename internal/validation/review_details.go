@@ -4,9 +4,11 @@ import (
 	"net/mail"
 	"strings"
 	"unicode"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-const reviewDetailsDemoCredentialsRemediation = "You set demoAccountRequired=true, so provide both demoAccountName and demoAccountPassword in App Store Connect. Use notes for supplemental reviewer guidance, not as a replacement for required credentials."
+const reviewDetailsDemoCredentialsRemediation = "With demoAccountRequired=true, provide both demoAccountName and demoAccountPassword, or set it to false if App Review needs no account. Use notes for supplemental reviewer guidance, not as a replacement for required credentials."
 
 // App Review has to be able to dial the contact number, so a value with too
 // few digits cannot be a reachable number. The upper bound stays well above
@@ -15,6 +17,14 @@ const (
 	minReviewContactPhoneDigits = 7
 	maxReviewContactPhoneDigits = 20
 )
+
+var valueReferencePattern = &lazyregexp.Regexp{Expr: `^@(env:\S+|file:[^\r\n]+)$`}
+
+// IsValueReference reports text that is nothing but an @env:NAME or @file:PATH
+// reference, which stands for a value and is never the value itself.
+func IsValueReference(value string) bool {
+	return valueReferencePattern.MatchString(strings.TrimSpace(value))
+}
 
 func reviewDetailsChecks(details *ReviewDetails) []CheckResult {
 	if details == nil {
@@ -64,6 +74,28 @@ func reviewDetailsChecks(details *ReviewDetails) []CheckResult {
 			Message:      "review contact phone does not look like a reachable phone number",
 			Remediation:  "Provide a phone number App Review can dial, including country and area code, for example: +1 555 010 1234",
 		})
+	}
+
+	for _, field := range []struct{ name, value string }{
+		{"contactFirstName", details.ContactFirstName},
+		{"contactLastName", details.ContactLastName},
+		{"contactEmail", details.ContactEmail},
+		{"contactPhone", details.ContactPhone},
+		{"demoAccountName", details.DemoAccountName},
+		{"demoAccountPassword", details.DemoAccountPassword},
+		{"notes", details.Notes},
+	} {
+		if IsValueReference(field.value) {
+			checks = append(checks, CheckResult{
+				ID:           "review_details.value_reference",
+				Severity:     SeverityError,
+				Field:        field.name,
+				ResourceType: "appStoreReviewDetail",
+				ResourceID:   resourceID,
+				Message:      field.name + " holds the text of an @env: or @file: reference instead of the value it stands for",
+				Remediation:  "Save the real value, for example with asc review details-update",
+			})
+		}
 	}
 
 	// Only require demo account credentials when the user explicitly marks them as required.

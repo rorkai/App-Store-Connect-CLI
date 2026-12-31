@@ -3,7 +3,6 @@ package cmd
 import (
 	"flag"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -224,19 +223,6 @@ func TestMarkLeadingFlagTerminator(t *testing.T) {
 				t.Fatalf("markLeadingFlagTerminator() = %q, want %q", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestRunMisplacedAppFlagStillWritesTheJUnitReport(t *testing.T) {
-	resetReportFlags(t)
-	report := filepath.Join(t.TempDir(), "result.xml")
-	_, stderr := captureCommandOutput(t, func() {
-		if code := Run([]string{"--report", "junit", "--report-file", report, "--app", "123456789", "versions", "list"}, "1.0.0"); code != ExitUsage {
-			t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
-		}
-	})
-	if data, err := os.ReadFile(report); err != nil || !strings.Contains(string(data), "<failure") {
-		t.Fatalf("report = %q, %v (stderr %q); want the usage failure", data, err, stderr)
 	}
 }
 

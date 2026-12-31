@@ -42,7 +42,7 @@ func newBuildsAppViewCommand(d *shared.Deps) *ffcli.Command {
 func newBuildsRelatedViewCommand(d *shared.Deps, name, shortHelp string, fetch func(ctx context.Context, client *asc.Client, buildID string) (any, error)) *ffcli.Command {
 	fs := d.NewFlagSet(name+" view", flag.ExitOnError)
 
-	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
+	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{reads: true})
 	shared.BindFlagAlias(fs, "id", "build-id")
 	output := d.BindOutputFlags(fs)
 
@@ -152,7 +152,7 @@ Examples:
 		TopLevel:             true,
 		PaginateIgnoresLimit: true,
 		Flags: func(fs *flag.FlagSet) func() error {
-			selectors = bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
+			selectors = bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{reads: true})
 			shared.BindFlagAlias(fs, "id", "build-id")
 			next := fs.Lookup("next").Value
 			return func() error {
@@ -200,7 +200,7 @@ Examples:
 func newBuildsBetaAppReviewSubmissionViewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("beta-app-review-submission view", flag.ExitOnError)
 
-	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
+	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{reads: true})
 	shared.BindFlagAlias(fs, "id", "build-id")
 	output := d.BindOutputFlags(fs)
 

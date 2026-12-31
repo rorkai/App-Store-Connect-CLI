@@ -272,8 +272,8 @@ func optionalRetentionText(d *shared.Deps, fs *flag.FlagSet, value *string, name
 	if trimmed == "" {
 		return nil, d.InvalidUsageErrorf("--%s must not be empty", name)
 	}
-	if utf8.RuneCountInString(trimmed) > maxLength {
-		return nil, d.InvalidUsageErrorf("--%s must be at most %d characters", name, maxLength)
+	if length := utf8.RuneCountInString(trimmed); length > maxLength {
+		return nil, d.InvalidUsageErrorf("--%s must be at most %d characters (got %d)", name, maxLength, length)
 	}
 	return &trimmed, nil
 }

@@ -504,10 +504,13 @@ func filterMonthlyCommitmentTerritories(territories []string) ([]string, []strin
 // fetchAllTerritoryIDs resolves --all-territories to Apple's current territory
 // catalog. For a monthly plan it leaves out, reports, and warns about the
 // territories Apple excludes, as for an explicit list.
-func fetchAllTerritoryIDs(ctx context.Context, d *shared.Deps, client *asc.Client, monthly bool) ([]string, []string, error) {
+func fetchAllTerritoryIDs(ctx context.Context, d *shared.Deps, client *asc.Client, excludedByCaller []string, monthly bool) ([]string, []string, error) {
 	catalogCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	territoryIDs, err := shared.FetchTerritoryCatalogIDs(catalogCtx, client)
+	if err == nil {
+		territoryIDs, err = shared.ExcludeTerritoryIDs(territoryIDs, excludedByCaller)
+	}
 	if err != nil || !monthly {
 		return territoryIDs, nil, err
 	}

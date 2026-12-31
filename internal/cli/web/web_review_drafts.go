@@ -407,7 +407,7 @@ func webReviewDraftOperation(action string) string {
 // draft, which is the only one App Store Connect keeps on a thread.
 func preflightWebReviewDraftMutation(ctx context.Context, client *webcore.Client, mutation *webReviewDraftMutation) error {
 	operation := webReviewDraftOperation(mutation.Action)
-	if err := requireWebReviewThreadUnderApp(ctx, client, "web review drafts "+operation, mutation.AppID, mutation.ThreadID); err != nil {
+	if _, err := requireWebReviewThreadUnderApp(ctx, client, "web review drafts "+operation, mutation.AppID, mutation.ThreadID); err != nil {
 		return err
 	}
 
@@ -470,14 +470,14 @@ func preflightWebReviewDraftMutation(ctx context.Context, client *webcore.Client
 
 // requireWebReviewThreadUnderApp refuses a Resolution Center write unless the
 // thread appears exactly once among the app's threads, so an app selector
-// cannot be paired with another app's thread.
-func requireWebReviewThreadUnderApp(ctx context.Context, client *webcore.Client, command, appID, threadID string) error {
+// cannot be paired with another app's thread. It returns the app's threads.
+func requireWebReviewThreadUnderApp(ctx context.Context, client *webcore.Client, command, appID, threadID string) ([]webcore.ResolutionCenterThread, error) {
 	threads, err := client.ListResolutionCenterThreadsByApp(ctx, appID)
 	if err != nil {
-		return withWebAuthHint(err, command)
+		return nil, withWebAuthHint(err, command)
 	}
 	_, err = findReviewThreadUnderApp(threads, command, appID, threadID)
-	return err
+	return threads, err
 }
 
 func verifyWebReviewDraftMutation(ctx context.Context, client *webcore.Client, mutation webReviewDraftMutation) (bool, error) {

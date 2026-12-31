@@ -1074,6 +1074,8 @@ them. With --app, the thread must belong to that app, as with
 A thread holds one unsent draft, so the reply fails while the thread already
 has one; "asc web review threads --app APP_ID --drafts" shows it. When Apple
 refuses the send, nothing is posted and the created draft stays on the thread.
+A thread that "asc web review threads" shows with canDeveloperAddNote false may
+not take replies.
 
 Attachments are not supported by this command until Apple's attachment write
 contract is captured. The message body is never printed in the receipt or
@@ -1114,8 +1116,9 @@ Examples:
 				return err
 			}
 			client := newWebClientFn(session)
+			var appThreads []webcore.ResolutionCenterThread
 			if trimmedAppID != "" {
-				if err := requireWebReviewThreadUnderApp(requestCtx, client, "web review reply", trimmedAppID, trimmedThreadID); err != nil {
+				if appThreads, err = requireWebReviewThreadUnderApp(requestCtx, client, "web review reply", trimmedAppID, trimmedThreadID); err != nil {
 					return err
 				}
 			}
@@ -1127,7 +1130,7 @@ Examples:
 				return err
 			})
 			if err != nil {
-				return webReviewReplyDraftCreateError(requestCtx, client, trimmedThreadID, err)
+				return webReviewReplyDraftCreateError(requestCtx, client, trimmedThreadID, appThreads, err)
 			}
 			if draft == nil || strings.TrimSpace(draft.ID) == "" {
 				return fmt.Errorf("web review reply failed: draft create returned no draft id; send was not attempted")
@@ -1266,6 +1269,9 @@ Threads are read from the app-scoped /iris relationship and every page of
 links.next is followed. With --drafts, each thread's unsent draft message is
 read as well; draft bodies keep Apple's raw HTML, and attachment download URLs
 are never returned because this surface is read-only.
+
+The messages Apple and you sent are not listed. Read those of one thread with:
+  asc web review show --app "APP_ID" --thread-id "THREAD_ID" --plain-text
 
 `,
 		FlagSet:   fs,
