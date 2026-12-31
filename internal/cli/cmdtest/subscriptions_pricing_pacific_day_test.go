@@ -35,9 +35,11 @@ func TestSubscriptionsPricingPricesListResolvedUsesUSPacificDay(t *testing.T) {
 		name string
 		now  time.Time
 		want string
+		// wantStderr names the scheduled price that --resolved leaves out.
+		wantStderr string
 	}{
 		// 17:30 PDT on 2026-09-30: the 2026-10-01 price has not started.
-		{name: "00:30 UTC is the previous Pacific day", now: time.Date(2026, time.October, 1, 0, 30, 0, 0, time.UTC), want: "0.99"},
+		{name: "00:30 UTC is the previous Pacific day", now: time.Date(2026, time.October, 1, 0, 30, 0, 0, time.UTC), want: "0.99", wantStderr: "Note: --resolved shows today's prices; 1 scheduled price(s), the first from 2026-10-01, are left out."},
 		// Pacific midnight: the old price ends as the new one starts.
 		{name: "Pacific midnight starts the next price", now: time.Date(2026, time.October, 1, 7, 0, 0, 0, time.UTC), want: "1.99"},
 	}
@@ -67,8 +69,8 @@ func TestSubscriptionsPricingPricesListResolvedUsesUSPacificDay(t *testing.T) {
 					t.Fatalf("run error: %v", err)
 				}
 			})
-			if stderr != "" {
-				t.Fatalf("expected empty stderr, got %q", stderr)
+			if !strings.HasPrefix(stderr, test.wantStderr) || (test.wantStderr == "" && stderr != "") {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
 			}
 
 			var result shared.ResolvedPricesResult

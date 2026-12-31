@@ -30,6 +30,18 @@ type ResolvedPricesResult struct {
 	Prices []ResolvedPriceRow `json:"prices"`
 	// Unreadable lists the IDs of current prices that are left out of Prices.
 	Unreadable []string `json:"-"`
+	// Scheduled counts the prices that start after the resolved date, and
+	// FirstScheduled is the earliest of their start dates.
+	Scheduled      int    `json:"-"`
+	FirstScheduled string `json:"-"`
+}
+
+// AddScheduled records a price that starts on startDate, after the resolved date.
+func (r *ResolvedPricesResult) AddScheduled(startDate string) {
+	r.Scheduled++
+	if startDate = strings.TrimSpace(startDate); r.FirstScheduled == "" || startDate < r.FirstScheduled {
+		r.FirstScheduled = startDate
+	}
 }
 
 // UnreadablePricesError names prices in an App Store Connect response whose

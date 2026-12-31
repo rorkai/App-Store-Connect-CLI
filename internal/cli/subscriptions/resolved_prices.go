@@ -62,6 +62,7 @@ func fetchResolvedSubscriptionPrices(
 		return nil, err
 	}
 
+	result := &shared.ResolvedPricesResult{}
 	candidates := make(map[string]resolvedSubscriptionPriceCandidate)
 	if err := asc.PaginateEach(ctx, firstPage, func(_ context.Context, next string) (asc.PaginatedResponse, error) {
 		query := resolvedSubscriptionPricesQuery(limit, planType, territory)
@@ -93,6 +94,11 @@ func fetchResolvedSubscriptionPrices(
 		if !ok {
 			return fmt.Errorf("unexpected subscription prices response type %T", page)
 		}
+		for _, price := range resp.Data {
+			if startAt := parseSubscriptionPricingDate(price.Attributes.StartDate); startAt != nil && startAt.After(date) {
+				result.AddScheduled(price.Attributes.StartDate)
+			}
+		}
 		return consumeResolvedSubscriptionPricePage(candidates, resp, date, planType)
 	}); err != nil {
 		return nil, err
@@ -108,7 +114,7 @@ func fetchResolvedSubscriptionPrices(
 		rows = append(rows, candidate.row)
 	}
 	shared.SortResolvedPrices(rows)
-	result := &shared.ResolvedPricesResult{Prices: rows}
+	result.Prices = rows
 	if len(unreadable) > 0 {
 		slices.Sort(unreadable)
 		return result, &shared.UnreadablePricesError{IDs: unreadable}

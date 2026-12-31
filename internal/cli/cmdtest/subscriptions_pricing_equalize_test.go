@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestSubscriptionsPricingEqualizeUsageErrors(t *testing.T) {
@@ -265,121 +265,90 @@ func TestSubscriptionsPricingEqualize_DryRunUsesTerritoryRelationshipForOpaquePr
 	}
 }
 
-func TestSubscriptionsPricingEqualize_PreflightFailuresStopBeforeMutation(t *testing.T) {
-	type route struct {
-		step   string
-		status int
-		body   string
-	}
+func TestSubscriptionsPricingEqualize_PricesTerritoriesThatAreNotOnSale(t *testing.T) {
 	const notFound = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"not found","detail":"missing"}]}`
-	const pricingTerritories = `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"}],"links":{}}`
-	const availability = `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":false}}}`
-	const usaOnly = `{"data":[{"type":"territories","id":"USA"}],"links":{}}`
-	tests := []struct {
-		name       string
-		args       []string
-		routes     map[string]route
-		wantErr    string
-		wantNotErr string
-		wantSteps  string
+	const subscription = `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"state":"READY_TO_SUBMIT"}}}`
+	for _, test := range []struct {
+		name               string
+		availabilityStatus int
+		subscriptionStatus int
+		wantNote           string
+		wantPriced         string
+		wantErr            string
 	}{
-		{
-			name: "dry run fails fast when availability does not cover pricing territories",
-			args: []string{"--subscription-id", "8000000001", "--dry-run"},
-			routes: map[string]route{
-				"/v1/territories": {"pricing-territories", http.StatusOK, pricingTerritories},
-				"/v1/subscriptions/8000000001/subscriptionAvailability":       {"availability", http.StatusOK, availability},
-				"/v1/subscriptionAvailabilities/avail-1/availableTerritories": {"available-territories", http.StatusOK, usaOnly},
-			},
-			wantErr:   "missing 1 equalized territory (CAN)",
-			wantSteps: "availability,pricing-territories,available-territories",
-		},
-		{
-			name: "the suggested command keeps --app",
-			args: []string{"--app", "9000000001", "--subscription-id", "8000000001", "--confirm"},
-			routes: map[string]route{
-				"/v1/apps/9000000001/subscriptionGroups":                {"groups", http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1"}],"links":{}}`},
-				"/v1/subscriptionGroups/group-1/subscriptions":          {"subscriptions", http.StatusOK, `{"data":[{"type":"subscriptions","id":"8000000001","attributes":{"name":"Pro","productId":"com.example.pro"}}],"links":{}}`},
-				"/v1/subscriptions/8000000001/subscriptionAvailability": {"availability", http.StatusNotFound, notFound},
-				"/v1/subscriptions/8000000001":                          {"subscription", http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{}}}`},
-			},
-			wantErr:   "`asc subscriptions pricing availability edit --app 9000000001 --subscription-id 8000000001 --all-territories`",
-			wantSteps: "groups,subscriptions,availability,subscription",
-		},
-		{
-			name: "apply fails when availability is missing",
-			args: []string{"--subscription-id", "8000000001", "--confirm"},
-			routes: map[string]route{
-				"/v1/subscriptions/8000000001/subscriptionAvailability": {"availability", http.StatusNotFound, notFound},
-				"/v1/subscriptions/8000000001":                          {"subscription", http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{}}}`},
-			},
-			wantErr:   "equalize only updates prices and will not change sale availability",
-			wantSteps: "availability,subscription",
-		},
-		{
-			name: "dry run fails when subscription does not exist",
-			args: []string{"--subscription-id", "8000000002", "--dry-run"},
-			routes: map[string]route{
-				"/v1/subscriptions/8000000002/subscriptionAvailability": {"availability", http.StatusNotFound, notFound},
-				"/v1/subscriptions/8000000002":                          {"subscription", http.StatusNotFound, notFound},
-			},
-			wantErr:    `subscription "8000000002" was not found`,
-			wantNotErr: "availability is not configured",
-			wantSteps:  "availability,subscription",
-		},
-		{
-			name: "apply fails when availability does not cover all territories",
-			args: []string{"--subscription-id", "8000000001", "--confirm"},
-			routes: map[string]route{
-				"/v1/territories": {"pricing-territories", http.StatusOK, pricingTerritories},
-				"/v1/subscriptions/8000000001/subscriptionAvailability":       {"availability", http.StatusOK, availability},
-				"/v1/subscriptionAvailabilities/avail-1/availableTerritories": {"available-territories", http.StatusOK, usaOnly},
-			},
-			wantErr:   "missing 1 equalized territory (CAN)",
-			wantSteps: "availability,pricing-territories,available-territories",
-		},
-	}
-
-	for _, test := range tests {
+		{"available in one territory", http.StatusOK, http.StatusOK, "not available in 1 of these 2 territories", "USA,CAN", ""},
+		{"availability not configured", http.StatusNotFound, http.StatusOK, "not available in 2 of these 2 territories", "USA,CAN", ""},
+		{"subscription does not exist", http.StatusNotFound, http.StatusNotFound, "", "", `subscription "8000000001" was not found`},
+	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
-
-			var steps []string
+			basePricePointID := testSubscriptionPricePointID("USA")
+			canPricePointID := testSubscriptionPricePointID("CAN")
+			ledger := newSubscriptionPriceLedger()
+			var priced []string
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				r, ok := test.routes[req.URL.Path]
-				if !ok || req.Method != http.MethodGet {
-					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/subscriptions/8000000001/subscriptionAvailability":
+					if test.availabilityStatus != http.StatusOK {
+						return jsonHTTPResponse(test.availabilityStatus, notFound), nil
+					}
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":false}}}`), nil
+				case "GET /v1/subscriptionAvailabilities/avail-1/availableTerritories":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`), nil
+				case "GET /v1/subscriptions/8000000001":
+					if test.subscriptionStatus != http.StatusOK {
+						return jsonHTTPResponse(test.subscriptionStatus, notFound), nil
+					}
+					return jsonHTTPResponse(http.StatusOK, subscription), nil
+				case "GET /v1/subscriptions/8000000001/pricePoints":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"`+basePricePointID+`","attributes":{"customerPrice":"0.99"}}],"links":{}}`), nil
+				case "GET /v1/subscriptionPricePoints/" + basePricePointID + "/equalizations":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"`+canPricePointID+`","attributes":{"customerPrice":"1.29"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}}}}],"links":{}}`), nil
+				case "GET /v1/subscriptions/8000000001/relationships/prices":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				case "GET /v1/subscriptions/8000000001/prices":
+					return ledger.response(), nil
+				case "PATCH /v1/subscriptions/8000000001":
+					priced = append(priced, "USA")
+					ledger.set("USA", basePricePointID, "")
+					return jsonHTTPResponse(http.StatusOK, subscription), nil
+				case "POST /v1/subscriptionPrices":
+					body, err := io.ReadAll(req.Body)
+					if err != nil {
+						t.Fatalf("ReadAll() error: %v", err)
+					}
+					priced = append(priced, "CAN")
+					ledger.record(t, body)
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-1"}}`), nil
 				}
-				steps = append(steps, r.step)
-				return jsonHTTPResponse(r.status, r.body), nil
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+				return nil, nil
 			}))
 
 			root := RootCommand("1.2.3")
 			root.FlagSet.SetOutput(io.Discard)
-
-			args := append([]string{"subscriptions", "pricing", "equalize", "--base-price", "0.99"}, test.args...)
 			var runErr error
-			stdout, _ := captureOutput(t, func() {
-				if err := root.Parse(args); err != nil {
+			stdout, stderr := captureOutput(t, func() {
+				if err := root.Parse([]string{"subscriptions", "pricing", "equalize", "--subscription-id", "8000000001", "--base-price", "0.99", "--confirm", "--output", "json"}); err != nil {
 					t.Fatalf("parse error: %v", err)
 				}
 				runErr = root.Run(context.Background())
 			})
 
-			if runErr == nil || !strings.Contains(runErr.Error(), test.wantErr) {
-				t.Fatalf("error = %v, want %q", runErr, test.wantErr)
+			if got := strings.Join(priced, ","); got != test.wantPriced {
+				t.Fatalf("priced = %q, want %q (error %v)", got, test.wantPriced, runErr)
 			}
-			if test.wantNotErr != "" && strings.Contains(runErr.Error(), test.wantNotErr) {
-				t.Fatalf("error = %v, must not contain %q", runErr, test.wantNotErr)
+			if test.wantErr != "" {
+				if runErr == nil || !strings.Contains(runErr.Error(), test.wantErr) || stdout != "" {
+					t.Fatalf("error = %v, stdout = %q, want %q", runErr, stdout, test.wantErr)
+				}
+				return
 			}
-			if hint := shared.JSONRecoveryHint(runErr); test.wantNotErr == "" && !strings.Contains(hint, "asc subscriptions pricing availability edit --subscription-id SUB_ID --all-territories") {
-				t.Fatalf("JSON hint = %q, want the availability edit command", hint)
+			if runErr != nil || !strings.Contains(stdout, `"succeeded":2`) {
+				t.Fatalf("error = %v, stdout = %q", runErr, stdout)
 			}
-			if stdout != "" {
-				t.Fatalf("expected no stdout on preflight failure, got %q", stdout)
-			}
-			if got := strings.Join(steps, ","); got != test.wantSteps {
-				t.Fatalf("steps = %q, want %q", got, test.wantSteps)
+			if !strings.Contains(stderr, test.wantNote) || strings.Contains(stderr, "availability edit") {
+				t.Fatalf("stderr = %q, want %q and no command that widens the sale", stderr, test.wantNote)
 			}
 		})
 	}
@@ -497,8 +466,8 @@ func checkEqualizeInitialPriceRetry(t *testing.T, priceAppears bool) {
 	if postCount != 1 {
 		t.Fatalf("expected one follow-up POST, got %d", postCount)
 	}
-	if strings.Join(steps, ",") != "availability,pricing-territories,territories,patch,verify,verify,patch,price,verify" {
-		t.Fatalf("expected availability validation before pricing, got %v", steps)
+	if strings.Join(steps, ",") != "availability,territories,patch,verify,verify,patch,price,verify" {
+		t.Fatalf("expected the availability read before pricing, got %v", steps)
 	}
 
 	var result struct {
@@ -1743,5 +1712,25 @@ func TestSubscriptionsPricingEqualize_FailsWhenAcceptedPriceDoesNotApply(t *test
 	}
 	if !strings.Contains(result.Failures[0].Error, "resolves to pp-can-old") {
 		t.Fatalf("expected the failure to name the price CAN kept, got %q", result.Failures[0].Error)
+	}
+}
+
+func TestSubscriptionsPricingEqualize_UnknownBasePriceNamesTheClosestPrices(t *testing.T) {
+	setupAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`))
+	reg.Register(asctest.GET("/v1/subscriptionAvailabilities/avail-1/availableTerritories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "filter[territory]=USA", "limit=8000"),
+		asctest.JSON(http.StatusOK, `{"data":[
+			{"type":"subscriptionPricePoints","id":"pp-1","attributes":{"customerPrice":"900.00"}},
+			{"type":"subscriptionPricePoints","id":"pp-3","attributes":{"customerPrice":"959.99"}},
+			{"type":"subscriptionPricePoints","id":"pp-2","attributes":{"customerPrice":"949.99"}},
+			{"type":"subscriptionPricePoints","id":"pp-4","attributes":{"customerPrice":"999.99"}}
+		],"links":{}}`))
+
+	_, _, err := runCommand(t, []string{"subscriptions", "pricing", "equalize", "--subscription-id", "8000000001", "--base-price", "949.994", "--dry-run"})
+	if err == nil || !strings.Contains(err.Error(), "no price point found for USA 949.994; closest prices: 949.99, 959.99; list valid prices") {
+		t.Fatalf("error = %v, want the closest prices", err)
 	}
 }

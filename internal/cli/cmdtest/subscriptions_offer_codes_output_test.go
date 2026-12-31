@@ -451,7 +451,7 @@ func TestSubscriptionsOfferCodesCreateAllTerritoriesNamesTerritoriesWithoutPrice
 	t.Run("dry run", func(t *testing.T) {
 		reg := offerCodeAllTerritoriesRegistry(t, "USA", "ITA", "XKS")
 		registerOfferCodeEqualPrices(reg)
-		stdout, _, err := runCommand(t, offerCodeAllTerritoriesArgs("PAY_AS_YOU_GO", "--price", "4.794", "--price-territory", "ITA", "--dry-run"))
+		stdout, _, err := runCommand(t, offerCodeAllTerritoriesArgs("PAY_AS_YOU_GO", "--price", "4.790", "--price-territory", "ITA", "--dry-run"))
 		if err != nil {
 			t.Fatalf("dry run error: %v", err)
 		}

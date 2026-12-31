@@ -135,8 +135,8 @@ func TestSubscriptionsPricingPricesListResolvedJSON(t *testing.T) {
 		t.Fatalf("run error: %v", err)
 	}
 
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if !strings.Contains(stderr, "1 scheduled price(s), the first from 2030-01-01") {
+		t.Fatalf("stderr = %q, want the price that is left out", stderr)
 	}
 
 	var result shared.ResolvedPricesResult

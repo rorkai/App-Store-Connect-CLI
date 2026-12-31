@@ -42,7 +42,7 @@ Examples:
   asc subscriptions create --group-id "GROUP_ID" --reference-name "Monthly" --product-id "com.example.sub.monthly"
   asc subscriptions setup --app "APP_ID" --group-reference-name "Pro" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --price "3.99" --price-territory "United States" --territories "US,Canada"
   asc subscriptions pricing summary --app "APP_ID"
-  asc subscriptions pricing prices set --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID"
+  asc subscriptions pricing prices set --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
   asc subscriptions offers offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "YYYY-MM-DD" --environment SANDBOX
   asc subscriptions offers win-back list --subscription-id "SUB_ID"
@@ -1244,6 +1244,9 @@ Examples:
 				if err != nil {
 					return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to resolve: %w", err))
 				}
+				if resp.Scheduled > 0 {
+					fmt.Fprintf(d.IO.ErrOut, "Note: --resolved shows today's prices; %d scheduled price(s), the first from %s, are left out. To see them, pass --include subscriptionPricePoint --paginate instead of --resolved.\n", resp.Scheduled, resp.FirstScheduled)
+				}
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
 
@@ -1705,10 +1708,10 @@ func newSubscriptionsPricesAddCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Set a subscription price.
 
 Examples:
+  asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID"
   asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID" --territory "United States"
   asc subscriptions prices add --subscription-id "SUB_ID" --tier 5 --territory "US"
-  asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France" --force
   asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID" --territory "Norway" --plan-type MONTHLY --start-date "2026-03-01"
 
@@ -1832,9 +1835,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 				} else {
 					pricePoint, err = shared.ResolvePricePointByPrice(tiers, priceValue)
 					if err != nil {
-						if hint := closestSubscriptionPriceHint(tiers, priceValue, "", id, territoryID); hint != "" {
-							err = &shared.HintedError{Err: err, Hint: hint}
-						}
+						err = &shared.HintedError{Err: err, Hint: subscriptionPriceListHint("", id, territoryID)}
 					}
 				}
 				if err != nil {
@@ -1998,40 +1999,10 @@ func isApprovedInitialPriceConflict(err error) bool {
 	return strings.Contains(strings.ToLower(apiErr.Detail+" "+apiErr.Title+" "+err.Error()), "initial price")
 }
 
-func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, appArg, subscriptionID, territoryID string) string {
-	target, err := strconv.ParseFloat(strings.TrimSpace(priceValue), 64)
-	if err != nil || len(tiers) == 0 {
-		return ""
-	}
-	var below, above string
-	bestBelow, bestAbove := -1.0, -1.0
-	for _, tier := range tiers {
-		cp, parseErr := strconv.ParseFloat(strings.TrimSpace(tier.CustomerPrice), 64)
-		if parseErr != nil {
-			continue
-		}
-		if cp < target {
-			if diff := target - cp; bestBelow < 0 || diff < bestBelow {
-				bestBelow, below = diff, strings.TrimSpace(tier.CustomerPrice)
-			}
-		} else if cp > target {
-			if diff := cp - target; bestAbove < 0 || diff < bestAbove {
-				bestAbove, above = diff, strings.TrimSpace(tier.CustomerPrice)
-			}
-		}
-	}
-	var nearby []string
-	if below != "" {
-		nearby = append(nearby, below)
-	}
-	if above != "" {
-		nearby = append(nearby, above)
-	}
-	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list %s--subscription-id %q --territory %s --paginate", appArg, subscriptionID, territoryID)
-	if len(nearby) > 0 {
-		return fmt.Sprintf("Closest available prices in %s: %s. List all with `%s`.", territoryID, strings.Join(nearby, ", "), listCmd)
-	}
-	return fmt.Sprintf("List available prices with `%s`.", listCmd)
+// subscriptionPriceListHint names the command that lists a subscription's
+// prices; appArg is empty or "--app APP_ID ".
+func subscriptionPriceListHint(appArg, subscriptionID, territoryID string) string {
+	return fmt.Sprintf("List available prices with `asc subscriptions pricing price-points list %s--subscription-id %q --territory %s --paginate`.", appArg, subscriptionID, territoryID)
 }
 
 // NewSubscriptionsAvailabilityCommand returns the subscriptions pricing availability command group.
