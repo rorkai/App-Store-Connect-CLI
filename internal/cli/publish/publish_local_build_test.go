@@ -1238,7 +1238,7 @@ func TestPublishAppStoreChecksMetadataURLsBeforeUpload(t *testing.T) {
 		{name: "changed in the version", remoteURL: map[string]string{"1.2.3": changed}, wantErr: wantErr},
 		{name: "unchanged in the version", remoteURL: map[string]string{"1.2.3": unchanged}},
 		{name: "incomplete version list", remoteURL: map[string]string{"1.2.3": unchanged}, next: "https://api.appstoreconnect.apple.com/v1/apps/123456789/appStoreVersions?cursor=next"},
-		{name: "local build of another version", remoteURL: map[string]string{"1.2.3": unchanged, "2.0.0": changed}, exported: "2.0.0", wantErr: wantErr},
+		{name: "local build", remoteURL: map[string]string{"1.2.3": changed}, exported: "1.2.3", wantErr: wantErr},
 		{name: "offline dry run warns", dryRun: true, wantErr: wantFirstErr},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -2043,5 +2043,60 @@ func TestPublishTestflightRefreshesRequestContextAroundProcessingWait(t *testing
 	})
 	if err != nil {
 		t.Fatalf("publish testflight failed: %v", err)
+	}
+}
+
+func TestPublishAppStoreLocalBuildRefusesMetadataOfAnotherVersion(t *testing.T) {
+	stubPublishCommandSeams(t)
+	metadataDir := t.TempDir()
+	writePublishVersionMetadataFixture(t, metadataDir, "1.2.3")
+	stubPublishArchiveAndExport()
+	export := runPublishExportFn
+	runPublishExportFn = func(ctx context.Context, opts localxcode.ExportOptions) (*localxcode.ExportResult, error) {
+		result, err := export(ctx, opts)
+		result.Version = "2.0.0"
+		return result, err
+	}
+	uploads := stubPublishIPAUpload(asc.BuildProcessingStateValid)
+	scriptPublishRequests(t)
+
+	_, _, err := runPublishCommand(t, newPublishAppStoreCommand, []string{
+		"--app", "app-123", "--workspace", "Demo.xcworkspace", "--scheme", "Demo", "--export-options", "ExportOptions.plist",
+		"--version", "1.2.3", "--build-number", "42", "--metadata-dir", metadataDir,
+	})
+	if err == nil || !strings.Contains(err.Error(), "the exported app is version 2.0.0") || *uploads != 0 {
+		t.Fatalf("error = %v, uploads = %d; want the 1.2.3 text refused for 2.0.0 before the upload", err, *uploads)
+	}
+}
+
+func TestPublishStopsWhenTheUploadedBuildIsAlreadyRejected(t *testing.T) {
+	internalGroup := publishRequest{http.MethodGet, "/v1/apps/app-123/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true,"hasAccessToAllBuilds":true}}]}`}
+	for _, test := range []struct {
+		name       string
+		newCommand func(*shared.Deps) *ffcli.Command
+		args       []string
+		requests   []publishRequest
+	}{
+		{name: "testflight", newCommand: newPublishTestFlightCommand, args: []string{"--group", "Internal"}, requests: []publishRequest{internalGroup}},
+		{name: "appstore", newCommand: newPublishAppStoreCommand},
+	} {
+		for _, state := range []string{asc.BuildProcessingStateFailed, asc.BuildProcessingStateInvalid} {
+			t.Run(test.name+" "+state, func(t *testing.T) {
+				stubPublishCommandSeams(t)
+				t.Cleanup(SetJournalRootForTest(t.TempDir()))
+				stubPublishIPAUpload(state)
+				waitForPublishBuildProcessingFn = func(d *shared.Deps, ctx context.Context, client *asc.Client, _, buildID string, interval time.Duration) (*asc.BuildResponse, error) {
+					return client.WaitForBuildProcessingTo(ctx, d.IO.ErrOut, buildID, interval)
+				}
+				scriptPublishRequests(t, append(test.requests, publishRequest{http.MethodGet, "/v1/builds/build-123", http.StatusOK, fmt.Sprintf(`{"data":{"type":"builds","id":"build-123","attributes":{"version":"42","processingState":%q}}}`, state)})...)
+
+				stdout, _, err := runPublishCommand(t, test.newCommand, append([]string{
+					"--app", "app-123", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--output", "json",
+				}, test.args...))
+				if err == nil || !strings.Contains(err.Error(), state) {
+					t.Fatalf("error = %v, stdout = %s; want the %s build refused before any write", err, stdout, state)
+				}
+			})
+		}
 	}
 }

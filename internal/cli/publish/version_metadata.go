@@ -65,6 +65,16 @@ func applyPublishVersionMetadata(ctx context.Context, d *shared.Deps, client *as
 	return results, nil
 }
 
+// exportedVersionMetadataError refuses to put the text of the requested version
+// on the other version that Xcode exported.
+func exportedVersionMetadataError(requested, exported string) error {
+	return shared.WithDiagnostic(shared.WithRecoveryHints(
+		shared.NewValidationError(fmt.Errorf("the exported app is version %s, but --version and the --metadata-dir text are for %s; nothing was uploaded", exported, requested)),
+		fmt.Sprintf("To publish %s, run the command with --version %s and text for that version in --metadata-dir. To publish %s, make the app's CFBundleShortVersionString use MARKETING_VERSION, which --version sets.", exported, exported, requested),
+		"Pass --version with the version of the exported app and text for it in --metadata-dir, or make the app's CFBundleShortVersionString use MARKETING_VERSION, which --version sets.",
+	), shared.DiagnosticConflictingInput, "--version")
+}
+
 // requireAcceptedMetadataURLs refuses a URL that App Store Connect is certain to
 // refuse, before the build is uploaded. Applying the metadata skips a locale
 // that the version already has unchanged, and a new version starts with the text

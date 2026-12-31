@@ -504,7 +504,7 @@ Examples:
 				return writePublishFailure(d, *output.Output, *output.Pretty, result, failure)
 			}
 
-			if *wait || encryptionAnswer != nil || testNotesValue != "" || (*submit && !isPublishBuildProcessed(buildResp)) {
+			if *wait || encryptionAnswer != nil || testNotesValue != "" || (*submit && !isPublishBuildProcessed(buildResp)) || (uploaded && isPublishBuildRejected(buildResp)) {
 				cancel()
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
@@ -996,7 +996,13 @@ Examples:
 			switch {
 			case localBuildMode && !*dryRun:
 				// The exported build decides the version.
-				localBuildConfig.beforeUpload = checkMetadataURLs
+				requestedVersion := versionValue
+				localBuildConfig.beforeUpload = func(ctx context.Context, exported string) error {
+					if metadataDirValue != "" && !shared.IsEquivalentAppStoreVersion(requestedVersion, exported) {
+						return exportedVersionMetadataError(requestedVersion, exported)
+					}
+					return checkMetadataURLs(ctx, exported)
+				}
 			case client != nil && !localBuildMode:
 				if err := checkMetadataURLs(ctx, versionValue); err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
@@ -1187,7 +1193,7 @@ Examples:
 				run.finish(publishPlanStepUploadBuild, !uploaded, reuploadReason)
 			}
 
-			if waitForProcessing {
+			if waitForProcessing || isPublishBuildRejected(buildResp) {
 				run.start(publishPlanStepWaitForBuildProcessing)
 				processed := run.priorDone(publishPlanStepWaitForBuildProcessing) && !uploaded && isPublishBuildProcessed(buildResp)
 				if !processed {
@@ -1506,6 +1512,16 @@ func isPublishBuildProcessed(buildResp *asc.BuildResponse) bool {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(buildResp.Data.Attributes.ProcessingState), asc.BuildProcessingStateValid)
+}
+
+// isPublishBuildRejected reports a build that App Store Connect failed to
+// process. Waiting for it returns at once with Apple's reasons.
+func isPublishBuildRejected(buildResp *asc.BuildResponse) bool {
+	if buildResp == nil {
+		return false
+	}
+	state := strings.ToUpper(strings.TrimSpace(buildResp.Data.Attributes.ProcessingState))
+	return state == asc.BuildProcessingStateFailed || state == asc.BuildProcessingStateInvalid
 }
 
 func newPublishPlanStep(name, message string) asc.PublishPlanStep {
