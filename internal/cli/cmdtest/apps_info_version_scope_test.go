@@ -233,6 +233,7 @@ func TestAppsInfoViewCursorHonorsPlatformAndStateFilters(t *testing.T) {
 		states string
 	}{
 		{name: "matching state without legacy attribute", args: []string{"--state", "PREPARE_FOR_SUBMISSION"}, states: `"appVersionState":"PREPARE_FOR_SUBMISSION"`},
+		{name: "conflicting state attributes", args: []string{"--state", "PENDING_DEVELOPER_RELEASE"}, flag: "--state", states: `"appStoreState":"PREORDER_READY_FOR_SALE","appVersionState":"PENDING_DEVELOPER_RELEASE"`},
 		{name: "platform mismatch", args: []string{"--platform", "MAC_OS"}, flag: "--platform"},
 		{name: "legacy state mismatch", args: []string{"--state", "READY_FOR_SALE"}, flag: "--state"},
 		{name: "modern state mismatch", args: []string{"--state", "PROCESSING_FOR_DISTRIBUTION"}, flag: "--state"},
