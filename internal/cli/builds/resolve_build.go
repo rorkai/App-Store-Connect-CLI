@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,9 @@ type ResolveBuildOptions struct {
 	Latest                bool
 	ProcessingStateValues []string
 	ExcludeExpired        bool
+	// InferPlatform lets a command that only reads leave out Platform with
+	// BuildNumber when the app has one platform. Writes must not set it.
+	InferPlatform bool
 }
 
 const buildNumberRequiresPlatformMessage = "--platform is required with --build-number (IOS, MAC_OS, TV_OS, VISION_OS); find the build's platform with asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion --output json, or pass its data[].id to --build-id"
@@ -34,6 +38,49 @@ func missingBuildNumberPlatform(d *shared.Deps) error {
 		shared.DiagnosticRequiredInputMissing,
 		"--platform",
 	)
+}
+
+// inferBuildPlatform returns the app's only platform, read from its App Store
+// versions, and names it on stderr. An app with several platforms keeps the
+// usage error for a missing --platform, because each can have the build number.
+func inferBuildPlatform(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (string, error) {
+	platforms := []string{}
+	unknown := false
+	firstPage, err := client.GetAppStoreVersions(ctx, appID, asc.Limit[asc.AppStoreVersionsOption](200))
+	if err == nil {
+		err = asc.PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return client.GetAppStoreVersions(ctx, appID, asc.NextURL[asc.AppStoreVersionsOption](nextURL))
+		}, func(page asc.PaginatedResponse) error {
+			versions, ok := page.(*asc.AppStoreVersionsResponse)
+			if !ok {
+				return fmt.Errorf("unexpected app store versions response type: %T", page)
+			}
+			for _, version := range versions.Data {
+				platform, err := shared.NormalizeAppStoreVersionPlatform(string(version.Attributes.Platform))
+				if err != nil {
+					unknown = true
+				} else if !slices.Contains(platforms, platform) {
+					platforms = append(platforms, platform)
+				}
+			}
+			return nil
+		})
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to read the app's platforms; pass --platform to skip this: %w", err)
+	}
+	if unknown {
+		return "", missingBuildNumberPlatform(d)
+	}
+	switch len(platforms) {
+	case 0:
+		return "", missingBuildNumberPlatform(d)
+	case 1:
+		fmt.Fprintf(d.IO.ErrOut, "Using --platform %s, the app's only platform\n", platforms[0])
+		return platforms[0], nil
+	}
+	fmt.Fprintf(d.IO.ErrOut, "The app has several platforms: %s\n", strings.Join(platforms, ", "))
+	return "", missingBuildNumberPlatform(d)
 }
 
 // resolveBuildSelectionMaxPages bounds build-number scans when the provider
@@ -47,6 +94,7 @@ type buildNumberSelectionOptions struct {
 	Platform              string
 	Since                 *time.Time
 	ProcessingStateValues []string
+	InferPlatform         bool
 }
 
 // ResolveBuild finds a build by ID, by app+build-number+platform, or by latest.
@@ -103,6 +151,7 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 		BuildNumber:           buildNumber,
 		Platform:              strings.TrimSpace(opts.Platform),
 		ProcessingStateValues: opts.ProcessingStateValues,
+		InferPlatform:         opts.InferPlatform,
 	}, false)
 }
 
@@ -165,7 +214,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 			"",
 		)
 	}
-	if buildNumber != "" && platform == "" {
+	if buildNumber != "" && platform == "" && !opts.InferPlatform {
 		return missingBuildNumberPlatform(d)
 	}
 	if platform != "" {
@@ -198,17 +247,25 @@ func resolveBuildByNumberSelection(
 	}
 	version := strings.TrimSpace(opts.Version)
 	platform := strings.TrimSpace(opts.Platform)
-	if platform == "" {
+	if platform == "" && !opts.InferPlatform {
 		return nil, missingBuildNumberPlatform(d)
 	}
-	platform, err := shared.NormalizeAppStoreVersionPlatform(platform)
-	if err != nil {
-		return nil, d.UsageErr(err)
+	if platform != "" {
+		normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
+		if err != nil {
+			return nil, d.UsageErr(err)
+		}
+		platform = normalized
 	}
 
 	resolvedAppID, err := shared.ResolveScopedAppID(ctx, client, app)
 	if err != nil {
 		return nil, err
+	}
+	if platform == "" {
+		if platform, err = inferBuildPlatform(ctx, d, client, resolvedAppID); err != nil {
+			return nil, err
+		}
 	}
 
 	buildOpts := []asc.BuildsOption{
