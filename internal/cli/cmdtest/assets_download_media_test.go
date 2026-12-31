@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -164,8 +165,14 @@ func TestMediaDownloadDirectoryTakesAFormatInOutput(t *testing.T) {
 			if err != nil || !strings.HasPrefix(stdout, "|") {
 				t.Fatalf("error = %v, stdout = %q, stderr = %q, want a markdown summary", err, stdout, stderr)
 			}
-			if _, stderr, err = runRootWithDeps(t, nil, append(args, "--format", "json")...); !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, "--output markdown and --format json choose different summary formats") {
-				t.Fatalf("error = %v, stderr = %q, want a usage error for two formats", err, stderr)
+			for want, more := range map[string][]string{
+				"--output markdown and --format json choose different summary formats": {"--format", "json"},
+				"--pretty is only valid with JSON output":                              {"--pretty"},
+				"--output only applies to --id":                                        {"--output", "yaml"},
+			} {
+				if _, stderr, err = runRootWithDeps(t, nil, append(slices.Clone(args), more...)...); !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, want) {
+					t.Errorf("error = %v, stderr = %q, want the usage error %q", err, stderr, want)
+				}
 			}
 		})
 	}

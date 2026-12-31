@@ -899,11 +899,17 @@ func DownloadMediaURL(ctx context.Context, d *shared.Deps, url, outputPath strin
 // is no single file, so a format name there chooses the format of the summary.
 func downloadOutputPath(d *shared.Deps, fs *flag.FlagSet, id, output, outputDir string, format shared.OutputFlags) (string, error) {
 	name := shared.NormalizeOutputFormat(output)
-	if strings.TrimSpace(id) != "" || strings.TrimSpace(outputDir) == "" || !slices.Contains([]string{"json", "table", "markdown"}, name) {
+	if strings.TrimSpace(id) != "" || strings.TrimSpace(outputDir) == "" || strings.TrimSpace(output) == "" {
 		return output, d.RejectOutputFormatAsPath(output, "--format")
+	}
+	if !slices.Contains([]string{"json", "table", "markdown"}, name) {
+		return "", d.InvalidUsageError("--output only applies to --id; pass a directory with --output-dir")
 	}
 	if shared.FlagProvided(fs, "format") && shared.NormalizeOutputFormat(*format.Output) != name {
 		return "", d.InvalidUsageErrorf("--output %s and --format %s choose different summary formats; pass only one", name, *format.Output)
+	}
+	if *format.Pretty && name != "json" {
+		return "", d.InvalidUsageError("--pretty is only valid with JSON output")
 	}
 	*format.Output = name
 	return "", nil
