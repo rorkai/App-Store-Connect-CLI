@@ -849,9 +849,7 @@ func linkMatchesDestination(rawURL, key string, receipt PublishReceipt) error {
 		if base.Port() != "" {
 			expectedHost += ":" + base.Port()
 		}
-		// The S3 client addresses a bucket by path when its name cannot be
-		// part of a TLS host name, such as one with a dot.
-		if strings.EqualFold(parsed.Host, base.Host) {
+		if !VirtualHostAddressable(receipt.Bucket, base) {
 			expectedHost = base.Host
 			expectedPath = "/" + receipt.Bucket + "/" + key
 		}
