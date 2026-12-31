@@ -52,8 +52,9 @@ func newBuildsUploadCommand(d *shared.Deps) *ffcli.Command {
 	verifyChecksum := fs.Bool("checksum", false, "Verify upload checksums if provided by API")
 	testNotes := fs.String("test-notes", "", "What to Test notes (waits for build discovery)")
 	locale := fs.String("locale", "", "Locale for --test-notes (e.g., en-US)")
+	fromDir := fs.String("from-dir", "", "Directory with What to Test notes, one UTF-8 text file per App Store language (en-US.txt; waits for build discovery)")
 	wait := fs.Bool("wait", false, "Wait for build processing to complete")
-	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait and --test-notes")
+	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait, --test-notes, and --from-dir")
 	verifyTimeout := fs.Duration("verify-timeout", 0, "How long to watch for immediate post-commit upload failures (0 to disable)")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
@@ -74,12 +75,15 @@ created from the upload, the receipt includes its buildId. If verification
 ends before the build is visible, a notice on stderr explains how to look it up.
 When --test-notes is set, the command waits only until the build appears, then
 creates or updates the requested localization. Add --wait when the invocation
-must also wait for processing to complete. These waits last up to 30m, or
+must also wait for processing to complete. --from-dir does the same for several
+languages: one UTF-8 text file per App Store language, named after it (en-US.txt,
+de-DE.txt). Every .txt file is checked before the upload starts; other files are
+ignored. These waits last up to 30m, or
 ASC_TIMEOUT when it is longer.
 Use --if-exists skip to make reruns safe: when App Store Connect already accepted
 an upload with the same version, build number, and platform, the command sends
 nothing and prints that upload's receipt with alreadyUploaded set; --wait,
---test-notes, and --verify-timeout do not run for it. Without --if-exists skip,
+--test-notes, --from-dir, and --verify-timeout do not run for it. Without --if-exists skip,
 a duplicate rejection names the upload that already landed.
 Use --reserve-only to create the build upload in App Store Connect and print its
 upload operations without sending the file. --dry-run does the same and prints
@@ -103,6 +107,7 @@ Examples:
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only --include-sensitive
   asc builds upload --app "123456789" --ipa "app.ipa" --test-notes "Test flow" --locale "en-US"
+  asc builds upload --app "123456789" --ipa "app.ipa" --from-dir "./test-notes"
   asc builds upload --app "123456789" --pkg "path/to/app.pkg" --version "1.0.0" --build-number "123"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -214,6 +219,22 @@ Examples:
 
 			testNotesValue := strings.TrimSpace(*testNotes)
 			localeValue := strings.TrimSpace(*locale)
+			var localizedNotes []shared.LocalizedTestNotes
+			if shared.FlagProvided(fs, "from-dir") {
+				if shared.FlagProvided(fs, "test-notes", "locale") {
+					return d.InvalidUsageError("builds upload: --from-dir cannot be used with --test-notes or --locale")
+				}
+				if reserve {
+					return d.InvalidUsageError("builds upload: --from-dir is not supported with " + reserveFlag)
+				}
+				if err := d.RejectBlankFlags(fs, "from-dir"); err != nil {
+					return err
+				}
+				localizedNotes, err = d.ReadTestNotesDir(strings.TrimSpace(*fromDir))
+				if err != nil {
+					return fmt.Errorf("builds upload: %w", err)
+				}
+			}
 			if testNotesValue != "" && localeValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --locale is required with --test-notes")
 				return shared.MissingRequiredUsageError("--locale")
@@ -235,7 +256,8 @@ Examples:
 				}
 				testNotesValue = normalizedNotes
 			}
-			if (*wait || testNotesValue != "") && *pollInterval <= 0 {
+			hasTestNotes := testNotesValue != "" || len(localizedNotes) > 0
+			if (*wait || hasTestNotes) && *pollInterval <= 0 {
 				return d.InvalidUsageError("builds upload: --poll-interval must be greater than 0")
 			}
 
@@ -298,7 +320,7 @@ Examples:
 			}
 
 			timeoutValue := d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
-			if *wait || testNotesValue != "" {
+			if *wait || hasTestNotes {
 				timeoutValue = max(d.ResolveTimeout(shared.RequestTimeoutSetting, buildWaitDefaultTimeout), buildWaitDefaultTimeout)
 			}
 			requestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
@@ -432,7 +454,7 @@ Examples:
 				result.Operations = nil
 
 				buildLookup := fmt.Sprintf("asc builds info --app %q --build-number %q --version %q --platform %s --wait", resolvedAppID, buildNumberValue, versionValue, platformValue)
-				if *wait || testNotesValue != "" {
+				if *wait || hasTestNotes {
 					waitCtx, waitCancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
 					defer waitCancel()
 					if createdDate := uploadResp.Data.Attributes.CreatedDate; createdDate != nil {
@@ -462,7 +484,13 @@ Examples:
 					result.BuildID = buildResp.Data.ID
 					resumeSelector = []string{"--build-id", buildResp.Data.ID}
 
-					if testNotesValue != "" {
+					if len(localizedNotes) > 0 {
+						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes in %d languages...\n", buildResp.Data.ID, len(localizedNotes))
+						upsertOpts := shared.UpsertBetaBuildLocalizationOptions{AppID: resolvedAppID, Diagnostics: d.IO.ErrOut}
+						if _, err := shared.UpsertTestNotes(waitCtx, client, buildResp.Data.ID, localizedNotes, upsertOpts); err != nil {
+							return shared.WithTestNotesDirRetry(fmt.Errorf("builds upload: %w", err), buildResp.Data.ID, d.TypedFlagValue(fs.Lookup("from-dir")))
+						}
+					} else if testNotesValue != "" {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes...\n", buildResp.Data.ID)
 						upsertOpts := shared.UpsertBetaBuildLocalizationOptions{AppID: resolvedAppID, Diagnostics: d.IO.ErrOut}
 						if _, err := shared.UpsertBetaBuildLocalization(waitCtx, client, buildResp.Data.ID, localeValue, testNotesValue, upsertOpts); err != nil {

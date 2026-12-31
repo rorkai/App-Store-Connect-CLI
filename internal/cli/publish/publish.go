@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,6 +94,7 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 	timeout := fs.Duration("timeout", 0, "Override upload + processing timeout (e.g., 30m)")
 	testNotes := fs.String("test-notes", "", "What to Test notes for the build")
 	locale := fs.String("locale", "", "Locale for --test-notes (e.g., en-US)")
+	fromDir := fs.String("from-dir", "", "Directory with What to Test notes, one UTF-8 text file per App Store language (en-US.txt)")
 	encryption := bindPublishEncryptionFlag(fs)
 	localBuild := bindPublishLocalBuildFlags(fs)
 	output := d.BindOutputFlags(fs)
@@ -105,7 +107,7 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 
 Steps:
 1. Build locally with Xcode or upload an IPA or macOS PKG (unless --build-id/--build-number is provided)
-2. Wait for processing when needed (--wait, --test-notes, --submit, or --uses-non-exempt-encryption)
+2. Wait for processing when needed (--wait, --test-notes, --from-dir, --submit, or --uses-non-exempt-encryption)
 3. Stop and return the build metadata with --upload-only, or add the build to specified beta groups
 4. Optionally request build-wide notification with --notify
 5. Optionally submit for beta app review with --submit --confirm
@@ -116,6 +118,12 @@ ITSAppUsesNonExemptEncryption. It waits for processing, leaves a build with the
 same answer unchanged, and stops when the build has the opposite answer.
 Without the flag the command never answers for you. An app that answers true
 may also need an encryption declaration (asc encryption declarations).
+
+--from-dir sets the What to Test notes in several languages: one UTF-8 text file
+per App Store language, named after it (en-US.txt, de-DE.txt). Every .txt file is
+checked before the build starts or the upload begins; other files are ignored.
+All notes are saved before the build is added to any group. If a language fails,
+the command names the saved and the failed ones and adds no group.
 
 With --submit and external groups, readiness is checked before changing notes,
 assigning groups or notifying testers. Existing external group assignments are
@@ -141,6 +149,7 @@ Examples:
   asc publish testflight --app "123" --ipa app.ipa --group "External Testers" --submit --confirm
   asc publish testflight --app "123" --ipa app.ipa --group "External Testers" --uses-non-exempt-encryption false --submit --confirm
   asc publish testflight --app "123" --ipa app.ipa --group "GROUP_ID" --test-notes "Test instructions" --locale "en-US" --wait
+  asc publish testflight --app "123" --ipa app.ipa --group "GROUP_ID" --from-dir "./test-notes"
   asc publish testflight --app "123" --build-id "BUILD_ID" --group "GROUP_ID" --wait
   asc publish testflight --app "123" --build-number "42" --group "GROUP_ID" --wait`,
 		FlagSet:   fs,
@@ -169,7 +178,7 @@ Examples:
 			localeValue := strings.TrimSpace(*locale)
 			localBuildMode := localBuild.localBuildMode()
 			if *uploadOnly {
-				for _, flagName := range []string{"group", "notify", "submit", "confirm", "test-notes", "locale"} {
+				for _, flagName := range []string{"group", "notify", "submit", "confirm", "test-notes", "locale", "from-dir"} {
 					if setFlags[flagName] {
 						return d.InvalidUsageErrorf("--%s cannot be used with --upload-only", flagName)
 					}
@@ -239,6 +248,7 @@ Examples:
 			}
 
 			parsedGroupIDs := shared.SplitCSV(*groupIDs)
+			var localizedNotes []shared.LocalizedTestNotes
 			if !*uploadOnly {
 				if len(parsedGroupIDs) == 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Error: --group is required\n\n")
@@ -253,6 +263,19 @@ Examples:
 					return flag.ErrHelp
 				}
 
+				if setFlags["from-dir"] {
+					if setFlags["test-notes"] || setFlags["locale"] {
+						return d.InvalidUsageError("--from-dir cannot be used with --test-notes or --locale")
+					}
+					if err := d.RejectBlankFlags(fs, "from-dir"); err != nil {
+						return err
+					}
+					notes, err := d.ReadTestNotesDir(strings.TrimSpace(*fromDir))
+					if err != nil {
+						return err
+					}
+					localizedNotes = notes
+				}
 				if testNotesValue != "" && localeValue == "" {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --locale is required with --test-notes")
 					return shared.MissingRequiredUsageError("--locale")
@@ -504,7 +527,7 @@ Examples:
 				return writePublishFailure(d, *output.Output, *output.Pretty, result, failure)
 			}
 
-			if *wait || encryptionAnswer != nil || testNotesValue != "" || (*submit && !isPublishBuildProcessed(buildResp)) {
+			if *wait || encryptionAnswer != nil || testNotesValue != "" || len(localizedNotes) > 0 || (*submit && !isPublishBuildProcessed(buildResp)) {
 				cancel()
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
@@ -594,17 +617,33 @@ Examples:
 				result.NotificationRecovery = publishNotificationRecovery(buildResp.Data.ID)
 			}
 
-			if testNotesValue != "" {
+			if testNotesValue != "" || len(localizedNotes) > 0 {
 				upsertOpts := shared.UpsertBetaBuildLocalizationOptions{
 					AppID:        resolvedPublishAppID,
 					Diagnostics:  d.IO.ErrOut,
 					NotesWritten: func() { hasProgress = true },
 					AppLocalizationCreated: func() {
 						hasProgress = true
-						completedStages = append(completedStages, "beta_app_localization")
+						if !slices.Contains(completedStages, "beta_app_localization") {
+							completedStages = append(completedStages, "beta_app_localization")
+						}
 					},
 				}
-				if _, err := shared.UpsertBetaBuildLocalization(requestCtx, client, buildResp.Data.ID, localeValue, testNotesValue, upsertOpts); err != nil {
+				if len(localizedNotes) > 0 {
+					if _, err := shared.UpsertTestNotes(requestCtx, client, buildResp.Data.ID, localizedNotes, upsertOpts); err != nil {
+						if partial, ok := errors.AsType[*shared.TestNotesLanguagesError](err); ok {
+							result.SavedTestNotesLocales, result.FailedTestNotesLocales = partial.Saved, partial.Failed
+						}
+						hint := testNotesDirRetryHint
+						if uploaded && localBuildResult == nil {
+							hint = committedUploadLead + "Fix the cause first. " + testFlightNextSteps(d, fs, resolvedPublishAppID, resolvedVersionValue, resolvedBuildNumberValue, normalizedPlatform, false, true)
+						}
+						return reportPartialFailure(publishFailureStageTestNotes, shared.WithRecoveryHints(fmt.Errorf("publish testflight: %w", err), hint, testNotesDirJSONHint))
+					}
+					for _, item := range localizedNotes {
+						result.SavedTestNotesLocales = append(result.SavedTestNotesLocales, item.Locale)
+					}
+				} else if _, err := shared.UpsertBetaBuildLocalization(requestCtx, client, buildResp.Data.ID, localeValue, testNotesValue, upsertOpts); err != nil {
 					recoveryErr := shared.NewTestNotesRecoveryError(buildResp.Data.ID, localeValue, testNotesValue, uploaded, err)
 					result.Recovery = recoveryErr.Recovery()
 					return reportPartialFailure(publishFailureStageTestNotes, fmt.Errorf("publish testflight: %w", recoveryErr))

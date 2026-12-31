@@ -37,6 +37,9 @@ const (
 	testFlightComplianceTemplate = "asc builds update --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --uses-non-exempt-encryption ANSWER"
 	testFlightContinueTemplate   = "asc publish testflight --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --group GROUP_ID --wait"
 
+	testNotesDirRetryHint                 = "This run added the build to no beta group. Fix the cause, then run the same command again; languages that are already saved are not written again."
+	testNotesDirJSONHint  shared.JSONHint = "Not every language's What to Test notes were saved, so this run added the build to no beta group. Fix the cause, then continue without uploading again: " + testFlightContinueTemplate + " --from-dir NOTES_DIR."
+
 	committedUploadLead     = "The build is already uploaded, so do not run this command again. "
 	uploadedBuildLead       = "The build is already uploaded, and running this command again uploads a second one. Only where this says to run the command again or retry, do this instead. "
 	landedUploadLead        = "If that upload is a different build, upload this one with a higher build number. If it is this build, do not upload it again. "
@@ -86,7 +89,7 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 	}
 
 	args := append([]string{"publish", "testflight"}, selector...)
-	for _, name := range []string{"group", "test-notes", "locale", publishEncryptionFlag, "poll-interval", "timeout", "output"} {
+	for _, name := range []string{"group", "test-notes", "locale", "from-dir", publishEncryptionFlag, "poll-interval", "timeout", "output"} {
 		if set[name] {
 			args = append(args, "--"+name, d.TypedFlagValue(fs.Lookup(name)))
 		}
