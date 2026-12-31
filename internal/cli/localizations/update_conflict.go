@@ -239,6 +239,7 @@ func verifyVersionLocalizationOwner(ctx context.Context, d *shared.Deps, client 
 	}
 	versionID, err := localizationVersionOwnershipID(ctx, client, localizationID)
 	if err != nil {
+		err = withStaleLocalizationIDHint(err, shared.LocalizationTypeVersion)
 		return fmt.Errorf("verify localization ownership: %w", err)
 	}
 	if _, err := shared.ResolveOwnedAppStoreVersionByID(ctx, client, ownerAppID, versionID, ""); err != nil {

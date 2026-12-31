@@ -228,6 +228,12 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: nameTakenHint,
 		},
 		{
+			args:     []string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--name", "New Name"},
+			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1"),
+			body:     strings.Replace(nameTakenBody, "DIFFERENT_ACCOUNT", "SAME_ACCOUNT", 1),
+			wantHint: "Hint: Another app in your account already uses this name. Find it with `asc apps list --name NAME`, then retry with a different --name.",
+		},
+		{
 			args:                []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "build-1"},
 			lookupMissingTester: true,
 			request:             asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"tester@example.com"},"relationships":{"builds":{"data":[{"type":"builds","id":"build-1"}]}}}}`),

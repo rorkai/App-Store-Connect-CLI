@@ -213,6 +213,9 @@ Examples:
 					asc.WithIncludedFields[asc.AppInfoOption](included),
 				)
 				if err != nil {
+					if infoIDValue != "" {
+						err = shared.WithNotFoundRecovery(err, "--info-id", "--info-id takes an app info ID, not an app ID or version ID. With an app ID, use --app APP_ID; list app infos with asc apps info list --app APP_ID.")
+					}
 					return fmt.Errorf("apps info view: %w", err)
 				}
 

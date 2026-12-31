@@ -88,7 +88,8 @@ If a version locale is rejected or not found, run:
 For app-info localizations, inspect configured locales with:
   asc localizations list --app "APP_ID" --type app-info
 
-For app-info localizations (name, subtitle, privacy URLs):
+For app-info localizations (name, subtitle, privacy URLs; these fields imply
+--type app-info, and asc apps rename also adds a language that has no name yet):
   asc localizations update --type app-info --id "LOCALIZATION_ID" --subtitle "Arabic subtitle"
   asc localizations update --app "APP_ID" --type app-info --locale "ar-SA" --subtitle "Arabic subtitle"
 
@@ -157,16 +158,19 @@ At least one field flag must be provided.`,
 			}
 
 			if normalizedType == shared.LocalizationTypeVersion && len(versionFields) > 0 && shared.FlagProvided(fs, "app-info") {
-				return appInfoRequiresAppInfoTypeError(d, "update")
+				return appInfoRequiresAppInfoTypeError(d, fs, "update")
 			}
 			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "update"); err != nil {
 				return err
+			}
+			if len(appInfoFields) > 0 && !shared.FlagProvided(fs, "type", "version", "platform") {
+				normalizedType = shared.LocalizationTypeAppInfo
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && platform.provided {
 				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), appInfoPlatformHint), shared.DiagnosticPlatformWithAppInfo, "--platform")
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-				return shared.WithDiagnostic(d.UsageError("--version requires --type version"), shared.DiagnosticConflictingInput, "--version")
+				return versionRequiresVersionTypeError(d, fs)
 			}
 			if shared.FlagProvided(fs, "app-info") && strings.TrimSpace(*appInfoID) == "" {
 				err := shared.WithJSONRecoveryHint(d.InvalidUsageError("--app-info must not be empty"),
@@ -380,6 +384,16 @@ func missingUpdateLocale(err error, lookup shared.JSONHint) error {
 	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), string(hint), hint), shared.DiagnosticResourceNotFound, "--locale")
 }
 
+// withStaleLocalizationIDHint names the selection by app and locale after a 404
+// on --id, which finds the current localization.
+func withStaleLocalizationIDHint(err error, locType string) error {
+	hint := shared.JSONHint("No version localization has this --id. A new version may have new localization IDs, and app-info localizations need --type app-info. For the current one, replace --id with --app APP_ID --version VERSION --locale LOCALE.")
+	if locType == shared.LocalizationTypeAppInfo {
+		hint = "No app-info localization has this --id. A new version may come with a new app info and new localization IDs. For the current one, replace --id with --type app-info --app APP_ID --locale LOCALE."
+	}
+	return shared.WithNotFoundRecovery(err, "--id", hint)
+}
+
 type updateAppInfoParams struct {
 	localizationID                                                         string
 	appID, appInfoID, locale                                               string
@@ -466,6 +480,9 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 
 	resp, err := patchAppInfoLocalization(requestCtx, client, localizationID, p)
 	if err != nil {
+		if p.localizationID != "" {
+			err = withStaleLocalizationIDHint(err, shared.LocalizationTypeAppInfo)
+		}
 		selector := p.locale
 		if selector == "" {
 			selector = localizationID
@@ -508,7 +525,7 @@ func verifyAppInfoLocalizationOwnership(ctx context.Context, client *asc.Client,
 		nil,
 	)
 	if err != nil {
-		return err
+		return withStaleLocalizationIDHint(err, shared.LocalizationTypeAppInfo)
 	}
 	var response appInfoLocalizationOwnershipResponse
 	if err := json.Unmarshal(body, &response); err != nil {
@@ -671,6 +688,9 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 
 	resp, err := patchVersionLocalization(requestCtx, client, localizationID, p, attrs)
 	if err != nil {
+		if p.localizationID != "" {
+			err = withStaleLocalizationIDHint(err, shared.LocalizationTypeVersion)
+		}
 		selector := p.locale
 		if selector == "" {
 			selector = localizationID

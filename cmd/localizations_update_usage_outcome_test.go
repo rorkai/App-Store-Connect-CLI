@@ -326,8 +326,8 @@ func TestRunLocalizationsUpdateMissingTypeProvidesTextAndJSONHints(t *testing.T)
 		wantFlag string
 	}{
 		{
-			name:     "app-info field without --type app-info",
-			args:     []string{"localizations", "update", "--id", "loc-1", "--name", "Updated"},
+			name:     "app-info field with --type version",
+			args:     []string{"localizations", "update", "--type", "version", "--id", "loc-1", "--name", "Updated"},
 			wantFlag: "--type app-info",
 		},
 		{
