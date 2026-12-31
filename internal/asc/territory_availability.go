@@ -35,13 +35,15 @@ func ParseTerritoryAvailabilityID(availabilityID string) (appID, territoryID str
 			continue
 		}
 		var payload struct {
-			App       string `json:"s"`
+			App       any    `json:"s"`
 			Territory string `json:"t"`
 		}
 		if err := json.Unmarshal(decoded, &payload); err != nil {
 			return "", ""
 		}
-		return strings.TrimSpace(payload.App), strings.ToUpper(strings.TrimSpace(payload.Territory))
+		// An app ID of another type must not hide the territory.
+		app, _ := payload.App.(string)
+		return strings.TrimSpace(app), strings.ToUpper(strings.TrimSpace(payload.Territory))
 	}
 	return "", ""
 }
