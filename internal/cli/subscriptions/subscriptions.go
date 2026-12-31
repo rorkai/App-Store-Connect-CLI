@@ -47,12 +47,15 @@ group:
   10. asc subscriptions review screenshots create --subscription-id "SUB_ID" --file "./review.png"
   11. asc validate subscriptions --app "APP_ID"
 When a version already exists, use the one that versions list shows instead of
-creating it. Then submit. The first subscription of an app goes to review with
-a new app version; this also adds the version of a group that is not approved:
+creating it. Then submit. Until the app has an approved subscription, a
+subscription goes to review with a new app version. This also adds the version
+of a group that is not approved; check the preview, then pass --confirm:
   asc review submit --app "APP_ID" --version "1.2.3" --build-id "BUILD_ID" --subscription-id "SUB_ID" --dry-run
-Later subscriptions can go without an app version. Add the subscription version,
-and for a new group its version as subscriptionGroupVersions, to a submission:
+After that, a review submission without an app version works too. Add the
+subscription version, and the version of a group that was never approved as
+subscriptionGroupVersions, then submit:
   asc review items add --submission "SUBMISSION_ID" --item-type subscriptionVersions --item-id "SUBSCRIPTION_VERSION_ID"
+  asc review submissions-submit --id "SUBMISSION_ID" --confirm
 
 Examples:
   asc subscriptions groups list --app "APP_ID"
