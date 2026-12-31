@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -144,5 +145,39 @@ func TestBuildsListBuildNumberMapsToVersionFilter(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"id":"build-77"`) {
 		t.Fatalf("expected build id in output, got %q", stdout)
+	}
+}
+
+func TestBuildsListEmptyBuildNumberNamesWaitCommand(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"data":[],"links":{}}`)), Request: req}, nil
+	}))
+
+	const wait = "asc builds wait --app 123456789 --build-number 77"
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "one page", args: []string{"--build-number", "77", "--platform", "IOS"}, want: wait + " --platform IOS`"},
+		{name: "every page", args: []string{"--build-number", "77", "--paginate"}, want: wait + "` and --platform PLATFORM"},
+		{name: "unknown version", args: []string{"--build-number", "77", "--version", "1.2.3", "--platform", "IOS"}, want: wait + " --version 1.2.3 --platform IOS`"},
+		{name: "no build number", args: []string{"--platform", "IOS"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stdout, stderr, err := runCommand(t, append([]string{"builds", "list", "--app", "123456789", "--output", "json"}, tt.args...))
+			if err != nil || !strings.Contains(stdout, `"data":[]`) {
+				t.Fatalf("expected an empty list, got error %v, stdout %q", err, stdout)
+			}
+			if tt.want == "" {
+				if strings.Contains(stderr, "asc builds wait") {
+					t.Fatalf("unexpected wait hint %q", stderr)
+				}
+			} else if !strings.Contains(stderr, tt.want) {
+				t.Fatalf("stderr misses %q, got %q", tt.want, stderr)
+			}
+		})
 	}
 }

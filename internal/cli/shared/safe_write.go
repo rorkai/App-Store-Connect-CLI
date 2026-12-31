@@ -37,6 +37,12 @@ func SafeWriteFileNoSymlink(path string, perm os.FileMode, overwrite bool, tempP
 	return safeWriteFileNoSymlink(path, perm, overwrite, tempPattern, backupPattern, nil, nil, true, write)
 }
 
+// SafeWriteFileNoSymlinkWithPreparation is SafeWriteFileNoSymlink with a step
+// that runs on every new file before its content is written.
+func SafeWriteFileNoSymlinkWithPreparation(path string, perm os.FileMode, overwrite bool, tempPattern string, backupPattern string, prepare func(*os.File) error, write func(*os.File) (int64, error)) (int64, error) {
+	return safeWriteFileNoSymlink(path, perm, overwrite, tempPattern, backupPattern, prepare, nil, true, write)
+}
+
 // SafeWriteFileNoSymlinkWithPreparationAndCreator is the protected writer
 // variant with an optional rooted temporary-file creator. The creator is used
 // only to add platform-specific creation security; generated names, rooted

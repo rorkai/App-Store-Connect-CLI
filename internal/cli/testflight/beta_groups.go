@@ -232,9 +232,14 @@ group-to-build relationship.
 All-build groups omitted by the filter are also checked through that inverse
 linkage because Apple can omit their explicit relationships. These checks scan
 linkage IDs only; cost scales with the checked groups and their build page count.
+An Xcode Cloud build is listed only for the groups it was added to, because
+groups with access to all builds do not get it automatically.
 
-A complete lookup with no memberships prints an empty groups array and exits 0.
-If an inverse relationship cannot be read, available matches and failures are
+With --build-id, JSON output has groups, which says how each group gets the
+build (membership), and data, which lists the same groups as betaGroups
+resources with name, isInternalGroup, and hasAccessToAllBuilds.
+A complete lookup with no memberships prints both arrays empty and exits 0.
+If an inverse relationship or the origin of the build cannot be read, available matches and failures are
 printed with complete=false and the command exits nonzero.
 
 GET /v1/apps/{id}/betaGroups accepts only limit and fields[betaGroups], so

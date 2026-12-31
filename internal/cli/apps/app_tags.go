@@ -296,16 +296,32 @@ Examples:
 				if len(territoryFieldsValue) > 0 {
 					territoryOpts = append(territoryOpts, asc.WithTerritoriesFields(territoryFieldsValue))
 				}
+				pageLimit := 200
 				if *territoryLimit > 0 {
-					territoryOpts = append(territoryOpts, asc.Limit[asc.TerritoriesOption](*territoryLimit))
+					pageLimit = *territoryLimit
 				}
+				territoryOpts = append(territoryOpts, asc.Limit[asc.TerritoriesOption](pageLimit))
 
 				territories, err := client.GetAppTagTerritories(requestCtx, trimmedID, territoryOpts...)
 				if err != nil {
 					return fmt.Errorf("app-tags view: failed to fetch territories: %w", err)
 				}
-				if len(territories.Data) > 0 {
-					included, err := json.Marshal(territories.Data)
+				territoryData := territories.Data
+				if *territoryLimit == 0 {
+					all, err := asc.PaginateAll(requestCtx, territories, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+						return client.GetAppTagTerritories(ctx, trimmedID, asc.NextURL[asc.TerritoriesOption](nextURL))
+					})
+					if err != nil {
+						return fmt.Errorf("app-tags view: failed to fetch territories: %w", err)
+					}
+					typed, ok := all.(*asc.TerritoriesResponse)
+					if !ok {
+						return fmt.Errorf("app-tags view: unexpected territories response type %T", all)
+					}
+					territoryData = typed.Data
+				}
+				if len(territoryData) > 0 {
+					included, err := json.Marshal(territoryData)
 					if err != nil {
 						return fmt.Errorf("app-tags view: %w", err)
 					}
