@@ -234,10 +234,7 @@ func ValidateExportOptionsMethodSigningStyle(method, signingStyle string) error 
 
 func normalizeExportOptionsGenerateOptions(opts ExportOptionsGenerateOptions) ExportOptionsGenerateOptions {
 	opts.ArchivePath = normalizeDirectoryPath(opts.ArchivePath)
-	opts.OutputPath = strings.TrimSpace(opts.OutputPath)
-	if opts.OutputPath != "" {
-		opts.OutputPath = filepath.Clean(opts.OutputPath)
-	}
+	opts.OutputPath = normalizeDirectoryPath(opts.OutputPath)
 	opts.Method = strings.ToLower(strings.TrimSpace(opts.Method))
 	if opts.Method == "" {
 		opts.Method = exportOptionsMethodAppStoreConnect
