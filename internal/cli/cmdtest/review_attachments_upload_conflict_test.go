@@ -19,17 +19,18 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 	const (
 		conflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"conflict","detail":"conflict"}]}`
 		withOps      = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17,"uploadOperations":[{"method":"PUT","url":"https://upload.example/att-1","length":17,"offset":0}]}}}`
+		failed       = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17,"assetDeliveryState":{"state":"FAILED","errors":[{"code":"FILE_CORRUPT","description":"The file is damaged."}]}}}}`
 		withoutOps   = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17}}}`
 	)
 	tests := []struct {
-		name                                        string
-		createStatus                                int
-		createBody                                  string
-		transferFails, commitConflicts, deleteFails bool
-		wantExit                                    int
-		wantType                                    string
-		wantDeletes, wantCommits                    int
-		wantStderr, wantJSONHint                    string
+		name                                                     string
+		createStatus                                             int
+		createBody                                               string
+		transferFails, commitConflicts, deleteFails, commitFails bool
+		wantExit                                                 int
+		wantType                                                 string
+		wantDeletes, wantCommits                                 int
+		wantStderr, wantJSONHint                                 string
 	}{
 		{
 			name: "create conflict", createStatus: http.StatusConflict, createBody: conflictBody, wantExit: cmd.ExitConflict, wantType: "resource_conflict",
@@ -47,6 +48,10 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 		{
 			name: "commit conflict keeps the reservation", createStatus: http.StatusCreated, createBody: withOps, commitConflicts: true, wantExit: cmd.ExitConflict, wantType: "resource_conflict", wantCommits: 1,
 			wantStderr: "Hint: App Store Connect refused to finish this attachment. Check its state with `asc review attachments-get --id ATTACHMENT_ID`.", wantJSONHint: "asc review attachments-delete --id ATTACHMENT_ID --confirm",
+		},
+		{
+			name: "commit answered with a FAILED state", createStatus: http.StatusCreated, createBody: withOps, commitFails: true, wantExit: cmd.ExitError, wantType: "request_failed", wantCommits: 1,
+			wantStderr: "App Store Connect marked attachment att-1 as FAILED: FILE_CORRUPT (The file is damaged.)", wantJSONHint: "asc review attachments-get --id ATTACHMENT_ID",
 		},
 		{
 			name: "failed delete keeps the upload failure's exit code", createStatus: http.StatusCreated, createBody: withoutOps, deleteFails: true, wantExit: cmd.ExitError, wantType: "request_failed", wantDeletes: 1,
@@ -80,6 +85,9 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 					commits++
 					if test.commitConflicts {
 						return screenshotsUploadJSONResponse(http.StatusConflict, conflictBody)
+					}
+					if test.commitFails {
+						return screenshotsUploadJSONResponse(http.StatusOK, failed)
 					}
 					return screenshotsUploadJSONResponse(http.StatusOK, withOps)
 				case req.Method == http.MethodDelete && req.URL.Path == "/v1/appStoreReviewAttachments/att-1":
