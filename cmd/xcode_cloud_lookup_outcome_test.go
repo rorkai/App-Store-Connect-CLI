@@ -22,7 +22,7 @@ func TestRunXcodeCloudLookupFailuresAreClassified(t *testing.T) {
 		twoWorkflows = `{"data":[{"type":"ciWorkflows","id":"wf-1","attributes":{"name":"CI"}},{"type":"ciWorkflows","id":"wf-2","attributes":{"name":"ci"}}],"links":{}}`
 		mainRef      = `{"data":[{"type":"scmGitReferences","id":"ref-1","attributes":{"name":"main","canonicalName":"refs/heads/main"}}],"links":{}}`
 		twoMainRefs  = `{"data":[{"type":"scmGitReferences","id":"ref-1","attributes":{"name":"main","canonicalName":"refs/heads/main"}},{"type":"scmGitReferences","id":"ref-2","attributes":{"name":"main","canonicalName":"refs/tags/main"}}],"links":{}}`
-		setUpHint    = "Hint: This app does not use Xcode Cloud yet. Create its first workflow in Xcode; asc and App Store Connect cannot create the first one.\n"
+		setUpHint    = "Hint: Check the app with asc apps view --id APP_ID. If it is the right one, it does not use Xcode Cloud yet: create its first workflow in Xcode, because asc and App Store Connect cannot create the first one.\n"
 	)
 	runArgs := func(workflow, branch string) []string {
 		return []string{"xcode-cloud", "run", "--app", "123456789", "--workflow", workflow, "--branch", branch, "--output", "json"}

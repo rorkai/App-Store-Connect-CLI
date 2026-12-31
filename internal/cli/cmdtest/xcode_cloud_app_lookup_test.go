@@ -161,7 +161,7 @@ func TestXcodeCloudWithoutProductCarriesTheNextStepInJSON(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 
 	_, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "xcode-cloud", "workflows", "--app", "123456789")
-	const want = `"hint":"This app does not use Xcode Cloud yet. Create its first workflow in Xcode; asc and App Store Connect cannot create the first one."`
+	const want = `"hint":"Check the app with asc apps view --id APP_ID. If it is the right one, it does not use Xcode Cloud yet: create its first workflow in Xcode, because asc and App Store Connect cannot create the first one."`
 	if code != cmd.ExitError || !strings.Contains(stderr, want) {
 		t.Fatalf("exit = %d, stderr = %q; want 1 and %s", code, stderr, want)
 	}
