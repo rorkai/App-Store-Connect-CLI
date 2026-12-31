@@ -580,6 +580,9 @@ func TestRunSubscriptionsPricesSetApprovedSubscriptionWithoutStartDateHintsStart
 	if !strings.Contains(run.stderr, "Hint:") || !strings.Contains(run.stderr, "--start-date YYYY-MM-DD") {
 		t.Fatalf("stderr=%q, want --start-date Hint line", run.stderr)
 	}
+	if strings.Contains(run.stderr, "equalize") {
+		t.Fatalf("stderr=%q, must not advise a command that changes UPFRONT prices everywhere", run.stderr)
+	}
 }
 
 func TestRunSubscriptionsIntroductoryOffersNotFoundRecovery(t *testing.T) {

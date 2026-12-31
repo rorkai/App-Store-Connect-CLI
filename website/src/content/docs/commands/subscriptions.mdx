@@ -705,6 +705,7 @@ asc subscriptions pricing prices set \
 * `--start-date` - Price change start date (`YYYY-MM-DD`)
 * `--preserved` - Preserve existing customer pricing
 * `--plan-type` - Billing plan: `MONTHLY` or `UPFRONT`. Omit it to send no plan type. `MONTHLY` cannot be combined with `--force`, USA, or Singapore
+* `--force` - When the territory already has the selected price, re-save the equalized prices of every territory. Otherwise only that territory's price is set, and a note on stderr says so
 * `--refresh` - Force refresh of tier cache
 * `--additional-price-tiers` - JSON file of additional quantity tiers for an `UPFRONT` price. Use `-` to read from stdin
 

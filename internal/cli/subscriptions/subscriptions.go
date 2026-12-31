@@ -1694,7 +1694,7 @@ func newSubscriptionsPricesAddCommand(d *shared.Deps) *ffcli.Command {
 	startDate := fs.String("start-date", "", "Start date (YYYY-MM-DD)")
 	preserved := fs.Bool("preserved", false, "Preserve existing prices")
 	planType := fs.String("plan-type", "", "Billing plan: MONTHLY or UPFRONT (default Apple's UPFRONT)")
-	force := fs.Bool("force", false, "Re-save the complete equalized price matrix even when the selected price is unchanged")
+	force := fs.Bool("force", false, "When the territory already has the selected price, re-save the equalized prices of every territory")
 	refresh := fs.Bool("refresh", false, "Force refresh of tier cache")
 	output := d.BindOutputFlags(fs)
 
@@ -1718,7 +1718,9 @@ asc subscriptions pricing derive with another subscription's prices.
 
 By default, an identical existing price is returned without sending another
 write. Use --force with --territory to rebuild and atomically re-save the full
-equalized price matrix when repairing Apple's MISSING_METADATA state.
+equalized price matrix when repairing Apple's MISSING_METADATA state. This works
+only when that territory already has the selected price; otherwise the command
+sets the price of that one territory and says so on stderr.
 
 Use --additional-price-tiers with a JSON array of {"minQuantity": 10,
 "subscriptionPricePointId": "PRICE_POINT_ID"} objects. Supply up to four tiers
@@ -1887,6 +1889,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 				if err != nil {
 					return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to set initial price", attrs.StartDate, err)
 				}
+				noteSkippedPriceMatrix(d, *force, territoryID)
 				return d.PrintOutput(subResp, *output.Output, *output.Pretty)
 			}
 
@@ -1945,7 +1948,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 					return client.SetSubscriptionPriceMatrix(requestCtx, id, matrix)
 				})
 				if matrixErr != nil {
-					return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to re-save price matrix", attrs.StartDate, matrixErr)
+					return fmt.Errorf("subscriptions prices add: failed to re-save price matrix: %w", matrixErr)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -1973,9 +1976,18 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 				}
 				return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to create", attrs.StartDate, err)
 			}
+			noteSkippedPriceMatrix(d, *force, territoryID)
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
+	}
+}
+
+// noteSkippedPriceMatrix says that --force wrote one territory because no
+// existing price matched the selected one.
+func noteSkippedPriceMatrix(d *shared.Deps, force bool, territoryID string) {
+	if force {
+		fmt.Fprintf(d.IO.ErrOut, "Note: --force did not re-save the prices of every territory, because no existing price in %s has this price point, start date and preserved setting; only the price in %s was set.\n", territoryID, territoryID)
 	}
 }
 
@@ -1984,7 +1996,7 @@ func wrapSubscriptionPriceWriteError(operation, startDate string, err error) err
 	if strings.TrimSpace(startDate) == "" && isApprovedInitialPriceConflict(err) {
 		return &shared.HintedError{
 			Err:  shared.WithDiagnostic(wrapped, shared.DiagnosticRequiredInputMissing, "--start-date"),
-			Hint: "This subscription is already approved; pass a future --start-date YYYY-MM-DD (or, to price all storefronts together, run `asc subscriptions pricing equalize --subscription-id SUB_ID --base-price PRICE --base-territory USA --auto-start-date --confirm`).",
+			Hint: "This subscription is already approved, so a new price needs a start date: rerun the same command with --start-date YYYY-MM-DD, a date after today in US Pacific time.",
 		}
 	}
 	return wrapped

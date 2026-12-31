@@ -702,6 +702,24 @@ func TestSubscriptionsPricesAdd_ForceResavesCompletePriceMatrix(t *testing.T) {
 	}
 }
 
+// --force rebuilds the prices of every territory only when the selected price
+// already exists. Any other run writes one territory and has to say so.
+func TestSubscriptionsPricesAdd_ForceNamesTheOneTerritoryItWrote(t *testing.T) {
+	setupAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/subscriptions/8000000003/relationships/prices"), asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"existing-price-1"}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/subscriptions/8000000003/prices", "filter[territory]=FRA", "include=subscriptionPricePoint,territory,additionalPriceTiers", "limit=200"), asctest.JSON(http.StatusOK, subscriptionPriceListFixture("PP_OLD", "FRA", "")))
+	reg.Register(asctest.POST("/v1/subscriptionPrices"), asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"new-price","attributes":{}}}`))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "subscriptions", "pricing", "prices", "set", "--subscription-id", "8000000003", "--price-point", "PP_NEW", "--territory", "France", "--force")
+	if err != nil || !strings.Contains(stdout, `"id":"new-price"`) {
+		t.Fatalf("stdout = %q, stderr = %q, err = %v", stdout, stderr, err)
+	}
+	if !strings.Contains(stderr, "Note: --force did not re-save the prices of every territory") || !strings.Contains(stderr, "only the price in FRA was set") {
+		t.Fatalf("stderr = %q, want a note that only FRA was written", stderr)
+	}
+}
+
 func TestSubscriptionsPricesAdd_ForceRejectsInvalidBoolean(t *testing.T) {
 	assertUsageExit(t, []string{
 		"subscriptions", "pricing", "prices", "set",
