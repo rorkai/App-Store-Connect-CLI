@@ -52,7 +52,7 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 	var requestsMu sync.Mutex
 	var requests []string
 	var lateSizeMismatch atomic.Bool
-	var onInstances atomic.Pointer[func()]
+	var onInstances, onLateSegments atomic.Pointer[func()]
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requestsMu.Lock()
 		requests = append(requests, req.URL.Path+"?"+req.URL.RawQuery)
@@ -86,6 +86,9 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 			size := 0
 			if id == "i-late" && lateSizeMismatch.Load() {
 				size = 1
+				if hook := onLateSegments.Swap(nil); hook != nil {
+					(*hook)()
+				}
 			}
 			fmt.Fprintf(w, `{"data":[{"type":"analyticsReportSegments","id":"seg-%s","attributes":{"url":"https://mzstatic.com/%s.gz","sizeInBytes":%d}}],"links":{}}`, id, id, size)
 		case "/i-early.gz?", "/i-late.gz?":
@@ -115,7 +118,21 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed download left output directory: %v", err)
 	}
-	if err := os.Mkdir(destination, 0o755); err != nil {
+	// A file that someone else puts into the new directory must survive the cleanup.
+	notes := filepath.Join(destination, "notes.txt")
+	addNotes := func() {
+		if err := os.WriteFile(notes, []byte("mine"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	onLateSegments.Store(&addNotes)
+	if _, stderr, code = runAnalyticsResolve(t, server, args...); code != rootcmd.ExitError || !strings.Contains(stderr, "size mismatch") || !strings.Contains(stderr, "notes.txt") {
+		t.Fatalf("failed download beside another file: code=%d stderr=%q", code, stderr)
+	}
+	if entries, err := os.ReadDir(destination); err != nil || len(entries) != 1 || entries[0].Name() != "notes.txt" {
+		t.Fatalf("failed download left %v (%v), want only notes.txt", entries, err)
+	}
+	if err := os.Remove(notes); err != nil {
 		t.Fatal(err)
 	}
 	if _, stderr, code = runAnalyticsResolve(t, server, args...); code != rootcmd.ExitError || !strings.Contains(stderr, "size mismatch") {

@@ -204,8 +204,7 @@ func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPull
 	}
 	opts.Output = output
 
-	existing, err := readAppRegistry(d, path)
-	if err != nil {
+	if _, err := readAppRegistry(d, path); err != nil {
 		return fmt.Errorf("apps registry pull: %w", err)
 	}
 
@@ -235,6 +234,11 @@ func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPull
 		return fmt.Errorf("apps registry pull: unexpected apps response type %T", response)
 	}
 
+	// Read the file again: it can have been edited while the apps were fetched.
+	existing, err := readAppRegistry(d, path)
+	if err != nil {
+		return fmt.Errorf("apps registry pull: %w", err)
+	}
 	result, registry, err := mergeAppRegistry(existing, appsResponse.Data, opts.PruneMissing)
 	if err != nil {
 		return fmt.Errorf("apps registry pull: %w", err)

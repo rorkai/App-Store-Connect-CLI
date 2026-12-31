@@ -3,6 +3,7 @@ package optimize
 import (
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/ads"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 func TestBuildSearchPlanJoinsOfficialEvidenceWithoutInventingMissingValues(t *testing.T) {
@@ -284,6 +286,42 @@ func TestWriteSearchPlanArtifactsKeepsOldPlanWhenOneFileCannotBeReplaced(t *test
 	}
 	if data, err := os.ReadFile(reportPath); err != nil || string(data) != "old" {
 		t.Fatalf("report = %q (%v), want the old report", data, err)
+	}
+}
+
+// A disk that fills up in the middle must not leave a new file of the plan
+// next to old ones.
+func TestReplaceSearchPlanFilesKeepsOldPlanWhenOneFileDoesNotFit(t *testing.T) {
+	dir := t.TempDir()
+	root, err := rootfs.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	files := []searchPlanFile{{name: "a.csv", data: []byte("new")}, {name: "report.json", data: []byte("new")}}
+	for _, file := range files {
+		if err := os.WriteFile(filepath.Join(dir, file.name), []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	diskFull := errors.New("no space left on device")
+	written := 0
+	full := root.WithBeforePublish(func() error {
+		if written++; written == len(files) {
+			return diskFull
+		}
+		return nil
+	})
+	if err := replaceSearchPlanFiles(full, files); !errors.Is(err, diskFull) {
+		t.Fatalf("error = %v, want %v", err, diskFull)
+	}
+	for _, file := range files {
+		if data, err := os.ReadFile(filepath.Join(dir, file.name)); err != nil || string(data) != "old" {
+			t.Fatalf("%s = %q (%v), want the old plan", file.name, data, err)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != len(files) {
+		t.Fatalf("folder holds %v (%v), want only the old plan", entries, err)
 	}
 }
 

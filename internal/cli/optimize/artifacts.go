@@ -2,9 +2,11 @@ package optimize
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,14 +56,12 @@ func writeSearchPlanArtifacts(directory string, report SearchPlanReport) ([]stri
 		return nil, err
 	}
 
-	files := []struct {
-		name string
-		data []byte
-	}{
-		{name: searchPlanReportArtifact, data: reportData},
+	// The report names the other files, so it comes last.
+	files := []searchPlanFile{
 		{name: searchPlanMetadataArtifact, data: metadataData},
 		{name: searchPlanExactKeywordsArtifact, data: exactData},
 		{name: searchPlanNegativeKeywordsArtifact, data: negativeData},
+		{name: searchPlanReportArtifact, data: reportData},
 	}
 	// A file that cannot be replaced must not leave the others half new.
 	for _, file := range files {
@@ -69,12 +69,47 @@ func writeSearchPlanArtifacts(directory string, report SearchPlanReport) ([]stri
 			return nil, fmt.Errorf("write optimization artifact %q: %w", filepath.Join(directory, file.name), err)
 		}
 	}
-	for _, file := range files {
-		if err := root.WriteFilePreservingMode(file.name, file.data, 0o644); err != nil {
-			return nil, fmt.Errorf("write optimization artifact %q: %w", filepath.Join(directory, file.name), err)
-		}
+	if err := replaceSearchPlanFiles(root, files); err != nil {
+		return nil, fmt.Errorf("write optimization artifacts in %q: %w", directory, err)
 	}
 	return report.Artifacts, nil
+}
+
+type searchPlanFile struct {
+	name string
+	data []byte
+}
+
+// replaceSearchPlanFiles first writes every file under a temporary name. A
+// folder that has no space for the whole plan then keeps its previous plan,
+// not a mix of both.
+func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) error {
+	reserved := make([]string, len(files))
+	defer func() {
+		for _, name := range reserved {
+			if name != "" {
+				_ = os.Remove(filepath.Join(root.Path(), name))
+			}
+		}
+	}()
+	for i, file := range files {
+		name := ".asc-search-plan-" + rand.Text() + ".tmp"
+		if err := root.CreateNewFile(name, file.data, 0o600); err != nil {
+			return fmt.Errorf("%s: %w", file.name, err)
+		}
+		reserved[i] = name
+	}
+	for i, file := range files {
+		// Its space goes to the final file, which keeps the mode of the old one.
+		if err := os.Remove(filepath.Join(root.Path(), reserved[i])); err != nil {
+			return fmt.Errorf("%s: %w", file.name, err)
+		}
+		reserved[i] = ""
+		if err := root.WriteFilePreservingMode(file.name, file.data, 0o644); err != nil {
+			return fmt.Errorf("%s: %w", file.name, err)
+		}
+	}
+	return nil
 }
 
 func canonicalSearchPlanJSON(value any) ([]byte, error) {
