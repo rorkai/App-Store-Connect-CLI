@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -131,7 +130,7 @@ func loadPublishVersionMetadata(dir, version string) (map[string]map[string]stri
 		return nil, nil, err
 	}
 
-	entries, err := os.ReadDir(versionDir)
+	entries, err := metadata.ReadMetadataDir(filepath.Dir(filepath.Dir(versionDir)), "version", filepath.Base(versionDir))
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to read %s: %w", versionDir, err)
 	}

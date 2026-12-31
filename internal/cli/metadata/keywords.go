@@ -231,7 +231,7 @@ func resolveExistingVersionLocalizationPath(d *shared.Deps, dir string, version 
 		return "", err
 	}
 	versionPath := filepath.Join(strings.TrimSpace(dir), versionDirName, resolvedVersion)
-	entries, err := os.ReadDir(versionPath)
+	entries, err := ReadMetadataDir(strings.TrimSpace(dir), versionDirName, resolvedVersion)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return canonicalPath, nil
