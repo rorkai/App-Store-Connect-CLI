@@ -324,6 +324,9 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 		if strings.TrimSpace(localization.Keywords) == "" {
 			continue
 		}
+		if err := shared.RejectValueReference("keywords", localization.Keywords); err != nil {
+			return nil, localizationSchemaUsageError(d, versionDirName, path, err)
+		}
 		states[locale] = buildMetadataKeywordLocalState(locale, path, localization)
 	}
 	if len(states) == 0 {

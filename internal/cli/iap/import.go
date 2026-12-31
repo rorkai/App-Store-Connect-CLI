@@ -245,6 +245,9 @@ func validateIAPImportProduct(d *shared.Deps, root rootfs.Root, raw iapImportPro
 	if product.ReferenceName == "" {
 		return iapImportProduct{}, "", d.MissingUsageErrorf("iap import: products[%d]: referenceName is required", index)
 	}
+	if err := shared.RejectValueReference("referenceName", product.ReferenceName); err != nil {
+		return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d]: %v", index, err)
+	}
 	if !slices.Contains(asc.ValidIAPTypes, product.Type) {
 		return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d]: type must be one of: %s", index, strings.Join(asc.ValidIAPTypes, ", "))
 	}
