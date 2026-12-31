@@ -127,7 +127,7 @@ Examples:
 				return d.InvalidUsageError("price filtering is not supported with --stream")
 			}
 
-			territoryFilter, err := shared.NormalizeASCTerritoryFlagCSV("--territory", *territory)
+			territoryFilter, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
 				return d.UsageErr(err)
 			}

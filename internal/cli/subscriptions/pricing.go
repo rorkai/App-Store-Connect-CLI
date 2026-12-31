@@ -43,8 +43,8 @@ type subscriptionPriceSummary struct {
 	ProceedsYear2      *subMoney `json:"proceedsYear2,omitempty"`
 	// priceErr is why a subscription with a price has no CurrentPrice.
 	priceErr error
-	// startsOn is set when CurrentPrice is a scheduled price that is not in
-	// effect yet.
+	// startsOn is set when CurrentPrice and the proceeds belong to a scheduled
+	// price that is not in effect yet.
 	startsOn string
 }
 
@@ -169,12 +169,15 @@ func buildSubscriptionsPricingSummaryCommand(d *shared.Deps,
 				return fmt.Errorf("subscriptions pricing: %w", err)
 			}
 			for i, summary := range summaries {
-				if summary.priceErr != nil {
-					fmt.Fprintf(d.IO.ErrOut, "Warning: subscription %s has a current price that is not shown: %v\n", summary.ID, summary.priceErr)
-				}
-				if summary.startsOn != "" && summary.CurrentPrice != nil {
-					fmt.Fprintf(d.IO.ErrOut, "Note: subscription %s has no current price in %s; %s %s starts on %s.\n", summary.ID, territoryFilter, summary.CurrentPrice.Amount, summary.CurrentPrice.Currency, summary.startsOn)
+				if summary.startsOn != "" {
+					next := "a price"
+					if summary.CurrentPrice != nil {
+						next = summary.CurrentPrice.Amount + " " + summary.CurrentPrice.Currency
+					}
+					fmt.Fprintf(d.IO.ErrOut, "Note: subscription %s has no current price in %s; %s starts on %s.\n", summary.ID, territoryFilter, next, summary.startsOn)
 					summaries[i].CurrentPrice, summaries[i].Proceeds, summaries[i].ProceedsYear2 = nil, nil, nil
+				} else if summary.priceErr != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: subscription %s has a current price that is not shown: %v\n", summary.ID, summary.priceErr)
 				}
 			}
 
