@@ -66,7 +66,7 @@ func newWebCapabilityRequestsViewCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Read one of Apple's capability request forms. JSON output has every question
 with its name, type, options and limits, the page's other text in reading order,
 including any terms, and a version for ` + "`submit`" + `; so do table and markdown output.
-It leaves out account details. ` + "`default`" + ` is what Apple's page fills in; it is sent
+It leaves out your name, email address and team ID. ` + "`default`" + ` is what Apple's page fills in; it is sent
 for a question left out of the answers.
 
 A question with ` + "`conditional`" + ` true starts hidden. Apple's page shows it depending
@@ -141,6 +141,9 @@ func newWebCapabilityRequestsSubmitCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Answer a request form and send it to Apple.",
 		LongHelp: `Send one of Apple's capability request forms as the signed-in Account Holder.
 Sending it accepts the terms the form shows; read them with ` + "`view`" + ` first.
+
+The request is for the team of your web session, unless --developer-team names
+another one. ` + "`--dry-run`" + ` shows which team that is, as ` + "`teamId`" + `.
 
 --answers is a JSON object of field names to a string, or to a list of strings
 for a field with ` + "`multiple`" + ` true. Options are given by their value.

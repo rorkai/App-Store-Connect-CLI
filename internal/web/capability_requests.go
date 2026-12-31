@@ -74,7 +74,25 @@ func ParseCapabilityRequestAnswers(data []byte) (map[string][]string, error) {
 		return nil, fmt.Errorf("answers must be a JSON object: %w", err)
 	}
 	answers := make(map[string][]string, len(raw))
-	for name, value := range raw {
+	// The map keeps only the last of two answers to one question, so read the
+	// checked object again in order.
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if _, err := decoder.Token(); err != nil {
+		return nil, fmt.Errorf("answers must be a JSON object: %w", err)
+	}
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, fmt.Errorf("answers must be a JSON object: %w", err)
+		}
+		name, _ := token.(string)
+		if _, repeated := answers[name]; repeated {
+			return nil, fmt.Errorf("%q is answered twice; keep one answer", name)
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return nil, fmt.Errorf("answers must be a JSON object: %w", err)
+		}
 		var one *string
 		if err := json.Unmarshal(value, &one); err == nil {
 			answers[name] = nil
