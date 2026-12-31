@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -259,6 +260,14 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	var order []string
 	if set.ID != "" {
 		existing, order, err = readScreenshotInventory(ctx, cfg.Client, set.ID, cfg.RequestContext)
+		for range screenshotListedTwiceReads {
+			if err != nil || previous != nil || !screenshotListedTwice(existing, plan.Checksums) {
+				break
+			}
+			if err = waitToReadScreenshotsAgain(ctx, cfg.Deps); err == nil {
+				existing, order, err = readScreenshotInventory(ctx, cfg.Client, set.ID, cfg.RequestContext)
+			}
+		}
 		if err != nil {
 			return asc.AppScreenshotUploadResult{}, err
 		}
@@ -325,6 +334,12 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return previous.blockedResume(artifactPath, item.Attributes.FileName, err)
 		}
 		checksum, valid := replacementChecksum(item.Attributes.SourceFileChecksum)
+		if previous == nil && state == "COMPLETE" && checksum == "" {
+			// App Store Connect has no source checksum for some finished
+			// screenshots, so this one matches no local file and is replaced.
+			verified = append(verified, item)
+			continue
+		}
 		if !valid || state != "COMPLETE" {
 			return asc.AppScreenshotUploadResult{}, screenshotReplacementNotReady(fmt.Errorf("cannot verify screenshot %s: replacement requires COMPLETE assets with source checksums; finish or inspect the existing upload first", item.ID))
 		}
@@ -447,7 +462,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	}
 	for len(plan.Remove) > 0 {
 		item := plan.Remove[0]
-		if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.AssetID); err != nil {
+		if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.AssetID); err != nil && !asc.IsNotFound(err) {
 			removalFailure.FailedPhase = "delete"
 			removalFailure.FileName = item.FileName
 			return finish(err)
@@ -472,8 +487,19 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	desired := orderAssetIDsForLocalFiles(nil, cfg.Files, kept, progress.Results)
 	progress.OrderedIDs = desired
 	inventory, current, err := replacementInventory(uploadCtx, cfg, set.ID)
+	for range screenshotListedTwiceReads {
+		if err != nil || len(current) <= len(desired) || !screenshotListedTwice(inventory, plan.Checksums) {
+			break
+		}
+		if err = waitToReadScreenshotsAgain(uploadCtx, cfg.Deps); err == nil {
+			inventory, current, err = replacementInventory(uploadCtx, cfg, set.ID)
+		}
+	}
 	if err != nil {
 		return finish(err)
+	}
+	if extra := screenshotsListedTwice(inventory, desired); len(extra) > 0 {
+		return finish(screenshotStateConflict(fmt.Errorf("App Store Connect lists the same picture under several IDs: %s", strings.Join(extra, "; "))))
 	}
 	if len(current) != len(desired) {
 		return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement ordering")))
@@ -505,6 +531,64 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		return finish(progress.failUndelivered(inventory))
 	}
 	return finish(nil)
+}
+
+// One picture may be listed under two IDs for a while, so a replacement reads
+// the set again before it reports copies.
+const (
+	screenshotListedTwiceReads = 3
+	screenshotListedTwiceDelay = 5 * time.Second
+)
+
+func waitToReadScreenshotsAgain(ctx context.Context, d *shared.Deps) error {
+	select {
+	case <-d.After(screenshotListedTwiceDelay):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// screenshotListedTwice reports whether two screenshots match one local file. A
+// second one without a source checksum is recognized by its file name.
+func screenshotListedTwice(inventory []asc.Resource[asc.AppScreenshotAttributes], localChecksums map[string]string) bool {
+	seen := make(map[string]bool, len(localChecksums))
+	for _, checksum := range localChecksums {
+		seen[strings.ToLower(checksum)] = false
+	}
+	names := make(map[string]bool)
+	for _, item := range inventory {
+		checksum := strings.ToLower(strings.TrimSpace(item.Attributes.SourceFileChecksum))
+		found, local := seen[checksum]
+		if found {
+			return true
+		}
+		if local {
+			seen[checksum] = true
+			names[item.Attributes.FileName] = true
+		}
+	}
+	return slices.ContainsFunc(inventory, func(item asc.Resource[asc.AppScreenshotAttributes]) bool {
+		return strings.TrimSpace(item.Attributes.SourceFileChecksum) == "" && names[item.Attributes.FileName]
+	})
+}
+
+// screenshotsListedTwice names each screenshot that is not in desired but has
+// the file name and checksum of one that is, together with that one.
+func screenshotsListedTwice(inventory []asc.Resource[asc.AppScreenshotAttributes], desired []string) []string {
+	var listed []string
+	for _, item := range inventory {
+		if slices.Contains(desired, item.ID) || strings.TrimSpace(item.Attributes.SourceFileChecksum) == "" {
+			continue
+		}
+		for _, own := range inventory {
+			if slices.Contains(desired, own.ID) && own.Attributes.FileName == item.Attributes.FileName && strings.EqualFold(own.Attributes.SourceFileChecksum, item.Attributes.SourceFileChecksum) {
+				listed = append(listed, fmt.Sprintf("%q as %q and %q", item.Attributes.FileName, own.ID, item.ID))
+				break
+			}
+		}
+	}
+	return listed
 }
 
 // failUndelivered moves uploaded screenshots that App Store Connect has since
