@@ -33,6 +33,7 @@ func TestArtifactsDownloadRetries(t *testing.T) {
 		{name: "cancelled body", partial: true, cancel: true, wantAttempts: 1},
 		{name: "retry budget", status: 500, permanent: true, wantAttempts: 3},
 		{name: "forbidden", status: 403, wantAttempts: 1},
+		{name: "partial content", status: 206, wantAttempts: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "2")
