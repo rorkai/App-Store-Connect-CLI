@@ -1059,6 +1059,9 @@ func commitAndWaitForScreenshotDelivery(ctx context.Context, stderr io.Writer, c
 			return "", err
 		}
 		state := strings.ToUpper(strings.TrimSpace(delivery.State))
+		if state == "FAILED" {
+			return state, err
+		}
 		if state != "UPLOAD_COMPLETE" && state != "COMPLETE" {
 			return "", err
 		}

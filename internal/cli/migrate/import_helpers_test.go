@@ -377,7 +377,7 @@ func TestUploadScreenshots_ReportsTheIDOfAnUnconfirmedUpload(t *testing.T) {
 	})
 	results, err := uploadScreenshots(context.Background(), migrateTestDeps(), newMigrateUploadTestClient(t), "version-1",
 		map[string]string{"en-US": "loc-1"}, []ScreenshotPlan{{Locale: "en-US", DisplayType: "APP_IPHONE_65", Files: []string{file}}})
-	if err == nil || len(results) != 1 || len(results[0].Pending) != 1 || results[0].Pending[0].AssetID != "shot-1" || results[0].Pending[0].State != "FAILED" {
+	if err == nil || len(results) != 1 || len(results[0].Pending) != 1 || results[0].Pending[0].AssetID != "shot-1" || results[0].Pending[0].State != "FAILED" || !migrateScreenshotsApplied(results) {
 		t.Fatalf("results = %#v, err = %v, want the ID of the failed screenshot", results, err)
 	}
 }
