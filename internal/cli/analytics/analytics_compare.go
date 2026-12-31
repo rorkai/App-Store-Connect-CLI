@@ -529,7 +529,11 @@ func compareMetricFromValues(name, unit, metricLabel string, baselineValue, comp
 		}
 	}
 	if math.IsNaN(baselineValue) || math.IsNaN(comparisonValue) {
-		return compareMetric{Name: name, Unit: unit, Status: "unavailable", Reason: insights.InvalidUnitsReason}
+		reason := insights.InvalidUnitsReason
+		if unit == "currency" {
+			reason = "a sales report row has no valid per-unit amount"
+		}
+		return compareMetric{Name: name, Unit: unit, Status: "unavailable", Reason: reason}
 	}
 	m := compareMetric{
 		Name:       name,
