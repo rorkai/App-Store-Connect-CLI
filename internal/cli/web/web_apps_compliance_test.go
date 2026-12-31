@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -305,5 +307,25 @@ func TestWebAppsComplianceSetReadOnlyRefusesBeforeReadingEvidence(t *testing.T) 
 	err := cmd.Exec(context.Background(), nil)
 	if !errors.Is(err, readonly.ErrRefused) {
 		t.Fatalf("error = %v, want readonly.ErrRefused before the evidence files are opened", err)
+	}
+}
+
+func TestWebAppsComplianceSetReportsApplesRefusal(t *testing.T) {
+	original := resolveSessionFn
+	t.Cleanup(func() { resolveSessionFn = original })
+	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{PublicProviderID: "account-123", Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodGet {
+				return webJSONResponse(req, http.StatusOK, `{"data":[{"id":"req-1","formName":"SECURITYASF395E","status":"PENDING_COLLECT"}]}`), nil
+			}
+			return webJSONResponse(req, http.StatusConflict, `{"errors":[{"code":"STATE_ERROR","detail":"The answer cannot be changed."}]}`), nil
+		})}}, "cache", nil
+	}
+	d, _, _ := newWebTestDeps()
+	err := newWebAppsComplianceSetCommand(d).ParseAndRun(context.Background(), []string{
+		"--app", "app-1", "--requirement", "SECURITY_ASSESSMENT", "--declared", "false", "--confirm",
+	})
+	if err == nil || !strings.Contains(err.Error(), "reason=The answer cannot be changed.") || !strings.Contains(shared.JSONRecoveryHint(err), "asc web apps compliance list") {
+		t.Fatalf("error = %v, hint = %q, want Apple's reason and the read", err, shared.JSONRecoveryHint(err))
 	}
 }

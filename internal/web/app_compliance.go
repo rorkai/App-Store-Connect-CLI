@@ -324,6 +324,13 @@ func appComplianceFileType(file *AppComplianceFile, allowed []string) (string, e
 	return fileType, nil
 }
 
+// isAppComplianceAnswer reports a request that carries an App Compliance
+// answer. It holds nothing but the caller's own answer, so Apple's reason for
+// a refusal can be shown.
+func isAppComplianceAnswer(method, path string) bool {
+	return method != http.MethodGet && strings.HasPrefix(path, "/ppm/compliancerequirements/")
+}
+
 // SetAppComplianceDeclaration answers one App Compliance requirement. It
 // fills the form the way the website does: each answer is posted as a draft,
 // the form replies with the fields that answer opens, and the declaration is
