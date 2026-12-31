@@ -92,7 +92,10 @@ func TestBuildsWaitByBuildIDFollowsBuildUpload(t *testing.T) {
 	})
 
 	t.Run("upload of another app", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 		reg := asctest.NewRegistry(t)
+		reg.Install()
 		reg.Register(asctest.GET("/v1/builds/upload-1/relationships/app"), asctest.JSON(http.StatusNotFound, missing("builds")))
 		reg.Register(asctest.GET("/v1/builds/upload-1", "include=buildUpload,preReleaseVersion"), asctest.JSON(http.StatusNotFound, missing("builds")))
 		reg.Register(asctest.GET("/v1/buildUploads/upload-1", "include=build"),
@@ -101,7 +104,7 @@ func TestBuildsWaitByBuildIDFollowsBuildUpload(t *testing.T) {
 			asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"PROCESSING"}}}`))
 		reg.Register(asctest.GET("/v1/builds/build-1/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"200000002"}}`))
 
-		_, _, err := runRootWithDeps(t, stubClient(t, reg), append(args, "--app", "100000001")...)
+		_, _, err := runCommandOnFakeClock(t, append(args, "--app", "100000001"))
 		if err == nil || !strings.Contains(err.Error(), `build "build-1" belongs to app "200000002", not "100000001"`) {
 			t.Fatalf("error = %v, want the upload's build refused before its processing ends", err)
 		}
