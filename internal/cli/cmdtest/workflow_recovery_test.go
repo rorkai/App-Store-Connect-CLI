@@ -43,22 +43,6 @@ func TestWorkflowRun_ResumeCommandKeepsTheRunsProtectionAndVariables(t *testing.
 	}
 }
 
-// TestWorkflowRun_EmptyResumeStartsNothing covers --resume "$RUN_ID" with an
-// unset variable, which must not start a new run and repeat finished steps.
-func TestWorkflowRun_EmptyResumeStartsNothing(t *testing.T) {
-	dir := t.TempDir()
-	ledger := filepath.Join(dir, "ledger")
-	path := writeWorkflowJSON(t, dir, `{"workflows": {"ship": {"steps": ["echo sent >> `+ledger+`"]}}}`)
-
-	_, stderr, code := runWithDeps(t, nil, "workflow", "run", "--file", path, "--resume", " ", "ship")
-	if code != rootcmd.ExitUsage || !strings.Contains(stderr, "--resume requires a value") {
-		t.Errorf("exit %d, stderr %q", code, stderr)
-	}
-	if _, err := os.Stat(ledger); !os.IsNotExist(err) {
-		t.Errorf("a step ran: %v", err)
-	}
-}
-
 // TestWorkflowRun_FileFollowsLinkBeforeParentFolder covers --file link/../x: it
 // must run the file the system opens, not one beside the link.
 func TestWorkflowRun_FileFollowsLinkBeforeParentFolder(t *testing.T) {
@@ -85,5 +69,21 @@ func TestWorkflowRun_FileFollowsLinkBeforeParentFolder(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"echo linked"`) || !strings.Contains(stdout, filepath.Join(releases, ".asc", "runs")) {
 		t.Errorf("ran another workflow file or saved its run elsewhere: %s", stdout)
+	}
+}
+
+// TestWorkflowRun_EmptyResumeStartsNothing covers --resume "$RUN_ID" with an
+// unset variable, which must not start a new run and repeat finished steps.
+func TestWorkflowRun_EmptyResumeStartsNothing(t *testing.T) {
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "ledger")
+	path := writeWorkflowJSON(t, dir, `{"workflows": {"ship": {"steps": ["echo sent >> `+ledger+`"]}}}`)
+
+	_, stderr, code := runWithDeps(t, nil, "workflow", "run", "--file", path, "--resume", " ", "ship")
+	if code != rootcmd.ExitUsage || !strings.Contains(stderr, "--resume requires a value") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+	if _, err := os.Stat(ledger); !os.IsNotExist(err) {
+		t.Errorf("a step ran: %v", err)
 	}
 }
