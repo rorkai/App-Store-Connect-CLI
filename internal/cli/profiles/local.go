@@ -3,6 +3,7 @@ package profiles
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
@@ -60,9 +61,9 @@ type localProfile struct {
 	Path      string    `json:"path"`
 	Expired   bool      `json:"expired"`
 
-	// info and data are the file as the scan read it.
-	info os.FileInfo
-	data []byte
+	// info and digest are the file as the scan read it.
+	info   os.FileInfo
+	digest [sha256.Size]byte
 }
 
 type localInstallResult struct {
@@ -730,7 +731,7 @@ func scanLocalProfiles(installDir string, now time.Time) ([]localProfile, []loca
 			Path:      fullPath,
 			Expired:   isExpired(parsed.ExpirationDate, now),
 			info:      openedInfo,
-			data:      data,
+			digest:    sha256.Sum256(data),
 		})
 	}
 
@@ -757,14 +758,14 @@ var deleteLocalProfileFile = func(item localProfile) error {
 	}
 	defer root.Close()
 	name := filepath.Base(item.Path)
-	err = root.RemoveFileIfSame(name, item.info, item.data)
-	if err == nil || errors.Is(err, os.ErrNotExist) {
+	data, err := root.ReadFile(name)
+	if err != nil {
 		return err
 	}
-	if data, readErr := root.ReadFile(name); readErr == nil && !bytes.Equal(data, item.data) {
+	if sha256.Sum256(data) != item.digest {
 		return errLocalProfileChanged
 	}
-	return err
+	return root.RemoveFileIfSame(name, item.info, data)
 }
 
 func renderLocalInstallResult(w io.Writer, result *localInstallResult, markdown bool) error {
