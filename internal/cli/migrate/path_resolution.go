@@ -102,7 +102,7 @@ func resolveImportInputs(opts importInputOptions) (importInputs, []SkippedItem, 
 	if err != nil {
 		return importInputs{}, nil, err
 	}
-	if opts.MetadataOnly && !config.SkipScreenshots {
+	if opts.MetadataOnly && !opts.SkipScreenshots && !config.SkipScreenshots {
 		resolved, err := resolveImportPath(workDir, opts.FastlaneDir, deliverfilePath, opts.ScreenshotsDir, config.ScreenshotsPath, "screenshots", "screenshots_path", false)
 		if err == nil && ensureDirExists(resolved.path) == nil {
 			screenshots = resolved

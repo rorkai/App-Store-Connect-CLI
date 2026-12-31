@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/migrate"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestMigrateValidateReportsUnsupportedCreateLocale(t *testing.T) {
@@ -278,5 +279,20 @@ func TestMigrateValidateChecksScreenshotLocalesLikeImport(t *testing.T) {
 				t.Fatalf("validate = %+v, import error = %v, want the same verdict on %v", result, importErr, tc.wantLocales)
 			}
 		})
+	}
+}
+
+// Catches validate passing a screenshots folder that import cannot read.
+func TestMigrateValidateRefusesAnUnreadableScreenshotsFolder(t *testing.T) {
+	root := writeMigrateImportMetadata(t, map[string]map[string]string{"en-US": {"description.txt": "English description"}})
+	if err := os.MkdirAll(filepath.Join(root, "screenshots", "old--shots"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"migrate", "validate", "--fastlane-dir", root, "--output", "json"}
+	if _, stderr, err := runRootWithDeps(t, nil, args...); err == nil || !strings.Contains(shared.JSONRecoveryHint(err), "--skip-screenshots") {
+		t.Fatalf("validate error = %v, stderr = %q, want the folder refused with a way out", err, stderr)
+	}
+	if _, _, err := runRootWithDeps(t, nil, append(args, "--skip-screenshots")...); err != nil {
+		t.Fatalf("validate --skip-screenshots error = %v", err)
 	}
 }
