@@ -329,3 +329,33 @@ func TestUpdateAllAtRollbackErrorDoesNotHijackPrimaryEIO(t *testing.T) {
 		t.Fatalf("UpdateAllAt() error = %v, rollback os.ErrNotExist must not hijack primary error classification", err)
 	}
 }
+
+func TestCreateAtKeepsAConfigSavedWhileWaitingForTheLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	unlock, err := lockConfigs(context.Background(), []string{path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting := make(chan struct{})
+	var once sync.Once
+	setUpdateTestHook(t, &lockBusyHook, func() { once.Do(func() { close(waiting) }) })
+	created := make(chan error, 1)
+	go func() { created <- CreateAt(path, &Config{}) }()
+	select {
+	case <-waiting:
+	case err := <-created:
+		t.Fatalf("CreateAt() = %v before the lock was free", err)
+	}
+	login := []byte(`{"key_id":"KEY"}`)
+	if err := writeConfigFile(path, login); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+
+	if err := <-created; !errors.Is(err, os.ErrExist) {
+		t.Fatalf("CreateAt() error = %v, want os.ErrExist", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(login) {
+		t.Fatalf("config = %q, %v; want the saved login", got, err)
+	}
+}

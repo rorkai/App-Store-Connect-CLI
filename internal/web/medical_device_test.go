@@ -226,6 +226,12 @@ func TestSetMedicalDeviceDeclarationPrefersExactContentIDRequirements(t *testing
 							"options":[
 								{"value":"USA"}
 							]
+						},
+						"$[*].medicalDeviceData.registrationInfo[0].countriesOrRegions":{
+							"attributeName":"countriesOrRegions",
+							"options":[
+								{"value":"GBR"}
+							]
 						}
 					}
 				}`))
@@ -790,7 +796,7 @@ func TestMedicalDeviceRegionsFromConstraintsCollectsUniqueNormalizedSortedRegion
 				{Value: "IGNORED"},
 			},
 		},
-		"regions": {
+		"$[*].countriesOrRegions": {
 			AttributeName: " countriesOrRegions ",
 			Options: []complianceConstraintOption{
 				{Value: "usa"},
@@ -835,7 +841,7 @@ func TestMedicalDeviceRegionsFromConstraintsErrorsForMissingMetadata(t *testing.
 		{
 			name: "no region values",
 			constraints: map[string]complianceConstraint{
-				"regions": {
+				"$[*].countriesOrRegions": {
 					AttributeName: "countriesOrRegions",
 					Options: []complianceConstraintOption{
 						{Value: "   "},

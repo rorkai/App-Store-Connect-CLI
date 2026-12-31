@@ -327,8 +327,10 @@ func isAmbiguousAppDistributionWriteFailure(err error) bool {
 	if errors.Is(err, ErrRequestNotSent) {
 		return false
 	}
+	var unreadable *UnreadableResponseError
 	var urlErr *url.Error
-	return errors.As(err, &urlErr) ||
+	return errors.As(err, &unreadable) ||
+		errors.As(err, &urlErr) ||
 		errors.Is(err, io.EOF) ||
 		errors.Is(err, io.ErrUnexpectedEOF) ||
 		errors.Is(err, context.DeadlineExceeded) ||

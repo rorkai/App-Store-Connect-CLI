@@ -17,6 +17,7 @@ import (
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestSubscriptionsIntroductoryOffersImport_CreateSuccessSummary(t *testing.T) {
@@ -425,11 +426,11 @@ func TestSubscriptionsIntroductoryOffersImport_RowValuesOverrideDefaults(t *test
 		if attrs["numberOfPeriods"] != float64(3) {
 			t.Fatalf("expected row numberOfPeriods 3, got %#v", attrs["numberOfPeriods"])
 		}
-		if attrs["startDate"] != "2026-04-01" {
-			t.Fatalf("expected row startDate 2026-04-01, got %#v", attrs["startDate"])
+		if attrs["startDate"] != "2096-04-01" {
+			t.Fatalf("expected row startDate 2096-04-01, got %#v", attrs["startDate"])
 		}
-		if attrs["endDate"] != "2026-05-01" {
-			t.Fatalf("expected row endDate 2026-05-01, got %#v", attrs["endDate"])
+		if attrs["endDate"] != "2096-05-01" {
+			t.Fatalf("expected row endDate 2096-05-01, got %#v", attrs["endDate"])
 		}
 		if territory["id"] != "CAN" {
 			t.Fatalf("expected CAN territory, got %#v", territory["id"])
@@ -446,7 +447,7 @@ func TestSubscriptionsIntroductoryOffersImport_RowValuesOverrideDefaults(t *test
 		}, nil
 	})
 
-	csvPath := writeTempIntroOffersCSV(t, "territory,offer_mode,offer_duration,number_of_periods,start_date,end_date,price_point_id\nCAN,PAY_AS_YOU_GO,ONE_MONTH,3,2026-04-01,2026-05-01,pp-can-1\n")
+	csvPath := writeTempIntroOffersCSV(t, "territory,offer_mode,offer_duration,number_of_periods,start_date,end_date,price_point_id\nCAN,PAY_AS_YOU_GO,ONE_MONTH,3,2096-04-01,2096-05-01,pp-can-1\n")
 
 	root := RootCommand("1.2.3")
 	root.FlagSet.SetOutput(io.Discard)
@@ -459,8 +460,8 @@ func TestSubscriptionsIntroductoryOffersImport_RowValuesOverrideDefaults(t *test
 			"--offer-duration", "ONE_WEEK",
 			"--offer-mode", "FREE_TRIAL",
 			"--number-of-periods", "1",
-			"--start-date", "2026-03-01",
-			"--end-date", "2026-03-15",
+			"--start-date", "2096-03-01",
+			"--end-date", "2096-03-15",
 			"--confirm",
 		}); err != nil {
 			t.Fatalf("parse error: %v", err)
@@ -843,6 +844,67 @@ func TestSubscriptionsIntroductoryOffersImport_PaidOfferMatchesPricePoint(t *tes
 			}
 			if summary.Created != test.wantCreated || summary.Skipped != test.wantSkipped || postCount != test.wantPostCount {
 				t.Fatalf("unexpected summary=%+v posts=%d", summary, postCount)
+			}
+		})
+	}
+}
+
+func TestSubscriptionsIntroductoryOffersImport_RefusesOffersAppleWouldReject(t *testing.T) {
+	const future = `{"type":"subscriptionIntroductoryOffers","id":"offer-1","attributes":{"startDate":"2027-04-01","endDate":"2027-04-07","duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"FRA"}}}}`
+	tests := []struct {
+		name     string
+		existing string
+		rows     string
+		wantCode int
+		want     string
+	}{
+		{name: "second future row", rows: "FRA,2027-03-01,2027-03-07\nFRA,2027-04-01,2027-04-07\n", wantCode: rootcmd.ExitConflict, want: "row 2, input row 1"},
+		{
+			name:     "existing future offer",
+			existing: future,
+			rows:     "FRA,2027-03-01,2027-03-07\n", wantCode: rootcmd.ExitConflict, want: "only one future introductory offer",
+		},
+		{name: "repeated second future row", rows: "FRA,2027-03-01,2027-03-07\nFRA,2027-04-01,2027-04-07\nFRA,2027-04-01,2027-04-07\n", wantCode: rootcmd.ExitConflict, want: "import: 2 row(s)"},
+		{name: "immediate row before a future offer", existing: future, rows: "FRA,,\n", wantCode: rootcmd.ExitConflict, want: "import: 1 row(s) overlap"},
+		{name: "end date in the past", rows: "FRA,,2026-01-01\n", wantCode: rootcmd.ExitUsage, want: "row 1: end date 2026-01-01 must be after today, 2026-12-30"},
+		{name: "end date today", rows: "FRA,,2026-12-30\n", wantCode: rootcmd.ExitUsage, want: "row 1: end date 2026-12-30 must be after today, 2026-12-30"},
+	}
+	for _, test := range tests {
+		for _, mode := range []string{"--dry-run", "--confirm"} {
+			t.Run(test.name+" "+mode, func(t *testing.T) {
+				d, _, stderr := newTestDeps(t, stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method != http.MethodGet {
+						return nil, errors.New("unexpected write")
+					}
+					return jsonHTTPResponse(http.StatusOK, `{"data":[`+test.existing+`],"links":{}}`), nil
+				})))
+				// The pricing date is still December 30 in US Pacific time.
+				d.Now = func() time.Time { return time.Date(2026, 12, 31, 0, 30, 0, 0, time.UTC) }
+				code := rootcmd.RunWithDeps([]string{
+					"subscriptions", "offers", "introductory", "import", "--subscription-id", "8000000001",
+					"--input", writeTempIntroOffersCSV(t, "territory,start_date,end_date\n"+test.rows),
+					"--offer-mode", "FREE_TRIAL", "--offer-duration", "ONE_WEEK", "--number-of-periods", "1", mode,
+				}, "1.2.3", d)
+				if code != test.wantCode || !strings.Contains(stderr.String(), test.want) || strings.Contains(stderr.String(), "start dates") {
+					t.Fatalf("exit=%d stderr=%q, want %d with %q", code, stderr, test.wantCode, test.want)
+				}
+			})
+		}
+	}
+}
+
+func TestSubscriptionsIntroductoryOffersRefuseEndDateToday(t *testing.T) {
+	for _, args := range [][]string{
+		{"create", "--subscription-id", "8000000001", "--territory", "FRA", "--offer-mode", "FREE_TRIAL", "--offer-duration", "ONE_WEEK", "--number-of-periods", "1"},
+		{"update", "--id", "offer-1"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			d, _, stderr := newTestDeps(t, stubClient(t, asctest.NewRegistry(t)))
+			// The pricing date is still December 30 in US Pacific time.
+			d.Now = func() time.Time { return time.Date(2026, 12, 31, 0, 30, 0, 0, time.UTC) }
+			code := rootcmd.RunWithDeps(append(append([]string{"subscriptions", "offers", "introductory"}, args...), "--end-date", "2026-12-30"), "1.2.3", d)
+			if code != rootcmd.ExitUsage || !strings.Contains(stderr.String(), "--end-date must be after today (2026-12-30") {
+				t.Fatalf("exit=%d stderr=%q, want a usage error before any request", code, stderr)
 			}
 		})
 	}

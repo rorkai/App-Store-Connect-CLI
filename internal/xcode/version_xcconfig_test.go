@@ -611,6 +611,18 @@ func TestXCConfigEditorPreservesCommentsQuotesAndMissingFinalNewline(t *testing.
 	}
 }
 
+func TestXCConfigEditorFillsEmptyAssignmentBeforeComment(t *testing.T) {
+	for input, want := range map[string]string{
+		"CURRENT_PROJECT_VERSION = // set by CI\r\n":   "CURRENT_PROJECT_VERSION = 42 // set by CI\r\n",
+		"CURRENT_PROJECT_VERSION = /* set\nby CI */\n": "CURRENT_PROJECT_VERSION = 42 /* set\nby CI */\n",
+	} {
+		updated, _, changed, err := editXCConfig([]byte(input), currentProjectSetting, "42")
+		if err != nil || !changed || string(updated) != want {
+			t.Fatalf("editXCConfig(%q) = %q, %v, %v, want %q", input, updated, changed, err, want)
+		}
+	}
+}
+
 func TestXCConfigInheritedValueAndExactPrecedence(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "Values.xcconfig")
 	contents := "OTHER = base\nOTHER = $(inherited)-child\nCURRENT_PROJECT_VERSION[sdk=iphoneos*] = 42\nCURRENT_PROJECT_VERSION = 42\nCURRENT_PROJECT_VERSION[sdk=macosx*] = 42\n"

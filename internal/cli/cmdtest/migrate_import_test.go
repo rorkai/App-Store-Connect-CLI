@@ -337,6 +337,23 @@ func TestMigrateImportDryRunReportsSkippedNonLocaleMetadataDirs(t *testing.T) {
 	}
 }
 
+func TestMigrateImportSkipsLocaleWithoutValues(t *testing.T) {
+	root := writeMigrateImportMetadata(t, map[string]map[string]string{
+		"en-US": {"description.txt": "English description"},
+		"sk":    {"apple_tv_privacy_policy.txt": "Privacy policy"},
+	})
+	api := newMigrateImportAPI(t, append(migrateImportPlanningExpectations("")[:2], migrateImportExpectation{
+		method:   http.MethodPatch,
+		path:     "/v1/appStoreVersionLocalizations/loc-en",
+		response: `{"data":{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}}}`,
+	})...)
+	stdout, _, err := runMigrateImport(t, root)
+	if err != nil || !strings.Contains(stdout, "no metadata values to import") {
+		t.Fatalf("err = %v, stdout = %s, want the sk folder reported as skipped", err, stdout)
+	}
+	api.assertComplete(t, 1)
+}
+
 func TestMigrateImportCopyright(t *testing.T) {
 	versionResponse := `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`
 	tests := []struct {

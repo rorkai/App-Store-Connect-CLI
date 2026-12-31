@@ -1243,7 +1243,7 @@ func TestSubscriptionsSetupRejectsInitialPricePatchWhenExistingPricesMismatch(t 
 			}
 			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro Monthly","productId":"com.example.pro.monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{"next":""}}`), nil
 		case 2:
-			if req.Method != http.MethodGet || req.URL.Path != "/v1/subscriptions/sub-1/prices" {
+			if req.Method != http.MethodGet || req.URL.Path != "/v1/subscriptions/sub-1/prices" || req.URL.Query().Get("filter[planType]") != "MONTHLY,UPFRONT" {
 				t.Fatalf("unexpected price lookup request: %s %s", req.Method, req.URL.String())
 			}
 			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-1","attributes":{"planType":"MONTHLY"},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"price-point-other"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{"next":""}}`), nil
@@ -1283,6 +1283,73 @@ func TestSubscriptionsSetupRejectsInitialPricePatchWhenExistingPricesMismatch(t 
 
 	if requestCount != 2 {
 		t.Fatalf("expected subscription and price lookup only, got %d requests", requestCount)
+	}
+}
+
+func TestSubscriptionsSetupStopsBeforeWritingWrongTarget(t *testing.T) {
+	const existing = `{"data":[{"type":"subscriptions","id":"8000000001","attributes":{"name":"Pro","productId":"com.example.pro","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`
+	price := func(id, attrs, point string) string {
+		return fmt.Sprintf(`{"type":"subscriptionPrices","id":%q,"attributes":{%s"planType":"UPFRONT"},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":%q}},"territory":{"data":{"type":"territories","id":"USA"}}}}`, id, attrs, point)
+	}
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		pages map[string]string
+		want  string
+	}{
+		{
+			name: "group of another app",
+			args: []string{"--app", "1111111111"},
+			pages: map[string]string{
+				"/v1/apps/1111111111/subscriptionGroups": `{"data":[{"type":"subscriptionGroups","id":"33333333"}],"links":{}}`,
+			},
+			want: `subscription group "22222222" does not belong to app "1111111111"`,
+		},
+		{
+			name: "requested price is only the preserved one",
+			args: []string{"--price-point-id", "PP_OLD", "--price-territory", "USA"},
+			pages: map[string]string{
+				"/v1/subscriptionGroups/22222222/subscriptions": existing,
+				"/v1/subscriptions/8000000001/prices":           `{"data":[` + price("1", `"preserved":true,`, "PP_OLD") + `,` + price("2", ``, "PP_NEW") + `],"links":{}}`,
+			},
+			want: "the matching price is no longer in effect",
+		},
+		{
+			name: "requested price competes with another current one",
+			args: []string{"--price-point-id", "PP_ONE", "--price-territory", "USA"},
+			pages: map[string]string{
+				"/v1/subscriptionGroups/22222222/subscriptions": existing,
+				"/v1/subscriptions/8000000001/prices":           `{"data":[` + price("1", ``, "PP_ONE") + `,` + price("2", ``, "PP_TWO") + `],"links":{}}`,
+			},
+			want: "competes with another current price",
+		},
+		{
+			name: "a price without its territory",
+			args: []string{"--price-point-id", "PP_ONE", "--price-territory", "USA"},
+			pages: map[string]string{
+				"/v1/subscriptionGroups/22222222/subscriptions": existing,
+				"/v1/subscriptions/8000000001/prices":           `{"data":[` + price("1", ``, "PP_ONE") + `,{"type":"subscriptionPrices","id":"unreadable-2","attributes":{"planType":"UPFRONT"}}],"links":{}}`,
+			},
+			want: "unreadable-2",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				body, ok := tc.pages[req.URL.Path]
+				if req.Method != http.MethodGet || !ok {
+					return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				}
+				return jsonHTTPResponse(http.StatusOK, body), nil
+			}))
+			args := append([]string{
+				"subscriptions", "setup", "--group-id", "22222222", "--reference-name", "Pro",
+				"--product-id", "com.example.pro", "--subscription-period", "ONE_MONTH", "--no-verify",
+			}, tc.args...)
+			_, stderr, code := runWithDeps(t, client, args...)
+			if code == rootcmd.ExitSuccess || !strings.Contains(stderr, tc.want) {
+				t.Fatalf("exit=%d stderr=%q, want %q", code, stderr, tc.want)
+			}
+		})
 	}
 }
 
@@ -1922,7 +1989,7 @@ func runSubscriptionsSetupPriceFailureCase(t *testing.T, mode subscriptionsSetup
 			respond(http.StatusOK, `{"data":[],"links":{}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionGroups/group-1/subscriptions":
 			respond(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro Monthly","productId":"com.example.pro.monthly","subscriptionPeriod":"ONE_MONTH","state":"READY_TO_SUBMIT"}}],"links":{"next":""}}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/prices" && req.URL.Query().Get("filter[planType]") == "":
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/prices" && req.URL.Query().Get("filter[planType]") == "MONTHLY,UPFRONT":
 			respond(http.StatusOK, `{"data":[],"links":{"next":""}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/pp-usa/equalizations":
 			respond(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-can","attributes":{"customerPrice":"4.99"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}}}}],"links":{"next":""}}`)

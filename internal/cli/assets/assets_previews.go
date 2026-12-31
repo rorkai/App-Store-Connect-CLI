@@ -37,62 +37,107 @@ func NewAssetsPreviewsListCommand(d *shared.Deps) *ffcli.Command {
 
 	localizationID := shared.BindResourceIDFlag(fs, "version-localization", "appStoreVersionLocalizations", "App Store version localization ID")
 	shared.BindFlagAlias(fs, "localization-id", "version-localization")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env)")
+	version := fs.String("version", "", "App Store version ID or numeric version string (strings require --app or ASC_APP_ID)")
+	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID")
+	platform := fs.String("platform", "", "Platform: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS with version strings; with version IDs requires --app or ASC_APP_ID)")
+	locale := &singleLocaleValue{list: true}
+	fs.Var(locale, "locale", "Localization locale (optional with --version or --version-id; omit to list every localization of the version)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "list",
-		ShortUsage: "asc video-previews list --version-localization \"VERSION_LOCALIZATION_ID\"",
-		ShortHelp:  "List previews for a localization.",
-		LongHelp: `List previews for a localization.
+		ShortUsage: "asc video-previews list (--version-localization \"VERSION_LOCALIZATION_ID\" | --version-id \"VERSION_ID\" [--locale \"LOCALE\"] | --app \"APP_ID\" --version \"VERSION\" [--locale \"LOCALE\"])",
+		ShortHelp:  "List previews for a localization or a whole version.",
+		LongHelp: `List previews for a localization or a whole version.
 
 --version-localization is the App Store version localization resource ID
 returned as data[].id by:
   asc localizations list --version "VERSION_ID" --output json --locale "en-US"
 It is not the locale code such as en-US.
 
+With --version or --version-id, --locale is optional. When it is omitted every
+localization of the version is listed: JSON output fills the "localizations"
+array with one entry per locale and leaves the top-level "versionLocalizationId"
+and "sets" keys empty, and table output gains a leading Locale column. Pass
+--locale to scope the listing to one localization.
+
 Examples:
-  asc video-previews list --version-localization "VERSION_LOCALIZATION_ID"`,
+  asc video-previews list --version-localization "VERSION_LOCALIZATION_ID"
+  asc video-previews list --version-id "VERSION_ID" --locale "en-US"
+  asc video-previews list --app "123456789" --version "1.2.3"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			locID := strings.TrimSpace(*localizationID)
-			if locID == "" {
-				return d.RequiredFlag("--version-localization")
+			if err := d.RejectBlankFlags(fs, "version-localization", "app", "version", "version-id", "platform", "locale"); err != nil {
+				return err
 			}
-
-			client, err := d.Client()
+			result, err := executePreviewListCommand(ctx, screenshotListCommandOptions{
+				VersionLocalizationID: *localizationID,
+				AppID:                 *appID,
+				Version:               *version,
+				VersionID:             *versionID,
+				Platform:              *platform,
+				Locale:                locale.value,
+			}, d)
 			if err != nil {
+				if errors.Is(err, flag.ErrHelp) {
+					return err
+				}
 				return fmt.Errorf("video-previews list: %w", err)
 			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			firstPage, err := client.GetAppStoreVersionLocalizationPreviewSets(requestCtx, locID, asc.WithAppStoreVersionLocalizationPreviewSetsIncludePreviews())
-			cancel()
-			if err != nil {
-				return fmt.Errorf("video-previews list: failed to fetch sets: %w", err)
-			}
-			allPages, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-				requestCtx, cancel := d.Timeout(ctx)
-				defer cancel()
-				return client.GetAppStoreVersionLocalizationPreviewSets(requestCtx, "", asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](nextURL))
-			})
-			if err != nil {
-				return fmt.Errorf("video-previews list: failed to fetch sets: %w", err)
-			}
-			setsResp, ok := allPages.(*asc.AppPreviewSetsResponse)
-			if !ok {
-				return fmt.Errorf("video-previews list: unexpected sets response type %T", allPages)
-			}
-
-			sets, err := client.AppPreviewSetsWithPreviews(ctx, setsResp, d.Timeout)
-			if err != nil {
-				return fmt.Errorf("video-previews list: %w", err)
-			}
-			result := asc.AppPreviewListResult{VersionLocalizationID: locID, Sets: sets}
-
-			return d.PrintOutput(&result, *output.Output, *output.Pretty)
+			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func executePreviewListCommand(ctx context.Context, opts screenshotListCommandOptions, d *shared.Deps) (*asc.AppPreviewListResult, error) {
+	target, err := resolveMediaListTarget(ctx, opts, d)
+	if err != nil {
+		return nil, err
+	}
+	ctx = target.readContext(ctx)
+	if target.localizationID != "" {
+		sets, err := fetchPreviewList(ctx, target.client, target.localizationID, d.Timeout)
+		if err != nil {
+			return nil, err
+		}
+		return &asc.AppPreviewListResult{VersionLocalizationID: target.localizationID, Locale: target.locale, Sets: sets}, nil
+	}
+	lists, err := fetchMediaListForAllLocalizations(d, "previews", target.versionID, target.localizations, func(locale, localizationID string) (asc.AppPreviewLocalizationListResult, error) {
+		sets, err := fetchPreviewList(ctx, target.client, localizationID, d.Timeout)
+		return asc.AppPreviewLocalizationListResult{Locale: locale, VersionLocalizationID: localizationID, Sets: sets}, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &asc.AppPreviewListResult{Sets: []asc.AppPreviewSetWithPreviews{}, Localizations: lists}, nil
+}
+
+func fetchPreviewList(ctx context.Context, client *asc.Client, localizationID string, requestContext asc.RequestContextFunc) ([]asc.AppPreviewSetWithPreviews, error) {
+	requestCtx, cancel := requestContext(ctx)
+	firstPage, err := client.GetAppStoreVersionLocalizationPreviewSets(requestCtx, localizationID, asc.WithAppStoreVersionLocalizationPreviewSetsIncludePreviews())
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch sets: %w", err)
+	}
+	allPages, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		nextURL, err := client.ValidateNoRedirectReadContinuation(ctx, nextURL, "/v1/appStoreVersionLocalizations/"+url.PathEscape(localizationID)+"/appPreviewSets")
+		if err != nil {
+			return nil, err
+		}
+		requestCtx, cancel := requestContext(ctx)
+		defer cancel()
+		return client.GetAppStoreVersionLocalizationPreviewSets(requestCtx, "", asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](nextURL))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch sets: %w", err)
+	}
+	setsResp, ok := allPages.(*asc.AppPreviewSetsResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected sets response type %T", allPages)
+	}
+	return client.AppPreviewSetsWithPreviews(ctx, setsResp, requestContext)
 }
 
 type previewUploadDependencies struct {
@@ -1009,8 +1054,18 @@ func NormalizePreviewType(input string) (string, error) {
 	return normalizePreviewType(input)
 }
 
+// AllPreviewSets reads every page of the preview sets of one localization,
+// whose resource type is parent. page returns the first page for an empty next
+// URL; a next URL of another localization is refused.
+func AllPreviewSets(ctx context.Context, client *asc.Client, parent, localizationID string, page func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error)) (*asc.AppPreviewSetsResponse, error) {
+	collectionPath := "/v1/" + parent + "/" + url.PathEscape(localizationID) + "/appPreviewSets"
+	return collectScopedScreenshotPages(ctx, client, collectionPath, nil, page)
+}
+
 func findPreviewSet(ctx context.Context, client *asc.Client, localizationID, previewType string) (asc.Resource[asc.AppPreviewSetAttributes], error) {
-	resp, err := client.GetAppPreviewSets(ctx, localizationID)
+	resp, err := AllPreviewSets(ctx, client, "appStoreVersionLocalizations", localizationID, func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error) {
+		return client.GetAppStoreVersionLocalizationPreviewSets(ctx, localizationID, asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](next))
+	})
 	if err != nil {
 		return asc.Resource[asc.AppPreviewSetAttributes]{}, err
 	}
