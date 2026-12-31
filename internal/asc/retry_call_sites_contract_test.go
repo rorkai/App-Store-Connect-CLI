@@ -41,6 +41,7 @@ var reviewedRetrySites = map[string]string{
 	"internal/cli/assets/assets_download_helpers.go:downloadURLToFileInRootWithEquivalence":  "RetryDownload of an asset",
 	"internal/cli/assets/assets_previews.go:uploadPreviewFilesWithSetCleanup":                "RetryGuardedMutation; replays recheck preview set emptiness before deleting",
 	"internal/cli/catalog/catalog.go:newCommand":                                             "RetryGuardedMutation around one write per item",
+	"internal/cli/subscriptions/prices_delete_bulk.go:executeSubscriptionPriceBulkDeletes":   "the start date is checked before each attempt and only rejected deletes are replayed",
 	"internal/cli/subscriptions/subscriptions.go:newSubscriptionsPricesAddCommand":           "RetryGuardedMutation; replays recheck existing prices",
 	"internal/cli/subscriptions/mutation_recovery.go:writeSubscriptionPrice":                 "RetryGuardedMutation; replays recheck matches and eligibility",
 }
