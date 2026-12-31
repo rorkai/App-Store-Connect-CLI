@@ -49,7 +49,7 @@ var promotedPurchaseSubscriptionFields = []string{
 	"appStoreReviewScreenshot", "group",
 	"introductoryOffers", "promotionalOffers", "offerCodes", "prices", "pricePoints",
 	"promotedPurchase", "subscriptionAvailability", "winBackOffers", "images",
-	"planAvailabilities", "versions",
+	"planAvailabilities", "versions", "retentionOffers", "retentionMessage", "retentionMessageOffers",
 }
 
 type promotedPurchaseScope struct {
