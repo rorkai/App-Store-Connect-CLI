@@ -247,11 +247,14 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 	var missing, fixes []string
 	var hint JSONHint = "App Store Connect needs more TestFlight information before external testing."
 	missing, fixes = appendMissingBetaLocalizationInfo(missing, fixes, appID, primaryLocale, localizations.Data)
+	if IsMissingBetaAppDescription(apiErr) && !slices.Contains(missing, "beta app description") {
+		missing, fixes = appendBlankBetaDescription(missing, fixes, primaryLocale, localizations.Data)
+	}
 	if len(localizations.Data) == 0 {
 		hint += betaLocalizationCreateJSONHint
 	} else if len(missing) > 0 {
 		hint += betaLocalizationUpdateJSONHint
-		if slices.Contains(missing, "beta app description") {
+		if slices.ContainsFunc(missing, func(item string) bool { return strings.HasPrefix(item, "beta app description") }) {
 			hint += " --description DESCRIPTION"
 		}
 		if slices.Contains(missing, "feedback email") {
@@ -352,6 +355,28 @@ func appendMissingBetaLocalizationInfo(missing, fixes []string, appID, locale st
 	}
 	if len(flags) > 0 {
 		fixes = append(fixes, fmt.Sprintf("asc testflight app-localizations update --id %q %s", localizations[0].ID, strings.Join(flags, " ")))
+	}
+	return missing, fixes
+}
+
+// appendBlankBetaDescription names the localizations without a description for
+// Apple's refusal of an app that has one in another locale: the primary
+// locale's when it is blank, otherwise every blank one.
+func appendBlankBetaDescription(missing, fixes []string, primaryLocale string, localizations []asc.Resource[asc.BetaAppLocalizationAttributes]) ([]string, []string) {
+	var blank []asc.Resource[asc.BetaAppLocalizationAttributes]
+	for _, localization := range localizations {
+		if strings.TrimSpace(localization.Attributes.Description) != "" {
+			continue
+		}
+		if primaryLocale != "" && strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), primaryLocale) {
+			blank = []asc.Resource[asc.BetaAppLocalizationAttributes]{localization}
+			break
+		}
+		blank = append(blank, localization)
+	}
+	for _, localization := range blank {
+		missing = append(missing, "beta app description in "+SanitizeTerminal(localization.Attributes.Locale))
+		fixes = append(fixes, fmt.Sprintf(`asc testflight app-localizations update --id %q --description "DESCRIPTION"`, localization.ID))
 	}
 	return missing, fixes
 }
