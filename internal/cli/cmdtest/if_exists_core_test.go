@@ -1415,8 +1415,10 @@ func TestVersionsCreatePrintsReceiptWhenMetadataCopyPartlyFails(t *testing.T) {
 			return jsonResponse(http.StatusOK, localizations("new"))
 		case "PATCH /v1/appStoreVersionLocalizations/new-en":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"new-en","attributes":{"locale":"en-US"}}}`)
-		default:
+		case "PATCH /v1/appStoreVersionLocalizations/new-de":
 			return jsonResponse(http.StatusConflict, versionsState409)
+		default:
+			return nil, errors.New("unexpected request " + req.Method + " " + req.Path)
 		}
 	})
 	if !errors.Is(runErr, asc.ErrConflict) {
@@ -1425,13 +1427,14 @@ func TestVersionsCreatePrintsReceiptWhenMetadataCopyPartlyFails(t *testing.T) {
 	var receipt struct {
 		ID           string `json:"id"`
 		MetadataCopy struct {
-			FailedLocales []string `json:"failedLocales"`
+			CopiedLocaleNames []string `json:"copiedLocaleNames"`
+			FailedLocales     []string `json:"failedLocales"`
 		} `json:"metadataCopy"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
 		t.Fatalf("stdout = %q, want one receipt: %v", stdout, err)
 	}
-	if receipt.ID != "version-new" || strings.Join(receipt.MetadataCopy.FailedLocales, ",") != "de-DE" {
-		t.Fatalf("receipt = %+v, want version-new with de-DE failed", receipt)
+	if receipt.ID != "version-new" || strings.Join(receipt.MetadataCopy.CopiedLocaleNames, ",") != "en-US" || strings.Join(receipt.MetadataCopy.FailedLocales, ",") != "de-DE" {
+		t.Fatalf("receipt = %+v, want version-new with en-US copied and de-DE failed", receipt)
 	}
 }

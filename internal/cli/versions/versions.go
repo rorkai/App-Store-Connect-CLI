@@ -724,12 +724,6 @@ be combined with skip, which would leave the build unattached.`,
 				// forward onto the existing version.
 				copyMetadata = copyMetadata && ifExistsMode == shared.IfExistsUpdate
 				if ifExistsMode == shared.IfExistsUpdate {
-					if copyMetadata {
-						// The source must be another version than the one found.
-						if err := shared.RequireVersionMetadataCopySource(requestCtx, client, resolvedAppID, normalizedPlatform, copyMetadataFromValue, existing.Data.ID); err != nil {
-							return fmt.Errorf("versions create: %w", err)
-						}
-					}
 					updateAttrs := asc.AppStoreVersionUpdateAttributes{}
 					if *copyright != "" {
 						updateAttrs.Copyright = copyright
@@ -743,7 +737,14 @@ be combined with skip, which would leave the build unattached.`,
 					if normalizedReviewType != "" {
 						updateAttrs.ReviewType = &normalizedReviewType
 					}
-					if updateAttrs.Copyright != nil || updateAttrs.ReleaseType != nil || updateAttrs.EarliestReleaseDate != nil || updateAttrs.ReviewType != nil {
+					changesAttributes := updateAttrs.Copyright != nil || updateAttrs.ReleaseType != nil || updateAttrs.EarliestReleaseDate != nil || updateAttrs.ReviewType != nil
+					if copyMetadata && (changesAttributes || buildIDValue != "") {
+						// Refuse a copy onto itself before changing the version.
+						if err := shared.RequireVersionMetadataCopySource(requestCtx, client, resolvedAppID, normalizedPlatform, copyMetadataFromValue, existing.Data.ID); err != nil {
+							return fmt.Errorf("versions create: %w", err)
+						}
+					}
+					if changesAttributes {
 						updated, updateErr := client.UpdateAppStoreVersionWithBuild(requestCtx, existing.Data.ID, updateAttrs, buildIDValue)
 						if updateErr != nil {
 							if buildIDValue != "" {
