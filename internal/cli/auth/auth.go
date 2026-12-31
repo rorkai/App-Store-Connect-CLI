@@ -1613,7 +1613,7 @@ Examples:
 				strings.TrimSpace(os.Getenv(shared.PrivateKeyBase64EnvVar)) != ""
 			envProvided := envKeyID != "" || envIssuerID != "" || hasKeyEnv || envKeyTypeRaw != ""
 			envComplete := shared.HasCompleteEnvironmentCredentials()
-			environmentNote := authStatusEnvironmentNote(profile, bypassKeychain && !(envComplete && authsvc.EnvironmentKeyFirst()), envProvided, envComplete, envKeyTypeValid)
+			environmentNote := authStatusEnvironmentNote(profile, bypassKeychain && (!envComplete || !authsvc.EnvironmentKeyFirst()), envProvided, envComplete, envKeyTypeValid)
 			activeEnvironmentSource := profile == "" && authsvc.EnvironmentKeyFirst() && envComplete && envKeyTypeValid
 			bearerToken := func() *authStatusBearerTokenOutput {
 				if !*validate {
