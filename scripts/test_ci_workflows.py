@@ -890,6 +890,52 @@ echo "ok $*"
 """
 
 
+def assert_homebrew_tap_never_moves_back() -> None:
+    """Run the real tap step against a local tap: repairing an old release must not downgrade it."""
+    script = step_script(job_block(RELEASE_WORKFLOW.read_text(), "homebrew"), "Update Homebrew tap")
+    for incoming, want in (("7.25.0", "7.26.0"), ("7.26.0", "7.26.0"), ("7.100.0", "7.100.0")):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            tap = root / "tap/homebrew-tap.git"
+            config = root / "gitconfig"
+            config.write_text(
+                f'[url "{tap.parent}/"]\n\tinsteadOf = https://x-access-token:test@github.com/rorkai/\n'
+                "[init]\n\tdefaultBranch = main\n[user]\n\tname = Test\n\temail = test@example.com\n"
+            )
+            env = {"PATH": os.environ["PATH"], "HOME": tmpdir, "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1"}
+
+            def git(*args: str) -> str:
+                return subprocess.run(["git", *args], env=env, check=True, capture_output=True, text=True).stdout
+
+            seed = root / "seed"
+            git("init", "--quiet", "--bare", str(tap))
+            git("init", "--quiet", str(seed))
+            formula = seed / "Formula/asc.rb"
+            formula.parent.mkdir()
+            formula.write_text("class Asc < Formula\n  version '7.26.0'\nend\n")
+            git("-C", str(seed), "add", "Formula/asc.rb")
+            git("-C", str(seed), "commit", "--quiet", "-m", "seed")
+            git("-C", str(seed), "push", "--quiet", str(tap), "HEAD:main")
+
+            release = root / "release"
+            release.mkdir()
+            for arch in ("amd64", "arm64"):
+                (release / f"asc_{incoming}_macOS_{arch}").write_text(arch)
+            result = subprocess.run(
+                ["bash", "-e", "-c", script],
+                cwd=root,
+                env={**env, "VERSION": incoming, "TAP_GITHUB_TOKEN": "test"},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert result.returncode == 0, f"tap step failed for {incoming}: {result.stderr}"
+            published = git("-C", str(tap), "show", "main:Formula/asc.rb")
+            assert f"version '{want}'" in published, f"tap 7.26.0 after {incoming}:\n{published}"
+            # The same version is a repair: it must still refresh the hashes.
+            assert ("sha256" in published) == (incoming != "7.25.0"), f"tap 7.26.0 after {incoming}:\n{published}"
+
+
 def run_winget_retry_helper(
     helpers: str, failure_message: str, succeed_on: int, attempts: int | None = 3
 ) -> tuple[subprocess.CompletedProcess[str], int]:
@@ -1249,6 +1295,7 @@ def assert_selected_xcode_smoke_is_opt_in() -> None:
 
 
 def main() -> None:
+    assert_homebrew_tap_never_moves_back()
     assert_ci_workload_caches()
     assert_lint_analysis_cache()
     assert_test_result_cache_disabled()
