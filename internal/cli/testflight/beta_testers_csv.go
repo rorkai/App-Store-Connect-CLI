@@ -105,21 +105,31 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("beta-testers export: %w", err)
 			}
-			if strings.TrimSpace(*appID) != "" || strings.TrimSpace(*buildID) == "" || *includeGroups {
+			appGiven := strings.TrimSpace(*appID) != ""
+			if appGiven || strings.TrimSpace(*buildID) == "" {
 				resolvedAppID, err = lookupAppIDs(ctx, d, client, resolvedAppID)
 				if err != nil {
 					return fmt.Errorf("beta-testers export: %w", err)
 				}
 			}
 
-			if strings.TrimSpace(*appID) != "" {
-				for _, id := range shared.SplitCSV(*buildID) {
+			if appGiven || *includeGroups {
+				// The build picks the testers, so its app must also pick the groups.
+				expectedAppID := ""
+				if appGiven {
+					expectedAppID = resolvedAppID
+				}
+				for i, id := range shared.SplitCSV(*buildID) {
 					requestCtx, cancel := d.Timeout(ctx)
-					_, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers export", resolvedAppID, true, id)
+					ownerID, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers export", expectedAppID, true, id)
 					cancel()
 					if err != nil {
 						return err
 					}
+					if i > 0 && ownerID != resolvedAppID {
+						return d.InvalidUsageError("--include-groups needs builds of one app; --build-id names builds of several apps")
+					}
+					resolvedAppID = ownerID
 				}
 			}
 
