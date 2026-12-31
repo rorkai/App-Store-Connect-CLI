@@ -254,13 +254,14 @@ var (
 	structuredDataRedactionSteps = []func(string) (string, bool){
 		redactTOMLCredentialValues,
 		redactTOMLMultilineCredentials,
+		redactSensitiveJSONNameValuePairs,
 		redactJSONEscapedCredentialValues,
 		redactContextualJSONCredentialValues,
-		redactSensitiveJSONNameValuePairs,
 		redactSensitiveYAMLNameValuePairs,
 		redactStructuredCookieValues,
 		redactRegistryConfigurationAuthValues,
 		redactStructuredUploadHeaderValues,
+		redactTokenTableValues,
 		redactStructuredCredentialObjects,
 		redactYAMLCredentialAliases,
 		redactYAMLExplicitCredentialMappings,
@@ -324,6 +325,7 @@ func redactSensitiveTextDepth(value string, depth int) (string, bool) {
 			changed = true
 		}
 	}
+	original := redacted
 	redacted, changed = runRedactionSteps(redacted, changed, commandArgumentRedactionSteps)
 	redacted, yamlKeyRestorations := normalizeYAMLEscapedCredentialKeys(redacted)
 	redacted, yamlAliasKeyRestorations := normalizeYAMLAliasCredentialKeys(redacted)
@@ -339,7 +341,8 @@ func redactSensitiveTextDepth(value string, depth int) (string, bool) {
 	for placeholder, original := range yamlAliasKeyRestorations {
 		redacted = strings.ReplaceAll(redacted, placeholder, original)
 	}
-	return redacted, changed
+	redacted, anchorsChanged := redactRemovedYAMLAliasAnchors(original, redacted)
+	return redacted, changed || anchorsChanged
 }
 
 func redactBareEnvironmentDumpCredentials(value string) (string, bool) {
