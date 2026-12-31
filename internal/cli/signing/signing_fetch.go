@@ -1120,7 +1120,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 			}
 			var leftovers []asc.Resource[asc.ProfileAttributes]
 			for _, standby := range standbys {
-				if !(options.ForceForNewDevices || options.RenewExpired) || !isStandbyFor(standby, profileResource, options.ProfileType) {
+				if (!options.ForceForNewDevices && !options.RenewExpired) || !isStandbyFor(standby, profileResource, options.ProfileType) {
 					continue
 				}
 				replacedID, _, _ := parseStandbyProfileName(standby.Attributes.Name, options.ProfileType)
