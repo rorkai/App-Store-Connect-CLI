@@ -69,12 +69,14 @@ business-categories
 campaigns
 cancel
 capabilities
+capability-requests
 capture
 catalog
 categories
 certificates
 challenges
 change-history
+check
 ci-product
 clear-history
 cloudkit
@@ -139,6 +141,7 @@ export-options
 export-to-config
 external-beta-releases
 external-purchase
+extract
 feedback
 fetch
 file-sizes
@@ -173,6 +176,7 @@ internal-beta-releases
 invite
 invites
 invocations
+ipa
 ipa-info
 issuer-id
 issues
