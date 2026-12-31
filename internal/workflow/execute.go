@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,8 +29,11 @@ type RunOptions struct {
 	// reads. It overrides the process environment and FileEnv; workflow, step,
 	// and parameter values override it.
 	FlagEnv map[string]string
-	// ResumePrefix starts the printed resume command, "asc" when empty.
-	ResumePrefix string
+	// RootFlags are the quoted root flags the printed resume command repeats.
+	// OmitResumeCommand is set when they cannot be quoted, because a command
+	// without them would use another account.
+	RootFlags         []string
+	OmitResumeCommand bool
 	// EnvFiles are the paths FileEnv was loaded from, in order. The resume
 	// command names them again, because their values are not persisted.
 	EnvFiles     []string
@@ -733,7 +735,9 @@ func (r *runner) markFailure(err error, failedStep string) {
 
 	if r.hasRecoverableState() {
 		r.result.Recoverable = true
-		r.result.Resume = &ResumeInfo{Command: r.resumeCommand()}
+		if !r.opts.OmitResumeCommand {
+			r.result.Resume = &ResumeInfo{Command: r.resumeCommand()}
+		}
 	}
 }
 
@@ -829,7 +833,7 @@ func (r *runner) resumeCommand() string {
 		return ""
 	}
 
-	parts := []string{cmp.Or(r.opts.ResumePrefix, "asc")}
+	parts := append([]string{"asc"}, r.opts.RootFlags...)
 	if readonly.Enabled() {
 		parts = append(parts, "--"+readonly.FlagName)
 	}

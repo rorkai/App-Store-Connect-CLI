@@ -286,18 +286,21 @@ Examples:
 			}
 			stateDir := filepath.Join(filepath.Dir(absPath), "runs")
 
+			rootFlags, quotable := shared.RootFlagsForNextCommand()
 			result, err := wf.Run(ctx, def, wf.RunOptions{
 				WorkflowName: workflowName,
 				Params:       params,
 				FileEnv:      fileEnv,
 				FlagEnv:      shared.RootAuthEnvironment(),
-				ResumePrefix: shared.NextCommandPrefix(),
+				RootFlags:    rootFlags,
 				EnvFiles:     envFilePaths,
 				DryRun:       *dryRun,
 				WorkflowFile: absPath,
 				StateDir:     stateDir,
 				ResumeRunID:  strings.TrimSpace(*resume),
-				Progress:     observe,
+
+				OmitResumeCommand: !quotable,
+				Progress:          observe,
 				// Keep stdout machine-parseable JSON; stream step output to stderr.
 				Stdout: d.IO.ChildStderr(),
 				Stderr: d.IO.ChildStderr(),
