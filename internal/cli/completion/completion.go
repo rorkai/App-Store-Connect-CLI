@@ -200,6 +200,11 @@ _asc_completion_candidates() {
   local -a _asc_subcommands _asc_flags _asc_value_flags
 
   for token in "$@"; do
+    # Bash splits --flag=value and a:b into words of their own at = and :.
+    if [[ -n "$token" && -z "${token//[=:]/}" ]]; then
+      expect_value=1
+      continue
+    fi
     if [[ $expect_value -eq 1 ]]; then
       expect_value=0
       continue

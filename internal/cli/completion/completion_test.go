@@ -253,6 +253,10 @@ printf '%s\n' FLAG_VALUE_MATCHES_SUBCOMMAND
 _asc_completion_candidates apps --app view
 printf '%s\n' ROOT_FLAG_VALUE_MATCHES_SUBCOMMAND
 _asc_completion_candidates --profile apps
+printf '%s\n' SPLIT_FLAG_VALUE_MATCHES_SUBCOMMAND
+_asc_completion_candidates --profile = apps
+printf '%s\n' SPLIT_VALUE_WITH_COLON
+_asc_completion_candidates --profile = team : apps
 `
 	out, err := exec.Command(bash, "--noprofile", "--norc", "-c", command, "bash", scriptPath).CombinedOutput()
 	if err != nil {
@@ -264,6 +268,8 @@ _asc_completion_candidates --profile apps
 		"NESTED\n--id\n",
 		"FLAG_VALUE_MATCHES_SUBCOMMAND\nview\n--app\n",
 		"ROOT_FLAG_VALUE_MATCHES_SUBCOMMAND\napps\n--profile\n--version\n",
+		"SPLIT_FLAG_VALUE_MATCHES_SUBCOMMAND\napps\n--profile\n--version\n",
+		"SPLIT_VALUE_WITH_COLON\napps\n--profile\n--version\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("bash resolver output missing %q:\n%s", want, got)
