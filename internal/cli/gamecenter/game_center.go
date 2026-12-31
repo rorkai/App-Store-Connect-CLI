@@ -141,3 +141,56 @@ func requireGameCenterDetailID(ctx context.Context, client *asc.Client, appID, e
 	const recovery = "Create one with `asc game-center details create --app APP_ID`, then retry."
 	return "", shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, recovery), shared.DiagnosticResourceNotFound, "--app")
 }
+
+// newGameCenterVersionReleasesCreateCommand builds the releases create of
+// activities and challenges, whose releases tie a version to the app's Game
+// Center detail.
+func newGameCenterVersionReleasesCreateCommand(d *shared.Deps, resource, noun, versionType string, send func(ctx context.Context, client *asc.Client, gcDetailID, versionID string) (any, error)) *ffcli.Command {
+	fs := d.NewFlagSet("create", flag.ExitOnError)
+
+	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	versionID := shared.BindResourceIDFlag(fs, "version-id", versionType, "Game Center "+noun+" version ID")
+	output := d.BindOutputFlags(fs)
+
+	name := "game-center " + resource + " releases create"
+	usage := "asc " + name + ` --app "APP_ID" --version-id "VERSION_ID"`
+	return &ffcli.Command{
+		Name:       "create",
+		ShortUsage: usage,
+		ShortHelp:  "Create a Game Center " + noun + " release.",
+		LongHelp: "Create a Game Center " + noun + ` release. This publishes the version to live in the app.
+
+Examples:
+  ` + usage,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			version := strings.TrimSpace(*versionID)
+			if version == "" {
+				return d.RequiredFlag("--version-id")
+			}
+			resolvedAppID := d.ResolveAppID(*appID)
+			if resolvedAppID == "" {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
+				return shared.MissingRequiredUsageError("--app")
+			}
+
+			client, err := d.Client()
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			requestCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+
+			gcDetailID, err := requireGameCenterDetailID(requestCtx, client, resolvedAppID, name)
+			if err != nil {
+				return err
+			}
+			resp, err := send(requestCtx, client, gcDetailID, version)
+			if err != nil {
+				return fmt.Errorf("%s: failed to create: %w", name, err)
+			}
+			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		},
+	}
+}
