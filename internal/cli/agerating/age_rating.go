@@ -2,9 +2,11 @@ package agerating
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -370,8 +372,9 @@ Examples:
 				}
 			}
 
+			var stored *asc.AgeRatingDeclarationAttributes
 			if idValue == "" {
-				idValue, err = resolveAgeRatingDeclarationID(requestCtx, d, client, appValue, appInfoValue, versionValue)
+				idValue, stored, err = resolveAgeRatingDeclaration(requestCtx, d, client, appValue, appInfoValue, versionValue)
 				if err != nil {
 					return fmt.Errorf("age-rating edit: %w", err)
 				}
@@ -379,7 +382,7 @@ Examples:
 
 			resp, err := client.UpdateAgeRatingDeclaration(requestCtx, idValue, attributes)
 			if err != nil {
-				return explainAgeRatingEditError(requestCtx, client, err, appValue, appInfoValue)
+				return explainAgeRatingEditError(requestCtx, client, err, appValue, appInfoValue, stored, attributes)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -433,6 +436,8 @@ var ageRatingPrerequisiteFlags = map[string]string{
 
 const ageRatingMissingAnswerHint = "This declaration has no answer for %[1]s yet, and App Store Connect needs one. Pass %[1]s in the same command, or add --all-none to it, which also resets every answer you leave out."
 
+const ageRatingMissingAnswersHint = "This declaration has no answer yet for %s. Pass them all in the same command, content levels as NONE, INFREQUENT, or FREQUENT and the others as true or false. Or add --all-none to it, which also resets every answer you leave out."
+
 const ageRatingStateConflictHint = "App Store Connect changes the age rating only while its app info is editable, such as PREPARE_FOR_SUBMISSION. Check app info states with `asc apps info list --app APP_ID` and retry with --app-info-id APP_INFO_ID on an editable one, or create the next version with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM` first."
 
 const ageRatingEditableAppInfoHint shared.JSONHint = "App info APP_INFO_ID is not editable; the app's editable app info is EDITABLE_APP_INFO_ID. Retry with --app-info-id EDITABLE_APP_INFO_ID, or omit --app-info-id to let --app select it."
@@ -466,7 +471,7 @@ func editableAppInfoID(ctx context.Context, client *asc.Client, appID, appInfoID
 // declaration PATCH and names the flag behind Apple's source pointer. The
 // *asc.APIError stays in the chain, so the exit code and Apple's text are
 // unchanged.
-func explainAgeRatingEditError(ctx context.Context, client *asc.Client, err error, appID, appInfoID string) error {
+func explainAgeRatingEditError(ctx context.Context, client *asc.Client, err error, appID, appInfoID string, stored *asc.AgeRatingDeclarationAttributes, sent asc.AgeRatingDeclarationAttributes) error {
 	wrapped := fmt.Errorf("age-rating edit: %w", err)
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok || apiErr.StatusCode != http.StatusConflict {
@@ -479,6 +484,9 @@ func explainAgeRatingEditError(ctx context.Context, client *asc.Client, err erro
 			rejected := fmt.Errorf("age-rating edit: App Store Connect rejected %s (%s): %w", flagName, code, err)
 			if entry.Code == "ENTITY_ERROR.ATTRIBUTE.REQUIRED" {
 				hint := fmt.Sprintf(ageRatingMissingAnswerHint, flagName)
+				if open := openAgeRatingFlags(apiErr.Entries, stored, sent); len(open) > 1 {
+					hint = fmt.Sprintf(ageRatingMissingAnswersHint, strings.Join(open, ", "))
+				}
 				rejected = shared.WithRecoveryHints(rejected, hint, shared.JSONHint(hint))
 			}
 			return shared.WithDiagnostic(rejected, shared.DiagnosticInvalidInput, flagName)
@@ -499,6 +507,43 @@ func explainAgeRatingEditError(ctx context.Context, client *asc.Client, err erro
 		return shared.WithDiagnostic(shared.WithRecoveryHints(wrapped, ageRatingStateConflictHint, ageRatingStateConflictHint), shared.DiagnosticStateNotReady, "")
 	}
 	return shared.WithDiagnostic(wrapped, shared.DiagnosticResourceConflict, "")
+}
+
+// openAgeRatingFlags lists the edit flags of the questions that App Store
+// Connect named as unanswered, and of those that neither the stored
+// declaration nor the sent update answers. stored is nil when it was not read.
+func openAgeRatingFlags(entries []asc.APIErrorEntry, stored *asc.AgeRatingDeclarationAttributes, sent asc.AgeRatingDeclarationAttributes) []string {
+	open := map[string]bool{}
+	for _, entry := range entries {
+		attribute, found := strings.CutPrefix(entry.Pointer, "/data/attributes/")
+		if flagName := ageRatingAttributeFlags[attribute]; found && flagName != "" && entry.Code == "ENTITY_ERROR.ATTRIBUTE.REQUIRED" {
+			open[flagName] = true
+		}
+	}
+	if stored != nil {
+		answered := map[string]bool{}
+		for _, attributes := range []asc.AgeRatingDeclarationAttributes{*stored, sent} {
+			data, err := json.Marshal(attributes)
+			if err != nil {
+				continue
+			}
+			var values map[string]any
+			if err := json.Unmarshal(data, &values); err != nil {
+				continue
+			}
+			for attribute, value := range values {
+				if value != nil {
+					answered[ageRatingAttributeFlags[attribute]] = true
+				}
+			}
+		}
+		for _, name := range slices.Concat(allNoneBoolFlags, allNoneEnumFlags) {
+			if !answered["--"+name] {
+				open["--"+name] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(open))
 }
 
 func validateAgeRatingDependencies(d *shared.Deps, attrs asc.AgeRatingDeclarationAttributes) error {
@@ -611,19 +656,19 @@ func resolveAppInfoIDForApp(ctx context.Context, d *shared.Deps, client *asc.Cli
 	)
 }
 
-func resolveAgeRatingDeclarationID(ctx context.Context, d *shared.Deps, client *asc.Client, appID, appInfoID, versionID string) (string, error) {
+func resolveAgeRatingDeclaration(ctx context.Context, d *shared.Deps, client *asc.Client, appID, appInfoID, versionID string) (string, *asc.AgeRatingDeclarationAttributes, error) {
 	resp, err := fetchAgeRatingDeclaration(ctx, d, client, appID, appInfoID, versionID, nil)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if resp.Data.Type != asc.ResourceTypeAgeRatingDeclarations {
-		return "", fmt.Errorf("expected age rating declaration, got resource type %q", resp.Data.Type)
+		return "", nil, fmt.Errorf("expected age rating declaration, got resource type %q", resp.Data.Type)
 	}
 	id := strings.TrimSpace(resp.Data.ID)
 	if id == "" {
-		return "", fmt.Errorf("age rating declaration id is empty")
+		return "", nil, fmt.Errorf("age rating declaration id is empty")
 	}
-	return id, nil
+	return id, &resp.Data.Attributes, nil
 }
 
 func buildAgeRatingAttributes(values map[string]string) (asc.AgeRatingDeclarationAttributes, error) {
