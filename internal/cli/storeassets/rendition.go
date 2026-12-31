@@ -137,6 +137,9 @@ func (p *ImportPlan) checkPreviewMatches(ctx, trackedBase context.Context, clien
 		found := false
 		for _, item := range items {
 			if item.ID == preview.existingID && strings.EqualFold(item.Attributes.SourceFileChecksum, preview.sourceChecksum) {
+				if unusablePreview(item.Attributes) {
+					return unusablePreviewError(preview, item.ID)
+				}
 				found = true
 				break
 			}

@@ -1957,7 +1957,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 			}
 			if err != nil {
 				if replayReadFailed {
-					return fmt.Errorf("subscriptions prices add: could not verify current prices after a rate-limited write; read current prices before retrying: %w", err)
+					return fmt.Errorf("subscriptions prices add: could not verify current prices after a rejected write; read current prices before retrying: %w", err)
 				}
 				return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to create", attrs.StartDate, err)
 			}

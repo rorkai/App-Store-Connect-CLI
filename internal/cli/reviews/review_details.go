@@ -366,7 +366,7 @@ Any other 409 keeps failing.`,
 			})
 
 			if visited["demo-account-password"] {
-				if err := validateReviewDetailDemoPasswordSecret(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
+				if err := validateReviewDetailDemoPasswordSecret(d, asc.DemoPasswordInput(*demoAccountPassword)); err != nil {
 					return err
 				}
 			}
@@ -374,11 +374,11 @@ Any other 409 keeps failing.`,
 				visited["demo-account-required"] && *demoAccountRequired &&
 				(!visited["demo-account-name"] || !visited["demo-account-password"])
 			if visited["demo-account-required"] && *demoAccountRequired && !needsExistingDemoCredentials {
-				if err := validateReviewDetailDemoCredentialValues(d, strings.TrimSpace(*demoAccountName), strings.TrimSpace(*demoAccountPassword)); err != nil {
+				if err := validateReviewDetailDemoCredentialValues(d, strings.TrimSpace(*demoAccountName), asc.DemoPasswordInput(*demoAccountPassword)); err != nil {
 					return err
 				}
 			} else if visited["demo-account-password"] {
-				if err := validateReviewDetailDemoPasswordLength(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
+				if err := validateReviewDetailDemoPasswordLength(d, asc.DemoPasswordInput(*demoAccountPassword)); err != nil {
 					return err
 				}
 			}
@@ -420,7 +420,7 @@ Any other 409 keeps failing.`,
 					attrs.DemoAccountName = &value
 				}
 				if visited["demo-account-password"] {
-					value := strings.TrimSpace(*demoAccountPassword)
+					value := asc.DemoPasswordInput(*demoAccountPassword)
 					attrs.DemoAccountPassword = &value
 				}
 				if visited["demo-account-required"] {
@@ -455,7 +455,7 @@ Any other 409 keeps failing.`,
 				existing, err = client.GetAppStoreReviewDetailForVersion(requestCtx, versionValue)
 				if err != nil {
 					if asc.IsNotFound(err) {
-						return validateReviewDetailDemoCredentialValues(d, strings.TrimSpace(*demoAccountName), strings.TrimSpace(*demoAccountPassword))
+						return validateReviewDetailDemoCredentialValues(d, strings.TrimSpace(*demoAccountName), asc.DemoPasswordInput(*demoAccountPassword))
 					}
 					return fmt.Errorf("review details-create: failed to read existing review details for demo credential validation: %w", err)
 				}
@@ -467,7 +467,7 @@ Any other 409 keeps failing.`,
 					existing.Data.Attributes,
 					visited,
 					strings.TrimSpace(*demoAccountName),
-					strings.TrimSpace(*demoAccountPassword),
+					asc.DemoPasswordInput(*demoAccountPassword),
 				); err != nil {
 					return err
 				}
@@ -577,10 +577,10 @@ Examples:
 				return d.UpdateFlagRequired(fs, contactFirstName, contactLastName, contactEmail, contactPhone, demoAccountName, demoAccountPassword, demoAccountRequired, notes)
 			}
 			if visited["demo-account-password"] {
-				if err := validateReviewDetailDemoPasswordSecret(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
+				if err := validateReviewDetailDemoPasswordSecret(d, asc.DemoPasswordInput(*demoAccountPassword)); err != nil {
 					return err
 				}
-				if err := validateReviewDetailDemoPasswordLength(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
+				if err := validateReviewDetailDemoPasswordLength(d, asc.DemoPasswordInput(*demoAccountPassword)); err != nil {
 					return err
 				}
 			}
@@ -625,7 +625,7 @@ Examples:
 				visited,
 				*demoAccountRequired,
 				strings.TrimSpace(*demoAccountName),
-				strings.TrimSpace(*demoAccountPassword),
+				asc.DemoPasswordInput(*demoAccountPassword),
 			); err != nil {
 				return err
 			}
@@ -652,7 +652,7 @@ Examples:
 				attrs.DemoAccountName = &value
 			}
 			if visited["demo-account-password"] {
-				value := strings.TrimSpace(*demoAccountPassword)
+				value := asc.DemoPasswordInput(*demoAccountPassword)
 				attrs.DemoAccountPassword = &value
 			}
 			if visited["demo-account-required"] {
@@ -795,7 +795,7 @@ func validateReviewDetailDemoPasswordSecret(d *shared.Deps, demoAccountPassword 
 }
 
 func validateReviewDetailDemoPasswordLength(d *shared.Deps, demoAccountPassword string) error {
-	if utf8.RuneCountInString(strings.TrimSpace(demoAccountPassword)) <= reviewDetailDemoPasswordMaxLength {
+	if utf8.RuneCountInString(demoAccountPassword) <= reviewDetailDemoPasswordMaxLength {
 		return nil
 	}
 
