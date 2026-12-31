@@ -65,7 +65,7 @@ var commandsThatOnlyRead = []string{
 	"equalizations", "adjusted-equalizations", "additional-price-tiers", "equalize", "assigned", "image", "placements",
 	"queue-sizes", "queue-requests", "queue-sessions", "experiment-queue-sizes", "experiment-queue-requests",
 	"rule-boolean-results", "rule-number-results", "rule-errors", "classic-matchmaking", "rule-based-matchmaking",
-	"pull", "download", "export", "audit", "plan",
+	"pull", "download", "export", "audit",
 }
 
 // A list flag given twice on a command that writes must not drop the first
@@ -86,7 +86,7 @@ func TestListFlagsOnWritesRejectRepeatedUse(t *testing.T) {
 		command.FlagSet.VisitAll(func(f *flag.Flag) {
 			usage := strings.ToLower(f.Usage)
 			if shared.IsFlagAlias(f) || shared.IsRepeatableFlag(f) || strings.Contains(usage, " file") ||
-				!strings.Contains(usage, "comma-separated") && f.Name != "prices" ||
+				!strings.Contains(usage, "comma-separated") && f.Name != "prices" && f.Name != "scope" ||
 				path == "asc apps info edit" && f.Name == "keywords" { // a text sent as written
 				return
 			}
