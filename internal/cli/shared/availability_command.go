@@ -482,7 +482,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: missing from verification response", target.TerritoryID))
 		} else if !verified.Attributes.AvailabilityReported() {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: verification response did not say whether it is available", target.TerritoryID))
-		} else if target.Available == request.Available {
+		} else if target.Available == request.Available && !target.Unreported {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: state changed during verification", target.TerritoryID))
 		} else {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: requested state was not observed", target.TerritoryID))
@@ -520,10 +520,12 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 // sold somewhere to being sold nowhere.
 func endsSales(territories map[string]asc.Resource[asc.TerritoryAvailabilityAttributes], targets []availabilityEditTarget) bool {
 	targeted := make(map[string]bool, len(targets))
+	ends := false
 	for _, target := range targets {
 		targeted[target.TerritoryID] = true
+		// A territory of unknown state may be the one that sells the app.
+		ends = ends || target.Unreported
 	}
-	ends := false
 	for territoryID, territory := range territories {
 		if !sellsInTerritory(territory.Attributes) {
 			continue

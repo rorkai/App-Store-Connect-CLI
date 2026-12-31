@@ -196,6 +196,7 @@ func TestPricingAvailabilityRemoveFromSaleReportsUnprovenTerritories(t *testing.
 		wantReadErr  bool
 	}{
 		{name: "final read leaves out availability", finalRead: asctest.JSON(http.StatusOK, strings.Replace(usaOff, `"id":"ta-fra","attributes":{"available":false}`, `"id":"ta-fra","attributes":{}`, 1)), wantVerified: 1},
+		{name: "final read leaves out attributes", finalRead: asctest.JSON(http.StatusOK, strings.Replace(usaOff, `"id":"ta-fra","attributes":{"available":false}`, `"id":"ta-fra"`, 1)), wantVerified: 1},
 		{name: "final read fails", finalRead: asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`), wantReadErr: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -425,6 +426,7 @@ func TestPricingAvailabilityEditStopsBeforeRemovingLiveAppFromSale(t *testing.T)
 		{name: "last available territory of a live app", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, false), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
 		{name: "other territory is available but blocked", command: []string{"--territory", "USA"}, territories: strings.Replace(territoryAvailabilityBody(true, true), `"id":"ta-fra","attributes":{`, `"id":"ta-fra","attributes":{"contentStatuses":["TRADER_STATUS_NOT_PROVIDED"],`, 1), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
 		{name: "listing state unknown", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, false), versions: unknownPlatformStateAppStoreVersions, wantErr: "live App Store listings could not be checked"},
+		{name: "current state left out", command: []string{"--territory", "USA"}, territories: strings.Replace(territoryAvailabilityBody(true, false), `{"available":true}`, `{}`, 1), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
 		{name: "app that was never released", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, false), versions: preparedVersion},
 		{name: "another territory stays available", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, true)},
 	}

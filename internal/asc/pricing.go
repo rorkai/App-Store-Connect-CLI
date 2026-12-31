@@ -33,9 +33,6 @@ type TerritoryAvailabilityAttributes struct {
 // AvailabilityReported reports whether Apple's answer had a value for
 // available. The schema lets Apple leave it out, which reads as false.
 func (a TerritoryAvailabilityAttributes) AvailabilityReported() bool {
-	if a.api.original == nil {
-		return true
-	}
 	value, ok := a.api.original["available"]
 	return ok && string(value) != "null"
 }
