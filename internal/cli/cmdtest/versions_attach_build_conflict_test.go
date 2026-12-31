@@ -94,6 +94,7 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
 			for range 2 {
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-2/relationships/build"), asctest.JSON(http.StatusOK, `{"data":null}`))
 				reg.Register(asctest.PATCH("/v1/appStoreVersions/version-2/relationships/build"), asctest.JSON(http.StatusConflict, test.body))
 				versionString := test.versionString
 				if versionString == "" {
@@ -148,6 +149,7 @@ func TestVersionsAttachBuildMissingVersionIDNamesTheDiscoveryCommand(t *testing.
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/appStoreVersions/123456789/relationships/build"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`))
 	reg.Register(asctest.PATCH("/v1/appStoreVersions/123456789/relationships/build"), asctest.JSON(http.StatusNotFound,
 		`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'appStoreVersions' with id '123456789'"}]}`))
 
