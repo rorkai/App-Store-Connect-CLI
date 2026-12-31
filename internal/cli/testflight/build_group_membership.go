@@ -249,6 +249,18 @@ func buildGroupMembershipResult(
 		}
 		return leftName < rightName
 	})
+	data := make([]asc.BuildBetaGroupMembershipResource, 0, len(memberships))
+	for _, membership := range memberships {
+		data = append(data, asc.BuildBetaGroupMembershipResource{
+			Type: asc.ResourceTypeBetaGroups,
+			ID:   membership.ID,
+			Attributes: asc.BuildBetaGroupMembershipAttributes{
+				Name:                 membership.Name,
+				IsInternalGroup:      membership.Type == "internal",
+				HasAccessToAllBuilds: membership.HasAccessToAllBuilds,
+			},
+		})
+	}
 	if failures == nil {
 		failures = []asc.BuildBetaGroupMembershipFailure{}
 	}
@@ -260,6 +272,7 @@ func buildGroupMembershipResult(
 		GroupCount:   len(memberships),
 		Groups:       memberships,
 		Failures:     failures,
+		Data:         data,
 	}
 }
 

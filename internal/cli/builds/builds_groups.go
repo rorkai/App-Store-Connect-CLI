@@ -29,6 +29,10 @@ betaGroups build filter and checks inverse group-to-build relationships for
 all-build access. The command returns the same structured membership result as
 asc testflight groups list --build-id.
 
+JSON output has groups, which says how each group gets the build (membership),
+and data, which lists the same groups as betaGroups resources with name,
+isInternalGroup, and hasAccessToAllBuilds.
+
 Examples:
   asc builds groups list --build-id "BUILD_ID"
   asc builds groups list --build-id "BUILD_ID" --output table`,

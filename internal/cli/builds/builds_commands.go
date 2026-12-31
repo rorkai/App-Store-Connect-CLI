@@ -1043,6 +1043,12 @@ not found, then shows it; it does not wait for processing to finish.
 With --latest, an existing older build satisfies the wait; use --build-number
 (or asc builds wait) to wait for a specific upload.
 
+--include buildBetaDetail and betaAppReviewSubmission put the TestFlight state in
+included[] of the JSON output: externalBuildState and internalBuildState are in
+the buildBetaDetails resource, not in data.
+--include betaGroups can leave out groups with access to all builds; asc builds
+groups list --build-id BUILD_ID lists those too.
+
 Examples:
   asc builds info --build-id "BUILD_ID"
   asc builds info --app "123456789" --latest

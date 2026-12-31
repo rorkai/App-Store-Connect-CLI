@@ -292,6 +292,10 @@ func testFlightGroupsListBuildMembershipUsesOfficialFilterAndPaginates(t *testin
 			t.Fatalf("group %d = %#v, want %#v", i, got.Groups[i], want[i])
 		}
 	}
+	const wantData = `"data":[{"type":"betaGroups","id":"group-explicit","attributes":{"name":"External QA","isInternalGroup":false,"hasAccessToAllBuilds":false}},{"type":"betaGroups","id":"group-all","attributes":{"name":"Internal All Builds","isInternalGroup":true,"hasAccessToAllBuilds":true}},{"type":"betaGroups","id":"group-both","attributes":{"name":"Partner Preview","isInternalGroup":false,"hasAccessToAllBuilds":true}}]`
+	if !strings.Contains(stdout, wantData) {
+		t.Fatalf("stdout = %s, want %s", stdout, wantData)
+	}
 }
 
 func TestTestFlightGroupsListBuildMembershipRejectsExplicitBlankIDs(t *testing.T) {
