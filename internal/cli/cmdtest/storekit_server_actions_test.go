@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
@@ -37,6 +38,22 @@ func TestStoreKitServerActionsRequestContracts(t *testing.T) {
 		{
 			name: "app transaction", method: "GET", path: "/inApps/v1/transactions/appTransactions/123", response: `{"signedAppTransactionInfo":"a.b.c","futureField":true}`, status: 200,
 			args: []string{"app-transactions", "view", "--transaction-id", "123"}, want: map[string]any{"signedAppTransactionInfo": "a.b.c", "futureField": true},
+		},
+		{
+			name: "seat claim", method: "POST", path: "/groups/v1/transactions/123/seats", body: `{"requestIdentifier":"claim-1","appTransactionId":"700"}`, response: `{"seatClaimId":"8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"}`, status: 200,
+			args: []string{"groups", "seats", "claim", "--original-transaction-id", "123", "--request-id", "claim-1", "--app-transaction-id", "700", "--confirm"}, want: map[string]any{"seatClaimId": "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"},
+		},
+		{
+			name: "seat claim without customer", method: "POST", path: "/groups/v1/transactions/123/seats", body: `{"requestIdentifier":"claim-1"}`, response: `{"seatClaimId":"8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"}`, status: 200,
+			args: []string{"groups", "seats", "claim", "--original-transaction-id", "123", "--request-id", "claim-1", "--confirm"}, want: map[string]any{"seatClaimId": "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"},
+		},
+		{
+			name: "seat unclaim", method: "DELETE", path: "/groups/v1/transactions/123/seats/8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c", status: 200,
+			args: []string{"groups", "seats", "unclaim", "--original-transaction-id", "123", "--seat-claim-id", "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c", "--confirm"}, want: map[string]any{"originalTransactionId": "123", "seatClaimId": "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c", "unclaimed": true},
+		},
+		{
+			name: "seat associate", method: "POST", path: "/groups/v1/transactions/123/seats/8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c/associate", body: `{"appTransactionId":"700"}`, status: 200,
+			args: []string{"groups", "seats", "associate", "--original-transaction-id", "123", "--seat-claim-id", "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c", "--app-transaction-id", "700", "--confirm"}, want: map[string]any{"originalTransactionId": "123", "seatClaimId": "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c", "appTransactionId": "700", "associated": true},
 		},
 		{
 			name: "account token", method: "PUT", path: "/inApps/v1/transactions/123/appAccountToken", body: `{"appAccountToken":"` + requestID + `"}`, status: 200,
@@ -212,6 +229,12 @@ func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 		{"token original required", []string{"transactions", "set-account-token", "--app-account-token", id, "--confirm"}, "--original-transaction-id is required"},
 		{"token uuid", []string{"transactions", "set-account-token", "--original-transaction-id", "1", "--app-account-token", "x" + id + "y", "--confirm"}, "--app-account-token must be a UUID"},
 		{"token confirm", []string{"transactions", "set-account-token", "--original-transaction-id", "1", "--app-account-token", id}, "--confirm is required"},
+		{"seat claim request required", []string{"groups", "seats", "claim", "--original-transaction-id", "1", "--confirm"}, "--request-id is required"},
+		{"seat claim confirm", []string{"groups", "seats", "claim", "--original-transaction-id", "1", "--request-id", "claim-1"}, "--confirm is required"},
+		{"seat unclaim uuid", []string{"groups", "seats", "unclaim", "--original-transaction-id", "1", "--seat-claim-id", "bad", "--confirm"}, "--seat-claim-id must be a UUID"},
+		{"seat unclaim confirm", []string{"groups", "seats", "unclaim", "--original-transaction-id", "1", "--seat-claim-id", id}, "--confirm is required"},
+		{"seat associate customer required", []string{"groups", "seats", "associate", "--original-transaction-id", "1", "--seat-claim-id", id, "--confirm"}, "--app-transaction-id is required"},
+		{"seat associate confirm", []string{"groups", "seats", "associate", "--original-transaction-id", "1", "--seat-claim-id", id, "--app-transaction-id", "7"}, "--confirm is required"},
 		{"finish confirm", []string{"transactions", "finish", "--transaction-id", "1"}, "--confirm is required"},
 		{"consent required", []string{"transactions", "send-consumption", "--transaction-id", "1", "--delivery-status", "DELIVERED", "--sample-content-provided", "false", "--confirm"}, "--customer-consented must be explicitly true"},
 		{"consent false", []string{"transactions", "send-consumption", "--transaction-id", "1", "--customer-consented", "false", "--delivery-status", "DELIVERED", "--sample-content-provided", "false", "--confirm"}, "--customer-consented must be explicitly true"},
@@ -367,6 +390,46 @@ func TestStoreKitServerActionsRefuseWritesAndPreserveAPIErrors(t *testing.T) {
 			t.Fatalf("stdout=%q err=%v", stdout, err)
 		}
 	})
+}
+
+// Regression: a claim whose answer is lost must be sent once and name its
+// request ID, because a retry with a new ID claims a second seat. A refusal
+// from Apple claimed nothing and needs no such advice.
+func TestStoreKitSeatWriteFailuresNameTheSafeNextStep(t *testing.T) {
+	claim := []string{"groups", "seats", "claim", "--request-id", "claim-1"}
+	tests := []struct {
+		name         string
+		args         []string
+		status       int
+		body         string
+		wantHint     string
+		wantHintFree bool
+	}{
+		{name: "server error", args: claim, status: 500, body: `{"errorCode":5000001,"errorMessage":"An unknown error occurred. Please try again."}`, wantHint: "same --request-id (claim-1)"},
+		{name: "cut answer", args: claim, status: 200, body: `{"seatClaimId":`, wantHint: "same --request-id (claim-1)"},
+		{name: "no seats", args: claim, status: 400, body: `{"errorCode":4000251,"errorMessage":"Invalid request. No available seats to claim on this subscription."}`, wantHintFree: true},
+		{name: "unknown claim", args: []string{"groups", "seats", "unclaim", "--seat-claim-id", "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"}, status: 404, body: `{"errorCode":4040025,"errorMessage":"Seat claim id not found."}`, wantHint: "asc storekit groups seats view"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupStoreKitAuth(t)
+			calls := 0
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				calls++
+				return &http.Response{StatusCode: tt.status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(tt.body))}, nil
+			})
+			args := append([]string{"storekit"}, tt.args...)
+			args = append(args, "--original-transaction-id", "123", "--environment", "sandbox", "--confirm", "--output", "json")
+			stdout, _, err := runRootWithHTTPTransport(t, unexpectedStoreKitASCClient(t), transport, args...)
+			if err == nil || stdout != "" || calls != 1 {
+				t.Fatalf("stdout=%q err=%v calls=%d", stdout, err, calls)
+			}
+			hinted, ok := errors.AsType[*shared.HintedError](err)
+			if ok == tt.wantHintFree || (ok && !strings.Contains(hinted.Hint, tt.wantHint)) {
+				t.Fatalf("error = %v, hint = %+v, want hint %q", err, hinted, tt.wantHint)
+			}
+		})
+	}
 }
 
 // Regression: cancellation must reach the HTTP request, with no receipt.

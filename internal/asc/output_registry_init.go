@@ -12,6 +12,8 @@ func registerAllOutputRenderers() {
 	registerRows(storeKitAccountTokenRows)
 	registerRows(storeKitConsumptionRows)
 	registerRows(storeKitFinishRows)
+	registerRows(storeKitSeatUnclaimRows)
+	registerRows(storeKitSeatAssociateRows)
 	registerRows(storeKitNotificationRows)
 	registerRows(assetLibraryImageUploadRows)
 	registerRows(assetLibraryVideoUploadRows)

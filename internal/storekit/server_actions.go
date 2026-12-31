@@ -38,6 +38,46 @@ type MassExtendRenewalDateRequest struct {
 	StorefrontCountryCodes []string `json:"storefrontCountryCodes,omitempty"`
 }
 
+// ClaimSeatRequest claims one seat. Reuse the same RequestIdentifier when
+// retrying: Apple then returns the existing claim instead of claiming another
+// seat.
+type ClaimSeatRequest struct {
+	RequestIdentifier string `json:"requestIdentifier"`
+	AppTransactionID  string `json:"appTransactionId,omitempty"`
+}
+
+// ClaimSeat returns the seat claim ID.
+func (c *Client) ClaimSeat(ctx context.Context, originalTransactionID string, request ClaimSeatRequest) (json.RawMessage, error) {
+	path, err := seatsPath(originalTransactionID)
+	if err != nil {
+		return nil, err
+	}
+	var response json.RawMessage
+	err = c.sendJSON(ctx, http.MethodPost, path, request, &response)
+	return response, err
+}
+
+// UnclaimSeat releases a claimed seat.
+func (c *Client) UnclaimSeat(ctx context.Context, originalTransactionID, seatClaimID string) error {
+	path, err := seatClaimPath(originalTransactionID, seatClaimID)
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodDelete, path, "", nil, nil)
+}
+
+// AssociateSeat names the customer who occupies a claimed seat. It does not
+// grant access.
+func (c *Client) AssociateSeat(ctx context.Context, originalTransactionID, seatClaimID, appTransactionID string) error {
+	path, err := seatClaimPath(originalTransactionID, seatClaimID)
+	if err != nil {
+		return err
+	}
+	return c.sendJSON(ctx, http.MethodPost, path+"/associate", struct {
+		AppTransactionID string `json:"appTransactionId"`
+	}{appTransactionID}, nil)
+}
+
 // GetAppTransactionInfo returns Apple's signed app-purchase information.
 func (c *Client) GetAppTransactionInfo(ctx context.Context, transactionID string) (json.RawMessage, error) {
 	path, err := pathWithID("inApps/v1/transactions/appTransactions/", "transaction ID", transactionID)
