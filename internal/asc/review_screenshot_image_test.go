@@ -119,6 +119,32 @@ func TestCheckReviewScreenshotImageWarnsAboutUndocumentedDimensions(t *testing.T
 	}
 }
 
+func TestCheckReviewScreenshotImageRejectsFarTooSmallImages(t *testing.T) {
+	for _, tt := range []struct {
+		width, height int
+		want          string // empty when the size is only a warning
+	}{
+		{width: 402, height: 874, want: "scale it to 1206x2622"},
+		{width: 874, height: 402, want: "scale it to 2622x1206"},
+		{width: 638, height: 1386, want: "scale it to 1080x2340"},
+		{width: 1280, height: 720},
+		{width: 1032, height: 1376},
+	} {
+		t.Run(fmt.Sprintf("%dx%d", tt.width, tt.height), func(t *testing.T) {
+			warnings, err := CheckReviewScreenshotImage("paywall.png", bytes.NewReader(encodeOpaquePNG(t, tt.width, tt.height)))
+			if tt.want == "" {
+				if err != nil || len(warnings) != 1 {
+					t.Fatalf("warnings = %q, err = %v, want one warning", warnings, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestCheckReviewScreenshotImageRejectsUnsupportedFormats(t *testing.T) {
 	tests := []struct {
 		name string

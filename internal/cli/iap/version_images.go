@@ -18,8 +18,8 @@ func newIAPVersionImagesCommand(d *shared.Deps) *ffcli.Command {
 		FlagSetName: "versions images",
 		Name:        "images",
 		ShortUsage:  "asc iap versions images <subcommand> [flags]",
-		ShortHelp:   "Manage version-scoped IAP review images.",
-		LongHelp:    "Manage version-scoped IAP review images.",
+		ShortHelp:   "Manage version-scoped IAP promotional images.",
+		LongHelp:    "Manage version-scoped IAP promotional images.",
 	}, newIAPVersionImagesListCommand(d), newIAPVersionImagesCreateCommand(d), newIAPVersionImagesViewCommand(d), newIAPVersionImagesUpdateCommand(d), newIAPVersionImagesDeleteCommand(d))
 }
 
@@ -81,7 +81,14 @@ func newIAPVersionImagesCreateCommand(d *shared.Deps) *ffcli.Command {
 	filePath := fs.String("file", "", "Path to image file")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "create", ShortUsage: `asc iap versions images create --version-id "VERSION_ID" --file "./image.png"`, ShortHelp: "Upload an image for an IAP version.", LongHelp: "Reserve, upload, commit, and fetch an image for an IAP version.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		Name: "create", ShortUsage: `asc iap versions images create --version-id "VERSION_ID" --file "./image.png"`, ShortHelp: "Upload the promotional image of an IAP version.",
+		LongHelp: `Reserve, upload, commit, and fetch the promotional image of an IAP version.
+
+App Store Connect asks for a PNG or JPEG image of 1024x1024 pixels. It can
+appear on the App Store when you promote the in-app purchase.
+
+This is not the App Review screenshot. Upload that with
+asc iap review-screenshots create.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			vid := strings.TrimSpace(*versionID)
 			if vid == "" {
@@ -96,6 +103,7 @@ func newIAPVersionImagesCreateCommand(d *shared.Deps) *ffcli.Command {
 				return fmt.Errorf("iap versions images create: %w", err)
 			}
 			defer file.Close()
+			d.WarnPromotionalImageSize(path, file, info.Size(), "asc iap review-screenshots create")
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("iap versions images create: %w", err)

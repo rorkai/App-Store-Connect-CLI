@@ -379,6 +379,7 @@ Live-verified on 2026-12-28 on a test app:
 ## Review screenshot transparency
 
 - A subscription App Review screenshot (`POST /v1/subscriptionAppStoreReviewScreenshots`) with translucent pixels fails delivery with `assetDeliveryState.errors` `[{"code":"IMAGE_INCORRECT_DIMENSIONS","description":"IMAGE_INCORRECT_DIMENSIONS"}]` even at a documented size: a translucent RGBA 1242x2688 PNG failed, while the same size as RGB, and as RGBA with every pixel opaque, reached `COMPLETE` (observed 2026-12-04). The failed screenshot stays attached until it is deleted. The review screenshot create and update commands name transparency as the likely cause when the uploaded file has translucent pixels.
+- Images far below the documented screenshot sizes, such as 402x874 and 638x1386, fail delivery with `IMAGE_INCORRECT_DIMENSIONS` as well. asc refuses an image that is under two thirds of every documented size of its shape, and only warns about other undocumented sizes.
 
 ## Subscription Plan Availability
 

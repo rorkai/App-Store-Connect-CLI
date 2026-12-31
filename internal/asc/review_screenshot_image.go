@@ -64,9 +64,10 @@ func reviewScreenshotDimensions() []ScreenshotDimension {
 // CheckReviewScreenshotImage reads the image header from source and reports
 // whether App Store Connect will accept it as an in-app purchase or
 // subscription App Review screenshot. path names the file in messages and
-// supplies the extension App Store Connect sees. File format problems are
-// errors. Documented constraints that no live upload has confirmed for review
-// screenshots, the size list and the alpha rule, are returned as warnings.
+// supplies the extension App Store Connect sees. File format problems and
+// images far smaller than every documented size of their shape are errors. The
+// rest of the size list and the alpha rule are returned as warnings, because
+// App Store Connect may accept more than it documents.
 func CheckReviewScreenshotImage(path string, source io.Reader) ([]string, error) {
 	// Identify the container from its signature rather than from Go's
 	// decoders, which reject some valid encodings such as arithmetic-coded
@@ -115,6 +116,14 @@ func CheckReviewScreenshotImage(path string, source io.Reader) ([]string, error)
 	actual := ScreenshotDimension{Width: cfg.Width, Height: cfg.Height}
 	documented := reviewScreenshotDimensions()
 	if !acceptsScreenshotDimension(documented, actual) {
+		if similar := similarScreenshotDimensions(documented, actual); isFarBelowScreenshotDimensions(similar, actual) {
+			return nil, fmt.Errorf(
+				"review screenshot %q is %s pixels, far below every App Store screenshot size of its shape, and App Store Connect rejects such images after the upload with IMAGE_INCORRECT_DIMENSIONS; scale it to %s and retry",
+				path,
+				actual,
+				nearestScreenshotDimension(documented, actual),
+			)
+		}
 		warnings = append(warnings, fmt.Sprintf(
 			"review screenshot %q is %s pixels, which matches no documented App Store screenshot size (nearest documented size: %s). Apple asks for a review screenshot that meets a screenshot specification the app supports; if delivery fails with IMAGE_INCORRECT_DIMENSIONS, resize it to a documented size.",
 			path,
@@ -215,9 +224,44 @@ func acceptsScreenshotDimension(dims []ScreenshotDimension, target ScreenshotDim
 	return false
 }
 
-// nearestScreenshotDimension picks the accepted size closest to actual,
-// preferring the same orientation so a resize does not rotate the content.
+// similarScreenshotDimensions returns the sizes whose aspect ratio is within
+// two percent of actual, so that scaling to them does not visibly distort the
+// image.
+func similarScreenshotDimensions(accepted []ScreenshotDimension, actual ScreenshotDimension) []ScreenshotDimension {
+	var similar []ScreenshotDimension
+	for _, dim := range accepted {
+		left, right := dim.Width*actual.Height, dim.Height*actual.Width
+		if absInt(left-right)*50 <= right {
+			similar = append(similar, dim)
+		}
+	}
+	return similar
+}
+
+// isFarBelowScreenshotDimensions reports whether actual is under two thirds of
+// every size in both directions. It is false without sizes to compare with.
+func isFarBelowScreenshotDimensions(dims []ScreenshotDimension, actual ScreenshotDimension) bool {
+	for _, dim := range dims {
+		if actual.Width*3 >= dim.Width*2 || actual.Height*3 >= dim.Height*2 {
+			return false
+		}
+	}
+	return len(dims) > 0
+}
+
+// nearestScreenshotDimension picks the accepted size closest to actual. A size
+// of exactly the same aspect ratio comes first, then a similar one, then one of
+// the same orientation, so a resize does not distort or rotate the content.
 func nearestScreenshotDimension(accepted []ScreenshotDimension, actual ScreenshotDimension) ScreenshotDimension {
+	if similar := similarScreenshotDimensions(accepted, actual); len(similar) > 0 {
+		accepted = similar
+		for _, dim := range similar {
+			if dim.Width*actual.Height == dim.Height*actual.Width {
+				accepted = []ScreenshotDimension{dim}
+				break
+			}
+		}
+	}
 	orientation := func(dim ScreenshotDimension) int {
 		switch {
 		case dim.Height > dim.Width:
