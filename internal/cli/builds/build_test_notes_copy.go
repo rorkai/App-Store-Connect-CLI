@@ -48,6 +48,13 @@ func copyTestNotes(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, select
 	if len(source) == 0 {
 		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("builds test-notes create: build %q has no What to Test notes to copy", opts.sourceBuildID)), shared.DiagnosticResourceNotFound, "--from")
 	}
+	for i := range source {
+		normalized, err := shared.NormalizeTestNotes(source[i].Notes)
+		if err != nil {
+			return fmt.Errorf("builds test-notes create: %s notes of build %q: %w", source[i].Locale, opts.sourceBuildID, err)
+		}
+		source[i].Notes = normalized.Notes
+	}
 	existing, err := readBuildTestNotes(readCtx, client, buildID)
 	if err != nil {
 		return fmt.Errorf("builds test-notes create: failed to read the notes of build %q: %w", buildID, err)
@@ -85,7 +92,7 @@ func copyTestNotes(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, select
 	timeout := time.Duration(max(len(pending), 1)) * d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
 	writeCtx, cancelWrite := shared.ContextWithTimeoutDuration(ctx, timeout)
 	defer cancelWrite()
-	_, saveErr := shared.UpsertTestNotes(writeCtx, client, buildID, pending, shared.UpsertBetaBuildLocalizationOptions{Diagnostics: d.IO.ErrOut})
+	_, saveErr := shared.UpsertTestNotes(writeCtx, client, buildID, pending, shared.UpsertBetaBuildLocalizationOptions{KeepExisting: !opts.overwrite, Diagnostics: d.IO.ErrOut})
 	partial, _ := errors.AsType[*shared.TestNotesLanguagesError](saveErr)
 	for i := range result.Locales {
 		row := &result.Locales[i]

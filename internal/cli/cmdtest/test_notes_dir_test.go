@@ -285,3 +285,20 @@ func TestTestNotesFromBuildKeepsExistingLanguagesUnlessOverwrite(t *testing.T) {
 		t.Errorf("notes = %v, want the source build's text", fake.notes)
 	}
 }
+
+func TestTestNotesFromBuildKeepsNotesAddedAfterThePlan(t *testing.T) {
+	fake := &testNotesDirFake{notes: map[string]string{}}
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/builds/build-0/betaBuildLocalizations":
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"betaBuildLocalizations","id":"old-en","attributes":{"locale":"en-US","whatsNew":"Try it"}}]}`)
+		case "GET /v1/betaAppLocalizations":
+			fake.notes["en-US"] = "Written meanwhile"
+		}
+		return fake.RoundTrip(req)
+	}))
+	stdout, stderr, code := runWithDeps(t, client, "builds", "test-notes", "create", "--build-id", "build-1", "--from", "build-0", "--output", "json")
+	if code == 0 || !strings.Contains(stdout, `"action":"failed"`) || !strings.Contains(stderr, "they were kept") || fake.notes["en-US"] != "Written meanwhile" {
+		t.Fatalf("exit %d, stdout %q, stderr %q, notes %v, want the newer notes kept", code, stdout, stderr, fake.notes)
+	}
+}
