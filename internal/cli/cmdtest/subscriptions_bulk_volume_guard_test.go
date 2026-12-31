@@ -60,7 +60,7 @@ func TestSubscriptionBulkWritersRefuseVolumeTierReplacement(t *testing.T) {
 					if surface == "setup initial replay" && writes == 0 {
 						return jsonHTTPResponse(200, `{"data":[]}`), nil
 					}
-					if surface == "setup positive total" && req.URL.Query().Get("filter[planType]") == "" {
+					if surface == "setup positive total" {
 						return jsonHTTPResponse(200, `{"data":[],"meta":{"paging":{"total":1}}}`), nil
 					}
 					return jsonHTTPResponse(200, prices), nil
