@@ -325,19 +325,23 @@ func replacedMetadataSetting(scope metadataSettingScope, values map[string]strin
 	return metadataSettingField{}, false
 }
 
-// rejectReplacedMetadataSetting refuses a file that holds a deprecated field
-// next to its replacement when the push would send either of them.
-func rejectReplacedMetadataSetting(scope metadataSettingScope, local, changed map[string]string) error {
-	field, ok := replacedMetadataSetting(scope, local)
+// dropReplacedMetadataSetting takes an unchanged deprecated field out of a
+// plan that sends its replacement, because App Store Connect may change both.
+// It refuses a changed deprecated field next to its replacement.
+func dropReplacedMetadataSetting(d *shared.Deps, plan metadataSettingPlan) (metadataSettingPlan, error) {
+	field, ok := replacedMetadataSetting(plan.scope, plan.local)
 	if !ok {
-		return nil
+		return plan, nil
 	}
-	_, oldChanged := changed[field.name]
-	_, newChanged := changed[field.replacedBy]
-	if !oldChanged && !newChanged {
-		return nil
+	if _, changed := plan.changed[field.name]; changed {
+		return plan, fmt.Errorf("%s cannot be combined with %s; keep only %s, with the value you want", field.name, field.replacedBy, field.replacedBy)
 	}
-	return fmt.Errorf("%s cannot be combined with %s; keep only %s, with the value you want", field.name, field.replacedBy, field.replacedBy)
+	if _, changed := plan.changed[field.replacedBy]; changed {
+		plan.local = maps.Clone(plan.local)
+		delete(plan.local, field.name)
+		fmt.Fprintf(d.IO.ErrOut, "Note: remove %s from %s before the next push; %s replaces it.\n", field.name, plan.scope.fileName, field.replacedBy)
+	}
+	return plan, nil
 }
 
 func isRedactedJSONString(raw json.RawMessage) bool {
