@@ -206,7 +206,7 @@ func resolveBuildByNumberSelection(
 		return nil, d.UsageErr(err)
 	}
 
-	resolvedAppID, err := shared.ResolveAppIDWithLookup(ctx, client, appID)
+	resolvedAppID, err := shared.ResolveScopedAppID(ctx, client, d.ResolveAppSelector(opts.AppID))
 	if err != nil {
 		return nil, err
 	}

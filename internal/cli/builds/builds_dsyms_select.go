@@ -222,7 +222,7 @@ func resolveDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client,
 }
 
 func resolveSelectedDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client, selection dsymSelection) ([]dsymTarget, error) {
-	appID, err := shared.ResolveAppIDWithLookup(ctx, client, selection.Resolve.AppID)
+	appID, err := shared.ResolveScopedAppID(ctx, client, d.ResolveAppSelector(selection.Resolve.AppID))
 	if err != nil {
 		return nil, fmt.Errorf("builds dsyms: %w", err)
 	}

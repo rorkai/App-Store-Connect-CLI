@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -422,6 +423,32 @@ func TestBuildsExpireAllVersionUsageErrors(t *testing.T) {
 			}
 			if strings.Contains(stdout, `"expiredCount"`) {
 				t.Fatalf("stdout = %q, want no expiration receipt", stdout)
+			}
+		})
+	}
+}
+
+// A stale ASC_APP_ID must not select another app that has the bundle ID as its
+// name.
+func TestBuildsExpireConfiguredBundleIDNeverMatchesAnAppName(t *testing.T) {
+	for name, selector := range map[string][]string{
+		"latest":       {"--latest"},
+		"build number": {"--build-number", "42", "--platform", "IOS"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "com.example.old")
+			flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/apps" {
+					return jsonResponse(http.StatusOK, `{"data":[{"type":"apps","id":"222","attributes":{"bundleId":"com.example.other","name":"com.example.old"}}]}`)
+				}
+				t.Errorf("request for another app: %s %s", req.Method, req.URL.RequestURI())
+				return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+			})
+			_, stderr, code := runWithDeps(t, stubClient(t, flow), append([]string{"builds", "expire", "--confirm"}, selector...)...)
+			if code != rootcmd.ExitNotFound || !strings.Contains(stderr, `no app found for bundle ID "com.example.old"`) {
+				t.Fatalf("exit=%d stderr=%q, want the stale bundle ID refused", code, stderr)
 			}
 		})
 	}
