@@ -55,6 +55,9 @@ type structuredVersionProject struct {
 	configurations  []*versionConfiguration
 	parentByChild   map[string]string
 	xcproj          *xcprojModel
+	// requestedReferences holds the values an edit is about to write, for
+	// checking what references to those settings will expand to afterwards.
+	requestedReferences map[string]string
 }
 
 type preparedVersionWrite struct {
@@ -207,7 +210,7 @@ func openStructuredVersionProjectWithPolicy(projectInput string, hasProjectDirFl
 		selectionErr := &ProjectSelectionError{
 			Flag:      "--project",
 			Malformed: statErr == nil && !errors.Is(err, os.ErrPermission),
-			message:   fmt.Sprintf("parse %s: %v", pbxprojPath, err),
+			message:   fmt.Sprintf("parse %s: %v", pbxprojPath, boundedProjectError(err)),
 			err:       err,
 		}
 		remedy := "--project with a complete .xcodeproj"
@@ -436,7 +439,7 @@ func (project *structuredVersionProject) indexConfigurations() error {
 		for _, configuration := range configurations {
 			raw, err := project.objects.Object(configuration.ID)
 			if err != nil {
-				return fmt.Errorf("read build configuration %s: %w", configuration.ID, err)
+				return fmt.Errorf("read build configuration %s: %w", configuration.ID, boundedProjectError(err))
 			}
 			baseReferenceID, err := raw.String("baseConfigurationReference")
 			if err != nil && !serialized.IsKeyNotFoundError(err) {
@@ -582,15 +585,17 @@ func (project *structuredVersionProject) selectMutationConfigurations(targetName
 	targetName = strings.TrimSpace(targetName)
 	configurationName = strings.TrimSpace(configurationName)
 	if targetName != "" {
-		found := false
+		matches := 0
 		for _, target := range project.project.Proj.Targets {
 			if target.Name == targetName {
-				found = true
-				break
+				matches++
 			}
 		}
-		if !found {
+		switch {
+		case matches == 0:
 			return nil, inputErrorf("--target", "target %q not found", targetName)
+		case matches > 1:
+			return nil, inputErrorf("--target", "%d targets are named %q; give each target a unique name in Xcode", matches, targetName)
 		}
 	}
 
@@ -610,7 +615,30 @@ func (project *structuredVersionProject) selectMutationConfigurations(targetName
 		}
 		return nil, inputErrorf("--configuration", "configuration %q not found", configurationName)
 	}
+	if targetName != "" {
+		if err := project.rejectSharedConfigurations(targetName, selected); err != nil {
+			return nil, err
+		}
+	}
 	return selected, nil
+}
+
+// rejectSharedConfigurations refuses a target scope whose build configuration
+// objects also belong to something else, because editing one changes them all.
+func (project *structuredVersionProject) rejectSharedConfigurations(targetName string, selected []*versionConfiguration) error {
+	for _, configuration := range selected {
+		for _, other := range project.configurations {
+			if other.id != configuration.id || other.target == targetName {
+				continue
+			}
+			owner := fmt.Sprintf("target %q", other.target)
+			if other.projectLevel {
+				owner = "the project"
+			}
+			return inputErrorf("--target", "target %q shares build configuration %q with %s, so it cannot be changed alone; give the target its own build configurations in Xcode, or omit --target to edit every target", targetName, configuration.name, owner)
+		}
+	}
+	return nil
 }
 
 func (project *structuredVersionProject) resolveSetting(configuration *versionConfiguration, setting string) (string, string, error) {
@@ -740,6 +768,9 @@ func (project *structuredVersionProject) expandSettingReferences(configuration *
 }
 
 func (project *structuredVersionProject) resolveSettingReference(configuration *versionConfiguration, setting string, stack map[string]bool) (string, string, error) {
+	if value, ok := project.requestedReferences[setting]; ok {
+		return value, project.projectFilePath, nil
+	}
 	value, ok, err := directBuildSetting(configuration.buildSettings, setting)
 	if err != nil {
 		return "", "", err
@@ -865,6 +896,15 @@ func effectiveMutationConfigurations(selected []*versionConfiguration) []*versio
 	return selected
 }
 
+// boundedProjectError drops the project contents, build scripts included, that
+// the parser prints when it reports a missing key.
+func boundedProjectError(err error) error {
+	if reason, _, found := strings.Cut(err.Error(), " in: serialized.Object("); found {
+		return errors.New(reason)
+	}
+	return err
+}
+
 func (project *structuredVersionProject) fileReferencePath(referenceID string) (string, error) {
 	if anchorID, relativePath, ok := strings.Cut(referenceID, "\x00"); ok {
 		folder, err := project.fileReferencePath(anchorID)
@@ -875,7 +915,7 @@ func (project *structuredVersionProject) fileReferencePath(referenceID string) (
 	}
 	reference, err := project.objects.Object(referenceID)
 	if err != nil {
-		return "", fmt.Errorf("read base configuration reference %s: %w", referenceID, err)
+		return "", fmt.Errorf("read base configuration reference %s: %w", referenceID, boundedProjectError(err))
 	}
 	path, err := reference.String("path")
 	if err != nil {
@@ -903,7 +943,7 @@ func (project *structuredVersionProject) fileReferencePath(referenceID string) (
 		seen[parentID] = true
 		parent, err := project.objects.Object(parentID)
 		if err != nil {
-			return "", err
+			return "", boundedProjectError(err)
 		}
 		groupPath, _ := parent.String("path")
 		if groupPath != "" {
@@ -1112,7 +1152,16 @@ func (project *structuredVersionProject) containedVersionFileTarget(projectRoot 
 	return preparedVersionWrite{path: path, root: projectRoot, name: path}, nil
 }
 
-func (project *structuredVersionProject) setVersion(opts SetVersionOptions) (*SetVersionResult, error) {
+// keepsRequestedValue reports whether a setting that already has the requested
+// value still has it once every requested setting is written.
+func (project *structuredVersionProject) keepsRequestedValue(configuration *versionConfiguration, setting string, requested map[string]string) bool {
+	project.requestedReferences = requested
+	defer func() { project.requestedReferences = nil }()
+	value, _, err := project.resolveSetting(configuration, setting)
+	return err == nil && value == requested[setting]
+}
+
+func (project *structuredVersionProject) setVersion(ctx context.Context, opts SetVersionOptions) (*SetVersionResult, error) {
 	validation, err := project.validateSetVersion(opts)
 	if err != nil {
 		return nil, err
@@ -1135,6 +1184,12 @@ func (project *structuredVersionProject) setVersion(opts SetVersionOptions) (*Se
 		{name: marketingVersionSetting, value: strings.TrimSpace(opts.Version)},
 		{name: currentProjectSetting, value: strings.TrimSpace(opts.BuildNumber)},
 	}
+	requestedValues := make(map[string]string, len(settings))
+	for _, requested := range settings {
+		if requested.value != "" {
+			requestedValues[requested.name] = requested.value
+		}
+	}
 	for _, requested := range settings {
 		if requested.value == "" {
 			continue
@@ -1147,7 +1202,7 @@ func (project *structuredVersionProject) setVersion(opts SetVersionOptions) (*Se
 				handled[configuration.id] = true
 				if len(keys) == 1 && keys[0] == requested.name {
 					resolved, _, resolveErr := project.resolveSetting(configuration, requested.name)
-					if resolveErr == nil && resolved == requested.value {
+					if resolveErr == nil && resolved == requested.value && project.keepsRequestedValue(configuration, requested.name, requestedValues) {
 						continue
 					}
 				}
@@ -1186,7 +1241,8 @@ func (project *structuredVersionProject) setVersion(opts SetVersionOptions) (*Se
 				}
 			}
 
-			if !configuration.projectLevel {
+			// The configuration's own xcconfig assignment outranks the project's.
+			if !configuration.projectLevel && len(assignmentFiles) == 0 {
 				ancestor := project.projectConfiguration(configuration.name)
 				if ancestor != nil && selectedIDs[ancestor.id] && configurationProvidesScheduledSetting(ancestor, requested.name, configFiles, fileIdentities, xcconfigMutations) {
 					handled[configuration.id] = true
@@ -1198,7 +1254,7 @@ func (project *structuredVersionProject) setVersion(opts SetVersionOptions) (*Se
 				oldValue, _, resolveErr := project.resolveSetting(configuration, requested.name)
 				if resolveErr == nil {
 					handled[configuration.id] = true
-					if oldValue == requested.value {
+					if oldValue == requested.value && project.keepsRequestedValue(configuration, requested.name, requestedValues) {
 						continue
 					}
 					configuration.buildSettings[requested.name] = requested.value
@@ -1264,6 +1320,9 @@ func (project *structuredVersionProject) setVersion(opts SetVersionOptions) (*Se
 
 	for index := range writes {
 		writes[index].portableFallback = true
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if err := commitVersionWrites(writes); err != nil {
 		return nil, err

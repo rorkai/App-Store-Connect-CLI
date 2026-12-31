@@ -486,6 +486,87 @@ func TestStructuredVersion_TargetScopeUpdatesAllTargetConfigurations(t *testing.
 	}
 }
 
+func TestStructuredVersion_TargetScopeRefusesAmbiguousTargets(t *testing.T) {
+	for _, tc := range []struct{ name, old, new, want string }{
+		{"shared configurations", "buildConfigurationList = 777777777777777777777777;", "buildConfigurationList = 555555555555555555555555;", `shares build configuration "Debug" with target "Widget"`},
+		{"duplicate target name", "name = Widget;", "name = App;", `2 targets are named "App"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := writeStructuredVersionProject(t, false)
+			path := filepath.Join(project, "project.pbxproj")
+			before := strings.Replace(mustReadVersionTestFile(t, path), tc.old, tc.new, 1)
+			writeSigningSettingsTestFile(t, path, before)
+
+			_, err := SetVersion(t.Context(), SetVersionOptions{ProjectDir: project, Target: "App", Configuration: "Debug", BuildNumber: "43"})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("SetVersion() error = %v, want %q", err, tc.want)
+			}
+			if got := mustReadVersionTestFile(t, path); got != before {
+				t.Fatal("refused edit changed the project")
+			}
+		})
+	}
+}
+
+func TestStructuredVersion_ConfigurationScopeOverridesSharedTargetXCConfig(t *testing.T) {
+	project := writeStructuredVersionProject(t, true)
+	path := filepath.Join(project, "project.pbxproj")
+	contents := strings.Replace(mustReadVersionTestFile(t, path),
+		"/* Project Release */ = {isa = XCBuildConfiguration; buildSettings = {};",
+		"/* Project Release */ = {isa = XCBuildConfiguration; buildSettings = { CURRENT_PROJECT_VERSION = 42; };", 1)
+	writeSigningSettingsTestFile(t, path, contents)
+
+	if _, err := SetVersion(t.Context(), SetVersionOptions{ProjectDir: project, Configuration: "Release", BuildNumber: "43"}); err != nil {
+		t.Fatal(err)
+	}
+	for configuration, want := range map[string]string{"Release": "43", "Debug": "42"} {
+		if got := mustGetStructuredVersion(t, project, "App", configuration).BuildNumber; got != want {
+			t.Fatalf("App %s build = %q, want %q", configuration, got, want)
+		}
+	}
+}
+
+func TestStructuredVersion_CombinedEditKeepsRequestedMarketingVersion(t *testing.T) {
+	project := writeStructuredVersionProject(t, false)
+	path := filepath.Join(project, "project.pbxproj")
+	contents := strings.Replace(mustReadVersionTestFile(t, path), "MARKETING_VERSION = 1.2.3;", `MARKETING_VERSION = "1.0.$(CURRENT_PROJECT_VERSION)";`, 1)
+	writeSigningSettingsTestFile(t, path, contents)
+
+	if _, err := SetVersion(t.Context(), SetVersionOptions{ProjectDir: project, Target: "App", Configuration: "Debug", Version: "1.0.42", BuildNumber: "43"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustGetStructuredVersion(t, project, "App", "Debug"); got.Version != "1.0.42" || got.BuildNumber != "43" {
+		t.Fatalf("version = %q (%q), want 1.0.42 (43)", got.Version, got.BuildNumber)
+	}
+}
+
+func TestStructuredVersion_MissingXCConfigReferenceErrorOmitsProjectContents(t *testing.T) {
+	project := writeStructuredVersionProject(t, true)
+	path := filepath.Join(project, "project.pbxproj")
+	contents := strings.Replace(mustReadVersionTestFile(t, path), "AAAAAAAAAAAAAAAAAAAAAAAA /* App.xcconfig */", "BBBBBBBBBBBBBBBBBBBBBBBB /* App.xcconfig */", 1)
+	writeSigningSettingsTestFile(t, path, contents)
+
+	_, err := GetVersionScoped(t.Context(), GetVersionOptions{ProjectDir: project, Target: "App", Configuration: "Release"})
+	if err == nil || !strings.Contains(err.Error(), "AAAAAAAAAAAAAAAAAAAAAAAA") || strings.Contains(err.Error(), "XCBuildConfiguration") {
+		t.Fatalf("GetVersionScoped() error = %v, want only the missing reference", err)
+	}
+}
+
+func TestStructuredVersion_CanceledMutationWritesNothing(t *testing.T) {
+	project := writeStructuredVersionProject(t, false)
+	path := filepath.Join(project, "project.pbxproj")
+	before := mustReadVersionTestFile(t, path)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := BumpVersion(ctx, BumpVersionOptions{ProjectDir: project, BumpType: BumpBuild}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("BumpVersion() error = %v, want context.Canceled", err)
+	}
+	if got := mustReadVersionTestFile(t, path); got != before {
+		t.Fatal("canceled bump changed the project")
+	}
+}
+
 func TestStructuredVersion_ConfigurationScopeUpdatesMatchingTargetsOnly(t *testing.T) {
 	project := writeStructuredVersionProject(t, false)
 
