@@ -243,8 +243,8 @@ func (g *phasedReleaseGuard) step(ctx context.Context, resp *asc.AppStoreVersion
 		outcome = action
 	} else {
 		// Each attempt rechecks the state, also after a rate limit rejection:
-		// somebody may have paused the release meanwhile.
-		stopped := false
+		// somebody may have paused or replaced the release meanwhile.
+		stopped, checkedID := false, g.result.PhasedReleaseID
 		updated, err := asc.RetryGuardedMutation(ctx, func(ctx context.Context, _ bool) (*asc.AppStoreVersionPhasedReleaseResponse, error) {
 			var retryAt time.Time
 			current, err := asc.PollUntilTolerant(ctx, asc.DefaultBaseDelay, func(ctx context.Context) (*asc.AppStoreVersionPhasedReleaseResponse, bool, error) {
@@ -264,6 +264,9 @@ func (g *phasedReleaseGuard) step(ctx context.Context, resp *asc.AppStoreVersion
 			}
 			if stopped, err = g.stopUnlessActive(current); stopped || err != nil {
 				return nil, err
+			}
+			if g.result.PhasedReleaseID != checkedID {
+				return nil, fmt.Errorf("phased release %s was replaced by %s during the check; nothing was changed", checkedID, g.result.PhasedReleaseID)
 			}
 			requestCtx, cancel := g.d.Timeout(ctx)
 			defer cancel()

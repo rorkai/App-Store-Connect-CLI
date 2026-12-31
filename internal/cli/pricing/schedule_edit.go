@@ -125,12 +125,17 @@ Examples:
 			if startDate < shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
 				return d.InvalidUsageError("--start-date must be today or later in US Pacific time")
 			}
+			var replayErr error // why a write refused with 429 was not repeated
 			result, _, err := shared.RunReconciledMultiRequestMutationWith(ctx, d,
 				func(callCtx context.Context) (*asc.AppPriceScheduleResponse, error) {
 					return asc.RetryGuardedMutation(callCtx, func(attemptCtx context.Context, replay bool) (*asc.AppPriceScheduleResponse, error) {
 						if replay {
-							if err := checkUnchanged(attemptCtx); err != nil {
-								return nil, err
+							replayErr = checkUnchanged(attemptCtx)
+							if replayErr == nil && startDate < shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
+								replayErr = shared.NewValidationError(fmt.Errorf("--start-date %s is no longer today or later in US Pacific time", startDate))
+							}
+							if replayErr != nil {
+								return nil, replayErr
 							}
 						}
 						writeCtx, cancel := d.Timeout(attemptCtx)
@@ -148,6 +153,9 @@ Examples:
 				},
 				false,
 			)
+			if err != nil && replayErr != nil {
+				return fmt.Errorf("pricing schedule edit: the price was not saved: %w", replayErr)
+			}
 			if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
 				return fmt.Errorf("pricing schedule edit: %w", unknown)
 			}

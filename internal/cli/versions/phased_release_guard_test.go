@@ -52,11 +52,13 @@ type guardHarness struct {
 	nullGet      int
 	// rateLimitPatches rejects this many updates with 429.
 	rateLimitPatches int
-	patches          []string
-	checks           []guardCheckCall
-	results          []phasedReleaseCheckResult
-	checkErr         error
-	timeouts         []time.Duration
+	// replacedGet is the first read that returns another phased release.
+	replacedGet int
+	patches     []string
+	checks      []guardCheckCall
+	results     []phasedReleaseCheckResult
+	checkErr    error
+	timeouts    []time.Duration
 	// cancelAfterCheck cancels the run once this many checks have passed.
 	cancelAfterCheck int
 	cancel           context.CancelFunc
@@ -134,8 +136,11 @@ func (h *guardHarness) serve(req *http.Request) (*http.Response, error) {
 			}
 			return response, nil
 		}
-		state := h.states[min(len(h.states)-1, h.gets-1)]
-		return guardJSON(http.StatusOK, guardPhasedReleaseBody(state, h.days[min(len(h.days)-1, h.gets-1)])), nil
+		body := guardPhasedReleaseBody(h.states[min(len(h.states)-1, h.gets-1)], h.days[min(len(h.days)-1, h.gets-1)])
+		if h.replacedGet > 0 && h.gets >= h.replacedGet {
+			body = strings.Replace(body, "PR-1", "PR-2", 1)
+		}
+		return guardJSON(http.StatusOK, body), nil
 	case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionPhasedReleases/PR-1":
 		var body asc.AppStoreVersionPhasedReleaseUpdateRequest
 		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
@@ -447,6 +452,19 @@ func TestPhasedReleaseGuardStopsCleanlyWhenReleaseLeavesActive(t *testing.T) {
 				t.Fatalf("receipt = %+v, want %s with %d checks", result, test.wantOutcome, test.wantChecks)
 			}
 		})
+	}
+}
+
+func TestPhasedReleaseGuardNeverChangesAReplacementRelease(t *testing.T) {
+	h := newGuardHarness(t)
+	h.states, h.days = []string{"ACTIVE"}, []int{5}
+	h.results = []phasedReleaseCheckResult{{ExitCode: 0}}
+	h.rateLimitPatches, h.replacedGet = 1, 3
+	t.Setenv("ASC_MAX_RETRIES", "1")
+
+	_, _, err := h.run(guardArgs("--confirm", "--complete-on-day", "5")...)
+	if err == nil || !strings.Contains(err.Error(), "PR-1 was replaced by PR-2") || len(h.patches) != 0 {
+		t.Fatalf("error = %v, patches = %v; want the replacement refused", err, h.patches)
 	}
 }
 

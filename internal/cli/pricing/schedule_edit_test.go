@@ -42,6 +42,8 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 		{name: "price changes during planning", point: "sale", fail: "drift", wantError: "schedule changed during the edit"},
 		{name: "base territory changes during planning", point: "sale", fail: "base-drift", wantError: "schedule changed during the edit"},
 		{name: "price changes while a rate limited write waits", point: "sale", fail: "retry-drift", wantError: "schedule changed during the edit"},
+		{name: "recheck of a rate limited write fails", point: "sale", fail: "retry-read", wantError: "the price was not saved: verify schedule"},
+		{name: "start day ends while a rate limited write waits", point: "sale", start: "2027-01-01", fail: "retry-date", wantError: "--start-date 2027-01-01 is no longer today"},
 		{name: "ended history", point: "sale", fail: "history", wantError: "ended manual price"},
 		{name: "unknown price attribute", point: "sale", fail: "attribute", wantError: "unknown attribute"},
 		{name: "unknown price relationship", point: "sale", fail: "relationship", wantError: "unknown relationship"},
@@ -74,6 +76,10 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 						return
 					}
 					scheduleReads++
+					if tt.fail == "retry-read" && rateLimited {
+						fmt.Fprint(w, `{"data":`)
+						return
+					}
 					fmt.Fprint(w, `{"data":{"type":"appPriceSchedules","id":"schedule"}}`)
 				case "GET /v1/appPriceSchedules/schedule/baseTerritory":
 					if tt.fail == "base-drift" && scheduleReads > 1 {
@@ -118,7 +124,7 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 						return
 					}
 					currentPoint := "regular"
-					if tt.fail == "drift" && scheduleReads > 1 || rateLimited {
+					if tt.fail == "drift" && scheduleReads > 1 || tt.fail == "retry-drift" && rateLimited {
 						currentPoint = "changed"
 					}
 					nextStart := "2027-01-20"
@@ -142,7 +148,7 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 					}
 					fmt.Fprint(w, `{"data":[{"type":"appPricePoints","id":"sale"},{"type":"appPricePoints","id":"regular"},{"type":"appPricePoints","id":"later"}]}`)
 				case "POST /v1/appPriceSchedules":
-					if tt.fail == "retry-drift" && !rateLimited {
+					if strings.HasPrefix(tt.fail, "retry-") && !rateLimited {
 						rateLimited = true
 						w.WriteHeader(http.StatusTooManyRequests)
 						fmt.Fprint(w, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`)
@@ -180,7 +186,12 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 			t.Setenv("ASC_BASE_DELAY", "1ms")
 			d, out, errout := newTestDeps(func() (*asc.Client, error) { return client, nil })
 			d.Timeout = shared.ContextWithTimeout
-			d.Now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) }
+			d.Now = func() time.Time {
+				if tt.fail == "retry-date" && rateLimited {
+					return time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+				}
+				return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+			}
 			start := tt.start
 			if start == "" {
 				start = "2027-01-05"
