@@ -303,11 +303,18 @@ func createTestNotesFromDir(ctx context.Context, d *shared.Deps, fs *flag.FlagSe
 	timeout := time.Duration(len(notes)) * d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
 	requestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
 	defer cancel()
-	resp, err := shared.UpsertTestNotes(requestCtx, client, buildResp.Data.ID, notes, shared.UpsertBetaBuildLocalizationOptions{Diagnostics: d.IO.ErrOut})
-	if err != nil {
-		return fmt.Errorf("builds test-notes create: %w", err)
+	saved, saveErr := shared.UpsertTestNotes(requestCtx, client, buildResp.Data.ID, notes, shared.UpsertBetaBuildLocalizationOptions{Diagnostics: d.IO.ErrOut})
+	result := &asc.TestNotesSaveResult{BuildID: buildResp.Data.ID, SavedLocales: append([]string{}, saved...)}
+	if partial, ok := errors.AsType[*shared.TestNotesLanguagesError](saveErr); ok {
+		result.FailedLocales, result.UnconfirmedLocales = partial.Failed, partial.Unconfirmed
 	}
-	return d.PrintOutput(resp, *output.Output, *output.Pretty)
+	if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
+		return errors.Join(saveErr, err)
+	}
+	if saveErr != nil {
+		return shared.NewReportedError(shared.WithTestNotesDirRetry(fmt.Errorf("builds test-notes create: %w", saveErr), result.BuildID, dir))
+	}
+	return nil
 }
 
 // newBuildsTestNotesUpdateCommand returns the update subcommand.

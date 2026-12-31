@@ -28,9 +28,11 @@ func writeTestNotesDir(t *testing.T, files map[string]string) string {
 
 // testNotesDirFake is an app with one VALID build, build-1, and one external
 // group. It keeps the saved notes and the order of the writes, and refuses the
-// languages in refuse.
+// languages in refuse. The answers for the languages in lost are cut off; the
+// notes were saved when the value is true.
 type testNotesDirFake struct {
 	refuse  map[string]bool
+	lost    map[string]bool
 	notes   map[string]string
 	writes  []string
 	uploads int
@@ -78,6 +80,12 @@ func (f *testNotesDirFake) RoundTrip(req *http.Request) (*http.Response, error) 
 		if f.refuse[locale] {
 			return jsonResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"The provided entity has an invalid attribute","detail":"Refused"}]}`)
 		}
+		if saved, lost := f.lost[locale]; lost {
+			if saved {
+				f.notes[locale] = notes
+			}
+			return jsonResponse(http.StatusCreated, `{"data":`)
+		}
 		f.notes[locale] = notes
 		f.writes = append(f.writes, "notes "+locale)
 		return jsonResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"betaBuildLocalizations","id":"notes-%s","attributes":{"locale":%q,"whatsNew":%q}}}`, locale, locale, notes))
@@ -93,26 +101,32 @@ func TestPublishTestflightFromDirSavesEveryLanguageBeforeGroups(t *testing.T) {
 	dir := writeTestNotesDir(t, map[string]string{
 		"en-US.txt": "\ufeffTry the new editor\r\nand sharing\r\n",
 		"de-DE.txt": "Neuer Editor",
+		"fr-FR.txt": "Nouvel éditeur",
+		"it.txt":    "Nuovo editor",
 		"ja.txt":    "新しいエディタ",
 		"README.md": "not notes",
 	})
-	fake := &testNotesDirFake{refuse: map[string]bool{"en-US": true}, notes: map[string]string{}}
+	fake := &testNotesDirFake{refuse: map[string]bool{"en-US": true}, lost: map[string]bool{"fr-FR": false, "it": true}, notes: map[string]string{}}
 	args := []string{"publish", "testflight", "--app", "123456789", "--build-id", "build-1", "--group", "group-1", "--from-dir", dir, "--output", "json"}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, fake), args...)
 	if want := []string{"notes de-DE", "notes ja"}; code == 0 || !slices.Equal(fake.writes, want) {
 		t.Fatalf("exit %d, writes %v, want a failure after %v and no group", code, fake.writes, want)
 	}
-	if !strings.Contains(stderr, "Not saved: en-US. Saved: de-DE, ja.") {
+	if !strings.Contains(stderr, "Not saved: en-US. Sent, but App Store Connect's answer was lost: fr-FR. Saved: de-DE, it, ja.") {
 		t.Fatalf("stderr = %q, want the saved and the failed languages", stderr)
 	}
-	if !strings.Contains(stdout, `"savedTestNotesLocales":["de-DE","ja"],"failedTestNotesLocales":["en-US"]`) {
-		t.Fatalf("stdout = %q, want the saved and the failed languages", stdout)
+	var receipt asc.TestFlightPublishResult
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatalf("decode receipt: %v; stdout %q", err, stdout)
+	}
+	if !slices.Equal(receipt.SavedTestNotesLocales, []string{"de-DE", "it", "ja"}) || !slices.Equal(receipt.FailedTestNotesLocales, []string{"en-US"}) || !slices.Equal(receipt.UnconfirmedTestNotesLocales, []string{"fr-FR"}) {
+		t.Fatalf("receipt = %+v, want every language's outcome", receipt)
 	}
 
-	fake.refuse, fake.writes = nil, nil
+	fake.refuse, fake.lost, fake.writes = nil, nil, nil
 	_, stderr, code = runWithDeps(t, stubClient(t, fake), args...)
-	if want := []string{"notes en-US", "group"}; code != 0 || !slices.Equal(fake.writes, want) {
+	if want := []string{"notes en-US", "notes fr-FR", "group"}; code != 0 || !slices.Equal(fake.writes, want) {
 		t.Fatalf("rerun: exit %d, writes %v, want %v; stderr %q", code, fake.writes, want, stderr)
 	}
 	if got := fake.notes["en-US"]; got != "Try the new editor\nand sharing" {
@@ -133,10 +147,23 @@ func TestBuildsUploadFromDirFailureContinuesWithoutSecondUpload(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q, want the languages and the notes-only command", code, stderr)
 	}
 
+	create := func() (receipt asc.TestNotesSaveResult, code int) {
+		t.Helper()
+		stdout, stderr, code := runWithDeps(t, client, "builds", "test-notes", "create", "--build-id", "build-1", "--from-dir", dir, "--output", "json")
+		if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+			t.Fatalf("decode receipt: %v; stdout %q, stderr %q", err, stdout, stderr)
+		}
+		return receipt, code
+	}
+	if receipt, code := create(); code == 0 || receipt.BuildID != "build-1" || !slices.Equal(receipt.SavedLocales, []string{"en-US"}) || !slices.Equal(receipt.FailedLocales, []string{"de-DE"}) {
+		t.Fatalf("exit %d, receipt %+v, want a failure that lists every language", code, receipt)
+	}
 	fake.refuse = nil
-	stdout, stderr, code := runWithDeps(t, client, "builds", "test-notes", "create", "--build-id", "build-1", "--from-dir", dir, "--output", "json")
-	if code != 0 || fake.uploads != 1 || !slices.Equal(fake.writes, []string{"notes en-US", "notes de-DE"}) || !strings.Contains(stdout, `"id":"notes-de-DE"`) {
-		t.Fatalf("exit %d, uploads %d, writes %v, stdout %q, stderr %q", code, fake.uploads, fake.writes, stdout, stderr)
+	if receipt, code := create(); code != 0 || !slices.Equal(receipt.SavedLocales, []string{"de-DE", "en-US"}) || len(receipt.FailedLocales) != 0 {
+		t.Fatalf("exit %d, receipt %+v, want every language saved", code, receipt)
+	}
+	if want := []string{"notes en-US", "notes de-DE"}; fake.uploads != 1 || !slices.Equal(fake.writes, want) {
+		t.Fatalf("uploads %d, writes %v, want 1 and %v", fake.uploads, fake.writes, want)
 	}
 }
 

@@ -488,7 +488,7 @@ Examples:
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes in %d languages...\n", buildResp.Data.ID, len(localizedNotes))
 						upsertOpts := shared.UpsertBetaBuildLocalizationOptions{AppID: resolvedAppID, Diagnostics: d.IO.ErrOut}
 						if _, err := shared.UpsertTestNotes(waitCtx, client, buildResp.Data.ID, localizedNotes, upsertOpts); err != nil {
-							return shared.WithTestNotesDirRetry(fmt.Errorf("builds upload: %w", err), buildResp.Data.ID, d.TypedFlagValue(fs.Lookup("from-dir")))
+							return shared.WithTestNotesDirRetry(fmt.Errorf("builds upload: %w", err), buildResp.Data.ID, strings.TrimSpace(*fromDir))
 						}
 					} else if testNotesValue != "" {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes...\n", buildResp.Data.ID)

@@ -522,7 +522,7 @@ Examples:
 				attachTestFlightLocalPublishResult(result, localBuildResult)
 				if localBuildResult != nil && uploaded {
 					steps := testFlightNextSteps(d, fs, resolvedPublishAppID, resolvedVersionValue, resolvedBuildNumberValue, normalizedPlatform, *uploadOnly, true)
-					failure = withUploadedBuildSteps(failure, steps, testFlightStepsJSONHint)
+					failure = withUploadedBuildSteps(failure, steps, testFlightStepsHint(fs))
 				}
 				return writePublishFailure(d, *output.Output, *output.Pretty, result, failure)
 			}
@@ -630,9 +630,10 @@ Examples:
 					},
 				}
 				if len(localizedNotes) > 0 {
-					if _, err := shared.UpsertTestNotes(requestCtx, client, buildResp.Data.ID, localizedNotes, upsertOpts); err != nil {
+					saved, err := shared.UpsertTestNotes(requestCtx, client, buildResp.Data.ID, localizedNotes, upsertOpts)
+					if err != nil {
 						if partial, ok := errors.AsType[*shared.TestNotesLanguagesError](err); ok {
-							result.SavedTestNotesLocales, result.FailedTestNotesLocales = partial.Saved, partial.Failed
+							result.SavedTestNotesLocales, result.FailedTestNotesLocales, result.UnconfirmedTestNotesLocales = partial.Saved, partial.Failed, partial.Unconfirmed
 						}
 						hint := testNotesDirRetryHint
 						if uploaded && localBuildResult == nil {
@@ -640,9 +641,7 @@ Examples:
 						}
 						return reportPartialFailure(publishFailureStageTestNotes, shared.WithRecoveryHints(fmt.Errorf("publish testflight: %w", err), hint, testNotesDirJSONHint))
 					}
-					for _, item := range localizedNotes {
-						result.SavedTestNotesLocales = append(result.SavedTestNotesLocales, item.Locale)
-					}
+					result.SavedTestNotesLocales = saved
 				} else if _, err := shared.UpsertBetaBuildLocalization(requestCtx, client, buildResp.Data.ID, localeValue, testNotesValue, upsertOpts); err != nil {
 					recoveryErr := shared.NewTestNotesRecoveryError(buildResp.Data.ID, localeValue, testNotesValue, uploaded, err)
 					result.Recovery = recoveryErr.Recovery()

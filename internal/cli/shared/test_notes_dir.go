@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -111,62 +113,77 @@ func parseTestNotesFile(data []byte) (TestNotesNormalization, error) {
 	return normalization, nil
 }
 
-// UpsertTestNotes writes the What to Test notes of every language to buildID.
-// A failed language does not stop the others. The error then names the
-// languages that were saved and those that were not, with each reason.
-// Languages that already have the same text are not written again.
-func UpsertTestNotes(ctx context.Context, client *asc.Client, buildID string, notes []LocalizedTestNotes, opts UpsertBetaBuildLocalizationOptions) (*asc.BetaBuildLocalizationsResponse, error) {
-	result := &asc.BetaBuildLocalizationsResponse{Data: []asc.Resource[asc.BetaBuildLocalizationAttributes]{}}
-	var saved, failed, reasons []string
+// UpsertTestNotes writes the What to Test notes of every language to buildID
+// and returns the languages that have them. A failed language does not stop the
+// others. The error is then a *TestNotesLanguagesError. Languages that already
+// have the same text are not written again.
+func UpsertTestNotes(ctx context.Context, client *asc.Client, buildID string, notes []LocalizedTestNotes, opts UpsertBetaBuildLocalizationOptions) ([]string, error) {
+	var saved, failed, unconfirmed, reasons []string
 	var cause error
 	for _, item := range notes {
-		resp, err := UpsertBetaBuildLocalization(ctx, client, buildID, item.Locale, item.Notes, opts)
-		if err != nil {
-			failed = append(failed, item.Locale)
-			reasons = append(reasons, item.Locale+": "+redactTestNotes(asc.SanitizeTerminalText(err.Error()), item.Notes))
-			if cause == nil {
-				cause = err
-			}
+		_, err := UpsertBetaBuildLocalization(ctx, client, buildID, item.Locale, item.Notes, opts)
+		lostAnswer := asc.IsUnansweredWrite(err) || asc.IsUnreadableWriteResponse(err)
+		if err == nil || (lostAnswer && testNotesSaved(ctx, client, buildID, item)) {
+			saved = append(saved, item.Locale)
 			continue
 		}
-		saved = append(saved, item.Locale)
-		result.Data = append(result.Data, resp.Data)
+		if lostAnswer {
+			unconfirmed = append(unconfirmed, item.Locale)
+		} else {
+			failed = append(failed, item.Locale)
+		}
+		reasons = append(reasons, item.Locale+": "+redactTestNotes(asc.SanitizeTerminalText(err.Error()), item.Notes))
+		if cause == nil {
+			cause = err
+		}
 	}
 	if cause == nil {
-		return result, nil
+		return saved, nil
 	}
-	savedText := "none"
-	if len(saved) > 0 {
-		savedText = strings.Join(saved, ", ")
+	message := fmt.Sprintf("What to Test notes for build %q were not saved for every language.", SanitizeTerminal(buildID))
+	for _, group := range []struct {
+		label   string
+		locales []string
+	}{{"Not saved", failed}, {"Sent, but App Store Connect's answer was lost", unconfirmed}, {"Saved", saved}} {
+		if len(group.locales) > 0 {
+			message += fmt.Sprintf(" %s: %s.", group.label, strings.Join(group.locales, ", "))
+		}
 	}
-	message := fmt.Sprintf("What to Test notes for build %q were not saved for every language. Not saved: %s. Saved: %s. Reasons: %s",
-		SanitizeTerminal(buildID), strings.Join(failed, ", "), savedText, strings.Join(reasons, "; "))
-	return result, &TestNotesLanguagesError{Saved: saved, Failed: failed, message: message, cause: cause}
+	message += " Reasons: " + strings.Join(reasons, "; ")
+	return saved, &TestNotesLanguagesError{Saved: saved, Failed: failed, Unconfirmed: unconfirmed, message: message, cause: cause}
 }
 
-// TestNotesLanguagesError reports What to Test notes that were not saved in
-// every language. It unwraps to the first failure.
+// testNotesSaved reads the notes of buildID back and reports whether item's
+// language has its text.
+func testNotesSaved(ctx context.Context, client *asc.Client, buildID string, item LocalizedTestNotes) bool {
+	resp, err := client.GetBetaBuildLocalizations(ctx, buildID, asc.Limit[asc.BetaBuildLocalizationsOption](200))
+	return err == nil && resp != nil && slices.ContainsFunc(resp.Data, func(localization asc.Resource[asc.BetaBuildLocalizationAttributes]) bool {
+		return strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), item.Locale) &&
+			strings.TrimSpace(localization.Attributes.WhatsNew) == item.Notes
+	})
+}
+
+// TestNotesLanguagesError reports What to Test notes that are not known to be
+// saved in every language. Unconfirmed languages were sent, but the answer was
+// lost and a second read did not show the text. It unwraps to the first failure.
 type TestNotesLanguagesError struct {
-	Saved   []string
-	Failed  []string
-	message string
-	cause   error
+	Saved       []string
+	Failed      []string
+	Unconfirmed []string
+	message     string
+	cause       error
 }
 
 func (e *TestNotesLanguagesError) Error() string { return e.message }
 
 func (e *TestNotesLanguagesError) Unwrap() error { return e.cause }
 
-const testNotesDirRetryJSONHint JSONHint = "The build is in App Store Connect, but not every language's What to Test notes were saved. Do not upload the build again. Fix the cause, then write the notes with asc builds test-notes create --build-id BUILD_ID --from-dir NOTES_DIR."
+const testNotesDirRetryJSONHint JSONHint = "The build is in App Store Connect, but not every language's What to Test notes are known to be saved. Do not upload the build again. Find its ID with asc builds list --app APP_ID --version VERSION --build-number BUILD_NUMBER and verify its platform. Fix the cause, then write the notes with asc builds test-notes create --build-id BUILD_ID --from-dir NOTES_DIR."
 
-// WithTestNotesDirRetry adds the command that writes the notes of dir to an
-// uploaded build again without uploading it.
+// WithTestNotesDirRetry adds the command that writes the notes of dir to
+// buildID again without another upload.
 func WithTestNotesDirRetry(err error, buildID, dir string) error {
-	command := "asc builds test-notes create --build-id BUILD_ID --from-dir NOTES_DIR"
-	quotedID, idOK := ShellQuote(buildID)
-	quotedDir, dirOK := ShellQuote(dir)
-	if idOK && dirOK {
-		command = fmt.Sprintf("%s builds test-notes create --build-id %s --from-dir %s", NextCommandPrefix(), quotedID, quotedDir)
-	}
-	return WithRecoveryHints(err, "Do not upload the build again. Fix the cause, then run: "+command, testNotesDirRetryJSONHint)
+	command := fmt.Sprintf("%s builds test-notes create --build-id %s --from-dir %s", NextCommandPrefix(),
+		ShellQuotePathOr(buildID, "BUILD_ID", runtime.GOOS), ShellQuotePathOr(dir, "NOTES_DIR", runtime.GOOS))
+	return WithRecoveryHints(err, "Do not upload the build again. Fix the cause, then write the notes with: "+command, testNotesDirRetryJSONHint)
 }
