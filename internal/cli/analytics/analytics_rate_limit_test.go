@@ -16,20 +16,29 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-// The short-term limit starts at the second instance and outlasts the retries
+// The short-term limit is active at the start, returns at the second instance
+// and each time outlasts the retries
 // of one request, which must not throw away the first instance.
 func TestAnalyticsResolvedDownloadWaitsOutRateLimit(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "1s")
+	t.Setenv("ASC_MAX_DELAY", "30s")
 	const requestID = "22222222-2222-2222-2222-222222222222"
 	segment := compareGzipFixture(t, "Date\tCount\n2026-11-23\t12\n")
 	destination := filepath.Join(t.TempDir(), "sessions")
 
 	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
 		var limitedUntil time.Time
 		client := newCompareTransportClient(t, compareRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			w := httptest.NewRecorder()
 			w.Header().Set("Content-Type", "application/json")
 			switch req.URL.Path {
 			case "/v1/apps/123456789/analyticsReportRequests":
+				if time.Since(start) < 20*time.Second {
+					w.WriteHeader(http.StatusTooManyRequests)
+					break
+				}
 				fmt.Fprintf(w, `{"data":[{"type":"analyticsReportRequests","id":%q,"attributes":{"accessType":"ONGOING"}}],"links":{}}`, requestID)
 			case "/v1/analyticsReportRequests/" + requestID + "/reports":
 				fmt.Fprint(w, `{"data":[{"type":"analyticsReports","id":"r-1","attributes":{"name":"App Sessions"}}],"links":{}}`)

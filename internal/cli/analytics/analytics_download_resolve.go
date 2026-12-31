@@ -173,9 +173,11 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 }
 
 func resolveAnalyticsDownloadRequest(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, create bool, result *asc.AnalyticsReportResolvedDownloadResult) (bool, error) {
-	requestCtx, cancel := d.Timeout(ctx)
-	defer cancel()
-	requests, err := listAnalyticsReportRequestsForReuse(requestCtx, client, appID)
+	requests, err := shared.WaitOutRateLimit(ctx, func() (*asc.AnalyticsReportRequestsResponse, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		return listAnalyticsReportRequestsForReuse(requestCtx, client, appID)
+	})
 	if err != nil {
 		return false, err
 	}
@@ -190,6 +192,8 @@ func resolveAnalyticsDownloadRequest(ctx context.Context, d *shared.Deps, client
 		return false, shared.WithRecoveryTemplate(err, "Create one with asc analytics request --app APP_ID --access-type ONGOING --reuse-existing, or add --create-request. Apple then needs up to 48 hours to produce the first reports.",
 			"APP_ID", strconv.Quote(appID))
 	}
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
 	request, err := createOrReuseAnalyticsReportRequest(requestCtx, d, client, appID, asc.AnalyticsAccessTypeOngoing)
 	if err != nil {
 		return false, err

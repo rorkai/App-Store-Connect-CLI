@@ -22,6 +22,8 @@ type rateLimitWaiterKey struct{}
 // rateLimitWaiter pauses every request of one bulk command together, so
 // workers do not keep the limit in place by retrying on their own.
 type rateLimitWaiter struct {
+	// ctx ends with the command, not with the request that starts a pause.
+	ctx     context.Context
 	d       *Deps
 	mu      sync.Mutex
 	waits   int
@@ -37,7 +39,7 @@ func WithRateLimitWaits(ctx context.Context, d *Deps) context.Context {
 	if asc.ResolveRetryOptions().MaxRetries == 0 {
 		return ctx
 	}
-	return context.WithValue(ctx, rateLimitWaiterKey{}, &rateLimitWaiter{d: d})
+	return context.WithValue(ctx, rateLimitWaiterKey{}, &rateLimitWaiter{ctx: ctx, d: d})
 }
 
 // WaitOutRateLimit reruns request after a pause while App Store Connect rate
@@ -86,9 +88,10 @@ func (w *rateLimitWaiter) ready(ctx context.Context) (int, error) {
 	return waits, ctx.Err()
 }
 
-// pause waits for the limit to clear and reports whether to send the request
-// again. A request that started before the latest pause joins that pause, and
-// extends it when App Store Connect asked this request to wait longer.
+// pause starts the wait for the limit to clear, which ready waits out, and
+// reports whether to send the request again. A request that started before the
+// latest pause joins that pause, and extends it when App Store Connect asked this
+// request to wait longer.
 func (w *rateLimitWaiter) pause(ctx context.Context, seen int, err error) bool {
 	w.mu.Lock()
 	if w.gaveUp != nil {
@@ -131,17 +134,23 @@ func (w *rateLimitWaiter) pause(ctx context.Context, seen int, err error) bool {
 	w.cleared = cleared
 	w.mu.Unlock()
 
+	go w.clearAfter(delay, until, cleared)
+	return true
+}
+
+// clearAfter closes cleared once the pause and its extensions are over.
+func (w *rateLimitWaiter) clearAfter(delay time.Duration, until time.Time, cleared chan struct{}) {
 	for {
 		select {
 		case <-w.d.After(delay):
-		case <-ctx.Done():
+		case <-w.ctx.Done():
 		}
 		w.mu.Lock()
-		if delay = w.until.Sub(until); delay <= 0 || ctx.Err() != nil {
+		if delay = w.until.Sub(until); delay <= 0 || w.ctx.Err() != nil {
 			w.pausing = false
 			close(cleared)
 			w.mu.Unlock()
-			return true
+			return
 		}
 		until = w.until
 		w.mu.Unlock()
