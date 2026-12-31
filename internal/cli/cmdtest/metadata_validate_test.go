@@ -891,7 +891,7 @@ func TestMetadataValidateChecksSettingFiles(t *testing.T) {
 		{name: "clear text password", file: "review-information.json", body: `{"demoAccountPassword":"plain-secret"}`, wantErr: "demoAccountPassword must reference the secret with @env:NAME or @file:PATH"},
 		{name: "password file outside dir", file: "review-information.json", body: `{"demoAccountPassword":"@file:../outside.txt"}`, wantErr: "cannot read the referenced file below the JSON file's directory"},
 		{name: "password file not present here", file: "review-information.json", body: `{"demoAccountPassword":"@file:demo.txt"}`},
-		{name: "reference in a text field", file: "review-information.json", body: `{"notes":"@file:notes.txt"}`, wantErr: `notes holds the reference "@file:notes.txt"`},
+		{name: "reference in a text field", file: "review-information.json", body: `{"notes":"@file:notes.txt"}`, wantErr: `notes holds only an @env: or @file: reference`},
 		{name: "unknown field", file: "review-information.json", body: `{"note":"Hi"}`, wantErr: `unknown field "note"`},
 		{name: "age rating value", file: "age-rating.json", body: `{"contests":"SOMETIMES"}`, wantErr: "contests must be one of NONE"},
 	} {
@@ -909,6 +909,50 @@ func TestMetadataValidateChecksSettingFiles(t *testing.T) {
 				t.Fatalf("err=%v stdout=%q stderr=%q", runErr, stdout, stderr)
 			}
 		})
+	}
+}
+
+// Every command that sends texts from files refuses a text that is only a
+// reference, before any request. Such text inside a sentence stays allowed.
+func TestTextFilesRefuseReferenceText(t *testing.T) {
+	dir := t.TempDir()
+	for file, body := range map[string]string{
+		"json/version/1.0/en-US.json":                  `{"description":"@env:DESCRIPTION"}`,
+		"strings/en-US.strings":                        `"description" = "@file:description.txt";`,
+		"fastlane/metadata/en-US/description.txt":      "@file:description.txt\n",
+		"sentence/version/1.0/en-US.json":              `{"description":"Write @env:NAME in a step.","keywords":"notes","supportUrl":"https://example.com"}`,
+		"review/metadata/review_information/notes.txt": "@env:NOTES",
+		"notes/en-US.txt":                              "@file:notes.txt",
+		"iap.json":                                     `{"en-US":{"name":"@env:IAP_NAME"}}`,
+		"products.json":                                `{"products":[{"type":"CONSUMABLE","referenceName":"Gems","productId":"com.example.gems","localizations":[{"locale":"en-US","name":"Gems","description":"@env:GEMS"}]}]}`,
+	} {
+		writeMetadataScopeFile(t, filepath.Join(dir, file), body)
+	}
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"metadata push", []string{"metadata", "push", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "json"), "--dry-run"}, "description holds only an @env: or @file: reference"},
+		{"metadata validate", []string{"metadata", "validate", "--dir", filepath.Join(dir, "json"), "--output", "json"}, "description holds only an @env: or @file: reference"},
+		{"localizations upload", []string{"localizations", "upload", "--version", "version-1", "--path", filepath.Join(dir, "strings"), "--dry-run"}, "description holds only an @env: or @file: reference"},
+		{"migrate import texts", []string{"migrate", "import", "--app", "100000001", "--version-id", "version-1", "--fastlane-dir", filepath.Join(dir, "fastlane"), "--dry-run"}, "description.txt holds only an @env: or @file: reference"},
+		{"migrate import review information", []string{"migrate", "import", "--app", "100000001", "--version-id", "version-1", "--fastlane-dir", filepath.Join(dir, "review"), "--dry-run"}, "notes.txt holds only an @env: or @file: reference"},
+		{"apps info edit folder", []string{"apps", "info", "edit", "--version-id", "version-1", "--from-dir", filepath.Join(dir, "json", "version", "1.0")}, "description holds only an @env: or @file: reference"},
+		{"test notes folder", []string{"builds", "test-notes", "create", "--build-id", "build-1", "--from-dir", filepath.Join(dir, "notes")}, "the file holds only an @env: or @file: reference"},
+		{"version localizations import", []string{"iap", "versions", "localizations", "import", "--version-id", "version-1", "--file", filepath.Join(dir, "iap.json"), "--dry-run"}, "name holds only an @env: or @file: reference"},
+		{"iap import", []string{"iap", "import", "--app", "100000001", "--file", filepath.Join(dir, "products.json"), "--dry-run"}, "description holds only an @env: or @file: reference"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), test.args...)
+			if code == 0 || !strings.Contains(stdout+stderr, test.want) {
+				t.Fatalf("exit=%d stdout=%q stderr=%q, want %q", code, stdout, stderr, test.want)
+			}
+		})
+	}
+	stdout, _, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "metadata", "validate", "--dir", filepath.Join(dir, "sentence"), "--output", "json")
+	if code != 0 || !strings.Contains(stdout, `"valid":true`) {
+		t.Fatalf("reference inside a sentence: exit=%d stdout=%q", code, stdout)
 	}
 }
 

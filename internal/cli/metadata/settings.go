@@ -17,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 type metadataSettingFieldKind int
@@ -380,8 +381,8 @@ func decodeMetadataSettingValue(d *shared.Deps, dir string, field metadataSettin
 			}
 			return resolveMetadataSecretValue(d, dir, field, value)
 		}
-		if isMetadataValueReference(value) {
-			return "", fmt.Errorf("%s holds the reference %q, which asc does not read in this field; write the text itself (or omit %s to leave it unchanged)", field.name, value, field.name)
+		if err := shared.RejectValueReference(field.name, value); err != nil {
+			return "", fmt.Errorf("%w (or omit %s to leave it unchanged)", err, field.name)
 		}
 		if len(field.values) > 0 && !slices.Contains(field.values, value) {
 			return "", fmt.Errorf("%s must be one of %s", field.name, strings.Join(field.values, ", "))
@@ -414,17 +415,6 @@ func keepsMetadataSecretUnread(d *shared.Deps, dir string, field metadataSetting
 			defer root.Close()
 			// An escaping path falls through to the resolver, which refuses it.
 			return root.CheckContained(path) == nil
-		}
-	}
-	return false
-}
-
-// isMetadataValueReference reports whether value is nothing but an @env:NAME
-// or @file:PATH reference, which App Store Connect would store as that text.
-func isMetadataValueReference(value string) bool {
-	for _, prefix := range []string{"@env:", "@file:"} {
-		if target, ok := strings.CutPrefix(value, prefix); ok {
-			return target != "" && target == strings.TrimSpace(target) && !strings.ContainsAny(target, "\r\n")
 		}
 	}
 	return false
@@ -474,7 +464,7 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 	if strings.TrimSpace(resolved) == "" {
 		return "", fmt.Errorf("%s resolved to an empty value", field.name)
 	}
-	if isMetadataValueReference(strings.TrimSpace(resolved)) {
+	if validation.IsValueReference(resolved) {
 		return "", fmt.Errorf("%s resolved to another @env: or @file: reference instead of the value itself; put the value in the referenced variable or file", field.name)
 	}
 	return resolved, nil

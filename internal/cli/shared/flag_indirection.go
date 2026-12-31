@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 const (
@@ -71,6 +73,17 @@ func (d *Deps) ResolveFlagValueIndirection(flagName, value string) (string, erro
 	default:
 		return value, nil
 	}
+}
+
+// ResolveFlagValue resolves the text typed for a flag. It refuses a variable or
+// file that itself holds only a reference, which would be sent as that text;
+// `@@` passes such text on purpose.
+func (d *Deps) ResolveFlagValue(flagName, typed string) (string, error) {
+	value, err := d.ResolveFlagValueIndirection(flagName, typed)
+	if err == nil && validation.IsValueReference(value) && !strings.HasPrefix(typed, indirectEscapePrefix) {
+		return "", indirectValueUsageError(flagName, "resolves to the text of an @env: or @file: reference, not to the value it stands for; pass that reference to the flag directly")
+	}
+	return value, err
 }
 
 // RecordTypedFlagValue remembers the text typed for f when it is indirect.

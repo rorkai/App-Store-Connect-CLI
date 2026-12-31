@@ -378,9 +378,6 @@ Any other 409 keeps failing.`,
 				visited[f.Name] = true
 			})
 
-			if err := d.RejectValueReferences(fs, shared.ReviewDetailTextFlags...); err != nil {
-				return err
-			}
 			if visited["demo-account-password"] {
 				if err := validateReviewDetailDemoPasswordSecret(d, asc.DemoPasswordInput(*demoAccountPassword)); err != nil {
 					return err
@@ -586,9 +583,6 @@ Examples:
 
 			if !hasReviewDetailUpdates(visited) {
 				return d.UpdateFlagRequired(fs, contactFirstName, contactLastName, contactEmail, contactPhone, demoAccountName, demoAccountPassword, demoAccountRequired, notes)
-			}
-			if err := d.RejectValueReferences(fs, shared.ReviewDetailTextFlags...); err != nil {
-				return err
 			}
 			if visited["demo-account-password"] {
 				if err := validateReviewDetailDemoPasswordSecret(d, asc.DemoPasswordInput(*demoAccountPassword)); err != nil {

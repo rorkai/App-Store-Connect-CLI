@@ -584,6 +584,9 @@ func metadataFieldIntentIssues(data []byte, allowed []string, allowClear bool) (
 			})
 			continue
 		}
+		if err := shared.RejectValueReference(canonicalKey, trimmed); err != nil {
+			issues = append(issues, metadataFieldIntentIssue{Field: canonicalKey, Message: err.Error()})
+		}
 		if trimmed == "" {
 			issues = append(issues, metadataFieldIntentIssue{
 				Field:   canonicalKey,

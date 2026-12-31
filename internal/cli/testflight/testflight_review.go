@@ -154,10 +154,6 @@ Examples:
 				return d.UpdateFlagRequired(fs, contactFirstName, contactLastName, contactEmail, contactPhone, demoAccountName, demoAccountPassword, demoAccountRequired, notes)
 			}
 
-			if err := d.RejectValueReferences(fs, shared.ReviewDetailTextFlags...); err != nil {
-				return err
-			}
-
 			attrs := asc.BetaAppReviewDetailUpdateAttributes{}
 			if visited["contact-first-name"] {
 				value := strings.TrimSpace(*contactFirstName)

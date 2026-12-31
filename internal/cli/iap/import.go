@@ -2,6 +2,7 @@ package iap
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -261,6 +262,9 @@ func validateIAPImportProduct(d *shared.Deps, root rootfs.Root, raw iapImportPro
 		}
 		if localization.Name == "" {
 			return iapImportProduct{}, "", d.MissingUsageErrorf("iap import: products[%d].localizations[%d]: name is required", index, localizationIndex)
+		}
+		if err := cmp.Or(shared.RejectValueReference("name", localization.Name), shared.RejectValueReference("description", localization.Description)); err != nil {
+			return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d].localizations[%d]: %v", index, localizationIndex, err)
 		}
 		if shared.ProductLocalizationDescriptionTooLong(localization.Description) {
 			return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d].localizations[%d]: description must be at most %d characters (got %d)", index, localizationIndex, shared.ProductLocalizationDescriptionMaxLength, shared.ProductLocalizationLength(localization.Description))
