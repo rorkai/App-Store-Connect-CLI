@@ -46,9 +46,8 @@ func newIAPAvailabilityGetCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `View in-app purchase availability.
 
 Use --include availableTerritories --output json to see the territories Apple
-includes with the availability. For the complete list, pass the availability
-ID from data.id to asc iap pricing availabilities available-territories with
---paginate.
+includes with the availability. For the complete list, run
+asc iap pricing availabilities available-territories --iap-id "IAP_ID".
 
 Examples:
   asc iap pricing availability view --iap-id "IAP_ID"

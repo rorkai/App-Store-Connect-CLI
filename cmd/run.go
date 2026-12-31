@@ -1515,8 +1515,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc subscriptions groups versions localizations create", "if-exists"}:         "Omit --if-exists: check existing localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID, and update one with asc subscriptions groups versions localizations update --id LOCALIZATION_ID.",
 	{"asc testflight testers builds list", "app"}:                                   "Find a tester ID with asc testflight testers list --app APP_ID, then pass --tester-id TESTER_ID. To list builds for an app, run asc builds list --app APP_ID.",
 	{"asc pricing availability create", "availability"}:                             "Pass --available true|false with --territory ID... (or use --all-territories), or update an app's availability with asc pricing availability edit --app APP_ID --territory TERRITORY --available true.",
-	{pricingScheduleManualPrices, "app"}:                                            "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + pricingScheduleManualPrices + " --schedule SCHEDULE_ID.",
-	{pricingScheduleAutomaticPrices, "app"}:                                         "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + pricingScheduleAutomaticPrices + " --schedule SCHEDULE_ID.",
 	{"asc subscriptions offers offer-codes custom-codes list", "subscription-id"}:   offerCodeIDHint,
 	{"asc subscriptions offers offer-codes one-time-codes list", "subscription-id"}: offerCodeIDHint,
 	{"asc subscriptions offers offer-codes generate", "subscription-id"}:            offerCodeIDHint,

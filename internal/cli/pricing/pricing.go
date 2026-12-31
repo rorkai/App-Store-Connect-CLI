@@ -372,7 +372,7 @@ func newPricingScheduleGetCommand(d *shared.Deps) *ffcli.Command {
 --include adds the related resources to the response's "included" array. Apple
 may include only some of the prices. For every price, run
 asc pricing schedule manual-prices or asc pricing schedule automatic-prices
-with --schedule SCHEDULE_ID and --paginate.
+with --app APP_ID and --paginate.
 
 Examples:
   asc pricing schedule view --app "123456789"
@@ -481,6 +481,8 @@ func newPricingSchedulePricesCommand(d *shared.Deps, kind string, fetch func(*as
 	fs := d.NewFlagSet(cmdPath, flag.ExitOnError)
 
 	scheduleID := shared.BindResourceIDFlag(fs, "schedule", "appPriceSchedules", "App price schedule ID")
+	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID); lists the prices of its price schedule")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -489,18 +491,19 @@ func newPricingSchedulePricesCommand(d *shared.Deps, kind string, fetch func(*as
 
 	return &ffcli.Command{
 		Name:       name,
-		ShortUsage: "asc " + cmdPath + " --schedule SCHEDULE_ID",
+		ShortUsage: "asc " + cmdPath + " --app APP_ID | --schedule SCHEDULE_ID",
 		ShortHelp:  "List " + kind + " prices for a schedule.",
 		LongHelp: fmt.Sprintf(`List %[2]s prices for a schedule.
 
 Examples:
+  asc %[1]s --app "123456789"
   asc %[1]s --schedule "SCHEDULE_ID"
   asc %[1]s --schedule "SCHEDULE_ID" --paginate
   asc %[1]s --schedule "SCHEDULE_ID" --resolved`, cmdPath, kind),
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, cmdPath, 200); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, cmdPath, 200, "app"); err != nil {
 				return err
 			}
 			if *resolved && strings.TrimSpace(*next) != "" {
@@ -509,8 +512,14 @@ Examples:
 			}
 
 			trimmedScheduleID := strings.TrimSpace(*scheduleID)
+			if trimmedScheduleID != "" && strings.TrimSpace(*appID) != "" {
+				return d.InvalidUsageError("--app and --schedule are mutually exclusive")
+			}
+			resolvedAppID := ""
 			if trimmedScheduleID == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--schedule")
+				if resolvedAppID = d.ResolveAppID(*appID); resolvedAppID == "" {
+					return d.RequiredFlagError("--schedule", "--app or --schedule is required (or set ASC_APP_ID)")
+				}
 			}
 
 			client, err := d.Client()
@@ -521,12 +530,30 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			if resolvedAppID != "" {
+				schedule, err := client.GetAppPriceSchedule(requestCtx, resolvedAppID)
+				if err != nil {
+					hint := shared.JSONHint("Check the app ID with asc apps list --output json.")
+					if isAppPriceScheduleNotConfigured(err) {
+						hint = appPriceScheduleMissingHint
+					}
+					return fmt.Errorf("%s: %w", cmdPath, shared.WithNotFoundRecovery(err, "--app", hint))
+				}
+				if trimmedScheduleID = strings.TrimSpace(schedule.Data.ID); trimmedScheduleID == "" {
+					return fmt.Errorf("%s: price schedule response for app %q has no ID", cmdPath, resolvedAppID)
+				}
+			}
+
 			scheduleReadError := func(err error) error {
 				if strings.TrimSpace(*next) != "" {
 					return err
 				}
 				if isAppPriceScheduleNeverCreated(err) {
-					return shared.WithNotFoundRecovery(err, "--schedule", appPriceScheduleMissingHint)
+					selector := "--schedule"
+					if resolvedAppID != "" {
+						selector = "--app"
+					}
+					return shared.WithNotFoundRecovery(err, selector, appPriceScheduleMissingHint)
 				}
 				return shared.WithNotFoundRecovery(err, "--schedule", "Check the price schedule with asc pricing schedule view --app APP_ID --output json and pass its data.id to --schedule.")
 			}
