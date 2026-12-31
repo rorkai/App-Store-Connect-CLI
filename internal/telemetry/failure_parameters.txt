@@ -662,6 +662,7 @@
 --offer-eligibility
 --offer-id
 --offer-mode
+--offline
 --offset
 --older-than
 --one-time-code-id

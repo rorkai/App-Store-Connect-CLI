@@ -79,6 +79,9 @@ conditional: a push never overwrites an object that changed after it was
 fetched and fails instead, so pull and retry. Endpoints that ignore
 If-Match and If-None-Match lose this protection.
 
+check reads the store and App Store Connect and reports every signing file that
+no longer works. It changes nothing.
+
 Password rotation supports git and object storage. import re-encrypts an
 existing OpenSSL-encrypted signing repository into any of these stores
 without contacting App Store Connect.
@@ -105,6 +108,8 @@ Examples:
   asc signing sync pull --repo git@github.com:team/certs.git --bundle-id com.example.app \
     --profile-type IOS_APP_STORE --password-file ~/.config/asc/signing-sync-password --output-dir ./signing
 
+  asc signing sync check --repo git@github.com:team/certs.git --password-file ~/.config/asc/signing-sync-password
+
   asc signing sync push --bundle-id com.example.app --profile-type IOS_APP_STORE \
     --storage gitlab-secure-files --gitlab-project 1234 --prefix asc-signing \
     --gitlab-token-file ~/.config/asc/gitlab-token --password-file ~/.config/asc/signing-sync-password
@@ -124,6 +129,7 @@ Examples:
 	},
 		syncPushCommand(d),
 		syncPullCommand(d),
+		syncCheckCommand(d),
 		syncRotatePasswordCommand(d),
 		syncNukeCommand(d),
 		syncImportCommand(d),

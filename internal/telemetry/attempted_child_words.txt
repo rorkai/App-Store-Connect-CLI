@@ -74,6 +74,7 @@ categories
 certificates
 challenges
 change-history
+check
 ci-product
 clear-history
 cloudkit
