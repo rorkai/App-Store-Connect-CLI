@@ -116,6 +116,7 @@ type schemaModel struct {
 // parseSchema reads the record types, their fields and grants, and the roles
 // of a .ckdb document, filling in omitted system fields.
 func parseSchema(content string) schemaModel {
+	content = stripSchemaComments(content)
 	m := schemaModel{recordTypes: map[string]map[string]schemaField{}, grants: map[string]map[string]string{}}
 	for name, block := range parseRecordTypeBlocks(normalizeSchemaLines(content)) {
 		fieldList, grants := parseRecordFields(name, block)
@@ -408,8 +409,8 @@ func normalizeSchemaLines(content string) []string {
 var recordTypeHeader = &lazyregexp.Regexp{Expr: `^(?i:RECORD\s+TYPE)\s+("(?:[^"\\]|\\.)*"|[^\s(]+)`}
 
 // parseRecordTypeBlocks maps each RECORD TYPE name to its definition with
-// whitespace collapsed. Comments (//, --, /* */) are dropped, and parentheses
-// inside quoted identifiers do not count toward the block's nesting.
+// whitespace collapsed. Comments must be stripped; parentheses inside quoted
+// identifiers do not count toward the block's nesting.
 func parseRecordTypeBlocks(lines []string) map[string]string {
 	text := strings.Join(lines, "\n")
 	blocks := make(map[string]string)
@@ -421,25 +422,6 @@ func parseRecordTypeBlocks(lines []string) map[string]string {
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		switch {
-		case (c == '/' || c == '-') && i+1 < len(text) && text[i+1] == c:
-			end := strings.IndexByte(text[i:], '\n')
-			if end < 0 {
-				i = len(text)
-			} else {
-				i += end - 1
-			}
-			continue
-		case c == '/' && i+1 < len(text) && text[i+1] == '*':
-			end := strings.Index(text[i+2:], "*/")
-			if end < 0 {
-				i = len(text)
-			} else {
-				i += end + 3
-			}
-			if inBlock {
-				body.WriteByte(' ')
-			}
-			continue
 		case c == '"':
 			end := closingQuote(text, i)
 			if inBlock {
@@ -477,6 +459,37 @@ func parseRecordTypeBlocks(lines []string) map[string]string {
 		blocks[name] = strings.Join(strings.Fields(body.String()), " ")
 	}
 	return blocks
+}
+
+// stripSchemaComments drops the //, -- and /* */ comments of a .ckdb document,
+// leaving quoted identifiers as they are.
+func stripSchemaComments(text string) string {
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case c == '"':
+			end := closingQuote(text, i)
+			out.WriteString(text[i : end+1])
+			i = end
+		case (c == '/' || c == '-') && i+1 < len(text) && text[i+1] == c:
+			end := strings.IndexByte(text[i:], '\n')
+			if end < 0 {
+				return out.String()
+			}
+			i += end - 1
+		case c == '/' && i+1 < len(text) && text[i+1] == '*':
+			end := strings.Index(text[i+2:], "*/")
+			if end < 0 {
+				return out.String()
+			}
+			i += end + 3
+			out.WriteByte(' ')
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return out.String()
 }
 
 func closingQuote(text string, open int) int {
