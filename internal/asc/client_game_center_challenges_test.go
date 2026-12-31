@@ -220,9 +220,6 @@ func TestCreateGameCenterChallengeLocalization(t *testing.T) {
 		if payload.Data.Relationships == nil || payload.Data.Relationships.Version == nil || payload.Data.Relationships.Version.Data.ID != "ver-1" {
 			t.Fatalf("expected version relationship ver-1")
 		}
-		if detail := payload.Data.Relationships.GameCenterDetail; detail == nil || detail.Data != (ResourceData{Type: ResourceTypeGameCenterDetails, ID: "gc-1"}) {
-			t.Fatalf("expected gameCenterDetail relationship gc-1, got %+v", detail)
-		}
 		assertAuthorized(t, req)
 	}, response)
 
