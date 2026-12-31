@@ -3,17 +3,22 @@ package install
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -105,6 +110,7 @@ var (
 
 const (
 	gitMissingHint            = "Install git, then rerun asc install-skills."
+	foreignSkillHint          = "Move or rename the folders in the error, then rerun asc install-skills."
 	localDirectoryHint        = "Make sure the directory in the error exists and is writable by your user, then rerun asc install-skills."
 	gitFetchStep              = 1
 	maxCapturedGitStderrBytes = 4096
@@ -126,6 +132,8 @@ Checks out the reviewed skills commit
 %s
 and installs its %d skills directly into ~/.agents/skills, the global
 agent-skills directory. No Node.js package or installer is executed.
+A folder with the name of one of these skills that asc did not install, or
+that was changed since, is never replaced: the command stops instead.
 
 Claude Code does not load skills from ~/.agents/skills. For Claude Code,
 install the asc plugin instead:
@@ -151,7 +159,7 @@ Examples:
 }
 
 func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
-	ctx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+	checkoutCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 	defer cancel()
 
 	gitPath, err := lookupExecutable("git")
@@ -239,7 +247,7 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 		sourceDir:  sourceDir,
 		workingDir: workspaceDir,
 	}
-	if err := checkoutSkillsSource(ctx, gitPath, gitIsolation); err != nil {
+	if err := checkoutSkillsSource(checkoutCtx, gitPath, gitIsolation); err != nil {
 		return err
 	}
 
@@ -269,11 +277,19 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 		return err
 	}
 	defer lockState.close()
+	if err := refuseForeignSkills(skillsRoot, skillsRoot.Name(), names, lockState.original); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("stopped before changing any skill: %w", err)
+	}
 	if err := lockState.bind(names, d.Now); err != nil {
 		return err
 	}
 
-	if err := installSkillPack(sourceSkills, skillsRoot, names); err != nil {
+	if err := installSkillPack(ctx, sourceSkills, skillsRoot, names, func(backup *os.Root, name string) error {
+		return refuseForeignSkills(backup, skillsRoot.Name(), []string{name}, lockState.original)
+	}); err != nil {
 		var retainedBackup *retainedSkillBackupError
 		if errors.As(err, &retainedBackup) {
 			if untrackErr := lockState.untrack(names); untrackErr != nil {
@@ -289,6 +305,149 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 	fmt.Fprintf(d.IO.Out, "Installed %d asc skills from reviewed commit %s to %s.\n", len(names), skillsSourceCommit, skillsDir)
 	fmt.Fprintf(d.IO.ErrOut, "Hint: Claude Code does not load skills from %s. For Claude Code, install the asc plugin instead:\n  claude plugin marketplace add rorkai/app-store-connect-cli-skills\n  claude plugin install asc@rorkai\n", skillsDir)
 	return nil
+}
+
+// installedSkillSources are the lock sources of every asc release so far. The
+// skills repository was renamed and moved before it got its current name.
+var installedSkillSources = []string{
+	"rorkai/app-store-connect-cli-skills",
+	"rudrankriyam/app-store-connect-cli-skills",
+	"rudrankriyam/asc-skills",
+}
+
+// publishedSkillTrees holds the first 12 digits of the Git tree ID of every
+// version of these skills that the repository ever had, one line per skill
+// after its name. It recognizes copies
+// whose lock entry is missing or incomplete. A new pin needs no new line here,
+// because this installer records the tree IDs it installs.
+//
+//go:embed published_skill_trees.txt
+var publishedSkillTrees string
+
+// refuseForeignSkills fails when a destination of the skill pack holds
+// something asc did not install, or that was changed since. The skills are at
+// destination, and the error names them in directory.
+func refuseForeignSkills(destination *os.Root, directory string, names []string, lock []byte) error {
+	entries := lockedSkills(lock)
+	var foreign []string
+	for _, name := range names {
+		info, err := destination.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("inspect existing skill %s: %w", name, err)
+		}
+		if !info.IsDir() || !isInstalledSkill(destination, name, entries[name]) {
+			foreign = append(foreign, filepath.Join(directory, name))
+		}
+	}
+	if len(foreign) == 0 {
+		return nil
+	}
+	err := fmt.Errorf("these skills were not installed by asc or were changed since, so asc does not replace them: %s", strings.Join(foreign, ", "))
+	return shared.NewValidationError(shared.WithRecoveryHints(err, foreignSkillHint, foreignSkillHint))
+}
+
+// isInstalledSkill reports whether the folder is unchanged since it was
+// installed from the asc skills repository.
+func isInstalledSkill(destination *os.Root, name string, entry lockedSkill) bool {
+	if entry.Source != "" && !slices.Contains(installedSkillSources, strings.ToLower(entry.Source)) {
+		return false
+	}
+	tree, err := gitTreeID(destination, name)
+	if err != nil {
+		return false
+	}
+	id := hex.EncodeToString(tree)
+	if entry.Source != "" && id == entry.SkillFolderHash {
+		return true
+	}
+	for line := range strings.Lines(publishedSkillTrees) {
+		if fields := strings.Fields(line); fields[0] == name {
+			return slices.Contains(fields[1:], id[:12])
+		}
+	}
+	return false
+}
+
+// gitTreeID computes the Git tree ID of a folder of regular files that are
+// not executable, which is all the skills have. It skips the .DS_Store files
+// that Finder adds.
+func gitTreeID(root *os.Root, path string) ([]byte, error) {
+	entries, err := readRootDir(root, path)
+	if err != nil {
+		return nil, err
+	}
+	lines := make(map[string][]byte, len(entries))
+	for _, entry := range entries {
+		child := filepath.Join(path, entry.Name())
+		switch {
+		case entry.IsDir():
+			tree, err := gitTreeID(root, child)
+			if err != nil {
+				return nil, err
+			}
+			// Git sorts a folder as if its name ended in a slash.
+			lines[entry.Name()+"/"] = append([]byte("40000 "+entry.Name()+"\x00"), tree...)
+		case !entry.Type().IsRegular():
+			return nil, fmt.Errorf("%s is not a regular file", child)
+		case entry.Name() != ".DS_Store":
+			blob, err := gitBlobID(root, child)
+			if err != nil {
+				return nil, err
+			}
+			lines[entry.Name()] = append([]byte("100644 "+entry.Name()+"\x00"), blob...)
+		}
+	}
+	var tree []byte
+	for _, name := range slices.Sorted(maps.Keys(lines)) {
+		tree = append(tree, lines[name]...)
+	}
+	sum := sha1.Sum(append(fmt.Appendf(nil, "tree %d\x00", len(tree)), tree...))
+	return sum[:], nil
+}
+
+func gitBlobID(root *os.Root, path string) ([]byte, error) {
+	file, err := root.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	hash := sha1.New()
+	fmt.Fprintf(hash, "blob %d\x00", info.Size())
+	if _, err := io.Copy(hash, file); err != nil {
+		return nil, err
+	}
+	return hash.Sum(nil), nil
+}
+
+type lockedSkill struct {
+	Source          string `json:"source"`
+	SkillFolderHash string `json:"skillFolderHash"`
+}
+
+// lockedSkills returns the entries of a skills lock. One it cannot read is
+// empty.
+func lockedSkills(lock []byte) map[string]lockedSkill {
+	entries := make(map[string]lockedSkill)
+	var document struct {
+		Skills map[string]json.RawMessage `json:"skills"`
+	}
+	if json.Unmarshal(lock, &document) != nil {
+		return entries
+	}
+	for name, raw := range document.Skills {
+		var entry lockedSkill
+		if json.Unmarshal(raw, &entry) == nil {
+			entries[name] = entry
+		}
+	}
+	return entries
 }
 
 type activeInstallLock struct {
@@ -794,7 +953,10 @@ func validatePinnedSkills(root *os.Root) ([]string, error) {
 	return names, nil
 }
 
-func installSkillPack(source, destination *os.Root, names []string) error {
+// installSkillPack replaces the named skills in destination. It calls check
+// for each existing one after moving it to backup, so that nothing can change
+// it between the check and the replacement.
+func installSkillPack(ctx context.Context, source, destination *os.Root, names []string, check func(backup *os.Root, name string) error) error {
 	stageName, stageRoot, err := createPrivateDirectory(destination, ".asc-stage-")
 	if err != nil {
 		return fmt.Errorf("create skill staging directory: %w", err)
@@ -817,6 +979,9 @@ func installSkillPack(source, destination *os.Root, names []string) error {
 	}()
 
 	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("stopped before replacing any skill: %w", err)
+		}
 		if err := copyTree(source, name, stageRoot, name); err != nil {
 			return fmt.Errorf("stage skill %s: %w", name, err)
 		}
@@ -867,6 +1032,9 @@ func installSkillPack(source, destination *os.Root, names []string) error {
 	}
 
 	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return rollback(fmt.Errorf("stopped while replacing skills: %w", err))
+		}
 		item := replacement{name: name}
 		if _, err := destination.Lstat(name); err == nil {
 			if err := renameWithinRoot(destination, name, filepath.Join(backupName, name)); err != nil {
@@ -877,6 +1045,11 @@ func installSkillPack(source, destination *os.Root, names []string) error {
 			return rollback(fmt.Errorf("inspect existing skill %s: %w", name, err))
 		}
 		replaced = append(replaced, item)
+		if item.hadExisting {
+			if err := check(backupRoot, name); err != nil {
+				return rollback(err)
+			}
+		}
 
 		if err := renameWithinRoot(destination, filepath.Join(stageName, name), name); err != nil {
 			return rollback(fmt.Errorf("install skill %s: %w", name, err))
@@ -898,6 +1071,9 @@ func installSkillPack(source, destination *os.Root, names []string) error {
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return rollback(fmt.Errorf("stopped before the new skills were kept: %w", err))
+	}
 	if err := backupRoot.Close(); err != nil {
 		return &committedSkillInstallError{cause: fmt.Errorf("close previous asc skill backup directory: %w", err)}
 	}
