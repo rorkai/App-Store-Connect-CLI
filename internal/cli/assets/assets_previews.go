@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -885,11 +886,13 @@ func NewAssetsPreviewsSetPosterFrameCommand(d *shared.Deps) *ffcli.Command {
 
 	id := shared.BindResourceIDFlag(fs, "id", "appPreviews", "Preview ID")
 	timeCode := fs.String("time-code", "", "Poster frame timecode HH:MM:SS:FF, where FF is a frame number (e.g., 00:00:05:00)")
+	wait := fs.Bool("wait", false, "Wait until App Store Connect has processed the video, then set the poster frame")
+	timeout := fs.Duration("timeout", posterFrameWaitTimeout, "Maximum time to wait with --wait")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "set-poster-frame",
-		ShortUsage: `asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00"`,
+		ShortUsage: `asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00" [--wait]`,
 		ShortHelp:  "Set the poster frame timecode for a preview.",
 		LongHelp: `Set the poster frame timecode for a preview.
 
@@ -897,8 +900,12 @@ The poster frame is the still image shown before the video plays on the
 App Store product page. The timecode format is HH:MM:SS:FF, where FF is a
 frame number.
 
+App Store Connect refuses a poster frame while it processes the video, which
+can take minutes after the upload. --wait waits for that first, up to --timeout.
+
 Examples:
-  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00"`,
+  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00"
+  asc video-previews set-poster-frame --id "PREVIEW_ID" --time-code "00:00:05:00" --wait`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -914,10 +921,29 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --time-code must be in HH:MM:SS:FF format, where FF is a frame number (e.g., 00:00:05:00)")
 				return flag.ErrHelp
 			}
+			if shared.FlagProvided(fs, "timeout") && !*wait {
+				return d.UsageError("--timeout requires --wait")
+			}
+			if *timeout <= 0 {
+				return d.InvalidUsageError("--timeout must be greater than 0")
+			}
 
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("video-previews set-poster-frame: %w", err)
+			}
+
+			if *wait {
+				if err := setPosterFrameAfterProcessing(ctx, client, previewID, tc, *timeout); err != nil {
+					return withPosterFrameStateFacts(ctx, d, client, previewID, fmt.Errorf("video-previews set-poster-frame: %w", err))
+				}
+				requestCtx, cancel := d.Timeout(ctx)
+				defer cancel()
+				result, err := client.GetAppPreview(requestCtx, previewID)
+				if err != nil {
+					return fmt.Errorf("video-previews set-poster-frame: the poster frame is set, but the preview could not be read: %w", err)
+				}
+				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
@@ -933,8 +959,21 @@ Examples:
 	}
 }
 
+const posterFrameWaitTimeout = 30 * time.Minute
+
+func setPosterFrameAfterProcessing(ctx context.Context, client *asc.Client, previewID, timeCode string, timeout time.Duration) error {
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	err := SetPreviewFrame(waitCtx, client, previewID, timeCode)
+	if err != nil && ctx.Err() == nil && errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+		// The wait's own advice is about uploads.
+		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("the poster frame of preview %s was not confirmed within %s; rerun with a longer --timeout", previewID, timeout)), shared.DiagnosticStateNotReady, "--timeout")
+	}
+	return err
+}
+
 const (
-	posterFrameProcessingHint shared.JSONHint = "Apple is still processing this preview's video and accepts a poster frame only afterwards. Check its videoDeliveryState with asc api GET /v1/appPreviews/PREVIEW_ID and retry once it is COMPLETE."
+	posterFrameProcessingHint shared.JSONHint = "Apple is still processing this preview's video and accepts a poster frame only afterwards. Rerun the same command with --wait, or check its videoDeliveryState with asc api GET /v1/appPreviews/PREVIEW_ID and retry once it is COMPLETE."
 	posterFrameFailedHint     shared.JSONHint = "This preview's video failed processing, so waiting does not help. Delete it with asc video-previews delete --id PREVIEW_ID --confirm and upload the video again."
 	posterFrameReadyHint      shared.JSONHint = "This preview's video finished processing, so waiting does not help. App Store Connect changes a preview only while the version, custom product page version or experiment it belongs to is editable."
 	posterFrameEditableHint   shared.JSONHint = "The App Store version this preview belongs to is not editable, but another version is. Find it with asc versions list --app APP_ID and set the poster frame on its preview, which has its own ID."
@@ -964,7 +1003,7 @@ func withPosterFrameStateFacts(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	switch video.State {
 	case "UPLOAD_COMPLETE", "PROCESSING":
-		return shared.WithRecoveryHints(err, fmt.Sprintf("Apple is still processing the video of preview %s (videoDeliveryState %s) and accepts a poster frame only afterwards. Check it with `asc api GET /v1/appPreviews/%s` and retry once it is COMPLETE.",
+		return shared.WithRecoveryHints(err, fmt.Sprintf("Apple is still processing the video of preview %s (videoDeliveryState %s) and accepts a poster frame only afterwards. Rerun the same command with --wait, or check it with `asc api GET /v1/appPreviews/%s` and retry once it is COMPLETE.",
 			previewID, video.State, previewID), posterFrameProcessingHint)
 	case "FAILED":
 		return shared.WithRecoveryHints(err, fmt.Sprintf("The video of preview %s failed processing, so waiting does not help. Delete it with `asc video-previews delete --id %s --confirm` and upload the video again.",
