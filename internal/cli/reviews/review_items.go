@@ -169,7 +169,9 @@ Examples:
 
 				if items, ok := resp.(*asc.ReviewSubmissionItemsResponse); ok {
 					if showTargets {
-						addReviewItemExperimentTargets(requestCtx, d, client, submissionValue, items)
+						if err := addReviewItemExperimentTargets(requestCtx, d, client, submissionValue, items); err != nil {
+							return fmt.Errorf("%s: %w", errorPrefix, err)
+						}
 					}
 					noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, items)
 				}
@@ -181,7 +183,9 @@ Examples:
 				return fmt.Errorf("%s: %w", errorPrefix, err)
 			}
 			if showTargets {
-				addReviewItemExperimentTargets(requestCtx, d, client, submissionValue, resp)
+				if err := addReviewItemExperimentTargets(requestCtx, d, client, submissionValue, resp); err != nil {
+					return fmt.Errorf("%s: %w", errorPrefix, err)
+				}
 			}
 			noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, resp)
 
@@ -223,15 +227,19 @@ func reviewSubmissionItemIncludesFor(asked []string) []string {
 }
 
 // addReviewItemExperimentTargets fills in items that the first read left
-// without a target: V2 experiments need a read of their own.
-func addReviewItemExperimentTargets(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID string, resp *asc.ReviewSubmissionItemsResponse) {
+// without a target: V2 experiments need a read of their own. A
+// failed read is only a warning, unless the command was interrupted.
+func addReviewItemExperimentTargets(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID string, resp *asc.ReviewSubmissionItemsResponse) error {
 	if resp == nil || !slices.ContainsFunc(resp.Data, reviewItemWithoutTarget) {
-		return
+		return nil
 	}
 	items, err := fetchAllSubmissionItems(ctx, client, submissionID, []string{"appStoreVersionExperimentV2"})
 	if err != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return fmt.Errorf("failed to identify items: %w", ctx.Err())
+		}
 		fmt.Fprintf(d.IO.ErrOut, "Warning: could not read what some items are: %v\n", err)
-		return
+		return nil
 	}
 	for i := range resp.Data {
 		if !reviewItemWithoutTarget(resp.Data[i]) {
@@ -243,6 +251,7 @@ func addReviewItemExperimentTargets(ctx context.Context, d *shared.Deps, client 
 			}
 		}
 	}
+	return nil
 }
 
 var reviewSubmissionItemFields = []string{
