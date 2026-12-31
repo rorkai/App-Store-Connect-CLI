@@ -763,6 +763,17 @@ func TestResolveSigningAssetsDistrustsALeftoverCopy(t *testing.T) {
 			wantStderr:    "profiles OTHER1 and profile-standby",
 			wantMutations: []string{},
 		},
+		{
+			name: "has other devices while the old profile is there",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.ForceForNewDevices = true
+				api.bundleProfiles = `{"data":[` + fmt.Sprintf(profile, "OLD1", "Dev", "ACTIVE") + `,` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OLD1.n.Dev", "ACTIVE") + `]}`
+				api.profileDevices["profile-standby"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
+				api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
+			},
+			wantErr:       `asc profiles delete --id "profile-standby" --confirm`,
+			wantMutations: []string{},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			api := newLifecycleAPI(t)

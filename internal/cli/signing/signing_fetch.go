@@ -1394,6 +1394,15 @@ func refreshSigningProfileDevices(
 	replacement := &profileReplacement{Profile: profile.Data, Lifecycle: lifecycle, Certificates: associated}
 	for _, leftover := range replacedByLeftovers(leftovers, profile.Data, options.ProfileType) {
 		if replacedID, _, _ := parseStandbyProfileName(leftover.Attributes.Name, options.ProfileType); replacedID == profile.Data.ID {
+			// The old profile is deleted next, so the copy has to be what this
+			// run would create.
+			current, err := standbyMatches(ctx, client, leftover.ID, associated, desired)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			if !current {
+				return nil, nil, false, fmt.Errorf("profile %s (%q) was not replaced: %w", profile.Data.ID, profile.Data.Attributes.Name, errStandbyInTheWay(leftover))
+			}
 			replacement.Standby = &leftover
 			continue
 		}

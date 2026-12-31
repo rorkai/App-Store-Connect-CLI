@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -110,6 +111,28 @@ func separateStandbyProfiles(profiles []asc.Resource[asc.ProfileAttributes], pro
 		}
 	}
 	return usable, leftovers
+}
+
+// standbyMatches reports whether a standby an earlier run made has exactly the
+// certificates and devices of the profile this run would create.
+func standbyMatches(ctx context.Context, client *asc.Client, standbyID string, certificates []asc.Resource[asc.CertificateAttributes], deviceIDs []string) (bool, error) {
+	embedded, _, err := listProfileCertificates(ctx, client, standbyID)
+	if err != nil {
+		return false, fmt.Errorf("list certificates of temporary profile %s: %w", standbyID, err)
+	}
+	devices, err := listProfileDevices(ctx, client, standbyID)
+	if err != nil {
+		return false, err
+	}
+	added, removed := diffDeviceIDs(deviceResourceIDs(devices, false), deviceIDs)
+	return len(added) == 0 && len(removed) == 0 &&
+		slices.Equal(uniqueSortedSigningSyncStrings(extractIDs(embedded)), uniqueSortedSigningSyncStrings(extractIDs(certificates))), nil
+}
+
+// errStandbyInTheWay asks for the deletion of a standby that this run cannot
+// use and that keeps the name a new one needs.
+func errStandbyInTheWay(standby asc.Resource[asc.ProfileAttributes]) error {
+	return fmt.Errorf("temporary profile %s (%q) of an earlier run cannot be used and its name is needed; check it with asc profiles view --id %q, delete it with asc profiles delete --id %q --confirm, then run the same command again", standby.ID, standby.Attributes.Name, standby.ID, standby.ID)
 }
 
 // checkReplacementProfile refuses to rely on a created profile that cannot
