@@ -519,7 +519,7 @@ Examples:
 					groupIDs, err = matchBetaGroupIDs(resolver.groups, group.String())
 				}
 				if err != nil {
-					return fmt.Errorf("beta-testers add: %w", err)
+					return groupFlagError(d, "beta-testers add", err)
 				}
 			}
 			var fields []string
@@ -691,7 +691,7 @@ Examples:
 			testerID, err := findBetaTesterIDByEmail(requestCtx, client, resolvedAppID, *email)
 			if err != nil {
 				if errors.Is(err, errBetaTesterNotFound) {
-					return fmt.Errorf("beta-testers remove: no tester found for %q", strings.TrimSpace(*email))
+					return shared.WithDiagnostic(fmt.Errorf("beta-testers remove: no tester found for %q", strings.TrimSpace(*email)), shared.DiagnosticResourceNotFound, "--email")
 				}
 				return fmt.Errorf("beta-testers remove: %w", err)
 			}
@@ -1175,12 +1175,12 @@ Examples:
 					if removed {
 						return shared.WithDiagnostic(fmt.Errorf("beta-testers invite: %s (%s) was removed from this app's testers; pass --group to add it back to a group and invite it", emailValue, testerID), shared.DiagnosticRequiredInputMissing, "--group")
 					}
-					return fmt.Errorf("beta-testers invite: no tester found for %q (use beta-testers add --group ... or pass --group here)", emailValue)
+					return shared.WithDiagnostic(fmt.Errorf("beta-testers invite: no tester found for %q (use beta-testers add --group ... or pass --group here)", emailValue), shared.DiagnosticResourceNotFound, "--email")
 				}
 
 				groupIDs, resolveErr := resolveBetaGroupIDs(requestCtx, client, resolvedAppID, groupValue)
 				if resolveErr != nil {
-					return fmt.Errorf("beta-testers invite: %w", resolveErr)
+					return groupFlagError(d, "beta-testers invite", resolveErr)
 				}
 
 				create := !removed

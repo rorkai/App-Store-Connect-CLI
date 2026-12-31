@@ -112,7 +112,7 @@ func matchBetaGroupIDs(groups *asc.BetaGroupsResponse, rawGroups string) ([]stri
 	for _, token := range tokens {
 		token = strings.TrimSpace(token)
 		if token == "" {
-			return nil, fmt.Errorf("empty group name in --group value %q", rawGroups)
+			return nil, emptyGroupNameError(rawGroups)
 		}
 		id, err := matchBetaGroupID(groups, token)
 		if err != nil {
@@ -124,6 +124,21 @@ func matchBetaGroupIDs(groups *asc.BetaGroupsResponse, rawGroups string) ([]stri
 }
 
 var errBetaGroupNotFound = errors.New("not found")
+
+var errEmptyBetaGroupName = errors.New("empty group name")
+
+func emptyGroupNameError(rawGroups string) error {
+	return shared.WithDiagnostic(fmt.Errorf("%w in --group value %q", errEmptyBetaGroupName, rawGroups), shared.DiagnosticInvalidInput, "--group")
+}
+
+// groupFlagError reports an empty name in --group as invalid usage. It is
+// found only after the group lookup, because a group name may contain commas.
+func groupFlagError(d *shared.Deps, command string, err error) error {
+	if errors.Is(err, errEmptyBetaGroupName) {
+		return d.UsageErr(err)
+	}
+	return fmt.Errorf("%s: %w", command, err)
+}
 
 func matchBetaGroupID(groups *asc.BetaGroupsResponse, group string) (string, error) {
 	for _, item := range groups.Data {

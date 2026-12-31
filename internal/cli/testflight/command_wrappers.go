@@ -6,6 +6,7 @@ import (
 	"flag"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -182,15 +183,36 @@ func rewriteErrorText(err error, replacements []textReplacement) string {
 	message := err.Error()
 	if urlErr, ok := errors.AsType[*url.Error](err); ok {
 		if before, after, found := strings.Cut(message, urlErr.Error()); found {
-			return applyTextReplacements(before, replacements) + urlErr.Error() + applyTextReplacements(after, replacements)
+			return replaceOutsideQuotes(before, replacements) + urlErr.Error() + replaceOutsideQuotes(after, replacements)
 		}
 	}
 	if verbatim, ok := errors.AsType[shared.VerbatimText](err); ok {
 		if before, after, found := strings.Cut(message, verbatim.Error()); found {
-			return applyTextReplacements(before, replacements) + verbatim.Error() + applyTextReplacements(after, replacements)
+			return replaceOutsideQuotes(before, replacements) + verbatim.Error() + replaceOutsideQuotes(after, replacements)
 		}
 	}
-	return applyTextReplacements(message, replacements)
+	return replaceOutsideQuotes(message, replacements)
+}
+
+// replaceOutsideQuotes keeps quoted text, such as the name of a group or a
+// tester, as the user or App Store Connect wrote it.
+func replaceOutsideQuotes(message string, replacements []textReplacement) string {
+	var output strings.Builder
+	for {
+		start := strings.IndexByte(message, '"')
+		if start < 0 {
+			break
+		}
+		quoted, err := strconv.QuotedPrefix(message[start:])
+		if err != nil {
+			break
+		}
+		output.WriteString(applyTextReplacements(message[:start], replacements))
+		output.WriteString(quoted)
+		message = message[start+len(quoted):]
+	}
+	output.WriteString(applyTextReplacements(message, replacements))
+	return output.String()
 }
 
 func applyTextReplacements(input string, replacements []textReplacement) string {
