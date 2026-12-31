@@ -527,11 +527,11 @@ Examples:
 				return writePublishFailure(d, *output.Output, *output.Pretty, result, failure)
 			}
 
-			if *wait || encryptionAnswer != nil || testNotesValue != "" || len(localizedNotes) > 0 || (*submit && !isPublishBuildProcessed(buildResp)) {
+			if *wait || encryptionAnswer != nil || testNotesValue != "" || len(localizedNotes) > 0 || (*submit && !isPublishBuildProcessed(buildResp)) || (uploaded && asc.BuildProcessingFailure(buildResp) != nil) {
 				cancel()
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
-				processedBuildResp, waitErr := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+				processedBuildResp, waitErr := waitForPublishedBuild(requestCtx, d, client, buildResp, *pollInterval)
 				result.UploadWarnings = shared.UploadWarnings(processedBuildResp, buildResp)
 				shared.PrintUploadWarnings(d.IO.ErrOut, result.UploadWarnings)
 				if !uploaded && processedBuildResp != nil {
@@ -1036,7 +1036,13 @@ Examples:
 			switch {
 			case localBuildMode && !*dryRun:
 				// The exported build decides the version.
-				localBuildConfig.beforeUpload = checkMetadataURLs
+				requestedVersion := versionValue
+				localBuildConfig.beforeUpload = func(ctx context.Context, exported string) error {
+					if metadataDirValue != "" && !shared.IsEquivalentAppStoreVersion(requestedVersion, exported) {
+						return exportedVersionMetadataError(requestedVersion, exported)
+					}
+					return checkMetadataURLs(ctx, exported)
+				}
 			case client != nil && !localBuildMode:
 				if err := checkMetadataURLs(ctx, versionValue); err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
@@ -1227,14 +1233,14 @@ Examples:
 				run.finish(publishPlanStepUploadBuild, !uploaded, reuploadReason)
 			}
 
-			if waitForProcessing {
+			if waitForProcessing || asc.BuildProcessingFailure(buildResp) != nil {
 				run.start(publishPlanStepWaitForBuildProcessing)
 				processed := run.priorDone(publishPlanStepWaitForBuildProcessing) && !uploaded && isPublishBuildProcessed(buildResp)
 				if !processed {
 					cancel()
 					requestCtx, cancel = newPublishRequestCtx()
 					defer cancel()
-					processedBuildResp, err := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+					processedBuildResp, err := waitForPublishedBuild(requestCtx, d, client, buildResp, *pollInterval)
 					uploadWarnings = shared.UploadWarnings(processedBuildResp, buildResp)
 					shared.PrintUploadWarnings(d.IO.ErrOut, uploadWarnings)
 					if err != nil {
@@ -1546,6 +1552,15 @@ func isPublishBuildProcessed(buildResp *asc.BuildResponse) bool {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(buildResp.Data.Attributes.ProcessingState), asc.BuildProcessingStateValid)
+}
+
+// waitForPublishedBuild waits until buildResp is processed. A build that App
+// Store Connect already failed to process is refused without reading it again.
+func waitForPublishedBuild(ctx context.Context, d *shared.Deps, client *asc.Client, buildResp *asc.BuildResponse, pollInterval time.Duration) (*asc.BuildResponse, error) {
+	if err := shared.BuildProcessingFailureWithDetails(ctx, client, buildResp); err != nil {
+		return buildResp, err
+	}
+	return waitForPublishBuildProcessingFn(d, ctx, client, "", buildResp.Data.ID, pollInterval)
 }
 
 func newPublishPlanStep(name, message string) asc.PublishPlanStep {
