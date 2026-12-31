@@ -367,9 +367,9 @@ Notes:
   refused. `--dry-run` runs no steps, so it leaves these references unresolved.
   A step's `if` sees its step `env` with every reference that resolves already
   substituted.
-- A resume evaluates each `if` again, with one exception: a call to a workflow that
-  stopped at a failure tolerated by an outer `continue_on_error` is replayed even
-  when its `if` is now false, so the steps after the call stay unrun.
+- A resume evaluates each `if` again. A failure that `continue_on_error` tolerated is
+  replayed whatever the `if` says now, also when it happened inside a call to another
+  workflow, so the steps that it kept from running stay unrun.
 
 ### Apple-hosted asset packs for external testers
 
