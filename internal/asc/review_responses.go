@@ -14,15 +14,18 @@ type CustomerReviewResponseV1Attributes struct {
 
 // CustomerReviewResponseResource is a customer review response resource.
 type CustomerReviewResponseResource struct {
-	Type       ResourceType                       `json:"type"`
-	ID         string                             `json:"id"`
-	Attributes CustomerReviewResponseV1Attributes `json:"attributes"`
+	Type          ResourceType                       `json:"type"`
+	ID            string                             `json:"id"`
+	Attributes    CustomerReviewResponseV1Attributes `json:"attributes"`
+	Relationships json.RawMessage                    `json:"relationships,omitempty"`
+	Links         json.RawMessage                    `json:"links,omitempty"`
 }
 
 // CustomerReviewResponseResponse is the response from customer review response detail/create/update.
 type CustomerReviewResponseResponse struct {
-	Data  CustomerReviewResponseResource `json:"data"`
-	Links Links                          `json:"links"`
+	Data     CustomerReviewResponseResource `json:"data"`
+	Included json.RawMessage                `json:"included,omitempty"`
+	Links    Links                          `json:"links"`
 }
 
 // ResourceTypeCustomerReviewResponses is the resource type for customer review responses.

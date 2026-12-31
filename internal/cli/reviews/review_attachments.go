@@ -228,8 +228,8 @@ Examples:
 				return d.RequiredFlag("--review-detail")
 			}
 
-			pathValue := strings.TrimSpace(*filePath)
-			if pathValue == "" {
+			pathValue := *filePath
+			if strings.TrimSpace(pathValue) == "" {
 				return d.RequiredFlag("--file")
 			}
 
