@@ -52,24 +52,36 @@ type RunOptions struct {
 // profile would take their place in a child asc.
 var credentialEnvNames = []string{"ASC_KEY_ID", "ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND"}
 
+// privateKeyEnvNames are the sources of the private key for ASC_KEY_ID. asc
+// uses the first one that is set.
+var privateKeyEnvNames = []string{"ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY_B64", "ASC_PRIVATE_KEY"}
+
 // childEnv puts the workflow, step, and parameter values of one step or hook
 // over FileEnv and FlagEnv. With --profile and own credentials, ASC_PROFILE is
 // emptied, not left out, so that an exported one does not take their place. An
 // own key ID is marked, so that the config file does not take its place either
-// when the keychain is bypassed.
+// when the keychain is bypassed, and an own private key empties inherited ones.
 func (o RunOptions) childEnv(own map[string]string) map[string]string {
 	flagEnv := o.FlagEnv
 	marked := map[string]string{}
+	ownPrivateKey := false
 	for name, value := range own {
 		if environmentKey(name) == "ASC_KEY_ID" && strings.TrimSpace(value) != "" {
 			marked[auth.WorkflowKeyIDEnv] = value
 		}
+		ownPrivateKey = ownPrivateKey || slices.Contains(privateKeyEnvNames, environmentKey(name)) && strings.TrimSpace(value) != ""
 		if flagEnv["ASC_PROFILE"] != "" && slices.Contains(credentialEnvNames, environmentKey(name)) && strings.TrimSpace(value) != "" {
 			flagEnv = maps.Clone(flagEnv)
 			flagEnv["ASC_PROFILE"] = ""
 		}
 	}
-	return mergeEnv(o.FileEnv, flagEnv, own, marked)
+	emptied := map[string]string{}
+	if ownPrivateKey && len(marked) > 0 {
+		for _, name := range privateKeyEnvNames {
+			emptied[name] = ""
+		}
+	}
+	return mergeEnv(o.FileEnv, flagEnv, emptied, own, marked)
 }
 
 // StepResult records one executed step.

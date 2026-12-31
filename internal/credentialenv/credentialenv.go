@@ -7,6 +7,7 @@ import "strings"
 var exactKeys = map[string]struct{}{
 	"ASC_KEY_ID":                {},
 	"ASC_ISSUER_ID":             {},
+	"ASC_WORKFLOW_KEY_ID":       {},
 	"ASC_SIGNING_SYNC_PASSWORD": {},
 	"ASC_ENCRYPTION_KEY":        {},
 	"ASC_DEMO_ACCOUNT_PASSWORD": {},
