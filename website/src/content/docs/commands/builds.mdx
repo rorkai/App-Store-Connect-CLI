@@ -24,6 +24,10 @@ asc builds upload --app APP_ID --ipa /path/to/MyApp.ipa
 asc builds upload --app APP_ID --pkg /path/to/MyMacApp.pkg --version 1.0.0 --build-number 1
 ```
 
+To find known rejections before you send an IPA, run
+[`asc validate ipa`](/commands/validate#check-an-ipa-before-upload) first.
+`builds upload` never runs that check for you.
+
 Starting in 7.4.0, use `--reserve-only` to create a build upload in App Store
 Connect and print its upload operations without sending the file. `--dry-run`
 does the same and prints a warning on stderr, because it creates the build

@@ -571,22 +571,30 @@ func isNestedInfoPlist(name string) bool {
 }
 
 func readZipPlist(file *zip.File) (bundlePlist, error) {
-	if err := infoPlistSize(file.UncompressedSize64); err != nil {
+	data, err := readZipPlistData(file)
+	if err != nil {
 		return bundlePlist{}, err
+	}
+	return decodeBundlePlist(data)
+}
+
+func readZipPlistData(file *zip.File) ([]byte, error) {
+	if err := infoPlistSize(file.UncompressedSize64); err != nil {
+		return nil, err
 	}
 	reader, err := file.Open()
 	if err != nil {
-		return bundlePlist{}, err
+		return nil, err
 	}
 	defer reader.Close()
 	data, err := io.ReadAll(io.LimitReader(reader, maxPlistBytes+1))
 	if err != nil {
-		return bundlePlist{}, err
+		return nil, err
 	}
 	if len(data) > maxPlistBytes {
-		return bundlePlist{}, fmt.Errorf("info.plist exceeds %d bytes", maxPlistBytes)
+		return nil, fmt.Errorf("info.plist exceeds %d bytes", maxPlistBytes)
 	}
-	return decodeBundlePlist(data)
+	return data, nil
 }
 
 func decodeBundlePlist(data []byte) (bundlePlist, error) {

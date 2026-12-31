@@ -104,6 +104,47 @@ and site-root results are warnings; use `--strict` when warnings must block.
 The command never prints the URL, host, IP address, response body, or transport
 details in a finding. No URL request is made unless `--check-urls` is present.
 
+## Check an IPA before upload
+
+App Store Connect reports many Info.plist and version problems only after the
+whole upload and its processing. Starting in 7.25.0, `validate ipa` finds the
+ones that the file itself proves, on macOS, Linux, and Windows, without Xcode:
+
+```bash
+asc validate ipa --ipa "./build/MyApp.ipa"
+asc validate ipa --ipa "./build/MyApp.ipa" --app "123456789"
+```
+
+It reads the `Info.plist` of the app and of the extensions, App Clip, and watch
+app inside it, and uploads nothing. Without `--app` it makes no App Store
+Connect request, even when `ASC_APP_ID` is set.
+
+| Finding                             | Severity | Meaning                                                                                      |
+| ----------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
+| `ipa.version.format`                | Error    | `CFBundleShortVersionString` is missing or isn't one to three integers.                      |
+| `ipa.build_number.format`           | Error    | `CFBundleVersion` is missing or isn't made of integers. Warning with more than three integers. |
+| `ipa.nested.version_mismatch`       | Warning  | An extension or watch app has another version or build number than the app. Info for an App Clip. |
+| `ipa.sdk`                           | Error    | The app or watch app was built with an SDK older than Apple accepts. For the April 2027 rule, Info until then and a Warning after. |
+| `build.upload_requirement.min_os`   | Error    | An iOS app that can be opened targets a version below iOS 13. For the April 2027 rule, Info until then and a Warning after. |
+| `ipa.background_tasks.identifiers`  | Error    | `UIBackgroundModes` contains `processing` without `BGTaskSchedulerPermittedIdentifiers`. Info when the list is empty. |
+| `ipa.icon.name`                     | Error    | An iOS app has no `CFBundleIconName`. Info for an app that only carries a sticker pack, iMessage app, or watch app. |
+| `ipa.ipad.orientations`             | Error    | An app or App Clip that runs on iPad doesn't support all four orientations and doesn't set `UIRequiresFullScreen`. Info when it declares none or its `UIDeviceFamily` is unreadable. |
+
+A version or build number longer than 18 characters is a warning. With `--app`,
+these findings compare the IPA with App Store Connect:
+
+| Finding                       | Severity | Meaning                                                                                      |
+| ----------------------------- | -------- | -------------------------------------------------------------------------------------------- |
+| `ipa.app.bundle_id_mismatch`  | Error    | The IPA belongs to another app. Its numbers aren't compared.                                 |
+| `ipa.build_number.used`       | Error    | A build, or an upload that is processing, has this build number for the version and platform. |
+| `ipa.build_number.unverified` | Info     | The number belongs to a failed or invalid build, or to an upload without a file.             |
+| `ipa.version.not_higher`      | Error    | The version isn't higher than one already published on the platform.                         |
+| `ipa.version.approved`        | Info     | The version isn't higher than one that is approved and waits for its release, or is listed for pre-order. |
+
+Errors exit with code `1`, and `--strict` adds warnings. Info findings never
+block. A clean report covers only these checks: signing, entitlements, and
+privacy purpose strings aren't checked.
+
 ## Check required iPad screenshots
 
 App Store Connect refuses to submit a build that runs on iPad until the version

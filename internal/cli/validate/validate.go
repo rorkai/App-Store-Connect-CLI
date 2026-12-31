@@ -141,6 +141,9 @@ Examples:
   asc validate --app "APP_ID" --version-id "VERSION_ID" --ipa "./App.ipa"
   asc validate --app "APP_ID" --version "1.0.0" --deep --apple-id "user@example.com"
 
+Before upload:
+  asc validate ipa --ipa "./App.ipa"
+
 TestFlight:
   asc validate testflight --app "APP_ID" --build-id "BUILD_ID"
 
@@ -152,6 +155,7 @@ Subscriptions:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
+			newValidateIPACommand(d),
 			newValidateTestFlightCommand(d),
 			newValidateIAPCommand(d),
 			newValidateSubscriptionsCommand(d),

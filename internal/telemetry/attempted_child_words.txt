@@ -164,6 +164,7 @@ internal-beta-releases
 invite
 invites
 invocations
+ipa
 ipa-info
 issuer-id
 issues
