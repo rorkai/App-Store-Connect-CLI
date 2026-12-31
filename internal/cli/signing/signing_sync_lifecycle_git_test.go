@@ -43,6 +43,8 @@ type lifecycleProfileState struct {
 	// failCreate answers the next same-name create with a 500. The profile
 	// exists afterwards when loseAnswer is set too.
 	failCreate, loseAnswer bool
+	// failDelete answers the next deletion of the profile with a 500.
+	failDelete bool
 }
 
 func (state *lifecycleProfileState) profileContent() string {
@@ -112,6 +114,10 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 			}
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`]}`)
 		case req.Method == http.MethodDelete && state.id != "" && req.URL.Path == "/v1/profiles/"+state.id:
+			if state.failDelete {
+				state.failDelete = false
+				return signingFetchJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`)
+			}
 			state.id = ""
 			return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}
 		case req.Method == http.MethodDelete && req.URL.Path == "/v1/profiles/profile-copy":
@@ -441,5 +447,25 @@ func TestRunSigningSyncBatchLifecyclePreflightsUnchangedTargetArtifactsBeforeRep
 	}
 	if got := strings.TrimSpace(gitOutput(t, remotePath, "rev-parse", "main")); got != headBefore {
 		t.Fatalf("remote moved from %s to %s", headBefore, got)
+	}
+}
+
+func TestRunSigningSyncBatchPlansALeftoverCopyWithoutWrites(t *testing.T) {
+	remoteURL, _ := newSigningSyncBareRemote(t)
+	state := &lifecycleProfileState{
+		id: "PROFILENEW", name: "Ad Hoc", profile: "IOS_APP_ADHOC", expiration: "2100-01-01T00:00:00Z", devices: []string{"device-1"},
+		standbyName: "asc-standby-PROFILEOLD.n.Ad Hoc", standbyDevices: []string{"device-1"}, otherBundle: "com.example.other",
+	}
+	var events []string
+	client := lifecycleStateAPI(t, state, []string{"device-1"}, &events)
+	_, err := runSigningSyncBatch(context.Background(), testSigningDeps(), client, signingSyncBatchOptions{
+		RepoURL: remoteURL, Password: "repository-password", ProfileType: "IOS_APP_ADHOC",
+		BundleIDs: []string{"com.example.app", "com.example.other"}, ForceForNewDevices: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "com.example.other") {
+		t.Fatalf("error = %v, want the target without a profile", err)
+	}
+	if got := mutationEvents(events); len(got) != 0 {
+		t.Fatalf("mutations = %v, want none before every target is planned", got)
 	}
 }

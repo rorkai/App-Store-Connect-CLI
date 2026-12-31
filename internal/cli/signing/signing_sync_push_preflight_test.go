@@ -193,8 +193,10 @@ func TestSigningSyncPushFinishesAnInterruptedReplacement(t *testing.T) {
 		name       string
 		push       func(client *asc.Client, remoteURL string, force bool) error
 		loseAnswer bool
+		failDelete bool
 		wantBound  bool
 	}{
+		{name: "deletion failed, old profile still there", push: single, failDelete: true, wantBound: true},
 		{name: "create failed", push: single, wantBound: true},
 		{name: "create answer lost", push: single, loseAnswer: true, wantBound: true},
 		{name: "targets file, create failed", push: batch},
@@ -209,7 +211,7 @@ func TestSigningSyncPushFinishesAnInterruptedReplacement(t *testing.T) {
 			if err := test.push(client, remoteURL, false); err != nil {
 				t.Fatalf("seed push: %v", err)
 			}
-			state.failCreate, state.loseAnswer = true, test.loseAnswer
+			state.failCreate, state.loseAnswer, state.failDelete = !test.failDelete, test.loseAnswer, test.failDelete
 			if err := test.push(client, remoteURL, true); err == nil || !strings.Contains(err.Error(), "temporary profile profile-copy") {
 				t.Fatalf("interrupted push error = %v, want the copy named", err)
 			}
