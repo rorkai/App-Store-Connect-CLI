@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -53,16 +54,22 @@ var credentialEnvNames = []string{"ASC_KEY_ID", "ASC_BEARER_TOKEN", "ASC_BEARER_
 
 // childEnv puts the workflow, step, and parameter values of one step or hook
 // over FileEnv and FlagEnv. With --profile and own credentials, ASC_PROFILE is
-// emptied, not left out, so that an exported one does not take their place.
+// emptied, not left out, so that an exported one does not take their place. An
+// own key ID is marked, so that the config file does not take its place either
+// when the keychain is bypassed.
 func (o RunOptions) childEnv(own map[string]string) map[string]string {
 	flagEnv := o.FlagEnv
+	marked := map[string]string{}
 	for name, value := range own {
+		if environmentKey(name) == "ASC_KEY_ID" && strings.TrimSpace(value) != "" {
+			marked[auth.WorkflowKeyIDEnv] = value
+		}
 		if flagEnv["ASC_PROFILE"] != "" && slices.Contains(credentialEnvNames, environmentKey(name)) && strings.TrimSpace(value) != "" {
 			flagEnv = maps.Clone(flagEnv)
 			flagEnv["ASC_PROFILE"] = ""
 		}
 	}
-	return mergeEnv(o.FileEnv, flagEnv, own)
+	return mergeEnv(o.FileEnv, flagEnv, own, marked)
 }
 
 // StepResult records one executed step.

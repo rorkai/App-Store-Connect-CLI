@@ -51,7 +51,8 @@ separate. Read-only mode still takes precedence over a step's declared environme
 steps and hooks, also when `ASC_PROFILE` is exported. A workflow or step that sets
 `ASC_PROFILE` itself keeps its own value, and one that sets
 `ASC_KEY_ID`, `ASC_BEARER_TOKEN`, or `ASC_BEARER_TOKEN_COMMAND` runs with those
-credentials and no profile.
+credentials and no profile. A complete key that a workflow or step sets also comes
+before the config file when `ASC_BYPASS_KEYCHAIN` is on.
 Saved runs with case-ambiguous parameter names cannot resume on Windows; resolve
 the conflicting names and start a new run.
 

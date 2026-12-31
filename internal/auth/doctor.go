@@ -608,7 +608,7 @@ func ignoredEnvironmentPrivateKeyReason(options DoctorOptions, cache *doctorCred
 		}
 		return ""
 	}
-	if !shouldBypassKeychain() && completeEnvironmentCredentialsPreemptStored() {
+	if EnvironmentKeyFirst() && completeEnvironmentCredentialsPreemptStored() {
 		return ""
 	}
 
@@ -688,7 +688,7 @@ func inspectDefaultCredentialFallback(options DoctorOptions, cache *doctorCreden
 	if selectedDoctorProfile(options) != "" {
 		return nil
 	}
-	if !shouldBypassKeychain() && completeEnvironmentCredentialsPreemptStored() {
+	if EnvironmentKeyFirst() && completeEnvironmentCredentialsPreemptStored() {
 		return nil
 	}
 	credentials, err := cache.defaultCredentials()

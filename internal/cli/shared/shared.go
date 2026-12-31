@@ -548,10 +548,11 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 	// Security-framework round trips per command on macOS and can trigger
 	// keychain prompts in env-credentialed CI runs. Explicit profile
 	// selection (--profile/ASC_PROFILE) still resolves stored credentials,
-	// and ASC_BYPASS_KEYCHAIN keeps preferring config-file credentials.
+	// and ASC_BYPASS_KEYCHAIN keeps preferring config-file credentials over
+	// every key but the one a workflow step brings itself.
 	// Environment resolution errors are surfaced below, only when stored
 	// credentials leave gaps, matching the previous behavior.
-	if profile == "" && !auth.ShouldBypassKeychain() {
+	if profile == "" && auth.EnvironmentKeyFirst() {
 		if resolved, envErr := resolveEnvCredentials(); envErr == nil && resolved.complete {
 			issuerID := resolved.issuerID
 			if config.IsIndividualCredentialKeyType(resolved.keyType) {
@@ -709,6 +710,11 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 	profile := strings.TrimSpace(profileOverride)
 	if profile == "" {
 		profile = resolveProfileName()
+	}
+	if profile == "" && auth.EnvironmentKeyFirst() {
+		if envMetadata, ok := resolveCompleteEnvCredentialMetadata(); ok {
+			return envMetadata, nil
+		}
 	}
 	var storedErr error
 	if auth.ShouldBypassKeychain() {
