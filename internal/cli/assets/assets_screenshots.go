@@ -1408,17 +1408,17 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, err
 		}
 		defer client.CloseUploadConnections()
+		release, err := lockUploads()
+		if err != nil {
+			return nil, err
+		}
+		defer release()
 		// A replacement checks the app itself, before every deletion.
 		if appFlagValue != "" && !opts.Replace {
 			if err := verifySelectedLocalizationApp(ctx, d, client, appSelector.Value, locID); err != nil {
 				return nil, err
 			}
 		}
-		release, err := lockUploads()
-		if err != nil {
-			return nil, err
-		}
-		defer release()
 
 		if opts.AssetLibrary {
 			placementType := "APP_SCREENSHOT"

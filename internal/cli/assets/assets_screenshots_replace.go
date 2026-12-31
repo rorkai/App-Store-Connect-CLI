@@ -123,7 +123,11 @@ func verifySelectedLocalizationApp(ctx context.Context, d *shared.Deps, client *
 	if err != nil {
 		return err
 	}
-	return verifyScreenshotLocalizationApp(requestCtx, client, appID, localizationID)
+	err = verifyScreenshotLocalizationApp(requestCtx, client, appID, localizationID)
+	if _, ok := errors.AsType[*shared.AppScopeMismatchError](err); ok {
+		return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--version-localization")
+	}
+	return err
 }
 
 var errScreenshotInventoryChanged = errors.New("screenshot membership changed while reading the replacement set")
