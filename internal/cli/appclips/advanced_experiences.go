@@ -399,7 +399,8 @@ func newAppClipAdvancedExperiencesUpdateCommand(d *shared.Deps) *ffcli.Command {
 	place := fs.String("place", "", placeFlagUsage)
 	defaultLanguage := fs.String("default-language", "", "Default language (e.g., EN)")
 	isPoweredBy := fs.Bool("is-powered-by", false, "Powered by your app")
-	removed := fs.Bool("removed", false, "Mark the experience as removed")
+	removed := fs.Bool("removed", false, "Mark the experience as removed (requires --confirm)")
+	confirm := fs.Bool("confirm", false, "Confirm removal (required with --removed)")
 	headerImageID := shared.BindResourceIDFlag(fs, "header-image-id", "appClipAdvancedExperienceImages", "Header image ID")
 	localizationIDs := shared.BindOnceCSVFlag(fs, "localization-id", "Localization ID(s), comma-separated")
 	output := d.BindOutputFlags(fs)
@@ -414,7 +415,8 @@ Examples:
   asc app-clips advanced-experiences update --experience-id "EXP_ID" --action VIEW
   asc app-clips advanced-experiences update --experience-id "EXP_ID" --category FOOD_AND_DRINK
   asc app-clips advanced-experiences update --experience-id "EXP_ID" --place '{"placeId":"PLACE_ID","mapAction":"RESTAURANT_ORDER_FOOD"}'
-  asc app-clips advanced-experiences update --experience-id "EXP_ID" --place @file:place.json`,
+  asc app-clips advanced-experiences update --experience-id "EXP_ID" --place @file:place.json
+  asc app-clips advanced-experiences update --experience-id "EXP_ID" --removed --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -473,6 +475,13 @@ Examples:
 					update.Removed = &value
 				}
 				attrs = &update
+			}
+			if *confirm && !*removed {
+				return d.UsageError("--confirm requires --removed")
+			}
+			if *removed && !*confirm {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required with --removed")
+				return shared.MissingRequiredUsageError("--confirm")
 			}
 
 			client, err := d.Client()

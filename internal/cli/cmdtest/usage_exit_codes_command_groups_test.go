@@ -137,6 +137,18 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "app-clips advanced-experiences update removal without confirm",
+			args:    []string{"app-clips", "advanced-experiences", "update", "--experience-id", "EXP_ID", "--removed"},
+			wantErr: "--confirm is required with --removed",
+			deps:    true,
+		},
+		{
+			name:    "app-clips advanced-experiences update confirm without removal",
+			args:    []string{"app-clips", "advanced-experiences", "update", "--experience-id", "EXP_ID", "--action", "VIEW", "--confirm"},
+			wantErr: "--confirm requires --removed",
+			deps:    true,
+		},
+		{
 			name:    "app-clips advanced-experiences-links limit",
 			args:    []string{"app-clips", "advanced-experiences-links", "--limit", "201"},
 			wantErr: "app-clips advanced-experiences-links: --limit must be between 1 and 200",
@@ -222,8 +234,8 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 		},
 		{
 			name:    "app-clips invocations localizations list limit",
-			args:    []string{"app-clips", "invocations", "localizations", "list", "--limit", "201"},
-			wantErr: "app-clips invocations localizations list: --limit must be between 1 and 200",
+			args:    []string{"app-clips", "invocations", "localizations", "list", "--limit", "51"},
+			wantErr: "app-clips invocations localizations list: --limit must be between 1 and 50",
 			deps:    true,
 		},
 		{
