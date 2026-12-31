@@ -312,4 +312,8 @@ func TestVideoPreviewsListReadsAWholeVersion(t *testing.T) {
 	if code != 2 || !strings.Contains(stderr, "--locale must not be empty") {
 		t.Fatalf("empty --locale exit = %d, stderr %q, want a usage error", code, stderr)
 	}
+	_, stderr, code = runWithDeps(t, client, append([]string{"video-previews", "list", "--locale", "en-US", "--locale", "de-DE"}, version...)...)
+	if code != 2 || !strings.Contains(stderr, "exactly one locale") {
+		t.Fatalf("repeated --locale exit = %d, stderr %q, want a usage error", code, stderr)
+	}
 }

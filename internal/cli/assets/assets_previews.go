@@ -41,7 +41,8 @@ func NewAssetsPreviewsListCommand(d *shared.Deps) *ffcli.Command {
 	version := fs.String("version", "", "App Store version ID or numeric version string (strings require --app or ASC_APP_ID)")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID")
 	platform := fs.String("platform", "", "Platform: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS with version strings; with version IDs requires --app or ASC_APP_ID)")
-	locale := fs.String("locale", "", "Localization locale (optional with --version or --version-id; omit to list every localization of the version)")
+	locale := &singleLocaleValue{list: true}
+	fs.Var(locale, "locale", "Localization locale (optional with --version or --version-id; omit to list every localization of the version)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -77,7 +78,7 @@ Examples:
 				Version:               *version,
 				VersionID:             *versionID,
 				Platform:              *platform,
-				Locale:                *locale,
+				Locale:                locale.value,
 			}, d)
 			if err != nil {
 				if errors.Is(err, flag.ErrHelp) {
@@ -121,6 +122,10 @@ func fetchPreviewList(ctx context.Context, client *asc.Client, localizationID st
 		return nil, fmt.Errorf("failed to fetch sets: %w", err)
 	}
 	allPages, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		nextURL, err := client.ValidateNoRedirectReadContinuation(ctx, nextURL, "/v1/appStoreVersionLocalizations/"+url.PathEscape(localizationID)+"/appPreviewSets")
+		if err != nil {
+			return nil, err
+		}
 		requestCtx, cancel := requestContext(ctx)
 		defer cancel()
 		return client.GetAppStoreVersionLocalizationPreviewSets(requestCtx, "", asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](nextURL))
