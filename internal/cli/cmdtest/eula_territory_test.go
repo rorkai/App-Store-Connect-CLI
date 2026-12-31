@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -37,6 +38,35 @@ func TestEULANormalizesTerritories(t *testing.T) {
 				t.Fatalf("run error: %v", err)
 			}
 		})
+	}
+}
+
+func TestEULAAllTerritories(t *testing.T) {
+	const territories = `"territories":{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"FRA"}]}`
+	for _, test := range []struct {
+		args    []string
+		request asctest.Matcher
+	}{
+		{
+			[]string{"eula", "create", "--app", "app-1", "--agreement-text", "Terms"},
+			asctest.POST("/v1/endUserLicenseAgreements").JSONBody(`{"data":{"type":"endUserLicenseAgreements","attributes":{"agreementText":"Terms"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}},` + territories + `}}}`),
+		},
+		{
+			[]string{"eula", "update", "--id", "eula-1"},
+			asctest.PATCH("/v1/endUserLicenseAgreements/eula-1").JSONBody(`{"data":{"type":"endUserLicenseAgreements","id":"eula-1","relationships":{` + territories + `}}}`),
+		},
+	} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/territories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"FRA"}],"links":{}}`))
+		reg.Register(test.request, asctest.JSON(http.StatusOK, `{"data":{"type":"endUserLicenseAgreements","id":"eula-1","attributes":{"agreementText":"Terms"}}}`))
+		args := append(test.args, "--all-territories")
+		if _, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...); err != nil {
+			t.Fatalf("%v: %v, stderr %q", args, err, stderr)
+		}
+		_, stderr, err := runRootWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append(args, "--territory", "US")...)
+		if err == nil || !strings.Contains(stderr, "--territory and --all-territories are mutually exclusive") {
+			t.Fatalf("%v with --territory: %v, stderr %q", args, err, stderr)
+		}
 	}
 }
 
