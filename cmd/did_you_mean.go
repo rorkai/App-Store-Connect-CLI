@@ -160,7 +160,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"app-store-review-screenshots":   {"asc review attachments-list --app APP_ID --version VERSION", "asc screenshots list --app APP_ID --version VERSION"},
 		"appstore-version-localizations": {"asc localizations list --version VERSION_ID"},
 		"bank-accounts":                  {"asc web business agreements list --output json"},
-		"beta-build-details":             {"asc builds info --build-id BUILD_ID --include buildBetaDetail"},
+		"beta-build-details":             {"asc builds build-beta-detail view --build-id BUILD_ID"},
 		"tax-forms":                      {"asc web business agreements list --output json"},
 
 		"aso":          {"asc optimize keywords score --keywords KEYWORDS"},
@@ -172,7 +172,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"free-trial":   {"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID"},
 		"impressions":  {"asc web analytics metrics --app APP_ID --start YYYY-MM-DD --end YYYY-MM-DD --measures impressionsTotal"},
 		"install":      {"asc install-skills"},
-		"installs":     {"asc analytics sales --vendor VENDOR_NUMBER --type SALES --subtype SUMMARY --frequency DAILY"},
+		"installs":     {"asc analytics requests --app APP_ID", "asc analytics reports list --request-id REQUEST_ID --category APP_USAGE"},
 		"intro-offers": {"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID"},
 		"languages":    {"asc localizations supported-locales", "asc localizations list --version VERSION_ID"},
 		"locales":      {"asc localizations supported-locales", "asc localizations list --version VERSION_ID"},
@@ -1045,7 +1045,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc web review iaps": {
 		"add":  {"asc web review iaps attach --app APP_ID --iap-id PRODUCT_ID --confirm"},
-		"list": {"asc review items list --submission SUBMISSION_ID", "asc iap list --app APP_ID"},
+		"list": {"asc review items list --submission SUBMISSION_ID --include inAppPurchaseVersion", "asc iap list --app APP_ID"},
 	},
 	"asc web subscriptions availability": {
 		"list": {"asc subscriptions pricing plan-availability show --subscription-id SUBSCRIPTION_ID"},
