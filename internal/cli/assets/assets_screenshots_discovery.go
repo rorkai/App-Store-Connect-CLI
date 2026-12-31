@@ -170,7 +170,7 @@ func limitScreenshotFanoutUploadFiles(localeAssets []screenshotLocaleAssetFiles,
 	return limited, nil
 }
 
-func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int, existingScreenshots []asc.Resource[asc.AppScreenshotAttributes], replace bool, setID, inspectCommand, replaceCommand string, recovery ScreenshotSetJSONRecovery) ([]string, error) {
+func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int, existingScreenshots []asc.Resource[asc.AppScreenshotAttributes], replace bool, setID, displayType, inspectCommand, replaceCommand string, recovery ScreenshotSetJSONRecovery) ([]string, error) {
 	setLabel := strings.TrimSpace(setID)
 	if setLabel == "" {
 		setLabel = "target set"
@@ -179,6 +179,7 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 		return limitScreenshotUploadFiles(files, maxScreenshots, setLabel)
 	}
 
+	setName := screenshotSetName(setLabel, displayType)
 	if maxScreenshots < 0 || maxScreenshots > appScreenshotSetMaxScreenshots {
 		return nil, fmt.Errorf("--max-screenshots must be between 0 and %d", appScreenshotSetMaxScreenshots)
 	}
@@ -190,8 +191,8 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 			inspectCommand = fmt.Sprintf("the localization listing containing screenshot set %q", setLabel)
 		}
 		return nil, shared.WithJSONRecoveryHint(screenshotSetCapacityError(fmt.Errorf(
-			"screenshot set %q already has %d screenshot(s), so no upload slots remain; no remote assets were changed for this screenshot set. Inspect the set with %s, then delete only an unwanted screenshot with asc screenshots delete --id %q --confirm, or rerun with %s",
-			setLabel,
+			"%s already has %d screenshot(s), so no upload slots remain; no remote assets were changed for this screenshot set. Inspect the set with %s, then delete only an unwanted screenshot with asc screenshots delete --id %q --confirm, or rerun with %s",
+			setName,
 			len(existingScreenshots),
 			inspectCommand,
 			"SCREENSHOT_ID",
@@ -202,11 +203,12 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 		total := len(existingScreenshots) + len(files)
 		if total > appScreenshotSetMaxScreenshots {
 			return nil, shared.WithJSONRecoveryHint(screenshotSetCapacityError(fmt.Errorf(
-				"%s already has %d screenshot(s); uploading %d more would exceed App Store screenshot set limit %d. Rerun with %s to replace existing screenshots or reduce the selection to %d screenshot(s) to fit the remaining slots",
-				setLabel,
+				"%s already has %d screenshot(s); uploading %d more would exceed App Store screenshot set limit %d. Inspect the set with asc screenshots list --set-id %q, then rerun with %s to replace existing screenshots or reduce the selection to %d screenshot(s) to fit the remaining slots",
+				setName,
 				len(existingScreenshots),
 				len(files),
 				appScreenshotSetMaxScreenshots,
+				setLabel,
 				replaceCommand,
 				max(0, appScreenshotSetMaxScreenshots-len(existingScreenshots)),
 			)), screenshotCapacityRecovery(recovery, "Reduce the selection to fit the available slots.", "Or preview a replacement with `"+screenshotReplacePreview+"`."))
@@ -220,10 +222,11 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 			return files, nil
 		}
 		return nil, shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf(
-			"%s already has %d screenshot(s); --max-screenshots %d leaves no upload slots. Pass %s to replace existing screenshots or choose a higher limit up to %d",
-			setLabel,
+			"%s already has %d screenshot(s); --max-screenshots %d leaves no upload slots. Inspect the set with asc screenshots list --set-id %q, then pass %s to replace existing screenshots or choose a higher limit up to %d",
+			setName,
 			len(existingScreenshots),
 			maxScreenshots,
+			setLabel,
 			replaceCommand,
 			appScreenshotSetMaxScreenshots,
 		)), shared.DiagnosticInvalidInput, "--max-screenshots"), screenshotCapacityRecovery(recovery, "Adjust --max-screenshots to fit the intended total.", "Or preview a replacement with `"+screenshotReplacePreview+"`."))
@@ -232,6 +235,15 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 		return append([]string(nil), files[:remaining]...), nil
 	}
 	return files, nil
+}
+
+// screenshotSetName names a set by ID and, when known, by its size.
+func screenshotSetName(setID, displayType string) string {
+	name := fmt.Sprintf("screenshot set %q", setID)
+	if displayType != "" {
+		name += " (" + displayType + ")"
+	}
+	return name
 }
 
 // screenshotSetCapacityError classifies an append refused because the remote
@@ -298,6 +310,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 			Client:         cfg.Client,
 			AppID:          cfg.AppID,
 			LocalizationID: localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)],
+			Locale:         item.Locale,
 			DisplayType:    cfg.DisplayType,
 			RootPath:       cfg.RootPath,
 			Files:          item.Files,

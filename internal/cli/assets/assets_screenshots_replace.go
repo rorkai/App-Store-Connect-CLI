@@ -229,7 +229,10 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return asc.AppScreenshotUploadResult{}, err
 		}
 	}
-	set, err := verifiedReplacementSet(ctx, cfg)
+	var sets []asc.Resource[asc.AppScreenshotSetAttributes]
+	planCfg := cfg
+	planCfg.Access = recordScreenshotSets(cfg.Access, &sets)
+	set, err := verifiedReplacementSet(ctx, planCfg)
 	if err != nil {
 		return asc.AppScreenshotUploadResult{}, err
 	}
@@ -335,6 +338,9 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			plan.Remove = append(plan.Remove, screenshotPendingAsset{AssetID: item.ID, FileName: item.Attributes.FileName, Checksum: item.Attributes.SourceFileChecksum, State: "COMPLETE"})
 		}
 	}
+	if previous == nil && len(files) > 0 {
+		warnOtherScreenshots(ctx, cfg, set, sets, 0)
+	}
 	if err := cfg.WriteTurn.beginAlone(ctx); err != nil {
 		return asc.AppScreenshotUploadResult{}, err
 	}
@@ -351,7 +357,10 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		for _, path := range files {
 			results = append(results, asc.AssetUploadResultItem{FileName: filepath.Base(path), FilePath: path, State: "would-upload"})
 		}
-		return buildAppScreenshotUploadResult(cfg.LocalizationID, set, true, results), nil
+		result := buildAppScreenshotUploadResult(cfg.LocalizationID, set, true, results)
+		existingCount := len(existing)
+		result.ExistingCount = &existingCount
+		return result, nil
 	}
 	if set.ID == "" {
 		set, err = ensureScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
@@ -382,7 +391,13 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		items := append(append([]asc.AssetUploadResultItem{}, kept...), progress.Results...)
 		result := buildAppScreenshotUploadResult(cfg.LocalizationID, set, false, append(items, deleted...))
 		result.Resumed = previous != nil
+		if previous == nil {
+			existingCount := len(existing)
+			result.ExistingCount = &existingCount
+		}
 		if cause == nil {
+			setCount := len(progress.OrderedIDs)
+			result.SetCount = &setCount
 			return result, nil
 		}
 		result.Pending = len(progress.PendingFiles)

@@ -1214,6 +1214,9 @@ func TestExecuteAppScreenshotUploadMaxScreenshotsAccountsForExistingRemoteScreen
 	if result.Uploaded != appScreenshotSetMaxScreenshots-1 {
 		t.Fatalf("expected uploaded count 9, got %d", result.Uploaded)
 	}
+	if result.ExistingCount == nil || *result.ExistingCount != 1 || result.SetCount == nil || *result.SetCount != appScreenshotSetMaxScreenshots {
+		t.Fatalf("existingCount, setCount = %v, %v, want 1 and 10", result.ExistingCount, result.SetCount)
+	}
 }
 
 func TestExecuteAppScreenshotUploadRejectsAppendAboveScreenshotLimit(t *testing.T) {
@@ -1327,12 +1330,18 @@ func testAmbiguousRemoteChecksum(t *testing.T, replace bool) {
 		t.Fatalf("computeFileChecksum() error: %v", err)
 	}
 
+	// Copies that are all delivered count as present with --skip-existing.
+	state := "COMPLETE"
+	if !replace {
+		state = "UPLOAD_COMPLETE"
+	}
+
 	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
 			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
-			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"duplicate-c","attributes":{"fileName":"third.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}},{"type":"appScreenshots","id":"duplicate-b","attributes":{"fileName":"copy.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}},{"type":"appScreenshots","id":"duplicate-a","attributes":{"fileName":"original.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}],"links":{}}`, checksum, checksum, checksum))
+			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"duplicate-c","attributes":{"fileName":"third.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}},{"type":"appScreenshots","id":"duplicate-b","attributes":{"fileName":"copy.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}},{"type":"appScreenshots","id":"duplicate-a","attributes":{"fileName":"original.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":%q}}}],"links":{}}`, checksum, checksum, checksum, state))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshots","id":"duplicate-c"},{"type":"appScreenshots","id":"duplicate-b"},{"type":"appScreenshots","id":"duplicate-a"}],"links":{}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123":
@@ -1393,6 +1402,84 @@ func testAmbiguousRemoteChecksum(t *testing.T, replace bool) {
 	}
 }
 
+func TestAppScreenshotUploadNamesScreenshotsItDoesNotChange(t *testing.T) {
+	dir := t.TempDir()
+	filePath := writeAssetsTestPNGWithSize(t, dir, "01-home.png", 1242, 2688)
+	newPath := writeAssetsTestPNGWithSize(t, dir, "02-new.png", 2688, 1242)
+	checksum, err := computeFileChecksum(filePath)
+	if err != nil {
+		t.Fatalf("computeFileChecksum() error: %v", err)
+	}
+	const otherChecksum = "0123456789abcdef0123456789abcdef"
+	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		screenshot := func(id, checksum string) string {
+			return fmt.Sprintf(`{"type":"appScreenshots","id":%q,"attributes":{"fileName":%q,"sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}`, id, id+".png", checksum)
+		}
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[
+				{"type":"appScreenshotSets","id":"set-65","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}},
+				{"type":"appScreenshotSets","id":"set-67","attributes":{"screenshotDisplayType":"APP_IPHONE_67"}},
+				{"type":"appScreenshotSets","id":"set-55","attributes":{"screenshotDisplayType":"APP_IPHONE_55"}},
+				{"type":"appScreenshotSets","id":"set-ipad","attributes":{"screenshotDisplayType":"APP_IPAD_PRO_3GEN_129"}}],"links":{}}`)
+		case "GET /v1/appScreenshotSets/set-65/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+screenshot("same-1", checksum)+","+screenshot("same-2", checksum)+","+screenshot("old", otherChecksum)+`],"links":{}}`)
+		case "GET /v1/appScreenshotSets/set-67/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+screenshot("large-1", otherChecksum)+","+screenshot("large-2", otherChecksum)+`],"links":{}}`)
+		case "GET /v1/appScreenshotSets/set-55/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{}}`)
+		case "GET /v1/appScreenshotSets/set-65/relationships/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshots","id":"same-1"},{"type":"appScreenshots","id":"same-2"},{"type":"appScreenshots","id":"old"}],"links":{}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+			writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[]}`)
+		}
+	}))
+
+	for _, test := range []struct {
+		name         string
+		files        []string
+		skipExisting bool
+		want         []string
+		unwanted     string
+	}{
+		{name: "append", files: []string{newPath}, want: []string{
+			`Warning: en-US keeps screenshots that this upload does not change: 3 in screenshot set "set-65" (APP_IPHONE_65), 2 in screenshot set "set-67" (APP_IPHONE_67); `,
+			"--replace --dry-run",
+		}},
+		{name: "skip existing with delivered copies", files: []string{filePath, newPath}, skipExisting: true, want: []string{
+			`extra copies of files in --path: "same-2" (01-home.png)`,
+			`: 1 in screenshot set "set-65" (APP_IPHONE_65), 2 in`,
+		}},
+		{name: "nothing to upload", files: []string{filePath}, skipExisting: true, want: []string{`"same-2" (01-home.png)`}, unwanted: "does not change"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			deps, _, stderr := newAssetsTestDeps(nil)
+			result, err := executeAppScreenshotUpload(context.Background(), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+				Deps: deps, Client: client, LocalizationID: "LOC_123", Locale: "en-US", DisplayType: "APP_IPHONE_65",
+				Files: test.files, SkipExisting: test.skipExisting, DryRun: true, Access: appStoreVersionScreenshotSetAccess,
+			}, "")
+			if err != nil {
+				t.Fatalf("executeAppScreenshotUpload() error: %v", err)
+			}
+			if result.ExistingCount == nil || *result.ExistingCount != 3 || result.SetCount != nil {
+				t.Errorf("existingCount, setCount = %v, %v, want 3 and none in a dry run", result.ExistingCount, result.SetCount)
+			}
+			if test.skipExisting && (result.Results[len(result.Results)-1].AssetID != "same-1" || len(result.Results) != len(test.files)) {
+				t.Errorf("expected same-1 to stand for the local file, got %+v", result.Results)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(stderr.String(), want) {
+					t.Errorf("stderr %q is missing %q", stderr, want)
+				}
+			}
+			if test.unwanted != "" && strings.Contains(stderr.String(), test.unwanted) {
+				t.Errorf("unexpected warning %q", stderr)
+			}
+		})
+	}
+}
+
 func TestFilterExistingScreenshotFilesDoesNotTreatRepeatedResourceAsAmbiguous(t *testing.T) {
 	filePath := writeAssetsTestPNG(t, t.TempDir(), "01-home.png")
 	checksum, err := computeFileChecksum(filePath)
@@ -1407,6 +1494,7 @@ func TestFilterExistingScreenshotFilesDoesNotTreatRepeatedResourceAsAmbiguous(t 
 	}
 
 	files, skipped, err := filterExistingScreenshotFiles(
+		io.Discard,
 		[]string{filePath},
 		[]asc.Resource[asc.AppScreenshotAttributes]{resource, resource},
 		screenshotInspectionCommand("LOC_123"),

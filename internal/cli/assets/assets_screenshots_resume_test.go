@@ -540,7 +540,8 @@ func TestExecuteAppScreenshotUploadSurfacesCleanupFailures(t *testing.T) {
 	if !strings.Contains(stderr, "upload failed") || !strings.Contains(stderr, "cleanup failed") {
 		t.Fatalf("stderr = %q, want upload and cleanup failures", stderr)
 	}
-	if strings.Contains(stderr, "--replace") || !strings.Contains(stderr, "--skip-existing") {
+	_, failure, _ := strings.Cut(stderr, "Error: ")
+	if strings.Contains(failure, "--replace") || !strings.Contains(failure, "--skip-existing") {
 		t.Fatalf("additive cleanup should explain how to retain existing screenshots and retry missing files: %s", stderr)
 	}
 	if len(result.Failures) != 2 {
