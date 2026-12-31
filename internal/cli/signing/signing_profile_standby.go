@@ -66,28 +66,33 @@ func isPlainResourceID(id string) bool {
 }
 
 // ownsReplacedProfile reports whether the profile a standby names is gone, or
-// has the name it stands in for and the same bundle ID and profile type. A name proves nothing, so a
-// profile that fails this check is never deleted.
-func ownsReplacedProfile(ctx context.Context, client *asc.Client, options signingAssetsOptions, standby asc.Resource[asc.ProfileAttributes]) bool {
+// has the name it stands in for and the same bundle ID and profile type. A name
+// proves nothing, so a profile that fails this check is never deleted. An error
+// means that the check could not be made.
+func ownsReplacedProfile(ctx context.Context, client *asc.Client, options signingAssetsOptions, standby asc.Resource[asc.ProfileAttributes]) (bool, error) {
 	replacedID, _, _ := parseStandbyProfileName(standby.Attributes.Name, options.ProfileType)
-	reason := "it has another name, bundle ID, or profile type"
 	replaced, err := client.GetProfile(ctx, replacedID)
 	if asc.IsNotFound(err) {
-		return true
+		return true, nil
 	}
 	if err == nil && standbyProfileName(replacedID, options.ProfileType, replaced.Data.Attributes.Name) == standby.Attributes.Name && strings.EqualFold(strings.TrimSpace(replaced.Data.Attributes.ProfileType), options.ProfileType) {
 		var bundleID *asc.BundleIDResponse
 		if bundleID, err = client.GetProfileBundleID(ctx, replacedID); err == nil && bundleID.Data.ID == options.BundleIDResourceID {
-			return true
+			return true, nil
 		}
 	}
 	if err != nil {
-		reason = "it could not be checked: " + err.Error()
+		return false, fmt.Errorf("profile %s, which the name of profile %s (%q) says it replaces, could not be checked: %w", replacedID, standby.ID, standby.Attributes.Name, err)
 	}
+	warnStandbyLeftAlone(options, standby, "it has another name, bundle ID, or profile type")
+	return false, nil
+}
+
+func warnStandbyLeftAlone(options signingAssetsOptions, standby asc.Resource[asc.ProfileAttributes], reason string) {
 	if options.Stderr != nil {
+		replacedID, _, _ := parseStandbyProfileName(standby.Attributes.Name, options.ProfileType)
 		fmt.Fprintf(options.Stderr, "Warning: profiles %s and %s (%q) were left alone; the name says that the second replaces the first, but %s\n", replacedID, standby.ID, standby.Attributes.Name, reason)
 	}
-	return false
 }
 
 func isStandbyFor(standby, profile asc.Resource[asc.ProfileAttributes], profileType string) bool {

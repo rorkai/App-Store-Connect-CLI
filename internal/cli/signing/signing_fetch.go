@@ -1242,8 +1242,14 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 					return nil, nil, false, fmt.Errorf("list certificates of profile %s: %w", profile.Data.ID, err)
 				}
 				associated = usableProfileCertificates(associated, options.Now(), false)
-				if _, _, interrupted := parseStandbyProfileName(profileResource.Attributes.Name, options.ProfileType); interrupted && ownsReplacedProfile(ctx, client, options, profileResource) {
-					return finishStandbyReplacement(ctx, client, options, profileResource, certificates, associated, resolveDesiredDevices)
+				if _, _, interrupted := parseStandbyProfileName(profileResource.Attributes.Name, options.ProfileType); interrupted {
+					owned, err := ownsReplacedProfile(ctx, client, options, profileResource)
+					if err != nil {
+						return nil, nil, false, err
+					}
+					if owned {
+						return finishStandbyReplacement(ctx, client, options, profileResource, certificates, associated, resolveDesiredDevices)
+					}
 				}
 			}
 			var leftovers []asc.Resource[asc.ProfileAttributes]
@@ -1251,7 +1257,14 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				if (!options.ForceForNewDevices && !options.RenewExpired) || !isStandbyFor(standby, profileResource, options.ProfileType) {
 					continue
 				}
-				if standbyProfileName(profileResource.ID, options.ProfileType, profileResource.Attributes.Name) == standby.Attributes.Name || ownsReplacedProfile(ctx, client, options, standby) {
+				owned := standbyProfileName(profileResource.ID, options.ProfileType, profileResource.Attributes.Name) == standby.Attributes.Name
+				if !owned {
+					owned, err = ownsReplacedProfile(ctx, client, options, standby)
+					if err != nil {
+						warnStandbyLeftAlone(options, standby, err.Error())
+					}
+				}
+				if owned {
 					leftovers = append(leftovers, standby)
 				}
 			}
