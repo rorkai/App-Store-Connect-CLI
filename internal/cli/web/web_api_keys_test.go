@@ -469,7 +469,7 @@ func TestWebAPIKeysCreateKeepsFileThatReplacedTheReservation(t *testing.T) {
 				}
 				return
 			}
-			if len(staged) != 1 || !strings.Contains(err.Error(), staged[0]) {
+			if len(staged) != 1 || !strings.Contains(err.Error(), filepath.Base(staged[0])) {
 				t.Fatalf("other files = %v, want the one named in %v", staged, err)
 			}
 			if got, readErr := os.ReadFile(staged[0]); readErr != nil || string(got) != string(apiKeyTestP8(t)) {

@@ -712,7 +712,10 @@ func (s *privateAPIKeyStage) publish(key []byte, name string) error {
 	if !errors.Is(err, secureopen.ErrRenameNoReplaceUnsupported) {
 		return err
 	}
-	// Volumes such as exFAT have no such rename, so look once more.
+	if err := s.root.Link(s.name, name); err == nil {
+		return s.root.Remove(s.name)
+	}
+	// Volumes such as exFAT have neither, so look once more.
 	if _, err := s.root.Lstat(name); !errors.Is(err, os.ErrNotExist) {
 		return errors.Join(fmt.Errorf("%s: %w", name, os.ErrExist), err)
 	}

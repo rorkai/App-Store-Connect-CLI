@@ -259,8 +259,7 @@ Examples:
 			if err != nil {
 				if reserved != nil {
 					_ = reserved.Close()
-					// A file with contents is not the reservation any more.
-					if info, statErr := os.Lstat(outPath); statErr == nil && info.Mode().IsRegular() && info.Size() == 0 {
+					if isEmptyFile(outPath) {
 						_ = os.Remove(outPath)
 					}
 				}
@@ -323,7 +322,10 @@ func writePrivateKey(file *os.File, path string, pemData []byte) error {
 	}
 	if err == nil || errors.Is(err, os.ErrExist) {
 		if file, err = secureopen.CreateTempNoFollow(filepath.Dir(path), ".asc-cloudkit-key-*", 0o600); err == nil {
-			if _, err = writeReservedKey(file, file.Name(), pemData); err == nil {
+			if reserved, err = writeReservedKey(file, file.Name(), pemData); err == nil && !reserved {
+				err = fmt.Errorf("%s and %s were both replaced", path, file.Name())
+			}
+			if err == nil {
 				return fmt.Errorf("write private key: %s was replaced while the key was created; the private key is saved at %s", path, file.Name())
 			}
 		}
@@ -331,11 +333,18 @@ func writePrivateKey(file *os.File, path string, pemData []byte) error {
 	return fmt.Errorf("write private key: %w", err)
 }
 
+// isEmptyFile reports whether path is still an empty file, as reserved for a
+// key. A file with contents belongs to someone else.
+func isEmptyFile(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular() && info.Size() == 0
+}
+
 // writeReservedKey writes pemData to the empty file, closes it, and reports
 // whether path now holds the key.
 func writeReservedKey(file *os.File, path string, pemData []byte) (bool, error) {
-	if info, err := file.Stat(); err == nil && info.Size() != 0 {
-		return false, file.Close() // Something else wrote to the reserved file.
+	if !isEmptyFile(path) {
+		return false, file.Close()
 	}
 	_, err := file.Write(pemData)
 	written, statErr := file.Stat()

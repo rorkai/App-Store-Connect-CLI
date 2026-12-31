@@ -185,7 +185,7 @@ func TestCloudKitKeysCreateKeepsTheKeyWhenOutChanges(t *testing.T) {
 			}, map[string]int{"POST " + consoleSecretsPath: tc.status})
 			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.Method == http.MethodPost {
-					if err := os.Remove(out); err != nil {
+					if err := os.Rename(out, out+".moved"); err != nil {
 						t.Error(err)
 					}
 					if tc.replace {
