@@ -102,3 +102,15 @@ func TestPerformanceDiagnosticsListSelectsBuildByNumber(t *testing.T) {
 		t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
 	}
 }
+
+func TestPerformanceDiagnosticsListKeepsZeroMeasurementsAndPageSize(t *testing.T) {
+	const body = `{"data":[{"type":"diagnosticSignatures","id":"sig-1","attributes":{"weight":0,"insight":{"referenceVersions":[{"version":"1.0","value":0}]}}},{"type":"diagnosticSignatures","id":"sig-2","attributes":{"signature":"main"}}],"links":{}}`
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/build-1/diagnosticSignatures", "limit=50"), asctest.JSON(http.StatusOK, body))
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "performance", "diagnostics", "list", "--build-id", "build-1", "--limit", "50", "--paginate", "--output", "json")
+	if code != cmd.ExitSuccess || stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q", code, stderr)
+	}
+	assertAnalyticsViewJSONEqual(t, stdout, body)
+}

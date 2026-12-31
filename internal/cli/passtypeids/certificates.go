@@ -68,9 +68,6 @@ Examples:
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("pass-type-ids certificates list: %w", err))
 				}
-				if passTypeIDValue != "" && passTypeIDValue != derivedID {
-					return d.UsageError("pass-type-ids certificates list: --pass-type-id must match the pass type ID in --next")
-				}
 				if passTypeIDValue == "" {
 					passTypeIDValue = derivedID
 				}
@@ -184,9 +181,6 @@ Examples:
 				derivedID, err := passTypeIDFromCertificatesNextURL(*next, true)
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("pass-type-ids certificates view: %w", err))
-				}
-				if passTypeIDValue != "" && passTypeIDValue != derivedID {
-					return d.UsageError("pass-type-ids certificates view: --pass-type-id must match the pass type ID in --next")
 				}
 				if passTypeIDValue == "" {
 					passTypeIDValue = derivedID

@@ -375,6 +375,55 @@ func TestPublishConditionallyRepairsPoisonedReusedIPA(t *testing.T) {
 	}
 }
 
+func TestPublishReplacesPublicIPAOnlyWhenTheStoredCopyIsCorrupt(t *testing.T) {
+	ipa := []byte("ipa")
+	key := "team/app/objects/sha256/" + sha256Hex(ipa) + ".ipa"
+	for _, test := range []struct {
+		name        string
+		storedErr   error
+		wantRepairs int
+		wantErr     string
+	}{
+		{name: "intact", wantErr: "the stored IPA is intact and was not replaced"},
+		{name: "unreadable", storedErr: errors.New("status 403"), wantErr: "could not be checked and was not replaced"},
+		{name: "corrupt", storedErr: ErrObjectVerificationMismatch, wantRepairs: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := &repairingObjectStore{fakeObjectStore: fakeObjectStore{
+				objects: map[string]StoredObject{key: {Key: key, SHA256: sha256Hex(ipa), SizeBytes: int64(len(ipa)), ContentType: ContentTypeIPA}},
+				bodies:  map[string][]byte{key: ipa},
+			}}
+			verifier := verifierFunc(func(request VerifyRequest) error {
+				switch {
+				case request.Kind != VerifyIPA || store.repairs > 0:
+					return nil
+				case strings.HasPrefix(request.URL, "https://cdn.example.com/"):
+					return ErrObjectVerificationMismatch
+				default:
+					return test.storedErr
+				}
+			})
+			_, _, err := Publish(context.Background(), bytes.NewReader(ipa), minimalDescriptor(ipa), PublishOptions{
+				Store: store, Verifier: verifier, Bucket: "bucket", Prefix: "team/app", Access: AccessPublic,
+				PublicBaseURL: "https://cdn.example.com", Now: func() time.Time { return time.Unix(1000, 0).UTC() },
+				RandomID: func() (string, error) { return "link-id", nil },
+			})
+			if test.wantErr == "" && err != nil || test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
+				t.Fatalf("Publish() error = %v, want %q", err, test.wantErr)
+			}
+			if store.repairs != test.wantRepairs {
+				t.Fatalf("replacements = %d, want %d", store.repairs, test.wantRepairs)
+			}
+		})
+	}
+}
+
+type verifierFunc func(VerifyRequest) error
+
+func (verify verifierFunc) Verify(_ context.Context, request VerifyRequest) error {
+	return verify(request)
+}
+
 func TestPublishRejectsProfileExpiringBeforePrivateLinkWithoutWriting(t *testing.T) {
 	store := &fakeObjectStore{}
 	now := time.Now().UTC().Truncate(time.Second)

@@ -133,7 +133,7 @@ func TestValidateAgeRatingFixUsesSelectedAppInfo(t *testing.T) {
 			fixture.version = strings.ReplaceAll(fixture.version, "PREPARE_FOR_SUBMISSION", tt.versionState)
 			fixture.appInfos = fmt.Sprintf(`{"data":[
 				{"type":"appInfos","id":"info-1","attributes":{"state":%q},"relationships":{"ageRatingDeclaration":{"data":{"type":"ageRatingDeclarations","id":"age-next"}}}},
-				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"},"relationships":{"ageRatingDeclaration":{"data":{"type":"ageRatingDeclarations","id":"age-live"}}}}
+				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"},"relationships":{"ageRatingDeclaration":{"data":{"type":"ageRatingDeclarations","id":"age-live"}},"appInfoLocalizations":{"data":[]},"primaryCategory":{"data":null}}}
 			],"included":[
 				{"type":"ageRatingDeclarations","id":"age-live","attributes":{"advertising":false}},
 				{"type":"ageRatingDeclarations","id":"age-next","attributes":{"advertising":false}}

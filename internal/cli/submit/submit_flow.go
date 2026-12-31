@@ -894,7 +894,7 @@ func findOpenSubmissionForVersion(ctx context.Context, client *asc.Client, appID
 			continue
 		}
 		submissionID := strings.TrimSpace(submission.ID)
-		holdsVersion, err := reviewSubmissionHoldsActiveVersion(ctx, client, submissionID, targetVersionID)
+		holdsVersion, err := ReviewSubmissionHoldsActiveVersion(ctx, client, submissionID, targetVersionID)
 		if err != nil {
 			return openReviewSubmission{}, fmt.Errorf("list items of review submission %s: %w", submissionID, err)
 		}
@@ -1038,9 +1038,9 @@ func withReplaceInReviewHint(err error, submissionID, appID, versionID, buildID 
 	), "To submit the requested build instead, first list what is in review with asc review items list --submission SUBMISSION_ID. If that is only this version, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --wait --replace-in-review --confirm. It takes the build now in review out of review by canceling that submission, waits for the cancel, then submits the requested build. Find the submission with asc review submissions-list --app APP_ID --platform PLATFORM --state WAITING_FOR_REVIEW,IN_REVIEW --include appStoreVersionForReview --paginate.")
 }
 
-// reviewSubmissionHoldsActiveVersion reports whether submissionID has an item
+// ReviewSubmissionHoldsActiveVersion reports whether submissionID has an item
 // for versionID that is not REMOVED.
-func reviewSubmissionHoldsActiveVersion(ctx context.Context, client *asc.Client, submissionID, versionID string) (bool, error) {
+func ReviewSubmissionHoldsActiveVersion(ctx context.Context, client *asc.Client, submissionID, versionID string) (bool, error) {
 	holdsVersion, _, err := scanActiveReviewSubmissionItems(ctx, client, submissionID, versionID)
 	return holdsVersion, err
 }

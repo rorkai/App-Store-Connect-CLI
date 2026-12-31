@@ -31,7 +31,7 @@ func TestAppTagTerritoryDeprecation(t *testing.T) {
 			reg.Register(asctest.GET("/v1/apps/app-1/appTags", tt.query...),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"appTags","id":"tag-1","attributes":{"name":"Adventure","visibleInAppStore":true}}],"links":{}}`))
 			if tt.include {
-				reg.Register(asctest.GET("/v1/appTags/tag-1/territories"),
+				reg.Register(asctest.GET("/v1/appTags/tag-1/territories", "limit=200"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{}}`))
 			}
 			args := append([]string{"app-tags"}, tt.args...)
