@@ -41,7 +41,8 @@ Checks:
   - Beta app review details completeness
   - Beta app description and feedback email, and a beta app localization in the
     app's primary locale, which external testing needs
-  - "What to Test" notes present for at least one localization
+  - "What to Test" notes present for at least one localization (a
+    warning when missing)
 
 Examples:
   asc validate testflight --app "APP_ID" --build-id "BUILD_ID"
