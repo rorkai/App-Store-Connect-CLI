@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -55,5 +56,34 @@ func TestWorkflowRun_EmptyResumeStartsNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(ledger); !os.IsNotExist(err) {
 		t.Errorf("a step ran: %v", err)
+	}
+}
+
+// TestWorkflowRun_FileFollowsLinkBeforeParentFolder covers --file link/../x: it
+// must run the file the system opens, not one beside the link.
+func TestWorkflowRun_FileFollowsLinkBeforeParentFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows removes link/.. before it follows a link")
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	releases := filepath.Join(dir, "releases")
+	if err := os.MkdirAll(filepath.Join(releases, "v1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(releases, "v1"), filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	writeWorkflowJSON(t, dir, `{"workflows": {"ship": {"steps": ["echo beside-link"]}}}`)
+	writeWorkflowJSON(t, releases, `{"workflows": {"ship": {"steps": ["echo linked"]}}}`)
+
+	stdout, stderr, code := runWithDeps(t, nil, "workflow", "run", "--file", dir+"/current/../.asc/workflow.json", "ship")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if !strings.Contains(stdout, `"echo linked"`) || !strings.Contains(stdout, filepath.Join(releases, ".asc", "runs")) {
+		t.Errorf("ran another workflow file or saved its run elsewhere: %s", stdout)
 	}
 }
