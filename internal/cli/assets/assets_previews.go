@@ -934,14 +934,9 @@ Examples:
 			}
 
 			if *wait {
-				if err := setPosterFrameAfterProcessing(ctx, client, previewID, tc, *timeout); err != nil {
-					return withPosterFrameStateFacts(ctx, d, client, previewID, fmt.Errorf("video-previews set-poster-frame: %w", err))
-				}
-				requestCtx, cancel := d.Timeout(ctx)
-				defer cancel()
-				result, err := client.GetAppPreview(requestCtx, previewID)
+				result, err := setPosterFrameAfterProcessing(ctx, client, previewID, tc, *timeout)
 				if err != nil {
-					return fmt.Errorf("video-previews set-poster-frame: the poster frame is set, but the preview could not be read: %w", err)
+					return withPosterFrameStateFacts(ctx, d, client, previewID, fmt.Errorf("video-previews set-poster-frame: %w", err))
 				}
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
@@ -961,15 +956,16 @@ Examples:
 
 const posterFrameWaitTimeout = 30 * time.Minute
 
-func setPosterFrameAfterProcessing(ctx context.Context, client *asc.Client, previewID, timeCode string, timeout time.Duration) error {
+func setPosterFrameAfterProcessing(ctx context.Context, client *asc.Client, previewID, timeCode string, timeout time.Duration) (*asc.AppPreviewResponse, error) {
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	err := SetPreviewFrame(waitCtx, client, previewID, timeCode)
+	preview, err := setAndConfirmPreviewFrame(waitCtx, client, previewID, timeCode, nil)
 	if err != nil && ctx.Err() == nil && errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
-		// The wait's own advice is about uploads.
-		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("the poster frame of preview %s was not confirmed within %s; rerun with a longer --timeout", previewID, timeout)), shared.DiagnosticStateNotReady, "--timeout")
+		err = shared.MarkTimeoutFlagDeadline(shared.WithJSONRecoveryHint(
+			fmt.Errorf("the poster frame of preview %s was not confirmed within --timeout %s: %w", previewID, timeout, err),
+			"Read videoDeliveryState and previewFrameTimeCode with asc api GET /v1/appPreviews/PREVIEW_ID, then rerun with a longer --timeout if the poster frame is not set."))
 	}
-	return err
+	return preview, err
 }
 
 const (
@@ -2273,6 +2269,12 @@ func isPreviewNotInCompleteStateError(err error) bool {
 }
 
 func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Client, previewID, timeCode string, initialVideoState *asc.AssetDeliveryState) error {
+	_, err := setAndConfirmPreviewFrame(ctx, client, previewID, timeCode, initialVideoState)
+	return err
+}
+
+// setAndConfirmPreviewFrame returns the response that showed the new frame.
+func setAndConfirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string, initialVideoState *asc.AssetDeliveryState) (*asc.AppPreviewResponse, error) {
 	tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker)
 	lastVideoState := initialVideoState
 	legacyCompletePolls := 0
@@ -2327,22 +2329,22 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 		return nil, nil
 	}); err != nil {
 		if terminalPatchErr != nil {
-			return terminalPatchErr
+			return nil, terminalPatchErr
 		}
-		return fmt.Errorf("waiting for Apple to process the video: %w", err)
+		return nil, fmt.Errorf("waiting for Apple to process the video: %w", err)
 	}
 	resp := patchedResp
 	if resp == nil {
 		var err error
 		resp, err = client.SetAppPreviewFrameTimeCode(ctx, previewID, timeCode)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return confirmPreviewFrame(ctx, client, previewID, timeCode, resp.Data.Attributes)
+	return confirmPreviewFrame(ctx, client, previewID, timeCode, resp)
 }
 
-func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string, patched asc.AppPreviewAttributes) error {
+func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string, confirmed *asc.AppPreviewResponse) (*asc.AppPreviewResponse, error) {
 	tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker)
 	var lastVideoState *asc.AssetDeliveryState
 	settle := func(attrs asc.AppPreviewAttributes) *asc.AssetDeliveryState {
@@ -2365,7 +2367,7 @@ func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, tim
 	if _, err := waitForAssetDeliveryState(ctx, previewID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
 		if !checkedPatch {
 			checkedPatch = true
-			if state := settle(patched); state != nil {
+			if state := settle(confirmed.Data.Attributes); state != nil {
 				return state, nil
 			}
 		}
@@ -2373,6 +2375,7 @@ func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, tim
 		if err != nil {
 			return nil, err
 		}
+		confirmed = readBack
 		if state := settle(readBack.Data.Attributes); state != nil {
 			return state, nil
 		}
@@ -2380,9 +2383,9 @@ func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, tim
 		return nil, readBackErr
 	}); err != nil {
 		if readBackErr != nil {
-			return readBackErr
+			return nil, readBackErr
 		}
-		return fmt.Errorf("waiting for Apple to process the video: %w", err)
+		return nil, fmt.Errorf("waiting for Apple to process the video: %w", err)
 	}
-	return nil
+	return confirmed, nil
 }

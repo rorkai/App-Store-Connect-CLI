@@ -46,7 +46,7 @@ func TestVideoPreviewsSetPosterFrameWaitsForTheVideo(t *testing.T) {
 			return asctest.JSON(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"previewFrameTimeCode":"00:00:05:00","videoDeliveryState":{"state":"`+state+`"}}},"links":{"self":"x"}}`)
 		}
 		reg := asctest.NewRegistry(t)
-		for _, state := range []string{"PROCESSING", "COMPLETE", "COMPLETE"} {
+		for _, state := range []string{"PROCESSING", "COMPLETE"} {
 			reg.Register(asctest.GET("/v1/appPreviews/preview-1"), preview(state))
 		}
 		reg.Register(asctest.PATCH("/v1/appPreviews/preview-1"), preview("COMPLETE"))
@@ -55,7 +55,7 @@ func TestVideoPreviewsSetPosterFrameWaitsForTheVideo(t *testing.T) {
 			t.Fatalf("set-poster-frame --wait error = %v; stderr = %q", err, stderr)
 		}
 		requests := reg.Requests()
-		if len(requests) != 4 || requests[2].Method != http.MethodPatch {
+		if len(requests) != 3 || requests[2].Method != http.MethodPatch {
 			t.Fatalf("made %d requests, want the change only after the second read", len(requests))
 		}
 	})
