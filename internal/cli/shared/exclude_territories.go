@@ -16,10 +16,9 @@ type ExcludeTerritoriesFlag struct {
 
 // BindExcludeTerritoriesFlag registers --exclude-territories.
 func BindExcludeTerritoriesFlag(fs *flag.FlagSet) *ExcludeTerritoriesFlag {
-	return &ExcludeTerritoriesFlag{
-		fs:   fs,
-		list: BindOnceCSVFlag(fs, "exclude-territories", "Territories to leave out of --all-territories (comma-separated; accepts alpha-2, alpha-3, or exact English country names)"),
-	}
+	list := BindOnceCSVFlag(fs, "exclude-territories", "Territories to leave out of --all-territories (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
+	ReplacingListFlags(fs, "exclude-territories")
+	return &ExcludeTerritoriesFlag{list: list, fs: fs}
 }
 
 // Resolve returns the territory IDs to leave out.

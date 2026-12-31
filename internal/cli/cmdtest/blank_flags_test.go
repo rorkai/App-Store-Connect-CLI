@@ -161,6 +161,7 @@ func TestReplacementListsWithAnEmptyEntryAreRefused(t *testing.T) {
 		{"--leaderboard-ids", "A,,C", []string{"game-center", "leaderboard-sets", "members", "set", "--set-id", "S", "--confirm"}},
 		{"--leaderboard-ids", ",C", []string{"game-center", "leaderboard-sets", "members", "set", "--set-id", "S", "--confirm"}},
 		{"--territories", "NOR,,DEU", []string{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "8000000001"}},
+		{"--exclude-territories", "CHN,,USA", []string{"pricing", "availability", "edit", "--app", "123456789", "--all-territories", "--available", "true"}},
 		{"--market-settings", "APP_STORE, ", []string{"subscriptions", "update", "--subscription-id", "8000000001"}},
 		{"--events", "BUILD_UPLOAD_STATE_UPDATED,", []string{"webhooks", "ensure", "--app", "123456789", "--url", "https://example.com", "--confirm"}},
 		{"--prices", "PP_USA,,PP_DEU", []string{"iap", "pricing", "schedules", "create", "--iap-id", "9000000001", "--base-territory", "USA"}},

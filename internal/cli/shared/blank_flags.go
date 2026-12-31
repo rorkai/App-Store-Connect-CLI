@@ -73,8 +73,8 @@ func RefuseBlankFlags(fs *flag.FlagSet, names ...string) {
 }
 
 // ReplacingListFlags marks comma-separated list flags on fs whose entries
-// replace what is there. An empty entry, as in "A,$UNSET,C", is refused there
-// instead of dropped.
+// replace what is there or are left out of a change. An empty entry, as in
+// "A,$UNSET,C", is refused there instead of dropped.
 func ReplacingListFlags(fs *flag.FlagSet, names ...string) {
 	for _, name := range names {
 		fs.Lookup(name).Value.(*OnceCSVValue).replaces = true
