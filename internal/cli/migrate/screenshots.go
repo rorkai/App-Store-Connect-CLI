@@ -86,8 +86,9 @@ func discoverScreenshotPlanWithOpenFiles(d *shared.Deps, screenshotsDir string, 
 		displayType string
 	}
 	type planFiles struct {
-		paths   []string
-		sources map[string]screenshotSource
+		displayType string
+		paths       []string
+		sources     map[string]screenshotSource
 	}
 	plans := make(map[planKey]*planFiles)
 	var skipped []SkippedItem
@@ -178,9 +179,15 @@ func discoverScreenshotPlanWithOpenFiles(d *shared.Deps, screenshotsDir string, 
 				_ = file.Close()
 				return nil, nil, err
 			}
-			key := planKey{locale: locale, displayType: displayType}
+			// Sizes that share one App Store Connect set form one plan, so their
+			// files are ordered together.
+			canonicalDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(displayType)
+			key := planKey{locale: locale, displayType: canonicalDisplayType}
 			if plans[key] == nil {
-				plans[key] = &planFiles{sources: make(map[string]screenshotSource)}
+				plans[key] = &planFiles{displayType: displayType, sources: make(map[string]screenshotSource)}
+			}
+			if plans[key].displayType != displayType {
+				plans[key].displayType = canonicalDisplayType
 			}
 			plans[key].paths = append(plans[key].paths, candidate.path)
 			if retainOpenFiles {
@@ -203,7 +210,7 @@ func discoverScreenshotPlanWithOpenFiles(d *shared.Deps, screenshotsDir string, 
 		assets.SortMediaPaths(files.paths)
 		plan := ScreenshotPlan{
 			Locale:      key.locale,
-			DisplayType: key.displayType,
+			DisplayType: files.displayType,
 			Files:       files.paths,
 		}
 		if retainOpenFiles {

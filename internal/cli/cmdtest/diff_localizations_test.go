@@ -43,6 +43,17 @@ func TestDiffLocalizationsRequiresSourceSelector(t *testing.T) {
 	}
 }
 
+func TestDiffLocalizationsNamesTheFixForAFileWithoutALocale(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "en-US.txt")
+	if err := os.WriteFile(path, []byte("\"description\" = \"Test\";\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, runErr := runRootWithDeps(t, nil, "diff", "localizations", "--app", "app-1", "--path", path, "--version", "version-1")
+	if runErr == nil || !strings.Contains(stderr, "name the file after its locale, such as en-US.strings") || strings.Contains(stderr, "use --locale") {
+		t.Fatalf("error = %v, stderr = %q, want advice this command can follow", runErr, stderr)
+	}
+}
+
 func TestDiffLocalizationsRejectsUnknownLocalField(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

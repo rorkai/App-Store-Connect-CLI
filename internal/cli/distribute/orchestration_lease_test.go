@@ -97,6 +97,35 @@ func TestDistributionRunPathLeaseRejectsEveryScaffoldSubtreeReplacement(t *testi
 	}
 }
 
+func TestAcquireDistributionRunLeaseCompletesInterruptedRunCreation(t *testing.T) {
+	stateDir := filepath.Join(t.TempDir(), "runs")
+	runID := "drun_0123456789abcdef0123456789abcdef"
+	if err := createDistributionRunDirectory(stateDir, runID); err != nil {
+		t.Fatal(err)
+	}
+	_, closeLease, err := acquireDistributionRunLease(context.Background(), newDistributeTestDeps(), stateDir, runID)
+	if err != nil {
+		t.Fatalf("lease of an incomplete run: %v", err)
+	}
+	if err := closeLease(); err != nil {
+		t.Fatal(err)
+	}
+	secrets := filepath.Join(stateDir, runID, "secrets")
+	if info, err := os.Stat(secrets); err != nil || !info.IsDir() {
+		t.Fatalf("restored directory = %v, %v", info, err)
+	}
+
+	if err := os.WriteFile(filepath.Join(stateDir, runID, "state.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(secrets); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := acquireDistributionRunLease(context.Background(), newDistributeTestDeps(), stateDir, runID); err == nil {
+		t.Fatal("a run with saved state and a lost directory continued")
+	}
+}
+
 func TestAcquireDistributionRunLeaseRejectsReplacementDuringLockAcquisition(t *testing.T) {
 	stateDir := filepath.Join(t.TempDir(), "runs")
 	runID := "drun_0123456789abcdef0123456789abcdef"
