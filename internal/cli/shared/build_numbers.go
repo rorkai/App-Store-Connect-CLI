@@ -794,16 +794,10 @@ func EquivalentAppStoreVersions(version string) []string {
 // IsEquivalentAppStoreVersion reports whether two marketing version strings
 // are one of the numeric formats App Store Connect accepts as equivalent.
 func IsEquivalentAppStoreVersion(requested, actual string) bool {
-	actual = strings.TrimSpace(actual)
-	if actual == "" {
-		return false
-	}
-	for _, variant := range versionQueryVariants(requested) {
-		if strings.EqualFold(strings.TrimSpace(variant), actual) {
-			return true
-		}
-	}
-	return false
+	variants := versionQueryVariants(actual)
+	return slices.ContainsFunc(versionQueryVariants(requested), func(variant string) bool {
+		return slices.ContainsFunc(variants, func(other string) bool { return strings.EqualFold(variant, other) })
+	})
 }
 
 var (

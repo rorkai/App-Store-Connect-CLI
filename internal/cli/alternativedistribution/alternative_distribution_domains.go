@@ -33,6 +33,7 @@ Examples:
 // newAlternativeDistributionDomainsListCommand returns the domains list subcommand.
 func newAlternativeDistributionDomainsListCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+		NextPath:   "/v1/alternativeDistributionDomains",
 		Deps:       d,
 		Name:       "list",
 		ShortUsage: "asc alternative-distribution domains list [flags]",

@@ -217,6 +217,31 @@ func TestGenerateManualExportOptionsRejectsMacOSReleaseTesting(t *testing.T) {
 	}
 }
 
+func TestGenerateManualExportOptionsNamesSigningPlanForVisionOS(t *testing.T) {
+	archivePath := writeExportOptionsTestArchive(t, "TEAM123")
+	appInfoPath := filepath.Join(archivePath, "Products", "Applications", "Demo.app", "Info.plist")
+	appInfo, err := os.ReadFile(appInfoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(appInfoPath, []byte(strings.ReplaceAll(string(appInfo), "iphoneos", "xros")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for method, planMethod := range map[string]string{
+		exportOptionsMethodAppStoreConnect: "app-store",
+		exportOptionsMethodReleaseTesting:  "ad-hoc",
+	} {
+		_, err := generateManualExportOptions(t.Context(), archivePath, "TEAM123", method)
+		if err == nil || !strings.Contains(err.Error(), "archive platform is VISION_OS") ||
+			!strings.Contains(err.Error(), "asc xcode signing plan --project APP.xcodeproj --configuration CONFIGURATION --profile APP.mobileprovision --export-method "+planMethod+" --export-options-out") {
+			t.Fatalf("%s: error = %v, want the signing plan command for %s", method, err, planMethod)
+		}
+		if strings.Contains(err.Error(), "for a direct upload") != (method == exportOptionsMethodAppStoreConnect) {
+			t.Fatalf("%s: error = %v, want upload advice only for app-store-connect", method, err)
+		}
+	}
+}
+
 func TestReadMacArchiveExportInfoReadsEveryExecutableBundle(t *testing.T) {
 	archivePath := writeMacExportOptionsTestArchive(t)
 	binDir := t.TempDir()

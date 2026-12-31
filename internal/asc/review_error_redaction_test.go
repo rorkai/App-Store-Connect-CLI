@@ -12,23 +12,23 @@ import (
 
 const submittedPasswordErrorSentinel = "asc-submitted-password-sentinel-91a47f"
 
-func echoedPasswordErrorResponse(status int, code string) *http.Response {
+func echoedPasswordErrorResponse(status int, code, password string) *http.Response {
 	return jsonResponse(
 		status,
 		`{"errors":[{"code":"`+code+`","title":"Invalid password `+
-			submittedPasswordErrorSentinel+
+			password+
 			`","detail":"demoAccountPassword `+
-			submittedPasswordErrorSentinel+
+			password+
 			` is rejected","meta":{"associatedErrors":{"reviewDetail":[{"detail":"bad `+
-			submittedPasswordErrorSentinel+
+			password+
 			`"},{"title":"Rejected `+
-			submittedPasswordErrorSentinel+
+			password+
 			`","source":{"pointer":"/`+
-			submittedPasswordErrorSentinel+
+			password+
 			`"}}]}}},{"code":"`+code+`","title":"Invalid `+
-			submittedPasswordErrorSentinel+
+			password+
 			`","source":{"pointer":"/`+
-			submittedPasswordErrorSentinel+
+			password+
 			`"}}]}`,
 	)
 }
@@ -82,28 +82,33 @@ func TestReviewDetailWritesRedactSubmittedPasswordFromAPIError(t *testing.T) {
 		retryLogger, debugLogger = originalRetryLogger, originalDebugLogger
 	})
 
-	password := submittedPasswordErrorSentinel
+	password, padded := submittedPasswordErrorSentinel, "  "+submittedPasswordErrorSentinel+"  "
 	tests := []struct {
-		name string
-		call func(*Client) error
+		name     string
+		password string
+		call     func(*Client) error
 	}{
-		{"create app store review detail", func(c *Client) error {
+		{"create app store review detail", password, func(c *Client) error {
 			_, err := c.CreateAppStoreReviewDetail(context.Background(), "version-1", &AppStoreReviewDetailCreateAttributes{DemoAccountPassword: &password})
 			return err
 		}},
-		{"update app store review detail", func(c *Client) error {
+		{"update app store review detail", password, func(c *Client) error {
 			_, err := c.UpdateAppStoreReviewDetail(context.Background(), "detail-1", AppStoreReviewDetailUpdateAttributes{DemoAccountPassword: &password})
 			return err
 		}},
-		{"update beta app review detail", func(c *Client) error {
+		{"update beta app review detail", password, func(c *Client) error {
 			_, err := c.UpdateBetaAppReviewDetail(context.Background(), "detail-1", BetaAppReviewDetailUpdateAttributes{DemoAccountPassword: &password})
 			return err
 		}},
-		{"raw update of app store review detail", func(c *Client) error {
+		{"password with spaces around it", padded, func(c *Client) error {
+			_, err := c.UpdateBetaAppReviewDetail(context.Background(), "detail-1", BetaAppReviewDetailUpdateAttributes{DemoAccountPassword: &padded})
+			return err
+		}},
+		{"raw update of app store review detail", password, func(c *Client) error {
 			_, err := c.RawRequest(context.Background(), http.MethodPatch, "/v1/appStoreReviewDetails/detail-1", []byte(`{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"demoAccountPassw\u006frd":"`+password+`"}}}`))
 			return err
 		}},
-		{"update webhook", func(c *Client) error {
+		{"update webhook", password, func(c *Client) error {
 			_, err := c.UpdateWebhook(context.Background(), "webhook-1", WebhookUpdateAttributes{Secret: &password})
 			return err
 		}},
@@ -113,7 +118,7 @@ func TestReviewDetailWritesRedactSubmittedPasswordFromAPIError(t *testing.T) {
 			var retryLog, debugLog strings.Builder
 			retryLogger = slog.New(slog.NewTextHandler(&retryLog, nil))
 			debugLogger = slog.New(slog.NewTextHandler(&debugLog, nil))
-			client := newTestClient(t, nil, echoedPasswordErrorResponse(http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED"), echoedPasswordErrorResponse(http.StatusBadRequest, "BAD_REQUEST"))
+			client := newTestClient(t, nil, echoedPasswordErrorResponse(http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED", tc.password), echoedPasswordErrorResponse(http.StatusBadRequest, "BAD_REQUEST", tc.password))
 			assertSubmittedPasswordRedacted(t, tc.call(client))
 			for name, log := range map[string]string{"retry": retryLog.String(), "debug": debugLog.String()} {
 				if strings.Contains(log, submittedPasswordErrorSentinel) || !strings.Contains(log, RedactedValuePlaceholder) {
@@ -122,10 +127,10 @@ func TestReviewDetailWritesRedactSubmittedPasswordFromAPIError(t *testing.T) {
 			}
 
 			client.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-				return nil, fmt.Errorf("proxy refused %s: %w", password, context.DeadlineExceeded)
+				return nil, fmt.Errorf("proxy refused %s: %w", tc.password, context.DeadlineExceeded)
 			})}
 			err := tc.call(client)
-			if err == nil || strings.Contains(err.Error(), password) || !errors.Is(err, context.DeadlineExceeded) {
+			if err == nil || strings.Contains(err.Error(), submittedPasswordErrorSentinel) || !errors.Is(err, context.DeadlineExceeded) {
 				t.Errorf("transport error = %v, want it redacted with its cause", err)
 			}
 		})
