@@ -38,6 +38,9 @@ type IPABundle struct {
 	Info map[string]any
 	// SupportsIPad reports whether UIDeviceFamily readably includes iPad.
 	SupportsIPad bool
+	// DeviceFamilyUnreadable reports a UIDeviceFamily that is present but
+	// malformed.
+	DeviceFamilyUnreadable bool
 }
 
 // InspectIPABundles decodes the Info.plist of the top-level app, which is the
@@ -97,9 +100,9 @@ func readIPABundles(scan ipaScan) ([]IPABundle, error) {
 		if _, err := plist.Unmarshal(data, &bundle.Info); err != nil {
 			return nil, fmt.Errorf("decode %s/Info.plist: %w", member.Path, err)
 		}
-		if families, err := deviceFamilies(bundle.Info["UIDeviceFamily"]); err == nil {
-			bundle.SupportsIPad = slices.Contains(families, 2)
-		}
+		families, err := deviceFamilies(bundle.Info["UIDeviceFamily"])
+		bundle.SupportsIPad = slices.Contains(families, 2)
+		bundle.DeviceFamilyUnreadable = err != nil
 		bundles = append(bundles, bundle)
 	}
 	return bundles, nil

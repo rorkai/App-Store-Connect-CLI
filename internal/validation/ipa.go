@@ -37,6 +37,9 @@ type IPABundle struct {
 	Path         string
 	Info         map[string]any
 	SupportsIPad bool
+	// DeviceFamilyUnreadable reports a UIDeviceFamily that is present but
+	// malformed, so SupportsIPad proves nothing.
+	DeviceFamilyUnreadable bool
 }
 
 // IPAInput collects what an IPA proves about itself.
@@ -93,9 +96,9 @@ func ValidateIPA(input IPAInput, strict bool) IPAReport {
 	}
 	checks = append(checks, input.AppStoreChecks...)
 	return IPAReport{
-		BundleID:    input.BundleID,
-		Version:     input.Version,
-		BuildNumber: input.BuildNumber,
+		BundleID:    ShortIPAValue(input.BundleID),
+		Version:     ShortIPAValue(input.Version),
+		BuildNumber: ShortIPAValue(input.BuildNumber),
 		Platform:    input.Platform,
 		AppID:       input.AppID,
 		Summary:     summarize(checks, strict),
@@ -116,11 +119,21 @@ func (bundle IPABundle) check(id string, severity Severity, field, message, reme
 	}
 }
 
+// ShortIPAValue shortens a value read from an IPA for a report. The archive
+// controls its length, and one value can appear in thousands of findings.
+func ShortIPAValue(value string) string {
+	const limit = 200
+	if len(value) <= limit {
+		return value
+	}
+	return strings.ToValidUTF8(value[:limit], "") + "..."
+}
+
 func (bundle IPABundle) id() string {
 	if id := bundle.text("CFBundleIdentifier"); id != "" {
-		return id
+		return ShortIPAValue(id)
 	}
-	return bundle.Path
+	return ShortIPAValue(bundle.Path)
 }
 
 // text returns a scalar Info.plist value as text, or an empty string.
@@ -147,6 +160,10 @@ func isTrue(value any) bool {
 	switch typed := value.(type) {
 	case bool:
 		return typed
+	case int64:
+		return typed != 0
+	case uint64:
+		return typed != 0
 	case string:
 		return strings.EqualFold(typed, "YES") || strings.EqualFold(typed, "true")
 	default:
@@ -178,16 +195,16 @@ func ipaVersionChecks(input IPAInput) []CheckResult {
 		case threeIntegerVersionPattern.MatchString(number.value):
 		case number.key == "CFBundleVersion" && longIntegerVersionPattern.MatchString(number.value):
 			// TN2420 allows three integers, while the key's reference allows
-			// more and says the system ignores them.
-			checks = append(checks, app.check(number.id, SeverityInfo, number.key,
-				fmt.Sprintf("CFBundleVersion %q has more than three integers; the system ignores the extra ones", number.value), remediation))
+			// more. No Apple response that refuses them is recorded.
+			checks = append(checks, app.check(number.id, SeverityWarning, number.key,
+				fmt.Sprintf("CFBundleVersion %q has more than three integers, the most Apple documents for the App Store; the upload may be refused", ShortIPAValue(number.value)), remediation))
 		default:
 			checks = append(checks, app.check(number.id, SeverityError, number.key,
-				fmt.Sprintf("%s %q is not one to three period-separated integers", number.key, number.value), remediation))
+				fmt.Sprintf("%s %q is not one to three period-separated integers", number.key, ShortIPAValue(number.value)), remediation))
 		}
 		if len(number.value) > maxVersionCharacters {
 			checks = append(checks, app.check(number.id, SeverityWarning, number.key,
-				fmt.Sprintf("%s %q is longer than %d characters, the most Apple documents", number.key, number.value, maxVersionCharacters),
+				fmt.Sprintf("%s %q is longer than %d characters, the most Apple documents", number.key, ShortIPAValue(number.value), maxVersionCharacters),
 				fmt.Sprintf("Shorten %s and rebuild", number.key)))
 		}
 	}
@@ -215,7 +232,7 @@ func ipaNestedVersionChecks(input IPAInput) []CheckResult {
 				severity, rule = SeverityInfo, "Apple does not document whether App Store Connect accepts this"
 			}
 			checks = append(checks, bundle.check(CheckIPANestedVersion, severity, number.key,
-				fmt.Sprintf("%s of the %s %s is %q, but the app's is %q; %s", number.key, labels[bundle.Kind], bundle.id(), value, number.app, rule),
+				fmt.Sprintf("%s of the %s %s is %q, but the app's is %q; %s", number.key, labels[bundle.Kind], bundle.id(), ShortIPAValue(value), ShortIPAValue(number.app), rule),
 				fmt.Sprintf("Set the same %s on both targets and rebuild", number.key)))
 		}
 	}
@@ -239,7 +256,7 @@ func ipaSDKChecks(bundle IPABundle, now time.Time) []CheckResult {
 	platform := ipaSDKPlatforms[strings.ToLower(strings.TrimRight(sdkName, "0123456789."))]
 	if !ok || platform == "" {
 		return []CheckResult{bundle.check(CheckIPASDKUnverified, SeverityInfo, "DTSDKName",
-			fmt.Sprintf("the SDK of %s is unknown: DTSDKName %q names no device SDK version", bundle.id(), sdkName),
+			fmt.Sprintf("the SDK of %s is unknown: DTSDKName %q names no device SDK version", bundle.id(), ShortIPAValue(sdkName)),
 			"Confirm that the app was built for a device with a current Xcode")}
 	}
 
@@ -262,10 +279,11 @@ func ipaSDKChecks(bundle IPABundle, now time.Time) []CheckResult {
 func ipaDeploymentTargetChecks(app IPABundle, now time.Time) []CheckResult {
 	target := app.text("MinimumOSVersion")
 	major, ok := leadingVersionMajor(target)
-	if !ok {
+	// Apple does not say whether the rule covers a container that never opens.
+	if !ok || app.neverOpens() {
 		return nil
 	}
-	checks := deploymentTargetChecks(upcomingUploadRequirement, &Build{MinOSVersion: target}, now)
+	checks := deploymentTargetChecks(upcomingUploadRequirement, &Build{MinOSVersion: ShortIPAValue(target)}, now)
 	for i := range checks {
 		checks[i].Field, checks[i].ResourceType, checks[i].ResourceID = "MinimumOSVersion", "bundle", app.id()
 		if major < currentDeploymentTarget.iosTargetMajor && !now.Before(currentDeploymentTarget.effective) {
@@ -345,10 +363,15 @@ func ipaOrientationChecks(bundle IPABundle) []CheckResult {
 	if bundle.Kind != "app" && bundle.Kind != "appClip" {
 		return nil
 	}
-	if !bundle.SupportsIPad || bundle.neverOpens() || isTrue(bundle.onIPad("UIRequiresFullScreen")) || isTrue(bundle.Info["UIRequiresFullScreen"]) {
+	const field = "UISupportedInterfaceOrientations"
+	if bundle.DeviceFamilyUnreadable {
+		return []CheckResult{bundle.check(CheckIPAOrientations, SeverityInfo, "UIDeviceFamily",
+			fmt.Sprintf("UIDeviceFamily of %s is unreadable, so its iPad orientations were not checked", bundle.id()),
+			"Set UIDeviceFamily to an array of integers, which Xcode writes from the Targeted Device Families build setting, and rebuild")}
+	}
+	if !bundle.SupportsIPad || bundle.neverOpens() || isTrue(bundle.onIPad("UIRequiresFullScreen")) {
 		return nil
 	}
-	const field = "UISupportedInterfaceOrientations"
 	remediation := "Support all four orientations on iPad, or set UIRequiresFullScreen to true in this bundle's Info.plist, which Apple has deprecated, then rebuild"
 	declared, ok := bundle.onIPad(field).([]any)
 	if !ok || len(declared) == 0 {

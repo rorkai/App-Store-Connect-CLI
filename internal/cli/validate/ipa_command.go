@@ -127,10 +127,11 @@ func loadIPAInput(path string) (validation.IPAInput, error) {
 	}
 	for _, bundle := range bundles {
 		input.Bundles = append(input.Bundles, validation.IPABundle{
-			Kind:         string(bundle.Kind),
-			Path:         bundle.Path,
-			Info:         bundle.Info,
-			SupportsIPad: bundle.SupportsIPad,
+			Kind:                   string(bundle.Kind),
+			Path:                   bundle.Path,
+			Info:                   bundle.Info,
+			SupportsIPad:           bundle.SupportsIPad,
+			DeviceFamilyUnreadable: bundle.DeviceFamilyUnreadable,
 		})
 	}
 	return input, nil
@@ -156,9 +157,12 @@ func addIPAAppStoreChecks(ctx context.Context, d *shared.Deps, client *asc.Clien
 		})
 	}
 	appBundleID := strings.TrimSpace(app.Data.Attributes.BundleID)
-	if appBundleID != input.BundleID {
+	if appBundleID == "" {
+		return fmt.Errorf("app %q has no bundle ID", appID)
+	}
+	if !strings.EqualFold(appBundleID, input.BundleID) {
 		add(validation.CheckIPABundleID, validation.SeverityError, "CFBundleIdentifier",
-			fmt.Sprintf("the IPA's bundle ID is %q, but app %s has %q; its version and build number were not compared", input.BundleID, appID, appBundleID),
+			fmt.Sprintf("the IPA's bundle ID is %q, but app %s has %q; its version and build number were not compared", validation.ShortIPAValue(input.BundleID), appID, appBundleID),
 			"Pass the app this IPA belongs to with --app, or rebuild with that app's bundle ID")
 		return nil
 	}
@@ -168,8 +172,8 @@ func addIPAAppStoreChecks(ctx context.Context, d *shared.Deps, client *asc.Clien
 			"Rebuild with a current Xcode, which records the platform")
 		return nil
 	}
-	// The report already has a format error for a value that cannot be compared.
-	if _, ok := shared.CompareAppStoreVersions(input.Version, input.Version); !ok {
+	// The report already has a finding for a value that cannot be compared.
+	if _, ok := shared.CompareAppStoreVersions(input.Version, input.Version); !ok || len(input.Version) > maxComparedIPANumber || len(input.BuildNumber) > maxComparedIPANumber {
 		return nil
 	}
 	if input.BuildNumber != "" && strings.Trim(input.BuildNumber, "0123456789.") == "" {
@@ -179,6 +183,9 @@ func addIPAAppStoreChecks(ctx context.Context, d *shared.Deps, client *asc.Clien
 	}
 	return addIPAVersionCheck(ctx, d, client, appID, *input, add)
 }
+
+// maxComparedIPANumber keeps an absurdly long number out of request URLs.
+const maxComparedIPANumber = 100
 
 type addIPACheck func(id string, severity validation.Severity, field, message, remediation string)
 
@@ -194,13 +201,17 @@ func addIPABuildNumberCheck(ctx context.Context, d *shared.Deps, client *asc.Cli
 	if err != nil {
 		return fmt.Errorf("failed to look up build uploads: %w", err)
 	}
-	if landed != nil {
+	addLanded := func() {
 		add(validation.CheckIPABuildNumberUsed, validation.SeverityError, "CFBundleVersion",
 			fmt.Sprintf("%s is already used by build upload %s (%s)", number, landed.UploadID, landed.State), ipaBuildNumberRemediation)
+	}
+	if landed != nil && landed.State == "PROCESSING" {
+		addLanded()
 		return nil
 	}
 
-	// Builds uploaded without the build upload API appear only here.
+	// A finished upload can still have an invalid build, and builds uploaded
+	// without the build upload API appear only here.
 	versionIDs, err := d.FindPreReleaseVersionIDs(requestCtx, client, appID, input.Version, input.Platform)
 	if err != nil {
 		return fmt.Errorf("failed to look up builds: %w", err)
@@ -232,9 +243,14 @@ func addIPABuildNumberCheck(ctx context.Context, d *shared.Deps, client *asc.Cli
 		add(validation.CheckIPABuildNumberUnverified, validation.SeverityInfo, "CFBundleVersion", unusable, "Increase CFBundleVersion if the upload is refused")
 		return nil
 	}
+	if landed != nil {
+		addLanded()
+		return nil
+	}
 
 	reserved, err := client.GetBuildUploads(requestCtx, appID,
 		asc.WithBuildUploadsCFBundleVersions([]string{input.BuildNumber}),
+		asc.WithBuildUploadsCFBundleShortVersionStrings(shared.EquivalentAppStoreVersions(input.Version)),
 		asc.WithBuildUploadsPlatforms([]string{input.Platform}),
 		asc.WithBuildUploadsStates([]string{"AWAITING_UPLOAD"}),
 		asc.Limit[asc.BuildUploadsOption](200),
@@ -255,11 +271,11 @@ func addIPABuildNumberCheck(ctx context.Context, d *shared.Deps, client *asc.Cli
 }
 
 // ipaReleasedVersionStates are states App Store Connect gives only to versions
-// that passed review and were released.
+// that passed review and were released. A pre-order listing can persist while
+// the release is pending, so it is not one of them.
 var ipaReleasedVersionStates = map[string]bool{
 	"READY_FOR_DISTRIBUTION":      true,
 	"READY_FOR_SALE":              true,
-	"PREORDER_READY_FOR_SALE":     true,
 	"REPLACED_WITH_NEW_VERSION":   true,
 	"DEVELOPER_REMOVED_FROM_SALE": true,
 	"REMOVED_FROM_SALE":           true,

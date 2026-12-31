@@ -177,7 +177,7 @@ func TestValidateIPACommandReportsOfflineRejections(t *testing.T) {
 				info["CFBundleShortVersionString"], info["CFBundleVersion"] = "4.1.0.1", "42.1.0.1"
 			}
 		}, map[string]validation.Severity{
-			validation.CheckIPAVersionFormat + app: validation.SeverityError, validation.CheckIPABuildNumberFormat + app: validation.SeverityInfo,
+			validation.CheckIPAVersionFormat + app: validation.SeverityError, validation.CheckIPABuildNumberFormat + app: validation.SeverityWarning,
 		}},
 		{"nested bundles with other numbers", func(p ipaPlists) {
 			p[validateIPAExtension]["CFBundleVersion"] = "41"
@@ -197,6 +197,22 @@ func TestValidateIPACommandReportsOfflineRejections(t *testing.T) {
 			p[validateIPAApp]["UISupportedInterfaceOrientations"] = p[validateIPAClip]["UISupportedInterfaceOrientations"]
 			p[validateIPAApp]["UISupportedInterfaceOrientations~ipad"] = portrait
 		}, map[string]validation.Severity{validation.CheckIPAOrientations + app: validation.SeverityError}},
+		{"old deployment target in a watch-only container", func(p ipaPlists) {
+			p[validateIPAApp]["MinimumOSVersion"] = "12.0"
+			p[validateIPAApp]["ITSWatchOnlyContainer"] = true
+		}, nil},
+		{"full screen as an integer", func(p ipaPlists) {
+			p[validateIPAApp]["UIRequiresFullScreen"] = 1
+			p[validateIPAApp]["UISupportedInterfaceOrientations~ipad"] = portrait
+		}, nil},
+		{"full screen only on iPhone", func(p ipaPlists) {
+			p[validateIPAApp]["UIRequiresFullScreen"] = true
+			p[validateIPAApp]["UIRequiresFullScreen~ipad"] = false
+			p[validateIPAApp]["UISupportedInterfaceOrientations~ipad"] = portrait
+		}, map[string]validation.Severity{validation.CheckIPAOrientations + app: validation.SeverityError}},
+		{"unreadable device family", func(p ipaPlists) {
+			p[validateIPAClip]["UIDeviceFamily"] = []any{2, "unknown"}
+		}, map[string]validation.Severity{validation.CheckIPAOrientations + clip: validation.SeverityInfo}},
 		{"no orientations", func(p ipaPlists) {
 			delete(p[validateIPAClip], "UISupportedInterfaceOrientations")
 		}, map[string]validation.Severity{validation.CheckIPAOrientations + clip: validation.SeverityInfo}},
@@ -254,6 +270,7 @@ func TestValidateIPACommandRefusesUnreadableArchives(t *testing.T) {
 }
 
 func TestValidateIPACommandComparesWithApp(t *testing.T) {
+	preorder := `{"data":[{"type":"appStoreVersions","id":"v-1","attributes":{"platform":"IOS","versionString":"4.1.0","appStoreState":"PREORDER_READY_FOR_SALE"}}]}`
 	version := func(value, state string) string {
 		return `{"data":[{"type":"appStoreVersions","id":"v-1","attributes":{"platform":"IOS","versionString":"` + value + `","appVersionState":"` + state + `"}}]}`
 	}
@@ -282,9 +299,27 @@ func TestValidateIPACommandComparesWithApp(t *testing.T) {
 			"/v1/apps/123": `{"data":{"type":"apps","id":"123","attributes":{"bundleId":"com.example.other"}}}`,
 			"/v1/apps/123/appStoreVersions READY_FOR_DISTRIBUTION": version("9.0", "READY_FOR_DISTRIBUTION"),
 		}, map[string]validation.Severity{validation.CheckIPABundleID + app: validation.SeverityError}},
+		{"bundle ID in another case", map[string]string{
+			"/v1/apps/123": `{"data":{"type":"apps","id":"123","attributes":{"bundleId":"com.example.Demo"}}}`,
+		}, nil},
+		{
+			"pre-order listing",
+			map[string]string{"/v1/apps/123/appStoreVersions ": preorder},
+			map[string]validation.Severity{validation.CheckIPAVersionApproved + app: validation.SeverityInfo},
+		},
 		{
 			"upload in progress",
 			map[string]string{"/v1/apps/123/buildUploads PROCESSING": upload("PROCESSING")},
+			map[string]validation.Severity{validation.CheckIPABuildNumberUsed + app: validation.SeverityError},
+		},
+		{
+			"finished upload with an invalid build",
+			map[string]string{"/v1/apps/123/buildUploads PROCESSING": upload("COMPLETE"), "/v1/preReleaseVersions": train, "/v1/builds": build("INVALID")},
+			map[string]validation.Severity{validation.CheckIPABuildNumberUnverified + app: validation.SeverityInfo},
+		},
+		{
+			"finished upload without a visible build",
+			map[string]string{"/v1/apps/123/buildUploads PROCESSING": upload("COMPLETE")},
 			map[string]validation.Severity{validation.CheckIPABuildNumberUsed + app: validation.SeverityError},
 		},
 		{
@@ -334,7 +369,7 @@ func TestValidateIPACommandComparesWithApp(t *testing.T) {
 					}
 					return jsonResponse(http.StatusOK, body)
 				case "/v1/apps/123/buildUploads":
-					if query.Get("filter[cfBundleVersion]") != "42" || query.Get("filter[platform]") != "IOS" {
+					if query.Get("filter[cfBundleVersion]") != "42" || query.Get("filter[platform]") != "IOS" || query.Get("filter[cfBundleShortVersionString]") != "4.1.0,4.1" {
 						t.Errorf("build uploads query = %v", query)
 					}
 					key += " " + strings.Split(query.Get("filter[state]"), ",")[0]
@@ -347,7 +382,9 @@ func TestValidateIPACommandComparesWithApp(t *testing.T) {
 					if query.Get("filter[version]") != "42" || query.Get("filter[preReleaseVersion]") != "pre-1" {
 						t.Errorf("builds query = %v", query)
 					}
-				case "/v1/preReleaseVersions", "/v1/buildUploads/up-1":
+				case "/v1/preReleaseVersions":
+				case "/v1/buildUploads/up-1":
+					return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"up-1"}}`)
 				default:
 					t.Errorf("unexpected request %s", req.URL)
 				}
