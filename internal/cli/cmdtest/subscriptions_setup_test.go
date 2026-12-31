@@ -1055,6 +1055,38 @@ func TestSubscriptionsSetupReusesExistingPriceAndAvailability(t *testing.T) {
 	}
 }
 
+// Setup compares a description only when the caller gave one, before it writes
+// and when it verifies the result.
+func TestSubscriptionsSetupRerunKeepsADescriptionThatWasNotGiven(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const subscription = `{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro","productId":"com.example.pro","subscriptionPeriod":"ONE_MONTH","state":"READY_TO_SUBMIT"}}`
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/subscriptionGroups/group-1":
+			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}}`), nil
+		case "GET /v1/subscriptionGroups/group-1/subscriptions":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[`+subscription+`],"links":{"next":""}}`), nil
+		case "GET /v1/subscriptions/sub-1":
+			return jsonHTTPResponse(http.StatusOK, `{"data":`+subscription+`}`), nil
+		case "GET /v1/subscriptions/sub-1/subscriptionLocalizations":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Pro","description":"All features"}}],"links":{"next":""}}`), nil
+		case "GET /v1/subscriptions/sub-1/subscriptionAvailability":
+			return jsonHTTPResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`), nil
+		default:
+			return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+		}
+	}))
+	args := []string{
+		"subscriptions", "setup", "--group-id", "group-1", "--reference-name", "Pro", "--product-id", "com.example.pro",
+		"--subscription-period", "ONE_MONTH", "--locale", "en-US", "--display-name", "Pro", "--output", "json",
+	}
+	stdout, stderr, code := runWithDeps(t, client, args...)
+	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `"localizationId":"loc-1"`) {
+		t.Fatalf("exit=%d stdout=%s stderr=%q", code, stdout, stderr)
+	}
+}
+
 // Apple lists prices per subscription, so setup learns that a price does not
 // exist only after it created one. Its answer has to say how to go on.
 func TestSubscriptionsSetupNamesTheNearestPricesAndTheMissingDescription(t *testing.T) {
@@ -1561,7 +1593,7 @@ func TestSubscriptionsSetupPricingAutoEnablesPriceTerritoryAvailability(t *testi
 		}
 	})
 
-	if !strings.Contains(stderr, "available only in NOR") || !strings.Contains(stderr, "asc subscriptions pricing availability edit --subscription-id sub-1 --all-territories\n") || strings.Count(stderr, "\n") != 1 {
+	if !strings.Contains(stderr, "available only in NOR") || !strings.Contains(stderr, "asc subscriptions pricing availability edit --app app-1 --subscription-id sub-1 --all-territories\n") || strings.Count(stderr, "\n") != 1 {
 		t.Fatalf("stderr = %q, want one note about the only territory", stderr)
 	}
 	if requestCount != 6 {

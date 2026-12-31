@@ -53,6 +53,7 @@ type subscriptionsSetupOptions struct {
 	Locale                    string
 	DisplayName               string
 	Description               string
+	DescriptionGiven          bool
 	ReviewScreenshot          string
 	PriceTerritory            string
 	PricePointID              string
@@ -184,14 +185,14 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	description := fs.String("description", "", fmt.Sprintf("Description for the first subscription localization (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the subscription")
 
-	priceTerritory := fs.String("price-territory", "", "Territory used to resolve and verify the initial subscription price (accepts alpha-2, alpha-3, or exact English country name); without --territories or --all-territories, the subscription is sold only there")
+	priceTerritory := fs.String("price-territory", "", "Territory used to resolve and verify the initial subscription price (accepts alpha-2, alpha-3, or exact English country name); when setup creates the availability without --territories or --all-territories, it covers only this territory")
 	pricePointID := shared.BindResourceIDFlag(fs, "price-point-id", "subscriptionPricePoints", "Explicit price point ID for the initial subscription price")
 	tier := fs.Int("tier", 0, "Pricing tier number for the initial subscription price")
 	price := fs.String("price", "", "Customer price for the initial subscription price")
 	startDate := fs.String("start-date", "", "Start date for the initial subscription price (YYYY-MM-DD)")
 	refresh := &bindVisitedBoolFlag(fs, lastBool, "refresh", "Force refresh of the subscription price-point tier cache when resolving --tier or --price").value
 
-	territories := shared.OnceCSVFlag(fs, "territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names); without it or --all-territories, only --price-territory")
+	territories := shared.OnceCSVFlag(fs, "territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names); without it or --all-territories, new availability covers only --price-territory")
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
 	availableInNewTerritories := &bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically when creating availability").value
 	enableMonthlyCommitment := &bindVisitedBoolFlag(fs, lastBool, "enable-monthly-commitment", "Also configure Monthly with 12-Month Commitment availability for ONE_YEAR subscriptions").value
@@ -296,6 +297,7 @@ Examples:
 				Locale:                    strings.TrimSpace(*locale),
 				DisplayName:               displayNameValue,
 				Description:               strings.TrimSpace(*description),
+				DescriptionGiven:          shared.FlagProvided(fs, "description"),
 				ReviewScreenshot:          strings.TrimSpace(*reviewScreenshot),
 				PriceTerritory:            priceTerritoryValue,
 				PricePointID:              strings.TrimSpace(*pricePointID),
@@ -841,7 +843,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				ID:     result.LocalizationID,
 			})
 			if opts.Description == "" {
-				fmt.Fprintf(d.IO.ErrOut, "Warning: the %s localization has no description, so the subscription is not ready for review. Find the version with `asc subscriptions versions list --subscription-id %s` and its localization with `asc subscriptions versions localizations list --version-id VERSION_ID`, then add one with `asc subscriptions versions localizations update --id LOCALIZATION_ID --description TEXT`.\n", shared.SanitizeTerminal(opts.Locale), shared.SanitizeTerminal(result.SubscriptionID))
+				fmt.Fprintf(d.IO.ErrOut, "Warning: the %s localization has no description, so the subscription is not ready for review. Find the version with `asc subscriptions versions list %s--subscription-id %s` and its localization with `asc subscriptions versions localizations list --version-id VERSION_ID`, then add one with `asc subscriptions versions localizations update --id LOCALIZATION_ID --description TEXT`.\n", shared.SanitizeTerminal(opts.Locale), subscriptionAppArg(opts.TypedApp), shared.SanitizeTerminal(result.SubscriptionID))
 			}
 		}
 	}
@@ -1052,7 +1054,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				Message: subscriptionsSetupAvailabilityMessage(opts, availabilityTerritories),
 			})
 			if len(opts.Territories) == 0 {
-				fmt.Fprintf(d.IO.ErrOut, "Note: the subscription is available only in %s, its price territory, because no --territories or --all-territories was given. To sell it everywhere: asc subscriptions pricing availability edit --subscription-id %s --all-territories\n", opts.PriceTerritory, shared.SanitizeTerminal(result.SubscriptionID))
+				fmt.Fprintf(d.IO.ErrOut, "Note: the subscription is available only in %s, its price territory, because no --territories or --all-territories was given. To sell it everywhere: asc subscriptions pricing availability edit %s--subscription-id %s --all-territories\n", opts.PriceTerritory, subscriptionAppArg(opts.TypedApp), shared.SanitizeTerminal(result.SubscriptionID))
 			}
 		}
 	}
@@ -1173,7 +1175,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 			if strings.TrimSpace(item.ID) != result.LocalizationID {
 				continue
 			}
-			if item.Attributes.Locale == opts.Locale && item.Attributes.Name == opts.DisplayName && (opts.Description == "" || item.Attributes.Description == opts.Description) {
+			if item.Attributes.Locale == opts.Locale && item.Attributes.Name == opts.DisplayName && (!opts.DescriptionGiven || item.Attributes.Description == opts.Description) {
 				found = true
 				break
 			}
@@ -1944,7 +1946,7 @@ func validateExistingSubscriptionSetupLocalization(localization asc.Resource[asc
 	if strings.TrimSpace(opts.DisplayName) != "" && strings.TrimSpace(localization.Attributes.Name) != strings.TrimSpace(opts.DisplayName) {
 		return newSubscriptionsSetupConflictError("existing subscription localization %q has a different display name; update it or choose a different locale", strings.TrimSpace(localization.ID))
 	}
-	if strings.TrimSpace(opts.Description) != "" && strings.TrimSpace(localization.Attributes.Description) != strings.TrimSpace(opts.Description) {
+	if opts.DescriptionGiven && strings.TrimSpace(localization.Attributes.Description) != strings.TrimSpace(opts.Description) {
 		return newSubscriptionsSetupConflictError("existing subscription localization %q has a different description; update it or choose a different locale", strings.TrimSpace(localization.ID))
 	}
 	return nil
@@ -1998,7 +2000,7 @@ func resolveExpectedSubscriptionSetupPricePoint(ctx context.Context, d *shared.D
 		err = fmt.Errorf("subscriptions setup: %w", err)
 		// Apple lists prices per subscription, so an unknown price shows only
 		// now that the subscription exists.
-		if hint := closestSubscriptionPriceHint(tiers, opts.Price, subID, opts.PriceTerritory); hint != "" {
+		if hint := closestSubscriptionPriceHint(tiers, opts.Price, subscriptionAppArg(opts.TypedApp), subID, opts.PriceTerritory); hint != "" {
 			err = &shared.HintedError{Err: err, Hint: hint + " The subscription exists already; run the same setup again with an available price to continue."}
 		}
 		return "", err

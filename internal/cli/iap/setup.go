@@ -41,6 +41,7 @@ type iapSetupOptions struct {
 	Locale           string
 	DisplayName      string
 	Description      string
+	DescriptionGiven bool
 	BaseTerritory    string
 	PricePointID     string
 	Tier             int
@@ -276,6 +277,7 @@ Examples:
 				Locale:           strings.TrimSpace(*locale),
 				DisplayName:      displayNameValue,
 				Description:      strings.TrimSpace(*description),
+				DescriptionGiven: shared.FlagProvided(fs, "description"),
 				BaseTerritory:    baseTerritoryValue,
 				PricePointID:     strings.TrimSpace(*pricePointID),
 				Tier:             *tier,
@@ -807,7 +809,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			if strings.TrimSpace(item.ID) != result.LocalizationID {
 				continue
 			}
-			if strings.EqualFold(strings.TrimSpace(item.Attributes.Locale), opts.Locale) && strings.TrimSpace(item.Attributes.Name) == opts.DisplayName && (opts.Description == "" || strings.TrimSpace(item.Attributes.Description) == opts.Description) {
+			if strings.EqualFold(strings.TrimSpace(item.Attributes.Locale), opts.Locale) && strings.TrimSpace(item.Attributes.Name) == opts.DisplayName && (!opts.DescriptionGiven || strings.TrimSpace(item.Attributes.Description) == opts.Description) {
 				found = true
 				break
 			}
@@ -1323,7 +1325,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			if strings.TrimSpace(localization.Attributes.Name) != opts.DisplayName {
 				return existing, iapSetupStepCreateLocalization, newIAPSetupConflictError("existing %s localization %q has a different display name; update it with `asc iap versions localizations update --localization-id %s --name` or choose a different locale", opts.Locale, localizationID, localizationID)
 			}
-			if opts.Description != "" && strings.TrimSpace(localization.Attributes.Description) != opts.Description {
+			if opts.DescriptionGiven && strings.TrimSpace(localization.Attributes.Description) != opts.Description {
 				return existing, iapSetupStepCreateLocalization, newIAPSetupConflictError("existing %s localization %q has a different description; update it with `asc iap versions localizations update --localization-id %s --description` or choose a different locale", opts.Locale, localizationID, localizationID)
 			}
 			existing.LocalizationID = localizationID

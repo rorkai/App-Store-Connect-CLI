@@ -135,25 +135,6 @@ func TestSubscriptionsSetupDiagnosticRowsExposeDeepDiagnostics(t *testing.T) {
 	}
 }
 
-func TestValidateExistingSubscriptionSetupLocalizationIgnoresUnspecifiedDescription(t *testing.T) {
-	localization := asc.Resource[asc.SubscriptionLocalizationAttributes]{
-		ID: "loc-1",
-		Attributes: asc.SubscriptionLocalizationAttributes{
-			Locale:      "en-US",
-			Name:        "Pro Monthly",
-			Description: "Old description.",
-		},
-	}
-	opts := subscriptionsSetupOptions{
-		Locale:      "en-US",
-		DisplayName: "Pro Monthly",
-	}
-
-	if err := validateExistingSubscriptionSetupLocalization(localization, opts); err != nil {
-		t.Fatalf("a description that was not given is no conflict: %v", err)
-	}
-}
-
 func TestValidateExistingSubscriptionSetupGroupLocalizationIgnoresUnspecifiedCustomAppName(t *testing.T) {
 	localization := asc.Resource[asc.SubscriptionGroupLocalizationAttributes]{
 		ID: "group-loc-1",
