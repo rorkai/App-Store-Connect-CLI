@@ -237,7 +237,7 @@ Examples:
 				if len(platforms) > 0 && !slices.Contains(platforms, string(versionResource.Attributes.Platform)) {
 					return d.InvalidUsageErrorf("apps info view: cursor version platform %q does not match --platform", versionResource.Attributes.Platform)
 				}
-				if !asc.AppStoreVersionMatchesStateFilter(versionResource.Attributes, states) {
+				if !appInfoVersionMatchesStates(versionResource.Attributes, states) {
 					return d.UsageError("apps info view: cursor version does not match --state")
 				}
 				versionResourceID = versionResource.ID
@@ -1276,11 +1276,17 @@ func checkAppInfoVersionFilters(version asc.Resource[asc.AppStoreVersionAttribut
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, "--platform")
 	}
 	state := shared.ResolveAppStoreVersionState(version.Attributes)
-	if !asc.AppStoreVersionMatchesStateFilter(version.Attributes, states) && !slices.Contains(states, state) {
+	if !appInfoVersionMatchesStates(version.Attributes, states) {
 		err := fmt.Errorf("version %q is %s, not %s", version.ID, state, strings.Join(states, " or "))
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, "--state")
 	}
 	return nil
+}
+
+// appInfoVersionMatchesStates also accepts the resolved state, because a
+// version can carry only one of its two state attributes.
+func appInfoVersionMatchesStates(attrs asc.AppStoreVersionAttributes, states []string) bool {
+	return asc.AppStoreVersionMatchesStateFilter(attrs, states) || slices.Contains(states, shared.ResolveAppStoreVersionState(attrs))
 }
 
 func selectLatestAppStoreVersion(versions []asc.Resource[asc.AppStoreVersionAttributes]) asc.Resource[asc.AppStoreVersionAttributes] {
