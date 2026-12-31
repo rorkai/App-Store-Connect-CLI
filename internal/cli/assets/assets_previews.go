@@ -1009,8 +1009,30 @@ func NormalizePreviewType(input string) (string, error) {
 	return normalizePreviewType(input)
 }
 
+// AllPreviewSets reads every page of a preview set collection. page returns the
+// first page for an empty next URL.
+func AllPreviewSets(ctx context.Context, page func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error)) (*asc.AppPreviewSetsResponse, error) {
+	firstPage, err := page(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	allPages, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
+		return page(ctx, next)
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, ok := allPages.(*asc.AppPreviewSetsResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected preview sets response type %T", allPages)
+	}
+	return resp, nil
+}
+
 func findPreviewSet(ctx context.Context, client *asc.Client, localizationID, previewType string) (asc.Resource[asc.AppPreviewSetAttributes], error) {
-	resp, err := client.GetAppPreviewSets(ctx, localizationID)
+	resp, err := AllPreviewSets(ctx, func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error) {
+		return client.GetAppStoreVersionLocalizationPreviewSets(ctx, localizationID, asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](next))
+	})
 	if err != nil {
 		return asc.Resource[asc.AppPreviewSetAttributes]{}, err
 	}
