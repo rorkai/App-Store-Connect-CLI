@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,17 +44,33 @@ func missingBuildNumberPlatform(d *shared.Deps) error {
 // versions, and names it on stderr. An app with several platforms keeps the
 // usage error for a missing --platform, because each can have the build number.
 func inferBuildPlatform(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (string, error) {
-	listings, err := shared.FetchAvailabilityPlatformListings(ctx, client, appID)
+	platforms := []string{}
+	unknown := false
+	firstPage, err := client.GetAppStoreVersions(ctx, appID, asc.Limit[asc.AppStoreVersionsOption](200))
+	if err == nil {
+		err = asc.PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return client.GetAppStoreVersions(ctx, appID, asc.NextURL[asc.AppStoreVersionsOption](nextURL))
+		}, func(page asc.PaginatedResponse) error {
+			versions, ok := page.(*asc.AppStoreVersionsResponse)
+			if !ok {
+				return fmt.Errorf("unexpected app store versions response type: %T", page)
+			}
+			for _, version := range versions.Data {
+				platform, err := shared.NormalizeAppStoreVersionPlatform(string(version.Attributes.Platform))
+				if err != nil {
+					unknown = true
+				} else if !slices.Contains(platforms, platform) {
+					platforms = append(platforms, platform)
+				}
+			}
+			return nil
+		})
+	}
 	if err != nil {
 		return "", fmt.Errorf("failed to read the app's platforms; pass --platform to skip this: %w", err)
 	}
-	platforms := make([]string, 0, len(listings))
-	for _, listing := range listings {
-		platform, err := shared.NormalizeAppStoreVersionPlatform(listing.Platform)
-		if err != nil {
-			return "", missingBuildNumberPlatform(d)
-		}
-		platforms = append(platforms, platform)
+	if unknown {
+		return "", missingBuildNumberPlatform(d)
 	}
 	switch len(platforms) {
 	case 0:

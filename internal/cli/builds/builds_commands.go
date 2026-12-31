@@ -1070,7 +1070,7 @@ Examples:
 				Latest:                *latest,
 				ProcessingStateValues: processingStateValues,
 				ExcludeExpired:        excludeExpiredValue,
-				InferPlatform:         true,
+				InferPlatform:         !shared.FlagProvided(fs, "platform"),
 			}
 			if err := validateResolveBuildOptions(d, resolveOpts); err != nil {
 				return err

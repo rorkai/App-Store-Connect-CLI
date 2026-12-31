@@ -40,6 +40,8 @@ func TestBuildsByBuildNumberWithoutPlatform(t *testing.T) {
 		{name: "wait one platform", args: wait, versions: onePlatform, wantBuild: true},
 		{name: "info several platforms", args: info, versions: severalPlatforms},
 		{name: "wait several platforms", args: wait, versions: severalPlatforms},
+		{name: "info unknown platform", args: info, versions: `{"data":[` + version("v1", "IOS") + `,{"type":"appStoreVersions","id":"v2"}]}`},
+		{name: "wait blank platform", args: append(wait[:len(wait):len(wait)], "--platform", "")},
 		{name: "expire", args: expire},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -55,6 +57,11 @@ func TestBuildsByBuildNumberWithoutPlatform(t *testing.T) {
 						t.Errorf("unexpected platform lookup")
 					}
 					body = tt.versions
+				case "/v1/builds/build-42":
+				case "/v1/builds/build-42/preReleaseVersion":
+					body = `{"data":{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.0","platform":"MAC_OS"}}}`
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL)
 				case "/v1/builds":
 					platformFilters = append(platformFilters, req.URL.Query().Get("filter[preReleaseVersion.platform]"))
 					body = `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`
@@ -70,6 +77,9 @@ func TestBuildsByBuildNumberWithoutPlatform(t *testing.T) {
 				if !strings.Contains(stdout, `"id":"build-42"`) || !strings.Contains(stderr, "Using --platform MAC_OS, the app's only platform") {
 					t.Fatalf("expected build-42 on the named platform, stdout %q, stderr %q", stdout, stderr)
 				}
+				if len(platformFilters) == 0 {
+					t.Fatal("expected a build lookup")
+				}
 				for _, filter := range platformFilters {
 					if filter != "MAC_OS" {
 						t.Fatalf("expected every build lookup to use MAC_OS, got %q", platformFilters)
@@ -83,7 +93,7 @@ func TestBuildsByBuildNumberWithoutPlatform(t *testing.T) {
 			if stdout != "" || len(platformFilters) != 0 {
 				t.Fatalf("expected no build lookup or output, stdout %q, lookups %q", stdout, platformFilters)
 			}
-			if tt.versions != "" && !strings.Contains(stderr, "The app has several platforms: IOS, MAC_OS") {
+			if tt.versions == severalPlatforms && !strings.Contains(stderr, "The app has several platforms: IOS, MAC_OS") {
 				t.Fatalf("expected the app's platforms on stderr, got %q", stderr)
 			}
 		})

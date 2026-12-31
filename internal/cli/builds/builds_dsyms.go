@@ -105,6 +105,7 @@ Examples:
 				Version:        *version,
 				BuildNumber:    *buildNumber,
 				Platform:       *platform,
+				PlatformSet:    shared.FlagProvided(fs, "platform"),
 				Latest:         *latest,
 				ExcludeExpired: *excludeExpired || *notExpired,
 				All:            *all,

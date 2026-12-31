@@ -19,6 +19,7 @@ type buildSelectorFlags struct {
 	platform       *string
 	excludeExpired *bool
 	notExpired     *bool
+	fs             *flag.FlagSet
 	reads          bool
 }
 
@@ -75,6 +76,7 @@ func bindBuildSelectorFlags(d *shared.Deps, fs *flag.FlagSet, opts buildSelector
 		platform:       fs.String("platform", "", platformUsage),
 		excludeExpired: fs.Bool("exclude-expired", false, "Exclude expired builds when selecting --latest"),
 		notExpired:     fs.Bool("not-expired", false, "Alias for --exclude-expired"),
+		fs:             fs,
 		reads:          opts.reads,
 	}
 	shared.BindBuildFlagAlias(fs)
@@ -91,7 +93,7 @@ func (s buildSelectorFlags) resolveOptions() ResolveBuildOptions {
 		Latest:      s.latest != nil && *s.latest,
 		ExcludeExpired: (s.excludeExpired != nil && *s.excludeExpired) ||
 			(s.notExpired != nil && *s.notExpired),
-		InferPlatform: s.reads,
+		InferPlatform: s.reads && !shared.FlagProvided(s.fs, "platform"),
 	}
 }
 

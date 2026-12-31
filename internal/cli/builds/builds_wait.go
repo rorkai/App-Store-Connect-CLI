@@ -107,6 +107,9 @@ Examples:
 				if !*latest && buildNumberValue == "" {
 					return waitUsageError(d, "--latest or --build-number is required when using --app", shared.DiagnosticRequiredInputMissing, "")
 				}
+				if buildNumberValue != "" && platformValue == "" && shared.FlagProvided(fs, "platform") {
+					return missingBuildNumberPlatform(d)
+				}
 			}
 
 			var normalizedPlatform string
@@ -171,6 +174,9 @@ Examples:
 				timedOut.selector.AppID = lookupAppID
 				if buildNumberValue != "" && normalizedPlatform == "" {
 					if normalizedPlatform, err = inferBuildPlatform(requestCtx, d, client, lookupAppID); err != nil {
+						if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+							return timedOut.discoveryTimeout()
+						}
 						return fmt.Errorf("builds wait: %w", err)
 					}
 					failureContext.Platform = normalizedPlatform

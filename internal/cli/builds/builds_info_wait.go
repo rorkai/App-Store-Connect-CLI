@@ -44,13 +44,14 @@ func waitForBuildInfo(
 	}
 	selector.AppID = appID
 	if selector.BuildNumber != "" && selector.Platform == "" {
-		if selector.Platform, err = inferBuildPlatform(waitCtx, d, client, appID); err != nil {
-			return nil, err
-		}
+		selector.Platform, err = inferBuildPlatform(waitCtx, d, client, appID)
 	}
 
 	var observed buildWaitObservation
-	buildResp, err := waitForBuildDiscovery(waitCtx, d, client, selector, pollInterval, &observed)
+	var buildResp *asc.BuildResponse
+	if err == nil {
+		buildResp, err = waitForBuildDiscovery(waitCtx, d, client, selector, pollInterval, &observed)
+	}
 	if err == nil || waitCtx.Err() == nil || !errors.Is(err, context.DeadlineExceeded) {
 		return buildResp, err
 	}

@@ -34,6 +34,7 @@ type dsymFlagInput struct {
 	Version        string
 	BuildNumber    string
 	Platform       string
+	PlatformSet    bool
 	Latest         bool
 	ExcludeExpired bool
 	All            bool
@@ -84,7 +85,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 			Platform:       strings.TrimSpace(input.Platform),
 			Latest:         input.Latest,
 			ExcludeExpired: input.ExcludeExpired,
-			InferPlatform:  true,
+			InferPlatform:  !input.PlatformSet,
 		},
 		All:        input.All,
 		MinVersion: strings.TrimSpace(input.MinVersion),
