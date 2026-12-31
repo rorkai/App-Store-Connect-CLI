@@ -340,7 +340,7 @@ func TestCreateAtKeepsAConfigSavedWhileWaitingForTheLock(t *testing.T) {
 	var once sync.Once
 	setUpdateTestHook(t, &lockBusyHook, func() { once.Do(func() { close(waiting) }) })
 	created := make(chan error, 1)
-	go func() { created <- CreateAt(path, &Config{}) }()
+	go func() { created <- CreateAt(context.Background(), path, &Config{}) }()
 	select {
 	case <-waiting:
 	case err := <-created:

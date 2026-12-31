@@ -901,7 +901,7 @@ Examples:
 				fmt.Fprintf(d.IO.Out, "Successfully removed Apple Ads credential '%s'\n", trimmedName)
 				return nil
 			}
-			if err := appleads.RemoveAllCredentials(); err != nil {
+			if err := appleads.RemoveAllCredentials(ctx); err != nil {
 				return fmt.Errorf("ads auth logout: %w", err)
 			}
 			fmt.Fprintln(d.IO.Out, "Successfully removed Apple Ads credentials")

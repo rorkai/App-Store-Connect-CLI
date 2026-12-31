@@ -304,9 +304,9 @@ func RemoveCredentials(name string) error {
 	return clearDefaultNameIf(name)
 }
 
-func RemoveAllCredentials() error {
-	configErr := clearConfigCredentials()
-	if ShouldBypassKeychain() {
+func RemoveAllCredentials(ctx context.Context) error {
+	configErr := clearConfigCredentials(ctx)
+	if ShouldBypassKeychain() || (configErr != nil && ctx.Err() != nil) {
 		return configErr
 	}
 	keychainErr := removeAllFromKeychain()
@@ -541,14 +541,14 @@ func removeFromConfigAtIfPresent(name, path string, keepDefault bool) error {
 	})
 }
 
-func clearConfigCredentials() error {
+func clearConfigCredentials(ctx context.Context) error {
 	paths, err := configStoragePaths()
 	if err != nil {
 		return err
 	}
 	var mutationErrors []error
 	for _, path := range paths {
-		err := config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		err := config.UpdateAt(ctx, path, func(cfg *config.Config, _ bool) error {
 			cfg.StoreKit = config.StoreKitConfig{}
 			return nil
 		})

@@ -1,6 +1,7 @@
 package storekit
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -473,7 +474,7 @@ func TestRemoveAllCredentialsClearsLocalAndGlobalConfigs(t *testing.T) {
 	}
 	t.Cleanup(func() { openStoreKitKeyring = original })
 
-	if err := RemoveAllCredentials(); err != nil {
+	if err := RemoveAllCredentials(context.Background()); err != nil {
 		t.Fatalf("RemoveAllCredentials() error = %v", err)
 	}
 	globalConfig, err := config.LoadAt(globalPath)
@@ -563,7 +564,7 @@ func TestRemoveCredentialsKeychainFailureOmitsBypassAdvice(t *testing.T) {
 	}
 	t.Cleanup(func() { openStoreKitKeyring = original })
 
-	err := RemoveAllCredentials()
+	err := RemoveAllCredentials(context.Background())
 	if !errors.Is(err, auth.ErrKeychainReadFailed) || !errors.Is(err, removeFailure) {
 		t.Fatalf("RemoveAllCredentials() error = %v, want ErrKeychainReadFailed wrapping %v", err, removeFailure)
 	}
@@ -575,7 +576,7 @@ func TestRemoveCredentialsKeychainFailureOmitsBypassAdvice(t *testing.T) {
 	openStoreKitKeyring = func() (keyring.Keyring, error) {
 		return failingStoreKitKeyring{keysErr: interactionErr}, nil
 	}
-	err = RemoveAllCredentials()
+	err = RemoveAllCredentials(context.Background())
 	if !errors.Is(err, auth.ErrKeychainReadFailed) {
 		t.Fatalf("RemoveAllCredentials(-25308) error = %v, want auth.ErrKeychainReadFailed", err)
 	}

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -170,7 +171,7 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 		// select the global config, so the path is found first.
 		defaultPath, defaultErr := ConfigStorePath()
 		// Successfully stored in keychain - remove matching config entry for security
-		if err := removeFromConfigIfPresent(name, false, true); err != nil && !errors.Is(err, config.ErrNotFound) {
+		if err := removeFromConfigIfPresent(context.Background(), name, false, true); err != nil && !errors.Is(err, config.ErrNotFound) {
 			// Log but don't fail - keychain is the authoritative storage
 			_ = err
 		}

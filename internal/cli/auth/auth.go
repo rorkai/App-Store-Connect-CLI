@@ -140,7 +140,7 @@ Examples:
 					"",
 				)
 			}
-			save := config.SaveAt
+			save := config.SaveAtContext
 			if !*force {
 				if _, err := os.Stat(path); err == nil {
 					return alreadyExists()
@@ -152,7 +152,7 @@ Examples:
 			}
 
 			template := &config.Config{}
-			if err := save(path, template); errors.Is(err, os.ErrExist) {
+			if err := save(ctx, path, template); errors.Is(err, os.ErrExist) {
 				return alreadyExists()
 			} else if err != nil {
 				return wrapAuthConfigWriteError("auth init", err, *local)
@@ -1425,7 +1425,7 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Note: ASC_BYPASS_KEYCHAIN is set, so auth logout changes config files only and leaves keychain entries untouched.")
 			}
 
-			opts := authsvc.RemoveOptions{IncludeGlobalConfig: *includeGlobal}
+			opts := authsvc.RemoveOptions{IncludeGlobalConfig: *includeGlobal, Context: ctx}
 			if trimmedName != "" {
 				err := removeStoredCredential(trimmedName, opts)
 				if !opts.IncludeGlobalConfig {

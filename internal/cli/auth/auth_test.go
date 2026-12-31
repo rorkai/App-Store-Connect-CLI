@@ -2803,3 +2803,40 @@ func TestLoginStoreErrorKeepsStoredProfileUsable(t *testing.T) {
 		}
 	}
 }
+
+// Ctrl-C while another process holds the config lock must not remove what the
+// command was still waiting to change.
+func TestInterruptedAuthCommandsKeepConfig(t *testing.T) {
+	for _, args := range [][]string{{"init", "--force"}, {"logout", "--all", "--confirm"}, {"logout", "--name", "demo", "--confirm"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.json")
+			t.Setenv("ASC_CONFIG_PATH", path)
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+			if err := config.SaveAt(path, &config.Config{Keys: []config.Credential{{Name: "demo", KeyID: "KEY", IssuerID: "ISS", PrivateKeyPath: "/tmp/demo.p8"}}}); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := shared.DefaultDeps()
+			d.IO = &shared.IO{Out: io.Discard, ErrOut: io.Discard}
+			cmd := newAuthInitCommand(d)
+			if args[0] == "logout" {
+				cmd = newAuthLogoutCommand(d)
+			}
+			if err := cmd.FlagSet.Parse(args[1:]); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if err := cmd.Exec(ctx, nil); !errors.Is(err, context.Canceled) {
+				t.Fatalf("error = %v, want context.Canceled", err)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("config = %s, %v; want it unchanged", after, err)
+			}
+		})
+	}
+}

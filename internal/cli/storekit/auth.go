@@ -336,7 +336,7 @@ func authLogoutCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 			if *all {
-				if err := storekitapi.RemoveAllCredentials(); err != nil {
+				if err := storekitapi.RemoveAllCredentials(ctx); err != nil {
 					return wrapKeychainLogoutError(fmt.Errorf("storekit auth logout: %w", err))
 				}
 				fmt.Fprintln(d.IO.Out, "Removed all StoreKit credentials")
