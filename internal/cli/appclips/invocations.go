@@ -60,7 +60,7 @@ Examples:
 				asc.Limit[asc.BetaAppClipInvocationsOption](limit),
 				asc.NextURL[asc.BetaAppClipInvocationsOption](next),
 			)
-			if isFirstPageNotFound(err, next, userNext) {
+			if isFirstPageNotFound(err, asc.ResourceTypeBuildBundles, next, userNext) {
 				fmt.Fprintln(d.IO.ErrOut, "No invocations found.")
 				return &asc.BetaAppClipInvocationsResponse{Data: []asc.Resource[asc.BetaAppClipInvocationAttributes]{}}, nil
 			}
