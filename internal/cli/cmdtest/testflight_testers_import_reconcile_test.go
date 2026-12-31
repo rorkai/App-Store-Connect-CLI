@@ -610,6 +610,9 @@ func TestTestersCSVKeepsGroupNamesWithSemicolonsApart(t *testing.T) {
 	if _, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "export", "--app", "a1", "--include-groups", "--output", exported); err != nil {
 		t.Fatalf("export: stderr=%s err=%v", stderr, err)
 	}
+	if records := readCSVRecords(t, exported); records[1][3] != "Beta;both" || records[2][3] != "g-qa;g-us" {
+		t.Fatalf("exported groups=%v", records)
+	}
 	older := filepath.Join(dir, "older.csv")
 	if err := os.WriteFile(older, []byte("email,groups\none@example.com,QA;US;Beta\ntwo@example.com,Beta;QA\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -640,8 +643,33 @@ func TestTestersCSVKeepsGroupNamesWithSemicolonsApart(t *testing.T) {
 			if err := json.Unmarshal([]byte(stdout), &out); err != nil || out.Updated != 0 || out.Failed != tc.failed {
 				t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
 			}
-			if tc.failed > 0 && !strings.Contains(out.Failures[0].Error, "ID is both") {
+			if tc.failed > 0 && !strings.Contains(out.Failures[0].Error, `"QA;US" (ID both)`) {
 				t.Fatalf("failure must name the group ID: %+v", out.Failures)
+			}
+		})
+	}
+}
+
+func TestTestersImportNamesEverySemicolonGroupItCannotTellApart(t *testing.T) {
+	for _, tc := range []struct {
+		name, groups, cell, want, absent string
+		args                             []string
+	}{
+		{name: "group planned by --group", cell: "QA;US", args: []string{"--group", "QA;US"}, want: `"QA;US" (not created yet`},
+		{name: "exact name first", groups: `{"type":"betaGroups","id":"g1","attributes":{"name":"QA;US"}},{"type":"betaGroups","id":"g2","attributes":{"name":"QA; US"}}`, cell: "QA; US", want: `"QA; US" (ID g2)`, absent: "g1"},
+		{name: "several matches", groups: `{"type":"betaGroups","id":"g1","attributes":{"name":"QA;US"}},{"type":"betaGroups","id":"g2","attributes":{"name":"QA; US"}}`, cell: "QA ;US", want: `"QA;US" (ID g1) or "QA; US" (ID g2)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "testers.csv")
+			if err := os.WriteFile(path, []byte("email,groups\none@example.com,"+tc.cell+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[`+tc.groups+`]}`))
+			stdout, stderr, _ := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "testers", "import", "--app", "a1", "--input", path, "--create-missing-groups", "--dry-run"}, tc.args...)...)
+			var out asc.BetaTestersImportSummary
+			if err := json.Unmarshal([]byte(stdout), &out); err != nil || len(out.Failures) != 1 || len(out.Groups) != 0 || !strings.Contains(out.Failures[0].Error, tc.want) || (tc.absent != "" && strings.Contains(out.Failures[0].Error, tc.absent)) {
+				t.Fatalf("stdout=%s stderr=%s", stdout, stderr)
 			}
 		})
 	}

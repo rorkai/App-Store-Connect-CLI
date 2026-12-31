@@ -783,35 +783,47 @@ func (r *betaGroupResolver) exportValueForID(groupID string) string {
 		return groupID
 	}
 	for _, other := range r.byID {
-		if strings.Contains(other, ";") && groupListContains(other, name) {
+		if strings.Contains(other, ";") && groupListContains(other, name, shared.NormalizeBetaGroupName) {
 			return groupID
 		}
 	}
 	return name
 }
 
-// semicolonGroupIn returns a group whose name contains a semicolon and is
-// spelled out in a semicolon-delimited cell.
-func (r *betaGroupResolver) semicolonGroupIn(cell string) (id, name string) {
-	for _, id := range r.sortedGroupIDs {
-		if name := r.byID[id]; strings.Contains(name, ";") && groupListContains(cell, name) {
-			return id, name
+// semicolonGroupsIn describes the groups whose names contain a semicolon and are
+// spelled out in a semicolon-delimited cell. As in matchBetaGroupID, a name
+// written exactly wins over one that differs in spacing. planned is a group the
+// import would create, or empty.
+func (r *betaGroupResolver) semicolonGroupsIn(cell, planned string) []string {
+	exact := func(name string) string { return name }
+	for _, normalize := range []func(string) string{exact, shared.NormalizeBetaGroupName} {
+		var found []string
+		for _, id := range r.sortedGroupIDs {
+			if name := r.byID[id]; strings.Contains(name, ";") && groupListContains(cell, name, normalize) {
+				found = append(found, fmt.Sprintf("%q (ID %s)", name, id))
+			}
+		}
+		if strings.Contains(planned, ";") && groupListContains(cell, planned, normalize) {
+			found = append(found, fmt.Sprintf("%q (not created yet; create it first to get its ID)", planned))
+		}
+		if len(found) > 0 {
+			return found
 		}
 	}
-	return "", ""
+	return nil
 }
 
 // groupListContains reports whether the semicolon-delimited list holds the
-// parts of name in a row, compared the way group names are matched.
-func groupListContains(list, name string) bool {
-	normalize := func(value string) string {
-		parts := strings.Split(strings.ToLower(value), ";")
-		for i := range parts {
-			parts[i] = shared.NormalizeBetaGroupName(parts[i])
+// parts of name in a row.
+func groupListContains(list, name string, normalize func(string) string) bool {
+	parts, want := strings.Split(list, ";"), strings.Split(name, ";")
+	same := func(a, b string) bool { return strings.EqualFold(normalize(a), normalize(b)) }
+	for i := 0; i+len(want) <= len(parts); i++ {
+		if slices.EqualFunc(parts[i:i+len(want)], want, same) {
+			return true
 		}
-		return ";" + strings.Join(parts, ";") + ";"
 	}
-	return strings.Contains(normalize(list), normalize(name))
+	return false
 }
 
 func fetchExistingTestersByEmail(ctx context.Context, d *shared.Deps, client *asc.Client, appIDs []string, rows []betaTestersCSVRow, fields ...string) (map[string]*asc.BetaTesterResponse, error) {
