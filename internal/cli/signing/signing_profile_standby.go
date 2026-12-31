@@ -84,7 +84,7 @@ func separateStandbyProfiles(profiles []asc.Resource[asc.ProfileAttributes], pro
 func checkReplacementProfile(profile *asc.ProfileResponse, now time.Time) error {
 	switch {
 	case strings.TrimSpace(profile.Data.ID) == "":
-		return errors.New("App Store Connect returned no ID for the created profile")
+		return errors.New("created profile has no ID")
 	case profile.Data.Attributes.ProfileState != asc.ProfileStateActive:
 		return fmt.Errorf("created profile %s is not active (state %q)", profile.Data.ID, profile.Data.Attributes.ProfileState)
 	case asc.ProfileExpirationPassed(profile.Data.Attributes.ExpirationDate, now):
