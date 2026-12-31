@@ -1,7 +1,9 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -141,21 +143,29 @@ func runSandboxListFilterPagination(t *testing.T, filterArgs []string, initialNe
 
 func TestSandboxListFilterCorrectsTheTotal(t *testing.T) {
 	for _, tc := range []struct {
-		name, links, want string
-		args, query       []string
+		name, links, paging string
+		args, query         []string
+		want                map[string]any
 	}{
-		{name: "every tester read", links: `{}`, want: `"meta":{"paging":{"limit":200,"total":1}}`, args: []string{"--paginate"}, query: []string{"limit=200"}},
-		{name: "more pages", links: `{"next":"https://api.appstoreconnect.apple.com/v2/sandboxTesters?cursor=2"}`, want: `"meta":{"paging":{"limit":200}}`},
+		{name: "every tester read", links: `{}`, paging: `"total":2`, args: []string{"--paginate"}, query: []string{"limit=200"}, want: map[string]any{"limit": 200.0, "total": 1.0}},
+		{name: "next link", links: `{"next":"https://api.appstoreconnect.apple.com/v2/sandboxTesters?cursor=2"}`, paging: `"total":2`, want: map[string]any{"limit": 200.0}},
+		{name: "next cursor", links: `{}`, paging: `"total":2,"nextCursor":"c2"`, want: map[string]any{"limit": 200.0, "nextCursor": "c2"}},
+		{name: "total above the page", links: `{}`, paging: `"total":5`, want: map[string]any{"limit": 200.0}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v2/sandboxTesters", tc.query...), asctest.JSON(http.StatusOK, `{"data":[
 				{"type":"sandboxTesters","id":"tester-usa","attributes":{"territory":"USA"}},
 				{"type":"sandboxTesters","id":"tester-fra","attributes":{"territory":"FRA"}}
-			],"links":`+tc.links+`,"meta":{"paging":{"total":2,"limit":200}}}`))
+			],"links":`+tc.links+`,"meta":{"paging":{"limit":200,`+tc.paging+`}}}`))
 			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"sandbox", "list", "--territory", "USA"}, tc.args...)...)
-			if err != nil || !strings.Contains(stdout, tc.want) {
-				t.Fatalf("stdout=%s stderr=%s err=%v, want %s", stdout, stderr, err, tc.want)
+			var out struct {
+				Meta struct {
+					Paging map[string]any `json:"paging"`
+				} `json:"meta"`
+			}
+			if err != nil || json.Unmarshal([]byte(stdout), &out) != nil || !reflect.DeepEqual(out.Meta.Paging, tc.want) {
+				t.Fatalf("stdout=%s stderr=%s err=%v, want paging %v", stdout, stderr, err, tc.want)
 			}
 		})
 	}

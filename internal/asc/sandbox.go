@@ -172,22 +172,28 @@ func (c *Client) GetSandboxTesters(ctx context.Context, opts ...SandboxTestersOp
 	if strings.TrimSpace(query.email) == "" && strings.TrimSpace(query.territory) == "" {
 		return resp, nil
 	}
+	read := len(resp.Data)
 	resp.Data = filterSandboxTesters(resp.Data, query.email, query.territory)
 	onlyPage := query.nextURL == "" && resp.Links.Next == ""
-	resp.Meta = filteredSandboxTestersMeta(resp.Meta, onlyPage, len(resp.Data))
+	resp.Meta = filteredSandboxTestersMeta(resp.Meta, onlyPage, read, len(resp.Data))
 	return resp, nil
 }
 
 // filteredSandboxTestersMeta replaces Apple's total, which counts testers that
 // the local filter removed, or drops it when other pages make the count unknown.
-func filteredSandboxTestersMeta(raw json.RawMessage, onlyPage bool, count int) json.RawMessage {
+// read is the number of testers on the page before the filter.
+func filteredSandboxTestersMeta(raw json.RawMessage, onlyPage bool, read, matching int) json.RawMessage {
 	var meta, paging map[string]json.RawMessage
 	if json.Unmarshal(raw, &meta) != nil || json.Unmarshal(meta["paging"], &paging) != nil || paging["total"] == nil {
 		return raw
 	}
+	var total int
+	var cursor string
+	_ = json.Unmarshal(paging["total"], &total)
+	_ = json.Unmarshal(paging["nextCursor"], &cursor)
 	delete(paging, "total")
-	if onlyPage {
-		paging["total"] = json.RawMessage(strconv.Itoa(count))
+	if onlyPage && cursor == "" && total <= read {
+		paging["total"] = json.RawMessage(strconv.Itoa(matching))
 	}
 	encoded, err := json.Marshal(paging)
 	if err != nil {
