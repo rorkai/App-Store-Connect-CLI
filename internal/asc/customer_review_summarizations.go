@@ -13,6 +13,8 @@ type CustomerReviewSummarizationAttributes struct {
 	Locale      string   `json:"locale"`
 	Platform    Platform `json:"platform"`
 	Text        string   `json:"text"`
+
+	api apiAttributes
 }
 
 // CustomerReviewSummarizationRelationships describes customer review summarization relationships.
@@ -26,6 +28,7 @@ type CustomerReviewSummarizationResource struct {
 	ID            string                                    `json:"id"`
 	Attributes    CustomerReviewSummarizationAttributes     `json:"attributes"`
 	Relationships *CustomerReviewSummarizationRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage                           `json:"links,omitempty"`
 }
 
 // CustomerReviewSummarizationsResponse is the response from customer review summarizations endpoints.

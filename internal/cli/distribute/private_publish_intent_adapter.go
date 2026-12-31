@@ -439,7 +439,7 @@ func validatePrivateIntentDestinationURL(raw, key string, binding privatePublish
 	}
 	wantHost := base.Host
 	wantPath := "/" + binding.Bucket + "/" + key
-	if binding.AddressingStyle == "virtual" {
+	if binding.AddressingStyle == "virtual" && core.VirtualHostAddressable(binding.Bucket, base) {
 		wantHost = binding.Bucket + "." + base.Hostname()
 		if base.Port() != "" {
 			wantHost += ":" + base.Port()

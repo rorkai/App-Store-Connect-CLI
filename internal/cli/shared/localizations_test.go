@@ -17,8 +17,7 @@ func TestParseStringsContent(t *testing.T) {
 // Comment
 "description" = "Hello\nWorld";
 /* block comment */
-"keywords" = "one, two";
-`
+"keywords" = "one, two"; /* closed at the end of the file */`
 	values, err := parseStringsContent(input)
 	if err != nil {
 		t.Fatalf("parseStringsContent() error: %v", err)

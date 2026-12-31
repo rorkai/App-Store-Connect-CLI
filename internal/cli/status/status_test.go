@@ -3,6 +3,7 @@ package status
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -411,6 +412,16 @@ func TestBuildStatusSummary_RedWhenBlockingIssuesExist(t *testing.T) {
 	}
 	if len(summary.Blockers) == 0 {
 		t.Fatal("expected blockers")
+	}
+}
+
+// Catches an app whose latest build failed processing being reported as green.
+func TestBuildStatusSummary_RedWhenLatestBuildFailedProcessing(t *testing.T) {
+	for _, state := range []string{"FAILED", "INVALID"} {
+		summary := buildStatusSummary(&dashboardResponse{Builds: &buildsSection{Latest: &latestBuild{ID: "build-1", BuildNumber: "45", ProcessingState: state}}})
+		if want := "Latest build 45 failed processing (" + state + ")"; summary.Health != "red" || !slices.Equal(summary.Blockers, []string{want}) {
+			t.Fatalf("summary = %+v, want red with blocker %q", summary, want)
+		}
 	}
 }
 
