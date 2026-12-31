@@ -386,8 +386,8 @@ func TestReadRefusesEmptySuccessResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}
-	if response, err := client.GetTransactionInfo(context.Background(), "2000000000000001"); err == nil {
-		t.Fatalf("GetTransactionInfo() = %q, want an error", response)
+	if response, err := client.GetTransactionInfo(context.Background(), "2000000000000001"); err == nil || !strings.Contains(err.Error(), "response is empty") {
+		t.Fatalf("GetTransactionInfo() = %q, %v; want the empty response refused", response, err)
 	}
 }
 
