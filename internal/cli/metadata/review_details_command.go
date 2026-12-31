@@ -116,7 +116,7 @@ Examples:
 				detailID, savedNotes = resp.Data.ID, resp.Data.Attributes.Notes
 				return reviewInformationValues(resp.Data.Attributes), nil
 			}
-			local, err := readMetadataSettingFile(d, filepath.Dir(path), scope, "--file", "--file does not exist:")
+			local, err := readMetadataSettingFile(d, filepath.Dir(path), scope, "--file", "--file does not exist:", metadataSecretsResolved)
 			if err != nil {
 				return err
 			}

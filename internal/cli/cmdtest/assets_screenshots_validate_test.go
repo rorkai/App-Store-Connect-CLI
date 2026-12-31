@@ -35,6 +35,8 @@ type screenshotValidateFileOutput struct {
 	Width    int    `json:"width,omitempty"`
 	Height   int    `json:"height,omitempty"`
 	Status   string `json:"status,omitempty"`
+
+	Messages []string `json:"messages"`
 }
 
 type screenshotValidateIssueOutput struct {
@@ -109,6 +111,9 @@ func TestAssetsScreenshotsValidateOutputReportsOrderingHiddenFilesAndDimensionEr
 	}
 	if !hasScreenshotValidateIssue(result.Issues, "dimension_mismatch", "error", "03-bad.png") {
 		t.Fatalf("expected dimension mismatch error in issues, got %+v", result.Issues)
+	}
+	if messages := result.Files[3].Messages; len(messages) != 1 || !strings.Contains(messages[0], "100x100") || len(result.Files[1].Messages) != 0 {
+		t.Fatalf("expected the reason next to 03-bad.png only, got %+v", result.Files)
 	}
 }
 
@@ -393,5 +398,17 @@ func TestScreenshotsUploadRunsValidateChecksBeforeNetwork(t *testing.T) {
 	}
 	if calls := len(reg.Requests()); calls != 0 {
 		t.Fatalf("made %d network calls before rejecting the folder", calls)
+	}
+}
+
+func TestAssetsScreenshotsValidateWarnsAboutASupersededDeviceType(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, filepath.Join(dir, "01-home.png"), 2048, 2732)
+	_, stderr, runErr := runRootWithDeps(t, nil, "screenshots", "validate", "--path", dir, "--device-type", "IPAD_PRO_129", "--output", "json")
+	if runErr != nil {
+		t.Fatalf("run error: %v", runErr)
+	}
+	if !strings.Contains(stderr, "use IPAD_PRO_3GEN_129") {
+		t.Fatalf("stderr = %q, want the current device type", stderr)
 	}
 }

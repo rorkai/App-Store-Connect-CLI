@@ -35,7 +35,23 @@ type metadataSettingField struct {
 	values    []string
 	secretEnv string
 	nullUnset bool
+	// replacedBy names the field that supersedes this deprecated one. App
+	// Store Connect can return both, but one update must not carry both.
+	replacedBy string
 }
+
+// metadataSecretMode says how a settings file's secret references are read.
+type metadataSecretMode int
+
+const (
+	// metadataSecretsResolved resolves every reference and fails when it cannot.
+	metadataSecretsResolved metadataSecretMode = iota
+	// metadataSecretsPulled also accepts the reference pull writes while its
+	// variable is unset: the reference is kept without a value.
+	metadataSecretsPulled
+	// metadataSecretsUnread checks the form of a reference without reading it.
+	metadataSecretsUnread
+)
 
 // metadataSecretReferenceSuffix keys the @env:/@file: reference of a secret
 // field in the local values, so the plan and its approval bind the reference
@@ -87,7 +103,7 @@ func metadataSettingScopeNames() []string {
 
 func metadataIncludeFlagUsage() string {
 	scopes := append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...)
-	return "Included scopes: " + strings.Join(scopes, ",") + " (comma-separated)"
+	return "Scopes to include: " + strings.Join(scopes, ",") + " (comma-separated; a value replaces the default)"
 }
 
 func metadataSettingsHelp(indent string, withFields bool) string {
@@ -161,7 +177,7 @@ func requireMetadataDir(d *shared.Deps, dir, dirFlag string, includes []string) 
 	return shared.WithDiagnostic(d.WithUsageHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, dirFlag)
 }
 
-func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingScope, parameter, missingFilePrefix string) (map[string]string, error) {
+func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingScope, parameter, missingFilePrefix string, secrets metadataSecretMode) (map[string]string, error) {
 	path := filepath.Join(dir, scope.fileName)
 	var data []byte
 	root, err := rootfs.NewExisting(dir)
@@ -179,11 +195,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 	}
 	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	invalidSchemaWithHint := func(hintOverride, detail, format string, args ...any) error {
-		err := d.InvalidUsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
-		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
-		schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter, hintOverride: hintOverride, detail: detail}
-		d.PrintHint(schemaErr.hint())
-		return schemaErr
+		return metadataSettingSchemaError(d, path, scope, parameter, hintOverride, detail, fmt.Sprintf(format, args...))
 	}
 	var raw map[string]json.RawMessage
 	if err := decodeMetadataSettingFields(data, &raw); err != nil {
@@ -213,15 +225,16 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 				continue
 			}
 		}
-		value, err := decodeMetadataSettingValue(d, dir, field, rawValue)
+		value, err := decodeMetadataSettingValue(d, dir, field, rawValue, secrets)
+		if errors.Is(err, errMetadataSecretUnread) {
+			values[field.name+metadataSecretReferenceSuffix] = value
+			continue
+		}
 		if err != nil {
 			problems = append(problems, err.Error())
 			invalidFields = append(invalidFields, field.name)
 			if envErr, ok := errors.AsType[unsetMetadataSecretEnvError](err); ok && secretEnvHint == "" {
-				secretEnvHint = fmt.Sprintf(
-					"Set the referenced @env:NAME environment variable, switch %s to @file:PATH, or remove %s from %s to keep the existing App Store Connect value unchanged.",
-					envErr.fieldName, envErr.fieldName, scope.fileName,
-				)
+				secretEnvHint = metadataSecretEnvHint(scope, envErr.fieldName)
 			}
 			continue
 		}
@@ -263,6 +276,70 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 	return values, nil
 }
 
+func metadataSettingSchemaError(d *shared.Deps, path string, scope metadataSettingScope, parameter, hintOverride, detail, message string) error {
+	err := d.InvalidUsageErrorf("invalid metadata schema in %s: %s", path, message)
+	err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
+	schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter, hintOverride: hintOverride, detail: detail}
+	d.PrintHint(schemaErr.hint())
+	return schemaErr
+}
+
+func metadataSecretEnvHint(scope metadataSettingScope, fieldName string) string {
+	return fmt.Sprintf(
+		"Set the referenced @env:NAME environment variable, switch %s to @file:PATH, or remove %s from %s to keep the existing App Store Connect value unchanged.",
+		fieldName, fieldName, scope.fileName,
+	)
+}
+
+// keepUnresolvedMetadataSecrets leaves a secret whose pulled reference names an
+// unset variable as App Store Connect holds it, and says so. Without a remote
+// value there is nothing to keep, so the unset variable is an error.
+func keepUnresolvedMetadataSecrets(d *shared.Deps, dir string, scope metadataSettingScope, local, remote map[string]string) error {
+	for _, field := range scope.fields {
+		reference, referenced := local[field.name+metadataSecretReferenceSuffix]
+		if _, resolved := local[field.name]; !referenced || resolved {
+			continue
+		}
+		if remote[field.name] == "" {
+			_, err := resolveMetadataSecretValue(d, dir, field, reference)
+			return metadataSettingSchemaError(d, filepath.Join(dir, scope.fileName), scope, "--include", metadataSecretEnvHint(scope, field.name), fmt.Sprintf("Fix the value of %s in --include.", field.name), err.Error())
+		}
+		fmt.Fprintf(d.IO.ErrOut, "Note: %s stays unchanged in App Store Connect because %s is not set.\n", field.name, field.secretEnv)
+	}
+	return nil
+}
+
+// replacedMetadataSetting returns a deprecated field that values holds next to
+// the field that replaces it.
+func replacedMetadataSetting(scope metadataSettingScope, values map[string]string) (metadataSettingField, bool) {
+	for _, field := range scope.fields {
+		if field.replacedBy == "" {
+			continue
+		}
+		_, hasOld := values[field.name]
+		_, hasNew := values[field.replacedBy]
+		if hasOld && hasNew {
+			return field, true
+		}
+	}
+	return metadataSettingField{}, false
+}
+
+// rejectReplacedMetadataSetting refuses a file that holds a deprecated field
+// next to its replacement when the push would send either of them.
+func rejectReplacedMetadataSetting(scope metadataSettingScope, local, changed map[string]string) error {
+	field, ok := replacedMetadataSetting(scope, local)
+	if !ok {
+		return nil
+	}
+	_, oldChanged := changed[field.name]
+	_, newChanged := changed[field.replacedBy]
+	if !oldChanged && !newChanged {
+		return nil
+	}
+	return fmt.Errorf("%s cannot be combined with %s; keep only %s, with the value you want", field.name, field.replacedBy, field.replacedBy)
+}
+
 func isRedactedJSONString(raw json.RawMessage) bool {
 	var value string
 	return json.Unmarshal(raw, &value) == nil && asc.IsRedactedValue(value)
@@ -277,7 +354,7 @@ func (scope metadataSettingScope) field(name string) (metadataSettingField, bool
 	return metadataSettingField{}, false
 }
 
-func decodeMetadataSettingValue(d *shared.Deps, dir string, field metadataSettingField, raw json.RawMessage) (string, error) {
+func decodeMetadataSettingValue(d *shared.Deps, dir string, field metadataSettingField, raw json.RawMessage, secrets metadataSecretMode) (string, error) {
 	if isJSONNull(raw) {
 		return "", fmt.Errorf("%s cannot be null; omit it to leave the value unchanged", field.name)
 	}
@@ -298,13 +375,59 @@ func decodeMetadataSettingValue(d *shared.Deps, dir string, field metadataSettin
 			return "", fmt.Errorf("%s cannot be empty; omit it to leave the value unchanged", field.name)
 		}
 		if field.secretEnv != "" {
+			if keepsMetadataSecretUnread(d, dir, field, value, secrets) {
+				return value, errMetadataSecretUnread
+			}
 			return resolveMetadataSecretValue(d, dir, field, value)
+		}
+		if isMetadataValueReference(value) {
+			return "", fmt.Errorf("%s holds the reference %q, which asc does not read in this field; write the text itself (or omit %s to leave it unchanged)", field.name, value, field.name)
 		}
 		if len(field.values) > 0 && !slices.Contains(field.values, value) {
 			return "", fmt.Errorf("%s must be one of %s", field.name, strings.Join(field.values, ", "))
 		}
 		return value, nil
 	}
+}
+
+// errMetadataSecretUnread accompanies a secret reference that was accepted
+// without reading the secret.
+var errMetadataSecretUnread = errors.New("secret reference was not read")
+
+func keepsMetadataSecretUnread(d *shared.Deps, dir string, field metadataSettingField, reference string, secrets metadataSecretMode) bool {
+	switch secrets {
+	case metadataSecretsPulled:
+		if reference != "@env:"+field.secretEnv || d.LookupEnv == nil {
+			return false
+		}
+		_, set := d.LookupEnv(field.secretEnv)
+		return !set
+	case metadataSecretsUnread:
+		if name, ok := strings.CutPrefix(reference, "@env:"); ok {
+			return strings.TrimSpace(name) != ""
+		}
+		if path, ok := strings.CutPrefix(reference, "@file:"); ok && path != "" {
+			root, err := rootfs.New(dir)
+			if err != nil {
+				return false
+			}
+			defer root.Close()
+			// An escaping path falls through to the resolver, which refuses it.
+			return root.CheckContained(path) == nil
+		}
+	}
+	return false
+}
+
+// isMetadataValueReference reports whether value is nothing but an @env:NAME
+// or @file:PATH reference, which App Store Connect would store as that text.
+func isMetadataValueReference(value string) bool {
+	for _, prefix := range []string{"@env:", "@file:"} {
+		if target, ok := strings.CutPrefix(value, prefix); ok {
+			return target != "" && target == strings.TrimSpace(target) && !strings.ContainsAny(target, "\r\n")
+		}
+	}
+	return false
 }
 
 type unsetMetadataSecretEnvError struct {
@@ -351,6 +474,9 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 	if strings.TrimSpace(resolved) == "" {
 		return "", fmt.Errorf("%s resolved to an empty value", field.name)
 	}
+	if isMetadataValueReference(strings.TrimSpace(resolved)) {
+		return "", fmt.Errorf("%s resolved to another @env: or @file: reference instead of the value itself; put the value in the referenced variable or file", field.name)
+	}
 	return resolved, nil
 }
 
@@ -382,6 +508,23 @@ func encodeMetadataSettingFile(scope metadataSettingScope, values map[string]str
 		return nil, err
 	}
 	return append(data, '\n'), nil
+}
+
+// pulledMetadataSettingPlan plans the file pull writes for scope. It leaves out
+// a deprecated field when its replacement is present, and still recognizes a
+// file from an earlier pull that holds both.
+func pulledMetadataSettingPlan(dir string, scope metadataSettingScope, values map[string]string) (WritePlan, error) {
+	plan := WritePlan{Path: filepath.Join(dir, scope.fileName)}
+	var err error
+	if field, ok := replacedMetadataSetting(scope, values); ok {
+		if plan.earlierContents, err = encodeMetadataSettingFile(scope, values); err != nil {
+			return WritePlan{}, err
+		}
+		values = maps.Clone(values)
+		delete(values, field.name)
+	}
+	plan.Contents, err = encodeMetadataSettingFile(scope, values)
+	return plan, err
 }
 
 func buildMetadataSettingPlan(scope metadataSettingScope, local, remote map[string]string) (metadataSettingPlan, []PlanItem, []PlanItem) {

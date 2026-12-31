@@ -391,6 +391,61 @@ func TestManagedExportInventoryDescriptorBound(t *testing.T) {
 	}
 }
 
+// Catches cleanup removing a file this export wrote under a name that differs
+// only in case, and one asset replacing another with success on such a volume.
+func TestManagedExportOnCaseInsensitiveVolume(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("strict inventory updates unsupported")
+	}
+	root, err := rootfs.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	dir := "app_previews/en-US/iphone_65/"
+	upper, lower, frame := dir+"Demo.poster_frame.txt", dir+"demo.poster_frame.txt", "00:00:01:00\n"
+	export := func(paths ...string) error {
+		var files []ExportFile
+		for _, path := range paths {
+			files = append(files, ExportFile{Path: path, Text: &frame})
+		}
+		p, err := PrepareExport(testDeps(), root, files, ExportOptions{AppID: "APP", VersionID: "VERSION", MetadataPrefix: ".", Previews: true, Overwrite: true, ReplaceEdited: true})
+		if err != nil {
+			return err
+		}
+		_, _, err = p.Write(context.Background())
+		return err
+	}
+	onDisk := func(path string) string { return filepath.Join(root.Path(), path) }
+	var ignoresCase bool
+	for _, between := range []func() error{
+		func() error { return nil },
+		func() error { return os.Remove(onDisk(upper)) },
+		// An interrupted export records the new name before it renames the file.
+		func() error {
+			if !ignoresCase {
+				return nil
+			}
+			return errors.Join(export(lower), os.Rename(onDisk(lower), onDisk(upper)))
+		},
+	} {
+		if err := export(upper); err != nil {
+			t.Fatal(err)
+		}
+		ignoresCase = root.CheckCreateNewFile(lower) != nil
+		if err := errors.Join(between(), export(lower)); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(onDisk(dir))
+		if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(lower) {
+			t.Fatalf("exported files = %v, %v, want only %s", entries, err, lower)
+		}
+	}
+	if err := export(upper, lower); (err != nil) != ignoresCase {
+		t.Fatalf("export of both names = %v, volume ignores case = %v", err, ignoresCase)
+	}
+}
+
 func TestManagedExportEmptyMissingDestination(t *testing.T) {
 	root, err := rootfs.New(filepath.Join(t.TempDir(), "new-output"))
 	if err != nil {

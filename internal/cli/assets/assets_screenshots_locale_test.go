@@ -370,3 +370,41 @@ func TestExecuteScreenshotUploadCommandLocaleUsageErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestScreenshotUploadChecksTheAppOfASelectedLocalization(t *testing.T) {
+	dir := t.TempDir()
+	writeAssetsTestPNGWithSize(t, dir, "01-home.png", 1242, 2688)
+	for _, test := range []struct {
+		name, app string
+		wantErr   bool
+	}{
+		{name: "its app", app: "100"},
+		{name: "another app", app: "200", wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appStoreVersionLocalizations/loc-1":
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`)
+				case "GET /v1/appStoreVersions/version-1":
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"100"}}}}}`)
+				case "GET /v1/appStoreVersionLocalizations/loc-1/appScreenshotSets":
+					if test.wantErr {
+						t.Error("read the sets of a localization that belongs to another app")
+					}
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{}}`)
+				default:
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+					http.Error(w, "unexpected request", http.StatusNotFound)
+				}
+			}))
+			deps := newAssetsClientTestDeps(func() (*asc.Client, error) { return client, nil })
+			_, err := executeScreenshotUploadCommand(context.Background(), deps, screenshotUploadCommandOptions{
+				VersionLocalizationID: "loc-1", AppID: test.app, Path: dir, DeviceType: "IPHONE_65", DryRun: true,
+			}, screenshotUploadDependencies{})
+			if (err != nil) != test.wantErr {
+				t.Fatalf("error = %v, want error %t", err, test.wantErr)
+			}
+		})
+	}
+}

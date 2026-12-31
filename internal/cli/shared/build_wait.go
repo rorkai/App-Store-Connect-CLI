@@ -178,6 +178,7 @@ type BuildUploadWaitSelector struct {
 	BuildNumber string
 	Platform    string
 	Since       *time.Time
+	State       string
 }
 
 // buildUploadWaitLookupLimit bounds the single page a wait reads. The filters
@@ -209,6 +210,10 @@ func LatestBuildUploadForWait(ctx context.Context, client *asc.Client, selector 
 	}
 	if platform := strings.TrimSpace(selector.Platform); platform != "" {
 		opts = append(opts, asc.WithBuildUploadsPlatforms([]string{platform}))
+	}
+
+	if selector.State != "" {
+		opts = append(opts, asc.WithBuildUploadsStates([]string{selector.State}))
 	}
 
 	uploads, err := client.GetBuildUploads(ctx, appID, opts...)

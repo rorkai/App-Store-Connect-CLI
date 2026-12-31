@@ -291,10 +291,10 @@ func newSubscriptionsVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Co
 	fs := d.NewFlagSet("versions localizations update", flag.ExitOnError)
 	id := shared.BindResourceIDFlag(fs, "id", "subscriptionLocalizations", "Subscription localization ID")
 	var name, description optionalString
-	fs.Var(&name, "name", "Localized display name (may be empty)")
-	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
-	clearName := fs.Bool("clear-name", false, "Set the localized display name to null")
-	clearDescription := fs.Bool("clear-description", false, "Set the localized description to null")
+	fs.Var(&name, "name", "Localized display name")
+	fs.Var(&description, "description", fmt.Sprintf("Localized description (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
+	clearName := fs.Bool("clear-name", false, "Set the localized display name to null (App Store Connect may refuse it)")
+	clearDescription := fs.Bool("clear-description", false, "Set the localized description to null (App Store Connect may refuse it)")
 	output := d.BindOutputFlags(fs)
 	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 	return &ffcli.Command{
@@ -303,7 +303,11 @@ func newSubscriptionsVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Co
 
 Examples:
   asc subscriptions versions localizations update --id "LOCALIZATION_ID" --name "Pro Plus"
-  asc subscriptions versions localizations update --id "LOCALIZATION_ID" --clear-description`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+  asc subscriptions versions localizations update --id "LOCALIZATION_ID" --description "All premium features"
+
+App Store Connect has refused an empty or cleared name and description because
+a name needs at least 2 characters and a description at least 1. To change
+them, pass new text.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			localizationID := strings.TrimSpace(*id)
 			if localizationID == "" {

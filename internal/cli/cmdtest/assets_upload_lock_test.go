@@ -50,6 +50,12 @@ func TestAssetUploadsWaitForAnotherAscUploadAfterValidatingInput(t *testing.T) {
 			wantWait: true,
 		},
 		{
+			name:     "screenshots upload with --app",
+			args:     []string{"screenshots", "upload", "--app", "100", "--version-localization", "LOC_123", "--path", screenshotDir, "--device-type", "IPHONE_65"},
+			wantErr:  heldLockError,
+			wantWait: true,
+		},
+		{
 			name:     "screenshots upload --resume",
 			args:     []string{"screenshots", "upload", "--resume", artifactPath, "--app", "100", "--version-localization", "LOC_123", "--device-type", "IPHONE_65"},
 			wantErr:  heldLockError,

@@ -780,6 +780,9 @@ func TestBuildsWaitReportPendingKeepsWhatWasObserved(t *testing.T) {
 						builds = builds[1:]
 					}
 					return answer(body)
+				case req.URL.Path == "/v1/apps/123456789/buildUploads":
+					// --latest checks for a newer upload; there is none.
+					return answer(`{"data":[]}`)
 				case req.URL.Path == "/v1/buildUploads/build-99" && test.upload != "":
 					<-req.Context().Done()
 					return answer(test.upload)
