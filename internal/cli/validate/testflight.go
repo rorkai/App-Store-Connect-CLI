@@ -14,7 +14,7 @@ import (
 )
 
 type validateTestFlightOptions struct {
-	AppID   string
+	App     shared.AppSelector
 	BuildID string
 	Strict  bool
 	Output  string
@@ -55,14 +55,14 @@ Examples:
 				return d.RequiredFlag("--build-id")
 			}
 
-			resolvedAppID := d.ResolveAppID(*appID)
-			if resolvedAppID == "" {
+			app := d.ResolveAppSelector(*appID)
+			if app.Value == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 				return shared.MissingRequiredUsageError("--app")
 			}
 
 			return runValidateTestFlight(ctx, d, validateTestFlightOptions{
-				AppID:   resolvedAppID,
+				App:     app,
 				BuildID: buildValue,
 				Strict:  *strict,
 				Output:  *output.Output,
@@ -81,7 +81,15 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
-	appResp, err := client.GetApp(requestCtx, opts.AppID)
+	app, err := shared.ResolveBuildReadApp(requestCtx, client, opts.App, opts.BuildID)
+	if err != nil && !asc.IsNotFound(err) {
+		return fmt.Errorf("validate testflight: %w", err)
+	}
+	if err != nil {
+		app = opts.App
+	}
+	appID := app.Value
+	appResp, err := client.GetApp(requestCtx, appID)
 	if err != nil {
 		return fmt.Errorf("validate testflight: failed to fetch app: %w", err)
 	}
@@ -112,7 +120,7 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 	}
 
 	var betaReviewDetails *validation.BetaReviewDetails
-	betaReviewResp, err := client.GetAppBetaAppReviewDetail(requestCtx, opts.AppID)
+	betaReviewResp, err := client.GetAppBetaAppReviewDetail(requestCtx, appID)
 	if err != nil {
 		if !asc.IsNotFound(err) {
 			return fmt.Errorf("validate testflight: failed to fetch beta app review details: %w", err)
@@ -132,13 +140,13 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 		}
 	}
 
-	missingBetaAppInfo, betaAppInfoCommands, err := shared.MissingBetaAppInformation(requestCtx, client, opts.AppID, appResp.Data.Attributes.PrimaryLocale)
+	missingBetaAppInfo, betaAppInfoCommands, err := shared.MissingBetaAppInformation(requestCtx, client, appID, appResp.Data.Attributes.PrimaryLocale)
 	if err != nil {
 		return fmt.Errorf("validate testflight: %w", err)
 	}
 
 	var betaBuildLocalizations []validation.BetaBuildLocalization
-	if build != nil && (buildAppID == "" || strings.EqualFold(buildAppID, opts.AppID)) {
+	if build != nil && (buildAppID == "" || strings.EqualFold(buildAppID, appID)) {
 		locsResp, err := client.GetBetaBuildLocalizations(requestCtx, build.ID, asc.Limit[asc.BetaBuildLocalizationsOption](200))
 		if err != nil {
 			return fmt.Errorf("validate testflight: failed to fetch beta build localizations: %w", err)
@@ -168,7 +176,7 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 	}
 
 	report := validation.ValidateTestFlight(validation.TestFlightInput{
-		AppID:                  opts.AppID,
+		AppID:                  appID,
 		AppPrimaryLocale:       appResp.Data.Attributes.PrimaryLocale,
 		BuildID:                opts.BuildID,
 		Build:                  build,

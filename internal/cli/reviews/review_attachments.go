@@ -59,6 +59,7 @@ Examples:
 				if err := target.validate(d); err != nil {
 					return err
 				}
+				target.app = target.app.ForRead(*target.detailID, *target.versionID)
 			}
 
 			fieldsValue, err := normalizeReviewAttachmentFields(*fields)

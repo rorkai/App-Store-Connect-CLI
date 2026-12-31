@@ -103,7 +103,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			appInfoValue := strings.TrimSpace(*appInfoID)
 			versionValue := strings.TrimSpace(*versionID)
-			appSelector := d.ResolveAppSelector(*appID)
+			appSelector := d.ResolveAppSelector(*appID).ForRead(appInfoValue, versionValue)
 			appValue := strings.TrimSpace(appSelector.Value)
 
 			if appInfoValue != "" && versionValue != "" {

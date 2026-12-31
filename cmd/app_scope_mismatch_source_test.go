@@ -22,7 +22,7 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 		t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		return buildFailureJSONResponse(http.StatusInternalServerError, "")
 	}
-	command := []string{"localizations", "list", "--type", "app-info", "--app-info", "info-1"}
+	command := []string{"age-rating", "edit", "--app-info-id", "info-1", "--gambling", "true"}
 	const mismatch = `app info "info-1" belongs to app "222222222", not "111111111"`
 
 	for _, test := range []struct {
@@ -50,7 +50,7 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 		{
 			name:      "explicit --app",
 			envAppID:  "333333333",
-			args:      append([]string{"localizations", "list", "--app", "111111111"}, command[2:]...),
+			args:      append([]string{"age-rating", "edit", "--app", "111111111"}, command[2:]...),
 			wantHints: []string{"--app 222222222", "resource ID from app 111111111"},
 		},
 		{
@@ -69,7 +69,7 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 		},
 		{
 			name:     "explicit --app JSON",
-			args:     append([]string{"--error-format", "json", "localizations", "list", "--app", "111111111"}, command[2:]...),
+			args:     append([]string{"--error-format", "json", "age-rating", "edit", "--app", "111111111"}, command[2:]...),
 			wantJSON: appScopeMismatchJSONHint,
 		},
 	} {

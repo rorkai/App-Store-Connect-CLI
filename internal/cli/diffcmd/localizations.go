@@ -68,7 +68,8 @@ Modes:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			resolvedAppID := d.ResolveAppID(*appID)
+			appSelector := d.ResolveAppSelector(*appID)
+			resolvedAppID := appSelector.Value
 			if resolvedAppID == "" {
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
@@ -112,7 +113,7 @@ Modes:
 					return fmt.Errorf("diff localizations: %w", err)
 				}
 
-				if err := validateVersionBelongsToApp(requestCtx, d, client, targetVersion, resolvedAppID); err != nil {
+				if resolvedAppID, err = versionAppID(requestCtx, d, client, targetVersion, appSelector); err != nil {
 					return err
 				}
 
@@ -143,12 +144,16 @@ Modes:
 					return fmt.Errorf("diff localizations: %w", err)
 				}
 
-				if err := validateVersionBelongsToApp(requestCtx, d, client, sourceVersion, resolvedAppID); err != nil {
+				if resolvedAppID, err = versionAppID(requestCtx, d, client, sourceVersion, appSelector); err != nil {
 					return err
 				}
 				if targetToVersion != sourceVersion {
-					if err := validateVersionBelongsToApp(requestCtx, d, client, targetToVersion, resolvedAppID); err != nil {
+					toAppID, err := versionAppID(requestCtx, d, client, targetToVersion, appSelector)
+					if err != nil {
 						return err
+					}
+					if toAppID != resolvedAppID {
+						return d.InvalidUsageErrorf("--from-version belongs to app %q and --to-version to app %q; pass two versions of one app", resolvedAppID, toAppID)
 					}
 				}
 
@@ -274,22 +279,23 @@ func normalizeLocalizationValues(values map[string]string) map[string]string {
 	return normalized
 }
 
-func validateVersionBelongsToApp(ctx context.Context, d *shared.Deps, client *asc.Client, versionID, appID string) error {
+// versionAppID returns the app of versionID, which an explicit --app must match.
+func versionAppID(ctx context.Context, d *shared.Deps, client *asc.Client, versionID string, appSelector shared.AppSelector) (string, error) {
 	resolvedVersionID := strings.TrimSpace(versionID)
-	expectedAppID := strings.TrimSpace(appID)
+	expectedAppID := strings.TrimSpace(appSelector.ForRead(versionID).Value)
 
 	actualAppID, err := resolveVersionAppID(ctx, client, resolvedVersionID)
 	if err != nil {
-		return fmt.Errorf("diff localizations: failed to resolve app for version %q: %w", resolvedVersionID, err)
+		return "", fmt.Errorf("diff localizations: failed to resolve app for version %q: %w", resolvedVersionID, err)
 	}
 	if actualAppID == "" {
-		return d.InvalidUsageErrorf("could not determine owning app for version %q", resolvedVersionID)
+		return "", d.InvalidUsageErrorf("could not determine owning app for version %q", resolvedVersionID)
 	}
-	if actualAppID != expectedAppID {
-		return d.InvalidUsageErrorf("version %q belongs to app %q, expected --app %q", resolvedVersionID, actualAppID, expectedAppID)
+	if expectedAppID != "" && actualAppID != expectedAppID {
+		return "", d.InvalidUsageErrorf("version %q belongs to app %q, expected --app %q", resolvedVersionID, actualAppID, expectedAppID)
 	}
 
-	return nil
+	return actualAppID, nil
 }
 
 func resolveVersionAppID(ctx context.Context, client *asc.Client, versionID string) (string, error) {

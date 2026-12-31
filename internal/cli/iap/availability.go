@@ -69,7 +69,7 @@ Examples:
 				return fmt.Errorf("iap pricing availability view: %w", err)
 			}
 
-			iapValue, err = resolveIAPLookupIDWithTimeout(ctx, d, client, *appID, iapValue)
+			iapValue, err = resolveIAPReadIDWithTimeout(ctx, d, client, *appID, iapValue)
 			if err != nil {
 				return err
 			}

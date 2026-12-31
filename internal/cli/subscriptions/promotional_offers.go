@@ -77,7 +77,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}

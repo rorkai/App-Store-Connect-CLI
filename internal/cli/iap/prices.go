@@ -112,7 +112,7 @@ Examples:
 
 			var iaps []asc.Resource[asc.InAppPurchaseV2Attributes]
 			if requestedIAPID != "" {
-				requestedIAPID, err = resolveIAPLookupIDWithTimeout(ctx, d, client, requestedAppID, requestedIAPID)
+				requestedIAPID, err = resolveIAPReadIDWithTimeout(ctx, d, client, requestedAppID, requestedIAPID)
 				if err != nil {
 					return err
 				}

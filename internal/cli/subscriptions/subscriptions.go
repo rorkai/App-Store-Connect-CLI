@@ -1223,7 +1223,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}
@@ -2116,7 +2116,7 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			subscriptionValue, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, subscriptionValue)
+			subscriptionValue, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, subscriptionValue)
 			if err != nil {
 				return err
 			}
@@ -2211,7 +2211,7 @@ Examples:
 			if subscriptionValue == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
 			}
-			appSelector := d.ResolveAppSelector(*appID)
+			appSelector := d.ResolveAppSelector(*appID).ForProductRead(subscriptionValue)
 			if err := d.RequireAppForStableSelector(appSelector.Value, subscriptionValue, "--subscription-id"); err != nil {
 				return err
 			}

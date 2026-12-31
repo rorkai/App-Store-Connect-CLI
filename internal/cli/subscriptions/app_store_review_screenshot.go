@@ -60,7 +60,7 @@ Examples:
 				return fmt.Errorf("subscriptions app-store-review-screenshot view: %w", err)
 			}
 
-			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+			id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
 			}

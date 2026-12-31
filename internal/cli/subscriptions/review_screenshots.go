@@ -87,7 +87,7 @@ Examples:
 			}
 
 			if subID != "" {
-				subID, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, subID)
+				subID, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, subID)
 				if err != nil {
 					return err
 				}

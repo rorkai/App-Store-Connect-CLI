@@ -181,6 +181,16 @@ func SelectorNeedsLookup(value string) bool {
 	return !isNumericSelectorID(value)
 }
 
+// ForProductRead is ForRead for an in-app purchase or subscription selector. Only
+// a value with the form of an ID names the product by itself: a product ID or a
+// name is still looked up in the default app.
+func (s AppSelector) ForProductRead(selector string) AppSelector {
+	if !looksLikeAppleID(strings.TrimSpace(selector)) {
+		return s
+	}
+	return s.ForRead(selector)
+}
+
 // RequireAppForStableSelector returns a usage error, with its "Error:" line on
 // d's stderr, when a non-numeric selector needs app context.
 func (d *Deps) RequireAppForStableSelector(appID, selector, flagName string) error {

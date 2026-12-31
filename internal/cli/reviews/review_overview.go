@@ -112,7 +112,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			resolvedAppID, versionValue, versionIDValue, platformValue, err := resolveReviewOverviewFlags(d, *appID, *version, *versionID, *platform)
+			appSelector, versionValue, versionIDValue, platformValue, err := resolveReviewOverviewFlags(d, *appID, *version, *versionID, *platform)
 			if err != nil {
 				return err
 			}
@@ -125,12 +125,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
-			if err != nil {
-				return fmt.Errorf("review status: %w", err)
-			}
-
-			snapshot, err := buildReviewSnapshot(requestCtx, client, resolvedAppID, versionValue, versionIDValue, platformValue)
+			snapshot, err := buildReviewSnapshot(requestCtx, client, appSelector, versionValue, versionIDValue, platformValue)
 			if err != nil {
 				return fmt.Errorf("review status: %w", err)
 			}
@@ -169,7 +164,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			resolvedAppID, versionValue, versionIDValue, platformValue, err := resolveReviewOverviewFlags(d, *appID, *version, *versionID, *platform)
+			appSelector, versionValue, versionIDValue, platformValue, err := resolveReviewOverviewFlags(d, *appID, *version, *versionID, *platform)
 			if err != nil {
 				return err
 			}
@@ -180,13 +175,7 @@ Examples:
 			}
 
 			lookupCtx, cancelLookup := d.Timeout(ctx)
-			resolvedAppID, err = shared.ResolveAppIDWithLookup(lookupCtx, client, resolvedAppID)
-			if err != nil {
-				cancelLookup()
-				return fmt.Errorf("review doctor: %w", err)
-			}
-
-			versionContext, err := resolveReviewVersion(lookupCtx, client, resolvedAppID, versionValue, versionIDValue, platformValue)
+			resolvedAppID, versionContext, err := resolveReviewVersion(lookupCtx, client, appSelector, versionValue, versionIDValue, platformValue)
 			cancelLookup()
 			if err != nil {
 				return fmt.Errorf("review doctor: %w", err)
@@ -251,33 +240,33 @@ Examples:
 	}
 }
 
-func resolveReviewOverviewFlags(d *shared.Deps, appID, version, versionID, platform string) (string, string, string, string, error) {
-	resolvedAppID := d.ResolveAppID(appID)
-	if strings.TrimSpace(resolvedAppID) == "" {
+func resolveReviewOverviewFlags(d *shared.Deps, appID, version, versionID, platform string) (shared.AppSelector, string, string, string, error) {
+	appSelector := d.ResolveAppSelector(appID)
+	if strings.TrimSpace(appSelector.Value) == "" {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
-		return "", "", "", "", shared.MissingRequiredUsageError("--app")
+		return shared.AppSelector{}, "", "", "", shared.MissingRequiredUsageError("--app")
 	}
 
 	versionValue := strings.TrimSpace(version)
 	versionIDValue := strings.TrimSpace(versionID)
 	if versionValue != "" && versionIDValue != "" {
-		return "", "", "", "", shared.WithDiagnostic(d.InvalidUsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "")
+		return shared.AppSelector{}, "", "", "", shared.WithDiagnostic(d.InvalidUsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "")
 	}
 
 	platformValue := strings.TrimSpace(platform)
 	if platformValue != "" {
 		normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 		if err != nil {
-			return "", "", "", "", shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
+			return shared.AppSelector{}, "", "", "", shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 		}
 		platformValue = normalizedPlatform
 	}
 
-	return resolvedAppID, versionValue, versionIDValue, platformValue, nil
+	return appSelector, versionValue, versionIDValue, platformValue, nil
 }
 
-func buildReviewSnapshot(ctx context.Context, client *asc.Client, appID, version, versionID, platform string) (reviewSnapshot, error) {
-	versionContext, err := resolveReviewVersion(ctx, client, appID, version, versionID, platform)
+func buildReviewSnapshot(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, version, versionID, platform string) (reviewSnapshot, error) {
+	appID, versionContext, err := resolveReviewVersion(ctx, client, appSelector, version, versionID, platform)
 	if err != nil {
 		return reviewSnapshot{AppID: appID}, err
 	}
@@ -385,17 +374,22 @@ func reviewVersionRetryCommand(version, platform string) string {
 	return fmt.Sprintf("--version %s --platform %s", version, platform)
 }
 
-func resolveReviewVersion(ctx context.Context, client *asc.Client, appID, version, versionID, platform string) (*reviewVersionContext, error) {
+// resolveReviewVersion returns the app and the version to report on.
+func resolveReviewVersion(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, version, versionID, platform string) (string, *reviewVersionContext, error) {
 	if strings.TrimSpace(versionID) != "" {
-		versionData, err := shared.ResolveOwnedAppStoreVersionByID(ctx, client, appID, versionID, platform)
+		appID, versionData, err := shared.ResolveAppStoreVersionForRead(ctx, client, appSelector, versionID, platform)
 		if err != nil {
-			return nil, fmt.Errorf("fetch app store version %q: %w", strings.TrimSpace(versionID), err)
+			return appID, nil, fmt.Errorf("fetch app store version %q: %w", strings.TrimSpace(versionID), err)
 		}
 		versionContext := mapReviewVersion(versionData)
-		return &versionContext, nil
+		return appID, &versionContext, nil
+	}
+	appID, err := shared.ResolveScopedAppID(ctx, client, appSelector)
+	if err != nil {
+		return "", nil, err
 	}
 	if err := shared.RequireSingleFilterValue("--version", version); err != nil {
-		return nil, shared.UsageErr(err)
+		return appID, nil, shared.UsageErr(err)
 	}
 
 	opts := []asc.AppStoreVersionsOption{asc.Limit[asc.AppStoreVersionsOption](200)}
@@ -408,22 +402,22 @@ func resolveReviewVersion(ctx context.Context, client *asc.Client, appID, versio
 
 	versions, err := shared.FetchAllAppStoreVersions(ctx, client, appID, opts...)
 	if err != nil {
-		return nil, fmt.Errorf("fetch app store versions: %w", err)
+		return appID, nil, fmt.Errorf("fetch app store versions: %w", err)
 	}
 	if len(versions) == 0 {
 		if strings.TrimSpace(version) != "" {
 			notFound := shared.NewErrorWithCause(fmt.Errorf("app store version not found for version %q", strings.TrimSpace(version)), asc.ErrNotFound)
 			notFound = shared.WithAppStoreVersionNotFoundReadDiagnostics(ctx, client, appID, version, platform, reviewVersionRetryCommand, notFound)
-			return nil, shared.WithDiagnostic(notFound, shared.DiagnosticResourceNotFound, "--version")
+			return appID, nil, shared.WithDiagnostic(notFound, shared.DiagnosticResourceNotFound, "--version")
 		}
-		return nil, nil
+		return appID, nil, nil
 	}
 	if strings.TrimSpace(version) != "" {
 		if len(versions) > 1 {
-			return nil, shared.AmbiguousAppStoreVersionError(version, platform, versions, "--platform", "--version-id")
+			return appID, nil, shared.AmbiguousAppStoreVersionError(version, platform, versions, "--platform", "--version-id")
 		}
 		versionContext := mapReviewVersion(versions[0])
-		return &versionContext, nil
+		return appID, &versionContext, nil
 	}
 
 	best := mapReviewVersion(versions[0])
@@ -434,7 +428,7 @@ func resolveReviewVersion(ctx context.Context, client *asc.Client, appID, versio
 			best = current
 		}
 	}
-	return &best, nil
+	return appID, &best, nil
 }
 
 func mapReviewVersion(item asc.Resource[asc.AppStoreVersionAttributes]) reviewVersionContext {

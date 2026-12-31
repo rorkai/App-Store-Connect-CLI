@@ -114,7 +114,7 @@ Examples:
 				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
-			appSelector := d.ResolveAppSelector(*appID)
+			appSelector := d.ResolveAppSelector(*appID).ForRead(infoIDValue, *versionID)
 			resolvedAppID := appSelector.Value
 			if strings.TrimSpace(*versionID) == "" && resolvedAppID == "" && infoIDValue == "" && strings.TrimSpace(*next) == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app or --info-id is required (or set ASC_APP_ID)")
@@ -231,7 +231,7 @@ Examples:
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
 				}
-				versionResource, err := shared.ResolveOwnedAppStoreVersionByID(readCtx, client, resolvedAppID, cursorVersionID, "")
+				_, versionResource, err := shared.ResolveAppStoreVersionForRead(readCtx, client, appSelector, cursorVersionID, "")
 				if err != nil {
 					return fmt.Errorf("apps info view: %w", err)
 				}
