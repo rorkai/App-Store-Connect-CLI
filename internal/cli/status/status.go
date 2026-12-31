@@ -613,6 +613,9 @@ func collectDashboard(ctx context.Context, client *asc.Client, appID string, pla
 				}
 				if resp.AppStore != nil && resp.AppStore.live && !watchMode {
 					resp.AppStore.TerritoriesOnSale, resp.AppStore.territoriesOnSaleErr = countTerritoriesOnSale(ctx, client, appID)
+					if errors.Is(ctx.Err(), context.Canceled) {
+						return ctx.Err()
+					}
 				}
 				return nil
 			},
@@ -1502,6 +1505,9 @@ func countTerritoriesOnSale(ctx context.Context, client *asc.Client, appID strin
 	for _, territory := range territories.Data {
 		if !territory.Attributes.AvailabilityReported() {
 			return nil, errors.New("a territory came back without its availability")
+		}
+		if territory.Attributes.Available && len(territory.Attributes.ContentStatuses) == 0 {
+			return nil, errors.New("an available territory came back without its content status")
 		}
 		if shared.SellsInTerritory(territory.Attributes) {
 			count++

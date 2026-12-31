@@ -210,7 +210,7 @@ func resolveNextCommands(resp *dashboardResponse, appID string, platform string)
 	}
 	if version.onSaleNowhere() {
 		add("See why no territory sells the app.", false, "pricing", "availability", "territory-availabilities", "--app", appID)
-		add("Check the business agreements, such as the Paid Applications Schedule.", false, "web", "business", "agreements", "list")
+		add("Check the business agreements, such as the Paid Applications Schedule, in a web session of the team that owns the app.", false, "web", "business", "agreements", "list")
 	}
 	listDraftItems := func(draftID string) {
 		add("List the items in the draft review submission.", false, "review", "items", "list", "--submission", draftID)

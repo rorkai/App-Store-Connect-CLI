@@ -343,3 +343,19 @@ func TestCollectDashboardReviewBuildKeepsTheLatestBuildFallbackVersion(t *testin
 		t.Fatalf("pre-release version lookups = %d, want 1", got)
 	}
 }
+
+func TestCollectDashboardStopsWhenCanceledDuringTheAvailabilityRead(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := newStatusTestClient(t, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if resp, ok := commonStatusHandler(req); ok {
+			return resp, nil
+		}
+		cancel()
+		return nil, context.Canceled
+	}))
+
+	if _, err := collectDashboard(ctx, client, "app-1", "IOS", includeSet{appstore: true}, false); !errors.Is(err, context.Canceled) {
+		t.Fatalf("collectDashboard() error = %v, want context.Canceled", err)
+	}
+}

@@ -1741,6 +1741,7 @@ func TestStatusReportsLiveAppThatNoTerritorySells(t *testing.T) {
 		{"on sale", "READY_FOR_DISTRIBUTION", statusOnSaleTerritoriesBody, nil, 2, &one, "green", "No action needed.", []string{}, ""},
 		{"read fails", "READY_FOR_DISTRIBUTION", "", nil, 2, nil, "green", "No action needed.", []string{}, "Warning: could not read in how many territories the app is on sale"},
 		{"availability not reported", "READY_FOR_DISTRIBUTION", `{"data":[{"type":"territoryAvailabilities","id":"t-1","attributes":{"contentStatuses":["AVAILABLE"]}}],"links":{}}`, nil, 2, nil, "green", "No action needed.", []string{}, "Warning: could not read in how many territories the app is on sale"},
+		{"content status not reported", "READY_FOR_DISTRIBUTION", `{"data":[{"type":"territoryAvailabilities","id":"t-1","attributes":{"available":true}}],"links":{}}`, nil, 2, nil, "green", "No action needed.", []string{}, "Warning: could not read in how many territories the app is on sale"},
 		{"not live", "PENDING_DEVELOPER_RELEASE", blocked, nil, 0, nil, "yellow", "", nil, ""},
 		{"watch", "READY_FOR_DISTRIBUTION", blocked, []string{"--watch", "--max-polls", "1"}, 0, nil, "green", "No action needed.", []string{}, ""},
 	} {
