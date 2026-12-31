@@ -51,6 +51,7 @@ type subscriptionsSetupOptions struct {
 	ReviewNote                string
 	GroupLevel                optionalInt
 	FamilySharable            bool
+	FamilySharableGiven       bool
 	Locale                    string
 	DisplayName               string
 	Description               string
@@ -66,6 +67,7 @@ type subscriptionsSetupOptions struct {
 	AllTerritories            bool
 	ExcludedTerritories       []string
 	AvailableInNewTerritories bool
+	AvailableInNewGiven       bool
 	EnableMonthlyCommitment   bool
 	NoVerify                  bool
 	Repair                    bool
@@ -302,6 +304,7 @@ Examples:
 				ReviewNote:                strings.TrimSpace(*reviewNote),
 				GroupLevel:                groupLevel,
 				FamilySharable:            *familySharable,
+				FamilySharableGiven:       shared.FlagProvided(fs, "family-sharable"),
 				Locale:                    strings.TrimSpace(*locale),
 				DisplayName:               displayNameValue,
 				Description:               strings.TrimSpace(*description),
@@ -315,6 +318,7 @@ Examples:
 				AllTerritories:            *allTerritories,
 				ExcludedTerritories:       excludedTerritories,
 				AvailableInNewTerritories: *availableInNewTerritories,
+				AvailableInNewGiven:       shared.FlagProvided(fs, "available-in-new-territories"),
 				EnableMonthlyCommitment:   *enableMonthlyCommitment,
 				RefreshTierCache:          *refresh,
 				NoVerify:                  *noVerify,
@@ -643,7 +647,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 			return result, fmt.Errorf("subscriptions setup: failed to find existing subscription: %w", err)
 		}
 		if found {
-			if err := validateExistingSubscriptionSetupSubscription(existingSub, subAttrs, opts.FamilySharable); err != nil {
+			if err := validateExistingSubscriptionSetupSubscription(existingSub, subAttrs, opts); err != nil {
 				result.Status = "error"
 				result.Error = err.Error()
 				result.FailedStep = subscriptionsSetupStepCreateSubscription
@@ -749,11 +753,8 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 	var preflightHasAvailability bool
 	availabilityPreflightDone := false
 	if reusedSubscription && len(availabilityTerritories) > 0 {
-		availabilityAttrs := asc.SubscriptionAvailabilityAttributes{
-			AvailableInNewTerritories: opts.AvailableInNewTerritories,
-		}
 		availabilityCtx, availabilityCancel := d.Timeout(ctx)
-		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, opts.ExcludedTerritories, availabilityAttrs)
+		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, opts)
 		availabilityCancel()
 		if err != nil {
 			result.Status = "error"
@@ -1006,7 +1007,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				hasExistingAvailability = preflightHasAvailability
 			} else {
 				availabilityCtx, availabilityCancel := d.Timeout(ctx)
-				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, opts.ExcludedTerritories, availabilityAttrs)
+				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, opts)
 				availabilityCancel()
 				if err != nil {
 					result.Status = "error"
@@ -1289,7 +1290,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 				verification.Status = "failed"
 				return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: "created availability readback returned empty id"}, fmt.Errorf("created availability readback returned empty id")
 			}
-			if len(availabilityTerritories) > 0 && availabilityResp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
+			if opts.AvailableInNewGiven && len(availabilityTerritories) > 0 && availabilityResp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
 				verification.Status = "failed"
 				return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: "available-in-new-territories mismatch"}, fmt.Errorf("available-in-new-territories mismatch")
 			}
@@ -1853,7 +1854,7 @@ func mismatchedExistingSubscriptionSetupPriceError(subscriptionID string) error 
 	return newSubscriptionsSetupConflictError("existing subscription %q already has prices but none match the requested price point, territory, start date, and upfront plan type, or the matching price is no longer in effect or competes with another current price; use asc subscriptions pricing prices set to add the requested price", subscriptionID)
 }
 
-func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.Client, subID string, territories, excluded []string, attrs asc.SubscriptionAvailabilityAttributes) (string, bool, bool, error) {
+func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.Client, subID string, territories []string, opts subscriptionsSetupOptions) (string, bool, bool, error) {
 	resp, err := client.GetSubscriptionAvailabilityForSubscription(ctx, subID)
 	if err != nil {
 		if errors.Is(err, asc.ErrNotFound) {
@@ -1865,7 +1866,7 @@ func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.
 		return "", false, false, nil
 	}
 	availabilityID := strings.TrimSpace(resp.Data.ID)
-	if resp.Data.Attributes.AvailableInNewTerritories != attrs.AvailableInNewTerritories {
+	if opts.AvailableInNewGiven && resp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
 		return availabilityID, false, true, nil
 	}
 
@@ -1878,7 +1879,7 @@ func findExistingSubscriptionSetupAvailability(ctx context.Context, client *asc.
 			return availabilityID, false, true, nil
 		}
 	}
-	return availabilityID, len(shared.StillAvailableExcluded(excluded, actual)) == 0, true, nil
+	return availabilityID, len(shared.StillAvailableExcluded(opts.ExcludedTerritories, actual)) == 0, true, nil
 }
 
 func mismatchedExistingSubscriptionSetupAvailabilityError(subscriptionID string, opts subscriptionsSetupOptions) error {
@@ -1889,9 +1890,8 @@ func mismatchedExistingSubscriptionSetupAvailabilityError(subscriptionID string,
 			selection += " --exclude-territories " + strings.Join(opts.ExcludedTerritories, ",")
 		}
 	}
-	selection += " --available-in-new-territories"
-	if !opts.AvailableInNewTerritories {
-		selection += "=false"
+	if opts.AvailableInNewGiven {
+		selection += fmt.Sprintf(" --available-in-new-territories=%t", opts.AvailableInNewTerritories)
 	}
 	return newSubscriptionsSetupConflictError("existing subscription %q already has availability but it does not match the requested territories and available-in-new-territories setting; update it with `asc subscriptions pricing availability edit %s--subscription-id %s %s` or choose a different product ID", subscriptionID, subscriptionAppArg(opts.TypedApp), subscriptionID, selection)
 }
@@ -1937,7 +1937,7 @@ func fetchSubscriptionSetupAvailabilityTerritories(ctx context.Context, client *
 	return actualSet, actualTerritories, nil
 }
 
-func validateExistingSubscriptionSetupSubscription(subscription asc.Resource[asc.SubscriptionAttributes], target asc.SubscriptionCreateAttributes, expectedFamilySharable bool) error {
+func validateExistingSubscriptionSetupSubscription(subscription asc.Resource[asc.SubscriptionAttributes], target asc.SubscriptionCreateAttributes, opts subscriptionsSetupOptions) error {
 	if strings.TrimSpace(subscription.Attributes.Name) != strings.TrimSpace(target.Name) {
 		return newSubscriptionsSetupConflictError("existing subscription %q has a different reference name; update it or choose a different product ID", strings.TrimSpace(subscription.ID))
 	}
@@ -1950,8 +1950,12 @@ func validateExistingSubscriptionSetupSubscription(subscription asc.Resource[asc
 	if target.GroupLevel != nil && subscription.Attributes.GroupLevel != *target.GroupLevel {
 		return newSubscriptionsSetupConflictError("existing subscription %q has a different group level (%d, not %d); change it with `asc subscriptions update --id %s --group-level %d`, then run the same setup again", strings.TrimSpace(subscription.ID), subscription.Attributes.GroupLevel, *target.GroupLevel, strings.TrimSpace(subscription.ID), *target.GroupLevel)
 	}
-	if subscription.Attributes.FamilySharable != expectedFamilySharable {
-		return newSubscriptionsSetupConflictError("existing subscription %q has a different family sharing setting; update it or choose a different product ID", strings.TrimSpace(subscription.ID))
+	if opts.FamilySharableGiven && subscription.Attributes.FamilySharable != opts.FamilySharable {
+		id := strings.TrimSpace(subscription.ID)
+		if !opts.FamilySharable {
+			return newSubscriptionsSetupConflictError("existing subscription %q has a different family sharing setting: it is on, which cannot be undone; leave out --family-sharable=false or choose a different product ID", id)
+		}
+		return newSubscriptionsSetupConflictError("existing subscription %q has a different family sharing setting: it is off; turn it on with `asc subscriptions update --id %s --family-sharable` (cannot be undone) or leave out --family-sharable", id, id)
 	}
 	return nil
 }
