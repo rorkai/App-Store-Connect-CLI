@@ -51,9 +51,9 @@ func fetchMetadataLocalizations(ctx context.Context, d *shared.Deps, client *asc
 	return appInfo, version.items, nil
 }
 
-// metadataListWarningMu keeps the overlapping collection reads from writing
-// their warnings to stderr at the same time.
-var metadataListWarningMu sync.Mutex
+// metadataDiagnosticsMu keeps overlapping collection reads and locale writes
+// from writing to stderr at the same time.
+var metadataDiagnosticsMu sync.Mutex
 
 // completeMetadataLocalizations returns every localization of a collection
 // whose list holds fewer items than App Store Connect counted. The collection's
@@ -83,16 +83,16 @@ func completeMetadataLocalizations[T any](
 		fmt.Errorf("incomplete %s localizations: received %d of %d", scope, len(listed), expectedTotal),
 		metadataIncompleteListHint, metadataIncompleteListHint,
 	), shared.DiagnosticRequestFailed, "")
-	refuse := func() ([]asc.Resource[T], error) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		return nil, incomplete
+	readFailed := func(err error) error {
+		return fmt.Errorf("list of %s localizations is incomplete (received %d of %d) and reading the rest failed: %w", scope, len(listed), expectedTotal, err)
 	}
 
 	links, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, readLinks)
-	if err != nil || links == nil || strings.TrimSpace(links.Links.Next) != "" {
-		return refuse()
+	if err != nil {
+		return nil, readFailed(err)
+	}
+	if links == nil || strings.TrimSpace(links.Links.Next) != "" {
+		return nil, incomplete
 	}
 	linked := make(map[string]struct{}, len(links.Data))
 	var missing []string
@@ -107,22 +107,43 @@ func completeMetadataLocalizations[T any](
 	}
 	total, counted := asc.ParsePagingTotalOK(links.Meta)
 	if len(linked) == 0 || !counted || total != len(linked) || len(linked) != len(listed)+len(missing) {
-		return refuse()
+		return nil, incomplete
 	}
 
 	for _, id := range missing {
 		resp, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SingleResponse[T], error) {
 			return readItem(requestCtx, id)
 		})
-		if err != nil || resp == nil || resp.Data.ID != id || strings.TrimSpace(localeOf(resp.Data.Attributes)) == "" {
-			return refuse()
+		if err != nil {
+			return nil, readFailed(err)
+		}
+		if resp == nil || resp.Data.ID != id {
+			return nil, incomplete
 		}
 		items = append(items, resp.Data)
 	}
+
+	// Every ID must stand for a language of its own; callers skip an item
+	// without a locale and keep one item per locale.
+	complete := make([]asc.Resource[T], 0, len(linked))
+	seenIDs := make(map[string]struct{}, len(linked))
+	seenLocales := make(map[string]struct{}, len(linked))
+	for _, item := range items {
+		if _, seen := seenIDs[item.ID]; seen {
+			continue
+		}
+		seenIDs[item.ID] = struct{}{}
+		locale := strings.TrimSpace(localeOf(item.Attributes))
+		if _, seen := seenLocales[locale]; seen || locale == "" {
+			return nil, incomplete
+		}
+		seenLocales[locale] = struct{}{}
+		complete = append(complete, item)
+	}
 	if len(linked) < expectedTotal {
-		metadataListWarningMu.Lock()
-		defer metadataListWarningMu.Unlock()
+		metadataDiagnosticsMu.Lock()
+		defer metadataDiagnosticsMu.Unlock()
 		fmt.Fprintf(d.IO.ErrOut, "Warning: App Store Connect counted %d %s localizations but holds %d; continuing with those. Check that no language is missing before a push with --allow-deletes.\n", expectedTotal, scope, len(linked))
 	}
-	return items, nil
+	return complete, nil
 }

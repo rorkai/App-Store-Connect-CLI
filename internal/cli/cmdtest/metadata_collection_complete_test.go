@@ -184,3 +184,41 @@ func TestMetadataPullResolvesMiscountedLocalizations(t *testing.T) {
 		})
 	}
 }
+
+// A listed localization without a locale would be missing from the pulled
+// files, and a failed recovery read must keep its own error type.
+func TestMetadataPullRefusesUnresolvedMiscount(t *testing.T) {
+	const links = `{"data":[{"type":"appInfoLocalizations","id":"info-en"}],"links":{},"meta":{"paging":{"total":1,"limit":200}}}`
+	for _, test := range []struct {
+		name, attributes, links, wantStderr string
+		status, wantCode                    int
+	}{
+		{"listed item without locale", `{"name":"App"}`, links, "incomplete app-info localizations: received 1 of 2", http.StatusOK, cmd.ExitError},
+		{"relationship read refused", `{"locale":"en-US","name":"App"}`, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`, "reading the rest failed", http.StatusForbidden, cmd.ExitAuth},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Path {
+				case "/v1/apps/123456789/appStoreVersions":
+					return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`)
+				case "/v1/apps/123456789/appInfos":
+					return jsonResponse(http.StatusOK, `{"data":[{"type":"appInfos","id":"appinfo-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`)
+				case "/v1/appInfos/appinfo-1/appInfoLocalizations":
+					return jsonResponse(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"info-en","attributes":`+test.attributes+`}],"links":{},"meta":{"paging":{"total":2,"limit":200}}}`)
+				case "/v1/appInfos/appinfo-1/relationships/appInfoLocalizations":
+					return jsonResponse(test.status, test.links)
+				default:
+					return jsonResponse(http.StatusOK, `{"data":[],"links":{}}`)
+				}
+			}))
+			stdout, stderr, code := runWithDeps(t, client, "metadata", "pull", "--app", "123456789", "--version", "1.0", "--dir", dir, "--output", "json")
+			if code != test.wantCode || stdout != "" || !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+				t.Fatalf("refused pull wrote files: %v", entries)
+			}
+		})
+	}
+}

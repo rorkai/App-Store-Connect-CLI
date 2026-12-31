@@ -1875,6 +1875,8 @@ func markMetadataConflictAction(action ApplyAction, mode shared.IfExistsMode) Ap
 }
 
 func reportMetadataConflictResolution(d *shared.Deps, conflict metadataCreateConflict, existingID, outcome string) {
+	metadataDiagnosticsMu.Lock()
+	defer metadataDiagnosticsMu.Unlock()
 	fmt.Fprintf(
 		d.IO.ErrOut,
 		"%s: %s localization %s for locale %s already exists; %s (--if-exists %s)\n",
