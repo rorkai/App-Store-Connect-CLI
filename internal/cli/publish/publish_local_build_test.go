@@ -362,7 +362,6 @@ func TestPublishTestFlightLocalBuildReportsStructuredRecoveryResultAfterNotifica
 	scriptPublishRequests(t,
 		publishListExternalBetaGroups,
 		publishRequest{http.MethodPost, "/v1/builds/build-123/relationships/betaGroups", http.StatusNoContent, ""},
-		publishReadBetaDetail,
 		publishRequest{http.MethodGet, "/v1/builds/build-123/buildBetaDetail", http.StatusNotFound, publishBuildNotFoundBody},
 	)
 
@@ -839,6 +838,7 @@ func TestPublishLocalBuildUsesFreshUploadTimeoutAfterArchive(t *testing.T) {
 			requests: []publishRequest{
 				publishListGroup1BetaGroups,
 				{http.MethodPost, "/v1/builds/build-123/relationships/betaGroups", http.StatusNoContent, ""},
+				publishReadBetaDetail,
 			},
 			wantPayload: map[string]any{"buildVersion": "1.2.3", "buildNumber": "42", "buildId": "build-123"},
 		},
@@ -965,6 +965,7 @@ func TestPublishIPAUploadResolvesAppIDBeforeUpload(t *testing.T) {
 			requests: []publishRequest{
 				publishListGroup1BetaGroups,
 				{http.MethodPost, "/v1/builds/build-123/relationships/betaGroups", http.StatusNoContent, ""},
+				publishReadBetaDetail,
 			},
 			wantPayload: map[string]any{"mode": string(asc.PublishModeIPAUpload), "uploaded": true, "buildId": "build-123"},
 		},

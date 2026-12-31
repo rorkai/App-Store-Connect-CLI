@@ -555,7 +555,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("testflight beta-details view: failed to fetch: %w", err)
 			}
-			if trimmedBuildID != "" && len(details.Data) == 1 {
+			if strings.TrimSpace(*next) == "" && len(details.Data) == 1 {
 				shared.NoteApprovedBuildNotReleased(d.IO.ErrOut, trimmedBuildID, details.Data[0].Attributes)
 			}
 
