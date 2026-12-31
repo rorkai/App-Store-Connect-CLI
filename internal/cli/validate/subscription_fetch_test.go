@@ -551,3 +551,29 @@ func TestFetchSubscriptions_KeepsIncludedImageWhenImageListReturnsNotFound(t *te
 		t.Fatalf("expected the included image to count without partial checksums, got %+v", subs)
 	}
 }
+
+func TestFetchSubscriptionWinBackOfferCount(t *testing.T) {
+	const next = `"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/sub-1/winBackOffers?cursor=two"}`
+	for _, test := range []struct {
+		name, first  string
+		wantRequests int
+	}{
+		{name: "total", first: `{"data":[{"type":"winBackOffers","id":"offer-1"}],"meta":{"paging":{"total":3,"limit":1}},` + next + `}`, wantRequests: 1},
+		{name: "pages without a total", first: `{"data":[{"type":"winBackOffers","id":"offer-1"},{"type":"winBackOffers","id":"offer-2"}],` + next + `}`, wantRequests: 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requests := 0
+			client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				if req.URL.Query().Get("cursor") == "two" {
+					return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"winBackOffers","id":"offer-3"}],"links":{}}`)
+				}
+				return buildsJSONResponse(http.StatusOK, test.first)
+			}))
+			count, status, err := fetchSubscriptionWinBackOfferCount(context.Background(), client, "sub-1")
+			if err != nil || !status.Verified || count != 3 || requests != test.wantRequests {
+				t.Fatalf("count = %d, status = %+v, error = %v, requests = %d; want 3 offers from %d requests", count, status, err, requests, test.wantRequests)
+			}
+		})
+	}
+}

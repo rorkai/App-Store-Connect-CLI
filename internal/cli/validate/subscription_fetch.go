@@ -1032,9 +1032,37 @@ func fetchSubscriptionPlanAvailabilityTerritories(ctx context.Context, client *a
 	return plans, metadataCheckStatus{Verified: true}, nil
 }
 
+// countOffers returns the total Apple reports for a collection, or the number of
+// resources on all of its pages when there is no total. fetch gets an empty URL
+// for the first page.
+func countOffers[T any](ctx context.Context, fetch func(context.Context, string) (*asc.Response[T], error)) (int, error) {
+	fetchPage := func(nextURL string) (*asc.Response[T], error) {
+		return doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.Response[T], error) { return fetch(requestCtx, nextURL) })
+	}
+	first, err := fetchPage("")
+	if err != nil {
+		return 0, err
+	}
+	if total, ok := asc.ParsePagingTotalOK(first.Meta); ok {
+		return max(total, len(first.Data)), nil
+	}
+	count := 0
+	err = asc.PaginateEach(ctx, first, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return fetchPage(nextURL)
+	}, func(page asc.PaginatedResponse) error {
+		typed, ok := page.(*asc.Response[T])
+		if !ok {
+			return fmt.Errorf("unexpected offers response type %T", page)
+		}
+		count += len(typed.Data)
+		return nil
+	})
+	return count, err
+}
+
 func fetchSubscriptionIntroductoryOfferCount(ctx context.Context, client *asc.Client, subscriptionID string) (int, metadataCheckStatus, error) {
-	resp, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.SubscriptionIntroductoryOffersResponse, error) {
-		return client.GetSubscriptionIntroductoryOffers(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.SubscriptionIntroductoryOffersOption](200))
+	count, err := countOffers(ctx, func(requestCtx context.Context, nextURL string) (*asc.SubscriptionIntroductoryOffersResponse, error) {
+		return client.GetSubscriptionIntroductoryOffers(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.SubscriptionIntroductoryOffersOption](200), asc.NextURL[asc.SubscriptionIntroductoryOffersOption](nextURL))
 	})
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -1045,12 +1073,12 @@ func fetchSubscriptionIntroductoryOfferCount(ctx context.Context, client *asc.Cl
 		}
 		return 0, metadataCheckStatus{}, err
 	}
-	return max(len(resp.Data), asc.ParsePagingTotal(resp.Meta)), metadataCheckStatus{Verified: true}, nil
+	return count, metadataCheckStatus{Verified: true}, nil
 }
 
 func fetchSubscriptionPromotionalOfferCount(ctx context.Context, client *asc.Client, subscriptionID string) (int, metadataCheckStatus, error) {
-	resp, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.SubscriptionPromotionalOffersResponse, error) {
-		return client.GetSubscriptionPromotionalOffers(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.SubscriptionPromotionalOffersOption](200))
+	count, err := countOffers(ctx, func(requestCtx context.Context, nextURL string) (*asc.SubscriptionPromotionalOffersResponse, error) {
+		return client.GetSubscriptionPromotionalOffers(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.SubscriptionPromotionalOffersOption](200), asc.NextURL[asc.SubscriptionPromotionalOffersOption](nextURL))
 	})
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -1061,12 +1089,12 @@ func fetchSubscriptionPromotionalOfferCount(ctx context.Context, client *asc.Cli
 		}
 		return 0, metadataCheckStatus{}, err
 	}
-	return max(len(resp.Data), asc.ParsePagingTotal(resp.Meta)), metadataCheckStatus{Verified: true}, nil
+	return count, metadataCheckStatus{Verified: true}, nil
 }
 
 func fetchSubscriptionWinBackOfferCount(ctx context.Context, client *asc.Client, subscriptionID string) (int, metadataCheckStatus, error) {
-	resp, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.WinBackOffersResponse, error) {
-		return client.GetSubscriptionWinBackOffers(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.WinBackOffersOption](200))
+	count, err := countOffers(ctx, func(requestCtx context.Context, nextURL string) (*asc.WinBackOffersResponse, error) {
+		return client.GetSubscriptionWinBackOffers(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.WinBackOffersOption](200), asc.NextURL[asc.WinBackOffersOption](nextURL))
 	})
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -1077,7 +1105,7 @@ func fetchSubscriptionWinBackOfferCount(ctx context.Context, client *asc.Client,
 		}
 		return 0, metadataCheckStatus{}, err
 	}
-	return max(len(resp.Data), asc.ParsePagingTotal(resp.Meta)), metadataCheckStatus{Verified: true}, nil
+	return count, metadataCheckStatus{Verified: true}, nil
 }
 
 func subscriptionHasImage(ctx context.Context, client *asc.Client, subscriptionID string) (subscriptionImageStatus, error) {
