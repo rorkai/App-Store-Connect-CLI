@@ -903,7 +903,7 @@ func downloadOutputPath(d *shared.Deps, fs *flag.FlagSet, id, output, outputDir 
 		return output, d.RejectOutputFormatAsPath(output, "--format")
 	}
 	if !slices.Contains([]string{"json", "table", "markdown"}, name) {
-		return "", d.InvalidUsageError("--output only applies to --id; pass a directory with --output-dir")
+		return "", d.InvalidUsageError("--output must be json, table, or markdown with --output-dir; a file path needs --id")
 	}
 	if shared.FlagProvided(fs, "format") && shared.NormalizeOutputFormat(*format.Output) != name {
 		return "", d.InvalidUsageErrorf("--output %s and --format %s choose different summary formats; pass only one", name, *format.Output)

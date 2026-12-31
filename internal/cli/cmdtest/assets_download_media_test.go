@@ -168,7 +168,7 @@ func TestMediaDownloadDirectoryTakesAFormatInOutput(t *testing.T) {
 			for want, more := range map[string][]string{
 				"--output markdown and --format json choose different summary formats": {"--format", "json"},
 				"--pretty is only valid with JSON output":                              {"--pretty"},
-				"--output only applies to --id":                                        {"--output", "yaml"},
+				"--output must be json, table, or markdown with --output-dir":          {"--output", "yaml"},
 			} {
 				if _, stderr, err = runRootWithDeps(t, nil, append(slices.Clone(args), more...)...); !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, want) {
 					t.Errorf("error = %v, stderr = %q, want the usage error %q", err, stderr, want)
