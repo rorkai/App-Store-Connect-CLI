@@ -60,11 +60,11 @@ func TestBuildsByBuildNumberWithoutPlatform(t *testing.T) {
 				case "/v1/builds/build-42":
 				case "/v1/builds/build-42/preReleaseVersion":
 					body = `{"data":{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.0","platform":"MAC_OS"}}}`
-				default:
-					t.Errorf("unexpected request %s %s", req.Method, req.URL)
 				case "/v1/builds":
 					platformFilters = append(platformFilters, req.URL.Query().Get("filter[preReleaseVersion.platform]"))
 					body = `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL)
 				}
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 			}))
