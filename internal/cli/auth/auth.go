@@ -1974,7 +1974,8 @@ func newAuthIssuerIDCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Print the active App Store Connect issuer ID.
 
 This reads the issuer ID from the currently resolved authentication credentials
-without making a network request.
+without making a network request. With ASC_BEARER_TOKEN or
+ASC_BEARER_TOKEN_COMMAND it is the issuer that the token names.
 
 Examples:
   asc auth issuer-id
@@ -1992,7 +1993,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 
-			cred, err := shared.ResolveAuthCredentials(trimmedName)
+			cred, err := issuerIDCredentials(trimmedName)
 			if err != nil {
 				return fmt.Errorf("auth issuer-id: %w", err)
 			}
@@ -2011,6 +2012,24 @@ Examples:
 			return nil
 		},
 	}
+}
+
+// issuerIDCredentials resolves the stored or environment credentials, or the
+// issuer that a bearer token names when commands use the token instead.
+func issuerIDCredentials(name string) (shared.ResolvedAuthCredentials, error) {
+	if name == "" && shared.ResolveProfileName() == "" {
+		if client, ok, err := shared.BearerTokenClient(0); ok {
+			if err != nil {
+				return shared.ResolvedAuthCredentials{}, err
+			}
+			info, _ := client.BearerTokenInfo()
+			if info.IssuerID == "" {
+				return shared.ResolvedAuthCredentials{}, errors.New("the bearer token that commands use names no issuer; use --name to print the issuer ID of a stored profile")
+			}
+			return shared.ResolvedAuthCredentials{IssuerID: info.IssuerID}, nil
+		}
+	}
+	return shared.ResolveAuthCredentials(name)
 }
 
 // authTokenConfirmRequiredMessage explains the --confirm gate in one line. It
