@@ -266,7 +266,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), screenshotVersionSelectorError(err, opts.Version))
 	}
 	if resolvedPlatform == "" {
-		err := fmt.Errorf("App Store Connect did not say which platform version %q is for, so the screenshot sets it can use are unknown; nothing was changed. Check it with asc versions view --version-id %q", resolvedVersionID, resolvedVersionID)
+		err := fmt.Errorf("version %q has no platform in the App Store Connect response, so the screenshot sets it can use are unknown; nothing was changed. Check it with asc versions view --version-id %q", resolvedVersionID, resolvedVersionID)
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), screenshotUnverifiableResponse(err))
 	}
 

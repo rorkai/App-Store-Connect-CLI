@@ -578,7 +578,7 @@ func TestScreenshotsApplyReplaceDeletesOnlyApprovedSlotsAndReportsThem(t *testin
 	}{
 		{name: "approval file ending in a space", platform: "IOS", slots: []reviewSlot{iphone("de-DE", ""), iphone("en-US", "")}, approval: "approved.json ", wantDeleted: []string{"en-US-APP_IPHONE_65"}, wantIssue: "reservation refused"},
 		{name: "size shared with Apple TV", platform: "VISION_OS", slots: []reviewSlot{{id: "home", locale: "en-US", displayTypes: []string{"APP_APPLE_TV", "APP_APPLE_VISION_PRO"}, width: 3840, height: 2160}}, wantDeleted: []string{"en-US-APP_APPLE_VISION_PRO"}, wantIssue: "reservation refused"},
-		{name: "version without a platform", slots: []reviewSlot{{id: "home", locale: "en-US", displayTypes: []string{"APP_APPLE_TV", "APP_APPLE_VISION_PRO"}, width: 3840, height: 2160}}, wantIssue: "did not say which platform"},
+		{name: "version without a platform", slots: []reviewSlot{{id: "home", locale: "en-US", displayTypes: []string{"APP_APPLE_TV", "APP_APPLE_VISION_PRO"}, width: 3840, height: 2160}}, wantIssue: "has no platform"},
 		{name: "second slot refused after the first was replaced", platform: "IOS", slots: []reviewSlot{iphone("de-DE", ""), iphone("en-US", "")}, uploads: 1, wantDeleted: []string{"de-DE-APP_IPHONE_65", "en-US-APP_IPHONE_65"}, wantIssue: "reservation refused"},
 		{name: "too many for one slot", platform: "IOS", slots: tooMany, wantIssue: "at most 10"},
 	} {
