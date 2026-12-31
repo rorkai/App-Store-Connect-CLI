@@ -188,11 +188,16 @@ func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
 		t.Fatalf("TryResumeSession() ok = %t, error = %v, want the keychain session", ok, err)
 	}
 
+	// A failed check of the keychain session must leave the saved provider to
+	// the sign-in that follows.
 	checkErr = errors.New("connection reset")
-	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
+	expired := newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})
+	expired.ProviderID = 42
+	if err := writeSessionToFile(key, expired); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := TryResumeSession(context.Background(), email); ok || !errors.Is(err, ErrCachedSessionUnverified) {
-		t.Fatalf("TryResumeSession() ok = %t, error = %v, want the failed check of the keychain session", ok, err)
+	session, ok, err = TryResumeSession(context.Background(), email)
+	if err != nil || ok || session == nil || session.ProviderID != 42 {
+		t.Fatalf("TryResumeSession() = %+v, %t, %v, want no session but the saved provider 42", session, ok, err)
 	}
 }

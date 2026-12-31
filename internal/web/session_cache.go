@@ -683,16 +683,10 @@ func resumePersistedSessionWithKeychainFallback(
 	// keychain mirror before making the caller reauthenticate. The account key
 	// stays fixed, so this cannot silently switch to another cached identity.
 	fallback, fallbackOK, fallbackErr := readSessionFromKeychain(key)
-	if fallbackErr != nil && err == nil {
-		err = keychainFallbackReadError(fallbackErr)
-	}
 	if fallbackErr != nil || !fallbackOK {
 		return resumed, origin, ok, err
 	}
 	fallbackResumed, fallbackResumedOK, fallbackResumeErr := resumeFromPersistedSession(ctx, fallback)
-	if err == nil && !errors.Is(fallbackResumeErr, ErrCachedSessionExpired) {
-		err = fallbackResumeErr
-	}
 	if fallbackResumeErr != nil || !fallbackResumedOK || fallbackResumed == nil {
 		return resumed, origin, ok, err
 	}
