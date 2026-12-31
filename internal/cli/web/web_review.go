@@ -916,31 +916,33 @@ func downloadAttachmentsForShow(
 	overwrite bool,
 ) ([]reviewAttachmentDownloadResult, []string, error) {
 	// --pattern filters on Apple's file name. The name a file is saved under
-	// counts only when no original name matches.
-	selected := make([]webcore.ReviewAttachment, 0, len(attachments))
-	var savedNameMatches []webcore.ReviewAttachment
+	// also counts, unless it is the original name of another attachment.
+	originalNames := make(map[string]bool, len(attachments))
 	for _, attachment := range attachments {
-		original := attachment.FileName
+		originalNames[filepath.Base(strings.TrimSpace(attachment.FileName))] = true
+	}
+	selected := make([]webcore.ReviewAttachment, 0, len(attachments))
+	for _, attachment := range attachments {
+		original := strings.TrimSpace(attachment.FileName)
 		attachment.FileName = normalizeAttachmentFilename(attachment)
 		if !attachment.Downloadable || strings.TrimSpace(attachment.DownloadURL) == "" {
 			continue
 		}
 		if strings.TrimSpace(pattern) != "" {
-			matched, err := filepath.Match(pattern, filepath.Base(strings.TrimSpace(original)))
+			matched, err := filepath.Match(pattern, attachment.FileName)
 			if err != nil {
 				return nil, nil, d.InvalidUsageErrorf("--pattern is invalid: %v", err)
 			}
+			if original != "" {
+				original = filepath.Base(original)
+				matchedOriginal, _ := filepath.Match(pattern, original)
+				matched = matchedOriginal || (matched && !originalNames[attachment.FileName])
+			}
 			if !matched {
-				if saved, _ := filepath.Match(pattern, attachment.FileName); saved {
-					savedNameMatches = append(savedNameMatches, attachment)
-				}
 				continue
 			}
 		}
 		selected = append(selected, attachment)
-	}
-	if len(selected) == 0 {
-		selected = savedNameMatches
 	}
 	if len(selected) == 0 {
 		return []reviewAttachmentDownloadResult{}, nil, nil
