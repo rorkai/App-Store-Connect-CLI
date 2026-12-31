@@ -265,7 +265,11 @@ func validateMatrixFrameMappingForSimulator(matrixDevice, frame string, simulato
 }
 
 func matrixSimulatorFamily(device matrixSimulatorDevice) string {
-	return matrixDeviceFamily(device.Name + " " + device.DeviceTypeIdentifier)
+	// A display name is the user's own text, so the device type decides.
+	if device.DeviceTypeIdentifier != "" {
+		return matrixDeviceFamily(device.DeviceTypeIdentifier)
+	}
+	return matrixDeviceFamily(device.Name)
 }
 
 func normalizeMatrixUDID(value string) string {
