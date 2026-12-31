@@ -407,3 +407,8 @@ func writeStoreKitTestFile(t *testing.T, name, content string) string {
 	}
 	return path
 }
+
+func TestStoreKitRefundRefusesOctalAmount(t *testing.T) {
+	assertUsageExitWithDeps(t, nil, []string{"storekit", "advanced-commerce", "refund", "--transaction-id", "1", "--sku", "GOLD", "--refund-type", "CUSTOM", "--refund-amount", "01250", "--currency", "USD", "--refund-reason", "OTHER", "--revoke", "false", "--request-reference-id", "11111111-2222-4333-8444-555555555555", "--environment", "sandbox", "--confirm"},
+		`invalid value "01250" for flag --refund-amount: must be a decimal number`)
+}

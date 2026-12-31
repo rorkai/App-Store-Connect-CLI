@@ -2018,6 +2018,9 @@ func wrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents []*ffcli.C
 		wrapCommandOutputValidation(sub, d, path)
 	}
 
+	if cmd.FlagSet != nil {
+		useDecimalFlags(cmd.FlagSet)
+	}
 	if cmd.Exec == nil {
 		return
 	}
