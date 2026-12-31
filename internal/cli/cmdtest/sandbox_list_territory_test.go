@@ -138,3 +138,25 @@ func runSandboxListFilterPagination(t *testing.T, filterArgs []string, initialNe
 	}
 	return stdout, stderr, requests
 }
+
+func TestSandboxListFilterCorrectsTheTotal(t *testing.T) {
+	for _, tc := range []struct {
+		name, links, want string
+		args, query       []string
+	}{
+		{name: "every tester read", links: `{}`, want: `"meta":{"paging":{"limit":200,"total":1}}`, args: []string{"--paginate"}, query: []string{"limit=200"}},
+		{name: "more pages", links: `{"next":"https://api.appstoreconnect.apple.com/v2/sandboxTesters?cursor=2"}`, want: `"meta":{"paging":{"limit":200}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v2/sandboxTesters", tc.query...), asctest.JSON(http.StatusOK, `{"data":[
+				{"type":"sandboxTesters","id":"tester-usa","attributes":{"territory":"USA"}},
+				{"type":"sandboxTesters","id":"tester-fra","attributes":{"territory":"FRA"}}
+			],"links":`+tc.links+`,"meta":{"paging":{"total":2,"limit":200}}}`))
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"sandbox", "list", "--territory", "USA"}, tc.args...)...)
+			if err != nil || !strings.Contains(stdout, tc.want) {
+				t.Fatalf("stdout=%s stderr=%s err=%v, want %s", stdout, stderr, err, tc.want)
+			}
+		})
+	}
+}
