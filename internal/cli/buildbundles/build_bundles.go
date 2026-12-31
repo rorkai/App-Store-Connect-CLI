@@ -111,12 +111,23 @@ func newBuildBundleFileSizesListCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "List build bundle file sizes.",
 		LongHelp: `List build bundle file sizes.
 
+With --build-id, the command finds the bundle of the build. A build with
+several bundles, such as an app with an App Clip, needs --id; the error lists
+their IDs.
+
 Examples:
   asc build-bundles file-sizes list --id "BUILD_BUNDLE_ID"
+  asc build-bundles file-sizes list --build-id "BUILD_ID"
   asc build-bundles file-sizes list --id "BUILD_BUNDLE_ID" --limit 100
   asc build-bundles file-sizes list --id "BUILD_BUNDLE_ID" --paginate`,
-		ParentFlag:           "id",
-		ParentUsage:          "Build bundle ID",
+		ParentFlag:      "id",
+		ParentUsage:     "Build bundle ID",
+		LookupFlag:      "build-id",
+		LookupFlagUsage: "Build ID, for a build with one bundle",
+		LookupFlagType:  "builds",
+		LookupParent: func(ctx context.Context, client *asc.Client, buildID string) (string, error) {
+			return onlyBundleOfBuild(ctx, d, client, buildID)
+		},
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,
@@ -124,6 +135,35 @@ Examples:
 			return client.GetBuildBundleFileSizes(ctx, id, asc.Limit[asc.BuildBundleFileSizesOption](limit), asc.NextURL[asc.BuildBundleFileSizesOption](next))
 		},
 	})
+}
+
+// onlyBundleOfBuild returns the ID of the one bundle of a build.
+func onlyBundleOfBuild(ctx context.Context, d *shared.Deps, client *asc.Client, buildID string) (string, error) {
+	const command = "build-bundles file-sizes list"
+	bundles, err := client.GetBuildBundlesForBuild(ctx, buildID, asc.WithBuildBundlesLimit(50))
+	if err != nil {
+		err = fmt.Errorf("%s: find the bundle of the build: %w", command, err)
+		return "", shared.WithNotFoundRecovery(err, "--build-id", "--build-id takes a build's ID, not its build number or a build bundle ID. Find it with asc builds list --app APP_ID --output json (data[].id), or pass a build bundle ID with --id.")
+	}
+	switch len(bundles.Data) {
+	case 1:
+		return bundles.Data[0].ID, nil
+	case 0:
+		err := shared.NewValidationError(fmt.Errorf("%s: App Store Connect lists no build bundle for build %q; a build that is still processing may not have one yet", command, shared.SanitizeTerminal(buildID)))
+		return "", shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "--build-id")
+	}
+	candidates := make([]shared.AmbiguousCandidate, 0, len(bundles.Data))
+	for _, bundle := range bundles.Data {
+		candidate := shared.AmbiguousCandidate{ID: bundle.ID}
+		if bundle.Attributes.BundleID != nil {
+			candidate.Label = *bundle.Attributes.BundleID
+		}
+		if bundle.Attributes.BundleType != nil {
+			candidate.Extra = string(*bundle.Attributes.BundleType)
+		}
+		candidates = append(candidates, candidate)
+	}
+	return "", d.AmbiguousUsageError(fmt.Errorf("%s: %w", command, shared.AmbiguousError("build bundle", "--id", "build "+buildID, candidates)))
 }
 
 // newBuildBundlesAppClipCommand returns the app-clip command group built on d.

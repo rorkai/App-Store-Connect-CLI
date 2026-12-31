@@ -176,6 +176,13 @@ type PaginatedListCommandConfig struct {
 	DirectIDFlag  string
 	DirectIDUsage string
 	DirectIDType  string
+	// LookupFlag names a second flag, for callers without the parent ID.
+	// LookupParent then runs only for its value and returns the parent ID.
+	// LookupFlagUsage and LookupFlagType are its usage text and API resource
+	// type.
+	LookupFlag      string
+	LookupFlagUsage string
+	LookupFlagType  string
 
 	LimitMax int
 	// PaginateIgnoresLimit makes --paginate request LimitMax items per page
@@ -247,6 +254,11 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		directID = bindBuilderIDFlag(fs, config.DirectIDFlag, config.DirectIDType, config.DirectIDUsage)
 		nextConflicts = append(nextConflicts, config.DirectIDFlag)
 	}
+	lookupValue := new(string)
+	if config.LookupFlag != "" {
+		lookupValue = bindBuilderIDFlag(fs, config.LookupFlag, config.LookupFlagType, config.LookupFlagUsage)
+		nextConflicts = append(nextConflicts, config.LookupFlag)
+	}
 	limit := fs.Int("limit", 0, LimitFlagUsage(limitMax))
 	next := fs.String("next", "", NextFlagUsage)
 	paginate := fs.Bool("paginate", false, PaginateFlagUsage)
@@ -263,7 +275,11 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		if config.ResolveApp {
 			constraints.DynamicRules = []string{"appIdFallback"}
 		} else {
-			constraints.Rules = append(constraints.Rules, ConstraintRule{Kind: "anyOf", Flags: []string{"--" + parentFlagName, "--next"}})
+			parentFlags := []string{"--" + parentFlagName, "--next"}
+			if config.LookupFlag != "" {
+				parentFlags = append(parentFlags, "--"+config.LookupFlag)
+			}
+			constraints.Rules = append(constraints.Rules, ConstraintRule{Kind: "anyOf", Flags: parentFlags})
 		}
 	}
 	SetCommandConstraints(fs, constraints)
@@ -308,6 +324,11 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			}
 		}
 
+		lookupID := strings.TrimSpace(*lookupValue)
+		if lookupID != "" && FlagProvided(fs, parentFlagName) {
+			return WithDiagnostic(d.InvalidUsageErrorf("--%s and --%s are mutually exclusive", parentFlagName, config.LookupFlag), DiagnosticConflictingInput, "--"+config.LookupFlag)
+		}
+
 		resolvedParentID := ""
 		var parentSelector AppSelector
 		if config.LookupParentSelector != nil {
@@ -322,7 +343,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		} else {
 			resolvedParentID = readBuilderFlag(d, *parentID, config.ResolveApp)
 		}
-		if !config.TopLevel && resolvedParentID == "" && directIDValue == "" && strings.TrimSpace(*next) == "" {
+		if !config.TopLevel && resolvedParentID == "" && directIDValue == "" && lookupID == "" && strings.TrimSpace(*next) == "" {
 			return missingBuilderInput(d, config.ResolveApp, parentFlagName)
 		}
 		if err := validate(); err != nil {
@@ -339,6 +360,12 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 
 		if directIDValue != "" {
 			resolvedParentID = directIDValue
+		} else if config.LookupFlag != "" {
+			if lookupID != "" {
+				if resolvedParentID, err = config.LookupParent(requestCtx, client, lookupID); err != nil {
+					return err
+				}
+			}
 		} else if config.LookupParentSelector != nil || config.LookupParent != nil {
 			lookedUpID := ""
 			if strings.TrimSpace(*next) == "" {
