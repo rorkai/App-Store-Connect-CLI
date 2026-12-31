@@ -132,8 +132,9 @@ func TestRankAppIOSErrorsOnMissingResults(t *testing.T) {
 
 	client := &Client{BaseURL: server.URL, HTTPClient: server.Client()}
 	result, err := client.RankApp(context.Background(), "123", "focus", "us", PublicSearchPlatformIOS)
-	if err == nil {
-		t.Fatalf("RankApp() = %+v, want an error instead of an absent app", result)
+	var malformed interface{ MalformedUpstreamResponse() bool }
+	if !errors.As(err, &malformed) || !malformed.MalformedUpstreamResponse() {
+		t.Fatalf("RankApp() = %+v, error %v, want a malformed response error", result, err)
 	}
 }
 

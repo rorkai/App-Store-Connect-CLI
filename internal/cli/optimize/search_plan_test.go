@@ -265,6 +265,28 @@ func TestSearchPlanRowsUseImpressionSharePopularityAsOneToFiveFallback(t *testin
 	}
 }
 
+func TestWriteSearchPlanArtifactsKeepsOldPlanWhenOneFileCannotBeReplaced(t *testing.T) {
+	dir := t.TempDir()
+	reportPath := filepath.Join(dir, "report.json")
+	negativePath := filepath.Join(dir, "negative-keywords.json")
+	for _, path := range []string{reportPath, negativePath} {
+		if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Link(negativePath, filepath.Join(dir, "linked.json")); err != nil {
+		t.Skipf("hard links are unavailable: %v", err)
+	}
+
+	_, err := writeSearchPlanArtifacts(dir, SearchPlanReport{})
+	if err == nil || !strings.Contains(err.Error(), "negative-keywords.json") {
+		t.Fatalf("error = %v, want the hard-linked file refused", err)
+	}
+	if data, err := os.ReadFile(reportPath); err != nil || string(data) != "old" {
+		t.Fatalf("report = %q (%v), want the old report", data, err)
+	}
+}
+
 func TestWriteSearchPlanArtifactsAreReviewableAndImportCompatible(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "optimization")
 	report := SearchPlanReport{
