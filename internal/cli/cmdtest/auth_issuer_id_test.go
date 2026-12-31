@@ -2,7 +2,6 @@ package cmdtest
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
