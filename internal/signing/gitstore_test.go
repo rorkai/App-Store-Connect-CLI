@@ -1486,6 +1486,10 @@ func TestGitStorePublishesTheSelectedBranch(t *testing.T) {
 					if err := existing.CloneExistingBranch(context.Background()); err == nil || !strings.Contains(err.Error(), test.wantErr) {
 						t.Fatalf("CloneExistingBranch() error = %v, want %q", err, test.wantErr)
 					}
+					reader := &GitStore{RepoURL: remoteDir, LocalDir: filepath.Join(t.TempDir(), "clone"), Branch: "refs/heads/v1"}
+					if err := reader.Clone(context.Background(), false); err == nil || !strings.Contains(err.Error(), "is not a branch") {
+						t.Fatalf("Clone() of a missing branch with the name of a tag = %v, want a refusal", err)
+					}
 				}
 				return
 			}

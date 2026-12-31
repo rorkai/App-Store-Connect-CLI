@@ -285,13 +285,13 @@ func (s *GitLabSecureFilesStore) replace(ctx context.Context, existing gitLabSec
 		uploadErr = s.upload(ctx, name, ciphertext)
 	}
 	if uploadErr != nil {
-		// Recovery must survive cancellation of the command that deleted
-		// the old file, but still has a bounded lifetime.
-		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRemoteRequestTimeout)
-		defer cancel()
 		if deleteErr != nil {
 			// GitLab may have deleted the file although the request failed.
-			remote, listErr := s.listPrefixedFiles(recoveryCtx)
+			// The check has its own time limit, so a slow one leaves enough
+			// time for the restoration.
+			checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRemoteRequestTimeout)
+			remote, listErr := s.listPrefixedFiles(checkCtx)
+			cancel()
 			if current, exists := remote[relPath]; exists && current.ID == existing.ID {
 				return fmt.Errorf("%w; the previous secure file %s was left unchanged", deleteErr, name)
 			} else if exists {
@@ -301,6 +301,10 @@ func (s *GitLabSecureFilesStore) replace(ctx context.Context, existing gitLabSec
 				uploadErr = fmt.Errorf("%w; whether GitLab deleted %s could not be checked: %s", deleteErr, name, listErr.Error())
 			}
 		}
+		// Recovery must survive cancellation of the command that deleted
+		// the old file, but still has a bounded lifetime.
+		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRemoteRequestTimeout)
+		defer cancel()
 		if restoreErr := s.upload(recoveryCtx, name, previous); restoreErr != nil {
 			return fmt.Errorf("%w; restoring the previous secure file %s also failed: %s", uploadErr, name, restoreErr.Error())
 		}

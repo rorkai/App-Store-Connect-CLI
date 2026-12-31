@@ -161,9 +161,11 @@ func (g *GitStore) Clone(ctx context.Context, allowCreate bool) error {
 	}
 
 	// Try cloning with the branch first.
-	err = g.gitRun(ctx, "", "clone", "--single-branch", "--branch", branch, "--depth", "1", "--", g.RepoURL, g.LocalDir)
+	err = g.gitRun(ctx, "", "clone", "--origin", "origin", "--single-branch", "--branch", branch, "--depth", "1", "--", g.RepoURL, g.LocalDir)
 	if err == nil {
-		if !allowCreate {
+		// The short name of a branch also finds a tag, which is enough to read
+		// unless the full ref asked for the branch.
+		if !allowCreate && !strings.HasPrefix(g.Branch, "refs/heads/") {
 			return nil
 		}
 		return g.checkOnBranch(ctx, branch)
@@ -181,7 +183,7 @@ func (g *GitStore) Clone(ctx context.Context, allowCreate bool) error {
 	}
 
 	// Push mode: may be empty repo — clone without branch and init.
-	if err2 := g.gitRun(ctx, "", "clone", "--", g.RepoURL, g.LocalDir); err2 != nil {
+	if err2 := g.gitRun(ctx, "", "clone", "--origin", "origin", "--", g.RepoURL, g.LocalDir); err2 != nil {
 		return fmt.Errorf("git clone: %w", err2)
 	}
 
@@ -599,7 +601,7 @@ func (g *GitStore) isNewBranch(ctx context.Context, branch string) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("git for-each-ref: %w", err)
 	}
-	refs := strings.Fields(output)
+	refs := strings.Split(output, "\n")
 	// The local ref is missing as long as the repository has no commit.
 	return slices.Contains(refs, local) && !slices.Contains(refs, remote), nil
 }
