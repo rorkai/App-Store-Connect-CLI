@@ -823,7 +823,7 @@ func newSubscriptionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	familySharable := fs.Bool("family-sharable", false, "Enable Family Sharing (cannot be undone)")
 	marketSettings := shared.OnceCSVFlag(fs, "market-settings", "", "Markets (comma-separated): APP_STORE, APPLE_SCHOOL, APPLE_BUSINESS")
 	shared.ReplacingListFlags(fs, "market-settings")
-	multiSeatStatus := fs.String("multi-seat-status", "", "Multi-seat status: ENABLED, DISABLED (read the current value with subscriptions view --fields multiSeatStatus)")
+	multiSeatStatus := fs.String("multi-seat-status", "", "Multi-seat status: ENABLED, DISABLED (read the current value with asc subscriptions view --id SUB_ID --fields multiSeatStatus)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
