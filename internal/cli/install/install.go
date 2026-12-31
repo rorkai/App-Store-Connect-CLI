@@ -277,7 +277,7 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 		return err
 	}
 	defer lockState.close()
-	if err := refuseForeignSkills(skillsRoot, names, lockState.original); err != nil {
+	if err := refuseForeignSkills(skillsRoot, skillsRoot.Name(), names, lockState.original); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
@@ -287,8 +287,8 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 		return err
 	}
 
-	if err := installSkillPack(ctx, sourceSkills, skillsRoot, names, func(name string) error {
-		return refuseForeignSkills(skillsRoot, []string{name}, lockState.original)
+	if err := installSkillPack(ctx, sourceSkills, skillsRoot, names, func(backup *os.Root, name string) error {
+		return refuseForeignSkills(backup, skillsRoot.Name(), []string{name}, lockState.original)
 	}); err != nil {
 		var retainedBackup *retainedSkillBackupError
 		if errors.As(err, &retainedBackup) {
@@ -316,7 +316,8 @@ var installedSkillSources = []string{
 }
 
 // publishedSkillTrees holds the first 12 digits of the Git tree ID of every
-// version of these skills that the repository ever had. It recognizes copies
+// version of these skills that the repository ever had, one line per skill
+// after its name. It recognizes copies
 // whose lock entry is missing or incomplete. A new pin needs no new line here,
 // because this installer records the tree IDs it installs.
 //
@@ -324,8 +325,9 @@ var installedSkillSources = []string{
 var publishedSkillTrees string
 
 // refuseForeignSkills fails when a destination of the skill pack holds
-// something asc did not install, or that was changed since.
-func refuseForeignSkills(destination *os.Root, names []string, lock []byte) error {
+// something asc did not install, or that was changed since. The skills are at
+// destination, and the error names them in directory.
+func refuseForeignSkills(destination *os.Root, directory string, names []string, lock []byte) error {
 	entries := lockedSkills(lock)
 	var foreign []string
 	for _, name := range names {
@@ -337,7 +339,7 @@ func refuseForeignSkills(destination *os.Root, names []string, lock []byte) erro
 			return fmt.Errorf("inspect existing skill %s: %w", name, err)
 		}
 		if !info.IsDir() || !isInstalledSkill(destination, name, entries[name]) {
-			foreign = append(foreign, filepath.Join(destination.Name(), name))
+			foreign = append(foreign, filepath.Join(directory, name))
 		}
 	}
 	if len(foreign) == 0 {
@@ -358,7 +360,15 @@ func isInstalledSkill(destination *os.Root, name string, entry lockedSkill) bool
 		return false
 	}
 	id := hex.EncodeToString(tree)
-	return entry.Source != "" && id == entry.SkillFolderHash || slices.Contains(strings.Fields(publishedSkillTrees), id[:12])
+	if entry.Source != "" && id == entry.SkillFolderHash {
+		return true
+	}
+	for line := range strings.Lines(publishedSkillTrees) {
+		if fields := strings.Fields(line); fields[0] == name {
+			return slices.Contains(fields[1:], id[:12])
+		}
+	}
+	return false
 }
 
 // gitTreeID computes the Git tree ID of a folder of regular files that are
@@ -368,10 +378,6 @@ func gitTreeID(root *os.Root, path string) ([]byte, error) {
 	entries, err := readRootDir(root, path)
 	if err != nil {
 		return nil, err
-	}
-	object := func(kind string, content []byte) []byte {
-		sum := sha1.Sum(append(fmt.Appendf(nil, "%s %d\x00", kind, len(content)), content...))
-		return sum[:]
 	}
 	lines := make(map[string][]byte, len(entries))
 	for _, entry := range entries {
@@ -387,18 +393,37 @@ func gitTreeID(root *os.Root, path string) ([]byte, error) {
 		case !entry.Type().IsRegular():
 			return nil, fmt.Errorf("%s is not a regular file", child)
 		case entry.Name() != ".DS_Store":
-			content, err := root.ReadFile(child)
+			blob, err := gitBlobID(root, child)
 			if err != nil {
 				return nil, err
 			}
-			lines[entry.Name()] = append([]byte("100644 "+entry.Name()+"\x00"), object("blob", content)...)
+			lines[entry.Name()] = append([]byte("100644 "+entry.Name()+"\x00"), blob...)
 		}
 	}
 	var tree []byte
 	for _, name := range slices.Sorted(maps.Keys(lines)) {
 		tree = append(tree, lines[name]...)
 	}
-	return object("tree", tree), nil
+	sum := sha1.Sum(append(fmt.Appendf(nil, "tree %d\x00", len(tree)), tree...))
+	return sum[:], nil
+}
+
+func gitBlobID(root *os.Root, path string) ([]byte, error) {
+	file, err := root.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	hash := sha1.New()
+	fmt.Fprintf(hash, "blob %d\x00", info.Size())
+	if _, err := io.Copy(hash, file); err != nil {
+		return nil, err
+	}
+	return hash.Sum(nil), nil
 }
 
 type lockedSkill struct {
@@ -929,8 +954,9 @@ func validatePinnedSkills(root *os.Root) ([]string, error) {
 }
 
 // installSkillPack replaces the named skills in destination. It calls check
-// for each one right before replacing it, because staging takes time.
-func installSkillPack(ctx context.Context, source, destination *os.Root, names []string, check func(name string) error) error {
+// for each existing one after moving it to backup, so that nothing can change
+// it between the check and the replacement.
+func installSkillPack(ctx context.Context, source, destination *os.Root, names []string, check func(backup *os.Root, name string) error) error {
 	stageName, stageRoot, err := createPrivateDirectory(destination, ".asc-stage-")
 	if err != nil {
 		return fmt.Errorf("create skill staging directory: %w", err)
@@ -1009,9 +1035,6 @@ func installSkillPack(ctx context.Context, source, destination *os.Root, names [
 		if err := ctx.Err(); err != nil {
 			return rollback(fmt.Errorf("stopped while replacing skills: %w", err))
 		}
-		if err := check(name); err != nil {
-			return rollback(err)
-		}
 		item := replacement{name: name}
 		if _, err := destination.Lstat(name); err == nil {
 			if err := renameWithinRoot(destination, name, filepath.Join(backupName, name)); err != nil {
@@ -1022,6 +1045,11 @@ func installSkillPack(ctx context.Context, source, destination *os.Root, names [
 			return rollback(fmt.Errorf("inspect existing skill %s: %w", name, err))
 		}
 		replaced = append(replaced, item)
+		if item.hadExisting {
+			if err := check(backupRoot, name); err != nil {
+				return rollback(err)
+			}
+		}
 
 		if err := renameWithinRoot(destination, filepath.Join(stageName, name), name); err != nil {
 			return rollback(fmt.Errorf("install skill %s: %w", name, err))

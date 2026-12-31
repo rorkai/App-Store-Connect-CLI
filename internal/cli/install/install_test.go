@@ -306,27 +306,55 @@ func TestInstallSkillsRefusesSkillsItDidNotInstall(t *testing.T) {
 	}
 }
 
-func TestInstallSkillsKeepsASkillThatAppearsDuringTheInstall(t *testing.T) {
-	home := installFixture(t, func(paths gitIsolationPaths) error {
-		populatePinnedSkillsFixture(t, paths.sourceDir, expectedSkillNames)
-		return nil
-	})
-	owned := filepath.Join(home, ".agents", "skills", expectedSkillNames[6], "SKILL.md")
-	renameWithinRoot = func(root *os.Root, oldName, newName string) error {
-		if err := os.MkdirAll(filepath.Dir(owned), 0o755); err != nil {
-			t.Error(err)
-		}
-		if err := os.WriteFile(owned, []byte("mine\n"), 0o644); err != nil {
-			t.Error(err)
-		}
-		return root.Rename(oldName, newName)
-	}
-	if err := runInstallCommand(t); err == nil {
-		t.Fatal("the install succeeded over a new skill of the user")
-	}
-	entries, err := os.ReadDir(filepath.Join(home, ".agents", "skills"))
-	if data, readErr := os.ReadFile(owned); readErr != nil || string(data) != "mine\n" || err != nil || len(entries) != 1 {
-		t.Fatalf("data = %q, %v; skills = %v, %v; want only the user's skill", data, readErr, entries, err)
+func TestInstallSkillsKeepsASkillThatChangesDuringTheInstall(t *testing.T) {
+	name := expectedSkillNames[6]
+	for _, test := range []struct {
+		name      string
+		installed bool
+	}{
+		{"new skill", false},
+		{"edit while asc moves its own skill", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			home := installFixture(t, func(paths gitIsolationPaths) error {
+				populatePinnedSkillsFixture(t, paths.sourceDir, expectedSkillNames)
+				return nil
+			})
+			skills := filepath.Join(home, ".agents", "skills")
+			owned := filepath.Join(skills, name, "SKILL.md")
+			if err := os.MkdirAll(skills, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if test.installed {
+				if err := os.Mkdir(filepath.Dir(owned), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(filepath.Dir(owned), "old-only.txt"), []byte("old\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				writeSkillLockFixture(t, home, `{"version":3,"skills":{"`+name+`":{"source":"rorkai/app-store-connect-cli-skills","skillFolderHash":"ed370e9192b7f7519dee7e11cef0607ed61167d5"}}}`)
+			}
+			written := false
+			renameWithinRoot = func(root *os.Root, oldName, newName string) error {
+				if !written && (!test.installed || oldName == name) {
+					written = true
+					if err := os.MkdirAll(filepath.Dir(owned), 0o755); err != nil {
+						t.Error(err)
+					}
+					if err := os.WriteFile(owned, []byte("mine\n"), 0o644); err != nil {
+						t.Error(err)
+					}
+				}
+				return root.Rename(oldName, newName)
+			}
+			if err := runInstallCommand(t); err == nil || !strings.Contains(err.Error(), filepath.Dir(owned)) {
+				t.Fatalf("error = %v, want the path of the user's skill", err)
+			}
+			entries, err := os.ReadDir(skills)
+			if data, readErr := os.ReadFile(owned); readErr != nil || string(data) != "mine\n" || err != nil || len(entries) != 1 {
+				t.Fatalf("data = %q, %v; skills = %v, %v; want only the user's skill", data, readErr, entries, err)
+			}
+		})
 	}
 }
 
@@ -438,7 +466,7 @@ func TestInstallSkillPackRollsBackEveryReplacementOnPartialFailure(t *testing.T)
 
 	names := append([]string(nil), expectedSkillNames...)
 	sort.Strings(names)
-	err = installSkillPack(context.Background(), source, destination, names, func(string) error { return nil })
+	err = installSkillPack(context.Background(), source, destination, names, func(*os.Root, string) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "injected install failure") {
 		t.Fatalf("error = %v, want injected partial failure", err)
 	}
@@ -498,7 +526,7 @@ func TestInstallSkillPackPreservesBackupWhenRollbackRestoreFails(t *testing.T) {
 
 	names := append([]string(nil), expectedSkillNames...)
 	sort.Strings(names)
-	err = installSkillPack(context.Background(), source, destination, names, func(string) error { return nil })
+	err = installSkillPack(context.Background(), source, destination, names, func(*os.Root, string) error { return nil })
 	if err == nil {
 		t.Fatal("expected rollback failure")
 	}
