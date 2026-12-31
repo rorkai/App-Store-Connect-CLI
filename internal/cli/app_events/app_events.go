@@ -331,6 +331,7 @@ func newAppEventsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	end := fs.String("end", "", "Event end time (RFC3339)")
 	publishStart := fs.String("publish-start", "", "Publish start time (RFC3339; required with a schedule), no later than --start and at most 14 days before it")
 	territories := shared.BindOnceCSVFlag(fs, "territories", "Territory codes (comma-separated; required with a schedule); all is supported only by create")
+	shared.ReplacingListFlags(fs, "territories")
 	deepLink := fs.String("deep-link", "", "URL that Open on the event card leads to; App Store Connect asks for one before review")
 	purchaseRequirement := fs.String("purchase-requirement", "", "Purchase requirement (currently supported: "+supportedAppEventPurchaseRequirementValues()+")")
 	primaryLocale := fs.String("primary-locale", "", "Primary locale (e.g., en-US)")

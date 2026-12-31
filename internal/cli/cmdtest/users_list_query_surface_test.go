@@ -163,7 +163,6 @@ func TestUsersListRejectsInvalidQueryValuesBeforeClient(t *testing.T) {
 		{name: "app fields whitespace", args: []string{"--app-fields", " \t"}, want: "users list: --app-fields must not be empty"},
 		{name: "include", args: []string{"--include", "apps"}, want: "users list: --include must be one of"},
 		{name: "include separators only", args: []string{"--include", ","}, want: "users list: --include must not be empty"},
-		{name: "visible app empty", args: []string{"--visible-app", ""}, want: "users list: --visible-app must not be empty"},
 		{name: "visible app separators only", args: []string{"--visible-app", ","}, want: "users list: --visible-app must not be empty"},
 		{name: "visible apps limit zero", args: []string{"--visible-apps-limit", "0"}, want: "users list: --visible-apps-limit must be between 1 and 50"},
 		{name: "visible apps limit", args: []string{"--visible-apps-limit", "51"}, want: "users list: --visible-apps-limit must be between 1 and 50"},

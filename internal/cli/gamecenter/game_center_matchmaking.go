@@ -164,6 +164,7 @@ func newGameCenterMatchmakingQueuesUpdateCommand(d *shared.Deps) *ffcli.Command 
 	ruleSetID := shared.BindResourceIDFlag(fs, "rule-set-id", "gameCenterMatchmakingRuleSets", "Matchmaking rule set ID")
 	experimentRuleSetID := shared.BindResourceIDFlag(fs, "experiment-rule-set-id", "gameCenterMatchmakingRuleSets", "Experiment rule set ID")
 	classicBundleIDs := shared.BindOnceCSVFlag(fs, "classic-bundle-ids", "Comma-separated bundle IDs for classic matchmaking")
+	shared.ReplacingListFlags(fs, "classic-bundle-ids")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

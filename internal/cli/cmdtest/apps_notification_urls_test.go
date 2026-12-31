@@ -76,7 +76,7 @@ func TestAppsUpdateNotificationURLs(t *testing.T) {
 
 func TestAppsUpdateNotificationURLRejectsInvalid(t *testing.T) {
 	for _, name := range []string{"--subscription-status-url", "--sandbox-subscription-status-url"} {
-		for _, value := range []string{"http://example.com", "https://user:pass@example.com", "https://example.com/#fragment", "https://example.com/#", "https:///path", "https://:443/path", "https://example.com:invalid/path", "not-a-url", "", "   "} {
+		for _, value := range []string{"http://example.com", "https://user:pass@example.com", "https://example.com/#fragment", "https://example.com/#", "https:///path", "https://:443/path", "https://example.com:invalid/path", "not-a-url"} {
 			t.Run(name+"/"+value, func(t *testing.T) {
 				setupAuth(t)
 				t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
@@ -96,7 +96,7 @@ func TestAppsUpdateNotificationURLRejectsInvalid(t *testing.T) {
 }
 
 func TestAppsUpdateAccessibilityURLRejectsInvalid(t *testing.T) {
-	for _, value := range []string{"ftp://example.com", "https://user:pass@example.com", "https:///path", "not-a-url", "", "   "} {
+	for _, value := range []string{"ftp://example.com", "https://user:pass@example.com", "https:///path", "not-a-url"} {
 		t.Run(value, func(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")

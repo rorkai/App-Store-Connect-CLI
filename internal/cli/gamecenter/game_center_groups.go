@@ -233,6 +233,7 @@ func newGameCenterGroupAchievementsSetCommand(d *shared.Deps) *ffcli.Command {
 
 	groupID := shared.BindResourceIDFlag(fs, "group-id", "gameCenterGroups", "Game Center group ID")
 	ids := shared.BindOnceCSVFlag(fs, "ids", "Comma-separated achievement IDs")
+	shared.ReplacingListFlags(fs, "ids")
 	v2 := fs.Bool("v2", false, "Use v2 relationships endpoint")
 	confirm := fs.Bool("confirm", false, "Confirm replacing all relationships (required)")
 	output := d.BindOutputFlags(fs)
@@ -344,6 +345,7 @@ func newGameCenterGroupLeaderboardsSetCommand(d *shared.Deps) *ffcli.Command {
 
 	groupID := shared.BindResourceIDFlag(fs, "group-id", "gameCenterGroups", "Game Center group ID")
 	ids := shared.BindOnceCSVFlag(fs, "ids", "Comma-separated leaderboard IDs")
+	shared.ReplacingListFlags(fs, "ids")
 	v2 := fs.Bool("v2", false, "Use v2 relationships endpoint")
 	confirm := fs.Bool("confirm", false, "Confirm replacing all relationships (required)")
 	output := d.BindOutputFlags(fs)

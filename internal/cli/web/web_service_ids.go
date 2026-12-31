@@ -495,6 +495,7 @@ func newWebServiceIDsDomainsSetCommand(d *shared.Deps) *ffcli.Command {
 	serviceID := fs.String("service-id", "", "Services ID resource ID")
 	domain := shared.OnceCSVFlag(fs, "domain", "", "Complete comma-separated list of DNS hostnames")
 	returnURL := shared.OnceCSVFlag(fs, "return-url", "", "Complete comma-separated list of HTTPS return URLs")
+	shared.ReplacingListFlags(fs, "domain", "return-url")
 	confirm := fs.Bool("confirm", false, "Confirm replacing the domain and return URL lists")
 	authFlags := bindWebSessionFlags(fs)
 	portalFlags := bindDeveloperPortalFlags(fs)

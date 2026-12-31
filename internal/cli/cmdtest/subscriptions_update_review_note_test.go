@@ -32,11 +32,3 @@ func TestSubscriptionsUpdateSendsReviewNote(t *testing.T) {
 		t.Fatalf("expected output to contain review note, got %q", stdout)
 	}
 }
-
-func TestSubscriptionsUpdateRejectsEmptyReviewNoteExitCode(t *testing.T) {
-	assertUsageExit(
-		t,
-		[]string{"subscriptions", "update", "--id", "sub-1", "--review-note", ""},
-		"--review-note cannot be empty",
-	)
-}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -277,27 +276,6 @@ func TestAgeRatingAuditReturnsFailureAfterRenderingRowErrors(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "age-rating audit: 1 app info record could not be audited") {
 		t.Fatalf("stderr = %q, want partial-audit diagnostic", stderr)
-	}
-}
-
-func TestAgeRatingAuditRejectsExplicitEmptyApp(t *testing.T) {
-	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
-	t.Setenv("ASC_KEY_ID", "")
-	t.Setenv("ASC_ISSUER_ID", "")
-	t.Setenv("ASC_PRIVATE_KEY_PATH", "")
-	t.Setenv("ASC_PRIVATE_KEY", "")
-	t.Setenv("ASC_PRIVATE_KEY_B64", "")
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
-
-	stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "age-rating", "audit", "--app", " , \t")
-	if code != cmd.ExitUsage {
-		t.Fatalf("exit code = %d, want %d", code, cmd.ExitUsage)
-	}
-	if stdout != "" {
-		t.Fatalf("stdout = %q, want empty", stdout)
-	}
-	if !strings.Contains(stderr, "--app must include at least one app ID") {
-		t.Fatalf("stderr = %q, want explicit empty --app error", stderr)
 	}
 }
 

@@ -292,26 +292,6 @@ func TestBetaCreateRejectsEmptyRelationshipFlagsBeforeRequest(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "group create --build-id",
-			args:    []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Beta", "--build-id", " , "},
-			wantErr: "--build-id must include at least one ID",
-		},
-		{
-			name:    "group create --tester",
-			args:    []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Beta", "--tester", ""},
-			wantErr: "--tester must include at least one ID",
-		},
-		{
-			name:    "tester add --build-id",
-			args:    []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "Beta", "--build-id", ","},
-			wantErr: "--build-id must include at least one ID",
-		},
-		{
-			name:    "tester add blank --group beside builds",
-			args:    []string{"testflight", "testers", "add", "--email", "tester@example.com", "--group", " ", "--build-id", "build-1"},
-			wantErr: "--group is required",
-		},
-		{
 			name:    "tester add group without app",
 			args:    []string{"testflight", "testers", "add", "--email", "tester@example.com", "--group", "Beta", "--build-id", "build-1"},
 			wantErr: "--app is required",

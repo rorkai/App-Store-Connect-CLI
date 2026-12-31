@@ -357,6 +357,7 @@ func newAppsInfoEditCommand(d *shared.Deps) *ffcli.Command {
 	marketingURL := fs.String("marketing-url", "", "Marketing URL")
 	promotionalText := fs.String("promotional-text", "", "Promotional text")
 	whatsNew := fs.String("whats-new", "", "What's New text")
+	shared.AllowBlankFlags(fs, "description", "keywords", "support-url", "marketing-url", "promotional-text", "whats-new")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

@@ -710,6 +710,7 @@ func newLocalizationsDownloadCommand(d *shared.Deps) *ffcli.Command {
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", "Start from a links.next URL")
 	fs.Bool("paginate", false, "Fetch all pages (always on; kept for compatibility)")
+	shared.AllowBlankFlags(fs, "locale")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

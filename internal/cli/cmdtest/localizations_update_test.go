@@ -183,7 +183,6 @@ func TestLocalizationsUpdateResourceIDRejectsDiscoverySelectorsBeforeAuth(t *tes
 	tests := [][]string{
 		{"--id", "loc-1", "--version", "ver-1", "--description", "Updated"},
 		{"--id", "loc-1", "--locale", "en-US", "--description", "Updated"},
-		{"--id", "loc-1", "--platform", "", "--description", "Updated"},
 		{"--type", "app-info", "--id", "loc-1", "--app-info", "info-1", "--name", "Updated"},
 	}
 

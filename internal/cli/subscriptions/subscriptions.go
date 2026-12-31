@@ -822,6 +822,7 @@ func newSubscriptionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs.Var(&groupLevel, "group-level", "Subscription ordering level (positive integer)")
 	familySharable := fs.Bool("family-sharable", false, "Enable Family Sharing (cannot be undone)")
 	marketSettings := shared.OnceCSVFlag(fs, "market-settings", "", "Markets (comma-separated): APP_STORE, APPLE_SCHOOL, APPLE_BUSINESS")
+	shared.ReplacingListFlags(fs, "market-settings")
 	multiSeatStatus := fs.String("multi-seat-status", "", "Multi-seat status: ENABLED, DISABLED (Apple default: ENABLED)")
 	output := d.BindOutputFlags(fs)
 
@@ -2316,6 +2317,7 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 	subID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
 	territories := shared.OnceCSVFlag(fs, "territories", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
+	shared.ReplacingListFlags(fs, "territories")
 	lastBool := &lastVisitedBoolFlag{}
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
 	excludeTerritories := shared.BindExcludeTerritoriesFlag(fs)

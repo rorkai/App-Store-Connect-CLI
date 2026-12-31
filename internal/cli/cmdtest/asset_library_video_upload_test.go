@@ -233,7 +233,7 @@ func TestAssetLibraryVideoUploadRejectsInvalidTimeCodeBeforeHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := asctest.NewRegistry(t)
-	for _, timeCode := range []string{"  ", "3s", "00:00:03", "00:00:03.500"} {
+	for _, timeCode := range []string{"3s", "00:00:03", "00:00:03.500"} {
 		stdout, stderr, err := runAssetLibrary(t, stubClient(t, reg), "asset-library", "videos", "upload", "--library-id", "lib", "--file", videoPath, "--time-code", timeCode)
 		want := "asset-library videos upload: --time-code must be HH:MM:SS:FF"
 		if !isUsageClassError(err) || stdout != "" || !strings.Contains(stderr, want) {

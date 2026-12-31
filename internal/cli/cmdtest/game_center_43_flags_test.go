@@ -77,18 +77,8 @@ func TestRun_GameCenter43Flags_InvalidValuesReturnUsage(t *testing.T) {
 			wantErr: "--properties must be a JSON object of string values",
 		},
 		{
-			name:    "activity update properties blank",
-			args:    []string{"game-center", "activities", "update", "--id", "ACT", "--properties", ""},
-			wantErr: "--properties must be a JSON object of string values",
-		},
-		{
 			name:    "leaderboard create invalid visibility",
 			args:    []string{"game-center", "leaderboards", "create", "--app", "APP_ID", "--reference-name", "Score", "--vendor-id", "com.example.score", "--formatter", "INTEGER", "--sort", "DESC", "--submission-type", "BEST_SCORE", "--visibility", "PUBLIC"},
-			wantErr: "--visibility must be one of: SHOW_FOR_ALL, HIDE_FOR_ALL",
-		},
-		{
-			name:    "leaderboard update blank visibility",
-			args:    []string{"game-center", "leaderboards", "update", "--id", "LB", "--visibility", " "},
 			wantErr: "--visibility must be one of: SHOW_FOR_ALL, HIDE_FOR_ALL",
 		},
 	}

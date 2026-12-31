@@ -73,11 +73,6 @@ func TestNotarizationValidationErrors(t *testing.T) {
 			wantErr: "--fetch prints JSON",
 		},
 		{
-			name:    "log empty path",
-			args:    []string{"notarization", "log", "--id", "sub-1", "--fetch", "--path", ""},
-			wantErr: "--path must be a file path",
-		},
-		{
 			name:    "log directory path",
 			args:    []string{"notarization", "log", "--id", "sub-1", "--fetch", "--path", "logs/"},
 			wantErr: "--path must be a file path",

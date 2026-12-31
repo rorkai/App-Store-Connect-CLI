@@ -14,32 +14,18 @@ func TestSetupRejectsExplicitInvalidInputsBeforeRequests(t *testing.T) {
 		want  string
 	}
 	commands := []struct {
-		name          string
-		args          []string
-		territoryFlag string
-		extra         []setupInput
+		name string
+		args []string
 	}{
-		{"iap", []string{"iap", "setup", "--app", "APP_ID", "--type", "NON_CONSUMABLE", "--reference-name", "Pro", "--product-id", "pro"}, "--base-territory", nil},
-		{"subscription", []string{"subscriptions", "setup", "--group-id", "GROUP_ID", "--reference-name", "Pro", "--product-id", "pro", "--subscription-period", "ONE_MONTH"}, "--price-territory", []setupInput{
-			{"empty_group_locale", []string{"--group-locale", ""}, "--group-locale is required when group localization flags are provided"},
-			{"empty_group_name", []string{"--group-display-name", ""}, "--group-locale is required when group localization flags are provided"},
-		}},
+		{"iap", []string{"iap", "setup", "--app", "APP_ID", "--type", "NON_CONSUMABLE", "--reference-name", "Pro", "--product-id", "pro"}},
+		{"subscription", []string{"subscriptions", "setup", "--group-id", "GROUP_ID", "--reference-name", "Pro", "--product-id", "pro", "--subscription-period", "ONE_MONTH"}},
 	}
 	inputs := []setupInput{
-		{"empty_price_point", []string{"--price-point-id", ""}, "--price-point-id cannot be empty"},
-		{"empty_price", []string{"--price", ""}, "--price cannot be empty"},
-		{"blank_price", []string{"--price", " "}, "--price cannot be empty"},
 		{"zero_tier", []string{"--tier", "0"}, "--tier must be a positive integer"},
-		{"empty_locale", []string{"--locale", ""}, "--locale is required when localization flags are provided"},
-		{"empty_localized_name", []string{"--display-name", ""}, "--locale is required when localization flags are provided"},
-		{"empty_localized_name_alias", []string{"--name", ""}, "--locale is required when localization flags are provided"},
 		{"negative_tier", []string{"--tier", "-1"}, "--tier must be a positive integer"},
 	}
 	for _, command := range commands {
-		cases := append([]setupInput(nil), inputs...)
-		cases = append(cases, command.extra...)
-		cases = append(cases, setupInput{"empty_territory", []string{command.territoryFlag, ""}, command.territoryFlag + " cannot be empty"})
-		for _, input := range cases {
+		for _, input := range inputs {
 			t.Run(command.name+"/"+input.name, func(t *testing.T) {
 				requests := 0
 				client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {

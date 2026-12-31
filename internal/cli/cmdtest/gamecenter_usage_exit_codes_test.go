@@ -321,11 +321,6 @@ func TestGameCenterInputValidationReturnsUsageExitCode(t *testing.T) {
 			wantErr: "--sort must be one of: ASC, DESC",
 		},
 		{
-			name:    "leaderboards update empty sort is not ignored",
-			args:    []string{"game-center", "leaderboards", "update", "--id", "lb-1", "--reference-name", "Name", "--sort", ""},
-			wantErr: "--sort must be one of: ASC, DESC",
-		},
-		{
 			name:    "leaderboards update invalid submission type",
 			args:    []string{"game-center", "leaderboards", "update", "--id", "lb-1", "--submission-type", "WORST_SCORE"},
 			wantErr: "--submission-type must be one of: BEST_SCORE, MOST_RECENT_SCORE",

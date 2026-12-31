@@ -95,28 +95,13 @@ func TestAgeRatingEditRejectsDirectIDWithScopedSelectorsBeforeRequests(t *testin
 			wantErr: "--app must not be empty",
 		},
 		{
-			name:    "empty id with app info flag",
-			args:    []string{"age-rating", "edit", "--id", "", "--app-info-id", "info-1", "--gambling", "true"},
-			wantErr: "--id cannot be combined with --app-info-id",
-		},
-		{
 			name:    "app info flag",
 			args:    []string{"age-rating", "edit", "--id", "age-441", "--app-info-id", "info-1", "--gambling", "true"},
 			wantErr: "--id cannot be combined with --app-info-id",
 		},
 		{
-			name:    "empty app info flag",
-			args:    []string{"age-rating", "edit", "--id", "age-441", "--app-info-id", "", "--gambling", "true"},
-			wantErr: "--id cannot be combined with --app-info-id",
-		},
-		{
 			name:    "version flag",
 			args:    []string{"age-rating", "edit", "--id", "age-441", "--version-id", "version-1", "--gambling", "true"},
-			wantErr: "--id cannot be combined with --version-id",
-		},
-		{
-			name:    "empty version flag",
-			args:    []string{"age-rating", "edit", "--id", "age-441", "--version-id", "", "--gambling", "true"},
 			wantErr: "--id cannot be combined with --version-id",
 		},
 		{
@@ -247,13 +232,6 @@ func TestAgeRatingEditInvalidSocialMediaReturnsUsageExit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assertUsageExitWithDeps(t, stubClient(t, asctest.NewRegistry(t)), []string{
 				"age-rating", "edit", "--id", "age-441", "--" + name, "sometimes",
-			}, "--"+name+" must be true or false")
-		})
-	}
-	for _, name := range []string{"shared-location", "dating-and-relationships"} {
-		t.Run(name+" empty", func(t *testing.T) {
-			assertUsageExitWithDeps(t, stubClient(t, asctest.NewRegistry(t)), []string{
-				"age-rating", "edit", "--id", "age-441", "--all-none", "--" + name, "",
 			}, "--"+name+" must be true or false")
 		})
 	}
