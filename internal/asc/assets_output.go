@@ -27,6 +27,7 @@ type AppScreenshotLocalizationListResult struct {
 type AppScreenshotListResult struct {
 	VersionLocalizationID string                                `json:"versionLocalizationId"`
 	Locale                string                                `json:"locale,omitempty"`
+	ScreenshotCount       int                                   `json:"screenshotCount"`
 	Sets                  []AppScreenshotSetWithScreenshots     `json:"sets"`
 	Localizations         []AppScreenshotLocalizationListResult `json:"localizations,omitempty"`
 }

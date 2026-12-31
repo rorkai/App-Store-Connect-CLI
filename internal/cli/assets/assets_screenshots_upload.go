@@ -70,7 +70,28 @@ func suggestScreenshotDisplayTypes(value string) string {
 	if exact := device + digits; digits != "" && slices.Contains(family, exact) {
 		return "; use " + exact
 	}
+	// IPAD_129 stands for the one current type of that size, IPAD_PRO_3GEN_129.
+	// The 12.9-inch and 13-inch iPads share it.
+	if device == "APP_IPAD_" && digits == "13" {
+		digits = "129"
+	}
+	if digits != "" {
+		matches := slices.DeleteFunc(slices.Clone(family), func(displayType string) bool {
+			return !strings.HasSuffix(displayType, "_"+digits)
+		})
+		if len(matches) == 1 {
+			return "; use " + matches[0]
+		}
+	}
 	return "; use one of " + strings.Join(family, ", ")
+}
+
+// warnSupersededDisplayType names the current display type when --device-type
+// is the older slot of the same size.
+func warnSupersededDisplayType(d *shared.Deps, displayType string) {
+	if successor, ok := screenshotcatalog.SupersededDisplayType(displayType); ok {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: --device-type %s is the screenshot set of an older device; for current devices use %s, which takes the same images.\n", strings.TrimPrefix(displayType, "APP_"), strings.TrimPrefix(successor, "APP_"))
+	}
 }
 
 func validateScreenshotDimensions(files []string, displayType string) error {
