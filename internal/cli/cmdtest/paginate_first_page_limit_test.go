@@ -35,6 +35,13 @@ func TestPaginateRequestsMaxLimitOnFirstPage(t *testing.T) {
 		{[]string{"localizations", "search-keywords", "list", "--localization-id", "loc-1"}, "/v1/appStoreVersionLocalizations/loc-1/searchKeywords", "200"},
 		{[]string{"product-pages", "custom-pages", "localizations", "search-keywords", "list", "--localization-id", "loc-1"}, "/v1/appCustomProductPageLocalizations/loc-1/searchKeywords", "200"},
 		{[]string{"subscriptions", "versions", "images", "list", "--version-id", "ver-1", "--limit", "7"}, "/v1/subscriptionVersions/ver-1/images", "7"},
+		{[]string{"devices", "list", "--limit", "7"}, "/v1/devices", "7"},
+		{[]string{"builds", "list", "--app", "123456789", "--limit", "7"}, "/v1/builds", "7&include=preReleaseVersion"},
+		{[]string{"categories", "subcategories", "--category-id", "GAMES", "--limit", "7"}, "/v1/appCategories/GAMES/subcategories", "7"},
+		{[]string{"iap", "pricing", "price-points", "list", "--iap-id", "9000000001", "--limit", "7"}, "/v2/inAppPurchases/9000000001/pricePoints", "7"},
+		{[]string{"iap", "pricing", "price-points", "list", "--iap-id", "9000000001"}, "/v2/inAppPurchases/9000000001/pricePoints", "8000"},
+		{[]string{"subscriptions", "pricing", "price-points", "list", "--subscription-id", "8000000001", "--limit", "7"}, "/v1/subscriptions/8000000001/pricePoints", "7"},
+		{[]string{"subscriptions", "pricing", "price-points", "list", "--subscription-id", "8000000001", "--stream", "--limit", "7"}, "/v1/subscriptions/8000000001/pricePoints", "7"},
 	}
 
 	for _, test := range tests {

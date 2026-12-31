@@ -104,7 +104,7 @@ Examples:
 
 			if *paginate {
 				// Fetch first page with limit set for consistent pagination
-				paginateOpts := append(opts, asc.Limit[asc.PreReleaseVersionsOption](200))
+				paginateOpts := append([]asc.PreReleaseVersionsOption{asc.Limit[asc.PreReleaseVersionsOption](200)}, opts...)
 				firstPage, err := client.GetPreReleaseVersions(requestCtx, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("pre-release-versions list: failed to fetch: %w", err)

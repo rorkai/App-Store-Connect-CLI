@@ -107,7 +107,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.PreReleaseVersionBuildsOption](200))
+				paginateOpts := append([]asc.PreReleaseVersionBuildsOption{asc.Limit[asc.PreReleaseVersionBuildsOption](200)}, opts...)
 				firstPage, err := client.GetPreReleaseVersionBuilds(requestCtx, idValue, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("pre-release-versions builds list: failed to fetch: %w", err)

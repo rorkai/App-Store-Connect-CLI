@@ -153,7 +153,7 @@ Examples:
 			defer cancel()
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.ReviewSubmissionItemsOption](200))
+				paginateOpts := append([]asc.ReviewSubmissionItemsOption{asc.Limit[asc.ReviewSubmissionItemsOption](200)}, opts...)
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

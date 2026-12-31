@@ -124,7 +124,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.PassTypeIDCertificatesOption](200))
+				paginateOpts := append([]asc.PassTypeIDCertificatesOption{asc.Limit[asc.PassTypeIDCertificatesOption](200)}, opts...)
 				firstPage, err := client.GetPassTypeIDCertificates(requestCtx, passTypeIDValue, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("pass-type-ids certificates list: failed to fetch: %w", err)
@@ -205,7 +205,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
+				paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
 				firstPage, err := client.GetPassTypeIDCertificatesRelationships(requestCtx, passTypeIDValue, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("pass-type-ids certificates view: failed to fetch: %w", err)

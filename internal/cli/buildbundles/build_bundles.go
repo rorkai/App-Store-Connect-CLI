@@ -287,7 +287,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.BetaAppClipInvocationsOption](200))
+				paginateOpts := append([]asc.BetaAppClipInvocationsOption{asc.Limit[asc.BetaAppClipInvocationsOption](200)}, opts...)
 				firstPage, err := client.GetBuildBundleBetaAppClipInvocations(requestCtx, buildBundleValue, paginateOpts...)
 				if err != nil {
 					if asc.IsNotFoundWithParent(err, asc.ResourceTypeBuildBundles) {

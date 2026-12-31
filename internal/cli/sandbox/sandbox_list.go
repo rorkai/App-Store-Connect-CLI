@@ -74,7 +74,7 @@ Examples:
 			// Sandbox testers use a different response type - need to handle separately
 			if *paginate {
 				// Fetch first page with limit set for consistent pagination
-				paginateOpts := append(opts, asc.Limit[asc.SandboxTestersOption](200))
+				paginateOpts := append([]asc.SandboxTestersOption{asc.Limit[asc.SandboxTestersOption](200)}, opts...)
 				firstPage, err := client.GetSandboxTesters(requestCtx, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("sandbox list: failed to fetch: %w", err)

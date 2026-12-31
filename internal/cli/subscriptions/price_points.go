@@ -1,6 +1,7 @@
 package subscriptions
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -192,7 +193,7 @@ Examples:
 				// Streaming mode: emit each page as a separate JSON line
 				paginateOpts := []asc.SubscriptionPricePointsOption{asc.WithSubscriptionPricePointsNextURL(*next)}
 				if strings.TrimSpace(*next) == "" {
-					paginateOpts = append(baseOpts, asc.WithSubscriptionPricePointsLimit(8000))
+					paginateOpts = append(baseOpts, asc.WithSubscriptionPricePointsLimit(cmp.Or(*limit, 8000)))
 				}
 				firstPageCtx, firstPageCancel := d.Timeout(ctx)
 				page, err := client.GetSubscriptionPricePoints(firstPageCtx, id, paginateOpts...)
@@ -225,7 +226,7 @@ Examples:
 			if *paginate {
 				paginateOpts := []asc.SubscriptionPricePointsOption{asc.WithSubscriptionPricePointsNextURL(*next)}
 				if strings.TrimSpace(*next) == "" {
-					paginateOpts = append(baseOpts, asc.WithSubscriptionPricePointsLimit(8000))
+					paginateOpts = append(baseOpts, asc.WithSubscriptionPricePointsLimit(cmp.Or(*limit, 8000)))
 				}
 				firstPageCtx, firstPageCancel := d.Timeout(ctx)
 				firstPage, err := client.GetSubscriptionPricePoints(firstPageCtx, id, paginateOpts...)

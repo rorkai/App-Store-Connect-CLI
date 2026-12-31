@@ -208,7 +208,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.GCLeaderboardsOption](200))
+				paginateOpts := append([]asc.GCLeaderboardsOption{asc.Limit[asc.GCLeaderboardsOption](200)}, opts...)
 				firstPage, err := client.GetGameCenterLeaderboards(requestCtx, gcDetailID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("game-center leaderboards list: failed to fetch: %w", err)

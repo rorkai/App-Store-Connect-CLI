@@ -89,7 +89,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
+				paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
 				firstPage, err := client.GetAppEventScreenshotsRelationships(requestCtx, resolvedLocalizationID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("app-events screenshots links: failed to fetch: %w", err)
@@ -169,7 +169,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppEventScreenshotsOption](200))
+				paginateOpts := append([]asc.AppEventScreenshotsOption{asc.Limit[asc.AppEventScreenshotsOption](200)}, opts...)
 				firstPage, err := client.GetAppEventScreenshots(requestCtx, resolvedLocalizationID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("app-events screenshots list: failed to fetch: %w", err)

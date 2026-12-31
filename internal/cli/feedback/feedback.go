@@ -149,7 +149,7 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 	}
 
 	if *flags.paginate {
-		paginateOpts := append(opts, asc.Limit[asc.FeedbackOption](200))
+		paginateOpts := append([]asc.FeedbackOption{asc.Limit[asc.FeedbackOption](200)}, opts...)
 		firstPage, err := client.GetFeedback(requestCtx, resolvedAppID, paginateOpts...)
 		if err != nil {
 			return fmt.Errorf("%s: failed to fetch: %w", prefix, err)

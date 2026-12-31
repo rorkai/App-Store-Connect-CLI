@@ -119,7 +119,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
+				paginateOpts := append([]asc.AppStoreVersionLocalizationsOption{asc.Limit[asc.AppStoreVersionLocalizationsOption](200)}, opts...)
 				firstPage, err := client.GetAppStoreVersionLocalizations(requestCtx, versionID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("build-localizations list: failed to fetch: %w", err)

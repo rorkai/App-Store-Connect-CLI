@@ -128,7 +128,7 @@ Examples:
 				}
 
 				if *paginate {
-					paginateOpts := append(opts, asc.Limit[asc.AppStoreVersionExperimentsV2Option](productPagesMaxLimit))
+					paginateOpts := append([]asc.AppStoreVersionExperimentsV2Option{asc.Limit[asc.AppStoreVersionExperimentsV2Option](productPagesMaxLimit)}, opts...)
 					firstPage, err := client.GetAppStoreVersionExperimentsV2(requestCtx, resolvedAppID, paginateOpts...)
 					if err != nil {
 						return fmt.Errorf("experiments list: failed to fetch: %w", err)
@@ -169,7 +169,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppStoreVersionExperimentsOption](productPagesMaxLimit))
+				paginateOpts := append([]asc.AppStoreVersionExperimentsOption{asc.Limit[asc.AppStoreVersionExperimentsOption](productPagesMaxLimit)}, opts...)
 				firstPage, err := client.GetAppStoreVersionExperiments(requestCtx, trimmedVersionID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("experiments list: failed to fetch: %w", err)

@@ -366,7 +366,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.WebhookDeliveriesOption](webhooksMaxLimit))
+				paginateOpts := append([]asc.WebhookDeliveriesOption{asc.Limit[asc.WebhookDeliveriesOption](webhooksMaxLimit)}, opts...)
 				firstPage, err := client.GetWebhookDeliveries(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("webhooks deliveries: failed to fetch: %w", err)
@@ -442,7 +442,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](webhooksMaxLimit))
+				paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](webhooksMaxLimit)}, opts...)
 				firstPage, err := client.GetWebhookDeliveriesRelationships(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("webhooks deliveries links: failed to fetch: %w", err)

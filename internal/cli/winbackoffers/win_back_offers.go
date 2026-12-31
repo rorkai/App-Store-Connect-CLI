@@ -193,7 +193,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.WinBackOffersOption](winBackOffersMaxLimit))
+				paginateOpts := append([]asc.WinBackOffersOption{asc.Limit[asc.WinBackOffersOption](winBackOffersMaxLimit)}, opts...)
 				firstPage, err := client.GetSubscriptionWinBackOffers(requestCtx, id, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("win-back-offers list: failed to fetch: %w", err)
@@ -816,7 +816,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.WinBackOfferPricesOption](winBackOffersMaxLimit))
+				paginateOpts := append([]asc.WinBackOfferPricesOption{asc.Limit[asc.WinBackOfferPricesOption](winBackOffersMaxLimit)}, opts...)
 				firstPage, err := client.GetWinBackOfferPrices(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("win-back-offers prices: failed to fetch: %w", err)

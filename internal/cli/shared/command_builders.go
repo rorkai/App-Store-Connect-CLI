@@ -178,8 +178,8 @@ type PaginatedListCommandConfig struct {
 	DirectIDType  string
 
 	LimitMax int
-	// PaginateIgnoresLimit makes --paginate request LimitMax items per page
-	// even when --limit is set.
+	// PaginateIgnoresLimit has no effect: --paginate requests pages of --limit
+	// items, or of LimitMax items when --limit is not set.
 	PaginateIgnoresLimit bool
 	// NoSpinner makes --paginate fetch without the stderr spinner. The first
 	// page's error is then wrapped with FetchErrorPrefix, later pages' errors
@@ -360,7 +360,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 
 		if *paginate {
 			firstPageLimit := *limit
-			if firstPageLimit == 0 || config.PaginateIgnoresLimit {
+			if firstPageLimit == 0 {
 				firstPageLimit = limitMax
 			}
 			fetchFirst := func(ctx context.Context) (asc.PaginatedResponse, error) {

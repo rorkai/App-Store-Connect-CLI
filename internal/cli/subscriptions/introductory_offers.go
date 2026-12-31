@@ -142,7 +142,7 @@ Examples:
 			if *paginate {
 				paginateOpts := opts
 				if strings.TrimSpace(*next) == "" {
-					paginateOpts = append(paginateOpts, asc.Limit[asc.SubscriptionIntroductoryOffersOption](200))
+					paginateOpts = append([]asc.SubscriptionIntroductoryOffersOption{asc.Limit[asc.SubscriptionIntroductoryOffersOption](200)}, paginateOpts...)
 				}
 				firstPage, err := client.GetSubscriptionIntroductoryOffers(requestCtx, id, paginateOpts...)
 				if err != nil {

@@ -483,7 +483,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.IAPPriceSchedulePricesOption](200))
+				paginateOpts := append([]asc.IAPPriceSchedulePricesOption{asc.Limit[asc.IAPPriceSchedulePricesOption](200)}, opts...)
 				firstPage, err := fetch(client, requestCtx, id, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("%s: failed to fetch: %w", cmdPath, err)

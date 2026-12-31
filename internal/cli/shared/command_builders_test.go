@@ -398,9 +398,9 @@ func TestBuildPaginatedListCommandOptions(t *testing.T) {
 			wantCalls: []builderTestCall{{parent: "parent-1", limit: 50}},
 		},
 		{
-			name:       "paginate requests full pages despite --limit",
+			name:       "paginate keeps --limit as the page size",
 			args:       []string{"--id", "parent-1", "--paginate", "--limit", "50"},
-			wantCalls:  []builderTestCall{{parent: "parent-1", limit: 200}, {parent: "parent-1", next: secondPageURL}},
+			wantCalls:  []builderTestCall{{parent: "parent-1", limit: 50}, {parent: "parent-1", next: secondPageURL}},
 			wantStdout: `{"data":[{"id":"item-1"},{"id":"item-2"}],"links":{}}` + "\n",
 		},
 		{

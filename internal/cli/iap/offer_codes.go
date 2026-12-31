@@ -95,7 +95,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.IAPOfferCodesOption](200))
+				paginateOpts := append([]asc.IAPOfferCodesOption{asc.Limit[asc.IAPOfferCodesOption](200)}, opts...)
 				firstPage, err := client.GetInAppPurchaseOfferCodes(requestCtx, iapValue, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("iap offer-codes list: failed to fetch: %w", err)

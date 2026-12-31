@@ -119,7 +119,7 @@ Examples:
 			if *paginate {
 				paginateOpts := opts
 				if nextValue == "" {
-					paginateOpts = append(paginateOpts, asc.Limit[asc.CustomerReviewSummarizationsOption](200))
+					paginateOpts = append([]asc.CustomerReviewSummarizationsOption{asc.Limit[asc.CustomerReviewSummarizationsOption](200)}, paginateOpts...)
 				}
 				summaries, err := d.PaginateWithSpinner(
 					requestCtx,

@@ -114,7 +114,7 @@ Examples:
 			}
 			fetchAllPages := *paginate || versionFilter != ""
 			if fetchAllPages {
-				opts = append(opts, asc.Limit[asc.ReviewSubmissionsOption](200))
+				opts = append([]asc.ReviewSubmissionsOption{asc.Limit[asc.ReviewSubmissionsOption](200)}, opts...)
 			}
 
 			submissions, versionContexts, morePages, err := fetchReviewSubmissions(requestCtx, d, client, resolvedAppID, opts, fetchAllPages)

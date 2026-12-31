@@ -95,7 +95,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
+				paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
 				firstPage, err := client.GetAppEventVideoClipsRelationships(requestCtx, resolvedLocalizationID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("app-events video-clips links: failed to fetch: %w", err)
@@ -175,7 +175,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppEventVideoClipsOption](200))
+				paginateOpts := append([]asc.AppEventVideoClipsOption{asc.Limit[asc.AppEventVideoClipsOption](200)}, opts...)
 				firstPage, err := client.GetAppEventVideoClips(requestCtx, resolvedLocalizationID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("app-events video-clips list: failed to fetch: %w", err)

@@ -146,7 +146,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.BetaTesterUsagesOption](200))
+				paginateOpts := append([]asc.BetaTesterUsagesOption{asc.Limit[asc.BetaTesterUsagesOption](200)}, opts...)
 				firstPage, err := client.GetAppBetaTesterUsagesMetrics(requestCtx, resolvedAppID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("testflight metrics beta-tester-usages: failed to fetch: %w", err)

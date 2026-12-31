@@ -164,7 +164,7 @@ Examples:
 				}
 
 				if *paginate {
-					paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
+					paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
 					resp, err := d.PaginateWithSpinner(
 						requestCtx,
 						func(ctx context.Context) (asc.PaginatedResponse, error) {

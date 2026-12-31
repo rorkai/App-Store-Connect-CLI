@@ -125,7 +125,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.TerritoriesOption](200))
+				paginateOpts := append([]asc.TerritoriesOption{asc.Limit[asc.TerritoriesOption](200)}, opts...)
 				firstPage, err := client.GetTerritories(requestCtx, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("pricing territories list: failed to fetch: %w", err)
@@ -229,7 +229,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.PricePointsOption](200))
+				paginateOpts := append([]asc.PricePointsOption{asc.Limit[asc.PricePointsOption](200)}, opts...)
 				firstPage, err := client.GetAppPricePoints(requestCtx, resolvedAppID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("pricing price-points: failed to fetch: %w", err)
@@ -548,7 +548,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppPriceSchedulePricesOption](200))
+				paginateOpts := append([]asc.AppPriceSchedulePricesOption{asc.Limit[asc.AppPriceSchedulePricesOption](200)}, opts...)
 				firstPage, err := fetch(client, requestCtx, trimmedScheduleID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("%s: %w", cmdPath, scheduleReadError(err))

@@ -147,7 +147,7 @@ func executeReviewsList(ctx context.Context, d *shared.Deps, appID, output strin
 	opts = append(opts, asc.Limit[asc.ReviewOption](limit), asc.NextURL[asc.ReviewOption](next))
 
 	if paginate {
-		paginateOpts := append(opts, asc.Limit[asc.ReviewOption](200))
+		paginateOpts := append([]asc.ReviewOption{asc.Limit[asc.ReviewOption](200)}, opts...)
 		reviews, err := d.PaginateWithSpinner(
 			requestCtx,
 			func(ctx context.Context) (asc.PaginatedResponse, error) {

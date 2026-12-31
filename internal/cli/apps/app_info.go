@@ -278,7 +278,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
+				paginateOpts := append([]asc.AppStoreVersionLocalizationsOption{asc.Limit[asc.AppStoreVersionLocalizationsOption](200)}, opts...)
 				firstPage, err := client.GetAppStoreVersionLocalizations(readCtx, versionResourceID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("apps info view: failed to fetch: %w", err)

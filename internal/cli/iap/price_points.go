@@ -125,7 +125,12 @@ Examples:
 			}
 
 			if *paginate || priceFilter.HasFilter() {
-				paginateOpts := append(opts, asc.Limit[asc.IAPPricePointsOption](8000))
+				paginateOpts := append([]asc.IAPPricePointsOption{asc.Limit[asc.IAPPricePointsOption](8000)}, opts...)
+				if !*paginate {
+					// A price filter prints matches from every page, so a small
+					// --limit would only add requests.
+					paginateOpts = append(paginateOpts, asc.Limit[asc.IAPPricePointsOption](8000))
+				}
 				firstPageCtx, firstPageCancel := d.Timeout(ctx)
 				firstPage, err := client.GetInAppPurchasePricePoints(firstPageCtx, iapValue, paginateOpts...)
 				firstPageCancel()

@@ -89,7 +89,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.PromotedPurchasesOption](200))
+				paginateOpts := append([]asc.PromotedPurchasesOption{asc.Limit[asc.PromotedPurchasesOption](200)}, opts...)
 				firstPage, err := client.GetAppPromotedPurchases(requestCtx, resolvedAppID, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("promoted-purchases list: failed to fetch: %w", err)

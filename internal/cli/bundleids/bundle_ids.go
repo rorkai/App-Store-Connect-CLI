@@ -172,7 +172,7 @@ Examples:
 			defer cancel()
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.BundleIDsOption](200))
+				paginateOpts := append([]asc.BundleIDsOption{asc.Limit[asc.BundleIDsOption](200)}, opts...)
 				firstPage, err := client.GetBundleIDs(requestCtx, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("bundle-ids list: failed to fetch: %w", err)

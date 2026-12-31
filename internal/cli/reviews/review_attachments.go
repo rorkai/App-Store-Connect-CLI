@@ -103,7 +103,7 @@ Examples:
 			if *paginate {
 				paginateOpts := opts
 				if nextValue == "" {
-					paginateOpts = append(paginateOpts, asc.Limit[asc.AppStoreReviewAttachmentsOption](200))
+					paginateOpts = append([]asc.AppStoreReviewAttachmentsOption{asc.Limit[asc.AppStoreReviewAttachmentsOption](200)}, paginateOpts...)
 				}
 				pages, err := d.PaginateWithSpinner(
 					requestCtx,

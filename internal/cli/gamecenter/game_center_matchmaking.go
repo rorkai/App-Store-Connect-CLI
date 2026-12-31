@@ -1205,7 +1205,7 @@ func runMetricsQueue(ctx context.Context, d *shared.Deps, name string, fs *flag.
 	}
 
 	if *paginate {
-		paginateOpts := append(opts, asc.Limit[asc.GCMatchmakingMetricsOption](200))
+		paginateOpts := append([]asc.GCMatchmakingMetricsOption{asc.Limit[asc.GCMatchmakingMetricsOption](200)}, opts...)
 		var firstPage asc.PaginatedResponse
 		var err error
 		if fetchRequests != nil {
@@ -1283,7 +1283,7 @@ func runMetricsRule(ctx context.Context, d *shared.Deps, name string, fs *flag.F
 	}
 
 	if *paginate {
-		paginateOpts := append(opts, asc.Limit[asc.GCMatchmakingMetricsOption](200))
+		paginateOpts := append([]asc.GCMatchmakingMetricsOption{asc.Limit[asc.GCMatchmakingMetricsOption](200)}, opts...)
 		firstPage, err := fetch(client, requestCtx, id, paginateOpts...)
 		if err != nil {
 			return fmt.Errorf("game-center matchmaking metrics %s: failed to fetch: %w", name, err)

@@ -477,7 +477,7 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 	}
 
 	if paginate {
-		paginateOpts := append(opts, asc.Limit[asc.AppsOption](200))
+		paginateOpts := append([]asc.AppsOption{asc.Limit[asc.AppsOption](200)}, opts...)
 		apps, err := d.PaginateWithSpinner(
 			requestCtx,
 			func(ctx context.Context) (asc.PaginatedResponse, error) {

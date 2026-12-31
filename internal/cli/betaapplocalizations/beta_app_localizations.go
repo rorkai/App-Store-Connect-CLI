@@ -99,7 +99,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.BetaAppLocalizationsOption](200))
+				paginateOpts := append([]asc.BetaAppLocalizationsOption{asc.Limit[asc.BetaAppLocalizationsOption](200)}, opts...)
 				firstPage, err := client.GetBetaAppLocalizations(requestCtx, paginateOpts...)
 				if err != nil {
 					return fmt.Errorf("beta-app-localizations list: failed to fetch: %w", err)

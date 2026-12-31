@@ -150,7 +150,7 @@ Examples:
 
 			if *global {
 				if *paginate {
-					paginateOpts := append(opts, asc.Limit[asc.ReviewSubmissionsOption](200))
+					paginateOpts := append([]asc.ReviewSubmissionsOption{asc.Limit[asc.ReviewSubmissionsOption](200)}, opts...)
 					resp, err := d.PaginateWithSpinner(
 						requestCtx,
 						func(ctx context.Context) (asc.PaginatedResponse, error) {
@@ -176,7 +176,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.ReviewSubmissionsOption](200))
+				paginateOpts := append([]asc.ReviewSubmissionsOption{asc.Limit[asc.ReviewSubmissionsOption](200)}, opts...)
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {
@@ -661,7 +661,7 @@ Examples:
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](200))
+				paginateOpts := append([]asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}, opts...)
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {
