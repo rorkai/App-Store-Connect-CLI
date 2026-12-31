@@ -336,8 +336,16 @@ func TestCreateAtKeepsAConfigSavedWhileWaitingForTheLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	waiting := make(chan struct{})
+	var once sync.Once
+	setUpdateTestHook(t, &lockBusyHook, func() { once.Do(func() { close(waiting) }) })
 	created := make(chan error, 1)
 	go func() { created <- CreateAt(path, &Config{}) }()
+	select {
+	case <-waiting:
+	case err := <-created:
+		t.Fatalf("CreateAt() = %v before the lock was free", err)
+	}
 	login := []byte(`{"key_id":"KEY"}`)
 	if err := writeConfigFile(path, login); err != nil {
 		t.Fatal(err)

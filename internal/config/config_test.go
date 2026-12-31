@@ -256,13 +256,14 @@ func TestPathEnvOverrideKeepsAnExistingFileNameWithSpaces(t *testing.T) {
 		t.Fatalf("Path() = %q, %v; want %q while no file has the spaced name", path, err, trimmed)
 	}
 
+	want := trimmed + " "
 	if runtime.GOOS == "windows" {
-		t.Skip("Windows drops trailing spaces in file names")
+		want = trimmed // Windows drops trailing spaces, so both names are one file.
 	}
-	if err := SaveAt(trimmed+" ", &Config{}); err != nil {
+	if err := SaveAt(want, &Config{}); err != nil {
 		t.Fatal(err)
 	}
-	if path, err := Path(); err != nil || path != trimmed+" " {
+	if path, err := Path(); err != nil || path != want {
 		t.Fatalf("Path() = %q, %v; want the file named exactly by ASC_CONFIG_PATH", path, err)
 	}
 }

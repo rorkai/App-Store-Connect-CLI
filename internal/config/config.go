@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -318,7 +319,8 @@ func OverridePath() (string, bool, error) {
 		return "", false, nil
 	}
 	// Surrounding spaces are usually a slip, unless a file has that exact name.
-	if raw != envPath && filepath.IsAbs(raw) {
+	// Windows drops trailing spaces, so both spellings are one file there.
+	if raw != envPath && filepath.IsAbs(raw) && runtime.GOOS != "windows" {
 		if _, err := os.Lstat(raw); err == nil {
 			envPath = raw
 		}
