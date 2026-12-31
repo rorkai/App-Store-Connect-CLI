@@ -175,7 +175,7 @@ Examples:
 					if showTargets {
 						addReviewItemExperimentTargets(requestCtx, d, client, submissionValue, items)
 					}
-					noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, items)
+					noteReviewItemsWithoutTarget(d, format, *fields, *next, includeNames, items)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -187,7 +187,7 @@ Examples:
 			if showTargets {
 				addReviewItemExperimentTargets(requestCtx, d, client, submissionValue, resp)
 			}
-			noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, resp)
+			noteReviewItemsWithoutTarget(d, format, *fields, *next, includeNames, resp)
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
@@ -196,11 +196,10 @@ Examples:
 
 // noteReviewItemsWithoutTarget names the --include values that were not asked
 // for when JSON items do not show what they are.
-func noteReviewItemsWithoutTarget(d *shared.Deps, format, fields, next, include string, resp *asc.ReviewSubmissionItemsResponse) {
+func noteReviewItemsWithoutTarget(d *shared.Deps, format, fields, next string, asked []string, resp *asc.ReviewSubmissionItemsResponse) {
 	if format != "json" || strings.TrimSpace(fields+next) != "" || resp == nil || !slices.ContainsFunc(resp.Data, reviewItemWithoutTarget) {
 		return
 	}
-	asked := shared.SplitCSV(include)
 	suggested := reviewSubmissionItemIncludesFor(asked)
 	if len(suggested) == len(asked) {
 		suggested = []string{"appStoreVersionExperimentV2"}

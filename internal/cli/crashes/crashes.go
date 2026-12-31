@@ -104,7 +104,7 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 	}
 	if err := shared.ValidateInclude(flags.include, "build", "tester"); err != nil {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\n\n", err)
-		return flag.ErrHelp
+		return shared.HelpErrorFor(err)
 	}
 	included, err := flags.includedFields.ResolveWith(d, prefix, *flags.next, shared.SplitCSV(*flags.include))
 	if err != nil {

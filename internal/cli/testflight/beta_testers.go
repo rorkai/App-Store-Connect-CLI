@@ -159,8 +159,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if err := shared.ValidateInclude(include, betaTesterIncludeValues...); err != nil {
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
-				return shared.InvalidValueUsageError("--include")
+				return d.UsageErr(err)
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, betaGroupTesterFieldsValues, "--fields")
 			if err != nil {
