@@ -946,6 +946,31 @@ func TestStableSelectorAlternateSelectorsBypassLookup(t *testing.T) {
 	}
 }
 
+func TestIAPReviewScreenshotViewChecksBothSelectors(t *testing.T) {
+	setupStableSelectorAuth(t)
+	for _, test := range []struct{ screenshotID, wantErr string }{
+		{screenshotID: "shot-1"},
+		{screenshotID: "shot-2", wantErr: "screenshot shot-2 is not the review screenshot of in-app purchase 9000000001"},
+	} {
+		t.Run(test.screenshotID, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/appStoreReviewScreenshot"), asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"shot-1"}}`))
+
+			stdout, _, err := runRootCommand(t, []string{"iap", "review-screenshots", "view", "--iap-id", "9000000001", "--screenshot-id", test.screenshotID})
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) || stdout != "" {
+				t.Fatalf("error = %v, stdout = %q, want %q and no output", err, stdout, test.wantErr)
+			}
+		})
+	}
+}
+
 func TestStableSelectorMissingAppContextShowsUsageError(t *testing.T) {
 	setupStableSelectorAuth(t)
 	t.Setenv("ASC_APP_ID", "")
