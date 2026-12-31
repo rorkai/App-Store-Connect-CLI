@@ -50,6 +50,7 @@ type runOptions struct {
 	MetadataDir                 string
 	CopyMetadataFrom            string
 	SelectedCopyFields          []string
+	WhatsNewCopyRequested       bool
 	RoutingCoverageFile         string
 	PreparedRoutingCoverageFile *routingcoveragecli.PreparedRoutingCoverageFile
 	Platform                    string
@@ -644,6 +645,9 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			SelectedFields:       append([]string(nil), opts.SelectedCopyFields...),
 			DryRun:               opts.DryRun,
 		})
+		if !opts.DryRun && !opts.WhatsNewCopyRequested {
+			shared.PrintCopiedWhatsNewNote(d.IO.ErrOut, copySummary, opts.AppID, opts.Version, versionID)
+		}
 		if copyErr != nil {
 			outcome := stepOutcome{}
 			if copySummary != nil {

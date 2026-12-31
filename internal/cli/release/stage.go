@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -186,6 +187,7 @@ Examples:
 				MetadataDir:                 trimmedMetadataDir,
 				CopyMetadataFrom:            trimmedCopyMetadataFrom,
 				SelectedCopyFields:          selectedCopyFields,
+				WhatsNewCopyRequested:       slices.Contains(copyFieldsValue, "whatsNew"),
 				RoutingCoverageFile:         trimmedRoutingCoverageFile,
 				PreparedRoutingCoverageFile: preparedRoutingCoverageFile,
 				Platform:                    normalizedPlatform,
