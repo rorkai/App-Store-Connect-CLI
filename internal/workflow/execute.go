@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,6 +26,12 @@ type RunOptions struct {
 	// exported before the run: the process environment and every workflow,
 	// step, and parameter value override them.
 	FileEnv map[string]string
+	// FlagEnv holds the root flags of this run as the variables a child asc
+	// reads. It overrides the process environment and FileEnv; workflow, step,
+	// and parameter values override it.
+	FlagEnv map[string]string
+	// ResumePrefix starts the printed resume command, "asc" when empty.
+	ResumePrefix string
 	// EnvFiles are the paths FileEnv was loaded from, in order. The resume
 	// command names them again, because their values are not persisted.
 	EnvFiles     []string
@@ -183,6 +190,7 @@ func Run(ctx context.Context, def *Definition, opts RunOptions) (*RunResult, err
 			fileEnv[k] = v
 		}
 	}
+	fileEnv = mergeEnv(fileEnv, opts.FlagEnv)
 	opts.FileEnv = fileEnv
 
 	r, err := newRunner(def, opts, result)
@@ -821,7 +829,7 @@ func (r *runner) resumeCommand() string {
 		return ""
 	}
 
-	parts := []string{"asc"}
+	parts := []string{cmp.Or(r.opts.ResumePrefix, "asc")}
 	if readonly.Enabled() {
 		parts = append(parts, "--"+readonly.FlagName)
 	}

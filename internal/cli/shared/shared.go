@@ -212,6 +212,19 @@ func RootFlagsForNextCommand() (args []string, ok bool) {
 	return args, true
 }
 
+// RootAuthEnvironment returns the explicitly set root authentication flags as
+// the environment variables that select the same account in a child asc.
+func RootAuthEnvironment() map[string]string {
+	env := map[string]string{}
+	if profile := strings.TrimSpace(selectedProfile); profile != "" {
+		env[profileEnvVar] = profile
+	}
+	if strictAuth {
+		env[strictAuthEnvVar] = "true"
+	}
+	return env
+}
+
 // NextCommandPrefix returns "asc" with the authentication flags a suggested
 // command needs to reach the same account. A profile that cannot be rendered
 // is left for the user to fill in.

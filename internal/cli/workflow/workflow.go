@@ -200,6 +200,12 @@ Environment files:
   Env files are not saved in run state; pass them again with --resume, as the
   printed resume command does.
 
+Authentication:
+  asc commands in steps and hooks use the --profile and --strict-auth of this
+  run. ASC_PROFILE or ASC_STRICT_AUTH in workflow env, step env, or a KEY:VALUE
+  param overrides the flag. Repeat the flags with --resume, as the printed
+  resume command does.
+
 Security note:
   Workflows intentionally execute arbitrary shell commands.
   Only run workflow files you trust (especially when using --file).
@@ -284,6 +290,8 @@ Examples:
 				WorkflowName: workflowName,
 				Params:       params,
 				FileEnv:      fileEnv,
+				FlagEnv:      shared.RootAuthEnvironment(),
+				ResumePrefix: shared.NextCommandPrefix(),
 				EnvFiles:     envFilePaths,
 				DryRun:       *dryRun,
 				WorkflowFile: absPath,
