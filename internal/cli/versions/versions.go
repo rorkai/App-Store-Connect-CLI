@@ -823,7 +823,7 @@ be combined with skip, which would leave the build unattached.`,
 					selectedCopyFields,
 				)
 				if !slices.Contains(copyFieldsValue, "whatsNew") {
-					shared.PrintCopiedWhatsNewNote(d.IO.ErrOut, copySummary, resolvedAppID, attrs.VersionString, resp.Data.ID)
+					shared.PrintCopiedWhatsNewNote(d.IO.ErrOut, copySummary, resolvedAppID, attrs.VersionString, resp.Data.ID, "")
 				}
 				if err != nil {
 					err = fmt.Errorf("versions create: %w", err)

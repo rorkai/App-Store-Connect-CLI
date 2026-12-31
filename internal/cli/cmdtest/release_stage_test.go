@@ -359,11 +359,11 @@ func TestReleaseStage_NotesCopiedWhatsNew(t *testing.T) {
 		return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`)
 	})
 	stage := []string{"release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123", "--copy-metadata-from", "1.2.2"}
-	const note = `Note: What's New was copied from 1.2.2 (en-US); to write the text for 1.2.3: asc localizations update --app "APP_123" --version "VERSION_123" --locale LOCALE --whats-new TEXT` + "\n"
+	const note = `Note: What's New was copied from 1.2.2 (en-US); to write the text for 1.2.3 once this stage has finished, because a rerun copies the old text again: asc localizations update --app "APP_123" --version "VERSION_123" --locale LOCALE --whats-new TEXT` + "\n"
+	if stdout, stderr, _ := runWithDeps(t, stubClient(t, transport), append(slices.Clone(stage), "--dry-run")...); !strings.Contains(stdout, "computed metadata copy dry-run plan") || strings.Contains(stderr, "was copied") {
+		t.Fatalf("dry run stdout = %q, stderr = %q, want the plan without the note", stdout, stderr)
+	}
 	if _, stderr, _ := runWithDeps(t, stubClient(t, transport), append(slices.Clone(stage), "--confirm")...); !strings.Contains(stderr, note) {
 		t.Fatalf("stderr = %q, want %q", stderr, note)
-	}
-	if _, stderr, _ := runWithDeps(t, stubClient(t, transport), append(slices.Clone(stage), "--dry-run")...); strings.Contains(stderr, "was copied") {
-		t.Fatalf("dry run stderr = %q says that text was copied", stderr)
 	}
 }

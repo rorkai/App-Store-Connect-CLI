@@ -646,7 +646,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			DryRun:               opts.DryRun,
 		})
 		if !opts.DryRun && !opts.WhatsNewCopyRequested {
-			shared.PrintCopiedWhatsNewNote(d.IO.ErrOut, copySummary, opts.AppID, opts.Version, versionID)
+			shared.PrintCopiedWhatsNewNote(d.IO.ErrOut, copySummary, opts.AppID, opts.Version, versionID, " once this stage has finished, because a rerun copies the old text again")
 		}
 		if copyErr != nil {
 			outcome := stepOutcome{}
