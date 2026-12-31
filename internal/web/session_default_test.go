@@ -544,23 +544,31 @@ func TestDefaultCachedAppleIDAutoBackendIgnoresUnusableFileIdentityWhenUsableFil
 }
 
 func TestDefaultCachedAppleIDDoesNotReplaceTheLastUsedAccount(t *testing.T) {
-	t.Setenv(webSessionBackendEnv, "auto")
-	t.Setenv(webSessionCacheDirEnv, t.TempDir())
-	withArraySessionKeyring(t)
-	now := time.Now()
-	for _, account := range []struct {
-		email   string
-		expires time.Time
-	}{{"other@example.com", now.Add(time.Hour)}, {"last@example.com", now.Add(-time.Hour)}} {
-		sess := newTestPersistedSession(account.email, "gen", now, pCookie{Name: "myacinfo", Value: "token", Path: "/", Expires: account.expires})
-		if err := writeSessionToFile(webSessionCacheKey(account.email), sess); err != nil {
-			t.Fatal(err)
-		}
-	}
-	appleID, _, err := DefaultCachedAppleIDWithSource()
-	ambiguous, ok := errors.AsType[*AmbiguousCachedSessionError](err)
-	if !ok || appleID != "" || !slices.Equal(ambiguous.AppleIDs, []string{"last@example.com", "other@example.com"}) {
-		t.Fatalf("DefaultCachedAppleIDWithSource() = %q, %v, want both accounts named", appleID, err)
+	for name, write := range map[string]func(string, persistedSession) error{
+		"file":     writeSessionToFile,
+		"keychain": writeSessionToKeychain,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(webSessionCacheEnabledEnv, "1")
+			t.Setenv(webSessionBackendEnv, "auto")
+			t.Setenv(webSessionCacheDirEnv, t.TempDir())
+			withArraySessionKeyring(t)
+			now := time.Now()
+			for _, account := range []struct {
+				email   string
+				expires time.Time
+			}{{"other@example.com", now.Add(time.Hour)}, {"last@example.com", now.Add(-time.Hour)}} {
+				sess := newTestPersistedSession(account.email, "gen", now, pCookie{Name: "myacinfo", Value: "token", Path: "/", Expires: account.expires})
+				if err := write(webSessionCacheKey(account.email), sess); err != nil {
+					t.Fatal(err)
+				}
+			}
+			appleID, _, err := DefaultCachedAppleIDWithSource()
+			ambiguous, ok := errors.AsType[*AmbiguousCachedSessionError](err)
+			if !ok || appleID != "" || !slices.Equal(ambiguous.AppleIDs, []string{"last@example.com", "other@example.com"}) {
+				t.Fatalf("DefaultCachedAppleIDWithSource() = %q, %v, want both accounts named", appleID, err)
+			}
+		})
 	}
 }
 
