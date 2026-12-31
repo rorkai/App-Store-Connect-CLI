@@ -1497,7 +1497,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc apps list", "id"}:                                                         appsListLookupHint,
 	{"asc apps list", "app-id"}:                                                     appsListLookupHint,
 	{"asc builds wait", "include"}:                                                  "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups.",
-	{"asc review details-for-version", "app"}:                                       "Use asc review details-get --app APP_ID. Add --version-id VERSION_ID for a specific version or --platform PLATFORM to select among multiple platforms.",
 	{"asc reviews response view", "review-id"}:                                      "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID.",
 	{"asc reviews ratings", "territory"}:                                            "Select a storefront with a two-letter country code, for example --country us.",
 	{"asc reviews list", "country"}:                                                 "Filter reviews by App Store territory, for example --territory USA.",

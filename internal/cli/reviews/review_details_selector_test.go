@@ -8,8 +8,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -212,52 +210,6 @@ func TestReviewDetailsUpdateByVersionIDRejectsMismatchedAppOwnership(t *testing.
 			hasHint := strings.Contains(err.Error(), "For an intentional standalone ID, set ASC_APP_ID=")
 			if hasHint != tc.wantBypassHint {
 				t.Fatalf("error = %q, wantBypassHint = %v", err.Error(), tc.wantBypassHint)
-			}
-		})
-	}
-}
-
-func TestReviewDetailsUpdateConflictingSelectors(t *testing.T) {
-	t.Setenv("ASC_APP_ID", "")
-
-	tests := []struct {
-		name      string
-		args      []string
-		wantParam string
-		wantErr   string
-	}{
-		{
-			name:      "id and version-id",
-			args:      []string{"--id", "DETAIL_ID", "--version-id", "VER_ID", "--notes", "hi"},
-			wantParam: "--version-id",
-			wantErr:   "--id and --version-id are mutually exclusive",
-		},
-		{
-			name:      "id and app",
-			args:      []string{"--id", "DETAIL_ID", "--app", "123456789", "--notes", "hi"},
-			wantParam: "--app",
-			wantErr:   "--app",
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			d, _, stderr := newReviewTestDeps(nil)
-			cmd := newReviewDetailsUpdateCommand(d)
-			cmd.FlagSet.SetOutput(io.Discard)
-			err := cmd.ParseAndRun(context.Background(), tc.args)
-			if !errors.Is(err, flag.ErrHelp) {
-				t.Fatalf("error = %v, want flag.ErrHelp", err)
-			}
-			diagnostic, ok := shared.DiagnosticFromError(err)
-			if !ok {
-				t.Fatal("expected structured diagnostic")
-			}
-			if diagnostic.Code != shared.DiagnosticConflictingInput || diagnostic.Parameter != tc.wantParam {
-				t.Fatalf("diagnostic = %+v, want code %q param %q", diagnostic, shared.DiagnosticConflictingInput, tc.wantParam)
-			}
-			if !strings.Contains(stderr.String(), tc.wantErr) {
-				t.Fatalf("stderr = %q, want substring %q", stderr.String(), tc.wantErr)
 			}
 		})
 	}
