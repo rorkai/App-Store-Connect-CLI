@@ -341,7 +341,7 @@ func TestDoctorJudgesTheCredentialsCommandsUse(t *testing.T) {
 	writeECDSAPEM(t, storedKeyPath, 0o600, true)
 	configPath := filepath.Join(dir, "config.json")
 	if err := config.SaveAt(configPath, &config.Config{
-		KeyID: "STOREDKEY", IssuerID: "12345678-abcd-1234-abcd-123456789012", PrivateKeyPath: storedKeyPath,
+		KeyID: "STOREDKEY ", IssuerID: "12345678-abcd-1234-abcd-123456789012", PrivateKeyPath: storedKeyPath,
 	}); err != nil {
 		t.Fatalf("SaveAt() error: %v", err)
 	}
@@ -354,6 +354,11 @@ func TestDoctorJudgesTheCredentialsCommandsUse(t *testing.T) {
 
 	if section := findDoctorSection(t, Doctor(DoctorOptions{StrictAuth: true}), "Environment"); !sectionHasStatus(section, DoctorFail, "ASC_KEY_ID differs") {
 		t.Errorf("strict authentication: checks = %#v, want an error for the ignored ASC_KEY_ID", section.Checks)
+	}
+
+	t.Setenv("ASC_KEY_ID", "STOREDKEY")
+	if report := Doctor(DoctorOptions{StrictAuth: true}); report.Summary.Errors != 0 {
+		t.Errorf("same key ID: checks = %#v, want no error", findDoctorSection(t, report, "Environment").Checks)
 	}
 
 	t.Setenv("ASC_BEARER_TOKEN", "token")

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -187,6 +188,17 @@ func TestAuthDoctorFailsOnAProfileCombinedWithABearerToken(t *testing.T) {
 		stdout, _, err := runRootWithDeps(t, shared.GetASCClient, "--profile", "work", "auth", "doctor")
 		if err == nil || !strings.Contains(stdout, `[FAIL] ASC_BEARER_TOKEN_COMMAND cannot be combined with profile "work"`) {
 			t.Fatalf("error = %v, stdout = %q; want the combination every API command refuses", err, stdout)
+		}
+	})
+}
+
+func TestAuthDoctorFailsOnAnExpiredBearerToken(t *testing.T) {
+	withTempRepo(t, func(repo string) {
+		isolateBearerTokenAuth(t, signedTestToken(t, time.Now().Add(-time.Minute)))
+
+		stdout, _, err := runRootWithDeps(t, shared.GetASCClient, "auth", "doctor")
+		if err == nil || !strings.Contains(stdout, "[FAIL] ASC_BEARER_TOKEN: ") {
+			t.Fatalf("error = %v, stdout = %q; want the token every API command refuses", err, stdout)
 		}
 	})
 }

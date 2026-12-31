@@ -65,7 +65,8 @@ type DoctorOptions struct {
 	Profile    string
 	StrictAuth bool
 	// SelectionError is the reason every API command refuses the selected
-	// credentials, such as a profile combined with a bearer token.
+	// credentials, such as a profile combined with a bearer token, or an
+	// expired token.
 	SelectionError error
 }
 
@@ -555,14 +556,14 @@ func inspectEnvironment(options DoctorOptions) DoctorSection {
 			if refused {
 				status, strictNote = DoctorFail, ", so commands fail while strict authentication is enabled"
 			}
-			if keyID != "" && defaultCreds.KeyID != "" && keyID != defaultCreds.KeyID {
+			if storedKeyID := strings.TrimSpace(defaultCreds.KeyID); keyID != "" && storedKeyID != "" && keyID != storedKeyID {
 				checks = append(checks, DoctorCheck{
 					Status:         status,
 					Message:        "ASC_KEY_ID differs from default stored credentials" + strictNote,
 					Recommendation: "Use --profile or clear conflicting env vars",
 				})
 			}
-			if (refused || !individualKey) && issuerID != "" && defaultCreds.IssuerID != "" && issuerID != defaultCreds.IssuerID {
+			if storedIssuerID := strings.TrimSpace(defaultCreds.IssuerID); (refused || !individualKey) && issuerID != "" && storedIssuerID != "" && issuerID != storedIssuerID {
 				checks = append(checks, DoctorCheck{
 					Status:         status,
 					Message:        "ASC_ISSUER_ID differs from default stored credentials" + strictNote,
