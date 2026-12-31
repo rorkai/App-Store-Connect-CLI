@@ -2023,6 +2023,9 @@ func issuerIDCredentials(name string) (shared.ResolvedAuthCredentials, error) {
 				return shared.ResolvedAuthCredentials{}, err
 			}
 			info, _ := client.BearerTokenInfo()
+			if asc.HasInterpretedTerminalSequence(info.IssuerID) {
+				return shared.ResolvedAuthCredentials{}, errors.New("the issuer of the bearer token contains control characters")
+			}
 			if info.IssuerID == "" {
 				return shared.ResolvedAuthCredentials{}, errors.New("the bearer token that commands use names no issuer; use --name to print the issuer ID of a stored profile")
 			}

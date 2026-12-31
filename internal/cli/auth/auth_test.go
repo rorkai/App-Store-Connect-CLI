@@ -2490,6 +2490,8 @@ func clearResolvedAuthEnv(t *testing.T) {
 	t.Setenv("ASC_PRIVATE_KEY_PATH", "")
 	t.Setenv("ASC_PRIVATE_KEY", "")
 	t.Setenv("ASC_PRIVATE_KEY_B64", "")
+	t.Setenv("ASC_BEARER_TOKEN", "")
+	t.Setenv("ASC_BEARER_TOKEN_COMMAND", "")
 }
 
 // newAuthTestDeps returns deps with buffered streams, the process client
