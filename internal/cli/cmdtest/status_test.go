@@ -752,13 +752,16 @@ func TestStatusFindsActiveBetaReviewBeyondFiftyBuildSnapshot(t *testing.T) {
 
 	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[betaAppReviewSubmission.betaReviewState]=APPROVED", "filter[expired]=false", "filter[preReleaseVersion.platform]=IOS", "sort=-uploadedDate", "include=buildBetaDetail", "fields[builds]=version,buildBetaDetail", "fields[buildBetaDetails]=externalBuildState", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data":[
-			{"type":"builds","id":"build-324","attributes":{"version":"324"},"relationships":{"buildBetaDetail":{"data":{"type":"buildBetaDetails","id":"bbd-324"}}}},
+			{"type":"builds","id":"build-324","attributes":{"version":"324"},"relationships":{"buildBetaDetail":{"data":{"type":"buildBetaDetails","id":"bbd-324"}}}}
+		],
+		"included":[{"type":"buildBetaDetails","id":"bbd-324","attributes":{"externalBuildState":"BETA_APPROVED"}}],
+		"links":{"next":"https://api.appstoreconnect.apple.com/v1/builds?cursor=approved-older"}
+	}`))
+	reg.Register(asctest.GET("/v1/builds", "cursor=approved-older"), asctest.JSON(http.StatusOK, `{
+		"data":[
 			{"type":"builds","id":"build-323","attributes":{"version":"323"},"relationships":{"buildBetaDetail":{"data":{"type":"buildBetaDetails","id":"bbd-323"}}}}
 		],
-		"included":[
-			{"type":"buildBetaDetails","id":"bbd-324","attributes":{"externalBuildState":"BETA_APPROVED"}},
-			{"type":"buildBetaDetails","id":"bbd-323","attributes":{"externalBuildState":"IN_BETA_TESTING"}}
-		],
+		"included":[{"type":"buildBetaDetails","id":"bbd-323","attributes":{"externalBuildState":"READY_FOR_BETA_TESTING"}}],
 		"links":{}
 	}`))
 
@@ -792,10 +795,10 @@ func TestStatusFindsActiveBetaReviewBeyondFiftyBuildSnapshot(t *testing.T) {
 
 	review := payload.TestFlight.BetaReviewSubmission
 	buildPageCalls, reviewSubmissionCalls := countStatusRequests(reg, "/v1/builds"), countStatusRequests(reg, "/v1/betaAppReviewSubmissions")
-	if buildPageCalls != 4 || reviewSubmissionCalls != 2 {
-		t.Fatalf("expected one snapshot, two active-review build pages, one approved-build lookup, and two batched review queries, got builds=%d reviews=%d", buildPageCalls, reviewSubmissionCalls)
+	if buildPageCalls != 5 || reviewSubmissionCalls != 2 {
+		t.Fatalf("expected one snapshot, two active-review build pages, two approved-build pages, and two batched review queries, got builds=%d reviews=%d", buildPageCalls, reviewSubmissionCalls)
 	}
-	if payload.TestFlight.LatestDistributedBuildID != "build-323" || payload.TestFlight.ExternalBuildState != "IN_BETA_TESTING" {
+	if payload.TestFlight.LatestDistributedBuildID != "build-323" || payload.TestFlight.ExternalBuildState != "READY_FOR_BETA_TESTING" {
 		t.Fatalf("expected the distributed build beyond the snapshot, got %+v", payload.TestFlight)
 	}
 	if review.ID != "waiting-325" || review.RelationToLatestBuild != "sameVersionTrain" {
