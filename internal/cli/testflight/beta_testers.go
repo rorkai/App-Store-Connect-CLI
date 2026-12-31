@@ -567,8 +567,12 @@ Examples:
 				attachErr := client.AddBuildsToBetaTester(requestCtx, tester.Data.ID, buildIDs)
 				cancel()
 				if attachErr != nil {
+					refusal := fmt.Errorf("beta-testers add: tester %s was created, but attaching build(s) %s failed: %w", tester.Data.ID, strings.Join(buildIDs, ", "), attachErr)
+					if explained := explainAllBuildsGroupRefusal(ctx, d, client, refusal, strings.TrimSpace(*email), groupIDs, buildIDs, "The tester was created, but attaching the build(s) failed. "); explained != nil {
+						return explained
+					}
 					const rerun = "Rerun the same command; it finds the existing tester and attaches only the missing build(s)."
-					return shared.WithRecoveryHints(fmt.Errorf("beta-testers add: tester %s was created, but attaching build(s) %s failed: %w", tester.Data.ID, strings.Join(buildIDs, ", "), attachErr), rerun, "The tester was created, but attaching the build(s) failed. "+rerun)
+					return shared.WithRecoveryHints(refusal, rerun, "The tester was created, but attaching the build(s) failed. "+rerun)
 				}
 			}
 			if err != nil {
@@ -1124,6 +1128,8 @@ func newBetaTestersInviteCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Invite a TestFlight beta tester.",
 		LongHelp: `Invite a TestFlight beta tester.
 
+Run it again for a tester who was already invited to send a new invitation.
+
 Examples:
   asc testflight beta-testers invite --app "APP_ID" --email "tester@example.com"
   asc testflight beta-testers invite --app "APP_ID" --email "tester@example.com" --group "Beta"`,
@@ -1182,7 +1188,11 @@ Examples:
 					// A 404 means the removed tester's record is already gone.
 					if addErr := client.AddBetaTesterToGroups(requestCtx, testerID, groupIDs); addErr != nil {
 						if !asc.IsNotFound(addErr) {
-							return fmt.Errorf("beta-testers invite: failed to add removed tester to --group: %w", addErr)
+							addErr = fmt.Errorf("beta-testers invite: failed to add removed tester to --group: %w", addErr)
+							if isHTTPConflict(addErr) {
+								return explainInternalGroupRefusal(ctx, d, client, addErr, emailValue, groupIDs)
+							}
+							return addErr
 						}
 						create = true
 					}
@@ -1190,7 +1200,11 @@ Examples:
 				if create {
 					created, createErr := client.CreateBetaTester(requestCtx, emailValue, "", "", groupIDs, nil)
 					if createErr != nil {
-						return fmt.Errorf("beta-testers invite: failed to create tester: %w", createErr)
+						createErr = fmt.Errorf("beta-testers invite: failed to create tester: %w", createErr)
+						if isHTTPConflict(createErr) {
+							return explainInternalGroupRefusal(ctx, d, client, createErr, emailValue, groupIDs)
+						}
+						return createErr
 					}
 					testerID = created.Data.ID
 				}

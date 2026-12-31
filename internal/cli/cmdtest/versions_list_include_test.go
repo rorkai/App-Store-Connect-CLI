@@ -106,8 +106,8 @@ func TestVersionsListPaginateKeepsInclude(t *testing.T) {
 		t.Fatalf("run error: %v", err)
 	}
 
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if !strings.HasPrefix(stderr, hiddenDemoPasswordNoteText) || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("expected only the hidden password note on stderr, got %q", stderr)
 	}
 	if requestCount := len(reg.Requests()); requestCount != 2 {
 		t.Fatalf("expected 2 requests, got %d", requestCount)
