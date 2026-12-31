@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -294,5 +295,60 @@ func TestPricingScheduleCreateExplainsDefaultStartDateAheadOfAppStoreConnect(t *
 	}
 	if got := cmd.ExitCodeFromError(runErr); got != cmd.ExitConflict {
 		t.Fatalf("exit code = %d, want %d", got, cmd.ExitConflict)
+	}
+}
+
+func TestPricingScheduleCreateReadsTheScheduleBackWhenTheAnswerIsLost(t *testing.T) {
+	today := shared.PricingDate(time.Now()).Format("2006-01-02")
+	pricePoint := base64.RawStdEncoding.EncodeToString([]byte(`{"s":"app-1","t":"USA","p":"10012"}`))
+	for _, test := range []struct {
+		name       string
+		savedPoint string
+		wantStderr string
+		wantErr    string
+	}{
+		{name: "saved", savedPoint: pricePoint, wantStderr: "App Store Connect shows the new price schedule"},
+		{name: "another price", savedPoint: "pp-old", wantErr: "the price schedule may have been saved"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			creates := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch req.Method + " " + req.URL.Path {
+				case "POST /v1/appPriceSchedules":
+					creates++
+					w.WriteHeader(http.StatusGatewayTimeout)
+				case "GET /v1/apps/app-1/appPriceSchedule":
+					_, _ = w.Write([]byte(`{"data":{"type":"appPriceSchedules","id":"schedule-1"}}`))
+				case "GET /v1/appPriceSchedules/schedule-1/baseTerritory":
+					_, _ = w.Write([]byte(`{"data":{"type":"territories","id":"USA"}}`))
+				case "GET /v1/appPriceSchedules/schedule-1/manualPrices":
+					_, _ = w.Write([]byte(`{"data":[{"type":"appPrices","id":"price-1","attributes":{"manual":true,"startDate":"` + today + `"},"relationships":{"appPricePoint":{"data":{"type":"appPricePoints","id":"` + test.savedPoint + `"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],` +
+						`"included":[{"type":"appPricePoints","id":"` + test.savedPoint + `","attributes":{"customerPrice":"4.99","proceeds":"3.49"}},{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{}}`))
+				case "GET /v1/appPriceSchedules/schedule-1/automaticPrices":
+					_, _ = w.Write([]byte(`{"data":[],"links":{}}`))
+				default:
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				}
+			}))
+			t.Cleanup(server.Close)
+			useServerTransport(t, server)
+
+			stdout, stderr, err := runCommand(t, []string{"pricing", "schedule", "create", "--app", "app-1", "--price-point", pricePoint, "--base-territory", "USA", "--start-date", today, "--output", "json"})
+			if creates != 1 {
+				t.Fatalf("creates = %d, want 1", creates)
+			}
+			if test.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantErr) || stdout != "" {
+					t.Fatalf("error = %v, stdout = %q, want %q", err, stdout, test.wantErr)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(stdout, `"id":"schedule-1"`) || !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("error = %v, stdout = %q, stderr = %q", err, stdout, stderr)
+			}
+		})
 	}
 }
