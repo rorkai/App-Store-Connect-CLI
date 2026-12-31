@@ -333,11 +333,12 @@ func TestReviewSubmitWithSubscriptionsDryRun(t *testing.T) {
 }
 
 func registerTwoVersionPages(reg *asctest.Registry, path, resourceType, firstID, firstState, secondID, secondState string) {
+	self := "https://api.appstoreconnect.apple.com" + path + "?limit=200"
 	next := "https://api.appstoreconnect.apple.com" + path + "?cursor=2&limit=200"
 	reg.Register(asctest.GET(path, "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"`+resourceType+`","id":"`+firstID+`","attributes":{"version":2,"state":"`+firstState+`"}}],"links":{"next":"`+next+`"}}`))
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"`+resourceType+`","id":"`+firstID+`","attributes":{"version":2,"state":"`+firstState+`"}}],"links":{"self":"`+self+`","next":"`+next+`"}}`))
 	reg.Register(asctest.GET(path, "cursor=2", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"`+resourceType+`","id":"`+secondID+`","attributes":{"version":1,"state":"`+secondState+`"}}],"links":{}}`))
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"`+resourceType+`","id":"`+secondID+`","attributes":{"version":1,"state":"`+secondState+`"}}],"links":{"self":"`+next+`"}}`))
 }
 
 // Catches an approved group, or a subscription version that can be submitted,
