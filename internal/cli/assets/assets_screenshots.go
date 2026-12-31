@@ -634,7 +634,7 @@ func screenshotUploadAppHint(replace bool) shared.JSONHint {
 	if replace {
 		return screenshotMutationAppHint
 	}
-	return "Pass --app with the numeric App Store Connect app ID or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
+	return "Pass --app with the app ID, bundle ID, or exact app name, or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
 }
 
 // screenshotUploadTargetExample is a complete command for the missing target. It
@@ -893,7 +893,7 @@ func NewAssetsScreenshotsUploadCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("upload", flag.ExitOnError)
 
 	localizationID := shared.BindResourceIDFlag(fs, "version-localization", "appStoreVersionLocalizations", "App Store version localization ID")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env); optional with a version ID unless --replace")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env); optional with a version ID; --replace needs the numeric ID")
 	version := fs.String("version", "", "App Store version ID or numeric version string for app-scoped uploads")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID for app-scoped fan-out uploads")
 	platform := fs.String("platform", "", "Platform for app-scoped uploads: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS for version strings; IDs use their actual platform)")

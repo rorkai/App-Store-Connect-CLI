@@ -36,6 +36,14 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 			t.Fatalf("WriteFile(%q) error: %v", path, err)
 		}
 	}
+	localized := t.TempDir()
+	localizedWebP := filepath.Join(localized, "en-US", "webp.png")
+	if err := os.Mkdir(filepath.Dir(localizedWebP), 0o700); err != nil {
+		t.Fatalf("Mkdir(%q) error: %v", filepath.Dir(localizedWebP), err)
+	}
+	if err := os.WriteFile(localizedWebP, []byte("RIFF\x00\x00\x00\x00WEBPVP8 "), 0o600); err != nil {
+		t.Fatalf("WriteFile(%q) error: %v", localizedWebP, err)
+	}
 	emptyDir := filepath.Join(dir, "empty")
 	if err := os.Mkdir(emptyDir, 0o700); err != nil {
 		t.Fatalf("Mkdir(%q) error: %v", emptyDir, err)
@@ -159,6 +167,13 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 			name:             "screenshots WebP data named .png",
 			args:             screenshots(webp),
 			wantStderrPrefix: fmt.Sprintf("Error: screenshots upload: %q", webp) + ": decode image format: image: unknown format; the file holds WEBP data, so export it again as PNG or JPEG\n",
+			wantDiagnosis:    shared.DiagnosticFileInvalidFormat,
+			wantParameter:    "--path",
+		},
+		{
+			name:             "screenshots for every language with WebP data named .png",
+			args:             []string{"screenshots", "upload", "--app", "123456789", "--version", "1.0", "--path", localized, "--device-type", "IPHONE_65"},
+			wantStderrPrefix: fmt.Sprintf("Error: screenshots upload: locale en-US: %q", localizedWebP) + ": decode image format: image: unknown format; the file holds WEBP data, so export it again as PNG or JPEG\n",
 			wantDiagnosis:    shared.DiagnosticFileInvalidFormat,
 			wantParameter:    "--path",
 		},

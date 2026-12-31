@@ -67,6 +67,7 @@ func analyticsDownloadSegments(ctx context.Context, d *shared.Deps, client *asc.
 // analyticsOutput is an open directory that a download stages its files in.
 type analyticsOutput struct {
 	root rootfs.Root
+	// dir is nil until create when the directory does not exist yet.
 	dir  *os.Root
 	path string
 	// name is the directory to create in dir, or empty when the files go
@@ -74,9 +75,27 @@ type analyticsOutput struct {
 	name string
 }
 
-func (o analyticsOutput) close() {
-	o.dir.Close()
+func (o *analyticsOutput) close() {
+	if o.dir != nil {
+		o.dir.Close()
+	}
 	o.root.Close()
+}
+
+// create makes and opens the directory when openAnalyticsOutput found none.
+func (o *analyticsOutput) create() error {
+	if o.dir != nil {
+		return nil
+	}
+	if err := o.root.MkdirAll(".", 0o755); err != nil {
+		return analyticsOutputDirError(fmt.Errorf("create the parent of the output directory: %w", err))
+	}
+	dir, err := o.root.OpenRoot()
+	if err != nil {
+		return analyticsOutputDirError(fmt.Errorf("open output directory parent: %w", err))
+	}
+	o.dir = dir
+	return nil
 }
 
 // enter opens the directory called name in o.
@@ -105,8 +124,9 @@ func (o analyticsOutput) isEmpty() bool {
 }
 
 // openAnalyticsOutput opens --output-dir when it is an empty directory, or
-// else its parent, creating missing parents. Anything else at that path is
-// refused.
+// else its parent. A missing parent is left for create, so that a command that
+// fails before it saves anything leaves no directories behind. Anything else at
+// that path is refused.
 func openAnalyticsOutput(d *shared.Deps, outputDir string) (analyticsOutput, error) {
 	absolute, err := d.Abs(outputDir)
 	if err != nil {
@@ -119,11 +139,11 @@ func openAnalyticsOutput(d *shared.Deps, outputDir string) (analyticsOutput, err
 	if parent.root, err = rootfs.New(parent.path); err != nil {
 		return analyticsOutput{}, analyticsOutputDirError(fmt.Errorf("open output directory parent: %w", err))
 	}
-	if err := parent.root.MkdirAll(".", 0o755); err != nil {
-		parent.root.Close()
-		return analyticsOutput{}, analyticsOutputDirError(fmt.Errorf("create the parent of the output directory: %w", err))
+	parent.dir, err = parent.root.OpenRoot()
+	if errors.Is(err, os.ErrNotExist) {
+		return parent, nil
 	}
-	if parent.dir, err = parent.root.OpenRoot(); err != nil {
+	if err != nil {
 		parent.root.Close()
 		return analyticsOutput{}, analyticsOutputDirError(fmt.Errorf("open output directory parent: %w", err))
 	}
@@ -227,13 +247,12 @@ func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, i
 	if err != nil {
 		return nil, err
 	}
-	return downloadAnalyticsInstanceInto(ctx, d, client, requestID, instanceID, outputDir, output, decompress, nil)
+	return downloadAnalyticsInstanceInto(ctx, d, client, requestID, instanceID, outputDir, &output, decompress, nil)
 }
 
 // downloadAnalyticsInstanceInto saves an instance in output; outputDir is the
 // path that the receipt and errors show for it.
-func downloadAnalyticsInstanceInto(ctx context.Context, d *shared.Deps, client *asc.Client, requestID, instanceID, outputDir string, output analyticsOutput, decompress bool, segmentSem chan struct{}) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
-	parent := output.dir
+func downloadAnalyticsInstanceInto(ctx context.Context, d *shared.Deps, client *asc.Client, requestID, instanceID, outputDir string, output *analyticsOutput, decompress bool, segmentSem chan struct{}) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
 	if segmentSem == nil {
 		segmentSem = make(chan struct{}, analyticsDownloadConcurrency)
 	}
@@ -249,6 +268,10 @@ func downloadAnalyticsInstanceInto(ctx context.Context, d *shared.Deps, client *
 		return nil, err
 	}
 
+	if err := output.create(); err != nil {
+		return nil, err
+	}
+	parent := output.dir
 	stagingName := ".asc-analytics-" + rand.Text() + ".tmp"
 	if err := parent.Mkdir(stagingName, 0o700); err != nil {
 		return nil, analyticsOutputDirError(fmt.Errorf("create staging directory: %w", err))

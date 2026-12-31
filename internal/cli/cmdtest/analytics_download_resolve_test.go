@@ -239,7 +239,8 @@ func TestAnalyticsDownloadResolveWithoutRequest(t *testing.T) {
 			}))
 			defer server.Close()
 
-			destination := filepath.Join(t.TempDir(), "report")
+			missingParent := filepath.Join(t.TempDir(), "new")
+			destination := filepath.Join(missingParent, "deep", "report")
 			args := append([]string{"analytics", "download", "--app", "123456789", "--report", "App Sessions", "--since", "2026-11-01", "--output-dir", destination}, test.args...)
 			stdout, stderr, code := runAnalyticsResolve(t, server, args...)
 			if code != test.wantCode || stdout != "" || stderr != test.wantErr+"Hint: "+test.wantHint+"\n" {
@@ -248,8 +249,8 @@ func TestAnalyticsDownloadResolveWithoutRequest(t *testing.T) {
 			if wantPosts := int32(len(test.args)); posts.Load() != wantPosts {
 				t.Fatalf("POST count = %d, want %d", posts.Load(), wantPosts)
 			}
-			if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("output directory stat = %v, want not created", err)
+			if _, err := os.Lstat(missingParent); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("output directory parent stat = %v, want not created", err)
 			}
 
 			_, stderr, _ = runAnalyticsResolve(t, server, append([]string{"--error-format", "json"}, args...)...)

@@ -124,6 +124,9 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		return cmp.Or(cmp.Compare(a.Attributes.ProcessingDate, b.Attributes.ProcessingDate), cmp.Compare(a.ID, b.ID)) < 0
 	})
 
+	if err := output.create(); err != nil {
+		return err
+	}
 	saved := output
 	if output.name != "" {
 		if err := output.dir.Mkdir(output.name, 0o700); err != nil {
@@ -174,7 +177,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		name := sanitizeAnalyticsFilenameComponent(instance.Attributes.ProcessingDate + "_" + instance.ID)
 		instanceOutput := saved
 		instanceOutput.name = name
-		receipt, err := downloadAnalyticsInstanceInto(ctx, d, client, result.RequestID, instance.ID, filepath.Join(outputDir, name), instanceOutput, opts.decompress, segmentSem)
+		receipt, err := downloadAnalyticsInstanceInto(ctx, d, client, result.RequestID, instance.ID, filepath.Join(outputDir, name), &instanceOutput, opts.decompress, segmentSem)
 		if err != nil {
 			return fmt.Errorf("instance %q: %w", instance.ID, err)
 		}

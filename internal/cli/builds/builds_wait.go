@@ -24,7 +24,7 @@ const (
 func newBuildsWaitCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("wait", flag.ExitOnError)
 
-	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to wait for")
+	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID or build upload ID to wait for")
 	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID, bundle ID, or exact app name (required when --build-id is not provided)")
 	latest := fs.Bool("latest", false, "Wait for the latest matching build for --app context")
 	shared.BindFlagAlias(fs, "newest", "latest")
