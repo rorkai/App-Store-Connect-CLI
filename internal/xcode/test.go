@@ -125,6 +125,10 @@ type TestCase struct {
 	Message    string `json:"message,omitempty"`
 	File       string `json:"file,omitempty"`
 	Line       int    `json:"line,omitempty"`
+
+	// attributed reports that Message lists every diagnostic with its device,
+	// configuration, argument, or repetition.
+	attributed bool
 }
 
 // TestFailure describes a failed test without including its complete log.
@@ -942,11 +946,27 @@ func readTestResultSummary(ctx context.Context, resultBundlePath string) (*TestS
 	if err := validateTestSummary(summary); err != nil {
 		return summary, err
 	}
+	failedCases := map[string]int{}
 	for _, testCase := range cases {
-		if len(summary.Failures) >= maxTestFailureCount {
-			break
+		if normalizeTestStatus(testCase.Status) == "failed" {
+			failedCases[testCase.Identifier]++
 		}
-		if normalizeTestStatus(testCase.Status) == "failed" && !containsTestFailure(summary.Failures, testCase.Identifier) {
+	}
+	for _, testCase := range cases {
+		if normalizeTestStatus(testCase.Status) != "failed" {
+			continue
+		}
+		// The summary can keep one message of several and never names its device
+		// or configuration. The case has every message, attributed. Two targets
+		// can hold the same test; then the entry's case is unknown.
+		if testCase.attributed && failedCases[testCase.Identifier] == 1 {
+			for i := range summary.Failures {
+				if summary.Failures[i].Identifier == testCase.Identifier {
+					summary.Failures[i].Message = testCase.Message
+				}
+			}
+		}
+		if len(summary.Failures) < maxTestFailureCount && !containsTestFailure(summary.Failures, testCase.Identifier) {
 			summary.Failures = append(summary.Failures, TestFailure{
 				Identifier: testCase.Identifier,
 				Message:    boundTestMessage(testCase.Message),
@@ -1436,14 +1456,15 @@ func parseRawTestNode(node rawTestNode) (TestCase, error) {
 		Message:    boundTestMessage(message),
 		File:       file,
 		Line:       line,
+		attributed: attributed,
 	}, nil
 }
 
 // testNodeMessage returns the first diagnostic message under a test case and
 // the node it came from.
-// When the case has device, argument, or repetition variants, it instead lists
-// every diagnostic message in tree order, one line each, prefixed by its variant,
-// and reports that the text is attributed.
+// When the case has device, test plan configuration, argument, or repetition
+// variants, it instead lists every diagnostic message in tree order, one line
+// each, prefixed by its variant, and reports that the text is attributed.
 func testNodeMessage(children []rawTestNode, status string) (string, bool, *rawTestNode) {
 	var lines []string
 	var first *rawTestNode
@@ -1500,7 +1521,7 @@ func testNodeVariantLabel(node rawTestNode) string {
 		return ""
 	}
 	switch strings.ToLower(strings.TrimSpace(node.NodeType)) {
-	case "device", "repetition":
+	case "device", "test plan configuration", "repetition":
 		return name
 	case "arguments":
 		return "argument '" + name + "'"
