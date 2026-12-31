@@ -32,7 +32,7 @@ func TestCreativeManifestApplyGroupedRecovery(t *testing.T) {
 		name                                                                                                                                                                                                  string
 		replace, occupied, mismatch, unknownReserve, changedSlot, video, explicitPoster, journalRace, posterChanged, wrongReference, videoNull, missingPosterCode, processingPlacement, rejectTransfer, table bool
 		journal                                                                                                                                                                                               string
-		failedPlacement                                                                                                                                                                                       string
+		failedPlacement, laterPlacement                                                                                                                                                                       string
 	}{
 		{name: "lost assignment response"},
 		{name: "journal parser cause retained", journal: `{"schemaVersion":]`},
@@ -44,6 +44,7 @@ func TestCreativeManifestApplyGroupedRecovery(t *testing.T) {
 		{name: "placement processing stays partial", processingPlacement: true},
 		{name: "placement failure stays partial", failedPlacement: "FAILED"},
 		{name: "invalid placement stays partial", failedPlacement: "INVALID"},
+		{name: "completed placement turns invalid", laterPlacement: "INVALID"},
 		{name: "reserved-only receipt cannot prove transferred bytes", rejectTransfer: true},
 		{name: "retained video poster changed", video: true, posterChanged: true},
 		{name: "concurrent journal edit", journalRace: true},
@@ -393,6 +394,12 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":176,"
 					}
 					continue
 				}
+				if tc.laterPlacement != "" && attempt == 1 {
+					if err == nil || !strings.Contains(err.Error(), "state "+tc.laterPlacement) || strings.Contains(out.String(), `"phase":"complete"`) || posts != 2 {
+						t.Fatalf("placement no longer finished err=%v posts=%d out=%s", err, posts, out.String())
+					}
+					continue
+				}
 				if attempt == 0 && err == nil {
 					t.Fatal("lost placement response must fail with partial receipt")
 				}
@@ -407,11 +414,14 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":176,"
 				if tc.processingPlacement {
 					placementState = "ACTIVE"
 				}
+				if tc.laterPlacement != "" {
+					placementState = tc.laterPlacement
+				}
 				if tc.posterChanged {
 					ready = strings.ReplaceAll(ready, "00:00:00:00", "00:00:01:00")
 				}
 			}
-			if tc.unknownReserve || tc.changedSlot || tc.journalRace || tc.posterChanged || tc.wrongReference || tc.missingPosterCode || tc.failedPlacement != "" || tc.rejectTransfer || tc.journal != "" || (tc.occupied && !tc.replace) || tc.mismatch {
+			if tc.unknownReserve || tc.changedSlot || tc.journalRace || tc.posterChanged || tc.wrongReference || tc.missingPosterCode || tc.failedPlacement != "" || tc.laterPlacement != "" || tc.rejectTransfer || tc.journal != "" || (tc.occupied && !tc.replace) || tc.mismatch {
 				return
 			}
 			if tc.videoNull && videoPolls != 1 {
