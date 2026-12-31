@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -1253,6 +1255,11 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				"--minimum-validity-days %d is at least the %d-day lifetime of a new %s certificate; lower it",
 				int(options.MinimumCertificateValidity/(24*time.Hour)), int(lifetime/(24*time.Hour)), primaryType,
 			)
+		}
+		// Read-only mode refuses the request, so refuse before a private key is
+		// written for a certificate that cannot exist.
+		if err := readonly.Check(ctx, http.MethodPost, "/v1/certificates"); err != nil {
+			return nil, nil, false, fmt.Errorf("create certificate: %w", err)
 		}
 		if options.BeforeCertificateCreate != nil {
 			plan := profileCreatePlan{ProfileName: profileName}

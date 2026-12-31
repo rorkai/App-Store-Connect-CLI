@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 // NewCertificatesCommand returns the certificates command with subcommands.
@@ -374,7 +376,15 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 					KeyType:            *keyType,
 					KeySize:            *keySize,
 					Force:              *force,
-					BeforeKey:          resolveClient,
+					BeforeKey: func() error {
+						if err := resolveClient(); err != nil {
+							return err
+						}
+						if err := readonly.Check(ctx, http.MethodPost, "/v1/certificates"); err != nil {
+							clientErr = fmt.Errorf("failed to create: %w", err)
+						}
+						return clientErr
+					},
 				})
 				if clientErr != nil {
 					return fmt.Errorf("%s: %w", spec.commandPath, clientErr)

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 const individualAPIKeyResourceType = "apiKeys"
@@ -146,6 +147,14 @@ func (c *Client) ListIndividualAPIKeysForUser(ctx context.Context, userID string
 	return keys, nil
 }
 
+const individualAPIKeysPath = "/apiKeys"
+
+// CheckIndividualAPIKeyCreateAllowed returns the refusal that read-only mode
+// gives CreateIndividualAPIKey, so a caller can stop before it prepares a key.
+func CheckIndividualAPIKeyCreateAllowed(ctx context.Context) error {
+	return readonly.Check(ctx, http.MethodPost, readonly.Target(irisV2BaseURL+individualAPIKeysPath))
+}
+
 // CreateIndividualAPIKey creates the empty individual-key resource used by
 // Apple's web flow. Apple does not return the created resource in this
 // response; callers resolve it with the actor-filtered list before registering
@@ -157,7 +166,7 @@ func (c *Client) CreateIndividualAPIKey(ctx context.Context) error {
 		} `json:"data"`
 	}{}
 	request.Data.Type = individualAPIKeyResourceType
-	_, err := c.doIrisV2Request(ctx, http.MethodPost, "/apiKeys", request)
+	_, err := c.doIrisV2Request(ctx, http.MethodPost, individualAPIKeysPath, request)
 	return err
 }
 
