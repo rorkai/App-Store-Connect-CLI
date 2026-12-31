@@ -94,7 +94,8 @@ still does.
 A partial export retains prior and pending ownership for retry. A replacement
 may be absent if publication fails after safe removal; the inventory is recovery
 evidence and must not be deleted. Metadata pulls still require `--force` to
-replace existing requested files, including when resuming a partial export. Migrate exports retain their existing overwrite
+replace existing requested files, including when resuming a partial export. With `--force`, a pull also
+replaces requested files you edited. Migrate exports retain their existing overwrite
 behavior. Windows exports warn that owned cleanup is unavailable; an existing
 inventory that needs an update fails before output writes. Repeated Windows
 exports do not guarantee removal of stale assets.

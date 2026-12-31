@@ -391,6 +391,46 @@ func TestManagedExportInventoryDescriptorBound(t *testing.T) {
 	}
 }
 
+// Catches cleanup removing a file this export wrote under a name that differs
+// only in case, and one asset replacing another with success on such a volume.
+func TestManagedExportOnCaseInsensitiveVolume(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("strict inventory updates unsupported")
+	}
+	root, err := rootfs.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	dir := "app_previews/en-US/iphone_65/"
+	upper, lower, frame := dir+"Demo.poster_frame.txt", dir+"demo.poster_frame.txt", "00:00:01:00\n"
+	export := func(paths ...string) error {
+		var files []ExportFile
+		for _, path := range paths {
+			files = append(files, ExportFile{Path: path, Text: &frame})
+		}
+		p, err := PrepareExport(testDeps(), root, files, ExportOptions{AppID: "APP", VersionID: "VERSION", MetadataPrefix: ".", Previews: true, Overwrite: true, ReplaceEdited: true})
+		if err != nil {
+			return err
+		}
+		_, _, err = p.Write(context.Background())
+		return err
+	}
+	for _, path := range []string{upper, lower} {
+		if err := export(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(root.Path(), dir))
+	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(lower) {
+		t.Fatalf("exported files = %v, %v, want only %s", entries, err, lower)
+	}
+	ignoresCase := root.CheckCreateNewFile(upper) != nil
+	if err := export(upper, lower); (err != nil) != ignoresCase {
+		t.Fatalf("export of both names = %v, volume ignores case = %v", err, ignoresCase)
+	}
+}
+
 func TestManagedExportEmptyMissingDestination(t *testing.T) {
 	root, err := rootfs.New(filepath.Join(t.TempDir(), "new-output"))
 	if err != nil {

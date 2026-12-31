@@ -358,7 +358,7 @@ Examples:
 				return shared.ClassifyLocalFileError(err, "--dir", "")
 			}
 			defer outputRoot.Close()
-			assetExport, err := storeassets.PrepareExport(d, outputRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force})
+			assetExport, err := storeassets.PrepareExport(d, outputRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force, ReplaceEdited: *force})
 			var differingAssets []string
 			var differingTargets *storeassets.DifferingTargetsError
 			if errors.As(err, &differingTargets) {
