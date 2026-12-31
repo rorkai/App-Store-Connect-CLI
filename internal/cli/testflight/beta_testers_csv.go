@@ -387,7 +387,7 @@ Examples:
 			needsGroups := appliedGroupValue != ""
 			if !needsGroups {
 				for _, r := range parsedRows {
-					if r.failure == "" && (len(r.groups) > 0 || r.wholeGroup != "") {
+					if r.failure == "" && (len(r.groups) > 0 || r.wholeGroup != "" || r.groupList != "") {
 						needsGroups = true
 						break
 					}

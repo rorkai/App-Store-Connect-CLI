@@ -110,7 +110,7 @@ func newTestFlightReviewUpdateCommand(d *shared.Deps) *ffcli.Command {
 	contactFirstName := fs.String("contact-first-name", "", "Contact first name")
 	contactLastName := fs.String("contact-last-name", "", "Contact last name")
 	contactEmail := fs.String("contact-email", "", "Contact email")
-	contactPhone := fs.String("contact-phone", "", "Contact phone")
+	contactPhone := fs.String("contact-phone", "", "Contact phone with a plus sign and country code, for example +1 408 555 0100")
 	demoAccountName := fs.String("demo-account-name", "", "Demo account name")
 	demoAccountPassword := fs.String("demo-account-password", "", "Demo account password")
 	demoAccountRequired := fs.Bool("demo-account-required", false, "Demo account required")
@@ -554,6 +554,9 @@ Examples:
 			details, err := client.GetBuildBetaDetails(requestCtx, opts...)
 			if err != nil {
 				return fmt.Errorf("testflight beta-details view: failed to fetch: %w", err)
+			}
+			if strings.TrimSpace(*next) == "" && len(details.Data) == 1 {
+				shared.NoteApprovedBuildNotReleased(d.IO.ErrOut, trimmedBuildID, details.Data[0].Attributes)
 			}
 
 			return d.PrintOutput(details, *output.Output, *output.Pretty)

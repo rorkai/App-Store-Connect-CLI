@@ -742,6 +742,7 @@ Examples:
 			reportSkippedInternalAllBuildsGroups(d, addResult.SkippedInternalAllBuildsGroups)
 			result.BetaReviewSubmitted = betaReviewSubmitted
 			result.BetaReviewSubmissionID = submissionResult.SubmissionID
+			result.BetaReviewState = submissionResult.ReviewState
 			if result.NotificationRecovery != nil {
 				if submissionResult.Created {
 					hasProgress = true
@@ -750,6 +751,24 @@ Examples:
 				return reportPartialFailure(publishFailureStageNotification, errors.New(result.NotificationRecovery.Message))
 			}
 			populateBuildVersion()
+			// A submission that Apple approved earlier may still wait for its release.
+			reusedApproval := submissionResult.Submitted && !submissionResult.Created && strings.EqualFold(submissionResult.ReviewState, "APPROVED")
+			if hasExternalGroups && (!*submit || reusedApproval) {
+				detailCtx, cancelDetail := context.WithTimeout(requestCtx, 5*time.Second)
+				if detail, err := client.GetBuildBuildBetaDetail(detailCtx, buildResp.Data.ID); err == nil {
+					if !*submit {
+						result.ExternalBuildState = detail.Data.Attributes.ExternalBuildState
+					}
+					// A notification sent here released an approved build already.
+					detail.Data.Attributes.AutoNotifyEnabled = detail.Data.Attributes.AutoNotifyEnabled || result.NotificationAction == asc.BuildBetaGroupsNotificationActionManual
+					if reusedApproval {
+						shared.NoteApprovedBuildNotReleased(d.IO.ErrOut, buildResp.Data.ID, detail.Data.Attributes)
+					} else {
+						shared.NoteExternalTestersWait(d.IO.ErrOut, buildResp.Data.ID, detail.Data.Attributes)
+					}
+				}
+				cancelDetail()
+			}
 			shared.NoteBetaGroupsWithoutTesters(requestCtx, d, client, resolvedPublishAppID, resolvedGroups)
 			attachTestFlightLocalPublishResult(result, localBuildResult)
 

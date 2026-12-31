@@ -541,10 +541,10 @@ func TestDepsUsageErrorsMatchProcessVariantsOnDepsStderr(t *testing.T) {
 		{
 			name: "PreflightBuildBetaGroupAssignment",
 			process: func() (any, error) {
-				return nil, DefaultDeps().PreflightBuildBetaGroupAssignment(context.Background(), emptyBuildPreflightClient{}, "build-1", betaGroupPlan, BuildBetaGroupPreflightOptions{OperationName: "builds add-groups"})
+				return DefaultDeps().PreflightBuildBetaGroupAssignment(context.Background(), emptyBuildPreflightClient{}, "build-1", betaGroupPlan, BuildBetaGroupPreflightOptions{OperationName: "builds add-groups"})
 			},
 			deps: func(d *Deps) (any, error) {
-				return nil, d.PreflightBuildBetaGroupAssignment(context.Background(), emptyBuildPreflightClient{}, "build-1", betaGroupPlan, BuildBetaGroupPreflightOptions{OperationName: "builds add-groups"})
+				return d.PreflightBuildBetaGroupAssignment(context.Background(), emptyBuildPreflightClient{}, "build-1", betaGroupPlan, BuildBetaGroupPreflightOptions{OperationName: "builds add-groups"})
 			},
 		},
 		{
