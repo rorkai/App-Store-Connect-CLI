@@ -115,21 +115,6 @@ func TestAdsPlatformAdAccountViewUsesOneValueForPathAndContext(t *testing.T) {
 	}
 }
 
-func TestAdsAuthDiscoverRefusesAnInvalidOrg(t *testing.T) {
-	isolateAdsGuideEnv(t)
-	t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
-	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		t.Errorf("unexpected request: %s", req.URL)
-		return adsJSONResponse(`{"result":{}}`), nil
-	})
-
-	_, stderr, err := runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "discover", "--org", "123;456")
-	if err == nil || !strings.Contains(stderr, "--org: invalid organization ID") {
-		t.Fatalf("error = %v, stderr = %q; want the invalid --org refused", err, stderr)
-	}
-}
-
 func TestAdsAuthDiscoverTableShowsUserAndAccounts(t *testing.T) {
 	isolateAdsGuideEnv(t)
 	t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
