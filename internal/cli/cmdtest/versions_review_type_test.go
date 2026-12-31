@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 func TestVersionsReviewTypeValidationBeforeAuth(t *testing.T) {
@@ -174,11 +175,16 @@ func TestVersionsReceiptShowsReturnedSettings(t *testing.T) {
 			if runErr != nil {
 				t.Fatalf("run error: %v", runErr)
 			}
-			if want := `"copyright":"2026 Example Inc","releaseType":"SCHEDULED","reviewType":"APP_STORE","earliestReleaseDate":"2027-03-10T23:30:00-08:00","data":{"type":"appStoreVersions","id":"version-1"}`; !strings.Contains(stdout, want) {
-				t.Fatalf("stdout = %s, want %s", stdout, want)
+			var receipt asc.AppStoreVersionDetailResult
+			if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+				t.Fatalf("unmarshal stdout: %v; stdout=%q", err, stdout)
+			}
+			if receipt.Copyright != "2026 Example Inc" || receipt.ReleaseType != "SCHEDULED" || receipt.ReviewType != "APP_STORE" || receipt.EarliestReleaseDate != "2027-03-10T23:30:00-08:00" ||
+				receipt.Data.Type != asc.ResourceTypeAppStoreVersions || receipt.Data.ID != "version-1" {
+				t.Fatalf("receipt = %+v", receipt)
 			}
 			// The same moment in another time zone is not a difference.
-			want := `Warning: App Store Connect returned copyright "2026 Example Inc" instead of the requested "2026 Example LLC"; check the version with: asc versions view --version-id "version-1"` + "\n"
+			want := `Warning: App Store Connect returned copyright "2026 Example Inc" instead of the requested "2026 Example LLC"; check the version with: asc versions view --version-id "version-1" --output json` + "\n"
 			if stderr != want {
 				t.Fatalf("stderr = %q, want %q", stderr, want)
 			}

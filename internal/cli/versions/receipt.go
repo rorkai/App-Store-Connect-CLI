@@ -53,7 +53,7 @@ func warnVersionSettingsDiffer(w io.Writer, versionID string, asked asc.AppStore
 	if len(differences) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "Warning: App Store Connect returned %s; check the version with: asc versions view --version-id %q\n", strings.Join(differences, ", "), versionID)
+	fmt.Fprintf(w, "Warning: App Store Connect returned %s; check the version with: asc versions view --version-id %q --output json\n", strings.Join(differences, ", "), versionID)
 }
 
 func sameVersionSetting(want, have string) bool {

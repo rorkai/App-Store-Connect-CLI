@@ -765,10 +765,6 @@ be combined with skip, which would leave the build unattached.`,
 			}
 
 			var copySummary *asc.AppStoreVersionMetadataCopySummary
-			buildVersion, buildNumber := "", ""
-			if buildIDValue != "" {
-				buildVersion, buildNumber = readAttachedBuild(requestCtx, client, buildIDValue)
-			}
 			if action != asc.IdempotentWriteActionSkipped {
 				warnVersionSettingsDiffer(d.IO.ErrOut, resp.Data.ID, asc.AppStoreVersionUpdateAttributes{
 					Copyright:           &attrs.Copyright,
@@ -779,6 +775,12 @@ be combined with skip, which would leave the build unattached.`,
 			}
 
 			printReceipt := func() error {
+				buildVersion, buildNumber := "", ""
+				if buildIDValue != "" {
+					readCtx, readCancel := d.Timeout(ctx)
+					defer readCancel()
+					buildVersion, buildNumber = readAttachedBuild(readCtx, client, buildIDValue)
+				}
 				receipt := asc.IdempotentWriteReceipt{}
 				if ifExistsMode != shared.IfExistsFail {
 					receipt = asc.IdempotentWriteReceipt{
@@ -820,6 +822,10 @@ be combined with skip, which would leave the build unattached.`,
 					resp.Data.ID,
 					selectedCopyFields,
 				)
+				if copySummary != nil && len(copySummary.WhatsNewLocales) > 0 && !slices.Contains(copyFieldsValue, "whatsNew") {
+					fmt.Fprintf(d.IO.ErrOut, "Note: What's New was copied from %s (%s); to write the text for %s: asc localizations update --app %q --version %q --locale LOCALE --whats-new TEXT\n",
+						copyMetadataFromValue, strings.Join(copySummary.WhatsNewLocales, ", "), attrs.VersionString, resolvedAppID, resp.Data.ID)
+				}
 				if err != nil {
 					err = fmt.Errorf("versions create: %w", err)
 					if action == asc.IdempotentWriteActionCreated {
@@ -837,10 +843,6 @@ be combined with skip, which would leave the build unattached.`,
 				}
 				if len(copySummary.SkippedLocales) > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: skipped source locales not enabled on destination: %s\n", strings.Join(copySummary.SkippedLocales, ", "))
-				}
-				if len(copySummary.WhatsNewLocales) > 0 && !slices.Contains(copyFieldsValue, "whatsNew") {
-					fmt.Fprintf(d.IO.ErrOut, "Note: What's New was copied from %s (%s); to write the text for %s: asc localizations update --version %q --locale LOCALE --whats-new TEXT\n",
-						copyMetadataFromValue, strings.Join(copySummary.WhatsNewLocales, ", "), attrs.VersionString, resp.Data.ID)
 				}
 				// The copy PATCHes the existing version's localizations, so a
 				// copy that changed something makes the resolved conflict an

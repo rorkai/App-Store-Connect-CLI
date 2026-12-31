@@ -112,7 +112,7 @@ func TestVersionsCreateCopyMetadataSkipsSourceLocalesMissingOnDestination(t *tes
 	if !strings.Contains(stderr, "Warning: skipped source locales not enabled on destination: fr-FR") {
 		t.Fatalf("expected skip warning in stderr, got %q", stderr)
 	}
-	if want := `Note: What's New was copied from 2.3.2 (en-US); to write the text for 2.4.0: asc localizations update --version "ver-new" --locale LOCALE --whats-new TEXT` + "\n"; !strings.Contains(stderr, want) {
+	if want := `Note: What's New was copied from 2.3.2 (en-US); to write the text for 2.4.0: asc localizations update --app "app-1" --version "ver-new" --locale LOCALE --whats-new TEXT` + "\n"; !strings.Contains(stderr, want) {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 	if !strings.Contains(stdout, `"copiedLocales":1`) {

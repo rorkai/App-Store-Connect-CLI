@@ -160,6 +160,11 @@ func CopyVersionMetadataFromSource(
 		summary.CopiedFieldUpdates += copiedFields
 	}
 
+	noteWhatsNew := func(item localeCopy) {
+		if item.attributes.WhatsNew != "" {
+			summary.WhatsNewLocales = append(summary.WhatsNewLocales, item.locale)
+		}
+	}
 	if !opts.DryRun {
 		started := make([]bool, len(copies))
 		copied := make([]bool, len(copies))
@@ -181,6 +186,7 @@ func CopyVersionMetadataFromSource(
 					summary.CopiedLocales++
 					summary.CopiedFieldUpdates += item.fields
 					summary.CopiedLocaleNames = append(summary.CopiedLocaleNames, item.locale)
+					noteWhatsNew(item)
 				case started[index]:
 					summary.FailedLocales = append(summary.FailedLocales, item.locale)
 				default:
@@ -196,9 +202,7 @@ func CopyVersionMetadataFromSource(
 	}
 
 	for _, item := range copies {
-		if item.attributes.WhatsNew != "" {
-			summary.WhatsNewLocales = append(summary.WhatsNewLocales, item.locale)
-		}
+		noteWhatsNew(item)
 	}
 	return summary, nil
 }
