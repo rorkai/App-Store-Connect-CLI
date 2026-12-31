@@ -329,6 +329,22 @@ func subscriptionOfferTerritories(ctx context.Context, d *shared.Deps, client *a
 	return availabilityID, territories, nil
 }
 
+// optionalSubscriptionAvailabilityID returns "" for a subscription without an availability.
+func optionalSubscriptionAvailabilityID(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) (string, error) {
+	resp, err := shared.WaitOutRateLimit(ctx, func() (*asc.SubscriptionAvailabilityResponse, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		return client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID)
+	})
+	if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(resp.Data.ID), nil
+}
+
 // createSubscriptionIntroductoryOffersInTerritories creates the offer in each
 // selected territory, or in every availability territory when none is selected.
 func createSubscriptionIntroductoryOffersInTerritories(
@@ -347,7 +363,7 @@ func createSubscriptionIntroductoryOffersInTerritories(
 ) error {
 	ctx = asc.WithBulkMutatingRequestLimit(ctx)
 
-	availabilityID, territories := "", selected
+	availabilityID, planAvailabilityID, territories := "", "", selected
 	if len(selected) == 0 || attrs.TargetSubscriptionPlanType == asc.SubscriptionPlanTypeMonthly {
 		id, available, err := subscriptionOfferTerritories(ctx, d, client, "subscriptions introductory-offers create", typedApp, subscriptionID, attrs.TargetSubscriptionPlanType)
 		if err != nil {
@@ -355,6 +371,12 @@ func createSubscriptionIntroductoryOffersInTerritories(
 		}
 		if len(selected) == 0 {
 			availabilityID, territories = id, available
+			if attrs.TargetSubscriptionPlanType == asc.SubscriptionPlanTypeMonthly {
+				planAvailabilityID = id
+				if availabilityID, err = optionalSubscriptionAvailabilityID(ctx, d, client, subscriptionID); err != nil {
+					return fmt.Errorf("subscriptions introductory-offers create: failed to fetch subscription availability: %w", err)
+				}
+			}
 		} else if missing := slices.DeleteFunc(slices.Clone(selected), func(territory string) bool { return slices.Contains(available, territory) }); len(missing) > 0 {
 			return shared.WithDiagnostic(
 				shared.NewValidationError(fmt.Errorf("subscriptions introductory-offers create: the MONTHLY plan is not available in %s; no offer was created", strings.Join(missing, ", "))),
@@ -389,19 +411,17 @@ func createSubscriptionIntroductoryOffersInTerritories(
 	)
 
 	summary := &asc.SubscriptionIntroductoryOfferCreateSummary{
-		SubscriptionID:  subscriptionID,
-		AvailabilityID:  availabilityID,
-		Territories:     selected,
-		AllTerritories:  len(selected) == 0,
-		DryRun:          dryRun,
-		ContinueOnError: continueOnError,
-		Total:           len(territories),
-		Created:         res.succeeded,
-		Skipped:         len(res.skipped),
-		Failed:          len(res.failures),
-	}
-	if attrs.TargetSubscriptionPlanType == asc.SubscriptionPlanTypeMonthly {
-		summary.AvailabilityID, summary.PlanAvailabilityID = "", availabilityID
+		SubscriptionID:     subscriptionID,
+		AvailabilityID:     availabilityID,
+		PlanAvailabilityID: planAvailabilityID,
+		Territories:        selected,
+		AllTerritories:     len(selected) == 0,
+		DryRun:             dryRun,
+		ContinueOnError:    continueOnError,
+		Total:              len(territories),
+		Created:            res.succeeded,
+		Skipped:            len(res.skipped),
+		Failed:             len(res.failures),
 	}
 	for _, idx := range res.skipped {
 		summary.Skips = append(summary.Skips, asc.SubscriptionIntroductoryOfferCreateSummarySkip{
