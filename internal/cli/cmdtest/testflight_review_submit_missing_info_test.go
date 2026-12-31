@@ -2,10 +2,12 @@ package cmdtest
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -145,7 +147,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`Once it is reviewed, run again: asc testflight review submit --build-id "build-1" --confirm`,
 				`Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id "build-0" --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.`,
 			},
-			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm. Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.",
+			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm, or add --wait to let asc wait for that review. Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.",
 		},
 		{
 			name:          "build rejected by TestFlight App Review",
@@ -239,9 +241,38 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			if len(test.wantAdded) == 0 && strings.Contains(message, "\n") {
 				t.Errorf("expected Apple's error alone, got:\n%s", message)
 			}
+			if diagnostic, _ := shared.DiagnosticFromError(runErr); (diagnostic.Code == shared.DiagnosticStateNotReady) != (test.inReview != "") {
+				t.Errorf("diagnostic = %+v", diagnostic)
+			}
 			if stdout != "" || stderr != "" {
 				t.Fatalf("expected no output, got stdout=%q stderr=%q", stdout, stderr)
 			}
+		})
+	}
+}
+
+func TestTestFlightReviewSubmitWaitsForTheOtherBuild(t *testing.T) {
+	const blocked = `{"data":[{"type":"builds","id":"build-0","attributes":{"version":"41"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds"}}`
+	for _, freed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("freed=%t", freed), func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			registerAddGroupsVersionReviewReads(reg, blocked)
+			timeout := "1m"
+			if freed {
+				timeout = "10m"
+				registerAddGroupsVersionReviewReads(reg, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds"}}`)
+				reg.Register(asctest.POST("/v1/betaAppReviewSubmissions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"betaAppReviewSubmissions","id":"sub-1","attributes":{"betaReviewState":"WAITING_FOR_REVIEW"}}}`))
+			}
+			client := stubClient(t, reg)
+			synctest.Test(t, func(t *testing.T) {
+				stdout, stderr, err := runRootWithDeps(t, client, "testflight", "review", "submit", "--build-id", "build-1", "--confirm", "--wait", "--poll-interval", "5m", "--timeout", timeout)
+				if !strings.Contains(stderr, "Waiting up to "+timeout) || strings.Contains(stdout, `"id":"sub-1"`) != freed || (err == nil) != freed {
+					t.Fatalf("stdout=%q stderr=%q err=%v", stdout, stderr, err)
+				}
+				if diagnostic, _ := shared.DiagnosticFromError(err); !freed && diagnostic.Code != shared.DiagnosticStateNotReady {
+					t.Fatalf("err=%v diagnostic=%+v", err, diagnostic)
+				}
+			})
 		})
 	}
 }

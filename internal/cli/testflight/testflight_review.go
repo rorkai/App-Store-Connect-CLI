@@ -2,11 +2,13 @@ package testflight
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -218,6 +220,40 @@ Examples:
 	}
 }
 
+const (
+	betaReviewSlotPollInterval = 5 * time.Minute
+	betaReviewSlotTimeout      = 24 * time.Hour
+)
+
+// waitForBetaReviewSlot waits until no other build of buildID's version is
+// waiting for or in beta app review.
+func waitForBetaReviewSlot(ctx context.Context, d *shared.Deps, client *asc.Client, buildID string, pollInterval, timeout time.Duration) error {
+	waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
+	defer cancel()
+
+	var blocking *asc.Resource[asc.BuildAttributes]
+	_, err := asc.PollUntilTolerant(waitCtx, pollInterval, func(ctx context.Context) (struct{}, bool, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		other, err := shared.FindOtherBuildInBetaReview(requestCtx, client, buildID)
+		if err != nil {
+			return struct{}{}, false, err
+		}
+		if other != nil && (blocking == nil || blocking.ID != other.ID) {
+			fmt.Fprintf(d.IO.ErrOut, "Waiting up to %s: %s.\n", timeout, shared.SanitizeTerminal(shared.OtherBuildInBetaReviewSummary(*other)))
+		}
+		blocking = other
+		return struct{}{}, other == nil, nil
+	}, asc.PollOptions{
+		Tolerate: asc.IsTransientWaitError,
+		Stderr:   d.IO.ErrOut,
+	})
+	if err != nil && blocking != nil && errors.Is(waitCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		return shared.WithDiagnostic(fmt.Errorf("after %s, %s", timeout, shared.SanitizeTerminal(shared.OtherBuildInBetaReviewSummary(*blocking))), shared.DiagnosticStateNotReady, "")
+	}
+	return err
+}
+
 // newTestFlightReviewSubmitCommand submits a build for beta app review.
 func newTestFlightReviewSubmitCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("submit", flag.ExitOnError)
@@ -225,16 +261,24 @@ func newTestFlightReviewSubmitCommand(d *shared.Deps) *ffcli.Command {
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID")
 	shared.BindFlagAlias(fs, "build", "build-id")
 	confirm := fs.Bool("confirm", false, "Confirm submission")
+	wait := fs.Bool("wait", false, "While another build of the same version is in beta app review, wait for that review, then submit")
+	timeout := fs.Duration("timeout", betaReviewSlotTimeout, "Maximum time to wait with --wait")
+	pollInterval := fs.Duration("poll-interval", betaReviewSlotPollInterval, "Polling interval for --wait")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "submit",
-		ShortUsage: "asc testflight review submit --build-id BUILD_ID --confirm",
+		ShortUsage: "asc testflight review submit --build-id BUILD_ID --confirm [--wait]",
 		ShortHelp:  "Submit a build for beta app review.",
 		LongHelp: `Submit a build for beta app review.
 
+App Store Connect reviews one build of a version at a time. With --wait, asc
+waits until no other build of the same version is waiting for or in beta app
+review, then submits once. It does not wait for the review of this build.
+
 Examples:
-  asc testflight review submit --build-id "BUILD_ID" --confirm`,
+  asc testflight review submit --build-id "BUILD_ID" --confirm
+  asc testflight review submit --build-id "BUILD_ID" --confirm --wait --timeout 12h`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -245,9 +289,24 @@ Examples:
 				return err
 			}
 
+			if !*wait && shared.FlagProvided(fs, "timeout", "poll-interval") {
+				return d.InvalidUsageError("--timeout and --poll-interval require --wait")
+			}
+			if *timeout <= 0 {
+				return d.InvalidUsageError("--timeout must be greater than 0")
+			}
+			if *pollInterval <= 0 {
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
+			}
+
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("testflight review submit: %w", err)
+			}
+			if *wait {
+				if err := waitForBetaReviewSlot(ctx, d, client, strings.TrimSpace(*buildID), *pollInterval, *timeout); err != nil {
+					return fmt.Errorf("testflight review submit: nothing was submitted: %w", err)
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
