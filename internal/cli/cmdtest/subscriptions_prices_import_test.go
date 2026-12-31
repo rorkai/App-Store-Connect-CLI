@@ -387,25 +387,31 @@ func TestSubscriptionsPricesImport_FailureWithoutFirstPriceNamesNextStep(t *test
 	if err := os.WriteFile("input.csv", []byte("territory,price\nUSA,4.99\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch {
-		case req.Method == http.MethodPost:
-			return jsonHTTPResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`), nil
-		case strings.HasSuffix(req.URL.Path, "/pricePoints"):
-			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"PP_499","attributes":{"customerPrice":"4.99"}}],"links":{}}`), nil
-		default:
-			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
-		}
-	}))
-	_, stderr := captureOutput(t, func() {
-		synctest.Test(t, func(*testing.T) {
-			if code := cmd.Run([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", "input.csv", "--confirm"}, "1.2.3"); code == cmd.ExitSuccess {
-				t.Error("import succeeded")
+	// Only a refused price write means that the first price is missing.
+	for path, wantHint := range map[string]bool{"/v1/subscriptionPrices": true, "/v1/subscriptions/8000000001/pricePoints": false} {
+		t.Run(path, func(t *testing.T) {
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				resp := jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`)
+				switch {
+				case req.URL.Path == path:
+					resp = jsonHTTPResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`)
+				case strings.HasSuffix(req.URL.Path, "/pricePoints"):
+					resp = jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"PP_499","attributes":{"customerPrice":"4.99"}}],"links":{}}`)
+				}
+				resp.Request = req
+				return resp, nil
+			}))
+			_, stderr := captureOutput(t, func() {
+				synctest.Test(t, func(*testing.T) {
+					if code := cmd.Run([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", "input.csv", "--confirm"}, "1.2.3"); code == cmd.ExitSuccess {
+						t.Error("import succeeded")
+					}
+				})
+			})
+			if got := strings.Contains(stderr, "This subscription has no price yet") && strings.Contains(stderr, "pricing prices set"); got != wantHint {
+				t.Fatalf("stderr = %q, want first price hint: %t", stderr, wantHint)
 			}
 		})
-	})
-	if !strings.Contains(stderr, "This subscription has no price yet") || !strings.Contains(stderr, "pricing prices set") {
-		t.Fatalf("stderr = %q, want the command that sets the first price", stderr)
 	}
 }
 
@@ -920,7 +926,6 @@ func TestSubscriptionsPricesImport_WritesVersionedFailureArtifact(t *testing.T) 
 		asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"still unavailable"}]}`))
 	reg.Register(asctest.GET("/v1/subscriptions/8000000001/prices", "fields[subscriptionPrices]=startDate,preserved,planType,territory,subscriptionPricePoint", "filter[planType]=UPFRONT", "filter[territory]=USA", "include=territory,subscriptionPricePoint", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/relationships/prices"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	csvPath := filepath.Join(t.TempDir(), "input.csv")
 	csvBody := "territory,price,price_point_id\nUSA,19.99,pp-usa\n"
