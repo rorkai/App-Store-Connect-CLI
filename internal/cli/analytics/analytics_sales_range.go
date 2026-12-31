@@ -276,7 +276,7 @@ func saveSalesRangeReport(ctx context.Context, d *shared.Deps, client *asc.Clien
 					if !errors.Is(err, io.EOF) {
 						return nil, shared.MarkDownloadDeadline(err)
 					}
-					return nil, shared.WithDiagnostic(shared.NewValidationError(errors.New("App Store Connect sent an empty report; no file was saved")), shared.DiagnosticFileInvalidFormat, "")
+					return nil, shared.WithDiagnostic(shared.NewValidationError(errors.New("empty report from App Store Connect; no file was saved")), shared.DiagnosticFileInvalidFormat, "")
 				}
 				download.Body = struct {
 					io.Reader
