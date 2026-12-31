@@ -600,7 +600,7 @@ Examples:
 				if errors.Is(err, errCancelUnfinished) {
 					return shared.WithDiagnostic(fmt.Errorf(
 						"review submissions-cancel: App Store Connect accepted the cancel, but review submission %s is still %s after %s; %s",
-						trimmedID, last.Data.Attributes.SubmissionState, *timeout, check,
+						trimmedID, canceledSubmissionState(last), *timeout, check,
 					), shared.DiagnosticStateNotReady, "")
 				}
 				if err != nil {
