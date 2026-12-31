@@ -127,11 +127,7 @@ Examples:
 				)
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-				return shared.WithDiagnostic(
-					d.WithUsageHint(d.UsageError("--version requires --type version"), "Pass --type version with --version, or use --app and optional --app-info with --type app-info."),
-					shared.DiagnosticConflictingInput,
-					"--version",
-				)
+				return versionRequiresVersionTypeError(d)
 			}
 			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "list"); err != nil {
 				return err
@@ -739,6 +735,9 @@ Examples:
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("localizations download: %w", err))
 			}
+			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
+				return versionRequiresVersionTypeError(d)
+			}
 			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "download"); err != nil {
 				return err
 			}
@@ -968,6 +967,9 @@ Examples:
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("localizations upload: %w", err))
+			}
+			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
+				return versionRequiresVersionTypeError(d)
 			}
 			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "upload"); err != nil {
 				return err
@@ -1274,6 +1276,14 @@ func ValidateVersionIDForUpload(d *shared.Deps, version string) error {
 		return d.UsageError("--version expects an App Store version ID; pass an ID from asc versions list")
 	}
 	return nil
+}
+
+func versionRequiresVersionTypeError(d *shared.Deps) error {
+	return shared.WithDiagnostic(
+		d.WithUsageHint(d.UsageError("--version requires --type version"), "Pass --type version with --version, or use --app and optional --app-info with --type app-info."),
+		shared.DiagnosticConflictingInput,
+		"--version",
+	)
 }
 
 // typeImpliedByAppInfo selects app-info localizations for --app-info given

@@ -9,9 +9,14 @@ import (
 func ValidateTestFlight(input TestFlightInput, strict bool) TestFlightReport {
 	checks := make([]CheckResult, 0)
 	checks = append(checks, testflightBuildChecks(input.BuildID, input.Build)...)
-	checks = append(checks, testflightBuildAppChecks(input.AppID, input.BuildAppID, input.Build)...)
+	appMismatch := testflightBuildAppChecks(input.AppID, input.BuildAppID, input.Build)
+	checks = append(checks, appMismatch...)
 	checks = append(checks, betaReviewDetailsChecks(input.BetaReviewDetails)...)
-	checks = append(checks, betaWhatsNewChecks(input.Build, input.AppPrimaryLocale, input.BetaBuildLocalizations)...)
+	// Without a build of this app there are no notes to check, and a repair
+	// command would edit the other app's build.
+	if input.Build != nil && len(appMismatch) == 0 {
+		checks = append(checks, betaWhatsNewChecks(input.Build, input.AppPrimaryLocale, input.BetaBuildLocalizations)...)
+	}
 	attachFixCommands(input.AppID, "", checks)
 
 	summary := summarize(checks, strict)
@@ -49,7 +54,19 @@ func testflightBuildChecks(buildID string, build *Build) []CheckResult {
 			},
 		}
 	}
-	return buildChecks(build)
+	checks := buildChecks(build)
+	if strings.TrimSpace(build.ProcessingState) == "" {
+		checks = append(checks, CheckResult{
+			ID:           "testflight.build.processing_state_unverified",
+			Severity:     SeverityWarning,
+			Field:        "processingState",
+			ResourceType: "build",
+			ResourceID:   strings.TrimSpace(build.ID),
+			Message:      "App Store Connect did not return the build's processing state",
+			Remediation:  "Check that the build has finished processing, then validate again",
+		})
+	}
+	return checks
 }
 
 func testflightBuildAppChecks(appID string, buildAppID string, build *Build) []CheckResult {

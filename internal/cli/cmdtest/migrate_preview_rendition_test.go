@@ -20,7 +20,7 @@ func TestMetadataPreviewRenditionRoundTrip(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX executable fixture")
 	}
-	for _, scenario := range []string{"unchanged", "edited", "oversized", "download-failure", "stale-membership", "other-version", "duplicate-content", "playlist", "playlist-missing", "legacy-playlist"} {
+	for _, scenario := range []string{"unchanged", "edited", "oversized", "download-failure", "stale-membership", "other-version", "duplicate-content", "playlist", "playlist-missing", "legacy-playlist", "shared-stem"} {
 		t.Run(scenario, func(t *testing.T) {
 			setupAuth(t)
 			t.Chdir(t.TempDir())
@@ -42,6 +42,9 @@ func TestMetadataPreviewRenditionRoundTrip(t *testing.T) {
 			media := map[string][]byte{}
 			for i := 1; i <= 3; i++ {
 				name := fmt.Sprintf("preview-%d.mp4", i)
+				if scenario == "shared-stem" && i == 1 {
+					name = "preview-2.mov"
+				}
 				id := fmt.Sprintf("VIDEO_%d", i)
 				mediaName := name
 				media["/"+name] = []byte(fmt.Sprintf("delivered rendition %d", i))
@@ -54,6 +57,9 @@ func TestMetadataPreviewRenditionRoundTrip(t *testing.T) {
 					original = md5.Sum(media["/"+name])
 				}
 				previews = append(previews, map[string]any{"type": "appPreviews", "id": id, "attributes": map[string]any{"fileName": name, "fileSize": 1000 + i, "sourceFileChecksum": fmt.Sprintf("%x", original), "videoUrl": "https://media.example/" + mediaName}})
+				if scenario == "shared-stem" && i == 1 {
+					previews[0]["attributes"].(map[string]any)["previewFrameTimeCode"] = "00:00:01:00"
+				}
 				order = append(order, map[string]string{"type": "appPreviews", "id": id})
 			}
 			previewJSON, err := json.Marshal(map[string]any{"data": previews})
