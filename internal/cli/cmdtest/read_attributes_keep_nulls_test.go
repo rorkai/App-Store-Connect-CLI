@@ -172,3 +172,29 @@ func TestReadCommandsPrintAppleNullAndEmptyAttributes(t *testing.T) {
 		})
 	}
 }
+
+func TestReadCommandsAddNothingAppleDidNotSend(t *testing.T) {
+	tests := []struct {
+		args     []string
+		path     string
+		wantData string
+	}{
+		{[]string{"devices", "list", "--fields", "name"}, "/v1/devices", `[{"type":"devices","id":"res-1","attributes":{"name":"Phone"}}]`},
+		{[]string{"merchant-ids", "list", "--fields", "name"}, "/v1/merchantIds", `[{"type":"merchantIds","id":"res-1","attributes":{"name":"Shop"}}]`},
+		{[]string{"pass-type-ids", "list", "--fields", "name"}, "/v1/passTypeIds", `[{"type":"passTypeIds","id":"res-1","attributes":{"name":"Pass"}}]`},
+		{[]string{"categories", "parent", "--category-id", "GAMES"}, "/v1/appCategories/GAMES/parent", `null`},
+	}
+	for _, test := range tests {
+		t.Run(test.args[0], func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET(test.path), asctest.JSON(http.StatusOK, `{"data":`+test.wantData+`,"links":{}}`))
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), append(test.args, "--output", "json")...)
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if !strings.Contains(stdout, `"data":`+test.wantData+`,`) {
+				t.Fatalf("stdout = %s, want data %s", stdout, test.wantData)
+			}
+		})
+	}
+}
