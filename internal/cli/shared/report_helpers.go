@@ -139,13 +139,13 @@ func (d *Deps) WriteReportToFile(path string, reader io.Reader) (int64, error) {
 
 // WriteStreamToFile writes a reader to a file securely.
 func WriteStreamToFile(path string, reader io.Reader) (int64, error) {
-	return createNewOutputFile(filepath.Abs, os.Getwd, path, reader)
+	return createNewOutputFile(filepath.Abs, os.Getwd, path, reader, nil)
 }
 
 // WriteStreamToFile is WriteStreamToFile with a relative path resolved against
 // d's working directory.
 func (d *Deps) WriteStreamToFile(path string, reader io.Reader) (int64, error) {
-	return createNewOutputFile(d.Abs, d.Getwd, path, reader)
+	return createNewOutputFile(d.Abs, d.Getwd, path, reader, nil)
 }
 
 // DecompressGzipFile inflates a gzip file to the destination path, with
@@ -158,7 +158,7 @@ func (d *Deps) DecompressGzipFile(ctx context.Context, sourcePath, destPath stri
 		return 0, err
 	}
 	defer in.Close()
-	size, err := decompressGzipTo(d.Abs, d.Getwd, contextReader{ctx, in}, destPath)
+	size, err := decompressGzipTo(ctx, d.Abs, d.Getwd, in, destPath)
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return 0, fmt.Errorf("decompress %q: %w", sourcePath, err)
 	}
@@ -213,26 +213,26 @@ func reportOutputError(err error, existsHint JSONHint) error {
 	return ClassifyLocalFileError(err, "--output", "")
 }
 
-func decompressGzipTo(abs func(string) (string, error), getwd func() (string, error), in io.Reader, destPath string) (int64, error) {
-	reader, err := gzip.NewReader(in)
+func decompressGzipTo(ctx context.Context, abs func(string) (string, error), getwd func() (string, error), in io.Reader, destPath string) (int64, error) {
+	reader, err := gzip.NewReader(contextReader{ctx, in})
 	if err != nil {
 		return 0, err
 	}
 	defer reader.Close()
 
-	return createNewOutputFile(abs, getwd, destPath, reader)
+	return createNewOutputFile(abs, getwd, destPath, reader, ctx.Err)
 }
 
 // createNewOutputFile writes a complete stream to a new file. The rooted
 // traversal rejects symlinks below the trusted anchor, and atomic no-replace
 // publication keeps a failed stream from leaving a partial output.
-func createNewOutputFile(abs func(string) (string, error), getwd func() (string, error), path string, reader io.Reader) (int64, error) {
+func createNewOutputFile(abs func(string) (string, error), getwd func() (string, error), path string, reader io.Reader, beforePublish func() error) (int64, error) {
 	absolute, err := abs(path)
 	if err != nil {
 		return 0, fmt.Errorf("resolve output path %q: %w", path, err)
 	}
 	workingDir, _ := getwd()
-	written, err := rootfs.CreateNewFileFromIn(workingDir, absolute, reader, 0o600)
+	written, err := rootfs.CreateNewFileFromIn(workingDir, absolute, reader, 0o600, beforePublish)
 	if errors.Is(err, os.ErrExist) {
 		return 0, &OutputFileExistsError{err: err}
 	}

@@ -172,15 +172,15 @@ func TestDecompressGzipFileClassifiesDamagedDownloads(t *testing.T) {
 	}
 }
 
-// cancelingContext is canceled once its Err was read a few times, which is in
-// the middle of a copy.
+// cancelingContext is canceled from the cancelAt-th read of its Err on.
 type cancelingContext struct {
 	context.Context
-	reads int
+	reads, cancelAt int
 }
 
 func (c *cancelingContext) Err() error {
-	if c.reads++; c.reads > 3 {
+	c.reads++
+	if c.cancelAt > 0 && c.reads >= c.cancelAt {
 		return context.Canceled
 	}
 	return nil
@@ -189,24 +189,35 @@ func (c *cancelingContext) Err() error {
 func TestDecompressGzipFileStopsWhenCanceled(t *testing.T) {
 	var compressed bytes.Buffer
 	writer := gzip.NewWriter(&compressed)
-	if _, err := writer.Write(bytes.Repeat([]byte{0}, 64<<20)); err != nil {
+	if _, err := writer.Write(bytes.Repeat([]byte{0}, 16<<20)); err != nil {
 		t.Fatalf("gzip.Write() error = %v", err)
 	}
 	if err := writer.Close(); err != nil {
 		t.Fatalf("gzip.Close() error = %v", err)
 	}
 	dir := t.TempDir()
-	source := filepath.Join(dir, "report.tsv.gz")
+	source, destination := filepath.Join(dir, "report.tsv.gz"), filepath.Join(dir, "report.tsv")
 	if err := os.WriteFile(source, compressed.Bytes(), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
-
-	_, err := DefaultDeps().DecompressGzipFile(&cancelingContext{Context: context.Background()}, source, filepath.Join(dir, "report.tsv"))
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("DecompressGzipFile() error = %v, want context.Canceled", err)
+	complete := &cancelingContext{Context: context.Background()}
+	if _, err := DefaultDeps().DecompressGzipFile(complete, source, destination); err != nil {
+		t.Fatalf("DecompressGzipFile() error = %v", err)
 	}
-	entries, readErr := os.ReadDir(dir)
-	if readErr != nil || len(entries) != 1 {
-		t.Fatalf("files after cancellation = %v, %v; want only the compressed report", entries, readErr)
+	if err := os.Remove(destination); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+
+	for name, cancelAt := range map[string]int{"during the copy": 2, "before the file is published": complete.reads} {
+		t.Run(name, func(t *testing.T) {
+			_, err := DefaultDeps().DecompressGzipFile(&cancelingContext{Context: context.Background(), cancelAt: cancelAt}, source, destination)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("DecompressGzipFile() error = %v, want context.Canceled", err)
+			}
+			entries, readErr := os.ReadDir(dir)
+			if readErr != nil || len(entries) != 1 {
+				t.Fatalf("files after cancellation = %v, %v; want only the compressed report", entries, readErr)
+			}
+		})
 	}
 }

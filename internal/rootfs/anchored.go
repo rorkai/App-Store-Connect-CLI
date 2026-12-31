@@ -68,11 +68,12 @@ func CreateNewFileAtomic(path string, data []byte, perm os.FileMode) error {
 // CreateNewFileFromIn publishes reader's complete contents as a new regular
 // file through the same rooted traversal as OpenFileIn. It fails if the
 // destination exists.
-func CreateNewFileFromIn(workingDir, path string, reader io.Reader, perm os.FileMode) (int64, error) {
+func CreateNewFileFromIn(workingDir, path string, reader io.Reader, perm os.FileMode, beforePublish func() error) (int64, error) {
 	root, relative, err := trustedAnchorIn(workingDir, path)
 	if err != nil {
 		return 0, err
 	}
+	root.beforePublish = beforePublish
 	written, err := root.CreateNewFrom(relative, reader, perm)
 	return written, errors.Join(err, root.Close())
 }
