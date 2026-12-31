@@ -30,14 +30,14 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "screenshots list by version",
-			args: []string{"screenshots", "list", "--version-id", version, "--platform", "IOS"},
+			name: "localizations by version",
+			args: []string{"localizations", "list", "--version", version},
 			read: []stub{versionOwner, {
-				asctest.GET("/v1/appStoreVersions/"+version+"/appStoreVersionLocalizations", "limit=200"),
-				`{"data":[]}`,
+				asctest.GET("/v1/appStoreVersions/" + version + "/appStoreVersionLocalizations"),
+				`{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`,
 			}},
 			refuse: []stub{versionOwner},
-			want:   version,
+			want:   "loc-1",
 		},
 		{
 			name: "review attachments by version",
