@@ -207,32 +207,37 @@ func salesReportRangeNames(opts salesReportRange, date string) (string, string) 
 }
 
 // findSalesRangeFiles records the files of report that an earlier run saved.
-// Files are published whole, so one with the final name is complete.
+// Files are published whole, so one with the final name is complete. An empty
+// .tsv.gz, or a .tsv without its .tsv.gz, came from elsewhere and is refused.
 func findSalesRangeFiles(root rootfs.Root, outputDir string, opts salesReportRange, report *asc.SalesReportRangeReport) error {
+	opts.decompress = true
 	compressed, decompressed := salesReportRangeNames(opts, report.ReportDate)
-	for _, file := range []struct {
-		name string
-		path *string
-		size *int64
-	}{{compressed, &report.FilePath, &report.FileSize}, {decompressed, &report.DecompressedPath, &report.DecompressedSize}} {
-		if file.name == "" {
-			continue
-		}
-		size, err := statSalesRangeFile(root, file.name)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		*file.path, *file.size = filepath.Join(outputDir, file.name), size
+	compressedSize, compressedErr := statSalesRangeFile(root, compressed)
+	if compressedErr != nil && !errors.Is(compressedErr, os.ErrNotExist) {
+		return compressedErr
 	}
-	if report.DecompressedPath != "" && report.FilePath == "" {
-		const hint = "Move the .tsv file away and rerun to download the report again, or pass another --output-dir."
-		err := shared.NewValidationError(fmt.Errorf("%q exists without %q, so they cannot be matched", decompressed, compressed))
-		return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticResourceConflict, "--output-dir")
+	decompressedSize, decompressedErr := statSalesRangeFile(root, decompressed)
+	if decompressedErr != nil && !errors.Is(decompressedErr, os.ErrNotExist) {
+		return decompressedErr
+	}
+	if compressedErr == nil && compressedSize == 0 {
+		return salesRangeFileConflict(fmt.Errorf("%q is empty", compressed))
+	}
+	if compressedErr != nil && decompressedErr == nil {
+		return salesRangeFileConflict(fmt.Errorf("%q exists without %q, so they cannot be matched", decompressed, compressed))
+	}
+	if compressedErr == nil {
+		report.FilePath, report.FileSize = filepath.Join(outputDir, compressed), compressedSize
+	}
+	if decompressedErr == nil {
+		report.DecompressedPath, report.DecompressedSize = filepath.Join(outputDir, decompressed), decompressedSize
 	}
 	return nil
+}
+
+func salesRangeFileConflict(err error) error {
+	const hint = "Move that file away and rerun to download the report again, or pass another --output-dir."
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), hint, hint), shared.DiagnosticResourceConflict, "--output-dir")
 }
 
 func statSalesRangeFile(root rootfs.Root, name string) (int64, error) {

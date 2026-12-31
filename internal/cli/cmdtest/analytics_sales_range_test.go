@@ -301,27 +301,32 @@ func TestAnalyticsSalesRangeRefusesSymlinkedReport(t *testing.T) {
 
 func TestAnalyticsSalesRangeKeepsLocalFilesConsistent(t *testing.T) {
 	dir := t.TempDir()
-	args := []string{"--frequency", "DAILY", "--since", "2026-11-20", "--until", "2026-11-20", "--output-dir", dir, "--decompress"}
+	args := []string{"--frequency", "DAILY", "--since", "2026-11-20", "--until", "2026-11-20", "--output-dir", dir}
 	fake := &salesRangeFake{}
+	saved := filepath.Join(dir, "sales_report_2026-11-20_SALES.tsv.gz")
 
-	// A .tsv without its .tsv.gz may belong to another download.
-	orphan := filepath.Join(dir, "sales_report_2026-11-20_SALES.tsv")
-	if err := os.WriteFile(orphan, []byte("other"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if dates, _, stderr, code := fake.run(t, args...); code == cmd.ExitSuccess || len(dates) != 0 || !strings.Contains(stderr, "exists without") {
-		t.Fatalf("orphan: code=%d dates=%q stderr=%q, want a refusal before any request", code, dates, stderr)
+	for _, test := range []struct{ name, content, want string }{
+		{"sales_report_2026-11-20_SALES.tsv", "other", "exists without"},
+		{filepath.Base(saved), "", "is empty"},
+	} {
+		path := filepath.Join(dir, test.name)
+		if err := os.WriteFile(path, []byte(test.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if dates, _, stderr, code := fake.run(t, args...); code == cmd.ExitSuccess || len(dates) != 0 || !strings.Contains(stderr, test.want) {
+			t.Fatalf("%s: code=%d dates=%q stderr=%q, want a refusal before any request", test.name, code, dates, stderr)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// Decompressing saved reports sends no request that would notice Ctrl-C.
-	if err := os.Rename(orphan, orphan+".gz"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(orphan+".gz", salesRangeGzip(t, "report"), 0o600); err != nil {
+	if err := os.WriteFile(saved, salesRangeGzip(t, "report"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d, stdout, _ := newTestDeps(t, nil)
-	args = append([]string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY"}, args...)
+	args = append([]string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--decompress"}, args...)
 	root := cmd.RootCommandForArgs("1.2.3", d, args)
 	if err := root.Parse(args); err != nil {
 		t.Fatal(err)
