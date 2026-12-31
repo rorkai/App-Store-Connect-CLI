@@ -147,6 +147,8 @@ func TestDecompressGzipFileClassifiesDamagedDownloads(t *testing.T) {
 		{name: "corrupt deflate", payload: []byte{0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x06, 0x00}, wantHint: "Download a fresh copy"},
 		{name: "bad checksum", payload: badChecksum, wantHint: "Download a fresh copy"},
 		{name: "truncated", payload: compressed.Bytes()[:compressed.Len()-10], wantHint: "Download a fresh copy"},
+		{name: "damaged second member", payload: append(bytes.Clone(compressed.Bytes()), "damaged header"...), wantHint: "Download a fresh copy"},
+		{name: "short text", payload: []byte("No sales"), wantHint: "report.tsv.gz"},
 		{name: "not gzip", payload: []byte("Provider\tSKU\nAPPLE\tcom.example.app\n"), wantHint: "report.tsv.gz"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

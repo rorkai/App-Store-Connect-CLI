@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"bytes"
 	"compress/flate"
 	"compress/gzip"
 	"context"
@@ -158,16 +159,19 @@ func (d *Deps) DecompressGzipFile(ctx context.Context, sourcePath, destPath stri
 	}
 	defer in.Close()
 	size, err := decompressGzipTo(d.Abs, d.Getwd, contextReader{ctx, in}, destPath)
-	if ctx.Err() != nil && err != nil {
-		return 0, fmt.Errorf("decompress %q: %w", sourcePath, ctx.Err())
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return 0, fmt.Errorf("decompress %q: %w", sourcePath, err)
 	}
 	_, corrupt := errors.AsType[flate.CorruptInputError](err)
-	if corrupt || errors.Is(err, gzip.ErrChecksum) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+	invalid := corrupt || errors.Is(err, gzip.ErrHeader) || errors.Is(err, gzip.ErrChecksum) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)
+	magic := make([]byte, 2)
+	n, _ := in.ReadAt(magic, 0)
+	if invalid && (n == 0 || bytes.Equal(magic, []byte{0x1f, 0x8b})) {
 		const hint = "The downloaded gzip report is corrupted and could not be decompressed. Download a fresh copy to a new --output path and rerun."
 		err = &HintedError{Err: NewValidationError(fmt.Errorf("decompress %q: %w", sourcePath, err)), Hint: hint}
 		return 0, WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticFileInvalidFormat, "--decompress")
 	}
-	if errors.Is(err, gzip.ErrHeader) {
+	if invalid {
 		const hint = "The downloaded report is not gzip data. Read the downloaded file directly instead of using --decompress."
 		err = &HintedError{
 			Err:  NewValidationError(fmt.Errorf("decompress %q: %w", sourcePath, err)),
