@@ -185,7 +185,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			localUDID, err := localMacUDID()
+			localUDID, err := localMacUDID(ctx)
 			if err != nil {
 				return fmt.Errorf("devices local-udid: %w", err)
 			}
@@ -324,7 +324,7 @@ Examples:
 				return flag.ErrHelp
 			}
 			if *udidFromSystem {
-				localUDID, err := localMacUDID()
+				localUDID, err := localMacUDID(ctx)
 				if err != nil {
 					return fmt.Errorf("devices register: %w", err)
 				}
@@ -579,16 +579,19 @@ func deviceFieldsList() []string {
 	return []string{"addedDate", "deviceClass", "model", "name", "platform", "status", "udid"}
 }
 
-func localMacUDID() (string, error) {
+func localMacUDID(ctx context.Context) (string, error) {
 	if localUDIDGOOS != "darwin" {
 		return "", fmt.Errorf("--udid-from-system is only supported on macOS")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), localUDIDCommandTimeout)
+	ctx, cancel := context.WithTimeout(ctx, localUDIDCommandTimeout)
 	defer cancel()
 
 	output, err := runLocalUDIDCommand(ctx)
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			err = ctxErr
+		}
 		return "", fmt.Errorf("failed to read local hardware UUID: %w", err)
 	}
 
