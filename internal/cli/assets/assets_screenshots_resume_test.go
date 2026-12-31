@@ -1515,13 +1515,18 @@ func checkResumedScreenshotMatch(t *testing.T, orderedIDs []string) {
 // although App Store Connect could not process them, or before it processed
 // them, and a receipt that a later resume cannot use once the file is gone.
 func TestResumeAppScreenshotUploadChecksRecordedScreenshots(t *testing.T) {
+	const (
+		complete = `"sourceFileChecksum":"abc","assetDeliveryState":{"state":"COMPLETE"}`
+		failed   = `"assetDeliveryState":{"state":"FAILED","errors":[{"code":"IMAGE_BAD","description":"unreadable"}]}`
+	)
 	for _, tc := range []struct {
-		name, attributes, wantState, wantErr string
-		wantFailed, wantPending              int
+		name, first, second, wantState, wantErr string
+		wantFailed, wantPending                 int
 	}{
-		{name: "processed", attributes: `"sourceFileChecksum":"abc","assetDeliveryState":{"state":"COMPLETE"}`, wantState: "COMPLETE"},
-		{name: "failed", attributes: `"assetDeliveryState":{"state":"FAILED","errors":[{"code":"IMAGE_BAD","description":"unreadable"}]}`, wantErr: "2 of 2 file(s) not uploaded", wantFailed: 2, wantPending: 2},
-		{name: "state unknown", attributes: `"assetDeliveryState":{"state":"UNKNOWN"}`, wantState: "UPLOAD_COMPLETE", wantErr: "not processed yet", wantFailed: 1},
+		{name: "processed", first: complete, second: complete, wantState: "COMPLETE"},
+		{name: "failed", first: failed, second: failed, wantErr: "2 of 2 file(s) not uploaded", wantFailed: 2, wantPending: 2},
+		{name: "no state", wantState: "UPLOAD_COMPLETE", wantErr: "not processed yet", wantFailed: 2},
+		{name: "failed after one without a state", second: failed, wantState: "UPLOAD_COMPLETE", wantErr: "1 of 2 file(s) not uploaded", wantFailed: 2, wantPending: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -1539,7 +1544,7 @@ func TestResumeAppScreenshotUploadChecksRecordedScreenshots(t *testing.T) {
 			client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				payload, ok := screenshotResumeScopeTestPayload(t, r, []string{"id-1", "id-2"})
 				if r.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
-					payload = `{"data":[{"type":"appScreenshots","id":"id-1","attributes":{` + tc.attributes + `}},{"type":"appScreenshots","id":"id-2","attributes":{` + tc.attributes + `}}]}`
+					payload = `{"data":[{"type":"appScreenshots","id":"id-1","attributes":{` + tc.first + `}},{"type":"appScreenshots","id":"id-2","attributes":{` + tc.second + `}}]}`
 				} else if !ok {
 					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 				}
@@ -1559,6 +1564,17 @@ func TestResumeAppScreenshotUploadChecksRecordedScreenshots(t *testing.T) {
 			artifact, err := loadScreenshotUploadFailureArtifact(d, artifactPath)
 			if err != nil || len(artifact.PendingAssets) != tc.wantPending || len(artifact.PendingFiles) != tc.wantPending || len(artifact.Results) != 2-tc.wantPending {
 				t.Fatalf("artifact = %+v, error = %v, want %d pending", artifact, err, tc.wantPending)
+			}
+			if tc.wantPending != 2 {
+				return
+			}
+			// The next resume must still name both screenshots.
+			for _, item := range recorded {
+				writeAssetsTestPNGWithSize(t, dir, item.FileName, 1242, 2688)
+			}
+			result, err = resumeAppScreenshotUpload(withScreenshotNoWait(t.Context(), true), d, client, artifactPath, assetsScreenshotResumeTarget(), nil)
+			if !errors.Is(err, errScreenshotReceiptCannotDelete) || result.Failed != 2 || !strings.Contains(result.Failures[1].Error, "id-2 failed processing") {
+				t.Fatalf("second resume: result = %+v, error = %v", result, err)
 			}
 		})
 	}

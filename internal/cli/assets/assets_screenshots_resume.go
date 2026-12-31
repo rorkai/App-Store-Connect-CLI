@@ -629,8 +629,8 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 
 // settleRecordedScreenshots checks the screenshots among the first recorded
 // results that an earlier run uploaded but did not see processed. FAILED ones
-// move from the results to the pending assets. One that is not processed yet
-// ends the checks and stays in the results, so the next resume checks it again.
+// move from the results to the pending assets. Others that are not delivered
+// stay in the results, so the next resume checks them again.
 func settleRecordedScreenshots(ctx context.Context, stderr io.Writer, client *asc.Client, recorded int, result *asc.AppScreenshotUploadResult, progress *screenshotUploadProgress) error {
 	var errs []error
 	kept := make([]asc.AssetUploadResultItem, 0, len(result.Results))
@@ -648,8 +648,12 @@ func settleRecordedScreenshots(ctx context.Context, stderr io.Writer, client *as
 		errs = append(errs, err)
 		progress.Refused = append(progress.Refused, asc.AssetUploadFailureItem{FileName: item.FileName, FilePath: item.FilePath, Error: err.Error()})
 		if !strings.EqualFold(state, "FAILED") {
-			kept = append(kept, result.Results[i:]...)
-			break
+			kept = append(kept, item)
+			if ctx.Err() != nil {
+				kept = append(kept, result.Results[i+1:]...)
+				break
+			}
+			continue
 		}
 		progress.PendingFiles = append(progress.PendingFiles, item.FilePath)
 		progress.PendingAssets = append(progress.PendingAssets, screenshotPendingAsset{AssetID: item.AssetID, FileName: item.FileName, FilePath: item.FilePath, State: "FAILED"})
