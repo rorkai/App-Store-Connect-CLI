@@ -688,8 +688,6 @@ type credentialMetadataSummary struct {
 	keyID    string
 	issuerID string
 	keyType  string
-	// keychain is set for the recorded metadata of a keychain key.
-	keychain bool
 }
 
 // ErrBearerTokenWithoutKeyID reports a usable bearer token that does not name
@@ -733,16 +731,12 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 		}
 	}
 
-	resolved, keychainKey, err := resolveStoredCredentialMetadata(profile)
-	if err == nil && (keychainKey || auth.ShouldBypassKeychain()) {
-		return resolved, nil
-	}
-	// A keychain key comes before a config file key of the same name.
-	if storedFallback, fallbackErr := resolveStoredCredentialsMetadataFallback(profile); fallbackErr == nil {
-		return storedFallback, nil
-	}
+	resolved, err := resolveStoredCredentialMetadata(profile)
 	if err == nil {
 		return resolved, nil
+	}
+	if storedFallback, fallbackErr := resolveStoredCredentialsMetadataFallback(profile); fallbackErr == nil {
+		return storedFallback, nil
 	}
 	if profile != "" || !allowsEnvFallbackForStoredError(err) {
 		return ResolvedAuthCredentials{}, err
@@ -896,22 +890,32 @@ func selectStoredCredentialMetadataFallback(profile string, credentials []auth.C
 	return auth.Credential{}, false, nil
 }
 
-func resolveStoredCredentialMetadata(profile string) (resolved ResolvedAuthCredentials, keychainKey bool, err error) {
+func resolveStoredCredentialMetadata(profile string) (ResolvedAuthCredentials, error) {
 	cfg, _, err := loadConfigForCredentialMetadata()
 	if err != nil {
-		return ResolvedAuthCredentials{}, false, err
+		return ResolvedAuthCredentials{}, err
 	}
 
 	summary, err := selectCredentialMetadataSummary(cfg, profile)
 	if err != nil {
-		return ResolvedAuthCredentials{}, false, err
+		return ResolvedAuthCredentials{}, err
+	}
+	// Login records a keychain key in the global config, and that key comes
+	// before a repo-local config key of the same name.
+	if path, pathErr := config.DefaultWritePath(); pathErr == nil && !auth.ShouldBypassKeychain() {
+		if globalCfg, loadErr := config.LoadAt(path); loadErr == nil {
+			recorded := &config.Config{KeychainMetadata: globalCfg.KeychainMetadata}
+			if keychainKey, ok := findCredentialMetadataSummary(recorded, summary.name); ok {
+				summary = keychainKey
+			}
+		}
 	}
 	return ResolvedAuthCredentials{
 		KeyID:    summary.keyID,
 		IssuerID: summary.issuerID,
 		KeyType:  normalizedResolvedKeyType(summary.keyType),
 		Profile:  summary.name,
-	}, summary.keychain, nil
+	}, nil
 }
 
 func loadConfigForCredentialMetadata() (*config.Config, string, error) {
@@ -992,7 +996,6 @@ func configCredentialMetadataSummaries(cfg *config.Config) []credentialMetadataS
 			keyID:    keyID,
 			issuerID: strings.TrimSpace(entry.IssuerID),
 			keyType:  normalizedResolvedKeyType(entry.KeyType),
-			keychain: true,
 		})
 	}
 

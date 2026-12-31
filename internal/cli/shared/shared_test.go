@@ -2395,21 +2395,27 @@ func TestResolveAuthCredentialsMetadata_FollowsTheKeyRequestsUse(t *testing.T) {
 	}
 }
 
-func TestResolveAuthCredentialsMetadata_KeychainKeyComesBeforeConfigKeyOfTheSameName(t *testing.T) {
-	configPath := filepath.Join(t.TempDir(), "config.json")
-	t.Setenv("ASC_CONFIG_PATH", configPath)
+func TestResolveAuthCredentialsMetadata_KeychainKeyComesBeforeRepoConfigKeyOfTheSameName(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Chdir(t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", "")
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
-	t.Setenv("ASC_PROFILE", "")
-	if err := config.SaveAt(configPath, &config.Config{
-		Keys: []config.Credential{{Name: "work", KeyID: "CONFIGKEY", IssuerID: "CONFIGISS", PrivateKeyPath: "/tmp/config.p8"}},
-	}); err != nil {
-		t.Fatalf("config.SaveAt() error: %v", err)
+	t.Setenv("ASC_BEARER_TOKEN", "")
+	t.Setenv("ASC_BEARER_TOKEN_COMMAND", "")
+	for path, cfg := range map[string]*config.Config{
+		filepath.Join(".asc", "config.json"): {
+			Keys: []config.Credential{{Name: "work", KeyID: "CONFIGKEY", IssuerID: "CONFIGISS", PrivateKeyPath: "/tmp/config.p8"}},
+		},
+		filepath.Join(home, ".asc", "config.json"): {
+			KeychainMetadata: []config.KeychainMetadata{{Name: "work", KeyID: "KEYCHAINKEY", IssuerID: "KEYCHAINISS"}},
+		},
+	} {
+		if err := config.SaveAt(path, cfg); err != nil {
+			t.Fatalf("config.SaveAt() error: %v", err)
+		}
 	}
-	previousList := listCredentialSummariesFn
-	listCredentialSummariesFn = func() ([]auth.Credential, error) {
-		return []auth.Credential{{Name: "work", KeyID: "KEYCHAINKEY", IssuerID: "KEYCHAINISS", Source: "keychain"}}, nil
-	}
-	t.Cleanup(func() { listCredentialSummariesFn = previousList })
 
 	resolved, err := ResolveAuthCredentialsMetadata("work")
 	if err != nil || resolved.KeyID != "KEYCHAINKEY" {
