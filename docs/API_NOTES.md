@@ -191,6 +191,11 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - Apple returns HTTP 409 `ENTITY_ERROR.RELATIONSHIP.INVALID` ("You cannot create a new version of the App in the current state.") both when an unreleased version already exists for the platform and (with `ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE`) when the version string is already used.
 - On an unhandled 409, `asc versions create`, `asc release stage` and `asc publish appstore` make a best-effort 5s paginated read of `GET /v1/apps/{id}/appStoreVersions?filter[platform]=...&limit=200` (which has no `sort` parameter, so pages are sorted client-side by `createdDate`) to name existing/unreleased versions in the diagnostic. `asc release stage --dry-run` makes the same read before planning a create, and refuses the plan when it lists an unreleased version.
 
+## App Store version release settings
+
+- `earliestReleaseDate` takes full hours only. A PATCH with `2027-03-10T14:37:21+01:00` is refused with "The attribute 'earliestReleaseDate' only allows hour precision" (seen live 2026-12-31). Whether the hour is counted in the given time zone or in UTC was not tested; it matters only for offsets that are not whole hours.
+- `POST /v1/appStoreVersionPhasedReleases` accepted the first version of an app in `PREPARE_FOR_SUBMISSION` and returned `INACTIVE` with `currentDayNumber` 0 (seen live 2026-12-31), although Apple's API reference says that the resource is not available for a first version.
+
 ## Web-session app status history
 
 - `asc web apps history --app APP_ID [--version-id VERSION_ID]` lists versions via `GET /iris/v1/apps/{id}/appStoreVersions` and serially reads `GET /iris/v1/appStoreVersions/{appStoreVersionId}/appStoreVersionStateChanges` (`appStoreState`, `date`, `initiator`), following `links.next` internally. Requires the `AppStatusHistory` role capability; use `--version-id` or raise `ASC_TIMEOUT` for apps with long histories.

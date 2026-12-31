@@ -749,10 +749,10 @@ Workflow:
 
 --release-type sets how the version goes live after approval, and SCHEDULED
 needs --earliest-release-date. --phased-release creates a phased release when
-the version has none; it is not available for the first version of an app. On an
-existing version only the settings you pass are changed, and only when they
-differ. If App Store Connect does not take them, the command stops before the
-review submission. Without these flags the version keeps its release settings.
+the version has none. On an existing version only the settings you pass are
+changed, and only when they differ. If App Store Connect does not take them, the
+command stops before the review submission. Without these flags the version
+keeps its release settings.
 
 --uses-non-exempt-encryption answers export compliance for a build that has no
 answer yet, which is a build whose Info.plist does not set

@@ -62,9 +62,9 @@ After staging succeeds, submit the existing version and build with:
 Use the version ID, build ID, and platform from the staging receipt.
 
 --release-type SCHEDULED needs --earliest-release-date. --phased-release creates
-a phased release when the version has none; it is not available for the first
-version of an app. On an existing version only the settings you pass are
-changed, and only when they differ. A resumed run checks them again.
+a phased release when the version has none. On an existing version only the
+settings you pass are changed, and only when they differ. A resumed run checks
+them again.
 
 --copy-metadata-from copies version localization text only (description,
 keywords, promotional text, what's new, marketing and support URLs) into

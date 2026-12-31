@@ -75,7 +75,7 @@ func BindVersionReleaseFlags(fs *flag.FlagSet) VersionReleaseFlags {
 	return VersionReleaseFlags{
 		fs:                  fs,
 		releaseType:         fs.String("release-type", "", "Release type to set on the version: MANUAL, AFTER_APPROVAL, SCHEDULED"),
-		earliestReleaseDate: fs.String("earliest-release-date", "", "Earliest release date (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); required with --release-type SCHEDULED"),
+		earliestReleaseDate: fs.String("earliest-release-date", "", "Earliest release date as a full hour (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); required with --release-type SCHEDULED"),
 		phasedRelease:       fs.Bool("phased-release", false, "Create a phased release for the version if it has none"),
 	}
 }
@@ -138,8 +138,15 @@ func ValidateEarliestReleaseDate(d *Deps, command, raw string) (string, error) {
 	if raw == "" {
 		return "", nil
 	}
-	if _, ok := ParseRFC3339Date(value); !ok {
+	date, ok := ParseRFC3339Date(value)
+	if !ok {
 		return "", WithDiagnostic(d.InvalidUsageErrorf("%s: --earliest-release-date must be an RFC3339 timestamp (e.g., 2026-02-01T08:00:00+00:00), got %q", command, raw), DiagnosticInvalidInput, "--earliest-release-date")
+	}
+	// App Store Connect takes hours only. Whether it counts them in the given
+	// time zone or in UTC is not known, which matters for half-hour offsets, so
+	// refuse only a time that is not a full hour in either.
+	if date.Second() != 0 || date.Nanosecond() != 0 || (date.Minute() != 0 && date.UTC().Minute() != 0) {
+		return "", WithDiagnostic(d.InvalidUsageErrorf("%s: --earliest-release-date must be a full hour, without minutes or seconds (e.g., 2026-02-01T08:00:00+00:00), got %q", command, raw), DiagnosticInvalidInput, "--earliest-release-date")
 	}
 	return value, nil
 }
@@ -157,7 +164,7 @@ func (e *PhasedReleaseRefusedError) Error() string {
 
 func (e *PhasedReleaseRefusedError) Unwrap() error { return e.err }
 
-const phasedReleaseRefusedHint = "This command stopped before any review submission. A phased release is not available for the first version of an app. If this is the first version, run the command again without --phased-release."
+const phasedReleaseRefusedHint = "This command stopped before any review submission. Check the version with asc versions view --version-id VERSION_ID, or run the command again without --phased-release to go on without one."
 
 // EnsureVersionReleaseSettings makes sure versionID has settings, changing only
 // what differs, and keeps a phased release that already exists. current is the
@@ -229,7 +236,7 @@ func EnsureVersionReleaseSettings(ctx context.Context, d *Deps, client *asc.Clie
 				return client.CreateAppStoreVersionPhasedRelease(requestCtx, versionID, "")
 			}, readPhased)
 			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && (apiErr.StatusCode == http.StatusConflict || apiErr.StatusCode == http.StatusUnprocessableEntity) {
-				return result, WithRecoveryHints(&PhasedReleaseRefusedError{versionID: versionID, err: err}, phasedReleaseRefusedHint, phasedReleaseRefusedHint)
+				return result, WithRecoveryTemplate(&PhasedReleaseRefusedError{versionID: versionID, err: err}, phasedReleaseRefusedHint, "VERSION_ID", versionID)
 			}
 			if err != nil {
 				return result, fmt.Errorf("create a phased release for version %s: %w", versionID, err)

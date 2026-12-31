@@ -335,6 +335,11 @@ func TestVersionsReleaseAttributeValidationBeforeAuth(t *testing.T) {
 			want: "Error: versions update: --earliest-release-date must be an RFC3339 timestamp",
 		},
 		{
+			name: "update date with minutes",
+			args: []string{"versions", "update", "--version-id", "version-1", "--earliest-release-date", "2027-03-10T14:37:21+01:00"},
+			want: "Error: versions update: --earliest-release-date must be a full hour",
+		},
+		{
 			name: "update blank date",
 			args: []string{"versions", "update", "--version-id", "version-1", "--earliest-release-date", "  "},
 			want: "Error: versions update: --earliest-release-date must be an RFC3339 timestamp",

@@ -489,7 +489,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	if opts.ReleaseSettings.Requested() {
 		// The step is never recorded in the checkpoint, so a resumed run
 		// checks the settings in App Store Connect again.
-		if err := runStep(stepApplyReleaseSettings, "Check the version in App Store Connect and rerun. A phased release is not available for the first version of an app.", func() (stepOutcome, error) {
+		if err := runStep(stepApplyReleaseSettings, "Check the version in App Store Connect and rerun.", func() (stepOutcome, error) {
 			if opts.DryRun && versionPlannedCreate {
 				return stepOutcome{
 					Status:  "dry-run",

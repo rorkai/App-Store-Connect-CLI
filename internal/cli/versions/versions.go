@@ -529,7 +529,7 @@ func newVersionsCreateCommand(d *shared.Deps) *ffcli.Command {
 	platform := fs.String("platform", "IOS", "Platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	copyright := fs.String("copyright", "", "Copyright text (e.g., '2026 My Company')")
 	releaseType := fs.String("release-type", "", "Release type: MANUAL, AFTER_APPROVAL, SCHEDULED")
-	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
+	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date as a full hour (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
 	reviewType := fs.String("review-type", "", "Review type: APP_STORE, NOTARIZATION")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to attach to the version")
 	copyMetadataFrom := fs.String("copy-metadata-from", "", "Copy localization metadata from this source version string or version ID")
@@ -913,7 +913,7 @@ func newVersionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	copyright := fs.String("copyright", "", "Copyright text (e.g., '2026 My Company')")
 	releaseType := fs.String("release-type", "", "Release type: MANUAL, AFTER_APPROVAL, SCHEDULED")
 	reviewType := fs.String("review-type", "", "Review type: APP_STORE, NOTARIZATION")
-	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
+	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date as a full hour (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
 	versionString := fs.String("version", "", "Version string (e.g., 1.0.1)")
 	var downloadable shared.OptionalBool
 	fs.Var(&downloadable, "downloadable", "Download availability for this version on older operating systems and devices: true or false")

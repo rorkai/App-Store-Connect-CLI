@@ -129,8 +129,8 @@ func TestPublishAppStoreAppliesReleaseSettings(t *testing.T) {
 		{
 			name:       "existing version with another release type",
 			server:     newReleaseSettingsServer(true, map[string]string{"releaseType": "AFTER_APPROVAL"}),
-			args:       []string{"--release-type", "SCHEDULED", "--earliest-release-date", date},
-			wantWrites: []string{`PATCH {"earliestReleaseDate":"` + date + `","releaseType":"SCHEDULED"}`},
+			args:       []string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-02-01T13:30:00+05:30"},
+			wantWrites: []string{`PATCH {"earliestReleaseDate":"2027-02-01T13:30:00+05:30","releaseType":"SCHEDULED"}`},
 			wantStatus: "apply_release_settings=done",
 		},
 		{
@@ -216,8 +216,8 @@ func TestPublishAppStoreStopsBeforeReviewWhenPhasedReleaseIsRefused(t *testing.T
 	_, args := setupPublishJournalTest(t, server.publishJournalServer)
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, server), append(args, "--phased-release", "--submit", "--confirm")...)
-	if code != cmd.ExitConflict || !strings.Contains(stderr, "App Store Connect refused a phased release for version version-1") || !strings.Contains(stderr, "If this is the first version") {
-		t.Fatalf("exit = %d, stderr = %q, want the refusal and its possible cause", code, stderr)
+	if code != cmd.ExitConflict || !strings.Contains(stderr, "App Store Connect refused a phased release for version version-1") || !strings.Contains(stderr, "asc versions view --version-id version-1") {
+		t.Fatalf("exit = %d, stderr = %q, want the refusal and a next step", code, stderr)
 	}
 	receipt := parsePublishJournalReceipt(t, stdout)
 	if !strings.HasSuffix(receipt.statuses(), "apply_release_settings=failed") || receipt.Steps[len(receipt.Steps)-1].Fix != "" {
@@ -293,6 +293,8 @@ func TestReleaseSettingsUsageErrors(t *testing.T) {
 			{[]string{"--earliest-release-date", "2027-02-01T08:00:00Z"}, "--earliest-release-date requires --release-type SCHEDULED"},
 			{[]string{"--release-type", "MANUAL", "--earliest-release-date", "2027-02-01T08:00:00Z"}, "got --release-type MANUAL"},
 			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-02-01"}, "must be an RFC3339 timestamp"},
+			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-03-10T14:37:00+01:00"}, "must be a full hour"},
+			{[]string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-03-10T14:00:21Z"}, "must be a full hour"},
 			{[]string{"--phased-release=false"}, "--phased-release does not take false"},
 		} {
 			cases = append(cases, usageExitCase{name: name + " " + strings.Join(tc.args, " "), args: append(slices.Clone(command), tc.args...), wantErr: tc.wantErr, deps: true})
