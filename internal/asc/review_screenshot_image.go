@@ -231,7 +231,7 @@ func similarScreenshotDimensions(accepted []ScreenshotDimension, actual Screensh
 	var similar []ScreenshotDimension
 	for _, dim := range accepted {
 		left, right := dim.Width*actual.Height, dim.Height*actual.Width
-		if absInt(left-right)*50 <= right {
+		if absInt(left-right)*50 <= max(left, right) {
 			similar = append(similar, dim)
 		}
 	}
@@ -255,11 +255,14 @@ func isFarBelowScreenshotDimensions(dims []ScreenshotDimension, actual Screensho
 func nearestScreenshotDimension(accepted []ScreenshotDimension, actual ScreenshotDimension) ScreenshotDimension {
 	if similar := similarScreenshotDimensions(accepted, actual); len(similar) > 0 {
 		accepted = similar
+		var exact []ScreenshotDimension
 		for _, dim := range similar {
 			if dim.Width*actual.Height == dim.Height*actual.Width {
-				accepted = []ScreenshotDimension{dim}
-				break
+				exact = append(exact, dim)
 			}
+		}
+		if len(exact) > 0 {
+			accepted = exact
 		}
 	}
 	orientation := func(dim ScreenshotDimension) int {
