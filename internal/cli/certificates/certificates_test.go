@@ -754,3 +754,26 @@ func TestMerchantIDCertificatesCreateCommand_OmitsPassTypeFlag(t *testing.T) {
 		}
 	}
 }
+
+func TestCSRGenerateKeepsExistingFilesWhenCanceled(t *testing.T) {
+	dir := t.TempDir()
+	keyPath, csrPath := filepath.Join(dir, "cert.key"), filepath.Join(dir, "cert.csr")
+	for _, path := range []string{keyPath, csrPath} {
+		if err := os.WriteFile(path, []byte("existing"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	_, _, err := generateCSRFiles(ctx, certificatesTestDeps(nil), csrGenerateOptions{
+		KeyOut: keyPath, CSROut: csrPath, KeySize: 2048, Force: true,
+		BeforeKey: func() error { cancel(); return nil },
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want the cancellation", err)
+	}
+	for _, path := range []string{keyPath, csrPath} {
+		if content, err := os.ReadFile(path); err != nil || string(content) != "existing" {
+			t.Fatalf("%s = %q (%v), want it unchanged", path, content, err)
+		}
+	}
+}

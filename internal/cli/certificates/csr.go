@@ -112,7 +112,7 @@ Examples:
 				return err
 			}
 
-			result, _, err := generateCSRFiles(d, csrGenerateOptions{
+			result, _, err := generateCSRFiles(ctx, d, csrGenerateOptions{
 				KeyOut:             keyOutValue,
 				CSROut:             csrOutValue,
 				CommonName:         *commonName,
@@ -139,7 +139,7 @@ Examples:
 	}
 }
 
-func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResult, []byte, error) {
+func generateCSRFiles(ctx context.Context, d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResult, []byte, error) {
 	keyOutValue := strings.TrimSpace(opts.KeyOut)
 	if keyOutValue == "" {
 		return nil, nil, &shared.MissingFlagError{Flag: "--key-out"}
@@ -249,11 +249,16 @@ func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResu
 		return nil, nil, fmt.Errorf("encode csr PEM failed")
 	}
 
+	// Generating a large key takes a while, and it cannot be interrupted.
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+
 	// Write key first: if anything fails, do not leave a CSR without its key.
-	if err := writeFileBytesNoSymlink(d, keyOutValue, keyPEM, 0o600, opts.Force); err != nil {
+	if err := writeFileBytesNoSymlink(d, keyOutValue, keyPEM, 0o600, opts.Force, removeInheritedKeyACL); err != nil {
 		return nil, nil, fmt.Errorf("write --key-out: %w", err)
 	}
-	if err := writeFileBytesNoSymlink(d, csrOutValue, csrPEM, 0o644, opts.Force); err != nil {
+	if err := writeFileBytesNoSymlink(d, csrOutValue, csrPEM, 0o644, opts.Force, nil); err != nil {
 		return nil, nil, fmt.Errorf("write --csr-out: %w", err)
 	}
 
@@ -395,7 +400,7 @@ func validateCSRFileOutputPathWithSeparator(path string, isPathSeparator func(ui
 	return trimmed, nil
 }
 
-func writeFileBytesNoSymlink(d *shared.Deps, path string, data []byte, perm os.FileMode, force bool) error {
+func writeFileBytesNoSymlink(d *shared.Deps, path string, data []byte, perm os.FileMode, force bool, protect func(*os.File) error) error {
 	trimmed, err := validateCSRFileOutputPath(path)
 	if err != nil {
 		return err
@@ -408,6 +413,11 @@ func writeFileBytesNoSymlink(d *shared.Deps, path string, data []byte, perm os.F
 		".asc-csr-*",
 		".asc-csr-backup-*",
 		func(f *os.File) (int64, error) {
+			if protect != nil {
+				if err := protect(f); err != nil {
+					return 0, err
+				}
+			}
 			n, err := f.Write(data)
 			return int64(n), err
 		},
