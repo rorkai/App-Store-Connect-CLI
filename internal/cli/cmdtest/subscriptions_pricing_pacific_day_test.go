@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -198,17 +199,25 @@ func TestSubscriptionsPricingEqualize_ReconcilesAutoScheduledPriceOnItsStartDate
 }
 
 func TestSubscriptionsPricingEqualize_AutoScheduleMovesToTheEarliestStartDateAppleAccepts(t *testing.T) {
-	runEqualizeOnEarliestStartDateAppleAccepts(t, false)
+	runEqualizeOnEarliestStartDateAppleAccepts(t, 0)
 }
 
 // When the base territory already has its price, the too-soon rejection must
-// still move the start date instead of being reconciled away.
+// still move the start date instead of being reconciled away, also when it
+// answers a retry and the old price could pass for the first attempt's result.
 func TestSubscriptionsPricingEqualize_AutoScheduleMovesStartDateWhenBaseAlreadyHasItsPrice(t *testing.T) {
-	runEqualizeOnEarliestStartDateAppleAccepts(t, true)
+	for _, firstStatus := range []int{http.StatusTooManyRequests, http.StatusInternalServerError} {
+		t.Run(http.StatusText(firstStatus), func(t *testing.T) {
+			runEqualizeOnEarliestStartDateAppleAccepts(t, firstStatus)
+		})
+	}
 }
 
-func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, baseAlreadyPriced bool) {
+// With a firstStatus, the base territory already has its price and the first
+// write is answered with that status.
+func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, firstStatus int) {
 	t.Helper()
+	baseAlreadyPriced := firstStatus != 0
 	setupAuth(t)
 	setPriceReplayRetryOptions(t)
 	// 11:01 PST on 2026-11-12: the Pacific next day is 2026-11-13, but App
@@ -271,7 +280,7 @@ func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, baseAlreadyPriced 
 			}
 			posts = append(posts, payload.Data.Relationships.Territory.Data.ID+"@"+payload.Data.Attributes.StartDate)
 			if baseAlreadyPriced && len(posts) == 1 {
-				return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"code":"RATE_LIMIT_EXCEEDED","status":"429"}]}`), nil
+				return jsonHTTPResponse(firstStatus, fmt.Sprintf(`{"errors":[{"code":"TEST_ERROR","status":"%d"}]}`, firstStatus)), nil
 			}
 			if payload.Data.Attributes.StartDate < "2026-11-14" {
 				return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Invalid startDate=`+payload.Data.Attributes.StartDate+`, must be on or after 2026-11-14","source":{"pointer":"/data/attributes/startDate"}}]}`), nil

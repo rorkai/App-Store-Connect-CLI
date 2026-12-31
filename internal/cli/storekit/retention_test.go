@@ -50,6 +50,10 @@ func TestPerformanceWaitFailsWhenAppleReportsFail(t *testing.T) {
 	if err := performanceResultError(passed); err != nil {
 		t.Fatalf("performanceResultError(PASS) = %v", err)
 	}
+	missing := &storekitapi.PerformanceTestResult{RequestID: "request-3"}
+	if err := performanceResultError(missing); err == nil || !strings.Contains(err.Error(), "no known result") {
+		t.Fatalf("performanceResultError(missing result) = %v, want an error", err)
+	}
 }
 
 type performanceRoundTripFunc func(*http.Request) (*http.Response, error)

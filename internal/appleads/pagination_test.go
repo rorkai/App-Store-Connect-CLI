@@ -69,6 +69,28 @@ func TestPaginateAllPlatformGeoUsesPageSizeAndAggregates(t *testing.T) {
 	}
 }
 
+func TestPaginateAllPlatformRefusesARepeatedPage(t *testing.T) {
+	spec, ok := PlatformEndpointByCommandPath("geo", "search")
+	if !ok {
+		t.Fatal("missing geo search endpoint")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Query().Get("offset") == "4" {
+			_, _ = w.Write([]byte(`{"result":[{"id":"geo-5"},{"id":"geo-6"}],"pagination":{"totalCount":6,"offset":4,"pageSize":2}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"result":[{"id":"geo-1"},{"id":"geo-2"}],"pagination":{"totalCount":6,"offset":0,"pageSize":2}}`))
+	}))
+	defer server.Close()
+	client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := client.PaginateAll(context.Background(), spec, nil, nil, 0, 2, nil); err == nil || !strings.Contains(err.Error(), "page at offset 2 repeats results") {
+		t.Fatalf("PaginateAll() = %s, error %v; want the repeated page refused", raw, err)
+	}
+}
+
 func TestPaginateAllPlatformGeoStopsOnEmptyPageWithoutTotalCount(t *testing.T) {
 	spec, ok := PlatformEndpointByCommandPath("geo", "search")
 	if !ok {

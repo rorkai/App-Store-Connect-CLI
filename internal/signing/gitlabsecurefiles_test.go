@@ -702,6 +702,19 @@ func TestGitLabSecureFilesRejectsNonHTTPSHostBeforeDialing(t *testing.T) {
 	}
 }
 
+func TestGitLabSecureFilesRefusesARepeatedListPage(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Next-Page", "1")
+		_, _ = io.WriteString(w, `[]`)
+	}))
+	t.Cleanup(server.Close)
+	files, err := newGitLabTestStore(t, server).listFiles(context.Background())
+	if err == nil || !strings.Contains(err.Error(), `named page "1" again`) {
+		t.Fatalf("listFiles() = %v, error %v; want the repeated page refused", files, err)
+	}
+}
+
 func TestGitLabSecureFilesRejectsHostWithCredentials(t *testing.T) {
 	_, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
 		Host:      "https://user:secret@gitlab.example.com",

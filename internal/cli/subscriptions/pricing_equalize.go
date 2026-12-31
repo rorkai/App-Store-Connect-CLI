@@ -506,7 +506,14 @@ func appleEarliestSubscriptionPriceStartDate(err error) (time.Time, bool) {
 // remaining territories, the probed territory's failure, if any, and whether
 // the date moved.
 func probeAutoScheduledStartDate(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, target equalization, attrs asc.SubscriptionPriceCreateAttributes, effectiveAt time.Time) (asc.SubscriptionPriceCreateAttributes, time.Time, []equalizeAttemptFailure, bool) {
-	probeErr := writeEqualizedPrice(ctx, d, client, subID, target, attrs, false, equalizedPriceMatcher(d, client, subID, target, attrs, effectiveAt, true))
+	_, probeErr := runReconciledPriceMutation(ctx, d, equalizedPriceMatcher(d, client, subID, target, attrs, effectiveAt, true),
+		func(checkCtx context.Context) error {
+			return requireSingleTierBulkPriceWrite(checkCtx, d, client, subID, []string{target.Territory})
+		},
+		func(writeCtx context.Context) error {
+			_, err := client.CreateSubscriptionPrice(writeCtx, subID, target.PricePointID, target.Territory, attrs)
+			return err
+		})
 	if probeErr == nil {
 		return attrs, effectiveAt, nil, false
 	}

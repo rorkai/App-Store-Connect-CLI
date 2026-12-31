@@ -762,8 +762,12 @@ func printWaitedPerformanceResult(d *shared.Deps, result *storekitapi.Performanc
 }
 
 func performanceResultError(result *storekitapi.PerformanceTestResult) error {
-	if strings.EqualFold(result.Result, "FAIL") {
+	switch strings.ToUpper(result.Result) {
+	case "PASS", "PENDING":
+		return nil
+	case "FAIL":
 		return fmt.Errorf("performance test %q failed", result.RequestID)
+	default:
+		return fmt.Errorf("performance test %q has no known result (%q), so it is not known whether it passed", result.RequestID, result.Result)
 	}
-	return nil
 }

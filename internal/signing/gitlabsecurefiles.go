@@ -380,6 +380,7 @@ func (s *GitLabSecureFilesStore) listPrefixedFiles(ctx context.Context) (map[str
 func (s *GitLabSecureFilesStore) listFiles(ctx context.Context) ([]gitLabSecureFile, error) {
 	var files []gitLabSecureFile
 	page := "1"
+	requested := map[string]bool{}
 	for visited := 0; visited < gitLabMaxListPages; visited++ {
 		endpoint := s.endpoint("")
 		query := url.Values{}
@@ -406,8 +407,12 @@ func (s *GitLabSecureFilesStore) listFiles(ctx context.Context) ([]gitLabSecureF
 		// The artifact limit applies to the configured prefix so a shared
 		// project cannot block a small, correctly scoped sync.
 		files = append(files, pageFiles...)
-		if nextPage == "" || nextPage == page {
+		if nextPage == "" {
 			return files, nil
+		}
+		requested[page] = true
+		if requested[nextPage] {
+			return nil, fmt.Errorf("gitlab secure files: list secure files is incomplete because GitLab named page %q again after page %q", nextPage, page)
 		}
 		page = nextPage
 	}
