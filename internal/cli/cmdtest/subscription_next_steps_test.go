@@ -9,7 +9,8 @@ import (
 )
 
 // These answers from App Store Connect do not say how to go on, so the
-// command has to.
+// command has to. App Store Connect sends the delete refusals with status 409,
+// which its specification does not list.
 func TestPurchaseCommandsNameTheNextStep(t *testing.T) {
 	refusal := func(detail string) string {
 		return `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"The request cannot be fulfilled","detail":"` + detail + `"}]}`
@@ -33,7 +34,11 @@ func TestPurchaseCommandsNameTheNextStep(t *testing.T) {
 			args: []string{"subscriptions", "grace-periods", "update", "--id", "123", "--opt-in", "true"}, want: "Hint: Add --sandbox-opt-in true",
 		},
 		{
-			name: "new subscription without metadata", request: "POST /v1/subscriptions", status: http.StatusCreated, body: `{"data":{"type":"subscriptions","id":"123","attributes":{"name":"Pro","productId":"com.example.pro","state":"MISSING_METADATA"}}}`,
+			name: "sandbox off while production is on", request: "PATCH /v1/subscriptionGracePeriods/123", status: http.StatusConflict, body: refusal("Subscription grace period cannot be enabled in prod and disabled in sandbox"),
+			args: []string{"subscriptions", "grace-periods", "update", "--id", "123", "--sandbox-opt-in", "false"}, want: "pass --opt-in false with --sandbox-opt-in false",
+		},
+		{
+			name: "new subscription without metadata", request: "POST /v1/subscriptions", status: http.StatusCreated, body: `{"data":{"type":"subscriptions","id":"123","attributes":{"name":"Pro","productId":"com.example.pro","state":"MISSING_METADATA"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptions/123"}}`,
 			args: []string{"subscriptions", "create", "--group-id", "1", "--reference-name", "Pro", "--product-id", "com.example.pro"}, want: "asc validate subscriptions --app APP_ID",
 		},
 	} {

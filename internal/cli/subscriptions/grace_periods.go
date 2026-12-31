@@ -128,8 +128,11 @@ Examples:
 			if err != nil {
 				err = fmt.Errorf("subscriptions grace-periods update: failed to update: %w", err)
 				if apiErr, ok := errors.AsType[*asc.APIError](err); ok && strings.Contains(apiErr.Detail, "cannot be enabled in prod and disabled in sandbox") {
-					const hint = "Add --sandbox-opt-in true to enable the grace period in the sandbox as well."
-					return shared.WithRecoveryHints(err, hint, hint)
+					var hint shared.JSONHint = "Add --sandbox-opt-in true to enable the grace period in the sandbox as well."
+					if sandboxOptIn.IsSet() && !sandboxOptIn.Value() {
+						hint = "The sandbox cannot be off while production is on. To turn off both, pass --opt-in false with --sandbox-opt-in false."
+					}
+					return shared.WithRecoveryHints(err, string(hint), hint)
 				}
 				return err
 			}
