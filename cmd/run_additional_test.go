@@ -1080,7 +1080,7 @@ func TestRun_MetadataApplyMixedFailuresUseFirstCauseConsistently(t *testing.T) {
 	if exitCode != ExitHTTPInternalServer {
 		t.Fatalf("Run() exit code = %d, want %d; stdout=%s", exitCode, ExitHTTPInternalServer, stdout)
 	}
-	if want := "Error: metadata apply: 2 localization(s) failed\nHint: Check Apple's service health with `asc system-status --service \"App Store Connect\"`.\n"; stderr != want {
+	if want := "Error: metadata apply: 2 localization(s) failed: version/1.2.3/fr-FR update: App Store Connect internal server error (status 500): first failure (and 1 more)\nHint: Check Apple's service health with `asc system-status --service \"App Store Connect\"`.\n"; stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 	var result struct {
@@ -1946,9 +1946,9 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"omit --app", "asc pricing availability territory-availabilities --app APP_ID", "asc pricing current --app APP_ID", "asc pricing price-points --app APP_ID"},
 		},
 		{
-			name: "pricing availability territory availabilities territory",
-			args: []string{"pricing", "availability", "territory-availabilities", "--app", "123456789", "--territory", "DO_NOT_PRINT"},
-			want: []string{"Omit --territory", "--paginate"},
+			name: "pricing availability view territory",
+			args: []string{"pricing", "availability", "view", "--app", "123456789", "--territory", "DO_NOT_PRINT"},
+			want: []string{"asc pricing availability territory-availabilities --app APP_ID --territory TERRITORIES"},
 		},
 		{
 			name: "pricing price points price",

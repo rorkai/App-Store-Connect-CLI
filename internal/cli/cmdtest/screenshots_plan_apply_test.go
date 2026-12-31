@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -73,7 +74,24 @@ func TestScreenshotsPlanBuildsApprovedUploadGroups(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
 
-	reviewDir, _ := writeScreenshotReviewArtifacts(t)
+	originalDir, imagePath := writeScreenshotReviewArtifacts(t)
+	imageData, err := os.ReadFile(imagePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(originalDir, "manifest.json")
+	manifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashed := strings.Replace(string(manifest), `"framed_path":`, fmt.Sprintf(`"framed_sha256":"%x","framed_path":`, sha256.Sum256(imageData)), 1)
+	if err := os.WriteFile(manifestPath, []byte(hashed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reviewDir := filepath.Join(t.TempDir(), "copy")
+	if err := os.CopyFS(reviewDir, os.DirFS(originalDir)); err != nil {
+		t.Fatal(err)
+	}
 
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"),
@@ -121,6 +139,9 @@ func TestScreenshotsPlanBuildsApprovedUploadGroups(t *testing.T) {
 	group := groups[0].(map[string]any)
 	if group["displayType"] != "APP_IPHONE_65" {
 		t.Fatalf("expected displayType APP_IPHONE_65, got %v", group["displayType"])
+	}
+	if files := group["files"].([]any); len(files) != 1 || files[0] != filepath.Join(reviewDir, "home.png") {
+		t.Fatalf("planned files = %v, want the image of the copied review", files)
 	}
 	result := group["result"].(map[string]any)
 	results := result["results"].([]any)

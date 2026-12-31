@@ -134,7 +134,7 @@ Examples:
 
 				var decompressedSize int64
 				if shouldDecompress {
-					decompressedSize, err = d.DecompressGzipFile(compressedPath, decompressedPath)
+					decompressedSize, err = d.DecompressGzipFile(ctx, compressedPath, decompressedPath)
 					if err != nil {
 						return fmt.Errorf("performance download: %w", err)
 					}
@@ -177,7 +177,7 @@ Examples:
 
 				var decompressedSize int64
 				if shouldDecompress {
-					decompressedSize, err = d.DecompressGzipFile(compressedPath, decompressedPath)
+					decompressedSize, err = d.DecompressGzipFile(ctx, compressedPath, decompressedPath)
 					if err != nil {
 						return fmt.Errorf("performance download: %w", err)
 					}
@@ -220,7 +220,7 @@ Examples:
 
 				var decompressedSize int64
 				if shouldDecompress {
-					decompressedSize, err = d.DecompressGzipFile(compressedPath, decompressedPath)
+					decompressedSize, err = d.DecompressGzipFile(ctx, compressedPath, decompressedPath)
 					if err != nil {
 						return fmt.Errorf("performance download: %w", err)
 					}

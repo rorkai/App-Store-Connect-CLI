@@ -28,7 +28,8 @@ Opt-in scopes (add to --include for pull, plan, and apply):
 ` + metadataSettingsHelp("  ", true) + `
   review-information never stores demoAccountPassword in clear text: pull writes
   "@env:ASC_DEMO_ACCOUNT_PASSWORD", and the file must use @env:NAME or @file:PATH
-  (relative to --dir). Plans show <redacted> plus the reference, so an approval
+  (relative to --dir). While that variable is unset, the reference pull writes
+  keeps the password App Store Connect holds. Plans show <redacted> plus the reference, so an approval
   binds the reference, not the secret value. Attachments are not managed.
 
 Not yet included in this group:
