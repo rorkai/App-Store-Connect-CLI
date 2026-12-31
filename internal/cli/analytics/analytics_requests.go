@@ -135,7 +135,7 @@ Examples:
 			if len(args) > 0 {
 				return flag.ErrHelp
 			}
-			if err := d.ValidatePaginationFlags(ctx, fs, "analytics requests", analyticsMaxLimit); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "analytics requests", analyticsMaxLimit, "request-id"); err != nil {
 				return err
 			}
 			resolvedAppID := d.ResolveAppID(*appID)
@@ -207,7 +207,10 @@ Examples:
 				}
 
 				if *paginate {
-					paginateOpts := append(opts, asc.Limit[asc.AnalyticsReportRequestsOption](200))
+					paginateOpts := opts
+					if *limit == 0 {
+						paginateOpts = append(opts, asc.Limit[asc.AnalyticsReportRequestsOption](analyticsMaxLimit))
+					}
 					paginated, err := d.PaginateWithSpinner(
 						requestCtx,
 						func(ctx context.Context) (asc.PaginatedResponse, error) {
@@ -404,9 +407,15 @@ Examples:
 // validateAnalyticsViewCursor returns the ID of the report request that --next
 // or --request-id names.
 func validateAnalyticsViewCursor(next, requestID string) (string, error) {
-	next, requestID = strings.TrimSpace(next), strings.TrimSpace(requestID)
+	return validateAnalyticsParentCursor(next, requestID, "--request-id", "analyticsReportRequests", "report request", "reports")
+}
+
+// validateAnalyticsParentCursor returns the ID of the parent that --next or the
+// parent flag names. --next must list children of that parent.
+func validateAnalyticsParentCursor(next, parentID, parentFlag, collection, parentNoun, children string) (string, error) {
+	next, parentID = strings.TrimSpace(next), strings.TrimSpace(parentID)
 	if next == "" {
-		return requestID, nil
+		return parentID, nil
 	}
 	if err := shared.ValidateNextURL(next); err != nil {
 		return "", err
@@ -415,15 +424,27 @@ func validateAnalyticsViewCursor(next, requestID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path, hasPrefix := strings.CutPrefix(parsed.Path, "/v1/analyticsReportRequests/")
-	cursorRequestID, hasSuffix := strings.CutSuffix(path, "/reports")
-	if _, err := asc.ValidateResourcePathSegment(cursorRequestID); !hasPrefix || !hasSuffix || err != nil {
-		return "", errors.New("--next must point to an analytics report request's reports")
+	path, hasPrefix := strings.CutPrefix(parsed.Path, "/v1/"+collection+"/")
+	cursorParentID, hasSuffix := strings.CutSuffix(path, "/"+children)
+	if _, err := asc.ValidateResourcePathSegment(cursorParentID); !hasPrefix || !hasSuffix || err != nil {
+		return "", fmt.Errorf("--next must point to an analytics %s's %s", parentNoun, strings.TrimPrefix(children, "relationships/"))
 	}
-	if requestID != "" && !strings.EqualFold(requestID, cursorRequestID) {
-		return "", errors.New("--request-id must match the report request in --next")
+	if parentID != "" && !strings.EqualFold(parentID, cursorParentID) {
+		return "", fmt.Errorf("%s must match the %s in --next", parentFlag, parentNoun)
 	}
-	return cursorRequestID, nil
+	return cursorParentID, nil
+}
+
+// analyticsParentCursorCheck returns the --next check of a list command whose
+// parent flag is already registered on fs.
+func analyticsParentCursorCheck(d *shared.Deps, fs *flag.FlagSet, command, parentFlag, collection, parentNoun, children string) func() error {
+	next, parent := fs.Lookup("next").Value, fs.Lookup(parentFlag).Value
+	return func() error {
+		if _, err := validateAnalyticsParentCursor(next.String(), parent.String(), "--"+parentFlag, collection, parentNoun, children); err != nil {
+			return d.UsageErr(fmt.Errorf("%s: %w", command, err))
+		}
+		return nil
+	}
 }
 
 // newAnalyticsViewCommand retrieves analytics reports and instances for a request.

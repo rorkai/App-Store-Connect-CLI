@@ -81,6 +81,9 @@ Examples:
 		ParentType:           "analyticsReportInstances",
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
+		Flags: func(fs *flag.FlagSet) func() error {
+			return analyticsParentCursorCheck(d, fs, "analytics segments list", "instance-id", "analyticsReportInstances", "report instance", "segments")
+		},
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetAnalyticsReportSegments(ctx, id,
 				asc.Limit[asc.AnalyticsReportSegmentsOption](limit),
