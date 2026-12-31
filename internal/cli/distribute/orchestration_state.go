@@ -367,7 +367,7 @@ func validateDistributionConfig(config *distributionConfig) error {
 		name  string
 		value string
 		limit int
-	}{{"metadata.title", metadata.Title, 512}, {"metadata.channel", metadata.Channel, 512}, {"metadata.sourceRevision", metadata.SourceRevision, 1024}} {
+	}{{"metadata.title", metadata.Title, 256}, {"metadata.channel", metadata.Channel, 256}, {"metadata.sourceRevision", metadata.SourceRevision, 1024}} {
 		if err := validateDistributionText(item.name, item.value, item.limit); err != nil {
 			return err
 		}
