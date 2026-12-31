@@ -3,7 +3,6 @@ package testflight
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -121,7 +120,7 @@ Examples:
 			}
 			groupByValue, err := normalizeBetaTesterUsageGroupBy(*groupBy)
 			if err != nil {
-				return shared.WithDiagnostic(d.InvalidUsageError(err.Error()), shared.DiagnosticInvalidInput, "--group-by")
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -193,7 +192,7 @@ func normalizeBetaTesterUsageGroupBy(value string) (string, error) {
 	case "testers", "betaTesters":
 		return "betaTesters", nil
 	default:
-		return "", errors.New("--group-by must be testers")
+		return "", &shared.InvalidFlagValueError{Flag: "--group-by", Allowed: []string{"testers"}}
 	}
 }
 

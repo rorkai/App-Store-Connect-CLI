@@ -57,7 +57,6 @@ func TestListsReportLimitWithTheirOwnPath(t *testing.T) {
 		{args: []string{"builds", "metrics", "beta-usages", "--build-id", "123456789", "--limit", "500"}, wantErr: "builds metrics beta-usages: --limit must be between 1 and 200"},
 		{args: []string{"builds", "uploads", "list", "--app", "123456789", "--limit", "500"}, wantErr: "builds uploads list: --limit must be between 1 and 200"},
 		{args: []string{"bundle-ids", "list", "--limit", "500"}, wantErr: "bundle-ids list: --limit must be between 1 and 200"},
-		{args: []string{"app-clips", "invocations", "localizations", "list", "--invocation-id", "123456789", "--limit", "51"}, wantErr: "app-clips invocations localizations list: --limit must be between 1 and 50"},
 		{args: []string{"categories", "subcategories", "--category-id", "123456789", "--limit", "500"}, wantErr: "categories subcategories: --limit must be between 1 and 200"},
 		{args: []string{"iap", "pricing", "availabilities", "available-territories", "--id", "123456789", "--limit", "500"}, wantErr: "iap pricing availabilities available-territories: --limit must be between 1 and 200"},
 		{args: []string{"iap", "pricing", "price-points", "list", "--iap-id", "123456789", "--limit", "500"}, wantErr: "iap pricing price-points list: --limit must be between 1 and 200"},

@@ -35,7 +35,7 @@ func TestTestFlightMetricsAppTestersValidationErrors(t *testing.T) {
 		{
 			name:    "unsupported dimension",
 			args:    []string{"testflight", "metrics", "app-testers", "--app", "APP_ID", "--group-by", "builds"},
-			wantErr: "--group-by must be testers",
+			wantErr: "--group-by must be one of: testers",
 		},
 		{
 			name:    "limit out of range",
