@@ -139,7 +139,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := selectors.validate(); err != nil {
+			if err := selectors.validateForWrite(fs); err != nil {
 				return err
 			}
 
@@ -199,7 +199,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := selectors.validate(); err != nil {
+			if err := selectors.validateForWrite(fs); err != nil {
 				return err
 			}
 

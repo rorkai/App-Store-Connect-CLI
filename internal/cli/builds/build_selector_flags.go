@@ -88,6 +88,17 @@ func (s buildSelectorFlags) validate() error {
 	return validateResolveBuildOptions(s.d, s.resolveOptions())
 }
 
+// validateForWrite is validate for a command that changes the build it selects:
+// a blank --version or --platform must not widen --latest to every build.
+func (s buildSelectorFlags) validateForWrite(fs *flag.FlagSet) error {
+	if *s.latest {
+		if err := s.d.RejectBlankFlags(fs, "version", "platform"); err != nil {
+			return err
+		}
+	}
+	return s.validate()
+}
+
 func excludeExpiredRequiresLatestError(d *shared.Deps) error {
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(

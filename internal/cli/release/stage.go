@@ -131,6 +131,9 @@ Examples:
 
 			selectedCopyFields := []string(nil)
 			if trimmedCopyMetadataFrom != "" {
+				if err := d.RejectBlankFlags(fs, "copy-fields", "exclude-fields"); err != nil {
+					return err
+				}
 				selectedCopyFields, err = shared.ResolveVersionMetadataCopyFields(copyFieldsValue, excludeFieldsValue)
 				if err != nil {
 					return d.UsageErr(err)
