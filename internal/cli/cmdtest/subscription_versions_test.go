@@ -409,14 +409,16 @@ func TestSubscriptionVersionImageUploadLifecycle(t *testing.T) {
 
 func TestSubscriptionVersionImageUploadErrorsIncludeReservedID(t *testing.T) {
 	tests := []struct {
-		name       string
-		failCommit bool
-		noOps      bool
-		message    string
+		name     string
+		uploads  bool
+		delivery string
+		noOps    bool
+		message  string
 	}{
 		{name: "missing upload operations", noOps: true, message: "reserved image img-reserved returned no upload operations"},
 		{name: "upload failure", message: "upload failed for reserved image img-reserved"},
-		{name: "commit failure", failCommit: true, message: "failed to commit reserved image img-reserved"},
+		{name: "commit failure", uploads: true, message: "failed to commit reserved image img-reserved"},
+		{name: "delivery failure", uploads: true, delivery: "FAILED", message: "image img-reserved was uploaded but delivery failed: BAD_IMAGE (Unreadable)"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -436,12 +438,16 @@ func TestSubscriptionVersionImageUploadErrorsIncludeReservedID(t *testing.T) {
 					}
 					writeSubscriptionVersionJSON(w, http.StatusCreated, `{"data":{"type":"subscriptionImages","id":"img-reserved","attributes":{"fileName":"image.png","fileSize":10,"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/part","offset":0,"length":10}]}}}`)
 				case 2:
-					if test.failCommit {
+					if test.uploads {
 						w.WriteHeader(http.StatusOK)
 						return
 					}
 					w.WriteHeader(http.StatusInternalServerError)
 				case 3:
+					if test.delivery != "" {
+						writeSubscriptionVersionJSON(w, http.StatusOK, `{"data":{"type":"subscriptionImages","id":"img-reserved","attributes":{"assetDeliveryState":{"state":"`+test.delivery+`","errors":[{"code":"BAD_IMAGE","description":"Unreadable"}]}}}}`)
+						return
+					}
 					writeSubscriptionVersionJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","title":"Commit failed"}]}`)
 				default:
 					reportSubscriptionVersionHandlerError(t, w, "unexpected request %d: %s %s", step, req.Method, req.URL.Path)

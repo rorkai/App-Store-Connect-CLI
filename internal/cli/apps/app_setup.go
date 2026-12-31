@@ -370,6 +370,7 @@ Examples:
 
 Note:
   This command only updates an existing app availability. If the app has no availability record yet, initialize availability in App Store Connect first.
+  An edit that would leave a live app unavailable in every territory is refused; use "asc pricing availability remove-from-sale" for that.
   If --available-in-new-territories is supplied, it verifies the existing policy; Apple does not expose an update operation for that setting.`,
 		ErrorPrefix:                      "app-setup availability edit",
 		IncludeAvailableInNewTerritories: true,
@@ -449,9 +450,9 @@ func newAppSetupLocalizationsUploadCommand(d *shared.Deps) *ffcli.Command {
 
 	versionID := shared.BindResourceIDFlag(fs, "version", "appStoreVersions", "App Store version ID")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
-	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
+	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (implies --type app-info)")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
-	locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
+	locale := shared.OnceCSVFlag(fs, "locale", "", "Filter by locale(s), comma-separated")
 	path := fs.String("path", "", "Input path (directory or .strings file)")
 	dryRun := fs.Bool("dry-run", false, "Validate file without uploading")
 	output := d.BindOutputFlags(fs)
@@ -479,7 +480,7 @@ Examples:
 				return d.UsageErr(fmt.Errorf("app-setup localizations upload: %w", err))
 			}
 
-			if err := localizationscli.RejectOtherUploadTarget(d, fs, normalizedType); err != nil {
+			if normalizedType, err = localizationscli.ResolveUploadType(d, fs, normalizedType); err != nil {
 				return err
 			}
 

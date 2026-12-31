@@ -279,6 +279,12 @@ func TestRunAppsCreateUncertainOutcomeKeepsAutoCreatedBundleID(t *testing.T) {
 				return ok
 			},
 		},
+		{
+			name:    "created response without an app",
+			status:  http.StatusCreated,
+			body:    strings.NewReader(`{"data":null}`),
+			wantErr: func(err error) bool { return err != nil && strings.Contains(err.Error(), "did not include an app id") },
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			origResolve, origEnsure, origDelete := resolveAppCreateSessionFn, ensureBundleIDFn, deleteBundleIDFn

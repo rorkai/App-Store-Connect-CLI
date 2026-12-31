@@ -25,6 +25,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/securitykey"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -2012,9 +2013,18 @@ func hasProviderSelection(selection webcore.ProviderSelection) bool {
 	return selection.ProviderID != 0 || strings.TrimSpace(selection.PublicProviderID) != ""
 }
 
+// notPublicProviderIDPattern matches a Developer team ID and a numeric
+// provider ID. Apple's public provider ID is a 36-character GUID, so neither
+// can be one. Any other value is left for Apple's provider list to decide.
+var notPublicProviderIDPattern = &lazyregexp.Regexp{Expr: `^([A-Za-z0-9]{10}|[0-9]+)$`}
+
 func callResolveSessionForProviderSelectionWith(ctx context.Context, d *shared.Deps, appleID, password, twoFactorCode, twoFactorCodeCommand string, selection webcore.ProviderSelection) (*webcore.AuthSession, string, error) {
 	if selection.ProviderID < 0 {
 		return nil, "", shared.WithDiagnostic(d.InvalidUsageError("--provider-id must be non-negative"), shared.DiagnosticInvalidInput, "--provider-id")
+	}
+	if notPublicProviderIDPattern.MatchString(strings.TrimSpace(selection.PublicProviderID)) {
+		err := d.InvalidUsageError("--public-provider-id must be a provider GUID, not a numeric ID or a Developer team ID")
+		return nil, "", shared.WithDiagnostic(d.WithUsageHint(err, providerSelectionHint), shared.DiagnosticInvalidInput, "--public-provider-id")
 	}
 	if hasProviderSelection(selection) {
 		if resolveSessionWithoutPersistFn != nil {
@@ -2154,6 +2164,9 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RejectBlankFlags(fs, "public-provider-id"); err != nil {
+				return err
+			}
 			selection := webcore.ProviderSelection{
 				ProviderID:        *providerID,
 				PublicProviderID:  *publicProviderID,

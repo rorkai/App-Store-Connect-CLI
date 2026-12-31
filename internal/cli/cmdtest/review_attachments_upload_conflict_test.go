@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -19,17 +20,18 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 	const (
 		conflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"conflict","detail":"conflict"}]}`
 		withOps      = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17,"uploadOperations":[{"method":"PUT","url":"https://upload.example/att-1","length":17,"offset":0}]}}}`
+		failed       = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17,"assetDeliveryState":{"state":"FAILED","errors":[{"code":"FILE_CORRUPT","description":"The file is damaged."}]}}}}`
 		withoutOps   = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17}}}`
 	)
 	tests := []struct {
-		name                                        string
-		createStatus                                int
-		createBody                                  string
-		transferFails, commitConflicts, deleteFails bool
-		wantExit                                    int
-		wantType                                    string
-		wantDeletes, wantCommits                    int
-		wantStderr, wantJSONHint                    string
+		name                                                     string
+		createStatus                                             int
+		createBody                                               string
+		transferFails, commitConflicts, deleteFails, commitFails bool
+		wantExit                                                 int
+		wantType                                                 string
+		wantDeletes, wantCommits                                 int
+		wantStderr, wantJSONHint                                 string
 	}{
 		{
 			name: "create conflict", createStatus: http.StatusConflict, createBody: conflictBody, wantExit: cmd.ExitConflict, wantType: "resource_conflict",
@@ -47,6 +49,10 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 		{
 			name: "commit conflict keeps the reservation", createStatus: http.StatusCreated, createBody: withOps, commitConflicts: true, wantExit: cmd.ExitConflict, wantType: "resource_conflict", wantCommits: 1,
 			wantStderr: "Hint: App Store Connect refused to finish this attachment. Check its state with `asc review attachments-get --id ATTACHMENT_ID`.", wantJSONHint: "asc review attachments-delete --id ATTACHMENT_ID --confirm",
+		},
+		{
+			name: "commit answered with a FAILED state", createStatus: http.StatusCreated, createBody: withOps, commitFails: true, wantExit: cmd.ExitError, wantType: "request_failed", wantCommits: 1,
+			wantStderr: "App Store Connect marked attachment att-1 as FAILED: FILE_CORRUPT (The file is damaged.)", wantJSONHint: "asc review attachments-get --id ATTACHMENT_ID",
 		},
 		{
 			name: "failed delete keeps the upload failure's exit code", createStatus: http.StatusCreated, createBody: withoutOps, deleteFails: true, wantExit: cmd.ExitError, wantType: "request_failed", wantDeletes: 1,
@@ -80,6 +86,9 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 					commits++
 					if test.commitConflicts {
 						return screenshotsUploadJSONResponse(http.StatusConflict, conflictBody)
+					}
+					if test.commitFails {
+						return screenshotsUploadJSONResponse(http.StatusOK, failed)
 					}
 					return screenshotsUploadJSONResponse(http.StatusOK, withOps)
 				case req.Method == http.MethodDelete && req.URL.Path == "/v1/appStoreReviewAttachments/att-1":
@@ -135,4 +144,22 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 			}
 		})
 	}
+}
+
+// Catches a file name that ends in a space uploading the file without the space.
+func TestReviewAttachmentsUploadKeepsSpacesInFileName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows trims trailing spaces from path components")
+	}
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	other := filepath.Join(t.TempDir(), "review.pdf")
+	for path, content := range map[string]string{other: "the other file", other + " ": "named"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.POST("/v1/appStoreReviewAttachments").JSONBody(`{"data":{"type":"appStoreReviewAttachments","attributes":{"fileName":"review.pdf","fileSize":5},"relationships":{"appStoreReviewDetail":{"data":{"type":"appStoreReviewDetails","id":"detail-1"}}}}}`),
+		asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`))
+	_, _, _ = runWithDeps(t, stubClient(t, reg), "review", "attachments-upload", "--review-detail", "detail-1", "--file", other+" ")
 }

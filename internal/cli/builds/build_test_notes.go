@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -210,6 +211,7 @@ func newBuildsTestNotesCreateCommand(d *shared.Deps) *ffcli.Command {
 	selectors := bindTestNotesBuildSelectorFlags(d, fs)
 	locale := fs.String("locale", "", "Locale (e.g., en-US)")
 	whatsNew := fs.String("whats-new", "", "What to Test notes")
+	fromDir := fs.String("from-dir", "", "Directory with one UTF-8 text file per App Store language (en-US.txt), instead of --locale and --whats-new")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -226,10 +228,20 @@ Build selector modes (one of):
 Examples:
   asc builds test-notes create --build-id "BUILD_ID" --locale "en-US" --whats-new "Test instructions"
   asc builds test-notes create --app "123456789" --latest --locale "en-US" --whats-new "Test instructions"
-  asc builds test-notes create --app "123456789" --build-number "42" --platform IOS --version "1.2.3" --locale "en-US" --whats-new "Test instructions"`,
+  asc builds test-notes create --app "123456789" --build-number "42" --platform IOS --version "1.2.3" --locale "en-US" --whats-new "Test instructions"
+  asc builds test-notes create --build-id "BUILD_ID" --from-dir "./test-notes"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if shared.FlagProvided(fs, "from-dir") {
+				if shared.FlagProvided(fs, "locale", "whats-new") {
+					return d.InvalidUsageError("--from-dir cannot be used with --locale or --whats-new")
+				}
+				if err := d.RejectBlankFlags(fs, "from-dir"); err != nil {
+					return err
+				}
+				return createTestNotesFromDir(ctx, d, fs, selectors, strings.TrimSpace(*fromDir), output)
+			}
 			localeValue := strings.TrimSpace(*locale)
 			if localeValue == "" {
 				return d.RequiredFlag("--locale")
@@ -270,6 +282,39 @@ Examples:
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func createTestNotesFromDir(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, selectors testNotesBuildSelectorFlags, dir string, output shared.OutputFlags) error {
+	if err := selectors.validateForWrite(fs); err != nil {
+		return fmt.Errorf("builds test-notes create: %w", err)
+	}
+	notes, err := d.ReadTestNotesDir(dir)
+	if err != nil {
+		return fmt.Errorf("builds test-notes create: %w", err)
+	}
+	client, err := d.Client()
+	if err != nil {
+		return fmt.Errorf("builds test-notes create: %w", err)
+	}
+	buildResp, err := selectors.resolveBuild(ctx, client)
+	if err != nil {
+		return fmt.Errorf("builds test-notes create: %w", err)
+	}
+	timeout := time.Duration(len(notes)) * d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
+	requestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
+	defer cancel()
+	saved, saveErr := shared.UpsertTestNotes(requestCtx, client, buildResp.Data.ID, notes, shared.UpsertBetaBuildLocalizationOptions{Diagnostics: d.IO.ErrOut})
+	result := &asc.TestNotesSaveResult{BuildID: buildResp.Data.ID, SavedLocales: append([]string{}, saved...)}
+	if partial, ok := errors.AsType[*shared.TestNotesLanguagesError](saveErr); ok {
+		result.FailedLocales, result.UnconfirmedLocales = partial.Failed, partial.Unconfirmed
+	}
+	if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
+		return errors.Join(saveErr, err)
+	}
+	if saveErr != nil {
+		return shared.NewReportedError(shared.WithTestNotesDirRetry(fmt.Errorf("builds test-notes create: %w", saveErr), result.BuildID, dir))
+	}
+	return nil
 }
 
 // newBuildsTestNotesUpdateCommand returns the update subcommand.

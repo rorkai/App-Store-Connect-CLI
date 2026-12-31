@@ -352,6 +352,39 @@ func TestXcodeExportThreadsManualSigningOptionsToImplicitGeneration(t *testing.T
 	}
 }
 
+func TestXcodeExportWaitKeepsArchiveBuildNumber(t *testing.T) {
+	restore := overrideXcodeCommandTestHooks(t)
+	defer restore()
+
+	archivePath := writeXcodeExportOptionsTestArchive(t)
+	runXcodeExportPreflight = func(context.Context) error { return nil }
+	wantErr := errors.New("stop after generation")
+	d := newXcodeTestDeps(func() (*asc.Client, error) { return nil, wantErr })
+	cmd := newXcodeExportCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.FlagSet.Parse([]string{"--archive-path", archivePath, "--wait"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Exec(context.Background(), nil); !errors.Is(err, wantErr) {
+		t.Fatalf("Exec() error = %v, want %v", err, wantErr)
+	}
+	generated, err := filepath.Glob(filepath.Join(filepath.Dir(archivePath), "*-ExportOptions-*.plist"))
+	if err != nil || len(generated) != 1 {
+		t.Fatalf("generated options = %v, %v, want one", generated, err)
+	}
+	data, err := os.ReadFile(generated[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var options map[string]any
+	if _, err := plist.Unmarshal(data, &options); err != nil {
+		t.Fatal(err)
+	}
+	if options["manageAppVersionAndBuildNumber"] != false {
+		t.Fatalf("options = %v, want Xcode to keep the build number", options)
+	}
+}
+
 func TestXcodeExportThreadsReleaseTestingToImplicitGeneration(t *testing.T) {
 	restore := overrideXcodeCommandTestHooks(t)
 	defer restore()

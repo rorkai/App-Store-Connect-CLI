@@ -91,12 +91,16 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("xcode test junit: %w", err)
 			}
+			var reportedFailures error
+			if summary != nil && summary.Failed > 0 {
+				reportedFailures = &localxcode.ReportedTestFailuresError{Failed: summary.Failed}
+			}
 			report := testResultJUnitReport(d, &localxcode.TestResult{
 				Tests:            summary,
 				ResultBundlePath: bundlePath,
-				Success:          true,
+				Success:          reportedFailures == nil,
 				Action:           "junit",
-			}, nil)
+			}, reportedFailures)
 			report.Name = "asc xcode test junit"
 			if err := report.Write(reportPath); err != nil {
 				return fmt.Errorf("xcode test junit: %w", err)

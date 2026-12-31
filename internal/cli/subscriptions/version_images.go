@@ -267,6 +267,9 @@ func newSubscriptionsVersionImagesUploadCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("subscriptions versions images upload: failed to commit reserved image %s: %w", reservation.Data.ID, err)
 			}
+			if err := shared.VersionImageDeliveryError(reservation.Data.ID, resp.Data.Attributes.AssetDeliveryState, "asc subscriptions versions images view --id", "asc subscriptions versions images delete --id"); err != nil {
+				return fmt.Errorf("subscriptions versions images upload: %w", err)
+			}
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}

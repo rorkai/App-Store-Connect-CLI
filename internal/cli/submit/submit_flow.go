@@ -43,7 +43,10 @@ type SubmitResolvedVersionOptions struct {
 	EnsureBuildAttached        bool
 	LookupExistingSubmission   bool
 	DryRun                     bool
-	Emit                       func(string)
+	// WouldReplaceSubmissionID is a review submission that a DryRun plans
+	// without, because the real run cancels it first.
+	WouldReplaceSubmissionID string
+	Emit                     func(string)
 }
 
 // SubmitResolvedVersionResult captures the outcome of creating/submitting a
@@ -304,6 +307,10 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if openErr != nil {
 		return result, fmt.Errorf("submit review: query open review submissions: %w", openErr)
 	}
+	if opts.DryRun && openSubmission.id != "" && openSubmission.id == opts.WouldReplaceSubmissionID &&
+		openSubmission.state != asc.ReviewSubmissionStateUnresolvedIssues {
+		openSubmission = openReviewSubmission{}
+	}
 	switch openSubmission.state {
 	case asc.ReviewSubmissionStateUnresolvedIssues:
 		buildToAttach := ""
@@ -528,6 +535,9 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		versionID,
 	)
 	verifyCancel()
+	if err == nil {
+		err = requireStagedItems(finalItems.stagedItems, subPlan.NamedKeys, submissionIDToSubmit)
+	}
 	undoDraft := func(err error) error {
 		added := hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created)
 		state, stateErr := asc.ReviewSubmissionStateReadyForReview, error(nil)
@@ -669,7 +679,7 @@ func requireStagedItems(staged []asc.ReviewSubmissionReceiptItem, namedKeys map[
 	if len(missing) == 0 {
 		return nil
 	}
-	return changedDuringWaitError(fmt.Errorf(
+	return changedDuringRunError(fmt.Errorf(
 		"review submission %s no longer holds %s; nothing was submitted",
 		submissionID, strings.Join(slices.Sorted(maps.Keys(missing)), ", "),
 	))
@@ -686,7 +696,7 @@ func requireAttachedBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 	if attachment.AlreadyAttached {
 		return nil
 	}
-	return changedDuringWaitError(fmt.Errorf(
+	return changedDuringRunError(fmt.Errorf(
 		"version %s carries build %q now, not %q; nothing was submitted",
 		versionID, attachment.CurrentBuildID, attachment.BuildID,
 	))
@@ -698,8 +708,8 @@ func withInspectSubmissionHint(err error, submissionID string) error {
 		"Look at it with asc review submissions-get --id SUBMISSION_ID --include items,appStoreVersionForReview before you run this command again.")
 }
 
-func changedDuringWaitError(err error) error {
-	const hint = "Something else changed it while this command waited for App Store Connect. Make sure nothing else edits this version, then run this command again."
+func changedDuringRunError(err error) error {
+	const hint = "Something else changed it while this command was running. Make sure nothing else edits this version, then run this command again."
 	return shared.WithRecoveryHints(reviewSubmissionConflict(err, ""), hint, hint)
 }
 

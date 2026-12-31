@@ -56,7 +56,10 @@ type metadataSettingScope struct {
 	fileName     string
 	fields       []metadataSettingField
 	needsAppInfo bool
-	validate     func(map[string]string, bool) error
+	// requiredOnCreate names the fields App Store Connect demands when the
+	// resource does not exist yet.
+	requiredOnCreate []string
+	validate         func(map[string]string, bool) error
 	// fetch returns nil values only when the resource does not exist.
 	fetch  func(ctx context.Context, d *shared.Deps, client *asc.Client, target metadataSettingTarget) (map[string]string, error)
 	update func(ctx context.Context, d *shared.Deps, client *asc.Client, target metadataSettingTarget, changed map[string]string) (string, error)

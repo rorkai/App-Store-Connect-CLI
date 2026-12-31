@@ -71,6 +71,9 @@ func resolveWebSessionForCommandWith(ctx context.Context, d *shared.Deps, flags 
 		return session, requestCtx, cancel, err
 	}
 	preference, err := flags.twoFactorDelivery.resolveWith(d)
+	if err == nil {
+		err = d.RejectBlankFlags(flags.flagSet, "public-provider-id")
+	}
 	if err != nil {
 		requestCtx, cancel := newWebRequestContextWith(ctx, d)
 		return nil, requestCtx, cancel, err

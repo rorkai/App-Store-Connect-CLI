@@ -29,10 +29,16 @@ type SigningResignTargetResult struct {
 	RelativePath   string `json:"relativePath"`
 	BundleID       string `json:"bundleId"`
 	SourceBundleID string `json:"sourceBundleId,omitempty"`
-	ProfileClass   string `json:"profileClass"`
-	ProfileUUID    string `json:"profileUuid"`
-	ProfileSHA256  string `json:"profileSha256"`
-	Status         string `json:"status"`
+	// Version and BuildNumber are set only when the run changed them. A source
+	// value is absent when the bundle had none.
+	Version           string `json:"version,omitempty"`
+	SourceVersion     string `json:"sourceVersion,omitempty"`
+	BuildNumber       string `json:"buildNumber,omitempty"`
+	SourceBuildNumber string `json:"sourceBuildNumber,omitempty"`
+	ProfileClass      string `json:"profileClass"`
+	ProfileUUID       string `json:"profileUuid"`
+	ProfileSHA256     string `json:"profileSha256"`
+	Status            string `json:"status"`
 }
 
 // SigningResignEntitlementRewrite records one explicitly requested,
@@ -84,8 +90,16 @@ func signingResignResultRows(result *SigningResignResult) ([]string, [][]string)
 	for _, target := range result.Targets {
 		prefix := "target." + target.RelativePath
 		rows = append(rows, []string{prefix + ".kind", target.Kind}, []string{prefix + ".bundleId", target.BundleID})
-		if target.SourceBundleID != "" {
-			rows = append(rows, []string{prefix + ".sourceBundleId", target.SourceBundleID})
+		for _, optional := range [][]string{
+			{prefix + ".sourceBundleId", target.SourceBundleID},
+			{prefix + ".version", target.Version},
+			{prefix + ".sourceVersion", target.SourceVersion},
+			{prefix + ".buildNumber", target.BuildNumber},
+			{prefix + ".sourceBuildNumber", target.SourceBuildNumber},
+		} {
+			if optional[1] != "" {
+				rows = append(rows, optional)
+			}
 		}
 		rows = append(
 			rows,

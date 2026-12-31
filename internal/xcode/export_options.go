@@ -34,6 +34,8 @@ type ExportOptionsGenerateOptions struct {
 	SigningStyle string
 	TeamID       string
 	Overwrite    bool
+	// KeepBuildNumber stops Xcode from changing the build number on upload.
+	KeepBuildNumber bool
 }
 
 // ExportOptionsGenerateResult describes the generated ExportOptions.plist.
@@ -140,6 +142,9 @@ func GenerateExportOptions(ctx context.Context, opts ExportOptionsGenerateOption
 	}
 
 	payload := buildExportOptionsPayload(opts, teamID, manual)
+	if opts.KeepBuildNumber {
+		payload["manageAppVersionAndBuildNumber"] = false
+	}
 	if err := validateExportOptionsPayload(payload, opts.Method, opts.SigningStyle, manual.ProvisioningProfilesOptional); err != nil {
 		return nil, err
 	}
@@ -229,10 +234,7 @@ func ValidateExportOptionsMethodSigningStyle(method, signingStyle string) error 
 
 func normalizeExportOptionsGenerateOptions(opts ExportOptionsGenerateOptions) ExportOptionsGenerateOptions {
 	opts.ArchivePath = normalizeDirectoryPath(opts.ArchivePath)
-	opts.OutputPath = strings.TrimSpace(opts.OutputPath)
-	if opts.OutputPath != "" {
-		opts.OutputPath = filepath.Clean(opts.OutputPath)
-	}
+	opts.OutputPath = normalizeDirectoryPath(opts.OutputPath)
 	opts.Method = strings.ToLower(strings.TrimSpace(opts.Method))
 	if opts.Method == "" {
 		opts.Method = exportOptionsMethodAppStoreConnect

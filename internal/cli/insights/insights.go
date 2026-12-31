@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"math/big"
 	"net/http"
 	"slices"
@@ -309,7 +310,12 @@ type reportWeekWindow struct {
 	end   time.Time
 }
 
-// SalesMetrics holds aggregated metrics from a parsed sales report.
+// InvalidUnitsReason explains a total that is unknown because a row's Units
+// value cannot be read.
+const InvalidUnitsReason = "a sales report row has no valid Units value"
+
+// SalesMetrics holds aggregated metrics from a parsed sales report. A units
+// total is NaN when a row that belongs to it has no valid Units value.
 type SalesMetrics struct {
 	RowCount                       int
 	UnitsColumnPresent             bool
@@ -388,7 +394,7 @@ func (c *CurrencyAmounts) add(currency string, units, perUnit *big.Rat) {
 	case perUnit == nil:
 		entry.Reason = "a sales report row has no valid per-unit amount"
 	case units == nil:
-		entry.Reason = "a sales report row has no valid Units value"
+		entry.Reason = InvalidUnitsReason
 	case units.Sign() == 0:
 		entry.Reason = "a nonzero amount has zero Units and may be a partial refund"
 	default:
@@ -953,20 +959,23 @@ func (a *salesReportAccumulator) add(row []string) {
 
 	units := valueAtIndex(row, a.unitsIdx)
 	if a.unitsIdx >= 0 {
-		if value, ok := parseNumericValue(units); ok {
-			metrics.UnitsTotal += value
-			if isAppRow && isInitialAppDownloadProductType(valueAtIndex(row, a.productTypeIdentifierIdx)) {
-				metrics.DownloadUnitsTotal += value
-			}
-			if isMonetizedRow {
-				metrics.MonetizedUnitsTotal += value
-			}
-			if isSubscriptionRow {
-				metrics.SubscriptionUnitsTotal += value
-			}
-			if isRenewalRow {
-				metrics.RenewalUnitsTotal += value
-			}
+		value, ok := parseNumericValue(units)
+		if !ok {
+			// Every total that this row belongs to is unknown, not smaller.
+			value = math.NaN()
+		}
+		metrics.UnitsTotal += value
+		if isAppRow && isInitialAppDownloadProductType(valueAtIndex(row, a.productTypeIdentifierIdx)) {
+			metrics.DownloadUnitsTotal += value
+		}
+		if isMonetizedRow {
+			metrics.MonetizedUnitsTotal += value
+		}
+		if isSubscriptionRow {
+			metrics.SubscriptionUnitsTotal += value
+		}
+		if isRenewalRow {
+			metrics.RenewalUnitsTotal += value
 		}
 	}
 	var exactUnits *big.Rat
@@ -1081,13 +1090,13 @@ func RowMatchesSalesScope(scope salesScope, appleIdentifier, parentIdentifier st
 	parentIdentifier = strings.TrimSpace(parentIdentifier)
 
 	isAppRow = appID != "" && appleIdentifier == appID
-	isMonetizedRow = false
-	if appSKU != "" && parentIdentifier == appSKU {
-		isMonetizedRow = true
+	// Parent Identifier holds the app's SKU. Another app's SKU can equal this
+	// app's ID, so the ID counts only while the SKU is unknown.
+	parent := appSKU
+	if parent == "" {
+		parent = appID
 	}
-	if appID != "" && parentIdentifier == appID {
-		isMonetizedRow = true
-	}
+	isMonetizedRow = parent != "" && parentIdentifier == parent
 	return isAppRow, isMonetizedRow, isAppRow || isMonetizedRow
 }
 
@@ -1422,12 +1431,18 @@ func countMetricFromOptionalTotals(name string, available bool, thisValue, lastV
 	if !available {
 		return unavailableMetric(name, "count", reason)
 	}
+	if math.IsNaN(thisValue) || math.IsNaN(lastValue) {
+		return unavailableMetric(name, "count", InvalidUnitsReason)
+	}
 	return comparableMetric(name, "count", thisValue, lastValue)
 }
 
 func dailyCountMetricFromOptionalTotals(name string, available bool, thisValue, previousValue float64, reason string) dailyMetric {
 	if !available {
 		return unavailableDailyMetric(name, "count", reason)
+	}
+	if math.IsNaN(thisValue) || math.IsNaN(previousValue) {
+		return unavailableDailyMetric(name, "count", InvalidUnitsReason)
 	}
 	return comparableDailyMetric(name, "count", thisValue, previousValue)
 }

@@ -5,8 +5,11 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestSubscriptionPricePointsFilterValidation(t *testing.T) {
@@ -122,5 +125,22 @@ func TestIAPPricePointsFilterValidation(t *testing.T) {
 				t.Fatalf("expected stderr to contain %q, got: %q", tt.wantErr, stderr)
 			}
 		})
+	}
+}
+
+func TestIAPPricePointsFilterReadsEveryPageAfterNext(t *testing.T) {
+	const next = "https://api.appstoreconnect.apple.com/v2/inAppPurchases/9000000001/pricePoints?limit=1&cursor="
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/pricePoints", "cursor=AQ", "limit=1"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":{"customerPrice":"1.99"}}],"links":{"self":"`+next+`AQ","next":"`+next+`BQ"}}`))
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/pricePoints", "cursor=BQ", "limit=1"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"inAppPurchasePricePoints","id":"pp-2","attributes":{"customerPrice":"4.99"}}],"links":{"self":"`+next+`BQ"}}`))
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "iap", "pricing", "price-points", "list", "--next", next+"AQ", "--price", "4.99", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if !strings.Contains(stdout, `"pp-2"`) || strings.Contains(stdout, `"pp-1"`) {
+		t.Fatalf("stdout = %q, want only the match from the second page", stdout)
 	}
 }

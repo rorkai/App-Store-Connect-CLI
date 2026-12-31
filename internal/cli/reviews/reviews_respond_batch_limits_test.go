@@ -250,15 +250,18 @@ func TestLoadReviewBatchTargetsRejectsInvalidUTF8(t *testing.T) {
 	}
 }
 
-func TestLoadReviewBatchTargetsRejectsUnpairedSurrogateEscape(t *testing.T) {
-	path := writeReviewBatchTestFile(t, []byte(`{"replies":[{"response":"\ud835x","reviewIds":["review-1"]}]}`))
-
-	_, err := loadReviewBatchTargetsForTest(t, path)
-	if err == nil {
-		t.Fatal("expected unpaired surrogate rejection, got nil")
-	}
-	if !strings.Contains(err.Error(), "surrogate") {
-		t.Fatalf("expected surrogate error, got %v", err)
+// The rows with a multibyte character inside the second escape used to panic.
+func TestLoadReviewBatchTargetsRejectsInvalidSurrogatePair(t *testing.T) {
+	for escape, want := range map[string]string{
+		`\ud835x`:      "surrogate",
+		`\ud800\udc0é`: "invalid JSON Unicode escape",
+		`\ud800\😀`:     "surrogate",
+		`\ud800😀😀dc00`: "surrogate",
+	} {
+		path := writeReviewBatchTestFile(t, []byte(`{"replies":[{"response":"`+escape+`","reviewIds":["review-1"]}]}`))
+		if _, err := loadReviewBatchTargetsForTest(t, path); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want an error with %q", escape, err, want)
+		}
 	}
 }
 
