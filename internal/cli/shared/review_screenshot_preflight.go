@@ -66,6 +66,24 @@ func reviewScreenshotUsageErrorTo(stderr io.Writer, parameter, message string) e
 	return WithDiagnostic(WithJSONRecoveryHint(NewReportedUsageError(UsageErrorInvalidValue, message), reviewScreenshotFileHint), DiagnosticInvalidInput, parameter)
 }
 
+// RequireReviewScreenshotReplaceConfirm checks --replace and --confirm of a
+// review screenshot upload.
+func (d *Deps) RequireReviewScreenshotReplaceConfirm(replace, confirm bool) error {
+	switch {
+	case replace && !confirm:
+		return d.RequiredFlag("--confirm")
+	case confirm && !replace:
+		return d.InvalidUsageError("--confirm only applies to --replace")
+	}
+	return nil
+}
+
+// NoteDeletedReviewScreenshot says, after a failed replacement, that the old
+// review screenshot is gone.
+func (d *Deps) NoteDeletedReviewScreenshot(screenshotID string) {
+	fmt.Fprintf(d.IO.ErrOut, "Note: the previous review screenshot %q was deleted. When the cause is fixed, the same command uploads the file.\n", screenshotID)
+}
+
 const reviewScreenshotFileHint = "App Store Connect accepts review screenshots only as PNG or JPEG data in a file named .png, .jpg, or .jpeg, at a screenshot size the app supports. Re-export or resize the image as the error message says, then retry."
 
 // ReviewScreenshotDeliveryError reports a review screenshot that App Store
