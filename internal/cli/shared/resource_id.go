@@ -72,8 +72,8 @@ func looksLikeHTTPURL(value string) bool {
 type resourceIDValue struct {
 	target       *string
 	resourceType string
-	list         bool
-	set          bool // a list flag was given once already
+	listName     string // the flag's name when it takes several IDs
+	set          bool   // such a flag was given once already
 }
 
 // BindResourceIDFlag registers a string flag that accepts a bare App Store
@@ -91,7 +91,7 @@ func BindResourceIDFlag(fs *flag.FlagSet, name, resourceType, usage string) *str
 // joined by commas; an empty entry between commas is rejected.
 func BindResourceIDListFlag(fs *flag.FlagSet, name, resourceType, usage string) *string {
 	target := new(string)
-	fs.Var(&resourceIDValue{target: target, resourceType: resourceType, list: true}, name, usage)
+	fs.Var(&resourceIDValue{target: target, resourceType: resourceType, listName: name}, name, usage)
 	return target
 }
 
@@ -107,7 +107,7 @@ func (v *resourceIDValue) String() string {
 }
 
 func (v *resourceIDValue) Set(raw string) error {
-	if v.list {
+	if v.listName != "" {
 		return v.setList(raw)
 	}
 	id, err := ResourceIDFromValue(raw, v.resourceType)
@@ -120,7 +120,10 @@ func (v *resourceIDValue) Set(raw string) error {
 
 func (v *resourceIDValue) setList(raw string) error {
 	if v.set {
-		return fmt.Errorf("specified multiple times; pass one comma-separated list")
+		return fmt.Errorf(
+			"--%s specified multiple times; pass one comma-separated list, for example --%s %q",
+			v.listName, v.listName, *v.target+","+raw,
+		)
 	}
 	values := strings.Split(raw, ",")
 	for i, value := range values {
