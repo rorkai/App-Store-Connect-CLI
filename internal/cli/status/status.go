@@ -582,7 +582,7 @@ func collectDashboard(ctx context.Context, client *asc.Client, appID string, pla
 		tasks = append(tasks, sectionTask{
 			name: "builds/testflight",
 			run: func() error {
-				return fillBuildsAndTestFlight(ctx, client, appID, platform, includes, resp)
+				return fillBuildsAndTestFlight(ctx, client, appID, platform, includes, resp, watchMode)
 			},
 		})
 	}
@@ -610,11 +610,6 @@ func collectDashboard(ctx context.Context, client *asc.Client, appID string, pla
 	}
 	if tasksErr != nil {
 		return nil, tasksErr
-	}
-	// Optional lookups leave fields out when they fail. An interrupted one says
-	// nothing about the app, and a watch would report the gap as a change.
-	if err := ctx.Err(); err != nil && (watchMode || errors.Is(err, context.Canceled)) {
-		return nil, err
 	}
 	if appResp != nil {
 		resp.App = &statusApp{
@@ -666,7 +661,7 @@ func runTasks(tasks []sectionTask, limit int) error {
 	return nil
 }
 
-func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, resp *dashboardResponse) error {
+func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, resp *dashboardResponse, watchMode bool) error {
 	buildsCtx, cancelBuilds := context.WithCancel(ctx)
 	defer cancelBuilds()
 
@@ -899,6 +894,13 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 			RelationToLatestBuild: betaReviewBuildRelation(latestContext, reviewBuild),
 			Build:                 reviewBuild,
 		}
+	}
+
+	// The lookups of a review's build leave fields out when they fail. An
+	// interrupted one says nothing about the build, and a watch would report the
+	// gap as a change.
+	if err := ctx.Err(); err != nil && (watchMode || errors.Is(err, context.Canceled)) {
+		return err
 	}
 
 	resp.TestFlight = section
