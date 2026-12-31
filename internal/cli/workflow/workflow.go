@@ -238,7 +238,7 @@ Examples:
 				return err
 			}
 
-			absPath, err := d.Abs(strings.TrimSpace(*filePath))
+			absPath, err := workflowFilePath(d, strings.TrimSpace(*filePath))
 			if err != nil {
 				return fmt.Errorf("workflow run: resolve path: %w", err)
 			}
@@ -322,6 +322,34 @@ Examples:
 	}
 }
 
+// workflowFilePath returns the absolute path of the file that path names. In
+// "link/../workflow.json" the ".." leaves the folder the link points to, so a
+// lexically cleaned path can name another workflow file.
+func workflowFilePath(d *shared.Deps, path string) (string, error) {
+	cleaned, err := d.Abs(path)
+	if err != nil || !strings.Contains(path, "..") {
+		return cleaned, err
+	}
+	absolute, err := absoluteEnvFiles(d, []string{path})
+	if err != nil {
+		return "", err
+	}
+	dir, name := filepath.Split(absolute[0])
+	actual, err := os.Stat(dir)
+	if err != nil {
+		// Reading this path reports the missing folder.
+		return absolute[0], nil
+	}
+	if lexical, err := os.Stat(filepath.Dir(cleaned)); err == nil && os.SameFile(actual, lexical) {
+		return cleaned, nil
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(resolved, name), nil
+}
+
 // absoluteEnvFiles returns paths that open the same files from any folder. A
 // path with ".." is not cleaned, because the element before it can be a
 // symbolic link.
@@ -367,7 +395,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(_ context.Context, args []string) error {
-			absPath, err := d.Abs(strings.TrimSpace(*filePath))
+			absPath, err := workflowFilePath(d, strings.TrimSpace(*filePath))
 			if err != nil {
 				return fmt.Errorf("workflow validate: resolve path: %w", err)
 			}
@@ -425,7 +453,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(_ context.Context, args []string) error {
-			absPath, err := d.Abs(strings.TrimSpace(*filePath))
+			absPath, err := workflowFilePath(d, strings.TrimSpace(*filePath))
 			if err != nil {
 				return fmt.Errorf("workflow list: resolve path: %w", err)
 			}

@@ -126,6 +126,18 @@ func TestAccountAndDistributionInputValidationReturnsUsageExitCode(t *testing.T)
 			deps:    true,
 		},
 		{
+			name:    "alternative-distribution packages versions list next without a package ID",
+			args:    []string{"alternative-distribution", "packages", "versions", "list", "--next", "https://api.appstoreconnect.apple.com/v1/alternativeDistributionPackages//versions?cursor=AQ"},
+			wantErr: "alternative-distribution packages versions list: --next must be a URL of /v1/alternativeDistributionPackages/ID/versions",
+			deps:    true,
+		},
+		{
+			name:    "alternative-distribution packages versions list next of another collection",
+			args:    []string{"alternative-distribution", "packages", "versions", "list", "--next", "https://api.appstoreconnect.apple.com/v1/alternativeDistributionPackages?cursor=AQ"},
+			wantErr: "alternative-distribution packages versions list: --next must be a URL of /v1/alternativeDistributionPackages/ID/versions",
+			deps:    true,
+		},
+		{
 			name:    "alternative-distribution packages versions variants limit",
 			args:    []string{"alternative-distribution", "packages", "versions", "variants", "--version-id", "V", "--limit", "201"},
 			wantErr: "alternative-distribution packages versions variants: --limit must be between 1 and 200",

@@ -227,17 +227,36 @@ func NormalizeExportOptionsMethod(value string) (string, error) {
 // manual signing options cannot resolve profiles for.
 func ValidateExportOptionsMethodSigningStyle(method, signingStyle string) error {
 	if signingStyle == exportOptionsSigningStyleManual && (method == exportOptionsMethodDebugging || method == exportOptionsMethodEnterprise) {
-		return fmt.Errorf("manual signing export options generation does not support method %q; write an ExportOptions.plist and pass it to asc xcode export --export-options", method)
+		return fmt.Errorf("manual signing export options generation does not support method %q; %s", method, manualExportOptionsAdvice(method))
 	}
 	return nil
 }
 
+// manualExportOptionsAdvice names the ways to get manual export options for an
+// archive the generator cannot resolve. The signing plan covers iOS, tvOS, and
+// visionOS profiles for every method. It leaves out macOS, which has no
+// enterprise profiles and whose development export makes neither an IPA nor a
+// PKG.
+func manualExportOptionsAdvice(method string) string {
+	planMethod := map[string]string{
+		exportOptionsMethodAppStoreConnect: "app-store",
+		exportOptionsMethodReleaseTesting:  "ad-hoc",
+		exportOptionsMethodDebugging:       "development",
+		exportOptionsMethodEnterprise:      "enterprise",
+	}[method]
+	advice := "write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: " +
+		"asc xcode signing plan --project APP.xcodeproj --configuration CONFIGURATION --profile APP.mobileprovision --export-method " + planMethod +
+		" --export-options-out ExportOptions.plist (use the configuration of the archive, such as Release, and repeat --profile for each extension)"
+	if method == exportOptionsMethodAppStoreConnect {
+		// The signing plan leaves out destination, which means a local export.
+		advice += "; for a direct upload, also add the destination key with the value upload to the file"
+	}
+	return advice
+}
+
 func normalizeExportOptionsGenerateOptions(opts ExportOptionsGenerateOptions) ExportOptionsGenerateOptions {
 	opts.ArchivePath = normalizeDirectoryPath(opts.ArchivePath)
-	opts.OutputPath = strings.TrimSpace(opts.OutputPath)
-	if opts.OutputPath != "" {
-		opts.OutputPath = filepath.Clean(opts.OutputPath)
-	}
+	opts.OutputPath = normalizeDirectoryPath(opts.OutputPath)
 	opts.Method = strings.ToLower(strings.TrimSpace(opts.Method))
 	if opts.Method == "" {
 		opts.Method = exportOptionsMethodAppStoreConnect

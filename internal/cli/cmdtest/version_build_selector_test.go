@@ -99,8 +99,8 @@ func buildsCollection(id, number, state string) string {
 	return `{"data":[{"type":"builds","id":"` + id + `","attributes":{"version":"` + number + `","processingState":"` + state + `","uploadedDate":"2026-10-01T10:00:00Z"}}],"links":{}}`
 }
 
-func buildResource(id, number, state string) string {
-	return `{"data":{"type":"builds","id":"` + id + `","attributes":{"version":"` + number + `","processingState":"` + state + `"}}}`
+func buildResource(id, state string) string {
+	return `{"data":{"type":"builds","id":"` + id + `","attributes":{"version":"46","processingState":"` + state + `"}}}`
 }
 
 func buildScopeProof(id, platform string) string {
@@ -693,9 +693,9 @@ func TestVersionsAttachBuildWaitsForProcessingBeforeAttaching(t *testing.T) {
 			}
 			polls++
 			if polls < 3 {
-				return buildResource(id, "46", "PROCESSING")
+				return buildResource(id, "PROCESSING")
 			}
-			return buildResource(id, "46", "VALID")
+			return buildResource(id, "VALID")
 		},
 	}
 
@@ -722,7 +722,7 @@ func TestVersionsAttachBuildWaitStopsOnFailedProcessing(t *testing.T) {
 		t:        t,
 		platform: "IOS",
 		builds:   func(*http.Request) string { return buildsCollection("build-46", "46", "PROCESSING") },
-		build:    func(id string) string { return buildResource(id, "46", "INVALID") },
+		build:    func(id string) string { return buildResource(id, "INVALID") },
 	}
 	// Failure details are looked up best effort; answer them with nothing.
 	wrapped := roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -910,5 +910,32 @@ func TestReviewSubmitBuildNumberSelectsBuildFromVersionTrain(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "Selected build 45 (build-45) for version 1.2.0 on IOS") {
 		t.Fatalf("expected selection note on stderr, got %q", stderr)
+	}
+}
+
+func TestVersionsAttachBuildWaitContinuesUntilListedBuildIsReadableByID(t *testing.T) {
+	for _, test := range []struct {
+		missing  string
+		wantExit int
+	}{{"builds", rootcmd.ExitSuccess}, {"apps", rootcmd.ExitNotFound}} {
+		t.Run(test.missing, func(t *testing.T) {
+			transport := &versionTrainTransport{t: t, platform: "IOS", builds: func(*http.Request) string {
+				return buildsCollection("build-46", "46", "VALID")
+			}, build: func(id string) string { return buildResource(id, "VALID") }}
+			reads := 0
+			flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-46" {
+					if reads++; reads <= 2 {
+						return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type '`+test.missing+`' with id 'x'"}]}`)
+					}
+				}
+				return transport.RoundTrip(req)
+			})
+			code, _, stderr := runVersionBuildSelector(t, flow,
+				"versions", "attach-build", "--app", "123456789", "--version", "1.2.0", "--build-number", "46", "--wait", "--output", "json")
+			if code != test.wantExit || (code == rootcmd.ExitSuccess) != (len(transport.attached) == 1) {
+				t.Fatalf("exit=%d attached=%v stderr=%q, want exit %d", code, transport.attached, stderr, test.wantExit)
+			}
+		})
 	}
 }
