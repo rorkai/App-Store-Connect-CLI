@@ -214,7 +214,8 @@ func TestValidateTestFlightDoesNotCheckNotesOfABuildItCannotUse(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := validValidateTestFlightFixture()
-			fixture.buildLocs = `{"data":[]}`
+			// Reading the notes would fail on the second page.
+			fixture.buildLocs = `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/builds/build-1/betaBuildLocalizations?cursor=two"}}`
 			test.mutate(&fixture)
 
 			client := newValidateTestFlightClient(t, fixture)
