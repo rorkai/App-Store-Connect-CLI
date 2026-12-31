@@ -145,7 +145,7 @@ func verifiedReplacementSet[T any](ctx context.Context, cfg screenshotUploadConf
 	return findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
 }
 
-func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig[T], setID string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+func replacementMembership[T any](ctx context.Context, cfg screenshotUploadConfig[T], setID string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
 	set, err := verifiedReplacementSet(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
@@ -153,28 +153,59 @@ func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig
 	if set.ID != setID {
 		return nil, nil, screenshotStateConflict(errors.New("replacement screenshot set no longer belongs to the selected localization and device"))
 	}
-	return readScreenshotInventory(ctx, cfg.Client, setID, cfg.RequestContext)
+	return readScreenshotMembership(ctx, cfg.Client, setID, cfg.RequestContext)
+}
+
+// replacementInventory also reads the source checksums that the list left out.
+func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig[T], setID string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+	items, order, err := replacementMembership(ctx, cfg, setID)
+	if err != nil {
+		return items, order, err
+	}
+	return items, order, fillScreenshotChecksums(ctx, cfg.Client, items, cfg.RequestContext)
 }
 
 func readScreenshotInventory(ctx context.Context, client *asc.Client, setID string, requestContext asc.RequestContextFunc) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
-	response, err := getScopedAppScreenshots(ctx, client, setID, requestContext)
+	items, order, err := readScreenshotMembership(ctx, client, setID, requestContext)
 	if err != nil {
-		return nil, nil, err
+		return items, order, err
 	}
-	// The list can leave out a source checksum that the screenshot itself has.
-	for index, item := range response.Data {
-		if state := item.Attributes.AssetDeliveryState; item.ID == "" || state == nil || state.State != "COMPLETE" || strings.TrimSpace(item.Attributes.SourceFileChecksum) != "" {
+	return items, order, fillScreenshotChecksums(ctx, client, items, requestContext)
+}
+
+// fillScreenshotChecksums reads each finished screenshot that the list shows
+// without a source checksum, because the screenshot itself can have one.
+func fillScreenshotChecksums(ctx context.Context, client *asc.Client, items []asc.Resource[asc.AppScreenshotAttributes], requestContext asc.RequestContextFunc) error {
+	for index, item := range items {
+		if !screenshotHasNoChecksum(item) {
 			continue
 		}
 		requestCtx, cancel := requestContext(ctx)
 		screenshot, err := client.GetAppScreenshot(requestCtx, item.ID)
 		cancel()
-		if err != nil && !asc.IsNotFound(err) {
-			return nil, nil, err
+		if asc.IsNotFound(err) {
+			continue // a deleted screenshot can stay listed for a while
 		}
-		if err == nil {
-			response.Data[index].Attributes.SourceFileChecksum = screenshot.Data.Attributes.SourceFileChecksum
+		if err != nil {
+			return err
 		}
+		if state := screenshot.Data.Attributes.AssetDeliveryState; screenshot.Data.ID != item.ID || state == nil || state.State != "COMPLETE" {
+			return screenshotStateConflict(fmt.Errorf("screenshot %s is COMPLETE in the set but reads differently on its own; inspect it before retrying", item.ID))
+		}
+		items[index].Attributes.SourceFileChecksum = screenshot.Data.Attributes.SourceFileChecksum
+	}
+	return nil
+}
+
+func screenshotHasNoChecksum(item asc.Resource[asc.AppScreenshotAttributes]) bool {
+	state := item.Attributes.AssetDeliveryState
+	return state != nil && state.State == "COMPLETE" && strings.TrimSpace(item.Attributes.SourceFileChecksum) == ""
+}
+
+func readScreenshotMembership(ctx context.Context, client *asc.Client, setID string, requestContext asc.RequestContextFunc) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+	response, err := getScopedAppScreenshots(ctx, client, setID, requestContext)
+	if err != nil {
+		return nil, nil, err
 	}
 	order, err := GetOrderedAppScreenshotIDs(ctx, client, setID)
 	if err != nil {
@@ -474,6 +505,9 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		if err != nil {
 			return finish(err)
 		}
+		if err := unclearScreenshotTwin(current, plan.Checksums); err != nil {
+			return finish(err)
+		}
 		if !sameReplacementInventory(existing, current) || !sameAssetIDOrder(order, currentOrder) {
 			return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement deletion; inspect it before retrying")))
 		}
@@ -600,7 +634,7 @@ func unclearScreenshotTwin(inventory []asc.Resource[asc.AppScreenshotAttributes]
 		}
 	}
 	for _, item := range inventory {
-		if own := matches[item.Attributes.FileName]; own != "" && strings.TrimSpace(item.Attributes.SourceFileChecksum) == "" {
+		if own := matches[item.Attributes.FileName]; own != "" && screenshotHasNoChecksum(item) {
 			return screenshotStateConflict(fmt.Errorf("the set lists %q as %q and %q, and the second has no source checksum, so both may be one picture; list the set again later, and if both stay, delete %q by hand and check the set before retrying", item.Attributes.FileName, own, item.ID, item.ID))
 		}
 	}
