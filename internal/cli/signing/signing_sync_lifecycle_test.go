@@ -61,6 +61,8 @@ func (api *lifecycleAPI) client() *asc.Client {
 		switch {
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/bundleIds/") && strings.HasSuffix(req.URL.Path, "/profiles"):
 			return signingFetchJSONResponse(http.StatusOK, api.bundleProfiles)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app","platform":"IOS"}}]}`)
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/profiles/") && strings.HasSuffix(req.URL.Path, "/certificates"):
 			return signingFetchJSONResponse(http.StatusOK, api.profileCerts)
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/profiles/") && strings.HasSuffix(req.URL.Path, "/devices"):
@@ -73,7 +75,7 @@ func (api *lifecycleAPI) client() *asc.Client {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates":
 			return signingFetchJSONResponse(http.StatusOK, api.certificates)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/devices":
-			if got := req.URL.Query().Get("filter[status]"); got != "ENABLED" {
+			if got := req.URL.Query().Get("filter[status]"); got != "ENABLED" && req.URL.Query().Get("filter[id]") == "" {
 				api.t.Errorf("device list filter[status] = %q, want ENABLED", got)
 			}
 			return signingFetchJSONResponse(http.StatusOK, api.devices)
@@ -257,6 +259,8 @@ func TestResolveSigningAssetsForceForNewDevicesUsesExplicitDevices(t *testing.T)
 	api := newLifecycleAPI(t)
 	api.bundleProfiles = activeDevelopmentProfile
 	api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
+	// device-2 is enabled but not requested, so it must not be added.
+	api.devices = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"}, [4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
 
 	progress := &signingAssetsProgress{}
 	_, _, created, err := resolveSigningAssets(context.Background(), api.client(), signingAssetsOptions{
@@ -270,11 +274,6 @@ func TestResolveSigningAssetsForceForNewDevicesUsesExplicitDevices(t *testing.T)
 	})
 	if err != nil || created {
 		t.Fatalf("resolveSigningAssets() created=%t err=%v, want unchanged reuse", created, err)
-	}
-	for _, event := range api.events {
-		if event == "GET /v1/devices" {
-			t.Fatal("explicit --device must not list the enabled device set")
-		}
 	}
 	if progress.Lifecycle == nil || progress.Lifecycle.Action != asc.SigningSyncLifecycleUnchanged {
 		t.Fatalf("lifecycle = %+v, want unchanged", progress.Lifecycle)
@@ -878,6 +877,7 @@ func TestResolveSigningAssetsReplacementUsesSeparateRequestContexts(t *testing.T
 	api := newLifecycleAPI(t)
 	api.bundleProfiles = activeDevelopmentProfile
 	api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
+	api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
 	contexts := 0
 	_, _, created, err := resolveSigningAssets(context.Background(), api.client(), signingAssetsOptions{
 		Now:                time.Now,

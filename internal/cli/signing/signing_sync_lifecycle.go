@@ -111,6 +111,43 @@ func listEnabledProfileDeviceIDs(ctx context.Context, client *asc.Client, profil
 	return ids, nil
 }
 
+// checkProfileDeviceIDs reads explicitly requested devices so that an ID App
+// Store Connect would refuse is reported before a profile is replaced.
+func checkProfileDeviceIDs(ctx context.Context, client *asc.Client, profileType string, ids []string) error {
+	found := make(map[string]asc.DeviceAttributes, len(ids))
+	for batch := range slices.Chunk(ids, 100) {
+		response, err := client.GetDevices(ctx, asc.WithDevicesIDs(batch), asc.Limit[asc.DevicesOption](200))
+		if err != nil {
+			return fmt.Errorf("check --device: %w", err)
+		}
+		for _, device := range response.Data {
+			found[strings.TrimSpace(device.ID)] = device.Attributes
+		}
+	}
+	for _, id := range ids {
+		device, ok := found[id]
+		switch {
+		case !ok:
+			return fmt.Errorf("--device %s is not a registered device resource ID; list them with asc devices list --paginate", id)
+		case device.Status == asc.DeviceStatusDisabled:
+			return fmt.Errorf("--device %s is disabled", id)
+		case isKnownDeviceClass(device.DeviceClass) && !profileTypeAcceptsDevice(profileType, device, true):
+			return fmt.Errorf("--device %s (%s) cannot be part of a %s profile", id, device.DeviceClass, strings.ToUpper(strings.TrimSpace(profileType)))
+		}
+	}
+	return nil
+}
+
+// isKnownDeviceClass keeps a class Apple adds later from being refused here.
+func isKnownDeviceClass(class asc.DeviceClass) bool {
+	switch class {
+	case asc.DeviceClassIPhone, asc.DeviceClassIPad, asc.DeviceClassIPod, asc.DeviceClassAppleWatch, asc.DeviceClassAppleTV, asc.DeviceClassMac:
+		return true
+	default:
+		return false
+	}
+}
+
 // listProfileDevices returns every device a profile currently includes.
 func listProfileDevices(ctx context.Context, client *asc.Client, profileID string) ([]asc.Resource[asc.DeviceAttributes], error) {
 	var devices []asc.Resource[asc.DeviceAttributes]

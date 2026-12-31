@@ -5,6 +5,9 @@ const (
 	SigningSyncLifecycleUnchanged        = "unchanged"
 	SigningSyncLifecycleRenewed          = "renewed"
 	SigningSyncLifecycleDevicesRefreshed = "devices-refreshed"
+	// SigningFetchLifecycleCreated is reported by signing fetch when no
+	// profile existed.
+	SigningFetchLifecycleCreated = "created"
 )
 
 // Replaced profile states reported by push when a profile is recreated.
