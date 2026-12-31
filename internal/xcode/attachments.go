@@ -20,6 +20,7 @@ const (
 // Every name in it comes from the result bundle and is untrusted.
 type TestAttachment struct {
 	TestIdentifier        string   `json:"-"`
+	TestIdentifierURL     string   `json:"-"`
 	ExportedFileName      string   `json:"exportedFileName"`
 	SuggestedName         string   `json:"suggestedHumanReadableName"`
 	AssociatedWithFailure bool     `json:"isAssociatedWithFailure"`
@@ -63,8 +64,9 @@ func ExportTestAttachments(ctx context.Context, resultBundlePath string, destina
 		return nil, fmt.Errorf("read xcresulttool attachment manifest: %w", err)
 	}
 	var tests []struct {
-		TestIdentifier string           `json:"testIdentifier"`
-		Attachments    []TestAttachment `json:"attachments"`
+		TestIdentifier    string           `json:"testIdentifier"`
+		TestIdentifierURL string           `json:"testIdentifierURL"`
+		Attachments       []TestAttachment `json:"attachments"`
 	}
 	if err := json.Unmarshal(data, &tests); err != nil {
 		return nil, fmt.Errorf("decode xcresulttool attachment manifest: %w", err)
@@ -73,6 +75,7 @@ func ExportTestAttachments(ctx context.Context, resultBundlePath string, destina
 	for _, test := range tests {
 		for _, attachment := range test.Attachments {
 			attachment.TestIdentifier = test.TestIdentifier
+			attachment.TestIdentifierURL = test.TestIdentifierURL
 			attachments = append(attachments, attachment)
 		}
 	}

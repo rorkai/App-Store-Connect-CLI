@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -62,7 +63,8 @@ name in one folder gets a number: 01-home-2.png.
 Files go to OUTPUT_DIR/CONFIGURATION/DEVICE, using the names of the test plan
 configuration and the device. asc does not guess a language from a configuration
 name. --locale-map names the App Store locale of a configuration, and its folder
-is then OUTPUT_DIR/LOCALE/DEVICE. Existing files are never overwritten: if one
+is then OUTPUT_DIR/LOCALE/DEVICE. If a configuration it names has no screenshot
+to write, nothing is written. Existing files are never overwritten: if one
 is in the way, nothing is written.
 
 When every configuration has a locale, check and upload the whole directory at
@@ -95,6 +97,9 @@ Examples:
 			}
 			if strings.TrimSpace(*outputDir) == "" {
 				return d.RequiredFlag("--output-dir")
+			}
+			if err := d.RejectBlankFlags(fs, "test-id", "name-pattern"); err != nil {
+				return err
 			}
 			if _, err := path.Match(*namePattern, ""); err != nil {
 				return shared.WithDiagnostic(d.UsageErrorf("--name-pattern %q is not a valid glob", *namePattern), shared.DiagnosticInvalidInput, "--name-pattern")
@@ -201,10 +206,6 @@ func extractScreenshots(ctx context.Context, req extractRequest) (*asc.Screensho
 		}
 		return nil, err
 	}
-	if err := checkExtractConfigurations(attachments, req.locales); err != nil {
-		return nil, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--locale-map")
-	}
-
 	result := &asc.ScreenshotsExtractResult{XCResult: req.bundle, OutputDir: req.outputDir}
 	candidates := selectExtractCandidates(attachments, req.namePattern, &result.Skipped)
 	if len(candidates) == 0 {
@@ -214,15 +215,23 @@ func extractScreenshots(ctx context.Context, req extractRequest) (*asc.Screensho
 			skipped.Automatic, skipped.Failure, skipped.NotPNGOrJPEG, skipped.NameNotMatched,
 		)), shared.DiagnosticStateNotReady, "")
 	}
+	if err := checkExtractConfigurations(candidates, req.locales); err != nil {
+		return nil, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--locale-map")
+	}
 	relativePaths := layOutExtractedScreenshots(candidates, req.locales)
-	for _, relative := range relativePaths {
-		if err := outputRoot.CheckCreateNewFile(relative); err != nil {
+	for i, candidate := range candidates {
+		file, err := exportRoot.OpenFile(candidate.ExportedFileName)
+		if err != nil {
+			return nil, fmt.Errorf("read exported attachment: %w", err)
+		}
+		file.Close()
+		if err := outputRoot.CheckCreateNewFile(relativePaths[i]); err != nil {
 			return nil, extractOutputError(err)
 		}
 	}
 	for i, candidate := range candidates {
 		if err := copyExtractedScreenshot(ctx, exportRoot, candidate.ExportedFileName, outputRoot, relativePaths[i]); err != nil {
-			return nil, extractOutputError(fmt.Errorf("wrote %d of %d screenshots: %w", i, len(candidates), err))
+			return nil, fmt.Errorf("wrote %d of %d screenshots: %w", i, len(candidates), err)
 		}
 		result.Screenshots = append(result.Screenshots, asc.ExtractedScreenshot{
 			Test:          candidate.TestIdentifier,
@@ -252,16 +261,18 @@ func copyExtractedScreenshot(ctx context.Context, from rootfs.Root, source strin
 		return fmt.Errorf("read exported attachment: %w", err)
 	}
 	defer file.Close()
-	_, err = to.CreateNewFrom(destination, file, 0o644)
-	return err
+	if _, err := to.CreateNewFrom(destination, file, 0o644); err != nil {
+		return extractOutputError(err)
+	}
+	return nil
 }
 
-// checkExtractConfigurations refuses a --locale-map entry that matches nothing,
-// so a misspelled or missing language is not lost silently.
-func checkExtractConfigurations(attachments []localxcode.TestAttachment, locales map[string]string) error {
+// checkExtractConfigurations refuses a --locale-map entry without a screenshot
+// to write, so a misspelled or missing language is not lost silently.
+func checkExtractConfigurations(candidates []extractCandidate, locales map[string]string) error {
 	var found []string
-	for _, attachment := range attachments {
-		found = append(found, attachment.ConfigurationName)
+	for _, candidate := range candidates {
+		found = append(found, candidate.ConfigurationName)
 	}
 	slices.Sort(found)
 	found = slices.Compact(found)
@@ -275,12 +286,12 @@ func checkExtractConfigurations(attachments []localxcode.TestAttachment, locales
 		return nil
 	}
 	slices.Sort(missing)
-	return fmt.Errorf("--locale-map names configurations without attachments: %q; configurations with attachments: %q", missing, found)
+	return fmt.Errorf("--locale-map names configurations without a matching screenshot: %q; configurations with one: %q", missing, found)
 }
 
 func selectExtractCandidates(attachments []localxcode.TestAttachment, namePattern string, skipped *asc.ScreenshotsExtractSkipped) []extractCandidate {
 	runKey := func(a localxcode.TestAttachment) string {
-		return fmt.Sprintf("%q", append([]string{a.TestIdentifier, a.ConfigurationName, a.DeviceID, a.DeviceName}, a.Arguments...))
+		return fmt.Sprintf("%q", append([]string{a.TestIdentifier, a.TestIdentifierURL, a.ConfigurationName, a.DeviceID, a.DeviceName}, a.Arguments...))
 	}
 	var candidates []extractCandidate
 	lastRun := map[string]int{}
@@ -301,10 +312,6 @@ func selectExtractCandidates(attachments []localxcode.TestAttachment, namePatter
 			continue
 		}
 		name := cmp.Or(shared.SanitizePathSegment(stem[:suffix[0]]), "screenshot") + extension
-		if matched, _ := path.Match(namePattern, name); namePattern != "" && !matched {
-			skipped.NameNotMatched++
-			continue
-		}
 		candidates = append(candidates, extractCandidate{TestAttachment: attachment, name: name})
 		key := runKey(attachment)
 		lastRun[key] = max(lastRun[key], attachment.RepetitionNumber)
@@ -313,6 +320,10 @@ func selectExtractCandidates(attachments []localxcode.TestAttachment, namePatter
 	for _, candidate := range candidates {
 		if candidate.RepetitionNumber < lastRun[runKey(candidate.TestAttachment)] {
 			skipped.EarlierAttempts++
+			continue
+		}
+		if matched, _ := path.Match(namePattern, candidate.name); namePattern != "" && !matched {
+			skipped.NameNotMatched++
 			continue
 		}
 		latest = append(latest, candidate)
@@ -324,6 +335,7 @@ func selectExtractCandidates(attachments []localxcode.TestAttachment, namePatter
 			strings.Compare(a.DeviceID, b.DeviceID),
 			strings.Compare(a.name, b.name),
 			strings.Compare(a.TestIdentifier, b.TestIdentifier),
+			strings.Compare(a.TestIdentifierURL, b.TestIdentifierURL),
 			slices.Compare(a.Arguments, b.Arguments),
 			cmp.Compare(a.Timestamp, b.Timestamp),
 			strings.Compare(a.ExportedFileName, b.ExportedFileName),
@@ -333,8 +345,8 @@ func selectExtractCandidates(attachments []localxcode.TestAttachment, namePatter
 }
 
 // layOutExtractedScreenshots returns the path of each candidate below the
-// output directory. Names that differ only by case, or that become equal once
-// they are safe to use, get a number.
+// output directory. Names that differ only by case or Unicode form, or that
+// become equal once they are safe to use, get a number.
 func layOutExtractedScreenshots(candidates []extractCandidate, locales map[string]string) []string {
 	claimed := map[string]bool{}
 	claim := func(parent, name, extension string) string {
@@ -344,7 +356,7 @@ func layOutExtractedScreenshots(candidates []extractCandidate, locales map[strin
 				candidate = fmt.Sprintf("%s-%d%s", name, number, extension)
 			}
 			candidate = filepath.Join(parent, candidate)
-			if key := strings.ToLower(candidate); !claimed[key] {
+			if key := strings.ToLower(norm.NFC.String(candidate)); !claimed[key] {
 				claimed[key] = true
 				return candidate
 			}

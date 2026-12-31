@@ -2,6 +2,8 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shots"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
@@ -137,6 +140,68 @@ func TestScreenshotsExtractWritesUploadLayoutPerLocale(t *testing.T) {
 	}
 }
 
+func TestScreenshotsExtractSelectsAttemptsAndNames(t *testing.T) {
+	const suffix = "_0_3F6413A9-3C7C-4B21-9434-3BCE83EE9101.png"
+	attachment := func(name, file string, repetition int) string {
+		return fmt.Sprintf(`{"configurationName": "English", "deviceId": "A", "deviceName": "iPhone", "repetitionNumber": %d, "exportedFileName": %q, "suggestedHumanReadableName": %q, "isAssociatedWithFailure": false}`, repetition, file, name+suffix)
+	}
+	test := func(target string, attachments ...string) string {
+		return `{"testIdentifier": "ShotTests/testHome()", "testIdentifierURL": "test://com.apple.xcode/Demo/` + target + `/ShotTests/testHome", "attachments": [` + strings.Join(attachments, ",") + `]}`
+	}
+	tests := []struct {
+		name     string
+		manifest string
+		args     []string
+		want     map[string]string
+	}{
+		{
+			"name filter does not bring back an earlier attempt",
+			"[" + test("UITests", attachment("01-home", "stale.png", 1), attachment("02-list", "list.png", 2)) + "," +
+				test("OtherTests", attachment("01-other", "other.png", 1)) + "]",
+			[]string{"--name-pattern", "01-*.png"},
+			map[string]string{"01-other.png": "other.png"},
+		},
+		{
+			"a retry in one target keeps the same test of another target",
+			"[" + test("UITests", attachment("home", "first.png", 1), attachment("home", "retry.png", 2)) + "," +
+				test("OtherTests", attachment("other", "other.png", 1)) + "]",
+			nil,
+			map[string]string{"home.png": "retry.png", "other.png": "other.png"},
+		},
+		{
+			"composed and decomposed names are one file on macOS",
+			"[" + test("UITests", attachment("caf\u00e9", "composed.png", 0), attachment("cafe\u0301", "decomposed.png", 0)) + "]",
+			nil,
+			map[string]string{"cafe\u0301.png": "decomposed.png", "caf\u00e9-2.png": "composed.png"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			installFakeAttachmentExport(t, test.manifest)
+			args := append([]string{"screenshots", "extract", "--xcresult", t.TempDir(), "--output-dir", filepath.Join(t.TempDir(), "shots"), "--output", "json"}, test.args...)
+			stdout, _, err := runRootWithDeps(t, nil, args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result asc.ScreenshotsExtractResult
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]string{}
+			for _, shot := range result.Screenshots {
+				content, err := os.ReadFile(shot.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got[filepath.Base(shot.Path)] = string(content)
+			}
+			if !maps.Equal(got, test.want) {
+				t.Errorf("screenshots = %+q, want %+q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestScreenshotsExtractRefusesUnusableInput(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -144,17 +209,26 @@ func TestScreenshotsExtractRefusesUnusableInput(t *testing.T) {
 		args     []string
 		wantErr  string
 	}{
-		{"configuration not in the bundle", extractManifestFixture, []string{"--locale-map", "French=fr-FR"}, `without attachments: ["French"]; configurations with attachments: ["English" "Turkish"]`},
+		{"configuration not in the bundle", extractManifestFixture, []string{"--locale-map", "French=fr-FR"}, `without a matching screenshot: ["French"]; configurations with one: ["English" "Turkish"]`},
+		{"mapped configuration with only other attachments", strings.Replace(extractManifestFixture, `"English", "deviceId": "7F91AD01", "deviceName": "iPhone 17 Pro", "exportedFileName": "5F7612EA.png", "isAssociatedWithFailure": false`, `"English", "deviceId": "7F91AD01", "deviceName": "iPhone 17 Pro", "exportedFileName": "5F7612EA.png", "isAssociatedWithFailure": true`, 1), []string{"--locale-map", "English=en-US", "--locale-map", "Turkish=tr"}, `without a matching screenshot: ["English"]`},
 		{"nothing selected", extractManifestFixture, []string{"--name-pattern", "99-*.png"}, "no matching screenshots"},
+		{"export is missing a listed file", strings.Replace(extractManifestFixture, `"second.png"`, `"sub/missing.png"`, 1), nil, "read exported attachment"},
 		{"exported name leaves the export directory", strings.Replace(extractManifestFixture, `"5F7612EA.png"`, `"../../secret.png"`, 1), nil, "read exported attachment"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			installFakeAttachmentExport(t, test.manifest)
-			args := append([]string{"screenshots", "extract", "--xcresult", t.TempDir(), "--output-dir", filepath.Join(t.TempDir(), "shots")}, test.args...)
+			outputDir := filepath.Join(t.TempDir(), "shots")
+			args := append([]string{"screenshots", "extract", "--xcresult", t.TempDir(), "--output-dir", outputDir}, test.args...)
 			stdout, _, err := runRootWithDeps(t, nil, args...)
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) || stdout != "" {
 				t.Fatalf("stdout = %q, error = %v, want %q", stdout, err, test.wantErr)
+			}
+			if _, err := os.Stat(outputDir); !os.IsNotExist(err) {
+				t.Errorf("refused run wrote to the output directory: %v", err)
+			}
+			if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Parameter == "--output-dir" {
+				t.Errorf("diagnostic = %+v, but --output-dir is fine", diagnostic)
 			}
 		})
 	}
@@ -173,6 +247,8 @@ func TestScreenshotsExtractUsageErrors(t *testing.T) {
 		{"map without locale", append(slices.Clone(base), "--locale-map", "Turkish"), "--locale-map must be CONFIGURATION=LOCALE"},
 		{"unknown locale", append(slices.Clone(base), "--locale-map", "Turkish=xx"), `unsupported locale "xx"`},
 		{"shared locale", append(slices.Clone(base), "--locale-map", "Light=tr", "--locale-map", "Dark=tr"), "the same locale tr"},
+		{"blank test", append(slices.Clone(base), "--test-id", " "), "--test-id must not be empty"},
+		{"blank pattern", append(slices.Clone(base), "--name-pattern", ""), "--name-pattern must not be empty"},
 		{"bad glob", append(slices.Clone(base), "--name-pattern", "["), "is not a valid glob"},
 	}
 	for _, test := range tests {
