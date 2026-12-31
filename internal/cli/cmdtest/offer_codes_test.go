@@ -602,6 +602,24 @@ func TestOfferCodesValuesRedeemURL(t *testing.T) {
 		}
 	})
 
+	// Catches links for an unrelated app whose name equals a stale configured bundle ID.
+	t.Run("configured bundle ID is not looked up as an app name", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"subscriptions", "offers", "offer-codes", "values", "--batch-id", "batch-1", "--redeem-url"},
+			{"subscriptions", "offers", "offer-codes", "generate", "--offer-code-id", "offer-1", "--quantity", "500", "--expiration-date", "2027-06-30", "--redeem-url", "--output", filepath.Join(t.TempDir(), "codes.txt")},
+			{"iap", "offer-codes", "one-time-codes", "values", "--one-time-code-id", "batch-1", "--redeem-url"},
+		} {
+			t.Setenv("ASC_APP_ID", "com.example.stale")
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.stale", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if err == nil || !strings.Contains(err.Error()+stderr, `no app found for bundle ID "com.example.stale"`) || stdout != "" {
+				t.Errorf("%v: err=%v stdout=%q stderr=%q", args, err, stdout, stderr)
+			}
+		}
+	})
+
 	t.Run("--app without --redeem-url fails before HTTP", func(t *testing.T) {
 		setupAuth(t)
 		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

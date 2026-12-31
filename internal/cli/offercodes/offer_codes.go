@@ -80,7 +80,7 @@ Examples:
 			if *redeemURL && strings.TrimSpace(*outputPath) == "" {
 				return shared.WithDiagnostic(d.UsageError("--redeem-url requires --output"), shared.DiagnosticInvalidInput, "--redeem-url")
 			}
-			resolvedAppID, err := ResolveRedeemURLAppID(d, fs, *redeemURL, *appID)
+			appSelector, err := ResolveRedeemURLApp(d, fs, *redeemURL, *appID)
 			if err != nil {
 				return err
 			}
@@ -96,7 +96,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			resolvedAppID, err := shared.ResolveScopedAppID(requestCtx, client, appSelector)
 			if err != nil {
 				return fmt.Errorf("offer-codes generate: %w", err)
 			}
@@ -203,7 +203,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			resolvedAppID, err := ResolveRedeemURLAppID(d, fs, *redeemURL, *appID)
+			appSelector, err := ResolveRedeemURLApp(d, fs, *redeemURL, *appID)
 			if err != nil {
 				return err
 			}
@@ -216,7 +216,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			resolvedAppID, err := shared.ResolveScopedAppID(requestCtx, client, appSelector)
 			if err != nil {
 				return fmt.Errorf("offer-codes values: %w", err)
 			}
@@ -272,19 +272,19 @@ func ValidateOneTimeUseCodeBatch(d *shared.Deps, quantity int, environment, expi
 	return nil
 }
 
-// ResolveRedeemURLAppID validates --redeem-url and --app combinations and resolves the app ID when --redeem-url is enabled.
-func ResolveRedeemURLAppID(d *shared.Deps, fs *flag.FlagSet, redeemURL bool, appID string) (string, error) {
+// ResolveRedeemURLApp validates --redeem-url and --app combinations and returns the selected app when --redeem-url is enabled.
+func ResolveRedeemURLApp(d *shared.Deps, fs *flag.FlagSet, redeemURL bool, appID string) (shared.AppSelector, error) {
 	if shared.FlagProvided(fs, "app") && !redeemURL {
-		return "", shared.WithDiagnostic(d.UsageError("--app requires --redeem-url"), shared.DiagnosticInvalidInput, "--app")
+		return shared.AppSelector{}, shared.WithDiagnostic(d.UsageError("--app requires --redeem-url"), shared.DiagnosticInvalidInput, "--app")
 	}
 	if !redeemURL {
-		return "", nil
+		return shared.AppSelector{}, nil
 	}
-	resolved := strings.TrimSpace(d.ResolveAppID(appID))
-	if resolved == "" {
-		return "", d.RequiredFlag("--app")
+	app := d.ResolveAppSelector(appID)
+	if app.Value == "" {
+		return shared.AppSelector{}, d.RequiredFlag("--app")
 	}
-	return resolved, nil
+	return app, nil
 }
 
 func normalizeOfferCodeExpirationDate(value string) (string, error) {
