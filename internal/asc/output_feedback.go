@@ -1,7 +1,6 @@
 package asc
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -77,7 +76,7 @@ func reviewsRows(resp *ReviewsResponse) ([]string, [][]string) {
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			SanitizeTerminalText(item.Attributes.CreatedDate),
-			fmt.Sprintf("%d", item.Attributes.Rating),
+			formatCountFromOne(item.Attributes.Rating),
 			SanitizeTerminalText(item.Attributes.Territory),
 			compactWhitespace(item.Attributes.Title),
 		})

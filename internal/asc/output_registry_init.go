@@ -476,7 +476,15 @@ func registerAllOutputRenderers() {
 		}
 		return nil
 	})
-	registerRows(buildExpireAllResultRows)
+	registerDirect(func(v *BuildExpireAllResult, render func([]string, [][]string)) error {
+		h, r := buildExpireAllResultRows(v)
+		render(h, r)
+		if len(v.Failures) > 0 {
+			fh, fr := buildExpireAllFailureRows(v.Failures)
+			render(fh, fr)
+		}
+		return nil
+	})
 	registerRows(appScreenshotListResultRows)
 	registerRows(screenshotPlanValidationRows)
 	registerDirect(matrixResultTables)

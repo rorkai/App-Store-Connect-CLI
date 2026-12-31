@@ -434,6 +434,15 @@ func buildExpireAllResultRows(result *BuildExpireAllResult) ([]string, [][]strin
 	return headers, rows
 }
 
+func buildExpireAllFailureRows(failures []BuildExpireAllFailure) ([]string, [][]string) {
+	headers := []string{"ID", "Error"}
+	rows := make([][]string, 0, len(failures))
+	for _, failure := range failures {
+		rows = append(rows, []string{failure.ID, compactWhitespace(failure.Error)})
+	}
+	return headers, rows
+}
+
 func buildBetaGroupsUpdateRows(result *BuildBetaGroupsUpdateResult) ([]string, [][]string) {
 	headers := []string{"Build ID", "Group IDs", "Action"}
 	rows := [][]string{{result.BuildID, strings.Join(result.GroupIDs, ", "), result.Action}}

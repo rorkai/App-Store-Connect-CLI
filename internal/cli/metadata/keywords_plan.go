@@ -427,7 +427,7 @@ func printMetadataKeywordsPlanTable(d *shared.Deps, result MetadataKeywordsPlanR
 		asc.RenderTableTo(d.IO.Out, []string{"locale", "action", "status", "localizationId", "error"}, buildMetadataKeywordMutationRows(result.Results))
 	} else if len(result.Actions) > 0 {
 		fmt.Fprintln(d.IO.Out)
-		asc.RenderTableTo(d.IO.Out, []string{"scope", "locale", "version", "action", "localizationId"}, buildApplyActionRows(result.Actions))
+		asc.RenderTableTo(d.IO.Out, applyActionHeaders, buildApplyActionRows(result.Actions))
 	}
 	if len(result.Warnings) > 0 {
 		fmt.Fprintln(d.IO.Out)
@@ -473,7 +473,7 @@ func printMetadataKeywordsPlanMarkdown(d *shared.Deps, result MetadataKeywordsPl
 		asc.RenderMarkdownTo(d.IO.Out, []string{"locale", "action", "status", "localizationId", "error"}, buildMetadataKeywordMutationRows(result.Results))
 	} else if len(result.Actions) > 0 {
 		fmt.Fprintln(d.IO.Out)
-		asc.RenderMarkdownTo(d.IO.Out, []string{"scope", "locale", "version", "action", "localizationId"}, buildApplyActionRows(result.Actions))
+		asc.RenderMarkdownTo(d.IO.Out, applyActionHeaders, buildApplyActionRows(result.Actions))
 	}
 	if len(result.Warnings) > 0 {
 		fmt.Fprintln(d.IO.Out)
