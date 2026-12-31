@@ -657,7 +657,7 @@ func TestBuildsWaitNamesMatchedBuild(t *testing.T) {
 		listed   = `{"data":[{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","version":"1","uploadedDate":"2026-03-21T10:00:00Z"}}]}`
 		readBack = `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","version":"1","uploadedDate":"2026-03-21T10:00:00Z"ENCRYPTION}},"included":[{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.0","platform":"IOS"}}]}`
 		found    = "Matched build 1 of version 1.0, uploaded 2026-03-21T10:00:00Z"
-		older    = found + ". It had already finished processing when the wait found it; to wait for a newer upload, add --version or --since\n"
+		older    = found + ". It was already finished when first seen; to wait for a newer upload, add --version or --since\n"
 		held     = "Note: the build shows no export compliance answer, so TestFlight may hold it"
 		upload   = "Waiting for build discovery... (build upload of version 1.0 is PROCESSING, 0s elapsed)\n"
 	)
@@ -718,7 +718,7 @@ func TestBuildsWaitLatestNamesNewerProcessingUpload(t *testing.T) {
 	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-45",`+attributes+`}]}`))
 	reg.Register(asctest.GET("/v1/builds/build-45", "include=buildUpload,preReleaseVersion"),
-		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-45",`+attributes+`}}`))
+		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-45","attributes":{"processingState":"VALID","version":"45"}}}`))
 	reg.Register(asctest.GET("/v1/apps/123456789/buildUploads", "filter[state]=PROCESSING", "limit=20", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"buildUploads","id":"upload-46","attributes":{"cfBundleShortVersionString":"1.2","cfBundleVersion":"46","platform":"IOS","uploadedDate":"2026-03-22T10:00:00Z","state":{"state":"PROCESSING"}}}]}`))
 

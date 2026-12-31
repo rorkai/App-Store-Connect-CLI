@@ -203,7 +203,7 @@ Examples:
 					buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
 				}
 			}
-			newerUpload := *latest && foundFinal && sinceTime == nil && reportNewerProcessingUpload(requestCtx, d, client, timedOut.selector, timedOut.observed.build)
+			newerUpload := *latest && foundFinal && sinceTime == nil && reportNewerProcessingUpload(requestCtx, d, client, timedOut.selector, &timedOut.observed)
 			if !newerUpload && timedOut.observed.discovered && versionValue == "" && sinceTime == nil {
 				reportMatchedBuild(d.IO.ErrOut, &timedOut.observed, *latest, foundFinal)
 			}
@@ -283,6 +283,8 @@ type buildWaitObservation struct {
 	// readVersion asks build reads for the marketing version, kept in version.
 	readVersion bool
 	version     string
+	// uploadedDate is the last one seen; a read by ID may come without it.
+	uploadedDate string
 	// missed is set when a discovery poll found no build.
 	missed bool
 }
@@ -291,6 +293,9 @@ func (o *buildWaitObservation) sawBuild(build *asc.BuildResponse) {
 	o.build = build
 	if warnings := shared.UploadWarnings(build); len(warnings) > 0 {
 		o.warnings = warnings
+	}
+	if uploaded := strings.TrimSpace(build.Data.Attributes.UploadedDate); uploaded != "" {
+		o.uploadedDate = uploaded
 	}
 	if version := includedMarketingVersion(build); version != "" {
 		o.version = version
@@ -333,11 +338,11 @@ func reportMatchedBuild(stderr io.Writer, observed *buildWaitObservation, latest
 	if observed.version != "" {
 		line += " of version " + observed.version
 	}
-	if uploaded := strings.TrimSpace(attributes.UploadedDate); uploaded != "" {
-		line += ", uploaded " + uploaded
+	if observed.uploadedDate != "" {
+		line += ", uploaded " + observed.uploadedDate
 	}
 	if foundFinal {
-		line += ". It had already finished processing when the wait found it; to wait for a newer upload, add "
+		line += ". It was already finished when first seen; to wait for a newer upload, add "
 		if latest {
 			line += "--since"
 		} else {
@@ -353,8 +358,8 @@ const newerUploadLookupBudget = 10 * time.Second
 // reportNewerProcessingUpload says when --latest picked a finished build while
 // App Store Connect still processes a later upload, which it lists only
 // afterwards. A failed read reports nothing.
-func reportNewerProcessingUpload(ctx context.Context, d *shared.Deps, client *asc.Client, selector appBuildWaitSelector, build *asc.BuildResponse) bool {
-	uploadedAt, err := parseBuildUploadedTimestamp(build.Data.Attributes.UploadedDate)
+func reportNewerProcessingUpload(ctx context.Context, d *shared.Deps, client *asc.Client, selector appBuildWaitSelector, observed *buildWaitObservation) bool {
+	uploadedAt, err := parseBuildUploadedTimestamp(observed.uploadedDate)
 	if err != nil {
 		return false
 	}
@@ -374,7 +379,7 @@ func reportNewerProcessingUpload(ctx context.Context, d *shared.Deps, client *as
 	}
 	fmt.Fprintln(d.IO.ErrOut, shared.SanitizeTerminal(fmt.Sprintf(
 		"The latest listed build is %s, but build %s of version %s was uploaded later and is still PROCESSING; wait for it with: %s builds wait --build-id %q",
-		strings.TrimSpace(build.Data.Attributes.Version), upload.BuildNumber, upload.Version,
+		strings.TrimSpace(observed.build.Data.Attributes.Version), upload.BuildNumber, upload.Version,
 		shared.NextCommandPrefix(), upload.ID)))
 	return true
 }
