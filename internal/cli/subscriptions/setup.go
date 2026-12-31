@@ -2017,9 +2017,7 @@ func resolveExpectedSubscriptionSetupPricePoint(ctx context.Context, d *shared.D
 		err = fmt.Errorf("subscriptions setup: %w", err)
 		// Apple lists prices per subscription, so an unknown price shows only
 		// now that the subscription exists.
-		if hint := closestSubscriptionPriceHint(tiers, opts.Price, subscriptionAppArg(opts.TypedApp), subID, opts.PriceTerritory); hint != "" {
-			err = &shared.HintedError{Err: err, Hint: hint + " The subscription exists already; run the same setup again with an available price to continue."}
-		}
+		err = &shared.HintedError{Err: err, Hint: subscriptionPriceListHint(subscriptionAppArg(opts.TypedApp), subID, opts.PriceTerritory) + " The subscription exists already; run the same setup again with an available price to continue."}
 		return "", err
 	}
 	return id, nil

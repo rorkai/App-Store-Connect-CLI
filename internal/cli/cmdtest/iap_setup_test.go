@@ -2470,3 +2470,41 @@ func TestIAPSetupAllTerritoriesUsesTerritoryCatalog(t *testing.T) {
 		t.Fatalf("writes = %v, want %v (rerun must reuse the matching availability)", fake.writes, want)
 	}
 }
+
+func TestIAPSetupAcceptsAFreePrice(t *testing.T) {
+	freeID := iapSetupPricePointID("10000")
+	for name, selector := range map[string][]string{
+		"price":       {"--price", "0.00"},
+		"price point": {"--price-point-id", freeID},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			fake := &iapSetupCatalogFake{t: t}
+			asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/v2/inAppPurchases/iap-1/pricePoints" {
+					return jsonHTTPResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"inAppPurchasePricePoints","id":%q,"attributes":{"customerPrice":"0.0","proceeds":"0.0"}},{"type":"inAppPurchasePricePoints","id":%q,"attributes":{"customerPrice":"0.99","proceeds":"0.70"}}],"links":{}}`,
+						freeID, iapSetupPricePointID("10035"))), nil
+				}
+				if req.Method == http.MethodPost && req.URL.Path == "/v1/inAppPurchasePriceSchedules" {
+					body, err := io.ReadAll(req.Body)
+					if err != nil || !strings.Contains(string(body), freeID) {
+						t.Errorf("price schedule body = %s (%v), want price point %s", body, err, freeID)
+					}
+					fake.priceScheduleID, fake.priceBaseTerritory, fake.pricePointID, fake.priceID = "sched-1", "USA", freeID, iapSetupPriceID("10000")
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"}}`), nil
+				}
+				return fake.RoundTrip(req)
+			}))
+
+			args := append([]string{"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins", "--base-territory", "USA", "--output", "json"}, selector...)
+			stdout, stderr, err := runCommand(t, args)
+			if err != nil {
+				t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+			}
+			if fake.pricePointID != freeID || !strings.Contains(stdout, `"priceVerified":true`) {
+				t.Fatalf("price point = %q, want %q; stdout = %s", fake.pricePointID, freeID, stdout)
+			}
+		})
+	}
+}

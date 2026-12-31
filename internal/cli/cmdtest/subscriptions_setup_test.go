@@ -1103,7 +1103,7 @@ func TestSubscriptionsSetupNamesTheNearestPricesAndTheMissingDescription(t *test
 	if code == rootcmd.ExitSuccess {
 		t.Fatalf("a price that does not exist must fail; stderr=%q", stderr)
 	}
-	for _, want := range []string{"Closest available prices in USA: 4.99, 5.99.", "run the same setup again with an available price", "the en-US localization has no description"} {
+	for _, want := range []string{"closest prices: 4.99, 5.99", "run the same setup again with an available price", "the en-US localization has no description"} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("stderr = %q, want %q", stderr, want)
 		}

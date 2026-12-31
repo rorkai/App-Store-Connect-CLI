@@ -33,7 +33,7 @@ Examples:
   asc pricing ppp --app "123456789" --base-price "4.99" --dry-run
   asc pricing schedule view --app "123456789"
   asc pricing schedule view --id "SCHEDULE_ID"
-  asc pricing schedule create --app "123456789" --price-point "PRICE_POINT_ID" --base-territory "United States" --start-date "YYYY-MM-DD"
+  asc pricing schedule create --app "123456789" --price "4.99" --base-territory "United States" --start-date "YYYY-MM-DD"
   asc pricing schedule create --app "123456789" --free --base-territory "US" --start-date "YYYY-MM-DD"
   asc pricing schedule manual-prices --schedule "SCHEDULE_ID"
   asc pricing schedule automatic-prices --schedule "SCHEDULE_ID"
@@ -173,6 +173,9 @@ func newPricingPricePointsCommand(d *shared.Deps) *ffcli.Command {
 
 --territory accepts several territories. Use --include territory to return each
 price point's territory and currency.
+
+To set a price, no price point ID is needed:
+asc pricing schedule create --app "APP_ID" --price "4.99" --base-territory "United States".
 
 Examples:
   asc pricing price-points --app "123456789"
@@ -333,7 +336,7 @@ func newPricingScheduleCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc pricing schedule view --app "123456789"
   asc pricing schedule view --id "SCHEDULE_ID"
-  asc pricing schedule create --app "123456789" --price-point "PRICE_POINT_ID" --base-territory "United States" --start-date "YYYY-MM-DD"
+  asc pricing schedule create --app "123456789" --price "4.99" --base-territory "United States" --start-date "YYYY-MM-DD"
   asc pricing schedule create --app "123456789" --free --base-territory "US" --start-date "YYYY-MM-DD"
   asc pricing schedule manual-prices --schedule "SCHEDULE_ID"
   asc pricing schedule automatic-prices --schedule "SCHEDULE_ID"`,
@@ -453,7 +456,7 @@ from asc pricing price-points. With a future --start-date, the return price also
 applies from today until the start date, so pass the current price to keep it.
 
 Examples:
-  asc pricing schedule create --app "123456789" --price-point "PRICE_POINT_ID" --base-territory "United States" --start-date "YYYY-MM-DD"
+  asc pricing schedule create --app "123456789" --price "4.99" --base-territory "United States" --start-date "YYYY-MM-DD"
   asc pricing schedule create --app "123456789" --price-point "PRICE_POINT_ID" --base-territory "United States"
   asc pricing schedule create --app "123456789" --free --base-territory "US" --start-date "YYYY-MM-DD"
   asc pricing schedule create --app "123456789" --price-point "SALE_PRICE_POINT_ID" --base-territory "US" --start-date "YYYY-MM-DD" --end-date "YYYY-MM-DD" --return-price-point "REGULAR_PRICE_POINT_ID" --confirm`,
