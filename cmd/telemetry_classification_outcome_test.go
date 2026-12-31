@@ -115,7 +115,7 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 				fmt.Fprint(w, `{"data":[],"links":{}}`)
 			},
 			wantExit:      ExitNotFound,
-			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantOutcome:   telemetry.OutcomeNotFound,
 			wantParam:     "--email",
 			wantStderrSub: `no tester found for "absent@example.com"`,
 		},
