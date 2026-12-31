@@ -1342,7 +1342,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			return existing, iapSetupStepCreatePriceSchedule, fmt.Errorf("find existing price schedule: %w", err)
 		}
 		if scheduleID != "" && !matches {
-			return existing, iapSetupStepCreatePriceSchedule, iapSetupPriceScheduleConflict(iapID, opts.StartDate, d.Now())
+			return existing, iapSetupStepCreatePriceSchedule, iapSetupPriceScheduleConflict(opts, iapID, d.Now())
 		}
 		existing.PriceScheduleID = scheduleID
 	}
@@ -1364,7 +1364,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			} else {
 				selection += " --available-in-new-territories=false"
 			}
-			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set --iap-id %s %s` or choose a different product ID", iapID, iapID, selection)
+			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set %s %s` or choose a different product ID", iapID, iapSetupSelectorArgs(opts.AppID, opts.ProductID), selection)
 		}
 		existing.AvailabilityID = availabilityID
 	}
@@ -1387,15 +1387,24 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 	return existing, "", nil
 }
 
+// iapSetupSelectorArgs selects the in-app purchase in a suggested command.
+// Without --app, the command looks in the ASC_APP_ID app. With it, a resource
+// ID can match the product ID of another in-app purchase, so it names the
+// product ID.
+func iapSetupSelectorArgs(appID, productID string) string {
+	return fmt.Sprintf("--app %s --iap-id %s", shared.ShellQuoteFlagValueOr(appID, "APP_ID"), shared.ShellQuoteFlagValueOr(productID, "PRODUCT_ID"))
+}
+
 // iapSetupPriceScheduleConflict names the command that replaces a price
 // schedule. A single price applies at once, so a future start date needs a
 // timeline that keeps the current price until then.
-func iapSetupPriceScheduleConflict(iapID, startDate string, now time.Time) error {
+func iapSetupPriceScheduleConflict(opts iapSetupOptions, iapID string, now time.Time) error {
 	price := "--price PRICE"
-	if isFutureSetupStartDate(startDate, now) {
-		price = fmt.Sprintf(`--prices "CURRENT_PRICE_POINT_ID::%[1]s,NEW_PRICE_POINT_ID:%[1]s"`, startDate)
+	if isFutureSetupStartDate(opts.StartDate, now) {
+		price = fmt.Sprintf(`--prices "CURRENT_PRICE_POINT_ID::%[1]s,NEW_PRICE_POINT_ID:%[1]s"`, opts.StartDate)
 	}
-	return newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; see its prices with `asc iap pricing schedules view --iap-id %s --include manualPrices --manual-prices-limit 50 --price-fields startDate,endDate,inAppPurchasePricePoint,territory --output json`, then replace it with `asc iap pricing schedules create --iap-id %s --base-territory TERRITORY %s`, which replaces the whole schedule and drops every price it does not list, or choose a different product ID", iapID, iapID, iapID, price)
+	selector := iapSetupSelectorArgs(opts.AppID, opts.ProductID)
+	return newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; see its prices with `asc iap pricing schedules view %s --include manualPrices --manual-prices-limit 50 --price-fields startDate,endDate,inAppPurchasePricePoint,territory --output json`, then replace it with `asc iap pricing schedules create %s --base-territory TERRITORY %s`, which replaces the whole schedule and drops every price it does not list, or choose a different product ID", iapID, selector, selector, price)
 }
 
 func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
@@ -1411,8 +1420,8 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	if isForeign {
 		return shared.MatchForeignProductPricePoint(tiers, foreign, "in-app purchase", iapID, opts.BaseTerritory,
-			fmt.Sprintf("List this in-app purchase's price points with asc iap pricing price-points list --iap-id %s --territory %s.", shared.SanitizeTerminal(iapID), opts.BaseTerritory),
-			"List this in-app purchase's price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY.",
+			fmt.Sprintf("List this in-app purchase's price points with asc iap pricing price-points list %s --territory %s.", iapSetupSelectorArgs(opts.AppID, opts.ProductID), opts.BaseTerritory),
+			"List this in-app purchase's price points with asc iap pricing price-points list --app APP_ID --iap-id PRODUCT_ID --territory TERRITORY.",
 		)
 	}
 	if opts.Tier > 0 {
@@ -1420,33 +1429,29 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	pricePointID, err := shared.ResolvePricePointByPrice(tiers, opts.Price)
 	if err != nil {
-		return "", withIAPSetupPricePointHint(err, iapID, opts.BaseTerritory, opts.Price)
+		return "", withIAPSetupPricePointHint(err, opts.AppID, opts.ProductID, opts.BaseTerritory, opts.Price)
 	}
 	return pricePointID, nil
 }
 
-func withIAPSetupPricePointHint(err error, iapID, territory, price string) error {
+func withIAPSetupPricePointHint(err error, appID, productID, territory, price string) error {
 	if err == nil {
 		return nil
 	}
-	safeIAPID := shared.SanitizeTerminal(strings.TrimSpace(iapID))
-	if safeIAPID == "" {
-		safeIAPID = "IAP_ID"
-	}
 	safeTerritory := shared.SanitizeTerminal(strings.TrimSpace(territory))
-	listCmd := fmt.Sprintf("asc iap pricing price-points list --iap-id %s", safeIAPID)
+	listCmd := "asc iap pricing price-points list " + iapSetupSelectorArgs(appID, productID)
 	if safeTerritory != "" {
 		listCmd += " --territory " + safeTerritory
 	}
 	hint := fmt.Sprintf("List available price points with %s.", listCmd)
-	var jsonHint shared.JSONHint = "List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY."
+	var jsonHint shared.JSONHint = "List available price points with asc iap pricing price-points list --app APP_ID --iap-id PRODUCT_ID --territory TERRITORY."
 	if parsed, parseErr := strconv.ParseFloat(strings.TrimSpace(price), 64); parseErr == nil && parsed == 0 {
 		scope := "this territory"
 		if safeTerritory != "" {
 			scope = safeTerritory
 		}
 		hint = fmt.Sprintf("Apple may not offer a 0 price point for this in-app purchase in %s. List available price points with %s, or omit pricing flags to configure pricing later.", scope, listCmd)
-		jsonHint = "Apple may not offer a 0 price point for this in-app purchase in this territory. List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY, or omit pricing flags to configure pricing later."
+		jsonHint = "Apple may not offer a 0 price point for this in-app purchase in this territory. List available price points with asc iap pricing price-points list --app APP_ID --iap-id PRODUCT_ID --territory TERRITORY, or omit pricing flags to configure pricing later."
 	}
 	return shared.WithRecoveryHints(err, hint, jsonHint)
 }
