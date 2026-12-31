@@ -156,8 +156,16 @@ func TestSigningFetchForceForNewDevicesDryRunListsDevicesOfMissingProfile(t *tes
 }
 
 func TestSigningFetchForceForNewDevicesReportsExistingFile(t *testing.T) {
-	for _, mode := range []string{"--dry-run", "--confirm"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, test := range []struct {
+		name, mode    string
+		missingFolder bool
+	}{
+		{name: "dry run", mode: "--dry-run"},
+		{name: "confirmed", mode: "--confirm"},
+		{name: "dry run without the folder", mode: "--dry-run", missingFolder: true},
+	} {
+		mode := test.mode
+		t.Run(test.name, func(t *testing.T) {
 			api := newLifecycleAPI(t)
 			api.bundleProfiles = activeDevelopmentProfile
 			api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
@@ -165,7 +173,9 @@ func TestSigningFetchForceForNewDevicesReportsExistingFile(t *testing.T) {
 			api.profileCerts = strings.Replace(api.profileCerts, `"attributes":{`, `"attributes":{"certificateContent":"Y2VydA==",`, 1)
 			outDir := t.TempDir()
 			existing := profileOutputPath(outDir, "Team Dev", "", "IOS_APP_DEVELOPMENT")
-			if err := os.WriteFile(existing, []byte("earlier"), 0o600); err != nil {
+			if test.missingFolder {
+				outDir = filepath.Join(outDir, "missing")
+			} else if err := os.WriteFile(existing, []byte("earlier"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			d, _, stderr := newSigningTestDeps()
@@ -177,6 +187,12 @@ func TestSigningFetchForceForNewDevicesReportsExistingFile(t *testing.T) {
 			}
 			err := cmd.Run(context.Background())
 			message := stderr.String()
+			if test.missingFolder {
+				if err != nil || strings.Contains(message, "Warning") {
+					t.Fatalf("error = %v, stderr = %q, want no warning about a folder that --confirm creates", err, message)
+				}
+				return
+			}
 			if mode == "--confirm" && err != nil {
 				message = err.Error()
 			}

@@ -449,8 +449,11 @@ Examples:
 							}
 						}
 						if *dryRun {
-							if err := ensureOutputPathsAreFree(signingOutputPaths(outputDir, plan.ProfileName, "", profType, plan.Certificates)); err != nil {
-								fmt.Fprintf(d.IO.ErrOut, "Warning: with --confirm, the command stops before changing anything: %v\n", err)
+							// --confirm creates a missing output folder.
+							for _, path := range signingOutputPaths(outputDir, plan.ProfileName, "", profType, plan.Certificates) {
+								if _, err := os.Lstat(path); err == nil {
+									fmt.Fprintf(d.IO.ErrOut, "Warning: with --confirm, the command stops before changing anything: output file already exists: %s\n", path)
+								}
 							}
 							dryRunPlan = plan
 							return errSigningFetchDryRun
