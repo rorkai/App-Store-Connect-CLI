@@ -166,9 +166,7 @@ func (c *Client) AppScreenshotSetsWithScreenshots(ctx context.Context, response 
 			if err != nil {
 				return nil, fmt.Errorf("failed to fetch screenshots for set %s: %w", set.ID, err)
 			}
-			requestCtx, cancel := requestContextFor(ctx, requestContext)
-			linkages, err := c.GetAppScreenshotSetAppScreenshotsRelationships(requestCtx, set.ID, Limit[LinkagesOption](200))
-			cancel()
+			linkages, err := c.allAppScreenshotSetLinkages(ctx, set.ID, requestContext)
 			if err != nil {
 				return nil, fmt.Errorf("failed to fetch screenshot order for set %s: %w", set.ID, err)
 			}
@@ -178,6 +176,33 @@ func (c *Client) AppScreenshotSetsWithScreenshots(ctx context.Context, response 
 		sets = append(sets, AppScreenshotSetWithScreenshots{Set: set, Screenshots: screenshots})
 	}
 	return sets, nil
+}
+
+// allAppScreenshotSetLinkages reads every page of a set's screenshot order.
+func (c *Client) allAppScreenshotSetLinkages(ctx context.Context, setID string, requestContext RequestContextFunc) (*LinkagesResponse, error) {
+	requestCtx, cancel := requestContextFor(ctx, requestContext)
+	firstPage, err := c.GetAppScreenshotSetAppScreenshotsRelationships(requestCtx, setID, Limit[LinkagesOption](200))
+	cancel()
+	if err != nil {
+		return nil, err
+	}
+	expectedPath := fmt.Sprintf("/v1/appScreenshotSets/%s/relationships/appScreenshots", url.PathEscape(setID))
+	linkages := &LinkagesResponse{}
+	err = PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (PaginatedResponse, error) {
+		canonicalURL, err := c.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
+		if err != nil {
+			return nil, err
+		}
+		nextCtx, nextCancel := requestContextFor(ctx, requestContext)
+		defer nextCancel()
+		return c.GetAppScreenshotSetAppScreenshotsRelationships(nextCtx, "", NextURL[LinkagesOption](canonicalURL))
+	}, func(page PaginatedResponse) error {
+		if response, ok := page.(*LinkagesResponse); ok {
+			linkages.Data = append(linkages.Data, response.Data...)
+		}
+		return nil
+	})
+	return linkages, err
 }
 
 // AppPreviewSetsWithPreviews pairs each set with its previews, using previews
