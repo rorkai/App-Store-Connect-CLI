@@ -586,8 +586,9 @@ func refreshedPersistedSession(jar http.CookieJar, sess persistedSession) (*pers
 	}
 	preserveCachedCookieDeadlines(&refreshed, &sess, updates, refreshed.UpdatedAt)
 	narrowPersistedCookieDomains(&refreshed)
+	keepUntouchedPersistedCookies(&refreshed, sess, updates)
 	if len(refreshed.Cookies) == 0 {
-		return nil, nil
+		return nil, ErrSessionBundleUnusable
 	}
 	return &refreshed, nil
 }

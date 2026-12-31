@@ -81,11 +81,12 @@ func TestPasswordPromptBackspaceRemovesWholeCharacter(t *testing.T) {
 		t.Fatalf("open a terminal: %v", err)
 	}
 	defer func() { _, _ = ptmx.Close(), tty.Close() }()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-
-	typeKeys := promptWriter(func() { _, _ = ptmx.WriteString("\x7fé\x7fpass\r") })
-	got, err := readHiddenTerminalLine(ctx, tty, typeKeys, "Password: ")
+	typeKeys := promptWriter(func() {
+		if _, err := ptmx.WriteString("\x7fé\x7fpass\r"); err != nil {
+			t.Fatalf("type into the terminal: %v", err)
+		}
+	})
+	got, err := readHiddenTerminalLine(t.Context(), tty, typeKeys, "Password: ")
 	if err != nil || got != "pass" {
 		t.Fatalf("readHiddenTerminalLine() = %q, %v, want %q", got, err, "pass")
 	}

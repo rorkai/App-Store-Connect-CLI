@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -159,7 +160,15 @@ func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
 	t.Setenv(webSessionBackendEnv, "")
 	t.Setenv(webSessionCacheDirEnv, t.TempDir())
 	previous := sessionInfoFetcher
-	sessionInfoFetcher = func(context.Context, *http.Client) (*sessionInfo, error) {
+	var checkErr error
+	sessionInfoFetcher = func(_ context.Context, client *http.Client) (*sessionInfo, error) {
+		endpoint, _ := url.Parse(olympusSessionURL)
+		if got := cookieValue(client.Jar.Cookies(endpoint), "myacinfo"); got != "current" {
+			t.Errorf("checked session cookie %q, want the keychain one", got)
+		}
+		if checkErr != nil {
+			return nil, checkErr
+		}
 		info := &sessionInfo{}
 		info.User.EmailAddress = email
 		return info, nil
@@ -178,5 +187,13 @@ func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
 	session, ok, err := TryResumeSession(context.Background(), email)
 	if err != nil || !ok || session == nil {
 		t.Fatalf("TryResumeSession() ok = %t, error = %v, want the keychain session", ok, err)
+	}
+
+	checkErr = errors.New("connection reset")
+	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), origin, pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := TryResumeSession(context.Background(), email); ok || !errors.Is(err, ErrCachedSessionUnverified) {
+		t.Fatalf("TryResumeSession() ok = %t, error = %v, want the failed check of the keychain session", ok, err)
 	}
 }

@@ -327,7 +327,7 @@ func TestImportSessionBundleSavesCookiesRenewedByValidation(t *testing.T) {
 	withFileSessionCache(t)
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	bundle := validTestBundle(expires)
-	bundle.Cookies = append(bundle.Cookies, SessionBundleCookie{URL: "https://appstoreconnect.apple.com/", Name: "itctx", Value: "kept", Path: "/", Expires: &expires})
+	bundle.Cookies = append(bundle.Cookies, SessionBundleCookie{URL: "https://appstoreconnect.apple.com/", Name: "itctx", Value: "kept", Path: "/iris", Expires: &expires})
 	sessionInfoFetcher = func(_ context.Context, client *http.Client) (*sessionInfo, error) {
 		target, _ := url.Parse("https://appstoreconnect.apple.com/")
 		client.Jar.SetCookies(target, []*http.Cookie{{Name: "myacinfo", Value: "renewed", Path: "/", Expires: expires.Add(time.Hour)}})
