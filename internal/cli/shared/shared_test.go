@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
+
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
@@ -1483,6 +1485,7 @@ func TestResolveCredentials_PartialEnvIDsDifferingFromStoredWarn(t *testing.T) {
 	tests := []struct {
 		envKeyID   string
 		envKeyPath string
+		envKeyB64  string
 		strict     bool
 		wantStderr string
 		wantErr    bool
@@ -1491,10 +1494,17 @@ func TestResolveCredentials_PartialEnvIDsDifferingFromStoredWarn(t *testing.T) {
 		{envKeyID: "ENVKEY", wantStderr: warning},
 		{envKeyID: "ENVKEY", envKeyPath: "/tmp/env.p8", wantStderr: warning},
 		{envKeyID: "ENVKEY", strict: true, wantErr: true},
+		{envKeyID: "ENVKEY", envKeyB64: "!", wantStderr: "Warning: ASC_KEY_ID and ASC_ISSUER_ID ignored because the environment credentials are invalid (ASC_PRIVATE_KEY_B64: illegal base64 data at input byte 0); using keychain credentials\n"},
+		{envKeyID: "ENVKEY", envKeyB64: "!", strict: true, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Setenv("ASC_KEY_ID", tt.envKeyID)
 		t.Setenv("ASC_PRIVATE_KEY_PATH", tt.envKeyPath)
+		t.Setenv("ASC_PRIVATE_KEY_B64", tt.envKeyB64)
+		t.Setenv("ASC_ISSUER_ID", "")
+		if tt.envKeyB64 != "" {
+			t.Setenv("ASC_ISSUER_ID", "ENVISS")
+		}
 		strictAuth = tt.strict
 		_, stderr := captureOutput(t, func() {
 			creds, err := resolveCredentials()
@@ -2325,6 +2335,63 @@ func TestResolveAuthCredentialsMetadata_PrefersKeychainMetadataOverConfigDuplica
 	}
 	if resolved.KeyID != "METAKEY" || resolved.IssuerID != "METAISS" || resolved.Profile != "client" {
 		t.Fatalf("expected keychain metadata to win over stale config duplicate, got %+v", resolved)
+	}
+}
+
+func TestResolveAuthCredentialsMetadata_FollowsTheKeyRequestsUse(t *testing.T) {
+	previousProfile := selectedProfile
+	selectedProfile = ""
+	t.Cleanup(func() { selectedProfile = previousProfile })
+
+	configKey := config.Credential{Name: "client", KeyID: "CONFIGKEY", IssuerID: "CONFIGISS", PrivateKeyPath: "/tmp/config.p8"}
+	tests := []struct {
+		name        string
+		bearerKeyID string
+		keys        []config.Credential
+		envKeyPath  string
+		want        ResolvedAuthCredentials
+	}{
+		{name: "bearer token", bearerKeyID: "TOKENKEY", keys: []config.Credential{configKey}, want: ResolvedAuthCredentials{KeyID: "TOKENKEY"}},
+		{name: "config key while the keychain is bypassed", keys: []config.Credential{configKey}, envKeyPath: "/tmp/env.p8", want: ResolvedAuthCredentials{KeyID: "CONFIGKEY", IssuerID: "CONFIGISS", Profile: "client"}},
+		{name: "environment key while the keychain is bypassed", envKeyPath: "/tmp/env.p8", want: ResolvedAuthCredentials{KeyID: "ENVKEY", IssuerID: "ENVISS"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "config.json")
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("ASC_CONFIG_PATH", configPath)
+			t.Setenv("ASC_PROFILE", "")
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+			t.Setenv("ASC_KEY_ID", "ENVKEY")
+			t.Setenv("ASC_ISSUER_ID", "ENVISS")
+			t.Setenv("ASC_PRIVATE_KEY_PATH", tt.envKeyPath)
+			t.Setenv("ASC_PRIVATE_KEY", "")
+			t.Setenv("ASC_PRIVATE_KEY_B64", "")
+			t.Setenv(keyTypeEnvVar, "")
+			t.Setenv(bearerTokenCommandEnv, "")
+			t.Setenv(bearerTokenEnvVar, "")
+			if tt.bearerKeyID != "" {
+				token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"exp": time.Now().Add(time.Hour).Unix()})
+				token.Header["kid"] = tt.bearerKeyID
+				signed, err := token.SignedString([]byte("test"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv(bearerTokenEnvVar, signed)
+			}
+			if err := config.SaveAt(configPath, &config.Config{
+				DefaultKeyName:   "client",
+				Keys:             tt.keys,
+				KeychainMetadata: []config.KeychainMetadata{{Name: "client", KeyID: "METAKEY", IssuerID: "METAISS"}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := ResolveAuthCredentialsMetadata("")
+			if err != nil || got != tt.want {
+				t.Fatalf("ResolveAuthCredentialsMetadata() = %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
 	}
 }
 

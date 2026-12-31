@@ -66,7 +66,7 @@ func newLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "version-id", "version")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
 	shared.BindFlagAlias(fs, "app-id", "app")
-	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
+	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (implies --type app-info)")
 	shared.BindFlagAlias(fs, "app-info-id", "app-info")
 	var platform localizationPlatformFlag
 	fs.Var(&platform, "platform", "Platform used to pick the version when --version is omitted or is a version string with --app: IOS, MAC_OS, TV_OS, or VISION_OS")
@@ -129,8 +129,8 @@ Examples:
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
 				return versionRequiresVersionTypeError(d)
 			}
-			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
-				return appInfoRequiresAppInfoTypeError(d, "list")
+			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "list"); err != nil {
+				return err
 			}
 			appInfoFieldsProvided := false
 			includeProvided := false
@@ -702,7 +702,7 @@ func newLocalizationsDownloadCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "version-id", "version")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
 	shared.BindFlagAlias(fs, "app-id", "app")
-	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
+	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (implies --type app-info)")
 	shared.BindFlagAlias(fs, "app-info-id", "app-info")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
 	locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
@@ -738,8 +738,8 @@ Examples:
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
 				return versionRequiresVersionTypeError(d)
 			}
-			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
-				return appInfoRequiresAppInfoTypeError(d, "download")
+			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "download"); err != nil {
+				return err
 			}
 
 			locales := shared.SplitCSV(*locale)
@@ -938,10 +938,10 @@ func newLocalizationsUploadCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "version-id", "version")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
 	shared.BindFlagAlias(fs, "app-id", "app")
-	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
+	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (implies --type app-info)")
 	shared.BindFlagAlias(fs, "app-info-id", "app-info")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
-	locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
+	locale := shared.OnceCSVFlag(fs, "locale", "", "Filter by locale(s), comma-separated")
 	path := fs.String("path", "", "Input path (directory or .strings file)")
 	dryRun := fs.Bool("dry-run", false, "Validate file without uploading")
 	output := d.BindOutputFlags(fs)
@@ -971,8 +971,8 @@ Examples:
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
 				return versionRequiresVersionTypeError(d)
 			}
-			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
-				return appInfoRequiresAppInfoTypeError(d, "upload")
+			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "upload"); err != nil {
+				return err
 			}
 
 			if err := d.RejectBlankFlags(fs, "locale"); err != nil {
@@ -1284,6 +1284,18 @@ func versionRequiresVersionTypeError(d *shared.Deps) error {
 		shared.DiagnosticConflictingInput,
 		"--version",
 	)
+}
+
+// typeImpliedByAppInfo selects app-info localizations for --app-info given
+// without --type and --version, and refuses --app-info for a version.
+func typeImpliedByAppInfo(d *shared.Deps, fs *flag.FlagSet, locType, action string) (string, error) {
+	if locType != shared.LocalizationTypeVersion || !shared.FlagProvided(fs, "app-info") {
+		return locType, nil
+	}
+	if shared.FlagProvided(fs, "type", "version") {
+		return "", appInfoRequiresAppInfoTypeError(d, action)
+	}
+	return shared.LocalizationTypeAppInfo, d.RejectBlankFlags(fs, "app-info")
 }
 
 func appInfoRequiresAppInfoTypeError(d *shared.Deps, action string) error {

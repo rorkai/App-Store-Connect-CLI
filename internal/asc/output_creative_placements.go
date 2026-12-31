@@ -6,6 +6,51 @@ import (
 	"fmt"
 )
 
+// VersionPlacementsResult groups the placements of an App Store version by
+// localization.
+type VersionPlacementsResult struct {
+	VersionID     string                   `json:"versionId"`
+	Localizations []LocalizationPlacements `json:"localizations"`
+}
+
+// LocalizationPlacements holds one localization's placement resources, and the
+// included media when requested, as Apple returned them.
+type LocalizationPlacements struct {
+	Locale                string            `json:"locale"`
+	VersionLocalizationID string            `json:"versionLocalizationId"`
+	Placements            []json.RawMessage `json:"placements"`
+	Included              []json.RawMessage `json:"included,omitempty"`
+}
+
+// versionPlacementsRows puts a Locale column in front of the placement rows; a
+// localization without placements keeps one row.
+func versionPlacementsRows(result *VersionPlacementsResult) ([]string, [][]string, error) {
+	headers, _, _ := creativePlacementItemRows([]byte("[]"))
+	headers = append([]string{"Locale"}, headers...)
+	var rows [][]string
+	for _, localization := range result.Localizations {
+		raw, err := json.Marshal(localization.Placements)
+		if err != nil {
+			return nil, nil, err
+		}
+		_, items, err := creativePlacementItemRows(raw)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(items) == 0 {
+			items = [][]string{make([]string, len(headers)-1)}
+		}
+		for _, item := range items {
+			row := []string{SanitizeTerminalText(localization.Locale)}
+			for _, value := range item {
+				row = append(row, SanitizeTerminalText(value))
+			}
+			rows = append(rows, row)
+		}
+	}
+	return headers, rows, nil
+}
+
 // CreativePlacementRows validates a placement collection and derives human
 // display rows while leaving the original JSON response untouched.
 func CreativePlacementRows(payload []byte) ([]string, [][]string, error) {

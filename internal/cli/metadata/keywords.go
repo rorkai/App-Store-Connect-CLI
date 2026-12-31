@@ -138,7 +138,7 @@ func buildMetadataKeywordWriteResults(d *shared.Deps, dir, version string, value
 			return nil, nil, nil, nil, d.UsageErr(fmt.Errorf("locale %q: %w", locale, err))
 		}
 
-		existing, exists, err := readExistingVersionLocalization(path)
+		existing, nulls, exists, err := readExistingVersionLocalization(path)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
@@ -184,7 +184,7 @@ func buildMetadataKeywordWriteResults(d *shared.Deps, dir, version string, value
 			}
 			result.Reason = "canonical keyword field updated"
 			states[locale] = buildMetadataKeywordLocalState(locale, path, next)
-			data, err := EncodeVersionLocalization(next)
+			data, err := encodeVersionLocalizationWithNulls(next, nulls)
 			if err != nil {
 				return nil, nil, nil, nil, err
 			}
@@ -209,15 +209,30 @@ func buildMetadataKeywordLocalState(locale, path string, localization VersionLoc
 	}
 }
 
-func readExistingVersionLocalization(path string) (VersionLocalization, bool, error) {
-	localization, err := ReadVersionLocalizationFile(path)
+func readExistingVersionLocalization(path string) (VersionLocalization, []string, bool, error) {
+	localization, nulls, err := ReadVersionLocalizationFileWithNulls(path)
 	if err == nil {
-		return localization, true, nil
+		return localization, nulls, true, nil
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		return VersionLocalization{}, false, nil
+		return VersionLocalization{}, nil, false, nil
 	}
-	return VersionLocalization{}, false, err
+	return VersionLocalization{}, nil, false, err
+}
+
+// encodeVersionLocalizationWithNulls keeps a null for each named field that has
+// no value, so a rewritten file still clears it in App Store Connect.
+func encodeVersionLocalizationWithNulls(loc VersionLocalization, nulls []string) ([]byte, error) {
+	values := make(map[string]any)
+	for _, field := range nulls {
+		values[field] = nil
+	}
+	for field, value := range versionFields(NormalizeVersionLocalization(loc)) {
+		if value != "" {
+			values[field] = value
+		}
+	}
+	return encodeCanonicalJSON(values)
 }
 
 func resolveExistingVersionLocalizationPath(d *shared.Deps, dir string, version string, canonicalLocale string) (string, error) {

@@ -424,7 +424,12 @@ func parseMetadataKeywordCSVWithHeaders(
 		headerIndex[normalizeMetadataKeywordHeader(header)] = idx
 	}
 
-	localeIdx, hasLocale := metadataKeywordHeaderIndex(headerIndex, localeHeaders...)
+	var localeIdxs []int
+	for _, header := range localeHeaders {
+		if idx, ok := headerIndex[header]; ok {
+			localeIdxs = append(localeIdxs, idx)
+		}
+	}
 	keywordsIdx, hasKeywords := metadataKeywordHeaderIndex(headerIndex, keywordsHeaders...)
 	keywordIdx, hasKeyword := metadataKeywordHeaderIndex(headerIndex, keywordHeaders...)
 	if !hasKeywords && !hasKeyword {
@@ -439,10 +444,11 @@ func parseMetadataKeywordCSVWithHeaders(
 		}
 
 		rowLocale := strings.TrimSpace(defaultLocale)
-		if hasLocale && localeIdx < len(row) {
-			rowLocale = strings.TrimSpace(row[localeIdx])
-			if rowLocale == "" {
-				rowLocale = strings.TrimSpace(defaultLocale)
+		rowLocaleIdx := -1
+		for _, idx := range localeIdxs {
+			if idx < len(row) && strings.TrimSpace(row[idx]) != "" {
+				rowLocale, rowLocaleIdx = strings.TrimSpace(row[idx]), idx
+				break
 			}
 		}
 		if rowLocale == "" {
@@ -469,7 +475,7 @@ func parseMetadataKeywordCSVWithHeaders(
 			if value == "" {
 				continue
 			}
-			if (hasLocale && idx == localeIdx) || (hasKeywords && idx == keywordsIdx) || (hasKeyword && idx == keywordIdx) {
+			if idx == rowLocaleIdx || (hasKeywords && idx == keywordsIdx) || (hasKeyword && idx == keywordIdx) {
 				continue
 			}
 			fields[normalizeMetadataKeywordHeader(rawHeader)] = value

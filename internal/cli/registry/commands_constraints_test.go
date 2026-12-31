@@ -29,6 +29,7 @@ func TestCommandInventoryConstraintsMatchRuntimeValidation(t *testing.T) {
 		acceptedArgs           []string
 	}{
 		{"required ID", "app-events localizations view", "--localization-id is required", nil, map[string]any{"kind": "required", "flags": []string{"--localization-id"}}, nil},
+		{"required ID with app fallback", "game-center activities releases create", "--version-id is required", nil, map[string]any{"kind": "required", "flags": []string{"--version-id"}}, nil},
 		{"required locale", "app-events localizations create", "--locale is required", []string{"--event-id", "event"}, map[string]any{"kind": "required", "flags": []string{"--event-id", "--locale"}}, nil},
 		{"parent or cursor", "app-events localizations list", "--event-id is required", nil, map[string]any{"kind": "anyOf", "flags": []string{"--event-id", "--next"}}, nil},
 		{"cursor conflict", "app-events localizations list", "--next cannot be combined with --limit", []string{"--next", "https://api.appstoreconnect.apple.com/v1/appEvents/event/localizations?cursor=x", "--limit", "0"}, map[string]any{"kind": "conflicts", "whenNonEmpty": "--next", "flags": []string{"--limit", "--include", "--placements-limit"}}, nil},

@@ -28,6 +28,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 type signingResignCodePlan struct {
@@ -210,6 +211,12 @@ func executeSigningResignImplementation(ctx context.Context, d *shared.Deps, opt
 			return result, err
 		}
 	}
+	if options.Version != "" || options.BuildNumber != "" {
+		archive, err = setSigningResignVersions(ctx, treeRoot, archive, options.Version, options.BuildNumber)
+		if err != nil {
+			return result, err
+		}
+	}
 
 	manifest, err := readSigningResignManifest(manifestPath)
 	if err != nil {
@@ -287,6 +294,7 @@ func executeSigningResignImplementation(ctx context.Context, d *shared.Deps, opt
 		profile := profiles[target.BundleID]
 		result.Targets = append(result.Targets, signingResignTargetResult{
 			Kind: target.Kind, RelativePath: target.RelativePath, BundleID: target.BundleID, SourceBundleID: target.SourceBundleID,
+			Version: target.Version, SourceVersion: target.SourceVersion, BuildNumber: target.BuildNumber, SourceBuildNumber: target.SourceBuildNumber,
 			ProfileClass: profile.Class, ProfileUUID: profile.UUID, ProfileSHA256: profile.SHA256,
 			Status: "pending",
 		})
@@ -445,6 +453,17 @@ func validateSigningResignOptions(options signingResignOptions) error {
 	if options.BundleID != "" {
 		if err := validateSigningResignBundleID(options.BundleID); err != nil {
 			return fmt.Errorf("--bundle-id %q is not a valid bundle identifier: %w", options.BundleID, err)
+		}
+	}
+	for _, number := range []struct{ flag, value string }{
+		{"--version", options.Version},
+		{"--build-number", options.BuildNumber},
+	} {
+		if number.value == "" {
+			continue
+		}
+		if err := validation.ValidateIPAVersionNumber(number.value); err != nil {
+			return fmt.Errorf("%s %w", number.flag, err)
 		}
 	}
 	return nil

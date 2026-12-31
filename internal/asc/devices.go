@@ -37,6 +37,8 @@ type DeviceAttributes struct {
 	Status      DeviceStatus   `json:"status,omitempty"`
 	Model       string         `json:"model,omitempty"`
 	AddedDate   string         `json:"addedDate,omitempty"`
+
+	api apiAttributes
 }
 
 // DeviceCreateAttributes describes attributes for creating a device.

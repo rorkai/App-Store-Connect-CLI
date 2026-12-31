@@ -222,8 +222,8 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 		},
 		{
 			name:    "app-clips invocations localizations list limit",
-			args:    []string{"app-clips", "invocations", "localizations", "list", "--limit", "201"},
-			wantErr: "app-clips invocations localizations list: --limit must be between 1 and 200",
+			args:    []string{"app-clips", "invocations", "localizations", "list", "--limit", "51"},
+			wantErr: "app-clips invocations localizations list: --limit must be between 1 and 50",
 			deps:    true,
 		},
 		{

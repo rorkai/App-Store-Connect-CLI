@@ -1,7 +1,6 @@
 package analytics
 
 import (
-	"compress/flate"
 	"compress/gzip"
 	"context"
 	"crypto/md5"
@@ -516,8 +515,7 @@ func analyticsOutputDirError(err error) error {
 // invalid input to --decompress; any other failure is a local write failure.
 func analyticsDecompressError(err error) error {
 	err = fmt.Errorf("decompress file: %w", err)
-	_, corrupt := errors.AsType[flate.CorruptInputError](err)
-	if !corrupt && !errors.Is(err, gzip.ErrHeader) && !errors.Is(err, gzip.ErrChecksum) && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+	if !isIncompleteGzip(err) {
 		return analyticsOutputDirError(err)
 	}
 	const hint = "The downloaded segment is not complete gzip data, so nothing was saved. Rerun without --decompress to keep the .gz files as downloaded."

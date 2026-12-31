@@ -1566,11 +1566,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc builds list --app APP_ID", "asc testflight pre-release list --app APP_ID", "pre-release version ID", "--id"},
 		},
 		{
-			name: "video previews",
-			args: []string{"video-previews", "list", "--app", "DO_NOT_PRINT"},
-			want: []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "data[].id", "asc video-previews list --version-localization VERSION_LOCALIZATION_ID", "App IDs are not version localization IDs"},
-		},
-		{
 			name: "localization update",
 			args: []string{"localizations", "update", "--version-localization", "DO_NOT_PRINT"},
 			want: []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "For an app-scoped update, use --app APP_ID --version VERSION --locale LOCALE", "--id", "data[].id"},
@@ -2011,11 +2006,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "apps info edit privacy policy url",
 			args: []string{"apps", "info", "edit", "--app", "123456789", "--locale", "en-US", "--privacy-policy-url", "DO_NOT_PRINT"},
 			want: []string{"asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL", "asc localizations list --app APP_ID --type app-info", "asc metadata push"},
-		},
-		{
-			name: "builds list group",
-			args: []string{"builds", "list", "--app", "123456789", "--group", "DO_NOT_PRINT"},
-			want: []string{"asc testflight groups builds list --group-id GROUP_ID", "asc builds groups list --build-id BUILD_ID"},
 		},
 		{
 			name: "builds groups list paginate",

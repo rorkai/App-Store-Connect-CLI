@@ -139,12 +139,13 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			submitBody: `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW","title":"Another build in the same train is already in beta review."}]}`,
 			inReview:   `{"data":[{"type":"builds","id":"build-0","attributes":{"version":"41"}}],"links":{}}`,
 			wantAdded: []string{
-				"\nThis submission is blocked: build build-0 (build number 41) of the same version is already waiting for or in beta app review, and App Store Connect accepts no other submission for that version until that review finishes.",
+				"\nThis submission is blocked: build build-0 (build number 41) of the same version is already waiting for or in beta app review, and App Store Connect accepts no other submission for that version while that review is open.",
 				"The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish.",
 				`Check its review state with: asc testflight review submissions list --build-id "build-0"`,
 				`Once it is reviewed, run again: asc testflight review submit --build-id "build-1" --confirm`,
+				`Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id "build-0" --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.`,
 			},
-			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm.",
+			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm. Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.",
 		},
 		{
 			name:          "build rejected by TestFlight App Review",

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -186,5 +187,31 @@ func TestVideoPreviewsUploadSkipsOrderPatchWhenAlreadyOrdered(t *testing.T) {
 	}
 	if stderr != "" {
 		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+}
+
+// A set on a later page must be replaced, not joined by a second set of its type.
+func TestVideoPreviewsUploadReplaceFindsTheSetOnALaterPage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "clip.mov")
+	writePreviewFile(t, path)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch {
+		case req.Method != http.MethodGet:
+			t.Errorf("unexpected write: %s %s", req.Method, req.URL)
+		case req.URL.Path == "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets" && req.URL.Query().Get("cursor") == "":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPAD_PRO_3GEN_129"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/loc-1/appPreviewSets?cursor=page-2"}}`)
+		case req.URL.Path == "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviewSets","id":"set-2","attributes":{"previewType":"IPHONE_65"}}],"links":{}}`)
+		case req.URL.Path == "/v1/appPreviewSets/set-2/appPreviews":
+			writeScreenshotsListJSON(t, w, `{"data":[{"type":"appPreviews","id":"old-1","attributes":{"fileName":"old.mov"}}],"links":{}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	stdout, stderr, err := runRootWithDeps(t, stubServerClient(t, server), "video-previews", "upload", "--version-localization", "loc-1", "--path", path, "--device-type", "IPHONE_65", "--replace", "--dry-run", "--output", "json")
+	if err != nil || !strings.Contains(stdout, `"setId":"set-2"`) || !strings.Contains(stdout, `"assetId":"old-1","state":"would-delete"`) {
+		t.Fatalf("stdout = %s, stderr = %q, error = %v, want old-1 in set-2 as would-delete", stdout, stderr, err)
 	}
 }

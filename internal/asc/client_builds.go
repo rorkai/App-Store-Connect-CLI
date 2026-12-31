@@ -293,9 +293,9 @@ func (c *Client) GetBuilds(ctx context.Context, appID string, opts ...BuildsOpti
 		values := url.Values{}
 		// Use /v1/builds endpoint when sorting, limiting, or filtering by
 		// version/processingState/preReleaseVersion/platform/
-		// betaAppReviewSubmission.betaReviewState/expired,
+		// betaAppReviewSubmission.betaReviewState/betaGroups/expired,
 		// since /v1/apps/{id}/builds doesn't support these
-		if query.sort != "" || query.limit > 0 || query.version != "" || len(query.processingStates) > 0 || len(query.preReleasePlatforms) > 0 || len(query.preReleaseVersionIDs) > 0 || len(query.betaReviewStates) > 0 || query.expired != nil || query.buildAudienceType != "" || len(query.include) > 0 || len(query.fields) > 0 {
+		if query.sort != "" || query.limit > 0 || query.version != "" || len(query.processingStates) > 0 || len(query.preReleasePlatforms) > 0 || len(query.preReleaseVersionIDs) > 0 || len(query.betaReviewStates) > 0 || len(query.betaGroupIDs) > 0 || query.expired != nil || query.buildAudienceType != "" || len(query.include) > 0 || len(query.fields) > 0 {
 			path = "/v1/builds"
 			values.Set("filter[app]", appID)
 			if query.sort != "" {
@@ -321,6 +321,9 @@ func (c *Client) GetBuilds(ctx context.Context, appID string, opts ...BuildsOpti
 			}
 			if len(query.betaReviewStates) > 0 {
 				values.Set("filter[betaAppReviewSubmission.betaReviewState]", strings.Join(query.betaReviewStates, ","))
+			}
+			if len(query.betaGroupIDs) > 0 {
+				values.Set("filter[betaGroups]", strings.Join(query.betaGroupIDs, ","))
 			}
 			if query.expired != nil {
 				values.Set("filter[expired]", strconv.FormatBool(*query.expired))
