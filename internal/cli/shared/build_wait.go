@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -455,79 +456,79 @@ func buildStateFailure(err error) error {
 
 var usageDescriptionKeyPattern = &lazyregexp.Regexp{Expr: `\b[A-Za-z0-9_]+UsageDescription\b`}
 
+// buildUploadRecoveryGuidance gives one step per recognised group of errors.
+// Codes without a known step keep Apple's own text only.
 func buildUploadRecoveryGuidance(details []asc.StateDetail) string {
-	if recovery, ok := buildUploadVersionRecoveryGuidance(details); ok {
-		return recovery
+	var steps []string
+	var privacyDetails []asc.StateDetail
+	mismatch, unrecognized := false, false
+	add := func(step string) {
+		if !slices.Contains(steps, step) {
+			steps = append(steps, step)
+		}
 	}
 
-	switch {
-	case allStateDetailCodesIn(details, "90062", "90186", "90478"):
-		return "increase the marketing version (CFBundleShortVersionString), rebuild, and upload again"
-	case allStateDetailCodesIn(details, "90189"):
-		return "increase the build number (CFBundleVersion), rebuild, and upload again"
-	case allStateDetailCodesIn(details, "90683"):
-		keys := missingUsageDescriptionKeys(details)
-		if len(keys) > 0 {
-			return fmt.Sprintf("add the missing privacy purpose strings to Info.plist (%s), rebuild, and upload again", strings.Join(keys, ", "))
+	for _, detail := range details {
+		if buildUploadStateDetails([]asc.StateDetail{detail}) == "" {
+			continue
 		}
-		return "add the missing privacy purpose strings to Info.plist, rebuild, and upload again"
-	case allStateDetailCodesIn(details, "90725"):
-		return "rebuild with a currently supported SDK and toolchain, then upload again"
-	case allStateDetailCodesIn(details, "90771"):
-		return "add BGTaskSchedulerPermittedIdentifiers to Info.plist with every scheduled background task identifier, rebuild, and upload again"
-	case allStateDetailCodesIn(details, "90022", "90023", "90391", "90713"):
-		return "add the required app icons and icon metadata (such as CFBundleIconName or CFBundleIconFiles) to every failing bundle, rebuild, and upload again"
-	default:
+		code := strings.TrimSpace(detail.Code)
+		switch code {
+		case "90062", "90186", "90478":
+			add("increase the marketing version (CFBundleShortVersionString)")
+		case "90189":
+			add("increase the build number (CFBundleVersion)")
+		case "90054", "90055":
+			switch one := []asc.StateDetail{detail}; {
+			case code == "90054" && stateDetailTextContains(one, "cfbundleversion"):
+				add("format CFBundleVersion as a period-separated list of at most three non-negative integers")
+			case stateDetailTextContains(one, "bundle identifier"):
+				mismatch = true
+			default:
+				unrecognized = true
+			}
+		case "90683":
+			privacyDetails = append(privacyDetails, detail)
+		case "90725":
+			add("use a currently supported SDK and toolchain")
+		case "90771":
+			add("add BGTaskSchedulerPermittedIdentifiers to Info.plist with every scheduled background task identifier")
+		case "90022", "90023", "90391", "90713":
+			add("add the required app icons and icon metadata (such as CFBundleIconName or CFBundleIconFiles) to every failing bundle")
+		case "90717":
+			add("replace the large app icon with one that has no transparency or alpha channel")
+		case "90255":
+			add("make every file in the app readable by users other than root")
+		case "90474":
+			add("list all four interface orientations for iPad under UISupportedInterfaceOrientations~ipad, or UISupportedInterfaceOrientations if that key is absent, in the Info.plist of every bundle named in the error, such as the app or its App Clip")
+		default:
+			unrecognized = true
+		}
+	}
+	if len(privacyDetails) > 0 {
+		step := "add the missing privacy purpose strings to Info.plist"
+		if keys := missingUsageDescriptionKeys(privacyDetails); len(keys) > 0 {
+			step += " (" + strings.Join(keys, ", ") + ")"
+		}
+		add(step)
+	}
+	if mismatch {
+		const verify = "verify that the artifact's bundle identifier matches the selected app; "
+		if len(steps) == 0 && !unrecognized {
+			return verify + "rebuild with the correct identifier or select the intended app"
+		}
+		add(verify + "correct the identifier or select the intended app")
+	}
+	if len(steps) == 0 {
 		return ""
 	}
-}
-
-func buildUploadVersionRecoveryGuidance(details []asc.StateDetail) (string, bool) {
-	if !allStateDetailCodesIn(details, "90054", "90055") {
-		return "", false
+	if unrecognized {
+		add("fix the other reported errors")
 	}
-
-	invalidBuildNumber := false
-	bundleIdentifierMismatch := false
-	for _, detail := range details {
-		switch {
-		case strings.TrimSpace(detail.Code) == "90054" && stateDetailTextContains([]asc.StateDetail{detail}, "cfbundleversion"):
-			invalidBuildNumber = true
-		case stateDetailTextContains([]asc.StateDetail{detail}, "bundle identifier"):
-			bundleIdentifierMismatch = true
-		default:
-			return "", false
-		}
+	if len(steps) == 1 {
+		return steps[0] + ", rebuild, and upload again"
 	}
-
-	recoveries := make([]string, 0, 2)
-	if invalidBuildNumber {
-		recoveries = append(recoveries, "format CFBundleVersion as a period-separated list of at most three non-negative integers, rebuild, and upload again")
-	}
-	if bundleIdentifierMismatch {
-		recoveries = append(recoveries, "verify that the artifact's bundle identifier matches the selected app; rebuild with the correct identifier or select the intended app")
-	}
-	return strings.Join(recoveries, "; "), len(recoveries) > 0
-}
-
-// allStateDetailCodesIn reports whether every received error belongs to one
-// known code family. Codes in a family are alternatives and need not all occur.
-func allStateDetailCodesIn(details []asc.StateDetail, allowed ...string) bool {
-	if len(details) == 0 {
-		return false
-	}
-
-	allowedCodes := make(map[string]struct{}, len(allowed))
-	for _, code := range allowed {
-		allowedCodes[code] = struct{}{}
-	}
-	for _, detail := range details {
-		code := strings.TrimSpace(detail.Code)
-		if _, ok := allowedCodes[code]; !ok {
-			return false
-		}
-	}
-	return true
+	return strings.Join(steps, "; ") + "; then rebuild and upload again"
 }
 
 func stateDetailTextContains(details []asc.StateDetail, fragment string) bool {
