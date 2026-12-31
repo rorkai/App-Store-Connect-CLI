@@ -19,6 +19,11 @@ const (
 	CheckIPABuildNumberFormat     = "ipa.build_number.format"
 	CheckIPANestedVersion         = "ipa.nested.version_mismatch"
 	CheckIPAOrientations          = "ipa.ipad.orientations"
+	CheckIPAProfileType           = "ipa.profile.type"
+	CheckIPAProfileExpired        = "ipa.profile.expired"
+	CheckIPAProfileBundleID       = "ipa.profile.bundle_id_mismatch"
+	CheckIPAProfileMissing        = "ipa.profile.missing"
+	CheckIPAProfileUnverified     = "ipa.profile.unverified"
 	CheckIPABundleID              = "ipa.app.bundle_id_mismatch"
 	CheckIPAPlatformUnverified    = "ipa.platform.unverified"
 	CheckIPABuildNumberUsed       = "ipa.build_number.used"
@@ -40,6 +45,18 @@ type IPABundle struct {
 	// DeviceFamilyUnreadable reports a UIDeviceFamily that is present but
 	// malformed, so SupportsIPad proves nothing.
 	DeviceFamilyUnreadable bool
+	// Profile is nil when the bundle has no provisioning profile.
+	Profile *IPAProfile
+}
+
+// IPAProfile is a bundle's provisioning profile. A field is empty when the
+// profile does not readably state it.
+type IPAProfile struct {
+	// Type is app-store, ad-hoc, development, or enterprise.
+	Type string
+	// BundleID is the bundle ID the profile covers, which can end in an asterisk.
+	BundleID string
+	Expires  time.Time
 }
 
 // IPAInput collects what an IPA proves about itself.
@@ -84,6 +101,7 @@ func ValidateIPA(input IPAInput, strict bool) IPAReport {
 		checks = append(checks, ipaNestedVersionChecks(input)...)
 		for _, bundle := range input.Bundles {
 			checks = append(checks, ipaSDKChecks(bundle, now)...)
+			checks = append(checks, ipaProfileChecks(bundle, now)...)
 		}
 		checks = append(checks, ipaBackgroundTaskChecks(app)...)
 		if input.Platform == "IOS" {
@@ -312,6 +330,63 @@ func ipaBackgroundTaskChecks(app IPABundle) []CheckResult {
 	return []CheckResult{app.check(CheckIPABackgroundTasks, severity, "BGTaskSchedulerPermittedIdentifiers",
 		"UIBackgroundModes contains processing, but BGTaskSchedulerPermittedIdentifiers "+problem,
 		"Add BGTaskSchedulerPermittedIdentifiers with every background task identifier the app schedules, or remove processing from UIBackgroundModes if it schedules none, then rebuild")}
+}
+
+// ipaProfileChecks reports a provisioning profile that is not for the App
+// Store. https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles
+// tells the types apart, and Technical Note TN2318 rules out ad hoc and
+// development signing for a submission. Apple does not document whether an
+// expired profile, another App ID, or a missing profile is always refused, so
+// those are warnings.
+func ipaProfileChecks(bundle IPABundle, now time.Time) []CheckResult {
+	const field = "embedded.mobileprovision"
+	profile := bundle.Profile
+	if profile == nil {
+		if bundle.Kind != "app" {
+			return nil
+		}
+		return []CheckResult{bundle.check(CheckIPAProfileMissing, SeverityWarning, field,
+			"the app contains no provisioning profile; App Store Connect may refuse the upload with error 90174",
+			"Export the app from its archive with an App Store provisioning profile, then check the new IPA")}
+	}
+	id := bundle.id()
+	remediation := fmt.Sprintf("Export the app again with a current App Store provisioning profile for %s, then check the new IPA", id)
+	switch profile.Type {
+	case "app-store", "":
+	case "enterprise":
+		return []CheckResult{bundle.check(CheckIPAProfileType, SeverityError, field,
+			fmt.Sprintf("%s contains an enterprise (in-house) provisioning profile; App Store Connect accepts only App Store profiles", id),
+			fmt.Sprintf("Export the app again with an App Store provisioning profile for %s from an Apple Developer Program team, then check the new IPA", id))}
+	default:
+		return []CheckResult{bundle.check(CheckIPAProfileType, SeverityError, field,
+			fmt.Sprintf("%s contains %s provisioning profile, which works only on registered devices; App Store Connect accepts only App Store profiles", id,
+				map[string]string{"ad-hoc": "an ad hoc", "development": "a development"}[profile.Type]), remediation)}
+	}
+
+	var checks []CheckResult
+	if profile.Type == "" || profile.BundleID == "" || profile.Expires.IsZero() {
+		checks = append(checks, bundle.check(CheckIPAProfileUnverified, SeverityInfo, field,
+			fmt.Sprintf("the provisioning profile of %s could not be read completely, so it was not fully checked", id), remediation))
+	}
+	if !profile.Expires.IsZero() && !now.Before(profile.Expires) {
+		checks = append(checks, bundle.check(CheckIPAProfileExpired, SeverityWarning, field,
+			fmt.Sprintf("the provisioning profile of %s expired on %s; App Store Connect may refuse the upload", id, profile.Expires.UTC().Format(time.DateOnly)), remediation))
+	}
+	if bundleID := bundle.text("CFBundleIdentifier"); bundleID != "" && profile.BundleID != "" && !profile.covers(bundleID) {
+		checks = append(checks, bundle.check(CheckIPAProfileBundleID, SeverityWarning, field,
+			fmt.Sprintf("the provisioning profile of %s is for %q; App Store Connect may refuse the upload", id, ShortIPAValue(profile.BundleID)),
+			fmt.Sprintf("If %s is the right bundle ID, export the app again with an App Store provisioning profile for it. Otherwise correct CFBundleIdentifier and rebuild", id)))
+	}
+	return checks
+}
+
+// covers ignores case, because Apple does not document whether it matters here.
+func (profile IPAProfile) covers(bundleID string) bool {
+	covered, bundleID := strings.ToLower(profile.BundleID), strings.ToLower(bundleID)
+	if prefix, wildcard := strings.CutSuffix(covered, "*"); wildcard {
+		return strings.HasPrefix(bundleID, prefix)
+	}
+	return covered == bundleID
 }
 
 // iconNameSDKMajor is the first iOS SDK for which App Store Connect requires

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -29,11 +30,11 @@ func newValidateIPACommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Check an iOS, tvOS, or visionOS IPA for known App Store Connect rejections
 before you upload it.
 
-The command reads the Info.plist of the app and of the extensions, App Clip,
-and watch app inside it. It works on any platform, needs no Xcode, and uploads
-nothing. A clean report covers only the checks below and does not mean that
-App Store Connect accepts the build. Signing, entitlements, and privacy purpose
-strings are not checked.
+The command reads the Info.plist and the provisioning profile of the app and of
+the extensions, App Clip, and watch app inside it. It works on any platform,
+needs no Xcode, and uploads nothing. A clean report covers only the checks below
+and does not mean that App Store Connect accepts the build. Code signatures,
+entitlements, and privacy purpose strings are not checked.
 
 Checks:
   - CFBundleShortVersionString and CFBundleVersion are present and well formed
@@ -44,6 +45,10 @@ Checks:
   - CFBundleIconName is present in iOS apps
   - iPad apps and App Clips support all four orientations, unless
     UIRequiresFullScreen is true
+  - Provisioning profiles are for the App Store, which TestFlight also uses, and
+    not ad hoc, development, or enterprise profiles
+  - The app has a provisioning profile, and every profile is current and covers
+    its bundle ID (warnings)
 
 With --app, it also reads App Store Connect and checks that:
   - The bundle ID belongs to that app
@@ -126,12 +131,18 @@ func loadIPAInput(path string) (validation.IPAInput, error) {
 		Platform:    string(app.Platform),
 	}
 	for _, bundle := range bundles {
+		var profile *validation.IPAProfile
+		if bundle.Profile != nil {
+			expires, _ := time.Parse(time.RFC3339, bundle.Profile.ExpirationDate)
+			profile = &validation.IPAProfile{Type: bundle.Profile.ProfileType, BundleID: bundle.Profile.BundleID, Expires: expires}
+		}
 		input.Bundles = append(input.Bundles, validation.IPABundle{
 			Kind:                   string(bundle.Kind),
 			Path:                   bundle.Path,
 			Info:                   bundle.Info,
 			SupportsIPad:           bundle.SupportsIPad,
 			DeviceFamilyUnreadable: bundle.DeviceFamilyUnreadable,
+			Profile:                profile,
 		})
 	}
 	return input, nil

@@ -116,8 +116,9 @@ asc validate ipa --ipa "./build/MyApp.ipa" --app "123456789"
 ```
 
 It reads the `Info.plist` of the app and of the extensions, App Clip, and watch
-app inside it, and uploads nothing. Without `--app` it makes no App Store
-Connect request, even when `ASC_APP_ID` is set.
+app inside it, and uploads nothing. Starting in 7.26.0, it also reads their
+provisioning profiles. Without `--app` it makes no App Store Connect request,
+even when `ASC_APP_ID` is set.
 
 | Finding                             | Severity | Meaning                                                                                      |
 | ----------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
@@ -130,6 +131,11 @@ Connect request, even when `ASC_APP_ID` is set.
 | `ipa.background_tasks.identifiers`  | Error    | `UIBackgroundModes` contains `processing` without `BGTaskSchedulerPermittedIdentifiers`. Info when the list is empty. |
 | `ipa.icon.name`                     | Error    | An iOS app has no `CFBundleIconName`. Info for an app that only carries a sticker pack, iMessage app, or watch app. |
 | `ipa.ipad.orientations`             | Error    | An app or App Clip that runs on iPad doesn't support all four orientations and doesn't set `UIRequiresFullScreen`. Info when it declares none or its `UIDeviceFamily` is unreadable. |
+| `ipa.profile.type`                  | Error    | The app or a nested bundle has an ad hoc, development, or enterprise provisioning profile. App Store and TestFlight builds need an App Store profile. |
+| `ipa.profile.missing`               | Warning  | The app has no provisioning profile.                                                         |
+| `ipa.profile.expired`               | Warning  | The provisioning profile of the app or a nested bundle has expired.                          |
+| `ipa.profile.bundle_id_mismatch`    | Warning  | The provisioning profile doesn't cover the bundle ID. A wildcard profile that matches it does. |
+| `ipa.profile.unverified`            | Info     | A provisioning profile can't be read completely, so it isn't fully checked.                  |
 
 A version or build number longer than 18 characters is a warning. With `--app`,
 these findings compare the IPA with App Store Connect:
@@ -144,8 +150,8 @@ these findings compare the IPA with App Store Connect:
 | `ipa.version.approved`        | Info     | The version isn't higher than one that is approved and waits for its release, or is listed for pre-order. |
 
 Errors exit with code `1`, and `--strict` adds warnings. Info findings never
-block. A clean report covers only these checks: signing, entitlements, and
-privacy purpose strings aren't checked.
+block. A clean report covers only these checks: code signatures, entitlements,
+and privacy purpose strings aren't checked.
 
 ## Check required iPad screenshots
 

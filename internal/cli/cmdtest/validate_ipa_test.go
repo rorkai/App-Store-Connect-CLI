@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"howett.net/plist"
 
@@ -28,6 +29,9 @@ const (
 
 type ipaPlists map[string]map[string]any
 
+// ipaProfileKey holds a bundle's embedded provisioning profile in ipaPlists.
+const ipaProfileKey = "test:embedded.mobileprovision"
+
 // uploadableIPA returns the Info.plists of an IPA that breaks no rule: an iPad
 // app with an extension, an App Clip, and a watch app.
 func uploadableIPA() ipaPlists {
@@ -39,6 +43,7 @@ func uploadableIPA() ipaPlists {
 			"DTSDKName":                  "iphoneos27.0",
 			"MinimumOSVersion":           "17.0",
 			"CFBundleSupportedPlatforms": []string{"iPhoneOS"},
+			ipaProfileKey:                appStoreProfile(id),
 		}
 		maps.Copy(info, extra)
 		return info
@@ -67,22 +72,38 @@ func uploadableIPA() ipaPlists {
 	}
 }
 
+func appStoreProfile(bundleID string) map[string]any {
+	return map[string]any{
+		"ApplicationIdentifierPrefix": []string{"TEAM123456"},
+		"ExpirationDate":              time.Date(2099, time.January, 1, 0, 0, 0, 0, time.UTC),
+		"Entitlements":                map[string]any{"application-identifier": "TEAM123456." + bundleID, "get-task-allow": false, "beta-reports-active": true},
+	}
+}
+
 func writeIPAPlists(t *testing.T, plists ipaPlists, flags uint16) string {
 	t.Helper()
 	var buffer bytes.Buffer
 	archive := zip.NewWriter(&buffer)
-	for path, info := range plists {
-		data, err := plist.Marshal(info, plist.BinaryFormat)
+	write := func(name string, value any, format int) {
+		data, err := plist.Marshal(value, format)
 		if err != nil {
 			t.Fatal(err)
 		}
-		entry, err := archive.CreateHeader(&zip.FileHeader{Name: path + "/Info.plist", Method: zip.Deflate, Flags: flags})
+		entry, err := archive.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Flags: flags})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := entry.Write(data); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for path, info := range plists {
+		info = maps.Clone(info)
+		if profile, ok := info[ipaProfileKey]; ok {
+			delete(info, ipaProfileKey)
+			write(path+"/embedded.mobileprovision", profile, plist.XMLFormat)
+		}
+		write(path+"/Info.plist", info, plist.BinaryFormat)
 	}
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
@@ -128,6 +149,7 @@ func TestValidateIPACommandReportsOfflineRejections(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "123")
 	const app, clip = " com.example.demo", " com.example.demo.Clip"
 	portrait := []string{"UIInterfaceOrientationPortrait"}
+	profile := func(p ipaPlists, path string) map[string]any { return p[path][ipaProfileKey].(map[string]any) }
 
 	tests := []struct {
 		name   string
@@ -220,11 +242,43 @@ func TestValidateIPACommandReportsOfflineRejections(t *testing.T) {
 			p[validateIPAClip]["UIDeviceFamily"] = []int{1}
 			p[validateIPAClip]["UISupportedInterfaceOrientations"] = portrait
 		}, nil},
+		{"ad hoc profile", func(p ipaPlists) {
+			profile(p, validateIPAApp)["ProvisionedDevices"] = []string{"device"}
+		}, map[string]validation.Severity{validation.CheckIPAProfileType + app: validation.SeverityError}},
+		{"development profile in an extension", func(p ipaPlists) {
+			profile(p, validateIPAExtension)["ProvisionedDevices"] = []string{"device"}
+			profile(p, validateIPAExtension)["Entitlements"].(map[string]any)["get-task-allow"] = true
+		}, map[string]validation.Severity{validation.CheckIPAProfileType + " com.example.demo.widget": validation.SeverityError}},
+		{"enterprise profile in an App Clip", func(p ipaPlists) {
+			profile(p, validateIPAClip)["ProvisionsAllDevices"] = true
+		}, map[string]validation.Severity{validation.CheckIPAProfileType + clip: validation.SeverityError}},
+		{"expired profile in a watch app", func(p ipaPlists) {
+			profile(p, validateIPAWatch)["ExpirationDate"] = time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
+		}, map[string]validation.Severity{validation.CheckIPAProfileExpired + " com.example.demo.watch": validation.SeverityWarning}},
+		{"profiles for other bundle IDs", func(p ipaPlists) {
+			p[validateIPAApp][ipaProfileKey] = appStoreProfile("com.example.other")
+			p[validateIPAClip][ipaProfileKey] = appStoreProfile("com.example.demo.Clip.*")
+		}, map[string]validation.Severity{
+			validation.CheckIPAProfileBundleID + app: validation.SeverityWarning, validation.CheckIPAProfileBundleID + clip: validation.SeverityWarning,
+		}},
+		{"wildcard profiles", func(p ipaPlists) {
+			p[validateIPAApp][ipaProfileKey] = appStoreProfile("*")
+			p[validateIPAExtension][ipaProfileKey] = appStoreProfile("com.example.demo.*")
+		}, nil},
+		{"no profiles", func(p ipaPlists) {
+			for _, info := range p {
+				delete(info, ipaProfileKey)
+			}
+		}, map[string]validation.Severity{validation.CheckIPAProfileMissing + app: validation.SeverityWarning}},
+		{"unreadable profile", func(p ipaPlists) {
+			p[validateIPAApp][ipaProfileKey] = "not a profile"
+		}, map[string]validation.Severity{validation.CheckIPAProfileUnverified + app: validation.SeverityInfo}},
 		{"tvOS app", func(p ipaPlists) {
 			clear(p)
 			p[validateIPAApp] = map[string]any{
 				"CFBundleIdentifier": "com.example.demo", "CFBundleShortVersionString": "1.0", "CFBundleVersion": "1",
 				"DTSDKName": "appletvos27.0", "MinimumOSVersion": "12.0", "CFBundleSupportedPlatforms": []string{"AppleTVOS"},
+				ipaProfileKey: appStoreProfile("com.example.demo"),
 			}
 		}, nil},
 	}
