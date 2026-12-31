@@ -41,6 +41,10 @@ type signingResignTarget struct {
 	RelativePath         string
 	BundleID             string
 	SourceBundleID       string
+	Version              string
+	SourceVersion        string
+	BuildNumber          string
+	SourceBuildNumber    string
 	InfoPlistData        []byte
 	Executable           string
 	ProfileMode          os.FileMode

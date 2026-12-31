@@ -1230,9 +1230,37 @@ the new profiles; every other claim from the old signature must still be
 allowed by the new profile, or the run is refused. `--bundle-id` works with
 or without `--rebase-team-claims`. JSON adds `sourceBundleId` to each target.
 
-The command refuses, with exit code 2, a new identifier that is invalid or
-equals the current one; a nested identifier outside the old prefix; any App
-Clip target; and a watch key that names any other identifier. It cannot verify offline that a device
+To send a tested build again under a new number without a rebuild, pass
+`--version`, `--build-number`, or both:
+
+```bash
+asc signing resign \
+  --ipa ./build/App.ipa \
+  --output ./build/App-2.1.ipa \
+  --identity ./signing/distribution.p12 \
+  --profiles-manifest ./signing/profiles.json \
+  --version 2.1 \
+  --build-number 43 \
+  --format json
+
+asc validate ipa --ipa ./build/App-2.1.ipa
+```
+
+`--version` sets `CFBundleShortVersionString` and `--build-number` sets
+`CFBundleVersion`. The main app and every extension, watch app, and App Clip
+in it get the same value; frameworks keep their own versions. Each value must
+be one to three period-separated integers of at most 18 characters. Both
+options also work with `--bundle-id`. Nothing else in `Info.plist` changes, and
+an `Info.plist` with a value that cannot be written back unchanged is refused
+with exit code 2 before signing. A version compiled into the app's code or a script bundle stays as it was, so
+the app can still show the old number there. JSON adds `version` with
+`sourceVersion` and `buildNumber` with `sourceBuildNumber` to each target. A
+source field is left out when the bundle had no value.
+
+With `--bundle-id`, the command refuses, with exit code 2, a new identifier
+that is invalid or equals the current one; a nested identifier outside the old
+prefix; any App Clip target; and a watch key that names any other identifier.
+It cannot verify offline that a device
 installs the result, that extensions load, or that keychain and app-group
 access, push notifications, universal links, and iCloud work under the new
 identifier.

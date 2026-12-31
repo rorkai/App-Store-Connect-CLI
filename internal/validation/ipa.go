@@ -195,6 +195,18 @@ var (
 	longIntegerVersionPattern  = &lazyregexp.Regexp{Expr: `^[0-9]+(\.[0-9]+){3,}$`}
 )
 
+// ValidateIPAVersionNumber rejects a CFBundleShortVersionString or
+// CFBundleVersion outside the format and length in Technical Note TN2420.
+func ValidateIPAVersionNumber(value string) error {
+	if !threeIntegerVersionPattern.MatchString(value) {
+		return fmt.Errorf("%q is not one to three period-separated integers, such as 1.2.3", ShortIPAValue(value))
+	}
+	if len(value) > maxVersionCharacters {
+		return fmt.Errorf("%q is longer than %d characters, the most Apple documents", ShortIPAValue(value), maxVersionCharacters)
+	}
+	return nil
+}
+
 // ipaVersionChecks applies the format rules at
 // https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion,
 // .../cfbundleshortversionstring, and Technical Note TN2420.
