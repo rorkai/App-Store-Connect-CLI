@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
@@ -351,24 +352,26 @@ func ipaProfileChecks(bundle IPABundle, now time.Time) []CheckResult {
 	}
 	id := bundle.id()
 	remediation := fmt.Sprintf("Export the app again with a current App Store provisioning profile for %s, then check the new IPA", id)
+	var checks []CheckResult
 	switch profile.Type {
 	case "app-store", "":
 	case "enterprise":
-		return []CheckResult{bundle.check(CheckIPAProfileType, SeverityError, field,
+		checks = append(checks, bundle.check(CheckIPAProfileType, SeverityError, field,
 			fmt.Sprintf("%s contains an enterprise (in-house) provisioning profile; App Store Connect accepts only App Store profiles", id),
-			fmt.Sprintf("Export the app again with an App Store provisioning profile for %s from an Apple Developer Program team, then check the new IPA", id))}
+			fmt.Sprintf("Export the app again with an App Store provisioning profile for %s from an Apple Developer Program team, then check the new IPA", id)))
 	default:
-		return []CheckResult{bundle.check(CheckIPAProfileType, SeverityError, field,
+		checks = append(checks, bundle.check(CheckIPAProfileType, SeverityError, field,
 			fmt.Sprintf("%s contains %s provisioning profile, which works only on registered devices; App Store Connect accepts only App Store profiles", id,
-				map[string]string{"ad-hoc": "an ad hoc", "development": "a development"}[profile.Type]), remediation)}
+				map[string]string{"ad-hoc": "an ad hoc", "development": "a development"}[profile.Type]), remediation))
 	}
 
-	var checks []CheckResult
-	if profile.Type == "" || profile.BundleID == "" || profile.Expires.IsZero() {
+	// A profile of the wrong type has to be replaced, whatever its date.
+	replaced := len(checks) > 0
+	if !replaced && (profile.Type == "" || profile.BundleID == "" || profile.Expires.IsZero()) {
 		checks = append(checks, bundle.check(CheckIPAProfileUnverified, SeverityInfo, field,
-			fmt.Sprintf("the provisioning profile of %s could not be read completely, so it was not fully checked", id), remediation))
+			fmt.Sprintf("the provisioning profile of %s could not be read completely or does not clearly state its type, so it was not fully checked", id), remediation))
 	}
-	if !profile.Expires.IsZero() && !now.Before(profile.Expires) {
+	if !replaced && !profile.Expires.IsZero() && !now.Before(profile.Expires) {
 		checks = append(checks, bundle.check(CheckIPAProfileExpired, SeverityWarning, field,
 			fmt.Sprintf("the provisioning profile of %s expired on %s; App Store Connect may refuse the upload", id, profile.Expires.UTC().Format(time.DateOnly)), remediation))
 	}
@@ -382,11 +385,7 @@ func ipaProfileChecks(bundle IPABundle, now time.Time) []CheckResult {
 
 // covers ignores case, because Apple does not document whether it matters here.
 func (profile IPAProfile) covers(bundleID string) bool {
-	covered, bundleID := strings.ToLower(profile.BundleID), strings.ToLower(bundleID)
-	if prefix, wildcard := strings.CutSuffix(covered, "*"); wildcard {
-		return strings.HasPrefix(bundleID, prefix)
-	}
-	return covered == bundleID
+	return distribution.BundleMatches(strings.ToLower(profile.BundleID), strings.ToLower(bundleID))
 }
 
 // iconNameSDKMajor is the first iOS SDK for which App Store Connect requires

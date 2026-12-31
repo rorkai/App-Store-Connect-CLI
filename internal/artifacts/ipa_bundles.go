@@ -42,7 +42,8 @@ type IPABundle struct {
 	// malformed.
 	DeviceFamilyUnreadable bool
 	// Profile is the embedded provisioning profile. It is nil when the bundle
-	// has none, and empty when it cannot be read.
+	// has none, and empty when it cannot be read. Its ProfileType is empty when
+	// the profile does not clearly state one.
 	Profile *ProfileSummary
 }
 
@@ -121,7 +122,10 @@ func readIPABundles(scan ipaScan) ([]IPABundle, error) {
 			bundle.Profile = &ProfileSummary{}
 		}
 		if readable {
-			if summary, _, err := readEmbeddedProfile(files[0]); err == nil {
+			if summary, entitlements, err := readEmbeddedProfile(files[0]); err == nil {
+				if debuggable, ok := entitlements["get-task-allow"].(bool); summary.ProfileType == "app-store" && (!ok || debuggable) {
+					summary.ProfileType = ""
+				}
 				bundle.Profile = summary
 			}
 		}

@@ -257,10 +257,19 @@ func TestValidateIPACommandReportsOfflineRejections(t *testing.T) {
 		}, map[string]validation.Severity{validation.CheckIPAProfileExpired + " com.example.demo.watch": validation.SeverityWarning}},
 		{"profiles for other bundle IDs", func(p ipaPlists) {
 			p[validateIPAApp][ipaProfileKey] = appStoreProfile("com.example.other")
-			p[validateIPAClip][ipaProfileKey] = appStoreProfile("com.example.demo.Clip.*")
+			p[validateIPAClip][ipaProfileKey] = appStoreProfile("com.example.demo.Cl*")
 		}, map[string]validation.Severity{
 			validation.CheckIPAProfileBundleID + app: validation.SeverityWarning, validation.CheckIPAProfileBundleID + clip: validation.SeverityWarning,
 		}},
+		{"ad hoc profile for another bundle ID", func(p ipaPlists) {
+			p[validateIPAApp][ipaProfileKey] = appStoreProfile("com.example.other")
+			profile(p, validateIPAApp)["ProvisionedDevices"] = []string{"device"}
+		}, map[string]validation.Severity{
+			validation.CheckIPAProfileType + app: validation.SeverityError, validation.CheckIPAProfileBundleID + app: validation.SeverityWarning,
+		}},
+		{"debuggable profile without devices", func(p ipaPlists) {
+			profile(p, validateIPAApp)["Entitlements"].(map[string]any)["get-task-allow"] = true
+		}, map[string]validation.Severity{validation.CheckIPAProfileUnverified + app: validation.SeverityInfo}},
 		{"wildcard profiles", func(p ipaPlists) {
 			p[validateIPAApp][ipaProfileKey] = appStoreProfile("*")
 			p[validateIPAExtension][ipaProfileKey] = appStoreProfile("com.example.demo.*")
