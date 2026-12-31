@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -489,14 +490,21 @@ func TestWebPushKeysCreateUsesAPNsServiceAndSavesKey(t *testing.T) {
 	wantBundleIDs, wantEnvironment = []string{"BUNDLE1", "BUNDLE2"}, "production"
 	d, depsStdout, depsStderr = newWebTestDeps()
 	command = newWebPushKeysCommand(d).Subcommands[0]
-	if err := command.FlagSet.Parse([]string{"--name", "Push", "--bundle-id", "BUNDLE1", "--bundle-id", "BUNDLE2", "--environment", "production", "--output-dir", t.TempDir(), "--confirm"}); err != nil {
+	if err := command.FlagSet.Parse([]string{"--name", "Push", "--bundle-id", "BUNDLE2", "--bundle-id", "BUNDLE1", "--bundle-id", "BUNDLE2", "--environment", "production", "--output-dir", t.TempDir(), "--confirm", "--output", "json"}); err != nil {
 		t.Fatal(err)
 	}
-	runWithWebTestDeps(depsStdout, depsStderr, func() {
+	stdout, _ = runWithWebTestDeps(depsStdout, depsStderr, func() {
 		if err := command.Exec(context.Background(), nil); err != nil {
 			t.Fatal(err)
 		}
 	})
+	var receipt asc.WebSignInKeyReceipt
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(receipt.BundleIDs, []string{"BUNDLE1", "BUNDLE2"}) || receipt.Environment != "production" {
+		t.Fatalf("receipt = %+v, want the bundle IDs and environment the key is limited to", receipt)
+	}
 }
 
 func TestWebPushKeysRevokeRequiresConfirmThenRevokesAPNsKey(t *testing.T) {
