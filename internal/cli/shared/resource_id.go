@@ -72,6 +72,7 @@ func looksLikeHTTPURL(value string) bool {
 type resourceIDValue struct {
 	target       *string
 	resourceType string
+	list         bool
 }
 
 // BindResourceIDFlag registers a string flag that accepts a bare App Store
@@ -81,6 +82,15 @@ type resourceIDValue struct {
 func BindResourceIDFlag(fs *flag.FlagSet, name, resourceType, usage string) *string {
 	target := new(string)
 	fs.Var(&resourceIDValue{target: target, resourceType: resourceType}, name, usage)
+	return target
+}
+
+// BindResourceIDListFlag is BindResourceIDFlag for a flag that also accepts
+// several comma-separated IDs or self-links. The target holds the bare IDs
+// joined by commas; an empty entry between commas is rejected.
+func BindResourceIDListFlag(fs *flag.FlagSet, name, resourceType, usage string) *string {
+	target := new(string)
+	fs.Var(&resourceIDValue{target: target, resourceType: resourceType, list: true}, name, usage)
 	return target
 }
 
@@ -96,6 +106,21 @@ func (v *resourceIDValue) String() string {
 }
 
 func (v *resourceIDValue) Set(raw string) error {
+	if v.list && strings.Contains(raw, ",") {
+		ids := strings.Split(raw, ",")
+		for i, value := range ids {
+			id, err := ResourceIDFromValue(value, v.resourceType)
+			if err != nil {
+				return err
+			}
+			if id == "" {
+				return fmt.Errorf("the comma-separated list contains an empty ID")
+			}
+			ids[i] = id
+		}
+		*v.target = strings.Join(ids, ",")
+		return nil
+	}
 	id, err := ResourceIDFromValue(raw, v.resourceType)
 	if err != nil {
 		return err

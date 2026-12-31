@@ -579,6 +579,7 @@ func registerAllOutputRenderers() {
 	registerRows(appClipHeaderImageUploadResultRows)
 	registerRows(assetDeleteResultRows)
 	registerRows(screenshotDeleteResultRows)
+	registerRows(screenshotsDeleteResultRows)
 	registerRows(appClipAdvancedExperienceRemoveResultRows)
 	registerDirect(func(v *TestFlightPublishResult, render func([]string, [][]string)) error {
 		h, r := testFlightPublishResultRows(v)
