@@ -36,7 +36,7 @@ func TestRunXcodeCloudWaitCompletionOutcome(t *testing.T) {
 		{name: "status skipped", args: statusArgs, progress: "COMPLETE", completion: "SKIPPED", wantExit: ExitError, wantStderr: "build run run-1 completed with status: SKIPPED", wantResult: true, wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: stateNotReady},
 		{name: "run failed", args: runArgs, progress: "COMPLETE", completion: "FAILED", wantExit: ExitError, wantStderr: "build run run-1 completed with status: FAILED", wantResult: true, wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: stateNotReady},
 		{name: "status succeeded", args: statusArgs, progress: "COMPLETE", completion: "SUCCEEDED", wantExit: ExitSuccess, wantResult: true},
-		{name: "status timeout", args: append(append([]string{}, statusArgs...), "--timeout", "50ms"), progress: "RUNNING", wantExit: ExitError, wantStderr: "timed out waiting for build run run-1", wantOutcome: telemetry.OutcomeTransportError},
+		{name: "status timeout", args: append(append([]string{}, statusArgs...), "--timeout", "50ms"), progress: "RUNNING", wantExit: ExitError, wantStderr: "timed out waiting for build run run-1", wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: stateNotReady},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -46,35 +46,22 @@ func TestXcodeCloudWaitsKeepContextCause(t *testing.T) {
 	}
 }
 
-func TestXcodeCloudWaitTimeoutOnUnfinishedRunIsNotReady(t *testing.T) {
-	const running = `{"data":{"type":"ciBuildRuns","id":"run-1","attributes":{"executionProgress":"RUNNING"}}}`
-	for _, tc := range []struct {
-		name     string
-		answer   func(*http.Request) (*http.Response, error)
-		notReady bool
-	}{
-		{"run still running", asctest.JSON(http.StatusOK, running), true},
-		{"no status read", func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded }, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("ASC_MAX_RETRIES", "0")
-			synctest.Test(t, func(t *testing.T) {
-				reg := asctest.NewRegistry(t)
-				for range 2 {
-					reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), tc.answer)
-				}
-				client := newDoctorLogTestClient(t, reg)
-				d := shared.DefaultDeps()
-				d.IO.ErrOut = &bytes.Buffer{}
-				d.Client = func() (*asc.Client, error) { return client, nil }
-				err := newXcodeCloudStatusCommand(d).ParseAndRun(t.Context(), []string{"--run-id", "run-1", "--wait", "--poll-interval", "40s", "--timeout", "1m"})
-				diagnostic, _ := shared.DiagnosticFromError(err)
-				if got := diagnostic.Code == shared.DiagnosticStateNotReady; got != tc.notReady || !errors.Is(err, context.DeadlineExceeded) {
-					t.Fatalf("error = %v, diagnostic = %q, want state_not_ready %v", err, diagnostic.Code, tc.notReady)
-				}
-			})
-		})
-	}
+func TestXcodeCloudWaitTimeoutWithoutAStatusIsNotCalledNotReady(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	synctest.Test(t, func(t *testing.T) {
+		reg := asctest.NewRegistry(t)
+		for range 2 {
+			reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded })
+		}
+		client := newDoctorLogTestClient(t, reg)
+		d := shared.DefaultDeps()
+		d.IO.ErrOut = &bytes.Buffer{}
+		d.Client = func() (*asc.Client, error) { return client, nil }
+		err := newXcodeCloudStatusCommand(d).ParseAndRun(t.Context(), []string{"--run-id", "run-1", "--wait", "--poll-interval", "40s", "--timeout", "1m"})
+		if diagnostic, ok := shared.DiagnosticFromError(err); ok || !errors.Is(err, shared.ErrTimeoutFlagDeadline) {
+			t.Fatalf("error = %v, diagnostic = %q, want an unclassified --timeout deadline", err, diagnostic.Code)
+		}
+	})
 }
 
 func TestXcodeCloudStatusRecovery(t *testing.T) {
