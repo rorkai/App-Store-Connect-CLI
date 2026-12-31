@@ -1,13 +1,18 @@
 package cmdtest
 
 import (
+	"flag"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/peterbourgon/ff/v3/ffcli"
+
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // Comma-separated list flags bound with shared.BindOnceCSVFlag must reject a
@@ -51,44 +56,52 @@ func TestRepeatedCSVFlagRejectedEndToEnd(t *testing.T) {
 	}
 }
 
-func TestRepeatedCSVFlagRejectedAcrossConvertedCommands(t *testing.T) {
-	tests := []struct {
-		name    string
-		command []string
-		flag    string
-		deps    bool // the command is built on shared.Deps: run it on test deps
-	}{
-		{name: "nominations create app", command: []string{"nominations", "create"}, flag: "app", deps: true},
-		{name: "nominations create device families", command: []string{"nominations", "create"}, flag: "device-families", deps: true},
-		{name: "nominations create locales", command: []string{"nominations", "create"}, flag: "locales", deps: true},
-		{name: "nominations create supplemental materials uris", command: []string{"nominations", "create"}, flag: "supplemental-materials-uris", deps: true},
-		{name: "nominations create in-app events", command: []string{"nominations", "create"}, flag: "in-app-events", deps: true},
-		{name: "nominations create supported territories", command: []string{"nominations", "create"}, flag: "supported-territories", deps: true},
-		{name: "nominations update app", command: []string{"nominations", "update"}, flag: "app", deps: true},
-		{name: "nominations update device families", command: []string{"nominations", "update"}, flag: "device-families", deps: true},
-		{name: "nominations update locales", command: []string{"nominations", "update"}, flag: "locales", deps: true},
-		{name: "nominations update supplemental materials uris", command: []string{"nominations", "update"}, flag: "supplemental-materials-uris", deps: true},
-		{name: "nominations update in-app events", command: []string{"nominations", "update"}, flag: "in-app-events", deps: true},
-		{name: "nominations update supported territories", command: []string{"nominations", "update"}, flag: "supported-territories", deps: true},
-		{name: "profiles create certificate", command: []string{"profiles", "create"}, flag: "certificate"},
-		{name: "profiles create device", command: []string{"profiles", "create"}, flag: "device"},
-		{name: "win-back offers create price", command: []string{"subscriptions", "offers", "win-back", "create"}, flag: "price", deps: true},
-		{name: "win-back offers create territory", command: []string{"subscriptions", "offers", "win-back", "create"}, flag: "territory", deps: true},
-	}
+// commandsThatOnlyRead are the last words of commands that take a
+// comma-separated flag and change nothing at Apple. A command that lists is
+// recognized by its shape.
+var commandsThatOnlyRead = []string{
+	"view", "info", "overview", "summarizations", "history", "items-list", "submissions-list", "submissions-get", "status", "coverage",
+	"capabilities", "specs", "search", "logs", "query", "metrics", "cohorts", "days", "months", "current", "prices", "price-points",
+	"equalizations", "adjusted-equalizations", "additional-price-tiers", "equalize", "assigned", "image", "placements",
+	"queue-sizes", "queue-requests", "queue-sessions", "experiment-queue-sizes", "experiment-queue-requests",
+	"rule-boolean-results", "rule-number-results", "rule-errors", "classic-matchmaking", "rule-based-matchmaking",
+	"pull", "download", "export", "audit", "plan",
+}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			isolateRepeatedCSVFlagEnv(t)
-
-			args := append([]string{}, test.command...)
-			args = append(args, "--"+test.flag, "ONE", "--"+test.flag, "TWO")
-
-			if test.deps {
-				assertUsageExitWithDeps(t, stubClient(t, asctest.NewRegistry(t)), args, repeatedCSVFlagMessage(test.flag, "ONE", "TWO"))
-			} else {
-				assertUsageExit(t, args, repeatedCSVFlagMessage(test.flag, "ONE", "TWO"))
+// A list flag given twice on a command that writes must not drop the first
+// list. A new list flag is covered without being named here.
+func TestListFlagsOnWritesRejectRepeatedUse(t *testing.T) {
+	d, _, _ := newTestDeps(t, stubClient(t, asctest.NewRegistry(t)))
+	checked := 0
+	var walk func(path string, command *ffcli.Command)
+	walk = func(path string, command *ffcli.Command) {
+		lists := command.Name == "list" || command.Name == "count" || slices.Contains(commandsThatOnlyRead, command.Name)
+		for _, sub := range command.Subcommands {
+			lists = lists || sub.Name == "list"
+			walk(path+" "+sub.Name, sub)
+		}
+		if lists || command.FlagSet == nil {
+			return
+		}
+		command.FlagSet.VisitAll(func(f *flag.Flag) {
+			usage := strings.ToLower(f.Usage)
+			if shared.IsFlagAlias(f) || shared.IsRepeatableFlag(f) || strings.Contains(usage, " file") ||
+				!strings.Contains(usage, "comma-separated") && f.Name != "prices" ||
+				path == "asc apps info edit" && f.Name == "keywords" { // a text sent as written
+				return
+			}
+			checked++
+			if err := f.Value.Set("ONE"); err != nil {
+				t.Errorf("%s --%s: %v", path, f.Name, err)
+			}
+			if err := f.Value.Set("TWO"); err == nil || err.Error() != repeatedCSVFlagMessage(f.Name, "ONE", "TWO") {
+				t.Errorf("%s --%s given twice: err = %v, want a refusal", path, f.Name, err)
 			}
 		})
+	}
+	walk("asc", rootcmd.RootCommandWithDeps("test", d))
+	if checked == 0 {
+		t.Fatal("no list flags found")
 	}
 }
 

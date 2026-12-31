@@ -316,7 +316,7 @@ func readSwapPlacement(ctx context.Context, timeout func(context.Context) (conte
 func creativePlacementDeleteCommand(d *Deps, prefix string) *ffcli.Command {
 	fs := d.NewFlagSet("placements delete", flag.ExitOnError)
 	id := BindResourceIDFlag(fs, "id", "appAssetLibraryPlacements", "Asset library placement ID or API self-link")
-	ids := fs.String("placement-ids", "", "Placement IDs to remove sequentially with DELETE, comma-separated")
+	ids := OnceCSVFlag(fs, "placement-ids", "", "Placement IDs to remove sequentially with DELETE, comma-separated")
 	confirm := fs.Bool("confirm", false, "Confirm removal of these placements")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{

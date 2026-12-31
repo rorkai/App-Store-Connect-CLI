@@ -942,7 +942,7 @@ func newLocalizationsUploadCommand(d *shared.Deps) *ffcli.Command {
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
 	shared.BindFlagAlias(fs, "app-info-id", "app-info")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
-	locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
+	locale := shared.OnceCSVFlag(fs, "locale", "", "Filter by locale(s), comma-separated")
 	path := fs.String("path", "", "Input path (directory or .strings file)")
 	dryRun := fs.Bool("dry-run", false, "Validate file without uploading")
 	output := d.BindOutputFlags(fs)

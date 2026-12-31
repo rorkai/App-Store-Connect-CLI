@@ -83,7 +83,7 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 	buildNumber := fs.String("build-number", "", "CFBundleVersion (required with --pkg; used for build lookup when no artifact is provided)")
 	shared.BindBuildFlagAlias(fs)
 	platform := fs.String("platform", "IOS", "Platform: IOS, MAC_OS, TV_OS, VISION_OS (auto-detected from prebuilt artifacts when omitted)")
-	groupIDs := fs.String("group", "", "Beta group ID(s) or name(s), comma-separated")
+	groupIDs := shared.OnceCSVFlag(fs, "group", "", "Beta group ID(s) or name(s), comma-separated")
 	uploadOnly := fs.Bool("upload-only", false, "Upload the build without adding it to beta groups or submitting beta review")
 	notify := fs.Bool("notify", false, "Request a build-wide tester notification after adding groups")
 	submit := fs.Bool("submit", false, "Submit build for beta app review after adding external groups")
