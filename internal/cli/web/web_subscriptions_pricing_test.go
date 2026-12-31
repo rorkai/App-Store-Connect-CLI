@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -189,5 +190,32 @@ func TestVerifyMonthlyCommitmentBootstrapIgnoresCreatePreserveOption(t *testing.
 	})
 	if err != nil {
 		t.Fatalf("preserveCurrentPrice create option must not be compared with preserved state: %v", err)
+	}
+}
+
+func TestVerifyMonthlyCommitmentBootstrapUsesPacificPricingDate(t *testing.T) {
+	origListAvailability := listWebSubscriptionPlanAvailabilitiesFn
+	origListPrices := listWebSubscriptionPricesFn
+	t.Cleanup(func() {
+		listWebSubscriptionPlanAvailabilitiesFn = origListAvailability
+		listWebSubscriptionPricesFn = origListPrices
+	})
+	listWebSubscriptionPlanAvailabilitiesFn = func(context.Context, *webcore.Client, string) ([]webcore.SubscriptionPlanAvailability, error) {
+		return []webcore.SubscriptionPlanAvailability{{ID: "plan-monthly", PlanType: "MONTHLY", AvailableTerritories: []string{"NOR"}, AvailableTerritoriesLoaded: true}}, nil
+	}
+	listWebSubscriptionPricesFn = func(context.Context, *webcore.Client, string, string) ([]webcore.SubscriptionPrice, error) {
+		return []webcore.SubscriptionPrice{
+			{PlanType: "UPFRONT", Territory: "NOR", PricePointID: "upfront-point", StartDate: "2026-09-30"},
+			{PlanType: "UPFRONT", Territory: "NOR", PricePointID: "upfront-later", StartDate: "2026-10-01"},
+			{PlanType: "MONTHLY", Territory: "NOR", PricePointID: "monthly-point", StartDate: "2026-09-30"},
+			{PlanType: "MONTHLY", Territory: "NOR", PricePointID: "monthly-later", StartDate: "2026-10-01"},
+		}, nil
+	}
+	d, _, _ := newWebTestDeps()
+	d.Now = func() time.Time { return time.Date(2026, 10, 1, 0, 30, 0, 0, time.UTC) }
+	if err := verifyMonthlyCommitmentBootstrap(context.Background(), d, &webcore.Client{}, asc.WebSubscriptionMonthlyCommitmentBootstrapResult{
+		SubscriptionID: "sub-1", Territory: "NOR", PlanAvailabilityID: "plan-monthly", UpfrontPricePointID: "upfront-point", MonthlyPricePointID: "monthly-point",
+	}); err != nil {
+		t.Fatalf("prices in effect on the Pacific date were rejected: %v", err)
 	}
 }
