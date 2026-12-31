@@ -4065,7 +4065,21 @@ func TestResolveCloudKitConsoleSessionKeepsTheCachedProvider(t *testing.T) {
 	}
 }
 
+func TestWebCommandRefusesBlankPublicProviderID(t *testing.T) {
+	d, _, stderr := newWebTestDeps()
+	cmd := newWebAppsDeleteCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--app", "1234567890", "--dry-run", "--public-provider-id", ""}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Exec(context.Background(), nil); !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr.String(), "--public-provider-id must not be empty") {
+		t.Fatalf("err=%v stderr=%q, want a usage error", err, stderr.String())
+	}
+}
+
 func TestWebAuthLoginChecksPublicProviderIDBeforeSignIn(t *testing.T) {
+	for _, name := range []string{"ASC_WEB_BROKER_URL", "ASC_WEB_BROKER_TOKEN", webTwoFactorMethodEnv, webTwoFactorPhoneIDEnv} {
+		t.Setenv(name, "")
+	}
 	errReached := errors.New("sign-in reached")
 	original := resolveSessionWithoutPersistFn
 	t.Cleanup(func() { resolveSessionWithoutPersistFn = original })
