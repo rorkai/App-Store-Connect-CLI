@@ -30,6 +30,7 @@ type betaTestersCSVRow struct {
 	lastName   string
 	groups     []string // raw group values (names or IDs), trimmed
 	wholeGroup string   // possible single name in a legacy comma-delimited cell
+	groupList  string   // semicolon-delimited groups cell as written
 	failure    string   // validation error reported when the import reaches this row
 }
 
@@ -57,6 +58,8 @@ func newBetaTestersExportCommand(d *shared.Deps) *ffcli.Command {
 CSV format:
   email,first_name,last_name,groups
   - groups are semicolon-delimited when present (for fastlane compatibility)
+  - a group is written as its ID when its name is not unique, contains a
+    semicolon, or is part of another group's name that contains one
   - a cell whose first character would start a spreadsheet formula (=, +, -, @)
     is prefixed with a single quote so spreadsheet software treats it as text
   - when escaping is needed, an _asc_formula_escaping provenance column is
@@ -308,6 +311,8 @@ CSV formats accepted:
 
 Installed Version and Install Date columns are accepted and ignored.
 Groups are semicolon-delimited in canonical import/export files.
+A group whose name contains a semicolon must be given by its ID; a row that
+spells out such a name fails instead of being split into other groups.
 Without a semicolon, an existing group name containing commas matches as a whole.
 Otherwise, commas separate group selectors.
 Exports that neutralize spreadsheet formulas include an _asc_formula_escaping
@@ -787,7 +792,48 @@ func (r *betaGroupResolver) exportValueForID(groupID string) string {
 	if name == "" || !r.uniqueNameByID[groupID] {
 		return groupID
 	}
+	for _, other := range r.byID {
+		if strings.Contains(other, ";") && groupListContains(other, name, shared.NormalizeBetaGroupName) {
+			return groupID
+		}
+	}
 	return name
+}
+
+// semicolonGroupsIn describes the groups whose names contain a semicolon and are
+// spelled out in a semicolon-delimited cell. As in matchBetaGroupID, a name
+// written exactly wins over one that differs in spacing. planned is a group the
+// import would create, or empty.
+func (r *betaGroupResolver) semicolonGroupsIn(cell, planned string) []string {
+	exact := func(name string) string { return name }
+	for _, normalize := range []func(string) string{exact, shared.NormalizeBetaGroupName} {
+		var found []string
+		for _, id := range r.sortedGroupIDs {
+			if name := r.byID[id]; strings.Contains(name, ";") && groupListContains(cell, name, normalize) {
+				found = append(found, fmt.Sprintf("%q (ID %s)", name, id))
+			}
+		}
+		if strings.Contains(planned, ";") && groupListContains(cell, planned, normalize) {
+			found = append(found, fmt.Sprintf("%q (not created yet; create it first to get its ID)", planned))
+		}
+		if len(found) > 0 {
+			return found
+		}
+	}
+	return nil
+}
+
+// groupListContains reports whether the semicolon-delimited list holds the
+// parts of name in a row.
+func groupListContains(list, name string, normalize func(string) string) bool {
+	parts, want := strings.Split(list, ";"), strings.Split(name, ";")
+	same := func(a, b string) bool { return strings.EqualFold(normalize(a), normalize(b)) }
+	for i := 0; i+len(want) <= len(parts); i++ {
+		if slices.EqualFunc(parts[i:i+len(want)], want, same) {
+			return true
+		}
+	}
+	return false
 }
 
 func fetchExistingTestersByEmail(ctx context.Context, d *shared.Deps, client *asc.Client, appIDs []string, rows []betaTestersCSVRow, fields ...string) (map[string]*asc.BetaTesterResponse, error) {
@@ -1216,6 +1262,7 @@ func (row *betaTestersCSVRow) setGroupCell(value string) {
 	if strings.Contains(trimmed, ";") {
 		// Prefer semicolon when present to preserve commas inside group names.
 		splitOn = ";"
+		row.groupList = trimmed
 	} else if strings.Contains(trimmed, ",") {
 		row.wholeGroup = trimmed
 	}
