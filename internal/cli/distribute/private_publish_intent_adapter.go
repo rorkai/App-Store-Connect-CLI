@@ -439,7 +439,9 @@ func validatePrivateIntentDestinationURL(raw, key string, binding privatePublish
 	}
 	wantHost := base.Host
 	wantPath := "/" + binding.Bucket + "/" + key
-	if binding.AddressingStyle == "virtual" {
+	// The S3 client addresses a bucket by path when its name cannot be part of
+	// a TLS host name, such as one with a dot.
+	if binding.AddressingStyle == "virtual" && !strings.EqualFold(parsed.Host, base.Host) {
 		wantHost = binding.Bucket + "." + base.Hostname()
 		if base.Port() != "" {
 			wantHost += ":" + base.Port()

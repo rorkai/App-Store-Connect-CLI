@@ -123,6 +123,31 @@ func TestS3StorePathStyleConditionalUploadsAndPrivateVerification(t *testing.T) 
 	}
 }
 
+func TestSavedLinksOfABucketWithADotMatchVirtualAddressing(t *testing.T) {
+	t.Setenv("ASC_S3_ACCESS_KEY_ID", "test-access")
+	t.Setenv("ASC_S3_SECRET_ACCESS_KEY", "test-secret")
+	t.Setenv("ASC_S3_SESSION_TOKEN", "")
+	const endpoint = "https://s3.us-east-1.amazonaws.com"
+	store, _, err := NewS3Store(context.Background(), S3StoreConfig{
+		Endpoint: endpoint, Region: "us-east-1", Bucket: "builds.example", AddressingStyle: "virtual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := store.PresignGet(context.Background(), "app/a.ipa", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := PublishReceipt{Access: AccessPrivate, DownloadEndpoint: endpoint, Bucket: "builds.example", AddressingStyle: "virtual"}
+	if err := linkMatchesDestination(link, "app/a.ipa", receipt); err != nil {
+		t.Fatalf("own link %s: %v", safeURLForError(link), err)
+	}
+	receipt.Bucket = "other.example"
+	if err := linkMatchesDestination(link, "app/a.ipa", receipt); err == nil {
+		t.Fatal("accepted a link to another bucket")
+	}
+}
+
 func TestPrivatePublishStopsAfterS3HeadMatchesButFetchedBodyIsCorrupt(t *testing.T) {
 	t.Setenv("ASC_S3_ACCESS_KEY_ID", "test-access")
 	t.Setenv("ASC_S3_SECRET_ACCESS_KEY", "test-secret")

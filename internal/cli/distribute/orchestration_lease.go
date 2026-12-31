@@ -95,6 +95,12 @@ func acquireDistributionRunLease(ctx context.Context, d *shared.Deps, stateDir, 
 		_ = lease.close()
 		return nil, nil, err
 	}
+	// Creating the run may have stopped before every directory existed.
+	if err := ensureDistributionRunScaffold(stateDir, runID); err != nil {
+		_ = releaseLock()
+		_ = lease.close()
+		return nil, nil, err
+	}
 	if err := lease.pinSubtrees(distributionRunScaffoldDirectories()...); err != nil {
 		_ = releaseLock()
 		_ = lease.close()

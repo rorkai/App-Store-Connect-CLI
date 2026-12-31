@@ -97,6 +97,21 @@ func TestDistributionRunPathLeaseRejectsEveryScaffoldSubtreeReplacement(t *testi
 	}
 }
 
+func TestAcquireDistributionRunLeaseCompletesInterruptedRunCreation(t *testing.T) {
+	stateDir := filepath.Join(t.TempDir(), "runs")
+	runID := "drun_0123456789abcdef0123456789abcdef"
+	if err := createDistributionRunDirectory(stateDir, runID); err != nil {
+		t.Fatal(err)
+	}
+	_, closeLease, err := acquireDistributionRunLease(context.Background(), newDistributeTestDeps(), stateDir, runID)
+	if err != nil {
+		t.Fatalf("lease of an incomplete run: %v", err)
+	}
+	if err := closeLease(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAcquireDistributionRunLeaseRejectsReplacementDuringLockAcquisition(t *testing.T) {
 	stateDir := filepath.Join(t.TempDir(), "runs")
 	runID := "drun_0123456789abcdef0123456789abcdef"

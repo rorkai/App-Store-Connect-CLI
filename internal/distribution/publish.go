@@ -53,7 +53,9 @@ const (
 	ContentTypeManifest = "application/xml"
 	ContentTypeHTML     = "text/html; charset=utf-8"
 	maxLinkLifetime     = 7 * 24 * time.Hour
-	maxDescriptorBytes  = 1 << 20
+	// storedIPACheckLifetime covers starting one download from storage.
+	storedIPACheckLifetime = 5 * time.Minute
+	maxDescriptorBytes     = 1 << 20
 )
 
 var ErrObjectVerificationMismatch = errors.New("published object verification mismatch")
@@ -554,6 +556,13 @@ func Publish(ctx context.Context, ipa io.ReadSeeker, descriptor PreparedDescript
 		if !canReplace || !errors.Is(verifyErr, ErrObjectVerificationMismatch) {
 			return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("verify IPA: %w", verifyErr)
 		}
+		if options.Access == AccessPublic {
+			// The public URL can be served by a CDN, so its answer does not
+			// prove that the stored object is corrupt.
+			if err := confirmStoredIPACorrupt(ctx, options, ipaVerification, ipaKey); err != nil {
+				return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("verify IPA: %w; %w", verifyErr, err)
+			}
+		}
 		if _, err := ipa.Seek(0, io.SeekStart); err != nil {
 			return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("rewind IPA for conditional replacement: %w", err)
 		}
@@ -644,6 +653,24 @@ func Publish(ctx context.Context, ipa io.ReadSeeker, descriptor PreparedDescript
 		receipt.PublicBaseURL = publicBase.String()
 	}
 	return receipt, sensitive, nil
+}
+
+// confirmStoredIPACorrupt reads the IPA from the object store itself. It
+// returns nil only when that copy is wrong too.
+func confirmStoredIPACorrupt(ctx context.Context, options PublishOptions, verification VerifyRequest, key string) error {
+	storedURL, err := options.Store.PresignGet(ctx, key, storedIPACheckLifetime)
+	if err == nil {
+		verification.URL = storedURL
+		err = options.Verifier.Verify(ctx, verification)
+	}
+	switch {
+	case err == nil:
+		return errors.New("the stored IPA is intact and was not replaced; check the content type and cache of the server behind the public base URL")
+	case errors.Is(err, ErrObjectVerificationMismatch):
+		return nil
+	default:
+		return fmt.Errorf("the stored IPA could not be checked and was not replaced: %w", err)
+	}
 }
 
 // Reverify checks a stored publication against clock: the saved profile and
@@ -821,6 +848,12 @@ func linkMatchesDestination(rawURL, key string, receipt PublishReceipt) error {
 		expectedHost := receipt.Bucket + "." + base.Hostname()
 		if base.Port() != "" {
 			expectedHost += ":" + base.Port()
+		}
+		// The S3 client addresses a bucket by path when its name cannot be
+		// part of a TLS host name, such as one with a dot.
+		if strings.EqualFold(parsed.Host, base.Host) {
+			expectedHost = base.Host
+			expectedPath = "/" + receipt.Bucket + "/" + key
 		}
 		if !strings.EqualFold(parsed.Host, expectedHost) {
 			return fmt.Errorf("does not match configured virtual-host download endpoint")
