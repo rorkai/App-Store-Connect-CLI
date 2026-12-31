@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -400,6 +401,22 @@ func TestRunAppsCreateOmittingAccessFlagsKeepsCreateBody(t *testing.T) {
 }
 
 func TestRunAppsCreateLimitedAccessReceiptUsesRereadNotRequest(t *testing.T) {
+	t.Run("grant listed after a delay", func(t *testing.T) {
+		testRunAppsCreateLimitedAccessReread(t, []string{"user-9", "user-1"}, 2, "")
+	})
+	t.Run("grant never listed", func(t *testing.T) {
+		testRunAppsCreateLimitedAccessReread(t, []string{"user-9"}, 3, "does not list it for the requested users: user-1")
+	})
+	t.Run("second read refused", func(t *testing.T) {
+		testRunAppsCreateLimitedAccessReread(t, []string{"user-9", ""}, 2, "requested users: user-1; the last check failed")
+	})
+}
+
+// testRunAppsCreateLimitedAccessReread grants user-1 access while the list of
+// users names each entry of listed in turn, repeating the last one. An empty
+// entry is a refused read.
+func testRunAppsCreateLimitedAccessReread(t *testing.T, listed []string, wantReads int, wantErr string) {
+	t.Helper()
 	origResolve := resolveAppCreateSessionFn
 	t.Cleanup(func() {
 		resolveAppCreateSessionFn = origResolve
@@ -425,6 +442,7 @@ func TestRunAppsCreateLimitedAccessReceiptUsesRereadNotRequest(t *testing.T) {
 
 	fixture := handlertest.New(t)
 	var visibleAppsPosted bool
+	reads := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/users/user-1":
@@ -439,7 +457,13 @@ func TestRunAppsCreateLimitedAccessReceiptUsesRereadNotRequest(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"data":[{"type":"users","id":"user-9","attributes":{"username":"nine@example.com"}}],"links":{}}`))
+			userID := listed[min(reads, len(listed)-1)]
+			reads++
+			if userID == "" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":[{"type":"users","id":"` + userID + `","attributes":{"username":"nine@example.com"}}],"links":{}}`))
 		default:
 			fixture.Respond(w, "unexpected request: %s %s", req.Method, req.URL.Path)
 		}
@@ -451,6 +475,11 @@ func TestRunAppsCreateLimitedAccessReceiptUsesRereadNotRequest(t *testing.T) {
 	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
 	d, depsStdout, depsStderr := newWebTestDeps()
 	d.Client = client
+	d.After = func(time.Duration) <-chan time.Time {
+		fire := make(chan time.Time, 1)
+		fire <- time.Now()
+		return fire
+	}
 	var err error
 	stdout, _ := runWithWebTestDeps(depsStdout, depsStderr, func() {
 		err = RunAppsCreate(context.Background(), d, AppsCreateRunOptions{
@@ -463,8 +492,11 @@ func TestRunAppsCreateLimitedAccessReceiptUsesRereadNotRequest(t *testing.T) {
 			Output:   "json",
 		})
 	})
-	if err != nil {
-		t.Fatalf("RunAppsCreate error: %v", err)
+	if (wantErr == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), wantErr) {
+		t.Fatalf("RunAppsCreate error = %v, want %q", err, wantErr)
+	}
+	if reads != wantReads {
+		t.Fatalf("user list reads = %d, want %d", reads, wantReads)
 	}
 	if len(createBodies) != 1 || createBodies[0] != frozenWebAppCreateRequestBody {
 		t.Fatalf("create body = %v, want captured contract", createBodies)
@@ -483,8 +515,12 @@ func TestRunAppsCreateLimitedAccessReceiptUsesRereadNotRequest(t *testing.T) {
 	if receipt.Access != "limited" {
 		t.Fatalf("access = %q, want limited from re-read", receipt.Access)
 	}
-	if len(receipt.Users) != 1 || receipt.Users[0] != "user-9" {
-		t.Fatalf("users = %v, want [user-9] from re-read", receipt.Users)
+	want := listed[len(listed)-1]
+	if want == "" {
+		want = listed[len(listed)-2]
+	}
+	if len(receipt.Users) != 1 || receipt.Users[0] != want {
+		t.Fatalf("users = %v, want [%s] from re-read", receipt.Users, want)
 	}
 }
 

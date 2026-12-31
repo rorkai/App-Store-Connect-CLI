@@ -235,13 +235,13 @@ func resolveBuildSelectionScope(ctx context.Context, stderr io.Writer, resolveAp
 		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
-	resolvedAppID := resolveApp(opts.AppID)
-	if resolvedAppID == "" {
+	selector := appSelectorWith(resolveApp, opts.AppID)
+	if selector.Value == "" {
 		return nil, requiredFlagErrorTo(stderr, "--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	lookupCtx, lookupCancel := contextWithTimeout(ctx)
-	resolvedAppID, err := ResolveAppIDWithLookup(lookupCtx, client, resolvedAppID)
+	resolvedAppID, err := ResolveScopedAppID(lookupCtx, client, selector)
 	lookupCancel()
 	if err != nil {
 		return nil, err

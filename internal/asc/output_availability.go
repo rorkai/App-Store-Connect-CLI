@@ -35,6 +35,7 @@ type AvailabilityRemoveFromSaleResult struct {
 	AlreadyUnavailableTerritories     int                           `json:"alreadyUnavailableTerritories"`
 	VerifiedUnavailableTerritories    int                           `json:"verifiedUnavailableTerritories"`
 	FailedTerritories                 []string                      `json:"failedTerritories"`
+	VerificationError                 string                        `json:"verificationError,omitempty"`
 	PlatformListingsVerified          bool                          `json:"platformListingsVerified"`
 	PlatformListingsVerificationError string                        `json:"platformListingsVerificationError,omitempty"`
 	RemovedPlatformListings           []AvailabilityPlatformListing `json:"removedPlatformListings,omitempty"`
@@ -57,7 +58,7 @@ func availabilityPlatformsResultRows(result *AvailabilityPlatformsResult) ([]str
 }
 
 func availabilityRemoveFromSaleResultRows(result *AvailabilityRemoveFromSaleResult) ([]string, [][]string) {
-	return []string{"Field", "Value"}, [][]string{
+	rows := [][]string{
 		{"App ID", result.AppID},
 		{"Availability ID", result.AvailabilityID},
 		{"Status", result.Status},
@@ -71,6 +72,10 @@ func availabilityRemoveFromSaleResultRows(result *AvailabilityRemoveFromSaleResu
 		{"Platform listings verification error", result.PlatformListingsVerificationError},
 		{"Removed platform listings", availabilityPlatformListingSummary(result.RemovedPlatformListings)},
 	}
+	if result.VerificationError != "" {
+		rows = append(rows, []string{"Verification error", result.VerificationError})
+	}
+	return []string{"Field", "Value"}, rows
 }
 
 func availabilityPlatformListingSummary(listings []AvailabilityPlatformListing) string {

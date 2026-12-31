@@ -23,6 +23,8 @@ func TestRunSubscriptionsSetupMissingMetadataReportsBlockersAsExpectedNegative(t
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/1111111111/subscriptionGroups":
+			fmt.Fprint(w, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}],"links":{"next":""}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionGroups/group-1/subscriptions":
 			fmt.Fprint(w, `{"data":[],"links":{"next":""}}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptions":
@@ -63,7 +65,7 @@ func TestRunSubscriptionsSetupMissingMetadataReportsBlockersAsExpectedNegative(t
 	stdout, stderr := captureCommandOutput(t, func() {
 		if code := Run([]string{
 			"subscriptions", "setup",
-			"--app", "app-1",
+			"--app", "1111111111",
 			"--group-id", "group-1",
 			"--reference-name", "Pro Monthly",
 			"--product-id", "com.example.pro.monthly",

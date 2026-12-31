@@ -197,12 +197,30 @@ func TestReadCommandsPrintAppleNullAndEmptyAttributes(t *testing.T) {
 	}
 }
 
-func TestReviewsSummarizationsPrintsOnlyWhatAppleSent(t *testing.T) {
-	const resource = `{"type":"customerReviewSummarizations","id":"sum-1","attributes":{"text":"Useful app"},"links":{"self":"https://api.appstoreconnect.apple.com/v1/customerReviewSummarizations/sum-1"}}`
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/100000001/customerReviewSummarizations", "filter[platform]=IOS", "fields[customerReviewSummarizations]=text"), asctest.JSON(http.StatusOK, `{"data":[`+resource+`],"links":{}}`))
-	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "reviews", "summarizations", "--app", "100000001", "--platform", "IOS", "--fields", "text", "--output", "json")
-	if err != nil || !strings.Contains(stdout, resource) {
-		t.Fatalf("err=%v stdout=%s, want the resource as Apple sent it: %s", err, stdout, resource)
+func TestReadCommandsAddNothingAppleDidNotSend(t *testing.T) {
+	tests := []struct {
+		args     []string
+		path     string
+		query    []string
+		wantData string
+	}{
+		{[]string{"devices", "list", "--fields", "name"}, "/v1/devices", []string{"fields[devices]=name"}, `[{"type":"devices","id":"res-1","attributes":{"name":"Phone"}}]`},
+		{[]string{"merchant-ids", "list", "--fields", "name"}, "/v1/merchantIds", []string{"fields[merchantIds]=name"}, `[{"type":"merchantIds","id":"res-1","attributes":{"name":"Shop"}}]`},
+		{[]string{"pass-type-ids", "list", "--fields", "name"}, "/v1/passTypeIds", []string{"fields[passTypeIds]=name"}, `[{"type":"passTypeIds","id":"res-1","attributes":{"name":"Pass"}}]`},
+		{[]string{"reviews", "summarizations", "--app", "100000001", "--platform", "IOS", "--fields", "text"}, "/v1/apps/100000001/customerReviewSummarizations", []string{"filter[platform]=IOS", "fields[customerReviewSummarizations]=text"}, `[{"type":"customerReviewSummarizations","id":"res-1","attributes":{"text":"Useful app"},"links":{"self":"https://api.appstoreconnect.apple.com/v1/customerReviewSummarizations/res-1"}}]`},
+		{[]string{"categories", "parent", "--category-id", "GAMES"}, "/v1/appCategories/GAMES/parent", nil, `null`},
+	}
+	for _, test := range tests {
+		t.Run(test.args[0], func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET(test.path, test.query...), asctest.JSON(http.StatusOK, `{"data":`+test.wantData+`,"links":{}}`))
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), append(test.args, "--output", "json")...)
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if !strings.Contains(stdout, `"data":`+test.wantData+`,`) {
+				t.Fatalf("stdout = %s, want data %s", stdout, test.wantData)
+			}
+		})
 	}
 }

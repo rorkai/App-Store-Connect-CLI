@@ -3,6 +3,7 @@ package appleads
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -57,6 +58,9 @@ func (c *Client) paginatePlatformChangeHistoryDetail(ctx context.Context, spec E
 		var document map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &document); err != nil {
 			return nil, fmt.Errorf("parse paginated change-history response: %w", err)
+		}
+		if document == nil {
+			return nil, errors.New("parse paginated change-history response: response is null")
 		}
 		var page platformPaginatedEnvelope
 		if err := json.Unmarshal(raw, &page); err != nil {

@@ -24,6 +24,8 @@ type signingResignOptions struct {
 	ProfilesManifestPath string
 	RebaseTeamClaims     bool
 	BundleID             string
+	Version              string
+	BuildNumber          string
 }
 
 func newSigningResignCommand(d *shared.Deps) *ffcli.Command {
@@ -35,12 +37,14 @@ func newSigningResignCommand(d *shared.Deps) *ffcli.Command {
 	profilesManifestPath := fs.String("profiles-manifest", "", "Path to the strict bundle-to-profile manifest (required)")
 	rebaseTeamClaims := fs.Bool("rebase-team-claims", false, "Rebase allowlisted team-prefix claims; changing KVS selects a different data namespace")
 	bundleID := fs.String("bundle-id", "", "New main app bundle identifier; nested identifiers move from OLD. to NEW.")
+	version := fs.String("version", "", "New version (CFBundleShortVersionString) for the app and every nested app target")
+	buildNumber := fs.String("build-number", "", "New build number (CFBundleVersion) for the app and every nested app target")
 	format := shared.BindOutputFlagsWith(fs, "format", d.DefaultOutputFormat(), "Output format: json, table, markdown")
 	shared.DeclareCommandRuntimeRequirements(fs, shared.CommandRuntimeRequirements{Host: "darwin", Tools: []string{"security", "codesign"}, ToolCoverage: "partial"})
 
 	return &ffcli.Command{
 		Name:       "resign",
-		ShortUsage: "asc signing resign --ipa PATH --output PATH --identity PATH --profiles-manifest PATH [--rebase-team-claims] [--bundle-id ID] [flags]",
+		ShortUsage: "asc signing resign --ipa PATH --output PATH --identity PATH --profiles-manifest PATH [--rebase-team-claims] [--bundle-id ID] [--version VERSION] [--build-number NUMBER] [flags]",
 		ShortHelp:  "Re-sign an existing iOS IPA with complete nested-target profile mappings.",
 		LongHelp: `Re-sign an existing iOS IPA into a new destination.
 
@@ -67,8 +71,15 @@ App Clip targets, nested identifiers outside that prefix, and watch keys that
 do not name the old identifier they belong to are refused. Other Info.plist
 values that contain the old identifier, such as URL schemes, are unchanged.
 
-Example:
-  asc signing resign --ipa ./App.ipa --output ./artifacts/App-resigned.ipa --identity ./signing/distribution.p12 --identity-password-file ./secrets/p12-password --profiles-manifest ./signing/profiles.json --format json`,
+Use --version and --build-number, alone or together, to change
+CFBundleShortVersionString and CFBundleVersion without a rebuild. The main app
+and every extension, watch app, and App Clip in it get the same value.
+Frameworks keep their own versions. A version compiled into the app's code or
+a script bundle stays as it was. Check the new IPA with asc validate ipa.
+
+Examples:
+  asc signing resign --ipa ./App.ipa --output ./artifacts/App-resigned.ipa --identity ./signing/distribution.p12 --identity-password-file ./secrets/p12-password --profiles-manifest ./signing/profiles.json --format json
+  asc signing resign --ipa ./App.ipa --output ./artifacts/App-2.1.ipa --identity ./signing/distribution.p12 --profiles-manifest ./signing/profiles.json --version 2.1 --build-number 43`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -99,6 +110,14 @@ Example:
 			if bundleIDSet && strings.TrimSpace(*bundleID) == "" {
 				return d.InvalidUsageError("--bundle-id must not be empty")
 			}
+			for _, item := range []struct{ name, value string }{
+				{"version", *version},
+				{"build-number", *buildNumber},
+			} {
+				if shared.FlagProvided(fs, item.name) && strings.TrimSpace(item.value) == "" {
+					return d.InvalidUsageError("--" + item.name + " must not be empty")
+				}
+			}
 			if _, err := shared.ValidateOutputFormat(*format.Output, *format.Pretty); err != nil {
 				return d.UsageErr(err)
 			}
@@ -110,6 +129,8 @@ Example:
 				ProfilesManifestPath: *profilesManifestPath,
 				RebaseTeamClaims:     *rebaseTeamClaims,
 				BundleID:             *bundleID,
+				Version:              strings.TrimSpace(*version),
+				BuildNumber:          strings.TrimSpace(*buildNumber),
 			})
 			if err != nil {
 				if isSigningResignUsageError(err) {

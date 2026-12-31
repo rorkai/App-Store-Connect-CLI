@@ -270,6 +270,56 @@ func TestGetCredentialsPrefersGlobalConfigOverSameNamedKeychainProfile(t *testin
 	}
 }
 
+// The implicit default has to be the credential that auth status marks as the
+// default, or a command writes to an app the user did not choose.
+func TestGetCredentialsImplicitDefaultMatchesListedDefault(t *testing.T) {
+	for _, test := range []struct {
+		name, keychainProfile, wantKey string
+	}{
+		{"same name in both stores", "work", "CONFIG_KEY"},
+		{"two profiles without a default", "other", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+			t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "0")
+			t.Cleanup(SetKeyringForTest(keyring.NewArrayKeyring(nil)))
+			credentials := testCredentials(t)
+			for _, profile := range []string{test.keychainProfile, "removed"} {
+				credentials.KeyID = "KEYCHAIN_KEY"
+				if err := StoreCredentials(profile, credentials); err != nil {
+					t.Fatal(err)
+				}
+			}
+			credentials.KeyID = "CONFIG_KEY"
+			credentials.PrivateKeyPath = "/config/SubscriptionKey.p8"
+			if err := StoreCredentialsConfig("work", credentials); err != nil {
+				t.Fatal(err)
+			}
+			if err := SetDefaultCredentials("removed"); err != nil {
+				t.Fatal(err)
+			}
+			if err := RemoveCredentials("removed"); err != nil {
+				t.Fatal(err)
+			}
+
+			listedKey := ""
+			listed, err := ListCredentials()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, credential := range listed {
+				if credential.IsDefault {
+					listedKey = credential.KeyID
+				}
+			}
+			resolved, _, err := GetCredentialsWithSource("")
+			if listedKey != test.wantKey || resolved.KeyID != test.wantKey || (test.wantKey == "") != errors.Is(err, ErrCredentialsNotFound) {
+				t.Fatalf("resolved key %q (%v), listed default %q, want %q", resolved.KeyID, err, listedKey, test.wantKey)
+			}
+		})
+	}
+}
+
 func TestGetCredentialsPreservesInvalidFallbackConfigError(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -557,11 +607,51 @@ func TestStoreCredentialsConfigAtStoresAbsoluteKeyPath(t *testing.T) {
 	}
 }
 
+// A repo config hides the global entry here, but other folders still use it.
+func TestStoreCredentialsReportsOldGlobalEntryThatStays(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory mode that stops this user from writing")
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "0")
+	t.Cleanup(SetKeyringForTest(keyring.NewArrayKeyring(nil)))
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	credentials := testCredentials(t)
+	credentials.PrivateKeyPath = "/old/SubscriptionKey.p8"
+	for path, name := range map[string]string{globalPath: "Work", filepath.Join(repo, ".asc", "config.json"): "Other"} {
+		if err := StoreCredentialsConfigAt(name, credentials, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(repo)
+	globalDir := filepath.Dir(globalPath)
+	if err := os.Remove(globalPath + ".lock"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(globalDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(globalDir, 0o700) })
+
+	err = StoreCredentials("Work", credentials)
+	if stored, ok := errors.AsType[*auth.DefaultProfileSaveError](err); !ok || !stored.ConfigEntryKept || !strings.Contains(err.Error(), globalPath) {
+		t.Fatalf("StoreCredentials() error = %v, want the entry kept in %s", err, globalPath)
+	}
+}
+
 func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs a directory mode that stops this user from writing")
 	}
-	for name, olderEntry := range map[string]bool{"no config entry": false, "older config entry": true} {
+	for name, older := range map[string][]string{
+		"no config entry": nil, "older config entry": {"Work", "Other"}, "older default entry": {"Other", "Work"},
+	} {
+		olderEntry := len(older) > 0
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "0")
 			configDir := filepath.Join(t.TempDir(), "config")
@@ -577,11 +667,10 @@ func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) 
 			}
 			credentials.KeyID = "OLDKEY"
 			if olderEntry {
-				if err := StoreCredentialsConfig("Work", credentials); err != nil {
-					t.Fatal(err)
-				}
-				if err := StoreCredentialsConfig("Other", credentials); err != nil {
-					t.Fatal(err)
+				for _, profile := range older {
+					if err := StoreCredentialsConfig(profile, credentials); err != nil {
+						t.Fatal(err)
+					}
 				}
 				// Leave no lock file, so that the update below has to create it.
 				if err := os.Remove(filepath.Join(configDir, "config.json.lock")); err != nil {

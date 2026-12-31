@@ -295,7 +295,7 @@ func SetVersion(ctx context.Context, opts SetVersionOptions) (*SetVersionResult,
 		return nil, err
 	}
 	if structured {
-		return project.setVersion(opts)
+		return project.setVersion(ctx, opts)
 	}
 	err = fmt.Errorf("%w: selected Xcode configurations do not resolve both MARKETING_VERSION and CURRENT_PROJECT_VERSION", errStructuredVersionUnavailable)
 	if strings.TrimSpace(opts.Target) != "" || strings.TrimSpace(opts.Configuration) != "" {
@@ -450,7 +450,7 @@ func BumpVersion(ctx context.Context, opts BumpVersionOptions) (*BumpVersionResu
 		if err != nil {
 			return nil, err
 		}
-		updated, err := project.setVersion(setOptions)
+		updated, err := project.setVersion(ctx, setOptions)
 		if err != nil {
 			return nil, err
 		}

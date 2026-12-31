@@ -52,7 +52,7 @@ func newWebAppsAvailabilityCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web apps availability create", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
-	territory := fs.String("territory", "", "Initial available territories (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
+	territory := shared.OnceCSVFlag(fs, "territory", "", "Initial available territories (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
 	var availableInNewTerritories shared.OptionalBool
 	fs.Var(&availableInNewTerritories, "available-in-new-territories", "Set availability for new territories: true or false")
 	authFlags := bindWebSessionFlags(fs)

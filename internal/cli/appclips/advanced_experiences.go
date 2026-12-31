@@ -153,7 +153,7 @@ Examples:
 				paginateOpts := append(opts, asc.Limit[asc.AppClipAdvancedExperiencesOption](200))
 				firstPage, err := client.GetAppClipAdvancedExperiences(requestCtx, appClipValue, paginateOpts...)
 				if err != nil {
-					if asc.IsNotFound(err) {
+					if asc.IsNotFoundWithParent(err, asc.ResourceTypeAppClips) {
 						empty := &asc.AppClipAdvancedExperiencesResponse{Data: []asc.Resource[asc.AppClipAdvancedExperienceAttributes]{}}
 						return d.PrintOutput(empty, *output.Output, *output.Pretty)
 					}
@@ -172,7 +172,7 @@ Examples:
 
 			resp, err := client.GetAppClipAdvancedExperiences(requestCtx, appClipValue, opts...)
 			if err != nil {
-				if asc.IsNotFound(err) {
+				if asc.IsNotFoundWithParent(err, asc.ResourceTypeAppClips) {
 					empty := &asc.AppClipAdvancedExperiencesResponse{Data: []asc.Resource[asc.AppClipAdvancedExperienceAttributes]{}}
 					return d.PrintOutput(empty, *output.Output, *output.Pretty)
 				}

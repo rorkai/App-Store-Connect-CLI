@@ -3,15 +3,19 @@ package signing
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"howett.net/plist"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 const (
@@ -89,14 +93,9 @@ func mapSigningResignBundleIDs(ctx context.Context, tree rootfs.Root, archive si
 // identifier and watch keys, encoded in its original format. Other strings
 // that merely contain the old identifier are deliberately left unchanged.
 func planSigningResignInfoPlist(tree rootfs.Root, target, main signingResignTarget, byPath map[string]signingResignTarget) ([]byte, error) {
-	data, err := tree.ReadFileLimited(filepath.FromSlash(path.Join(target.RelativePath, "Info.plist")), infoplist.MaxBytes)
+	info, format, err := readSigningResignInfoPlist(tree, target)
 	if err != nil {
-		return nil, fmt.Errorf("read Info.plist: %w", err)
-	}
-	var info map[string]any
-	format, err := plist.Unmarshal(data, &info)
-	if err != nil {
-		return nil, fmt.Errorf("decode Info.plist")
+		return nil, err
 	}
 	if plistString(info["CFBundleIdentifier"]) != target.SourceBundleID {
 		return nil, fmt.Errorf("bundle identifier in Info.plist changed during planning")
@@ -114,11 +113,64 @@ func planSigningResignInfoPlist(tree rootfs.Root, target, main signingResignTarg
 			}
 		}
 	}
+	return encodeSigningResignInfoPlist(info, format)
+}
+
+// readSigningResignInfoPlist decodes the target's planned Info.plist, or the
+// one in the tree when nothing has planned a change yet.
+func readSigningResignInfoPlist(tree rootfs.Root, target signingResignTarget) (map[string]any, int, error) {
+	data := target.InfoPlistData
+	if data == nil {
+		var err error
+		data, err = tree.ReadFileLimited(filepath.FromSlash(path.Join(target.RelativePath, "Info.plist")), infoplist.MaxBytes)
+		if err != nil {
+			return nil, 0, fmt.Errorf("read Info.plist: %w", err)
+		}
+	}
+	var info map[string]any
+	format, err := plist.Unmarshal(data, &info)
+	if err != nil {
+		return nil, 0, fmt.Errorf("decode Info.plist")
+	}
+	return info, format, nil
+}
+
+// encodeSigningResignInfoPlist encodes info and reads the result back. The
+// plist library cannot write every value it can read, such as a date in the
+// year 4001 in a binary plist, so a value that would change is refused.
+func encodeSigningResignInfoPlist(info map[string]any, format int) ([]byte, error) {
 	encoded, err := plist.MarshalIndent(info, format, "\t")
 	if err != nil {
 		return nil, fmt.Errorf("encode Info.plist: %w", err)
 	}
+	var written map[string]any
+	if _, err := plist.Unmarshal(encoded, &written); err != nil {
+		return nil, fmt.Errorf("decode the new Info.plist")
+	}
+	for _, key := range slices.Sorted(maps.Keys(info)) {
+		if !sameSigningResignPlistValue(info[key], written[key]) {
+			return nil, signingResignUsage(fmt.Errorf("the Info.plist key %q cannot be written back unchanged; --bundle-id, --version, and --build-number do not support this IPA", validation.ShortIPAValue(key)))
+		}
+	}
 	return encoded, nil
+}
+
+// sameSigningResignPlistValue compares decoded plist values. Rewriting a
+// binary date can move it by less than a microsecond.
+func sameSigningResignPlistValue(left, right any) bool {
+	switch left := left.(type) {
+	case map[string]any:
+		right, ok := right.(map[string]any)
+		return ok && maps.EqualFunc(left, right, sameSigningResignPlistValue)
+	case []any:
+		right, ok := right.([]any)
+		return ok && slices.EqualFunc(left, right, sameSigningResignPlistValue)
+	case time.Time:
+		right, ok := right.(time.Time)
+		return ok && left.Sub(right).Abs() < time.Millisecond
+	default:
+		return reflect.DeepEqual(left, right)
+	}
 }
 
 // rewriteSigningResignWatchKey points a watch key at owner's new identifier

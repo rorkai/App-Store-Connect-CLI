@@ -284,7 +284,7 @@ Examples:
 func extendAllSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("storekit subscriptions extend-all", flag.ExitOnError)
 	product := fs.String("product-id", "", "Auto-renewable subscription product ID (not its App Store Connect resource ID)")
-	countries := fs.String("storefront-country-codes", "", "Optional comma-separated three-letter storefront codes; omit for all eligible storefronts")
+	countries := shared.OnceCSVFlag(fs, "storefront-country-codes", "", "Optional comma-separated three-letter storefront codes; omit for all eligible storefronts")
 	extension := bindExtensionFlags(fs)
 	flags := bindServerWriteFlags(d, fs)
 	return documentedLeafCommand(d, "extend-all", "asc storekit subscriptions extend-all --product-id PRODUCT --days DAYS --reason CODE --request-id UUID --environment ENV --confirm [flags]", "Request renewal extensions for all eligible subscribers of a product.",

@@ -26,6 +26,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/workflow"
 )
 
 const (
@@ -567,6 +568,7 @@ func extractWebhookServeEventMetadata(header http.Header, payload []byte) (strin
 
 func runWebhookExecCommand(ctx context.Context, command string, payload []byte, extraStripKeys ...string) error {
 	cmd := webhookExecCommand(ctx, command)
+	workflow.ConfigureProcessTree(cmd)
 	cmd.Env = shared.SanitizedExecEnvironment(extraStripKeys...)
 	cmd.Stdin = bytes.NewReader(payload)
 	cmd.Stdout = io.Discard

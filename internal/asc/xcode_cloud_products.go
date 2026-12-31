@@ -49,6 +49,7 @@ type CiProductResource struct {
 	ID            string                  `json:"id"`
 	Attributes    CiProductAttributes     `json:"attributes"`
 	Relationships *CiProductRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage         `json:"links,omitempty"`
 
 	attributesDecoded bool
 	attributesPresent bool
@@ -63,6 +64,7 @@ func (r *CiProductResource) UnmarshalJSON(data []byte) error {
 		ID            string                  `json:"id"`
 		Attributes    json.RawMessage         `json:"attributes"`
 		Relationships *CiProductRelationships `json:"relationships,omitempty"`
+		Links         json.RawMessage         `json:"links,omitempty"`
 	}
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
@@ -72,6 +74,7 @@ func (r *CiProductResource) UnmarshalJSON(data []byte) error {
 		Type:              decoded.Type,
 		ID:                decoded.ID,
 		Relationships:     decoded.Relationships,
+		Links:             decoded.Links,
 		attributesDecoded: true,
 		attributesPresent: decoded.Attributes != nil,
 		attributesNull:    bytes.Equal(bytes.TrimSpace(decoded.Attributes), []byte("null")),
@@ -103,11 +106,13 @@ func (r CiProductResource) MarshalJSON() ([]byte, error) {
 		ID            string                  `json:"id"`
 		Attributes    json.RawMessage         `json:"attributes,omitempty"`
 		Relationships *CiProductRelationships `json:"relationships,omitempty"`
+		Links         json.RawMessage         `json:"links,omitempty"`
 	}{
 		Type:          r.Type,
 		ID:            r.ID,
 		Attributes:    attributes,
 		Relationships: r.Relationships,
+		Links:         r.Links,
 	})
 }
 

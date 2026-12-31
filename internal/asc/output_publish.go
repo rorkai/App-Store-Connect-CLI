@@ -15,6 +15,25 @@ type TestNotesRecovery struct {
 	Arguments      []string `json:"arguments"`
 }
 
+// TestNotesSaveResult reports What to Test notes written in several languages.
+type TestNotesSaveResult struct {
+	BuildID string `json:"buildId"`
+	// SavedLocales have the notes, FailedLocales do not, and the notes of
+	// UnconfirmedLocales were sent without a confirming answer.
+	SavedLocales       []string `json:"savedLocales"`
+	FailedLocales      []string `json:"failedLocales,omitempty"`
+	UnconfirmedLocales []string `json:"unconfirmedLocales,omitempty"`
+}
+
+func testNotesSaveResultRows(result *TestNotesSaveResult) ([]string, [][]string) {
+	return []string{"Build ID", "Saved", "Not Saved", "Unconfirmed"}, [][]string{{
+		result.BuildID,
+		strings.Join(result.SavedLocales, ", "),
+		strings.Join(result.FailedLocales, ", "),
+		strings.Join(result.UnconfirmedLocales, ", "),
+	}}
+}
+
 // TestFlightNotificationRecovery reports an unresolved notification outcome.
 type TestFlightNotificationRecovery struct {
 	BuildID string `json:"buildId"`

@@ -2343,6 +2343,11 @@ func (c *Client) sendRequest(client *http.Client, ctx context.Context, method, f
 	appleRequestID := extractAppleRequestID(resp.Header)
 	correlationKey := strings.TrimSpace(resp.Header.Get("X-Apple-Jingle-Correlation-Key"))
 
+	// A redirect that turns a write into a GET, for example to a sign-in page,
+	// answers a different request.
+	if resp.StatusCode < 400 && resp.Request != nil && resp.Request.Method != method {
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("the %s request was redirected to another page instead of answered; the web session may have ended", method)}
+	}
 	if resp.StatusCode >= 400 {
 		apiErr := &APIError{
 			Status:         resp.StatusCode,

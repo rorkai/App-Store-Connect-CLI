@@ -25,6 +25,15 @@ type RunOptions struct {
 	// exported before the run: the process environment and every workflow,
 	// step, and parameter value override them.
 	FileEnv map[string]string
+	// FlagEnv holds the root flags of this run as the variables a child asc
+	// reads. It overrides the process environment and FileEnv; workflow, step,
+	// and parameter values override it.
+	FlagEnv map[string]string
+	// RootFlags are the quoted root flags the printed resume command repeats.
+	// OmitResumeCommand is set when they cannot be quoted, because a command
+	// without them would use another account.
+	RootFlags         []string
+	OmitResumeCommand bool
 	// EnvFiles are the paths FileEnv was loaded from, in order. The resume
 	// command names them again, because their values are not persisted.
 	EnvFiles     []string
@@ -183,6 +192,7 @@ func Run(ctx context.Context, def *Definition, opts RunOptions) (*RunResult, err
 			fileEnv[k] = v
 		}
 	}
+	fileEnv = mergeEnv(fileEnv, opts.FlagEnv)
 	opts.FileEnv = fileEnv
 
 	r, err := newRunner(def, opts, result)
@@ -725,7 +735,9 @@ func (r *runner) markFailure(err error, failedStep string) {
 
 	if r.hasRecoverableState() {
 		r.result.Recoverable = true
-		r.result.Resume = &ResumeInfo{Command: r.resumeCommand()}
+		if !r.opts.OmitResumeCommand {
+			r.result.Resume = &ResumeInfo{Command: r.resumeCommand()}
+		}
 	}
 }
 
@@ -821,7 +833,7 @@ func (r *runner) resumeCommand() string {
 		return ""
 	}
 
-	parts := []string{"asc"}
+	parts := append([]string{"asc"}, r.opts.RootFlags...)
 	if readonly.Enabled() {
 		parts = append(parts, "--"+readonly.FlagName)
 	}

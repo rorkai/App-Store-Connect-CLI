@@ -1371,3 +1371,70 @@ func TestReviewDetailsCreateExistingDetailHintNamesTheRetry(t *testing.T) {
 	checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
 		[]string{"--if-exists update", "--if-exists skip"}, []string{"version-1", "Reviewer notes", "555 0100", "The given app version"})
 }
+
+func TestVersionsCreateIfExistsUpdateRefusesSelfCopyBeforeWriting(t *testing.T) {
+	_, _, seen, runErr := runIfExistsCommand(t, []string{
+		"versions", "create", "--app", "app-1", "--version", "2.0.0", "--platform", "IOS",
+		"--copy-metadata-from", "2.0.0", "--copyright", "new", "--if-exists", "update", "--output", "json",
+	}, func(req ifExistsRequest) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodPost && req.Path == "/v1/appStoreVersions":
+			return jsonResponse(http.StatusConflict, versionsDuplicate409)
+		case req.Method == http.MethodGet && req.Path == "/v1/apps/app-1/appStoreVersions":
+			return jsonResponse(http.StatusOK, existingVersionsList)
+		default:
+			return jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-existing","attributes":{"versionString":"2.0.0","platform":"IOS"}}}`)
+		}
+	})
+	if runErr == nil {
+		t.Fatal("run error = nil, want the version refused as its own source")
+	}
+	for _, req := range seen {
+		if req.Method == http.MethodPatch {
+			t.Fatalf("requests = %+v, want nothing changed before the refusal", seen)
+		}
+	}
+}
+
+func TestVersionsCreatePrintsReceiptWhenMetadataCopyPartlyFails(t *testing.T) {
+	localizations := func(prefix string) string {
+		return `{"data":[{"type":"appStoreVersionLocalizations","id":"` + prefix + `-en","attributes":{"locale":"en-US","description":"English"}},{"type":"appStoreVersionLocalizations","id":"` + prefix + `-de","attributes":{"locale":"de-DE","description":"Deutsch"}}]}`
+	}
+	stdout, _, _, runErr := runIfExistsCommand(t, []string{
+		"versions", "create", "--app", "app-1", "--version", "2.0.0", "--platform", "IOS",
+		"--copy-metadata-from", "1.9.0", "--output", "json",
+	}, func(req ifExistsRequest) (*http.Response, error) {
+		switch req.Method + " " + req.Path {
+		case "POST /v1/appStoreVersions":
+			return jsonResponse(http.StatusCreated, `{"data":{"type":"appStoreVersions","id":"version-new","attributes":{"versionString":"2.0.0","platform":"IOS"}}}`)
+		case "GET /v1/apps/app-1/appStoreVersions":
+			return jsonResponse(http.StatusOK, sourceVersionsList)
+		case "GET /v1/appStoreVersions/version-source/appStoreVersionLocalizations":
+			return jsonResponse(http.StatusOK, localizations("source"))
+		case "GET /v1/appStoreVersions/version-new/appStoreVersionLocalizations":
+			return jsonResponse(http.StatusOK, localizations("new"))
+		case "PATCH /v1/appStoreVersionLocalizations/new-en":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"new-en","attributes":{"locale":"en-US"}}}`)
+		case "PATCH /v1/appStoreVersionLocalizations/new-de":
+			return jsonResponse(http.StatusConflict, versionsState409)
+		default:
+			return nil, errors.New("unexpected request " + req.Method + " " + req.Path)
+		}
+	})
+	if !errors.Is(runErr, asc.ErrConflict) {
+		t.Fatalf("run error = %v, want the failed locale's conflict", runErr)
+	}
+	var receipt struct {
+		ID           string `json:"id"`
+		MetadataCopy struct {
+			CopiedLocaleNames []string `json:"copiedLocaleNames"`
+			FailedLocales     []string `json:"failedLocales"`
+		} `json:"metadataCopy"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatalf("stdout = %q, want one receipt: %v", stdout, err)
+	}
+	if receipt.ID != "version-new" || strings.Join(receipt.MetadataCopy.CopiedLocaleNames, ",") != "en-US" || strings.Join(receipt.MetadataCopy.FailedLocales, ",") != "de-DE" {
+		t.Fatalf("receipt = %+v, want version-new with en-US copied and de-DE failed", receipt)
+	}
+}

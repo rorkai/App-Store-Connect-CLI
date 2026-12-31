@@ -252,6 +252,46 @@ func TestMetadataKeywordsImportReusesExistingAliasLocaleFile(t *testing.T) {
 	}
 }
 
+func TestMetadataKeywordsImportKeepsPendingFieldClears(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "version", "1.2.3", "ja.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"keywords":null,"promotionalText":null,"supportUrl":"https://example.com"}`), 0o644); err != nil {
+		t.Fatalf("write localization: %v", err)
+	}
+	inputPath := filepath.Join(t.TempDir(), "keywords.txt")
+	if err := os.WriteFile(inputPath, []byte("sushi"), 0o644); err != nil {
+		t.Fatalf("write input: %v", err)
+	}
+
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+	captureOutput(t, func() {
+		if err := root.Parse([]string{
+			"metadata", "keywords", "import",
+			"--dir", dir,
+			"--version", "1.2.3",
+			"--locale", "ja",
+			"--input", inputPath,
+		}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		if err := root.Run(context.Background()); err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+	})
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read localization: %v", err)
+	}
+	if want := `{"keywords":"sushi","promotionalText":null,"supportUrl":"https://example.com"}`; string(data) != want {
+		t.Fatalf("localization = %s, want %s", data, want)
+	}
+}
+
 func TestMetadataKeywordsImportTextNormalizesMixedSeparatorsAndDuplicates(t *testing.T) {
 	dir := t.TempDir()
 	inputPath := filepath.Join(t.TempDir(), "keywords.txt")
@@ -485,6 +525,7 @@ func TestMetadataKeywordsImportReadsProviderInput(t *testing.T) {
 	}{
 		{name: "text with a byte order mark", format: "text", input: bom + "habit tracker,mood journal", wantLocale: "en-US"},
 		{name: "quoted csv header with a byte order mark", format: "csv", input: bom + "\"locale\",\"keywords\"\nfr-FR,\"habit tracker,mood journal\"\n", wantLocale: "fr-FR"},
+		{name: "csv blank lang cell before a language cell", format: "csv", input: "lang,language,keywords\n,fr-FR,\"habit tracker,mood journal\"\n", wantLocale: "fr-FR"},
 		{name: "json with a byte order mark", format: "json", input: bom + `[{"locale":"fr-FR","keywords":"habit tracker,mood journal"}]`, wantLocale: "fr-FR"},
 		{name: "json language field", format: "json", input: `[{"language":"fr-FR","keywords":"habit tracker,mood journal"}]`, wantLocale: "fr-FR"},
 		{name: "json lang field", format: "json", input: `{"lang":"fr-FR","keywords":"habit tracker,mood journal"}`, wantLocale: "fr-FR"},

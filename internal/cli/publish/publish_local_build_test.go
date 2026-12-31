@@ -1495,13 +1495,13 @@ var publishTestFlightLocalBuildArgs = []string{
 }
 
 const (
-	publishGroup1BetaGroupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"group-1","isInternalGroup":false}}]}`
+	publishGroup1BetaGroupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"group-1","isInternalGroup":false,"publicLinkEnabled":true}}]}`
 	publishBuildNotFoundBody    = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-123'"}]}`
 	publishNotFoundBody         = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`
 )
 
 var (
-	publishListExternalBetaGroups = publishRequest{http.MethodGet, "/v1/apps/app-123/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`}
+	publishListExternalBetaGroups = publishRequest{http.MethodGet, "/v1/apps/app-123/betaGroups", http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false,"publicLinkEnabled":true}}]}`}
 	publishListGroup1BetaGroups   = publishRequest{http.MethodGet, "/v1/apps/app-123/betaGroups", http.StatusOK, publishGroup1BetaGroupsBody}
 
 	publishAttachToPreparedVersion = []publishRequest{
@@ -2020,7 +2020,7 @@ func TestPublishTestflightRefreshesRequestContextAroundProcessingWait(t *testing
 	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/betaGroups":
-			return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta","isInternalGroup":false}}]}`)
+			return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta","isInternalGroup":false,"publicLinkEnabled":true}}]}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/builds/build-42/relationships/betaGroups":
 			deadline, ok := req.Context().Deadline()
 			if !ok || time.Until(deadline) < 350*time.Millisecond {
