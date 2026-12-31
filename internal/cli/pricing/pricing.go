@@ -942,6 +942,8 @@ Examples:
 Note:
   This command only updates an existing app availability. If the app has no
   availability record yet, use "asc pricing availability create" first.
+  An edit that would leave a live app unavailable in every territory is
+  refused; use "asc pricing availability remove-from-sale" for that.
   If --available-in-new-territories is supplied, it verifies the existing
   policy; Apple does not expose an update operation for that setting. If
   Apple rejects public-API bootstrap, authenticate with
