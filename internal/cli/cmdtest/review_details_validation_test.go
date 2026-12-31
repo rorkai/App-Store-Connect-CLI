@@ -434,7 +434,7 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 }
 
 func TestReviewDetailsCreateSelectedAppWritesOnceAfterOwnershipCheck(t *testing.T) {
-	t.Setenv("ASC_APP_ID", "100000001")
+	t.Setenv("ASC_APP_ID", "200000002")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusOK,
@@ -443,7 +443,7 @@ func TestReviewDetailsCreateSelectedAppWritesOnceAfterOwnershipCheck(t *testing.
 		`{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"contactFirstName":"Dev","contactPhone":"+1 408 555 0100"}}}`))
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg),
-		"review", "details-create", "--version-id", "version-1",
+		"review", "details-create", "--app", "100000001", "--version-id", "version-1",
 		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
