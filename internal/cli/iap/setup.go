@@ -672,6 +672,7 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			return failIAPSetupStep(result, iapSetupStepSetAvailability, err, "failed to set availability")
 		}
 		result.AvailabilityID = strings.TrimSpace(availabilityResp.Data.ID)
+		opts.AvailableInNewGiven = true // The create sent it, so the readback has to match.
 		result.Steps = append(result.Steps, iapSetupStepResult{
 			Name:   iapSetupStepSetAvailability,
 			Status: "completed",

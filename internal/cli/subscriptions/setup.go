@@ -1057,6 +1057,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				return result, fmt.Errorf("subscriptions setup: failed to set availability: %w", err)
 			}
 			result.AvailabilityID = strings.TrimSpace(availabilityResp.Data.ID)
+			opts.AvailableInNewGiven = true // The create sent it, so the readback has to match.
 			result.Steps = append(result.Steps, subscriptionsSetupStepResult{
 				Name:    subscriptionsSetupStepSetAvailability,
 				Status:  "completed",
