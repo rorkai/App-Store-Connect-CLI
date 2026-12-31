@@ -362,6 +362,11 @@ func TestBuildsExpireAllVersionUsageErrors(t *testing.T) {
 		wantStderr string
 	}{
 		{
+			name:       "several apps",
+			args:       []string{"builds", "expire-all", "--app", "111,222", "--keep-latest", "1", "--confirm"},
+			wantStderr: `--app takes one value, not a comma-separated list: "111,222"`,
+		},
+		{
 			name:       "missing confirm",
 			args:       []string{"builds", "expire-all", "--app", "app-1", "--version", "1.2.3", "--keep-latest", "1"},
 			wantStderr: "Error: --confirm is required unless --dry-run is set\n",
