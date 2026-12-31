@@ -1161,6 +1161,26 @@ func (project *structuredVersionProject) keepsRequestedValue(configuration *vers
 	return err == nil && value == requested[setting]
 }
 
+// xcconfigKeepsInheritedValue reports whether the configuration's xcconfig still
+// yields the requested value once the project level provides it.
+func (project *structuredVersionProject) xcconfigKeepsInheritedValue(configuration *versionConfiguration, setting string, requested map[string]string) bool {
+	path, err := project.fileReferencePath(configuration.baseReferenceID)
+	if err != nil {
+		return false
+	}
+	resolved, err := resolveXCConfigSetting(path, setting, xcconfigResolveOptions{
+		base:     xcconfigResolvedValue{value: requested[setting], path: project.projectFilePath, found: true},
+		identify: stableXCConfigIdentify(),
+	})
+	if err != nil || !resolved.found {
+		return false
+	}
+	project.requestedReferences = requested
+	defer func() { project.requestedReferences = nil }()
+	value, _, err := project.expandSettingReferences(configuration, resolved.value, map[string]bool{setting: true})
+	return err == nil && value == requested[setting]
+}
+
 func (project *structuredVersionProject) setVersion(ctx context.Context, opts SetVersionOptions) (*SetVersionResult, error) {
 	validation, err := project.validateSetVersion(opts)
 	if err != nil {
@@ -1241,8 +1261,9 @@ func (project *structuredVersionProject) setVersion(ctx context.Context, opts Se
 				}
 			}
 
-			// The configuration's own xcconfig assignment outranks the project's.
-			if !configuration.projectLevel && len(assignmentFiles) == 0 {
+			// The configuration's own xcconfig assignment outranks the project's
+			// unless it inherits from it.
+			if !configuration.projectLevel && (len(assignmentFiles) == 0 || project.xcconfigKeepsInheritedValue(configuration, requested.name, requestedValues)) {
 				ancestor := project.projectConfiguration(configuration.name)
 				if ancestor != nil && selectedIDs[ancestor.id] && configurationProvidesScheduledSetting(ancestor, requested.name, configFiles, fileIdentities, xcconfigMutations) {
 					handled[configuration.id] = true

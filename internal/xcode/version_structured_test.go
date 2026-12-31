@@ -526,6 +526,31 @@ func TestStructuredVersion_ConfigurationScopeOverridesSharedTargetXCConfig(t *te
 	}
 }
 
+func TestStructuredVersion_ConfigurationScopeKeepsXCConfigInheritance(t *testing.T) {
+	project := writeStructuredVersionProject(t, true)
+	path := filepath.Join(project, "project.pbxproj")
+	configs := filepath.Join(filepath.Dir(project), "Configs")
+	writeSigningSettingsTestFile(t, filepath.Join(configs, "Project.xcconfig"), "CURRENT_PROJECT_VERSION = 42\n")
+	writeSigningSettingsTestFile(t, filepath.Join(configs, "Shared.xcconfig"), "CURRENT_PROJECT_VERSION = $(inherited)\n")
+	contents := strings.Replace(mustReadVersionTestFile(t, path),
+		"/* Project Release */ = {isa = XCBuildConfiguration;",
+		"/* Project Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = BBBBBBBBBBBBBBBBBBBBBBBB;", 1)
+	contents = strings.Replace(contents, "objects = {",
+		"objects = {\n\t\tBBBBBBBBBBBBBBBBBBBBBBBB = {isa = PBXFileReference; path = Configs/Project.xcconfig; sourceTree = SOURCE_ROOT; };", 1)
+	writeSigningSettingsTestFile(t, path, contents)
+
+	result, err := SetVersion(t.Context(), SetVersionOptions{ProjectDir: project, Configuration: "Release", BuildNumber: "43"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsVersionChange(result.Changes, "App", "Release", currentProjectSetting, "pbxproj") {
+		t.Fatalf("edit replaced inheritance with an override: %#v", result.Changes)
+	}
+	if got := mustReadVersionTestFile(t, filepath.Join(configs, "Project.xcconfig")); got != "CURRENT_PROJECT_VERSION = 43\n" {
+		t.Fatalf("project xcconfig = %q", got)
+	}
+}
+
 func TestStructuredVersion_CombinedEditKeepsRequestedMarketingVersion(t *testing.T) {
 	project := writeStructuredVersionProject(t, false)
 	path := filepath.Join(project, "project.pbxproj")
