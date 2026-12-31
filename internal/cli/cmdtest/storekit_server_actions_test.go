@@ -210,7 +210,7 @@ func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 	}{
 		{"app transaction required", []string{"app-transactions", "view"}, "--transaction-id is required"},
 		{"token original required", []string{"transactions", "set-account-token", "--app-account-token", id, "--confirm"}, "--original-transaction-id is required"},
-		{"token uuid", []string{"transactions", "set-account-token", "--original-transaction-id", "1", "--app-account-token", "bad", "--confirm"}, "--app-account-token must be a UUID"},
+		{"token uuid", []string{"transactions", "set-account-token", "--original-transaction-id", "1", "--app-account-token", "x" + id + "y", "--confirm"}, "--app-account-token must be a UUID"},
 		{"token confirm", []string{"transactions", "set-account-token", "--original-transaction-id", "1", "--app-account-token", id}, "--confirm is required"},
 		{"finish confirm", []string{"transactions", "finish", "--transaction-id", "1"}, "--confirm is required"},
 		{"consent required", []string{"transactions", "send-consumption", "--transaction-id", "1", "--delivery-status", "DELIVERED", "--sample-content-provided", "false", "--confirm"}, "--customer-consented must be explicitly true"},

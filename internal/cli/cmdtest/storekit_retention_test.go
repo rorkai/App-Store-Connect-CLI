@@ -212,7 +212,7 @@ func TestStoreKitPerformanceWaitReturnsErrorForFailedTest(t *testing.T) {
 	if runErr == nil || !strings.Contains(runErr.Error(), `performance test "request-1" failed`) {
 		t.Fatalf("run error = %v", runErr)
 	}
-	if stderr != "" || !strings.Contains(stdout, `"result":"FAIL"`) {
+	if stderr != "" || strings.TrimSpace(stdout) != `{"numPending":0,"requestId":"request-1","result":"FAIL","successRate":90}` {
 		t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
 	}
 }
