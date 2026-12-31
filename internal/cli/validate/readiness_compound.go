@@ -239,7 +239,7 @@ func fetchAppInfoData(ctx context.Context, client *asc.Client, appID string, age
 		return appInfoReadinessData{}, fmt.Errorf("failed to select app info: %w", shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppInfoError(appID, "", asc.AppInfoCandidates(response.Data))))
 	}
 
-	if len(response.Data) == 0 {
+	if len(response.Data) == 0 || (len(response.Data) == 1 && strings.TrimSpace(response.Data[0].ID) == "") {
 		return appInfoReadinessData{}, fmt.Errorf("failed to select app info for app")
 	}
 
@@ -328,8 +328,12 @@ func resolveAppInfoDetails(ctx context.Context, client *asc.Client, result *appI
 				return fmt.Errorf("failed to fetch app info localizations: %w", err)
 			}
 			if err := asc.PaginateEach(taskCtx, localizationsResponse, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+				scopedURL, err := asc.ScopedContinuationURL(nextURL, fmt.Sprintf("/v1/appInfos/%s/appInfoLocalizations", appInfoID))
+				if err != nil {
+					return nil, err
+				}
 				return doReadinessRequest(taskCtx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
-					return client.GetAppInfoLocalizations(requestCtx, appInfoID, asc.NextURL[asc.AppInfoLocalizationsOption](nextURL))
+					return client.GetAppInfoLocalizations(requestCtx, appInfoID, asc.NextURL[asc.AppInfoLocalizationsOption](scopedURL))
 				})
 			}, func(page asc.PaginatedResponse) error {
 				typed, ok := page.(*asc.AppInfoLocalizationsResponse)
