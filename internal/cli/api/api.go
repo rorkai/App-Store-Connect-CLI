@@ -507,7 +507,7 @@ func relatedPathHint(method, path, key, relationship string) string {
 }
 
 // relatedCommand returns the asc api command that reads relationship on its
-// own path, and whether that path is a collection with pages. It returns no
+// own path, or the native command for one of unservedPaths, and whether that path is a collection with pages. It returns no
 // command when the index has no such path, when asc api cannot read it, when
 // Apple requires a query parameter, or when the shell cannot take the path. A
 // name that only fills an {id} segment does not count.
@@ -524,6 +524,10 @@ func relatedCommand(path, relationship string) (command string, pages bool) {
 			return "", false
 		}
 		pages = pages || param.Name == "limit"
+	}
+	if slices.Contains(unservedPaths, endpoint.Path) {
+		command, _ = matchCommand(firstClassCommands, http.MethodGet, path+"/"+relationship)
+		return command, pages
 	}
 	quoted, ok := shared.ShellQuote(path + "/" + relationship)
 	if !ok {
@@ -939,10 +943,20 @@ var firstClassCommands = map[string]string{
 	"GET /v2/inAppPurchases/{id}/appStoreReviewScreenshot":        "asc iap review-screenshots view --iap-id {id}",
 	"GET /v2/inAppPurchases/{id}/iapPriceSchedule":                "asc iap pricing schedules view --iap-id {id}",
 	"GET /v2/inAppPurchases/{id}/inAppPurchaseAvailability":       "asc iap pricing availability view --iap-id {id}",
+
+	"GET /v1/apps/{id}/appEncryptionDeclarations": "asc encryption declarations list --app {id}",
+	"GET /v1/bundleIds/{id}/app":                  "asc bundle-ids app view --id {id}",
+}
+
+// unservedPaths lists indexed GET paths that App Store Connect answers with
+// PATH_ERROR (docs/API_NOTES.md). Each has a command in firstClassCommands.
+var unservedPaths = []string{
+	"/v1/apps/{id}/appEncryptionDeclarations",
+	"/v1/bundleIds/{id}/app",
 }
 
 // requestError suggests a lookup for an uncertain build trigger. For rejected
-// requests, it points to the native command and any conflicting members.
+// requests and paths App Store Connect does not serve, it points to the native command and any conflicting members.
 func requestError(err error, method, path, command string) error {
 	if errors.Is(err, asc.ErrRawPaginationNotCollection) {
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--paginate")
@@ -955,11 +969,20 @@ func requestError(err error, method, path, command string) error {
 	if method == http.MethodPost && path == "/v1/ciBuildRuns" && status >= http.StatusInternalServerError {
 		return xcodecloud.RawTriggerError(err)
 	}
-	if status != http.StatusBadRequest && status != http.StatusConflict && status != http.StatusUnprocessableEntity {
+	unserved := status == http.StatusNotFound && slices.Contains(apiErr.AllCodes, "PATH_ERROR")
+	if !unserved && status != http.StatusBadRequest && status != http.StatusConflict && status != http.StatusUnprocessableEntity {
 		return err
 	}
 	// The JSON envelope's hint carries no Apple text or request values.
 	var hint, recovery []string
+	if unserved {
+		reason := "App Store Connect does not serve this path, so the same request fails again."
+		if _, indexed, matchErr := schema.MatchOperation(method, path); matchErr == nil && indexed {
+			reason = "App Store Connect does not serve this path, although Apple's schema lists it, so the same request fails again."
+		}
+		hint = append(hint, reason)
+		recovery = append(recovery, reason)
+	}
 	if status == http.StatusConflict {
 		var rejected []string
 		for _, entry := range apiErr.Entries {

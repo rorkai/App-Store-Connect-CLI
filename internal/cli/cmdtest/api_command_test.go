@@ -848,9 +848,9 @@ func TestAPIPaginateMergesCollectionPages(t *testing.T) {
 
 func TestAPIPaginateRejectsNonCollectionResponse(t *testing.T) {
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/1", "include=builds"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"1"}}`))
+	reg.Register(asctest.GET("/v1/apps/1", "include=builds,appEncryptionDeclarations"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"1"}}`))
 
-	args := []string{"api", "GET", "/v1/apps/1", "--query", "include=builds", "--paginate"}
+	args := []string{"api", "GET", "/v1/apps/1", "--query", "include=builds,appEncryptionDeclarations", "--paginate"}
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
 	if code != rootcmd.ExitError {
 		t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitError)
@@ -858,7 +858,7 @@ func TestAPIPaginateRejectsNonCollectionResponse(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
-	if !strings.Contains(stderr, "Omit --paginate. To read every page of builds, run asc api GET /v1/apps/1/builds --paginate.") {
+	if !strings.Contains(stderr, "Omit --paginate. To read every page of builds, run asc api GET /v1/apps/1/builds --paginate. To read every page of appEncryptionDeclarations, run asc encryption declarations list --app 1 --paginate.") {
 		t.Fatalf("stderr = %q, want the request that has pages", stderr)
 	}
 	if !strings.Contains(stderr, "--paginate requires a collection response with a data array") {
@@ -1139,6 +1139,7 @@ func TestAPIFullURLStaysOnItsHost(t *testing.T) {
 func TestAPINamesTheFirstClassCommand(t *testing.T) {
 	const declaration = `{"data":{"type":"ageRatingDeclarations","id":"D1","attributes":{"socialMedia":true}}}`
 	const conflict = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"socialMedia requires userGeneratedContent.","source":{"pointer":"/data/attributes/socialMedia"}}]}`
+	const pathError = `{"errors":[{"status":"404","code":"PATH_ERROR","title":"The URL path is not valid","detail":"The relationship 'appEncryptionDeclarations' does not exist"}]}`
 	patch := []string{"api", "PATCH", "/v1/ageRatingDeclarations/D1", "--confirm", "--body", declaration}
 	tests := []struct {
 		name       string
@@ -1172,6 +1173,14 @@ func TestAPINamesTheFirstClassCommand(t *testing.T) {
 			response:   asctest.JSON(http.StatusConflict, conflict),
 			wantCode:   rootcmd.ExitConflict,
 			wantStderr: `"hint":"Resending the same request conflicts again; read the resource's current state and fix the request first. Use ` + "`asc age-rating edit --id ID`" + `."`,
+		},
+		{
+			name:       "path App Store Connect does not serve",
+			args:       []string{"api", "GET", "/v1/apps/123/appEncryptionDeclarations"},
+			matcher:    asctest.GET("/v1/apps/123/appEncryptionDeclarations"),
+			response:   asctest.JSON(http.StatusNotFound, pathError),
+			wantCode:   rootcmd.ExitNotFound,
+			wantStderr: "Error: api: The URL path is not valid: The relationship 'appEncryptionDeclarations' does not exist\nHint: App Store Connect does not serve this path, although Apple's schema lists it, so the same request fails again. Use `asc encryption declarations list --app 123`.\n",
 		},
 	}
 	for _, test := range tests {
