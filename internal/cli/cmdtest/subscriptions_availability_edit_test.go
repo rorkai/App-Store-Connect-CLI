@@ -36,7 +36,7 @@ func TestSubscriptionsAvailabilityEditKeepsNewTerritoriesSetting(t *testing.T) {
 			if test.status != 0 {
 				reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"), asctest.JSON(test.status, test.body))
 			}
-			if test.status == http.StatusNotFound {
+			if test.status == http.StatusNotFound && test.body != missing {
 				reg.Register(asctest.GET("/v1/subscriptions/8000000001"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{}}}`))
 			}
 			if !test.usage {
