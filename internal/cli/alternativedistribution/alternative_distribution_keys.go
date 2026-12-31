@@ -124,6 +124,13 @@ Examples:
 					return fmt.Errorf("alternative-distribution keys create: %w", err)
 				}
 			}
+			if holdsPrivateKey(keyValue) {
+				source := "--public-key"
+				if keyPath != "" {
+					source = "--public-key-path"
+				}
+				return d.InvalidInputErrorf("alternative-distribution keys create: %s holds a private key; pass its public key, which openssl pkey -in PRIVATE_KEY -pubout -out public.pem writes", source)
+			}
 
 			client, err := d.Client()
 			if err != nil {
