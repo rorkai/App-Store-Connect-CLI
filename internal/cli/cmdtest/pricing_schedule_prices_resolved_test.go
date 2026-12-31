@@ -111,27 +111,29 @@ func TestPricingScheduleManualPricesResolvedJSON(t *testing.T) {
 func TestPricingScheduleResolvedWarnsAboutUnreadablePrices(t *testing.T) {
 	setupAuth(t)
 	empty := `{"data":[],"links":{}}`
-	prices := appPricesBody(
-		appPriceResource("old-price", "pp-paid", "2024-01-01", ""),
-		appPriceResource("new-price", "pp-missing", "2025-01-01", ""),
-		`{"type":"appPrices","id":"opaque-price","attributes":{"manual":true}}`,
-	)
-	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if strings.HasSuffix(req.URL.Path, "/automaticPrices") {
-			return jsonHTTPResponse(http.StatusOK, empty), nil
-		}
-		return jsonHTTPResponse(http.StatusOK, prices), nil
-	}))
+	for _, pricePointID := range []string{"pp-missing", "pp-no-amount"} {
+		prices := appPricesBody(
+			appPriceResource("old-price", "pp-paid", "2024-01-01", ""),
+			appPriceResource("new-price", pricePointID, "2025-01-01", ""),
+			`{"type":"appPrices","id":"opaque-price","attributes":{"manual":true}}`,
+		)
+		asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(req.URL.Path, "/automaticPrices") {
+				return jsonHTTPResponse(http.StatusOK, empty), nil
+			}
+			return jsonHTTPResponse(http.StatusOK, prices), nil
+		}))
 
-	stdout, stderr, err := runCommand(t, []string{"pricing", "schedule", "manual-prices", "--schedule", "schedule-1", "--resolved", "--output", "json"})
-	if err != nil {
-		t.Fatalf("run error: %v", err)
-	}
-	if strings.TrimSpace(stdout) != `{"prices":[]}` {
-		t.Fatalf("stdout = %q, want no replaced price reported as current", stdout)
-	}
-	if want := `Warning: could not read price "new-price", "opaque-price"; the list may be incomplete`; strings.TrimSpace(stderr) != want {
-		t.Fatalf("stderr = %q, want %q", stderr, want)
+		stdout, stderr, err := runCommand(t, []string{"pricing", "schedule", "manual-prices", "--schedule", "schedule-1", "--resolved", "--output", "json"})
+		if err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+		if strings.TrimSpace(stdout) != `{"prices":[]}` {
+			t.Fatalf("%s: stdout = %q, want no replaced price reported as current", pricePointID, stdout)
+		}
+		if want := `Warning: could not read price "new-price", "opaque-price"; the list may be incomplete`; strings.TrimSpace(stderr) != want {
+			t.Fatalf("%s: stderr = %q, want %q", pricePointID, stderr, want)
+		}
 	}
 }
 
