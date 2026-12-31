@@ -1492,7 +1492,6 @@ const (
 
 	profilesBundleHint            = "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	testFlightReviewBuildHint     = "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
-	reviewAttachmentsVersionHint  = "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
 	iapPriceScheduleTerritoryHint = "Omit --territory: the price lists have no territory filter. Pass --resolved for the current price per territory."
 )
 
@@ -1537,7 +1536,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc localizations update", "title"}:                                           "Pass --name for app-info localization titles (with --type app-info), or --whats-new / --description for version updates.",
 	{"asc localizations update", "release-notes"}:                                   "Pass --whats-new for release notes on version localizations (or --promotional-text for promotional copy).",
 	{"asc pricing territories list", "app"}:                                         "Territories are global in App Store Connect; omit --app for asc pricing territories list. For an app's available territories or prices, run asc pricing availability territory-availabilities --app APP_ID, asc pricing current --app APP_ID, or asc pricing price-points --app APP_ID.",
-	{"asc pricing availability territory-availabilities", "territory"}:              "Omit --territory: asc pricing availability territory-availabilities lists every territory availability of the app (pass --paginate for all territories).",
 	{"asc pricing availability territory-availabilities", "cursor"}:                 "Pass the full links.next URL from the previous page with --next URL, or pass --paginate to fetch all pages automatically.",
 	{"asc pricing price-points", "price"}:                                           "Omit --price: asc pricing price-points lists price points by --territory. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table.",
 	{"asc metadata plan", "dry-run"}:                                                "Omit --dry-run: asc metadata plan never writes changes to App Store Connect.",
@@ -1561,6 +1559,7 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc ads auth status", "ads-profile"}:                                          "Omit --ads-profile: asc ads auth status lists every stored Apple Ads profile (add --validate to check each one). To check one profile's access, run asc ads auth discover --ads-profile NAME.",
 	{"asc subscriptions pricing plan-availability show", "plan-type"}:               "Omit --plan-type: show prints every billing plan availability of the subscription. --plan-type selects the plan for asc subscriptions pricing plan-availability set.",
 	{"asc builds groups list", "paginate"}:                                          "asc builds groups list already fetches all required pages; omit --paginate.",
+	{"asc pricing availability view", "territory"}:                                  "Run asc pricing availability territory-availabilities --app APP_ID --territory TERRITORIES to see whether the app is available in a territory.",
 	{"asc pricing availability view", "include"}:                                    "asc pricing availability view has no --include. List territory availabilities with asc pricing availability territory-availabilities --app APP_ID (or --availability AVAILABILITY_ID).",
 	{iapPricingScheduleManualPrices, "include"}:                                     priceScheduleIncludeHint(iapPricingScheduleManualPrices),
 	{iapPricingScheduleAutomaticPrices, "include"}:                                  priceScheduleIncludeHint(iapPricingScheduleAutomaticPrices),
@@ -1590,8 +1589,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc testflight review view", "build-id"}:                             testFlightReviewBuildHint,
 	{"asc testflight feedback list", "build-number"}:                       "Pass --build-id BUILD_ID. Find the build ID with asc builds info --app APP_ID --build-number NUMBER --platform PLATFORM.",
 	{"asc review submissions-get", "app"}:                                  "Pass --id SUBMISSION_ID. Find review submissions with asc review submissions-list --app APP_ID.",
-	{"asc review attachments-list", "version-id"}:                          reviewAttachmentsVersionHint,
-	{"asc review attachments-upload", "version-id"}:                        reviewAttachmentsVersionHint,
 	{"asc review items add", "confirm"}:                                    "Omit --confirm: adding an item does not submit it. To submit, run asc review submissions-submit --id SUBMISSION_ID --confirm.",
 	{"asc profiles list", "bundle"}:                                        profilesBundleHint,
 	{"asc profiles list", "bundle-id"}:                                     profilesBundleHint,

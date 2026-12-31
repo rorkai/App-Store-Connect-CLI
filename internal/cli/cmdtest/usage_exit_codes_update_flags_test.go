@@ -142,7 +142,7 @@ func TestUpdateWithoutUpdateFlagsListsEveryUpdateFlag(t *testing.T) {
 		{
 			name:  "eula update",
 			args:  []string{"eula", "update", "--id", "ID"},
-			flags: "--agreement-text, --territory",
+			flags: "--agreement-text, --territory, --all-territories",
 			deps:  true,
 		},
 		{

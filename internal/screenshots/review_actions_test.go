@@ -1068,6 +1068,108 @@ func TestApproveReview_RelocatedTreeVerifiesMovedImages(t *testing.T) {
 	}
 }
 
+// Catches a copied review approving, or showing, an image from the folder it was
+// copied from instead of its own.
+func TestApproveReview_CopiedTreeUsesItsOwnImages(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		symlinkedSource bool
+		manifestAway    bool
+		artifactPaths   bool
+		change          func(t *testing.T, copiedImage string)
+		wantErr         bool
+	}{
+		{name: "unchanged copy"},
+		{name: "symlinked source", symlinkedSource: true},
+		{name: "manifest kept elsewhere", manifestAway: true},
+		{name: "image changed in the copy", wantErr: true, change: func(t *testing.T, image string) { writeReviewImage(t, image, 11, 10) }},
+		{name: "changed copy selected by its files", artifactPaths: true, wantErr: true, change: func(t *testing.T, image string) { writeReviewImage(t, image, 11, 10) }},
+		{name: "image missing from the copy", wantErr: true, change: func(t *testing.T, image string) {
+			if err := os.Remove(image); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original, copied := filepath.Join(t.TempDir(), "original"), filepath.Join(t.TempDir(), "copy")
+			framedDir := filepath.Join(original, "framed")
+			if err := os.MkdirAll(framedDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeReviewImage(t, filepath.Join(framedDir, "home.png"), 10, 10)
+			source := framedDir
+			if tc.symlinkedSource {
+				source = filepath.Join(t.TempDir(), "latest")
+				if err := os.Symlink(framedDir, source); err != nil {
+					t.Skipf("symlink unavailable: %v", err)
+				}
+			}
+			if _, err := GenerateReview(t.Context(), ReviewRequest{FramedDir: source, OutputDir: filepath.Join(original, "review")}); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.CopyFS(copied, os.DirFS(original)); err != nil {
+				t.Fatal(err)
+			}
+			html, err := os.ReadFile(filepath.Join(copied, "review", defaultReviewHTMLName))
+			if err != nil || !strings.Contains(string(html), `src="../framed/home.png"`) {
+				t.Fatalf("copied review does not link its own image: %v", err)
+			}
+			copiedImage := filepath.Join(copied, "framed", "home.png")
+			if tc.change != nil {
+				tc.change(t, copiedImage)
+			} else {
+				// Only the copy still holds the reviewed image.
+				writeReviewImage(t, filepath.Join(framedDir, "home.png"), 11, 10)
+			}
+			req := ReviewApproveRequest{OutputDir: filepath.Join(copied, "review"), ScreenshotID: "home"}
+			if tc.manifestAway {
+				req.ManifestPath = filepath.Join(t.TempDir(), "manifest.json")
+				if err := os.Rename(filepath.Join(req.OutputDir, defaultReviewManifestName), req.ManifestPath); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.artifactPaths {
+				req.ManifestPath = filepath.Join(req.OutputDir, defaultReviewManifestName)
+				req.ApprovalPath = filepath.Join(req.OutputDir, defaultReviewApprovalsName)
+				req.OutputDir = filepath.Join(original, "review")
+			}
+			if _, err := ApproveReview(t.Context(), req); (err != nil) != tc.wantErr {
+				t.Fatalf("ApproveReview() error = %v, want error %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// Catches an approval from before image hashes moving to an unverified copy.
+func TestRelocateFramedPaths_KeepsOriginalWithoutHash(t *testing.T) {
+	original, copied := t.TempDir(), t.TempDir()
+	image := filepath.Join(original, "home.png")
+	writeReviewImage(t, image, 10, 10)
+	manifest := &ReviewManifest{OutputDir: original, FramedDir: original, Entries: []ReviewEntry{{FramedPath: image, FramedRelative: "home.png"}}}
+	manifest.RelocateFramedPaths(filepath.Join(copied, defaultReviewManifestName), copied)
+	if got := manifest.Entries[0].FramedPath; got != image {
+		t.Fatalf("framed path = %s, want %s", got, image)
+	}
+}
+
+// Catches a symlinked framed directory replacing a review with an empty one.
+func TestGenerateReview_FollowsSymlinkedFramedDirectory(t *testing.T) {
+	dir := t.TempDir()
+	run := filepath.Join(dir, "run-1")
+	if err := os.Mkdir(run, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeReviewImage(t, filepath.Join(run, "home.png"), 10, 10)
+	latest := filepath.Join(dir, "latest")
+	if err := os.Symlink(run, latest); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	result, err := GenerateReview(t.Context(), ReviewRequest{FramedDir: latest, OutputDir: filepath.Join(dir, "review")})
+	if err != nil || result.Total != 1 {
+		t.Fatalf("GenerateReview() = %+v, %v, want one screenshot", result, err)
+	}
+}
+
 func TestApproveReview_RequiresSelector(t *testing.T) {
 	outputDir := t.TempDir()
 	manifestPath := filepath.Join(outputDir, defaultReviewManifestName)

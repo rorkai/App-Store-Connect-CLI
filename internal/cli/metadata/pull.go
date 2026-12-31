@@ -6,9 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -279,6 +281,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("metadata pull: %w", err)
 			}
+			versionFilePlanned := slices.ContainsFunc(plans, func(plan WritePlan) bool {
+				return strings.HasPrefix(plan.Path, filepath.Join(dirValue, versionDirName)+string(filepath.Separator))
+			})
 			settingTarget := metadataSettingTarget{appInfoID: appInfoIDValue, versionID: versionIDValue}
 			if len(settingScopes) == 1 {
 				scope := settingScopes[0]
@@ -358,7 +363,7 @@ Examples:
 				return shared.ClassifyLocalFileError(err, "--dir", "")
 			}
 			defer outputRoot.Close()
-			assetExport, err := storeassets.PrepareExport(d, outputRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force})
+			assetExport, err := storeassets.PrepareExport(d, outputRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force, ReplaceEdited: *force})
 			var differingAssets []string
 			var differingTargets *storeassets.DifferingTargetsError
 			if errors.As(err, &differingTargets) {
@@ -370,12 +375,21 @@ Examples:
 			}
 
 			if !*force {
-				if err := ensureNoExistingPullTargets(plans, differingAssets); err != nil {
+				hint, jsonHint := pullExistingTargetsHint(versionValue, platformValue, strings.TrimSpace(*appInfoID))
+				if err := ensureNoExistingPullTargets(plans, differingAssets, hint, jsonHint); err != nil {
 					return err
 				}
 			}
 			if err := applyWritePlans(outputRoot, dirValue, plans); err != nil {
 				return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: %w", err), "--dir", "")
+			}
+
+			if includesScope(includes, includeLocalizations) && versionIDValue != "" && !versionFilePlanned {
+				locale := "LOCALE"
+				if locales := sortedKeys(versionByLocale); len(locales) > 0 {
+					locale = locales[0]
+				}
+				fmt.Fprintf(d.IO.ErrOut, "Note: version %s has no texts yet, so no version file was written; add them in %s.\n", versionValue, filepath.Join(dirValue, versionDirName, versionValue, locale+".json"))
 			}
 
 			files := make([]string, 0, len(plans))
@@ -438,14 +452,33 @@ Examples:
 	}
 }
 
-const metadataPullExistingTargetsHint = "Push local edits first with `asc metadata push`, or rerun with --force to replace them with the App Store Connect values."
+const (
+	metadataPullFirstVersionHint                        = "Pull into a new --dir to compare, or rerun with --force to replace the local files with the App Store Connect values."
+	metadataPullExistingTargetsJSONHint shared.JSONHint = "Compare first with asc metadata push --dry-run and the same --app, --dir, and --include; pass the version string of the pulled version to --version, and --platform and --app-info when the pull used them. Or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values."
+)
+
+// pullExistingTargetsHint names the read-only way to compare first. Push needs
+// a version string, so before the first version only another pull can compare.
+func pullExistingTargetsHint(version, platform, appInfoID string) (string, shared.JSONHint) {
+	if version == "" {
+		return metadataPullFirstVersionHint, metadataPullFirstVersionHint
+	}
+	selectors := " --version " + shared.SanitizeTerminal(version)
+	if platform != "" {
+		selectors += " --platform " + platform
+	}
+	if appInfoID != "" {
+		selectors += " --app-info " + shared.SanitizeTerminal(appInfoID)
+	}
+	return fmt.Sprintf("Compare first with `asc metadata push --dry-run%s` and the same --app, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values.", selectors), metadataPullExistingTargetsJSONHint
+}
 
 // ensureNoExistingPullTargets refuses to replace a file whose JSON values
 // differ from what pull would write. A file that already holds the same values
 // is an earlier pull's output, or an edit pushed since, so refreshing it loses
 // nothing; a re-pull into the same --dir then needs no --force. differingAssets
 // are the App Clip and preview files the asset export already refused.
-func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) error {
+func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string, hint string, jsonHint shared.JSONHint) error {
 	var differing []string
 	for _, plan := range plans {
 		info, err := os.Lstat(plan.Path)
@@ -455,6 +488,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 		if err != nil {
 			return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: failed to inspect %s: %w", plan.Path, err), "--dir", "")
 		}
+		label := plan.Path
 		if info.Mode().IsRegular() {
 			existing, err := readFileNoFollow(plan.Path)
 			if err != nil {
@@ -463,8 +497,11 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 			if sameJSONValues(existing, plan.Contents) || sameJSONValues(existing, plan.earlierContents) {
 				continue
 			}
+			if fields := differingJSONFields(existing, plan.Contents); len(fields) > 0 {
+				label += " (" + strings.Join(fields, ", ") + ")"
+			}
 		}
-		differing = append(differing, plan.Path)
+		differing = append(differing, label)
 	}
 	differing = append(differing, differingAssets...)
 	if len(differing) == 0 {
@@ -477,7 +514,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 	message := fmt.Sprintf("refusing to overwrite %s from App Store Connect: %s", noun, strings.Join(differing, ", "))
 	refusal := shared.NewValidationError(errors.New(message))
 	return shared.WithDiagnostic(
-		shared.WithRecoveryHints(refusal, metadataPullExistingTargetsHint, metadataPullExistingTargetsHint),
+		shared.WithRecoveryHints(refusal, hint, jsonHint),
 		shared.DiagnosticStateNotReady,
 		"",
 	)
@@ -491,6 +528,29 @@ func sameJSONValues(a, b []byte) bool {
 		return false
 	}
 	return reflect.DeepEqual(left, right)
+}
+
+// differingJSONFields names the fields whose values differ between two JSON
+// objects, and nothing when either is not an object.
+func differingJSONFields(a, b []byte) []string {
+	var left, right map[string]any
+	if json.Unmarshal(a, &left) != nil || json.Unmarshal(b, &right) != nil {
+		return nil
+	}
+	names := maps.Clone(left)
+	if names == nil {
+		names = map[string]any{}
+	}
+	maps.Copy(names, right)
+	var fields []string
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		leftValue, inLeft := left[name]
+		rightValue, inRight := right[name]
+		if inLeft != inRight || !reflect.DeepEqual(leftValue, rightValue) {
+			fields = append(fields, shared.SanitizeTerminal(name))
+		}
+	}
+	return fields
 }
 
 func parseIncludes(value string) ([]string, error) {
@@ -676,7 +736,13 @@ func fetchAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *asc.
 	if !ok {
 		return nil, fmt.Errorf("unexpected pagination response type")
 	}
-	return completeMetadataLocalizations("app-info", typed.Data, expectedTotal)
+	return completeMetadataLocalizations(ctx, d, "app-info", typed.Data, expectedTotal,
+		func(requestCtx context.Context) (*asc.LinkagesResponse, error) {
+			return client.GetAppInfoLocalizationsRelationships(requestCtx, appInfoID, asc.Limit[asc.LinkagesOption](200))
+		},
+		client.GetAppInfoLocalization,
+		func(attrs asc.AppInfoLocalizationAttributes) string { return attrs.Locale },
+	)
 }
 
 func fetchVersionLocalizations(ctx context.Context, d *shared.Deps, client *asc.Client, versionID string) ([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], error) {
@@ -712,19 +778,13 @@ func fetchVersionLocalizations(ctx context.Context, d *shared.Deps, client *asc.
 	if !ok {
 		return nil, fmt.Errorf("unexpected pagination response type")
 	}
-	return completeMetadataLocalizations("version", typed.Data, expectedTotal)
-}
-
-func completeMetadataLocalizations[T any](scope string, items []asc.Resource[T], expectedTotal int) ([]asc.Resource[T], error) {
-	ids := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		ids[item.ID] = struct{}{}
-	}
-	if len(ids) < expectedTotal {
-		incomplete := fmt.Errorf("incomplete %s localizations: received %d of %d", scope, len(ids), expectedTotal)
-		return nil, shared.WithDiagnostic(shared.WithRecoveryHints(incomplete, metadataIncompleteListHint, metadataIncompleteListHint), shared.DiagnosticRequestFailed, "")
-	}
-	return items, nil
+	return completeMetadataLocalizations(ctx, d, "version", typed.Data, expectedTotal,
+		func(requestCtx context.Context) (*asc.LinkagesResponse, error) {
+			return client.GetAppStoreVersionLocalizationsRelationships(requestCtx, versionID, asc.Limit[asc.LinkagesOption](200))
+		},
+		client.GetAppStoreVersionLocalization,
+		func(attrs asc.AppStoreVersionLocalizationAttributes) string { return attrs.Locale },
+	)
 }
 
 func printPullResultTable(d *shared.Deps, result PullResult) error {

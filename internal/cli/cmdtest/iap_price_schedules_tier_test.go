@@ -128,8 +128,12 @@ func TestPriceScheduleCreateReportsALostReplyAsUnknown(t *testing.T) {
 	} {
 		t.Run(args[0], func(t *testing.T) {
 			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "0")
 			writes := 0
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appPriceSchedule" {
+					return nil, context.DeadlineExceeded
+				}
 				if req.Method != http.MethodPost || !strings.HasSuffix(req.URL.Path, "riceSchedules") {
 					t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
 				}

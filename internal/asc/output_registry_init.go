@@ -390,6 +390,7 @@ func registerAllOutputRenderers() {
 		return nil
 	})
 	registerRowsErr(offerCodePricesRows)
+	registerDirect(renderSubscriptionOfferCodeCreatePlan)
 	registerRows(appAvailabilityRows)
 	registerRows(territoryAvailabilitiesRows)
 	registerSingleResourceRowsAdapter(territoryAvailabilitiesRows)
@@ -452,6 +453,7 @@ func registerAllOutputRenderers() {
 	registerRows(reviewDetailsResultRows)
 	registerRows(appStoreReviewAttachmentsRows)
 	registerRows(appStoreReviewAttachmentRows)
+	registerRows(appStoreReviewAttachmentReplaceRows)
 	registerRows(appClipAppStoreReviewDetailRows)
 	registerRows(routingAppCoverageRows)
 	registerRows(appEncryptionDeclarationsRows)

@@ -1,6 +1,9 @@
 package asc
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type appStoreReviewAttachmentField struct {
 	Name  string
@@ -31,6 +34,18 @@ func appStoreReviewAttachmentRows(resp *AppStoreReviewAttachmentResponse) ([]str
 		rows = append(rows, []string{field.Name, field.Value})
 	}
 	return headers, rows
+}
+
+// AppStoreReviewAttachmentReplaceResult is an uploaded review attachment and
+// the attachments that were deleted to make room for it.
+type AppStoreReviewAttachmentReplaceResult struct {
+	*AppStoreReviewAttachmentResponse
+	ReplacedAttachmentIDs []string `json:"replacedAttachmentIds"`
+}
+
+func appStoreReviewAttachmentReplaceRows(result *AppStoreReviewAttachmentReplaceResult) ([]string, [][]string) {
+	headers, rows := appStoreReviewAttachmentRows(result.AppStoreReviewAttachmentResponse)
+	return headers, append(rows, []string{"Replaced Attachments", SanitizeTerminalText(strings.Join(result.ReplacedAttachmentIDs, ", "))})
 }
 
 func appStoreReviewAttachmentFields(resp *AppStoreReviewAttachmentResponse) []appStoreReviewAttachmentField {

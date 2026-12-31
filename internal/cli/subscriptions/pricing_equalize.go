@@ -133,7 +133,8 @@ Examples:
 			// Step 1: Find the base price point
 			fmt.Fprintf(d.IO.ErrOut, "Finding %s price point for %s...\n", territory, price)
 			pricePointID, err := shared.WaitOutRateLimit(ctx, func() (string, error) {
-				return findPricePoint(ctx, d, client, subID, territory, price)
+				id, _, err := findPricePoint(ctx, d, client, subID, territory, price)
+				return id, err
 			})
 			if err != nil {
 				return fmt.Errorf("equalize: %w", err)
@@ -787,9 +788,8 @@ func sleepWithContext(ctx context.Context, d *shared.Deps, delay time.Duration) 
 	}
 }
 
-func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, subID, territory, targetPrice string) (string, error) {
+func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, subID, territory, targetPrice string) (id, customerPrice string, err error) {
 	// List price points filtered by the base territory, paginating to find the matching price
-	var pricePointID string
 	priceFilter := shared.PriceFilter{Price: targetPrice}
 
 	firstCtx, firstCancel := d.Timeout(ctx)
@@ -800,14 +800,14 @@ func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, sub
 	)
 	firstCancel()
 	if err != nil {
-		return "", fmt.Errorf("failed to fetch price points: %w", err)
+		return "", "", fmt.Errorf("failed to fetch price points: %w", err)
 	}
 
 	// Check first page
 	for _, pp := range firstPage.Data {
 		if priceFilter.MatchesPrice(pp.Attributes.CustomerPrice) {
-			pricePointID = pp.ID
-			return pricePointID, nil
+			id, customerPrice = pp.ID, pp.Attributes.CustomerPrice
+			return id, customerPrice, nil
 		}
 	}
 
@@ -829,7 +829,7 @@ func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, sub
 			}
 			for _, pp := range typed.Data {
 				if priceFilter.MatchesPrice(pp.Attributes.CustomerPrice) {
-					pricePointID = pp.ID
+					id, customerPrice = pp.ID, pp.Attributes.CustomerPrice
 					return errEqualizePricePointFound
 				}
 			}
@@ -837,15 +837,15 @@ func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, sub
 		},
 	)
 
-	if pricePointID != "" {
-		return pricePointID, nil
+	if id != "" {
+		return id, customerPrice, nil
 	}
 
 	if err != nil && !errors.Is(err, errEqualizePricePointFound) {
-		return "", err
+		return "", "", err
 	}
 
-	return "", shared.WithDiagnostic(
+	return "", "", shared.WithDiagnostic(
 		shared.NewValidationError(fmt.Errorf(
 			"no price point found for %s %s; list valid prices with `asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate`",
 			territory, targetPrice, subID, territory,

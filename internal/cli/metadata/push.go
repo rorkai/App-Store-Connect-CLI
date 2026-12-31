@@ -289,7 +289,7 @@ Notes:
 				return warningErr
 			}
 			if err != nil || result.FailureArtifactError != "" {
-				message := fmt.Sprintf("metadata %s: %s failed", cfg.name, failedMetadataActionsSummary(result.Actions))
+				message := fmt.Sprintf("metadata %s: %s failed%s", cfg.name, failedMetadataActionsSummary(result.Actions), firstFailedMetadataActionReason(result.Actions))
 				if result.Failed == 0 && err != nil {
 					message = fmt.Sprintf("metadata %s: operation incomplete: %v", cfg.name, err)
 				}
@@ -302,9 +302,37 @@ Notes:
 				}
 				return shared.NewReportedError(reportedErr)
 			}
+			if opts.ReviewDir == "" {
+				noteExcludedLocalizationFiles(d, result, opts.AllowDeletes)
+			}
 			return nil
 		},
 	}
+}
+
+// noteExcludedLocalizationFiles says that --dir holds localization files the
+// chosen --include left out, because --include replaces the default scope.
+func noteExcludedLocalizationFiles(d *shared.Deps, result PushPlanResult, allowDeletes bool) {
+	if includesScope(result.Includes, includeLocalizations) {
+		return
+	}
+	var excluded []string
+	for _, dir := range []string{appInfoDirName, filepath.Join(versionDirName, result.Version)} {
+		entries, _ := ReadMetadataDir(result.Dir, dir)
+		if slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
+			return !entry.IsDir() && filepath.Ext(entry.Name()) == ".json"
+		}) {
+			excluded = append(excluded, filepath.ToSlash(dir)+"/")
+		}
+	}
+	if len(excluded) == 0 {
+		return
+	}
+	withoutDeletes := ""
+	if allowDeletes {
+		withoutDeletes = " and without --allow-deletes"
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Note: the files in %s are not part of this push; to see what they would change, run it with --include %s,%s --dry-run%s.\n", strings.Join(excluded, " and "), includeLocalizations, strings.Join(result.Includes, ","), withoutDeletes)
 }
 
 func failedMetadataActionsSummary(actions []ApplyAction) string {
@@ -326,6 +354,49 @@ func failedMetadataActionsSummary(actions []ApplyAction) string {
 		others = append([]string{fmt.Sprintf("%d localization(s)", localizations)}, others...)
 	}
 	return strings.Join(others, ", ")
+}
+
+const metadataFailureReasonLimit = 600
+
+// firstFailedMetadataActionReason names the first failed action and its error
+// on one line, and counts the other failures.
+func firstFailedMetadataActionReason(actions []ApplyAction) string {
+	var first *ApplyAction
+	failed := 0
+	for i := range actions {
+		if actions[i].Status != metadataActionStatusFailed {
+			continue
+		}
+		failed++
+		if first == nil {
+			first = &actions[i]
+		}
+	}
+	if first == nil {
+		return ""
+	}
+	reason := strings.TrimSpace(shared.SanitizeTerminal(first.Error))
+	reason = strings.TrimPrefix(reason, first.Action+" "+first.Scope+": ")
+	if reason == "" {
+		return ""
+	}
+	if runes := []rune(reason); len(runes) > metadataFailureReasonLimit {
+		reason = string(runes[:metadataFailureReasonLimit]) + "..."
+	}
+	if first.Locale != "" || failed > 1 {
+		target := first.Scope
+		if first.Scope == versionDirName {
+			target += "/" + first.Version
+		}
+		if first.Locale != "" {
+			target += "/" + first.Locale
+		}
+		reason = target + " " + first.Action + ": " + reason
+	}
+	if failed > 1 {
+		reason += fmt.Sprintf(" (and %d more)", failed-1)
+	}
+	return ": " + reason
 }
 
 func representativeMetadataMutationError(err error) error {
@@ -1875,6 +1946,8 @@ func markMetadataConflictAction(action ApplyAction, mode shared.IfExistsMode) Ap
 }
 
 func reportMetadataConflictResolution(d *shared.Deps, conflict metadataCreateConflict, existingID, outcome string) {
+	metadataDiagnosticsMu.Lock()
+	defer metadataDiagnosticsMu.Unlock()
 	fmt.Fprintf(
 		d.IO.ErrOut,
 		"%s: %s localization %s for locale %s already exists; %s (--if-exists %s)\n",
