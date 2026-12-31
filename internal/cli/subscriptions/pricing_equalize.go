@@ -622,7 +622,8 @@ func runEqualizePricePass(ctx context.Context, d *shared.Deps, client *asc.Clien
 
 func partitionEqualizeFailures(ctx context.Context, failures []equalizeAttemptFailure) (retryable []equalizeAttemptFailure, final []equalizeAttemptFailure) {
 	for _, failure := range failures {
-		if shared.IsTransientMutationError(ctx, failure.Err) {
+		// A write that App Store Connect accepted is only read back.
+		if shared.IsTransientMutationError(ctx, failure.Err) && !asc.IsUnreadableWriteResponse(failure.Err) {
 			retryable = append(retryable, failure)
 			continue
 		}

@@ -1068,15 +1068,19 @@ func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
 func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.T) {
 	now := time.Date(2026, time.September, 30, 18, 0, 0, 0, time.UTC)
 	const row = "USA,9.99,pp-usa,"
+	const otherRow = "USA,10.99,pp-usa-auto,"
 	for _, tc := range []struct {
 		name, rows    string
-		answer        io.Reader
+		answer        string
 		readbackFails bool
+		args          []string
+		wantPosts     int
 	}{
-		{"cut off answer", row + "2026-10-05\n", iotest.ErrReader(io.ErrUnexpectedEOF), false},
-		{"cut off answer to the first automatic date", row + "\n", iotest.ErrReader(io.ErrUnexpectedEOF), false},
-		{"equal row after a failed readback", row + "2026-10-05\n" + row + "2026-10-05\n", strings.NewReader(`{"data":`), true},
-		{"equal automatic row after a failed readback", row + "\n" + row + "\n", strings.NewReader(`{"data":`), true},
+		{"cut off answer", row + "2026-10-05\n", "", false, nil, 1},
+		{"cut off answer to the first automatic date", row + "\n", "", false, nil, 1},
+		{"equal row after a failed readback", row + "2026-10-05\n" + row + "2026-10-05\n", `{"data":`, true, nil, 1},
+		{"equal automatic row after a failed readback", row + "\n" + row + "\n", `{"data":`, true, nil, 1},
+		{"equal immediate row after another price", otherRow + "\n" + row + "\n" + row + "\n", `{"data":`, false, []string{"--auto-start-date=false"}, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -1094,8 +1098,10 @@ func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.
 					return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 				case "POST /v1/subscriptionPrices":
 					posts++
-					resp := pricesImportJSONResponse(http.StatusCreated, "")
-					resp.Body = io.NopCloser(tc.answer)
+					resp := pricesImportJSONResponse(http.StatusCreated, tc.answer)
+					if tc.answer == "" {
+						resp.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
+					}
 					return resp, nil
 				default:
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
@@ -1108,12 +1114,12 @@ func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.
 			}
 			d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
 			allowPricesImportRetry(t, d)
-			err := newSubscriptionsPricesImportCommand(d).ParseAndRun(context.Background(), []string{"--subscription-id", "8000000001", "--input", csvPath, "--output", "json", "--confirm"})
+			err := newSubscriptionsPricesImportCommand(d).ParseAndRun(context.Background(), append([]string{"--subscription-id", "8000000001", "--input", csvPath, "--output", "json", "--confirm"}, tc.args...))
 			if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); !unknown {
 				t.Errorf("error = %v, want an unknown outcome", err)
 			}
-			if posts != 1 {
-				t.Errorf("sent the price %d times, want once", posts)
+			if posts != tc.wantPosts {
+				t.Errorf("sent %d prices, want %d", posts, tc.wantPosts)
 			}
 			var summary subscriptionPriceImportSummary
 			if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
@@ -1123,7 +1129,7 @@ func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.
 				t.Errorf("failed rows = %d, want %d", summary.Failed, want)
 			}
 			for _, failure := range summary.Failures {
-				if !strings.Contains(failure.Error, "check asc subscriptions pricing prices list --subscription-id 8000000001 --territory USA before rerunning") {
+				if !strings.Contains(failure.Error, "check asc subscriptions pricing prices list --subscription-id 8000000001 --territory USA --plan-type UPFRONT, and leave the row out") {
 					t.Errorf("row %d does not name the check: %s", failure.Row, failure.Error)
 				}
 			}
@@ -1261,6 +1267,14 @@ func TestSubscriptionPriceImportFailurePreservesStateNotReadyDiagnostic(t *testi
 	})
 	if !errors.Is(mixed, apiCause) || shared.IsValidationError(mixed) {
 		t.Fatalf("mixed error = %v, want non-validation API cause preserved over earlier state_not_ready", mixed)
+	}
+
+	unconfirmed := subscriptionPriceImportFailure(&subscriptionPriceImportSummary{
+		Failed:        2,
+		failureCauses: []error{apiCause, &shared.MutationOutcomeUnknownError{Err: errors.New("lost answer")}},
+	})
+	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](unconfirmed); !unknown || !errors.Is(unconfirmed, apiCause) {
+		t.Fatalf("error = %v, want the first API cause marked as an unknown outcome", unconfirmed)
 	}
 
 	artifactErr := subscriptionPriceImportFailure(&subscriptionPriceImportSummary{

@@ -295,9 +295,16 @@ Examples:
 
 			// unresolved holds rows whose write may have been accepted, so an
 			// identical later row is not sent again.
-			unresolved := &subscriptionPriceImportStateIndex{now: d.Now()}
+			var unresolved sync.Map
+			writeIdentity := func(resolvedRow subscriptionPriceImportResolvedRow) [4]string {
+				return [4]string{resolvedRow.territoryID, string(resolvedRow.planType), resolvedRow.pricePointID, resolvedRow.startDate}
+			}
+			isUnresolved := func(resolvedRow subscriptionPriceImportResolvedRow) bool {
+				_, found := unresolved.Load(writeIdentity(resolvedRow))
+				return found
+			}
 			checkBeforeRerun := func(resolvedRow subscriptionPriceImportResolvedRow) string {
-				return fmt.Sprintf("check asc subscriptions pricing prices list --subscription-id %s --territory %s before rerunning the import, which skips prices that already exist", summary.SubscriptionID, resolvedRow.territoryID)
+				return fmt.Sprintf("check asc subscriptions pricing prices list --subscription-id %s --territory %s --plan-type %s, and leave the row out of the next import if the price is there", summary.SubscriptionID, resolvedRow.territoryID, resolvedRow.planType)
 			}
 
 			readBackRow := func(resolvedRow subscriptionPriceImportResolvedRow) func(context.Context) (bool, error) {
@@ -318,7 +325,7 @@ Examples:
 				if stateIndex.matches(resolvedRow) {
 					return reconciledMutationSkipped, nil
 				}
-				if unresolved.matches(resolvedRow) {
+				if isUnresolved(resolvedRow) {
 					return "", fmt.Errorf("not sent: the outcome of an identical earlier row is unknown; %s", checkBeforeRerun(resolvedRow))
 				}
 				attrs := createAttrsForRow(resolvedRow)
@@ -342,8 +349,8 @@ Examples:
 						return err
 					},
 				)
-				if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown {
-					unresolved.add(resolvedRow)
+				if isUnknownMutationOutcome(err) {
+					unresolved.Store(writeIdentity(resolvedRow), true)
 					return "", fmt.Errorf("could not confirm whether App Store Connect created the price; %s: %w", checkBeforeRerun(resolvedRow), err)
 				}
 				if err != nil {
@@ -433,7 +440,7 @@ Examples:
 
 			writeAutoScheduledProbe := func(resolvedRow subscriptionPriceImportResolvedRow) (subscriptionPriceImportResolvedRow, reconciledMutationStatus, bool, error) {
 				resolvedRow.startDate = autoDate
-				if unresolved.matches(resolvedRow) {
+				if isUnresolved(resolvedRow) {
 					_, err := settleRow(resolvedRow, nil)
 					return resolvedRow, "", false, err
 				}
@@ -702,6 +709,11 @@ func withFirstPriceHint(ctx context.Context, d *shared.Deps, client *asc.Client,
 	return shared.WithRecoveryHints(err, hint, hint)
 }
 
+func isUnknownMutationOutcome(err error) bool {
+	_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
+	return unknown
+}
+
 // subscriptionPriceImportFailure keeps the first API failure as the cause so
 // its HTTP status sets the exit code. When every row failed on its own values,
 // the input file is what needs fixing.
@@ -713,6 +725,11 @@ func subscriptionPriceImportFailure(summary *subscriptionPriceImportSummary) err
 	var stateNotReady *shared.Diagnostic
 	for _, cause := range summary.failureCauses {
 		if !shared.IsValidationError(cause) {
+			// The first failure sets the exit code, but the error still says
+			// when any row may have been applied.
+			if !isUnknownMutationOutcome(cause) && slices.ContainsFunc(summary.failureCauses, isUnknownMutationOutcome) {
+				cause = &shared.MutationOutcomeUnknownError{Err: cause}
+			}
 			return shared.NewErrorWithCause(err, cause)
 		}
 		if stateNotReady == nil {
