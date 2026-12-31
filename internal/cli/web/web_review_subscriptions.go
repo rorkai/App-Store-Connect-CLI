@@ -712,7 +712,7 @@ func newWebReviewSubscriptionsAttachCommand(d *shared.Deps) *ffcli.Command {
 				}
 				refreshed := reviewSubscriptionByID(refreshedSubscriptions, trimmedSubscriptionID)
 				if refreshed == nil {
-					failure := fmt.Errorf("subscription %q was not found for app %q after attach", trimmedSubscriptionID, trimmedAppID)
+					failure := shared.WithDiagnostic(fmt.Errorf("subscription %q was not found for app %q after attach", trimmedSubscriptionID, trimmedAppID), shared.DiagnosticResourceNotFound, "")
 					return reviewSubscriptionProgressError(failure, "web review subscriptions attach", 1)
 				}
 				payload.SubmissionID = strings.TrimSpace(submission.ID)
@@ -936,7 +936,7 @@ func newWebReviewSubscriptionsRemoveCommand(d *shared.Deps) *ffcli.Command {
 				}
 				refreshed := reviewSubscriptionByID(refreshedSubscriptions, trimmedSubscriptionID)
 				if refreshed == nil {
-					failure := fmt.Errorf("subscription %q was not found for app %q after remove", trimmedSubscriptionID, trimmedAppID)
+					failure := shared.WithDiagnostic(fmt.Errorf("subscription %q was not found for app %q after remove", trimmedSubscriptionID, trimmedAppID), shared.DiagnosticResourceNotFound, "")
 					return reviewSubscriptionProgressError(failure, "web review subscriptions remove", 1)
 				}
 				payload.Changed = reviewSubscriptionChangedAfterRefresh(*refreshed, false)
