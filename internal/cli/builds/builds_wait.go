@@ -366,8 +366,8 @@ func reportMatchedBuild(stderr io.Writer, observed *buildWaitObservation, latest
 	fmt.Fprintln(stderr, shared.SanitizeTerminal(line))
 }
 
-// newerUploadLookupBudget bounds a read that only explains a finished wait.
-const newerUploadLookupBudget = 10 * time.Second
+// waitDiagnosticBudget bounds a read that only explains a wait.
+const waitDiagnosticBudget = 10 * time.Second
 
 // reportNewerProcessingUpload says when --latest picked a finished build while
 // App Store Connect still processes a later upload, which it lists only
@@ -377,7 +377,7 @@ func reportNewerProcessingUpload(ctx context.Context, d *shared.Deps, client *as
 	if err != nil {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(ctx, newerUploadLookupBudget)
+	ctx, cancel := context.WithTimeout(ctx, waitDiagnosticBudget)
 	defer cancel()
 	after := uploadedAt.Add(time.Nanosecond)
 	resp, err := shared.LatestBuildUploadForWait(ctx, client, shared.BuildUploadWaitSelector{
@@ -452,7 +452,9 @@ func waitForBuildDiscovery(
 		}
 
 		observed.missed = true
-		upload, uploadErr := shared.LatestBuildUploadForWait(ctx, client, shared.BuildUploadWaitSelector{
+		readCtx, cancel := context.WithTimeout(ctx, waitDiagnosticBudget)
+		defer cancel()
+		upload, uploadErr := shared.LatestBuildUploadForWait(readCtx, client, shared.BuildUploadWaitSelector{
 			AppID:       selector.AppID,
 			Version:     selector.Version,
 			BuildNumber: selector.BuildNumber,
@@ -473,8 +475,8 @@ func waitForBuildDiscovery(
 		)
 		if observed.upload != nil {
 			observed.otherVersion = ""
-		} else if observed.otherVersion == "" && selector.Version != "" && selector.BuildNumber != "" && selector.Since == nil {
-			if observed.otherVersion = findOtherVersionOfBuildNumber(ctx, client, selector); observed.otherVersion != "" {
+		} else if uploadErr == nil && observed.otherVersion == "" && selector.Version != "" && selector.BuildNumber != "" && selector.Since == nil {
+			if observed.otherVersion = findOtherVersionOfBuildNumber(readCtx, client, selector); observed.otherVersion != "" {
 				fmt.Fprintf(d.IO.ErrOut, "Build %s exists as version %s, not %s; still waiting for one of version %s\n",
 					shared.SanitizeTerminal(selector.BuildNumber), shared.SanitizeTerminal(observed.otherVersion), selector.Version, selector.Version)
 			}

@@ -1024,7 +1024,7 @@ func TestBuildNumberWaitNamesUploadOrOtherVersion(t *testing.T) {
 		name, uploads string
 		args          []string
 		want          string
-		otherVersion  bool
+		otherVersion  int
 	}{
 		{
 			name: "attach-build with an upload", uploads: upload,
@@ -1035,7 +1035,7 @@ func TestBuildNumberWaitNamesUploadOrOtherVersion(t *testing.T) {
 			name: "builds wait without an upload", uploads: `{"data":[],"links":{}}`,
 			args:         []string{"builds", "wait", "--platform", "IOS"},
 			want:         `no build 46 of version 1.2.0 is visible yet, but build 46 exists as version 1.1.0; if you mean that one, rerun with --version "1.1.0"`,
-			otherVersion: true,
+			otherVersion: 1,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -1053,7 +1053,7 @@ func TestBuildNumberWaitNamesUploadOrOtherVersion(t *testing.T) {
 			if !strings.Contains(stderr, test.want) {
 				t.Errorf("stderr misses %q, got %q", test.want, stderr)
 			}
-			if got := strings.Count(stderr, "Build 46 exists as version 1.1.0, not 1.2.0"); (got == 1) != test.otherVersion {
+			if got := strings.Count(stderr, "Build 46 exists as version 1.1.0, not 1.2.0"); got != test.otherVersion {
 				t.Errorf("other version named %d times, got %q", got, stderr)
 			}
 		})
