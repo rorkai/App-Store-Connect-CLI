@@ -136,3 +136,19 @@ func TestReadOnlyPriceImportAfterEarlierFailureExitsReadOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestReadOnlyAvailabilityEditExitsReadOnly(t *testing.T) {
+	setupAuth(t)
+	t.Setenv(readonly.EnvVar, "1")
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/apps/app-1/appAvailabilityV2"), asctest.JSON(http.StatusOK, `{"data":{"type":"appAvailabilities","id":"availability-1","attributes":{"availableInNewTerritories":true}}}`))
+	registerTerritoryAvailabilitiesRead(reg, territoryAvailabilityBody(false, false))
+	var code int
+	_, stderr := captureOutput(t, func() {
+		code = cmd.Run([]string{"pricing", "availability", "edit", "--app", "app-1", "--all-territories", "--available", "true"}, "1.0.0")
+	})
+	if code != cmd.ExitReadOnly {
+		t.Fatalf("exit=%d want %d; stderr=%q", code, cmd.ExitReadOnly, stderr)
+	}
+}
