@@ -66,6 +66,9 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 	var order []string
 	if set.ID != "" {
 		existing, order, err = replacementInventory(ctx, cfg, set.ID)
+		if err == nil {
+			err = unclearScreenshotTwin(existing, checksums)
+		}
 		if err != nil {
 			return zero, err
 		}

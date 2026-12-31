@@ -140,6 +140,8 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 						return customPageJSONResponse(422, `{"errors":[{"status":"422","code":"COMMIT_REJECTED","title":"commit rejected"}]}`)
 					}
 					return customPageJSONResponse(200, `{"data":{"type":"appScreenshots","id":"new","attributes":{"uploaded":true}}}`)
+				case req.Method == "GET" && path == "/v1/appScreenshots/obsolete":
+					return customPageJSONResponse(200, `{"data":{"type":"appScreenshots","id":"obsolete","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
 				case req.Method == "GET" && path == "/v1/appScreenshots/new":
 					return customPageJSONResponse(200, asctest.CompletedScreenshot(t, "new", added))
 				case req.Method == "PATCH" && path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
