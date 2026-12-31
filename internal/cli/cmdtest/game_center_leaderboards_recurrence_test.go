@@ -70,12 +70,9 @@ func TestGameCenterLeaderboardsUpdateSendsOnlyRecurrenceFlagsSet(t *testing.T) {
 
 func TestGameCenterLeaderboardsRecurrenceFlagsRejectBadValuesBeforeRequests(t *testing.T) {
 	const (
-		blankStartDate = "--recurrence-start-date must not be blank"
-		blankDuration  = "--recurrence-duration must not be blank"
-		blankRule      = "--recurrence-rule must not be blank"
-		badStartDate   = "--recurrence-start-date must be an RFC 3339 date-time, such as 2026-12-01T00:00:00Z"
-		badDuration    = "--recurrence-duration must be an ISO 8601 duration with time components only, such as PT168H for a week"
-		badRule        = "--recurrence-rule must be FREQ=MINUTELY, HOURLY, or DAILY with ;INTERVAL=N, such as FREQ=DAILY;INTERVAL=7"
+		badStartDate = "--recurrence-start-date must be an RFC 3339 date-time, such as 2026-12-01T00:00:00Z"
+		badDuration  = "--recurrence-duration must be an ISO 8601 duration with time components only, such as PT168H for a week"
+		badRule      = "--recurrence-rule must be FREQ=MINUTELY, HOURLY, or DAILY with ;INTERVAL=N, such as FREQ=DAILY;INTERVAL=7"
 	)
 
 	commands := []struct {
@@ -105,11 +102,6 @@ func TestGameCenterLeaderboardsRecurrenceFlagsRejectBadValuesBeforeRequests(t *t
 		value   string
 		wantErr string
 	}{
-		{name: "empty start date", flag: "--recurrence-start-date", value: "", wantErr: blankStartDate},
-		{name: "whitespace start date", flag: "--recurrence-start-date", value: "  ", wantErr: blankStartDate},
-		{name: "empty duration", flag: "--recurrence-duration", value: "", wantErr: blankDuration},
-		{name: "empty rule", flag: "--recurrence-rule", value: "", wantErr: blankRule},
-		{name: "whitespace rule", flag: "--recurrence-rule", value: " ", wantErr: blankRule},
 		{name: "date without time", flag: "--recurrence-start-date", value: "2026-12-01", wantErr: badStartDate},
 		{name: "date without offset", flag: "--recurrence-start-date", value: "2026-12-01T00:00:00", wantErr: badStartDate},
 		{name: "go-style duration", flag: "--recurrence-duration", value: "24h", wantErr: badDuration},

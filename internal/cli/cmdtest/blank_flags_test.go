@@ -67,7 +67,7 @@ func TestEveryCommandRefusesBlankFlags(t *testing.T) {
 				flags = append(flags, f)
 			}
 		})
-		lists := command.Name == "list" || command.Name == "count" || command.Name == "view" ||
+		lists := command.Name == "list" || strings.HasSuffix(command.Name, "-list") || command.Name == "count" || command.Name == "view" ||
 			slices.ContainsFunc(command.Subcommands, func(sub *ffcli.Command) bool { return sub.Name == "list" })
 		// The first blank flag in lexical order is the one reported.
 		for _, f := range slices.Backward(flags) {

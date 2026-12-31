@@ -15,7 +15,7 @@ func TestWebAppsCreateIfExistsRejectsUnsupportedModesBeforeHTTP(t *testing.T) {
 	defer server.Close()
 	client := webAppsCreateASCClient(t, server)
 
-	for _, value := range []string{"update", "overwrite", ""} {
+	for _, value := range []string{"update", "overwrite"} {
 		t.Run("value="+value, func(t *testing.T) {
 			assertUsageExitWithDeps(t, client, webAppsCreateAccessArgs("--if-exists", value), `--if-exists must be one of fail, skip (got "`+value+`")`)
 		})

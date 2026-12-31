@@ -53,6 +53,7 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/shared/ambiguous.go:jsonRecoveryHint":                                           "e.Flag is one of the three case labels",
 	"internal/cli/shared/beta_review_readiness.go:describeMissingBetaReviewInfo":                  "appendMissingBetaReviewDetailInfo adds only source field labels to missing and returns only source flags and placeholders",
 	"internal/cli/shared/errors.go:recoveryHint":                                                  "InvalidFlagValueError.Flag and Allowed come from the normalizer's source flag name and allowed list",
+	"internal/cli/shared/blank_flags.go:blankFlagError":                                           "name is a source flag name",
 	"internal/cli/shared/creative_placement_writes.go:creativePlacementWriteCommand":              "MediaType is IMAGE or VIDEO by the guard",
 	"internal/cli/shared/default_app_store_version.go:resolveAndAnnounceDefaultAppStoreVersionTo": "overrideFlag is a source flag name",
 	"internal/cli/shared/included_fields.go:resolveTo":                                            "flag names, fields and includes come from the command's source definition",

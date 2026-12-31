@@ -75,10 +75,10 @@ func BlankFlagAllowed(command *ffcli.Command, f *flag.Flag) bool {
 	return ok
 }
 
-// listsResources reports whether command lists: "list", "count", or a group
-// that lists when it is run without a subcommand.
+// listsResources reports whether command lists: "list", "items-list", "count",
+// or a group that lists when it is run without a subcommand.
 func listsResources(command *ffcli.Command) bool {
-	return command.Name == "list" || command.Name == "count" ||
+	return command.Name == "list" || strings.HasSuffix(command.Name, "-list") || command.Name == "count" ||
 		slices.ContainsFunc(command.Subcommands, func(sub *ffcli.Command) bool { return sub.Name == "list" })
 }
 
