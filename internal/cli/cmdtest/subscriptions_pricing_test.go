@@ -207,6 +207,9 @@ func TestSubscriptionsPricingWarnsWhenCurrentPriceCannotBeRead(t *testing.T) {
 			if !strings.Contains(stderr, "Warning:") || !strings.Contains(stderr, `"price-new"`) {
 				t.Fatalf("%v: stderr = %q, want a warning naming the unreadable price", args, stderr)
 			}
+			if missingPoint != "" && args[2] == "summary" && !strings.Contains(stdout, `"proceeds":{"amount":"7.00"`) {
+				t.Fatalf("%v: stdout = %q, want the proceeds App Store Connect returned", args, stdout)
+			}
 		}
 	}
 }

@@ -204,6 +204,9 @@ type contextReader struct {
 	io.Reader
 }
 
+// ContextReader returns r with reads that fail once ctx is canceled.
+func ContextReader(ctx context.Context, r io.Reader) io.Reader { return contextReader{ctx, r} }
+
 func (r contextReader) Read(p []byte) (int, error) {
 	if err := r.ctx.Err(); err != nil {
 		return 0, err

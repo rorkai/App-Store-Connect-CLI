@@ -108,6 +108,13 @@ func (r Root) CreateNewFrom(name string, reader io.Reader, perm os.FileMode) (in
 	return written, err
 }
 
+// WithBeforePublish returns r with check run once each new file is complete on
+// disk. An error from check stops the file from being published.
+func (r Root) WithBeforePublish(check func() error) Root {
+	r.beforePublish = check
+	return r
+}
+
 func (r Root) createNewFromWithInfo(name string, reader io.Reader, perm os.FileMode, retainPublishedIdentity bool, identityData []byte, identityOut **FileIdentity, strictIdentity bool) (written int64, _ os.FileInfo, resultErr error) {
 	resolved, err := r.prepareWrite(name)
 	if err != nil {

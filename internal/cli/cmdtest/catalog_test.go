@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -478,6 +479,67 @@ func TestCatalogKeepsOfferWhenReplacementEndsToday(t *testing.T) {
 	out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","introductoryOffers":[{"territory":"USA","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1,"startDate":"2026-09-01","endDate":"2026-10-02"}]}]}`), "--confirm", "--output", "json")
 	if err == nil || out != "" || !strings.Contains(err.Error(), "endDate 2026-10-02") {
 		t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
+	}
+}
+
+// A replacement that was valid when apply started can end today by the time its
+// DELETE is sent, for the first time or again after a 401. App Store Connect
+// then refuses the new offer, so the old one must stay.
+func TestCatalogChecksReplacementEndDateBeforeEveryDelete(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	reads := map[string]string{
+		"/v1/apps/app-1/subscriptionGroups":            `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}],"links":{}}`,
+		"/v1/apps/app-1/inAppPurchasesV2":              `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
+		"/v1/subscriptionGroups/group-1/subscriptions": `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`,
+		"/v1/subscriptions/sub-1/introductoryOffers":   `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-1","attributes":{"duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"startDate":"2026-09-01"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`,
+	}
+	for _, test := range []struct {
+		name        string
+		midnightAt  string
+		wantDeletes int
+	}{
+		{name: "after the last read", midnightAt: "GET /v1/subscriptions/sub-1/introductoryOffers"},
+		{name: "after a rejected DELETE", midnightAt: "DELETE /v1/subscriptionIntroductoryOffers/offer-1", wantDeletes: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var tomorrow atomic.Bool
+			var deletes, offerReads atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				request := r.Method + " " + r.URL.Path
+				if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/introductoryOffers") {
+					offerReads.Add(1)
+				}
+				if request == test.midnightAt && offerReads.Load() == 2 {
+					tomorrow.Store(true)
+				}
+				if r.Method == http.MethodDelete {
+					deletes.Add(1)
+					w.WriteHeader(http.StatusUnauthorized)
+					_, _ = w.Write([]byte(`{"errors":[{"status":"401","code":"NOT_AUTHORIZED","title":"Authentication credentials are missing or invalid."}]}`))
+					return
+				}
+				body, ok := reads[r.URL.Path]
+				if r.Method != http.MethodGet || !ok {
+					t.Errorf("unexpected request %s", request)
+				}
+				_, _ = w.Write([]byte(body))
+			}))
+			defer server.Close()
+			d, stdout, stderr := newTestDeps(t, stubServerClient(t, server))
+			d.Now = func() time.Time {
+				if tomorrow.Load() {
+					return catalogTestNow.AddDate(0, 0, 1)
+				}
+				return catalogTestNow
+			}
+			file := catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","introductoryOffers":[{"territory":"USA","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1,"startDate":"2026-09-01","endDate":"2026-10-03"}]}]}`)
+			code := rootcmd.RunWithDeps([]string{"catalog", "apply", "--app", "app-1", "--file", file, "--confirm", "--output", "json"}, "1.2.3", d)
+			if code == rootcmd.ExitSuccess || int(deletes.Load()) != test.wantDeletes || !strings.Contains(stderr.String(), "endDate 2026-10-03") {
+				t.Fatalf("code=%d deletes=%d want=%d stdout=%s stderr=%s", code, deletes.Load(), test.wantDeletes, stdout, stderr)
+			}
+		})
 	}
 }
 

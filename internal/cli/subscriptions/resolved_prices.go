@@ -151,7 +151,7 @@ func consumeResolvedSubscriptionPricePage(
 	for _, price := range page.Data {
 		territoryID := extractSubscriptionPriceRelationshipID(price, "territory")
 		pricePointID := extractSubscriptionPriceRelationshipID(price, "subscriptionPricePoint")
-		value, readable := values[pricePointID]
+		value := values[pricePointID]
 
 		startAt := parseSubscriptionPricingDate(price.Attributes.StartDate)
 		if !shared.PriceActiveOn(startAt, nil, date) {
@@ -183,7 +183,7 @@ func consumeResolvedSubscriptionPricePage(
 			},
 			startAt:    startAt,
 			preserved:  price.Attributes.Preserved,
-			unreadable: territoryID == "" || !readable,
+			unreadable: territoryID == "" || value.CustomerPrice == "",
 		}
 
 		candidateKey := resolvedSubscriptionPriceCandidateKey(territoryID, rowPlanType)

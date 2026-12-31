@@ -387,20 +387,18 @@ func resolveSubscriptionPriceSummaryForStartDate(
 			}
 		}
 	}
-	value, ok := selectCurrentSubscriptionPriceValue(prices, pricePointValues, d.Now())
+	value, _ := selectCurrentSubscriptionPriceValue(prices, pricePointValues, d.Now())
 	if value.unreadablePriceID != "" {
 		summary.priceErr = &shared.UnreadablePricesError{IDs: []string{value.unreadablePriceID}}
 	}
-	if ok {
-		if value.CustomerPrice != "" {
-			summary.CurrentPrice = &subMoney{Amount: value.CustomerPrice, Currency: currency}
-		}
-		if value.Proceeds != "" {
-			summary.Proceeds = &subMoney{Amount: value.Proceeds, Currency: currency}
-		}
-		if value.ProceedsYear2 != "" {
-			summary.ProceedsYear2 = &subMoney{Amount: value.ProceedsYear2, Currency: currency}
-		}
+	if value.CustomerPrice != "" {
+		summary.CurrentPrice = &subMoney{Amount: value.CustomerPrice, Currency: currency}
+	}
+	if value.Proceeds != "" {
+		summary.Proceeds = &subMoney{Amount: value.Proceeds, Currency: currency}
+	}
+	if value.ProceedsYear2 != "" {
+		summary.ProceedsYear2 = &subMoney{Amount: value.ProceedsYear2, Currency: currency}
 	}
 
 	return summary, nil
@@ -434,9 +432,9 @@ func selectCurrentSubscriptionPriceValue(
 	var bestUndated *subscriptionPriceCandidate
 
 	for _, price := range prices {
-		value, ok := pricePointValues[extractSubscriptionPricePointID(price)]
-		if !ok {
-			value = subscriptionPricePointValue{unreadablePriceID: price.ID}
+		value := pricePointValues[extractSubscriptionPricePointID(price)]
+		if value.CustomerPrice == "" {
+			value.unreadablePriceID = price.ID
 		}
 
 		candidate := subscriptionPriceCandidate{
@@ -523,8 +521,7 @@ func parseSubscriptionPricesIncluded(raw json.RawMessage) (map[string]subscripti
 		switch item.Type {
 		case "subscriptionPricePoints":
 			var attrs asc.SubscriptionPricePointAttributes
-			// A price point without an amount is left out, so its price counts as unreadable.
-			if err := json.Unmarshal(item.Attributes, &attrs); err != nil || strings.TrimSpace(attrs.CustomerPrice) == "" {
+			if err := json.Unmarshal(item.Attributes, &attrs); err != nil {
 				continue
 			}
 			values[item.ID] = subscriptionPricePointValue{

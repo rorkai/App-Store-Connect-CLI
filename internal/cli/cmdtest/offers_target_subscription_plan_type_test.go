@@ -189,15 +189,16 @@ func TestOfferListCommandsShowTargetSubscriptionPlanType(t *testing.T) {
 // creating monthly offers in the territories of the upfront plan.
 func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesScopesExistingOffersToTargetPlanType(t *testing.T) {
 	tests := []struct {
-		name        string
-		extraArgs   []string
-		existing    string
-		wantCreated int
-		wantSkipped int
+		name           string
+		extraArgs      []string
+		existing       string
+		noAvailability bool
+		wantCreated    int
+		wantSkipped    int
 	}{
 		{name: "other plan does not block the target", extraArgs: []string{targetPlanTypeFlag, "MONTHLY"}, existing: `"attributes":{"targetSubscriptionPlanType":"UPFRONT"},`, wantCreated: 1},
 		{name: "same plan is skipped", extraArgs: []string{targetPlanTypeFlag, "MONTHLY"}, existing: `"attributes":{"targetSubscriptionPlanType":"MONTHLY"},`, wantSkipped: 1},
-		{name: "offer without a plan is skipped", extraArgs: []string{targetPlanTypeFlag, "MONTHLY"}, wantSkipped: 1},
+		{name: "offer without a plan is skipped", extraArgs: []string{targetPlanTypeFlag, "MONTHLY"}, noAvailability: true, wantSkipped: 1},
 		{name: "no flag keeps skipping any offer", existing: `"attributes":{"targetSubscriptionPlanType":"MONTHLY"},`, wantSkipped: 1},
 	}
 
@@ -215,6 +216,11 @@ func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesScopesExistingOffers
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPlanAvailabilities","id":"plan-1","attributes":{"planType":"MONTHLY"}}],"links":{}}`))
 				reg.Register(asctest.GET("/v1/subscriptionPlanAvailabilities/plan-1/relationships/availableTerritories", "limit=200"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"NOR"}],"links":{}}`))
+				availability := asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`)
+				if test.noAvailability {
+					availability = asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionAvailabilities' with id '8000000001'"}]}`)
+				}
+				reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"), availability)
 			} else {
 				territory = "USA"
 				reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"),
@@ -244,11 +250,23 @@ func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesScopesExistingOffers
 			}
 
 			var summary struct {
-				Created int `json:"created"`
-				Skipped int `json:"skipped"`
+				Created            int    `json:"created"`
+				Skipped            int    `json:"skipped"`
+				AvailabilityID     string `json:"availabilityId"`
+				PlanAvailabilityID string `json:"planAvailabilityId"`
 			}
 			if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
 				t.Fatalf("parse JSON summary: %v", err)
+			}
+			wantAvailability, wantPlan := "avail-1", ""
+			if test.extraArgs != nil {
+				wantPlan = "plan-1"
+			}
+			if test.noAvailability {
+				wantAvailability = ""
+			}
+			if summary.AvailabilityID != wantAvailability || summary.PlanAvailabilityID != wantPlan {
+				t.Fatalf("availabilityId = %q, planAvailabilityId = %q, want %q and %q", summary.AvailabilityID, summary.PlanAvailabilityID, wantAvailability, wantPlan)
 			}
 			posts := 0
 			for _, req := range reg.Requests() {
