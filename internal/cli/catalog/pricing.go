@@ -287,7 +287,9 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 		if endDate != "" && endDate <= today {
 			return nil
 		}
-		if p.StartDate != "" && date != p.StartDate {
+		// App Store Connect drops the startDate of a price that is already in effect.
+		inEffect := date == "" && p.StartDate <= today
+		if p.StartDate != "" && date != p.StartDate && !inEffect {
 			return nil
 		}
 		if p.StartDate == "" && date > today {
