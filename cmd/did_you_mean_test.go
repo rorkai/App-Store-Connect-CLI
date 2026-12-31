@@ -793,7 +793,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc iap pricing availability",
 			want: []string{
 				"asc iap pricing availability view --iap-id IAP_ID",
-				"asc iap pricing availabilities available-territories --iap-id IAP_ID",
+				"asc iap pricing availabilities available-territories --iap-id IAP_ID --paginate",
 			},
 		},
 		{
