@@ -331,7 +331,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		requestCtx, cancel := cfg.RequestContext(ctx)
 		defer cancel()
 		localizationID := localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)]
-		return withScreenshotVersionFacts(requestCtx, cfg.Client, "Localization "+localizationID, localizationID, err)
+		return explainScreenshotUploadVersion(requestCtx, localeDeps, cfg.Client, localizationID, err)
 	}
 
 	if len(localeAssets) == 1 {

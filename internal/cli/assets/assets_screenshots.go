@@ -1256,11 +1256,11 @@ Examples:
 				if errors.Is(err, flag.ErrHelp) {
 					return err
 				}
-				if locID := strings.TrimSpace(*localizationID); locID != "" && isScreenshotStateError(err, *replace) {
+				if locID := strings.TrimSpace(*localizationID); locID != "" && !*assetLibrary && isScreenshotStateError(err, *replace) {
 					if client, clientErr := d.Client(); clientErr == nil {
 						requestCtx, cancel := d.Timeout(ctx)
 						defer cancel()
-						err = withScreenshotVersionFacts(requestCtx, client, "Localization "+locID, locID, err)
+						err = explainScreenshotUploadVersion(requestCtx, d, client, locID, err)
 					}
 				}
 				return fmt.Errorf("screenshots upload: %w", err)
@@ -1282,6 +1282,17 @@ func isScreenshotStateError(err error, replace bool) bool {
 	}
 	diagnostic, ok := shared.DiagnosticFromError(err)
 	return ok && (diagnostic.Code == shared.DiagnosticStateNotReady || diagnostic.Code == shared.DiagnosticResourceConflict)
+}
+
+// explainScreenshotUploadVersion adds the owning version to an upload error. An
+// upload that left a receipt has printed its error already, so the version then
+// gets a line of its own.
+func explainScreenshotUploadVersion(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID string, err error) error {
+	explained := withScreenshotVersionFacts(ctx, client, "Localization "+localizationID, localizationID, err)
+	if hinted, ok := errors.AsType[*shared.HintedError](explained); ok && explained != err && shared.IsPrintedToStderr(err) {
+		fmt.Fprintln(d.IO.ErrOut, "Hint: "+shared.SanitizeTerminal(strings.ReplaceAll(hinted.Hint, "\n", " ")))
+	}
+	return explained
 }
 
 func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts screenshotUploadCommandOptions, deps screenshotUploadDependencies) (any, error) {

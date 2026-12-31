@@ -383,9 +383,11 @@ func noteReleasedVersion(ctx context.Context, d *shared.Deps, client *asc.Client
 	}
 	switch shared.LocalizationVersionState(response.Data.Attributes) {
 	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION":
-		if line := lockedVersionLine(ctx, d, client, localizationID); line != "" {
-			fmt.Fprintln(d.IO.ErrOut, "Warning: App Store Connect may refuse to place these files, and they would then stay in the Asset Library. "+shared.SanitizeTerminal(line))
+		line := lockedVersionLine(ctx, d, client, localizationID)
+		if line == "" {
+			line = fmt.Sprintf("Localization %s belongs to version %s, which is %s.", localizationID, response.Data.Attributes.VersionString, shared.LocalizationVersionState(response.Data.Attributes))
 		}
+		fmt.Fprintln(d.IO.ErrOut, "Warning: App Store Connect may refuse to place these files, and they would then stay in the Asset Library. "+shared.SanitizeTerminal(line))
 	}
 }
 

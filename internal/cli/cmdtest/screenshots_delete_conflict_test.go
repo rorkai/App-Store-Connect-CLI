@@ -161,11 +161,13 @@ func TestScreenshotsUploadStateErrorNamesOwningVersion(t *testing.T) {
 
 func TestScreenshotsUploadSetConflictNamesOwningVersion(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		target []string
+		name     string
+		target   []string
+		setThere bool
 	}{
-		{"localization", []string{"--version-localization", "loc-116"}},
-		{"version and locale", []string{"--version-id", "ver-116", "--locale", "en-US"}},
+		{"localization", []string{"--version-localization", "loc-116"}, false},
+		{"version and locale", []string{"--version-id", "ver-116", "--locale", "en-US"}, false},
+		{"screenshot refused in a set", []string{"--version-localization", "loc-116"}, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -180,9 +182,16 @@ func TestScreenshotsUploadSetConflictNamesOwningVersion(t *testing.T) {
 				reg.Register(asctest.GET("/v1/appStoreVersions/ver-116/appStoreVersionLocalizations", "limit=200"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-116","attributes":{"locale":"en-US"}}],"links":{"self":"x"}}`))
 			}
+			sets, create := "", "/v1/appScreenshotSets"
+			if test.setThere {
+				sets, create = `{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}`, "/v1/appScreenshots"
+				for _, path := range []string{"/v1/appScreenshotSets/set-1/appScreenshots", "/v1/appScreenshotSets/set-1/relationships/appScreenshots"} {
+					reg.Register(asctest.GET(path, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
+				}
+			}
 			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-116/appScreenshotSets"),
-				asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
-			reg.Register(asctest.POST("/v1/appScreenshotSets"),
+				asctest.JSON(http.StatusOK, `{"data":[`+sets+`],"links":{"self":"x"}}`))
+			reg.Register(asctest.POST(create),
 				asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE","title":"An attribute value is not acceptable for the current resource state."}]}`))
 			registerLiveVersionLocalization(reg)
 
