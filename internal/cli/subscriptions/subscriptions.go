@@ -2123,10 +2123,12 @@ Examples:
 // Apple's missing-availability 404 into the not-configured error with the
 // command that creates it.
 func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, typedApp, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
-	requestCtx, cancel := d.Timeout(ctx)
-	defer cancel()
+	resp, err := shared.WaitOutRateLimit(ctx, func() (*asc.SubscriptionAvailabilityResponse, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
 
-	resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
+		return client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
+	})
 	if err != nil {
 		if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
 			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, typedApp, subscriptionID)

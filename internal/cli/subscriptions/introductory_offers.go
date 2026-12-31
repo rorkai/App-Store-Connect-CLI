@@ -431,6 +431,9 @@ Timeouts:
 			operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
 			defer operationCancel()
 
+			if useAllTerritories {
+				operationCtx = shared.WithRateLimitWaits(operationCtx, d)
+			}
 			id, err = resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, *appID, id)
 			if err != nil {
 				return err

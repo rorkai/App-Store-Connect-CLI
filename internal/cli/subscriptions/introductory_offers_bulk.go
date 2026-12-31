@@ -323,9 +323,11 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 			return ok
 		},
 		func(idx int) error {
-			createCtx, createCancel := d.Timeout(ctx)
-			defer createCancel()
-			_, err := client.CreateSubscriptionIntroductoryOffer(createCtx, subscriptionID, attrs, territories[idx], "")
+			_, err := shared.WaitOutRateLimit(ctx, func() (*asc.SubscriptionIntroductoryOfferResponse, error) {
+				createCtx, createCancel := d.Timeout(ctx)
+				defer createCancel()
+				return client.CreateSubscriptionIntroductoryOffer(createCtx, subscriptionID, attrs, territories[idx], "")
+			})
 			return err
 		},
 	)
@@ -375,7 +377,7 @@ func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opt
 
 	operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
 	defer operationCancel()
-	operationCtx = asc.WithBulkMutatingRequestLimit(operationCtx)
+	operationCtx = shared.WithRateLimitWaits(asc.WithBulkMutatingRequestLimit(operationCtx), d)
 
 	subID, err := resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, opts.appID, opts.subscriptionID)
 	if err != nil {
@@ -398,9 +400,11 @@ func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opt
 			return targets[idx].endDate != "" && targets[idx].endDate < today
 		},
 		func(idx int) error {
-			reqCtx, reqCancel := d.Timeout(operationCtx)
-			defer reqCancel()
-			_, err := client.UpdateSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID, attrs)
+			_, err := shared.WaitOutRateLimit(operationCtx, func() (*asc.SubscriptionIntroductoryOfferResponse, error) {
+				reqCtx, reqCancel := d.Timeout(operationCtx)
+				defer reqCancel()
+				return client.UpdateSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID, attrs)
+			})
 			return err
 		},
 	)
@@ -449,7 +453,7 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 
 	operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
 	defer operationCancel()
-	operationCtx = asc.WithBulkMutatingRequestLimit(operationCtx)
+	operationCtx = shared.WithRateLimitWaits(asc.WithBulkMutatingRequestLimit(operationCtx), d)
 
 	subID, err := resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, opts.appID, opts.subscriptionID)
 	if err != nil {
@@ -470,9 +474,11 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		opts.workers,
 		nil,
 		func(idx int) error {
-			reqCtx, reqCancel := d.Timeout(operationCtx)
-			defer reqCancel()
-			err := client.DeleteSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID)
+			_, err := shared.WaitOutRateLimit(operationCtx, func() (struct{}, error) {
+				reqCtx, reqCancel := d.Timeout(operationCtx)
+				defer reqCancel()
+				return struct{}{}, client.DeleteSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID)
+			})
 			gone[idx] = err == nil || asc.IsNotFound(err)
 			return err
 		},
@@ -533,17 +539,20 @@ func buildIntroductoryOfferBulkFailures(targets []introductoryOfferTarget, items
 }
 
 func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, availabilityID string) ([]string, error) {
-	territoriesCtx, territoriesCancel := d.Timeout(ctx)
-	firstPage, err := client.GetSubscriptionAvailabilityAvailableTerritories(territoriesCtx, availabilityID, asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
-	territoriesCancel()
+	fetchPage := func(option asc.SubscriptionAvailabilityTerritoriesOption) (*asc.TerritoriesResponse, error) {
+		return shared.WaitOutRateLimit(ctx, func() (*asc.TerritoriesResponse, error) {
+			pageCtx, pageCancel := d.Timeout(ctx)
+			defer pageCancel()
+			return client.GetSubscriptionAvailabilityAvailableTerritories(pageCtx, availabilityID, option)
+		})
+	}
+	firstPage, err := fetchPage(asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch subscription availability territories: %w", err)
 	}
 
 	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		pageCtx, pageCancel := d.Timeout(ctx)
-		defer pageCancel()
-		return client.GetSubscriptionAvailabilityAvailableTerritories(pageCtx, availabilityID, asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
+		return fetchPage(asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
 	})
 	if err != nil {
 		return nil, fmt.Errorf("paginate subscription availability territories: %w", err)
@@ -571,22 +580,23 @@ func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *share
 }
 
 func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) ([]asc.Resource[asc.SubscriptionIntroductoryOfferAttributes], error) {
-	offersCtx, offersCancel := d.Timeout(ctx)
-	firstPage, err := client.GetSubscriptionIntroductoryOffers(
-		offersCtx,
-		subscriptionID,
+	fetchPage := func(options ...asc.SubscriptionIntroductoryOffersOption) (*asc.SubscriptionIntroductoryOffersResponse, error) {
+		return shared.WaitOutRateLimit(ctx, func() (*asc.SubscriptionIntroductoryOffersResponse, error) {
+			pageCtx, pageCancel := d.Timeout(ctx)
+			defer pageCancel()
+			return client.GetSubscriptionIntroductoryOffers(pageCtx, subscriptionID, options...)
+		})
+	}
+	firstPage, err := fetchPage(
 		asc.Limit[asc.SubscriptionIntroductoryOffersOption](200),
 		asc.WithSubscriptionIntroductoryOffersInclude([]string{"territory"}),
 	)
-	offersCancel()
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch existing introductory offers: %w", err)
 	}
 
 	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		pageCtx, pageCancel := d.Timeout(ctx)
-		defer pageCancel()
-		return client.GetSubscriptionIntroductoryOffers(pageCtx, subscriptionID, asc.NextURL[asc.SubscriptionIntroductoryOffersOption](nextURL))
+		return fetchPage(asc.NextURL[asc.SubscriptionIntroductoryOffersOption](nextURL))
 	})
 	if err != nil {
 		return nil, fmt.Errorf("paginate existing introductory offers: %w", err)

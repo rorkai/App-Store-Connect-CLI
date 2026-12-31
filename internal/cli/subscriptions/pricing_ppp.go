@@ -122,6 +122,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing ppp: %w", err)
 			}
+			ctx = shared.WithRateLimitWaits(ctx, d)
 			subID, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, subID)
 			if err != nil {
 				return err

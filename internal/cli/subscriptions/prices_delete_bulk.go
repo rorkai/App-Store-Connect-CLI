@@ -185,6 +185,7 @@ Examples:
 				return fmt.Errorf("subscriptions prices delete: %w", err)
 			}
 
+			ctx = shared.WithRateLimitWaits(ctx, d)
 			resolvedSubID, err := resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, trimmedSubID)
 			if err != nil {
 				return err
@@ -301,11 +302,11 @@ func fetchSubscriptionPricesForBulkDelete(
 			if err != nil {
 				return nil, err
 			}
-			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+			return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 				return client.GetSubscriptionPrices(requestCtx, subscriptionID, asc.NextURL[asc.SubscriptionPricesOption](mergedNext))
 			})
 		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 			return client.GetSubscriptionPrices(requestCtx, subscriptionID, firstOpts...)
 		})
 	}
@@ -451,9 +452,11 @@ func executeSubscriptionPriceBulkDeletes(
 				if operationCtx.Err() != nil {
 					return
 				}
-				deleteCtx, deleteCancel := d.Timeout(bulkCtx)
-				err := client.DeleteSubscriptionPrice(deleteCtx, targets[idx].PriceID)
-				deleteCancel()
+				_, err := shared.WaitOutRateLimit(bulkCtx, func() (struct{}, error) {
+					deleteCtx, deleteCancel := d.Timeout(bulkCtx)
+					defer deleteCancel()
+					return struct{}{}, client.DeleteSubscriptionPrice(deleteCtx, targets[idx].PriceID)
+				})
 				outcomes[idx] = subscriptionPriceBulkDeleteOutcome{
 					attempted: true,
 					err:       err,
