@@ -241,7 +241,6 @@ func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 		{"external line items required", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"` + id + `","externalPurchaseId":"EP-1","status":"LINE_ITEM","lineItems":[]}`), "--confirm"}, "LINE_ITEM reports require a non-empty lineItems array"},
 		{"external line items forbidden", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"` + id + `","externalPurchaseId":"EP-1","status":"DUPLICATE_TOKEN","lineItems":[{}]}`), "--confirm"}, "lineItems is allowed only with status LINE_ITEM"},
 		{"external view request id", []string{"external-purchase", "view-report", "--request-id", "bad"}, "--request-id must be a UUID"},
-		{"refund amount with a leading zero", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "GOLD", "--refund-type", "CUSTOM", "--refund-amount", "01250", "--currency", "USD", "--refund-reason", "OTHER", "--revoke", "false", "--request-reference-id", id, "--confirm"}, "--refund-amount: must be a decimal number"},
 		{"advanced bundle transaction required", []string{"advanced-commerce", "bundle-items"}, "--transaction-id is required"},
 		{"advanced reference required", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--confirm"}, "--request-reference-id is required"},
 		{"advanced reference uuid", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--request-reference-id", "bad", "--confirm"}, "--request-reference-id must be a UUID"},
@@ -407,4 +406,9 @@ func writeStoreKitTestFile(t *testing.T, name, content string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestStoreKitRefundRefusesOctalAmount(t *testing.T) {
+	assertUsageExitWithDeps(t, nil, []string{"storekit", "advanced-commerce", "refund", "--transaction-id", "1", "--sku", "GOLD", "--refund-type", "CUSTOM", "--refund-amount", "01250", "--currency", "USD", "--refund-reason", "OTHER", "--revoke", "false", "--request-reference-id", "11111111-2222-4333-8444-555555555555", "--environment", "sandbox", "--confirm"},
+		`invalid value "01250" for flag --refund-amount: must be a decimal number`)
 }
