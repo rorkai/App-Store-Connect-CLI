@@ -189,7 +189,8 @@ func newCustomPageLocalizationsPreviewSetsSyncCommand(d *shared.Deps) *ffcli.Com
 		LongHelp: `Sync previews for a custom product page localization.
 
 This replaces existing previews in the matching preview-type set with files from --path.
-Existing previews are deleted only after App Store Connect accepted the new ones;
+Existing previews are deleted only after App Store Connect processed the videos of
+the new ones, which can take minutes;
 when the set has no room for both, only the slots the new files need are cleared first.
 
 Examples:

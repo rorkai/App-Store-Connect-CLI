@@ -448,7 +448,7 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			name:        "testflight testers invite no installable builds",
 			commandPath: "asc testflight testers invite",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "asc builds list --app APP_ID", "asc builds add-groups --build-id BUILD_ID --group GROUP_ID"},
+			wantSubstr:  []string{"Hint:", "asc builds list --app APP_ID", "asc builds add-groups --build-id BUILD_ID --group GROUP_ID", "asc builds info --build-id BUILD_ID --include buildBetaDetail"},
 			notWant:     []string{"asc testflight testers list"},
 		},
 		{
