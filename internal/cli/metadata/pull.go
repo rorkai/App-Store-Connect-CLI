@@ -6,9 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -279,6 +281,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("metadata pull: %w", err)
 			}
+			versionFilePlanned := slices.ContainsFunc(plans, func(plan WritePlan) bool {
+				return strings.HasPrefix(plan.Path, filepath.Join(dirValue, versionDirName)+string(filepath.Separator))
+			})
 			settingTarget := metadataSettingTarget{appInfoID: appInfoIDValue, versionID: versionIDValue}
 			if len(settingScopes) == 1 {
 				scope := settingScopes[0]
@@ -378,6 +383,14 @@ Examples:
 				return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: %w", err), "--dir", "")
 			}
 
+			if includesScope(includes, includeLocalizations) && versionIDValue != "" && !versionFilePlanned {
+				locale := "LOCALE"
+				if locales := sortedKeys(versionByLocale); len(locales) > 0 {
+					locale = locales[0]
+				}
+				fmt.Fprintf(d.IO.ErrOut, "Note: version %s has no texts yet, so no version file was written; add them in %s.\n", versionValue, filepath.Join(dirValue, versionDirName, versionValue, locale+".json"))
+			}
+
 			files := make([]string, 0, len(plans))
 			for _, plan := range plans {
 				files = append(files, plan.Path)
@@ -438,7 +451,7 @@ Examples:
 	}
 }
 
-const metadataPullExistingTargetsHint = "Push local edits first with `asc metadata push`, or rerun with --force to replace them with the App Store Connect values."
+const metadataPullExistingTargetsHint = "Compare first with `asc metadata push --dry-run` and the same --app, --version, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values."
 
 // ensureNoExistingPullTargets refuses to replace a file whose JSON values
 // differ from what pull would write. A file that already holds the same values
@@ -455,6 +468,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 		if err != nil {
 			return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: failed to inspect %s: %w", plan.Path, err), "--dir", "")
 		}
+		label := plan.Path
 		if info.Mode().IsRegular() {
 			existing, err := readFileNoFollow(plan.Path)
 			if err != nil {
@@ -463,8 +477,11 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 			if sameJSONValues(existing, plan.Contents) {
 				continue
 			}
+			if fields := differingJSONFields(existing, plan.Contents); len(fields) > 0 {
+				label += " (" + strings.Join(fields, ", ") + ")"
+			}
 		}
-		differing = append(differing, plan.Path)
+		differing = append(differing, label)
 	}
 	differing = append(differing, differingAssets...)
 	if len(differing) == 0 {
@@ -491,6 +508,29 @@ func sameJSONValues(a, b []byte) bool {
 		return false
 	}
 	return reflect.DeepEqual(left, right)
+}
+
+// differingJSONFields names the fields whose values differ between two JSON
+// objects, and nothing when either is not an object.
+func differingJSONFields(a, b []byte) []string {
+	var left, right map[string]any
+	if json.Unmarshal(a, &left) != nil || json.Unmarshal(b, &right) != nil {
+		return nil
+	}
+	names := maps.Clone(left)
+	if names == nil {
+		names = map[string]any{}
+	}
+	maps.Copy(names, right)
+	var fields []string
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		leftValue, inLeft := left[name]
+		rightValue, inRight := right[name]
+		if inLeft != inRight || !reflect.DeepEqual(leftValue, rightValue) {
+			fields = append(fields, shared.SanitizeTerminal(name))
+		}
+	}
+	return fields
 }
 
 func parseIncludes(value string) ([]string, error) {

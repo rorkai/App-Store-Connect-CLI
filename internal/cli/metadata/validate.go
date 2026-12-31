@@ -143,7 +143,11 @@ Examples:
 				return err
 			}
 			if appValue != "" {
-				if err := checkMetadataVersionsExistOnApp(ctx, d, appValue, platformValue, result.versions); err != nil {
+				versions, versionsHint := result.versions, metadataValidateVersionDirNotFoundHint
+				if versionValue := strings.TrimSpace(*version); len(versions) == 0 && versionValue != "" {
+					versions, versionsHint = []string{versionValue}, ""
+				}
+				if err := checkMetadataVersionsExistOnApp(ctx, d, appValue, platformValue, versions, versionsHint); err != nil {
 					return fmt.Errorf("metadata validate: %w", err)
 				}
 			}
@@ -190,7 +194,7 @@ type validateDirOptions struct {
 // checkMetadataVersionsExistOnApp checks that app, read through the caller's
 // key, has an App Store version for each version string, the way metadata push
 // resolves one. With no version directories it checks that the app is readable.
-func checkMetadataVersionsExistOnApp(ctx context.Context, d *shared.Deps, app, platform string, versions []string) error {
+func checkMetadataVersionsExistOnApp(ctx context.Context, d *shared.Deps, app, platform string, versions []string, notFoundHint shared.JSONHint) error {
 	client, err := d.Client()
 	if err != nil {
 		return err
@@ -210,8 +214,8 @@ func checkMetadataVersionsExistOnApp(ctx context.Context, d *shared.Deps, app, p
 	}
 	for _, version := range versions {
 		if _, _, _, err := resolveVersion(requestCtx, d, client, appID, version, platform); err != nil {
-			if errors.Is(err, asc.ErrNotFound) {
-				return shared.WithRecoveryTemplate(err, metadataValidateVersionDirNotFoundHint, "VERSION_DIR", version)
+			if errors.Is(err, asc.ErrNotFound) && notFoundHint != "" {
+				return shared.WithRecoveryTemplate(err, notFoundHint, "VERSION_DIR", version)
 			}
 			return err
 		}
@@ -297,10 +301,14 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return ValidateResult{}, fmt.Errorf("metadata validate: failed to read %s: %w", versionDir, err)
 	}
-	if options.version != "" {
+	if options.version != "" && err == nil {
 		if err := requireVersionDir(d, versionDir, options.version, versionEntries, metadataValidateVersionHint); err != nil {
 			return ValidateResult{}, err
 		}
+	}
+	if options.version != "" && err != nil {
+		// Push accepts a --dir without version/, so validate does too.
+		fmt.Fprintf(d.IO.ErrOut, "Note: %s has no %s directory, so no version texts were checked.\n", dir, versionDirName)
 	}
 	if err == nil {
 		for _, versionEntry := range versionEntries {
