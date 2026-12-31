@@ -34,6 +34,7 @@ type lifecycleAPI struct {
 	standbyStatus   int
 	standbyState    string
 	keepStandby     bool
+	answers         map[string]string // extra GET answers by path
 	unexpectedCalls int
 }
 
@@ -54,6 +55,9 @@ func newLifecycleAPI(t *testing.T) *lifecycleAPI {
 func (api *lifecycleAPI) client() *asc.Client {
 	return newSigningFetchTestClient(api.t, func(req *http.Request) *http.Response {
 		api.events = append(api.events, req.Method+" "+req.URL.Path)
+		if body, ok := api.answers[req.URL.Path]; ok && req.Method == http.MethodGet {
+			return signingFetchJSONResponse(http.StatusOK, body)
+		}
 		switch {
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/bundleIds/") && strings.HasSuffix(req.URL.Path, "/profiles"):
 			return signingFetchJSONResponse(http.StatusOK, api.bundleProfiles)
@@ -734,6 +738,54 @@ func TestResolveSigningAssetsKeepsTheLastProfileThatCanSign(t *testing.T) {
 			}
 			if got := progress.Lifecycle; got.ReplacedProfileState != test.wantState || got.TemporaryProfileID != test.wantTemporary {
 				t.Fatalf("lifecycle = %+v, want state %q and surviving copy %q", got, test.wantState, test.wantTemporary)
+			}
+		})
+	}
+}
+
+func TestResolveSigningAssetsDistrustsALeftoverCopy(t *testing.T) {
+	const profile = `{"type":"profiles","id":%q,"attributes":{"name":%q,"profileType":"IOS_APP_DEVELOPMENT","profileState":%q,"expirationDate":"2100-01-01T00:00:00Z"}}`
+	for _, test := range []struct {
+		name          string
+		configure     func(*lifecycleAPI, *signingAssetsOptions)
+		wantErr       string
+		wantStderr    string
+		wantMutations []string
+	}{
+		{
+			name: "names a profile of another app",
+			configure: func(api *lifecycleAPI, options *signingAssetsOptions) {
+				options.RenewExpired = true
+				api.bundleProfiles = `{"data":[` + fmt.Sprintf(profile, "profile-standby", "asc-standby-OTHER1.n.Dev", "ACTIVE") + `]}`
+				api.answers["/v1/profiles/OTHER1"] = `{"data":` + fmt.Sprintf(profile, "OTHER1", "Other", "ACTIVE") + `}`
+				api.answers["/v1/profiles/OTHER1/bundleId"] = `{"data":{"type":"bundleIds","id":"bundle-9"}}`
+			},
+			wantStderr:    "profiles OTHER1 and profile-standby",
+			wantMutations: []string{},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := newLifecycleAPI(t)
+			api.answers = map[string]string{}
+			var stderr strings.Builder
+			options := signingAssetsOptions{
+				Now:                time.Now,
+				BundleIDResourceID: "bundle-1",
+				BundleIdentifier:   "com.example.app",
+				ProfileType:        "IOS_APP_DEVELOPMENT",
+				Progress:           &signingAssetsProgress{},
+				Stderr:             &stderr,
+			}
+			test.configure(api, &options)
+			_, _, _, err := resolveSigningAssets(context.Background(), api.client(), options)
+			if (err == nil) != (test.wantErr == "") || err != nil && !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q", err, test.wantErr)
+			}
+			if !strings.Contains(stderr.String(), test.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), test.wantStderr)
+			}
+			if !reflect.DeepEqual(api.mutations(), test.wantMutations) {
+				t.Fatalf("mutations = %v, want %v", api.mutations(), test.wantMutations)
 			}
 		})
 	}

@@ -1114,13 +1114,17 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				continue
 			}
 			if options.ForceForNewDevices || options.RenewExpired {
-				if _, _, interrupted := parseStandbyProfileName(profileResource.Attributes.Name, options.ProfileType); interrupted {
+				if _, _, interrupted := parseStandbyProfileName(profileResource.Attributes.Name, options.ProfileType); interrupted && ownsReplacedProfile(ctx, client, options, profileResource) {
 					return finishStandbyReplacement(ctx, client, options, profileResource, certificates, associated, resolveDesiredDevices)
 				}
 			}
 			var leftovers []asc.Resource[asc.ProfileAttributes]
 			for _, standby := range standbys {
-				if isStandbyFor(standby, profileResource, options.ProfileType) {
+				if !(options.ForceForNewDevices || options.RenewExpired) || !isStandbyFor(standby, profileResource, options.ProfileType) {
+					continue
+				}
+				replacedID, _, _ := parseStandbyProfileName(standby.Attributes.Name, options.ProfileType)
+				if replacedID == profileResource.ID || ownsReplacedProfile(ctx, client, options, standby) {
 					leftovers = append(leftovers, standby)
 				}
 			}

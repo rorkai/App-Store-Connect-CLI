@@ -85,6 +85,8 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 				profiles = append(profiles, fmt.Sprintf(`{"type":"profiles","id":"profile-copy","attributes":{"name":%q,"profileType":%q,"profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z"}}`, state.standbyName, state.profile))
 			}
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[`+strings.Join(profiles, ",")+`]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/profiles/PROFILEOLD" && state.id != "PROFILEOLD":
+			return signingFetchJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/certificates" && state.noCertificates:
 			return signingFetchJSONResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates" && state.noCertificates:

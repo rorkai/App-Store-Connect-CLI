@@ -203,6 +203,7 @@ func TestSigningSyncPushFinishesAnInterruptedReplacement(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			remoteURL, remotePath := newSigningSyncBareRemote(t)
 			state := developmentTeamState(t, alice, bob)
+			state.id = "PROFILEOLD"
 			var events []string
 			client := lifecycleStateAPI(t, state, []string{"device-1", "device-2"}, &events)
 			if err := test.push(client, remoteURL, false); err != nil {

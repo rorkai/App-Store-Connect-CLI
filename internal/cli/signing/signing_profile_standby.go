@@ -41,7 +41,7 @@ func parseStandbyProfileName(standbyName, profileType string) (replacedID, name 
 		return "", "", false
 	}
 	parts := strings.SplitN(rest, ".", 3)
-	if len(parts) != 3 || parts[0] == "" || parts[2] == "" {
+	if len(parts) != 3 || !isPlainResourceID(parts[0]) || parts[2] == "" {
 		return "", "", false
 	}
 	switch parts[1] {
@@ -54,6 +54,39 @@ func parseStandbyProfileName(standbyName, profileType string) (replacedID, name 
 	default:
 		return "", "", false
 	}
+}
+
+// isPlainResourceID accepts the form Apple's profile IDs have, because an ID
+// from a name ends up in a request path.
+func isPlainResourceID(id string) bool {
+	return id != "" && !strings.ContainsFunc(id, func(r rune) bool {
+		return (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z')
+	})
+}
+
+// ownsReplacedProfile reports whether the profile a standby names is gone or
+// belongs to the same bundle ID and profile type. A name proves nothing, so a
+// profile that fails this check is never deleted.
+func ownsReplacedProfile(ctx context.Context, client *asc.Client, options signingAssetsOptions, standby asc.Resource[asc.ProfileAttributes]) bool {
+	replacedID, _, _ := parseStandbyProfileName(standby.Attributes.Name, options.ProfileType)
+	reason := "it has another bundle ID or profile type"
+	replaced, err := client.GetProfile(ctx, replacedID)
+	if asc.IsNotFound(err) {
+		return true
+	}
+	if err == nil && strings.EqualFold(strings.TrimSpace(replaced.Data.Attributes.ProfileType), options.ProfileType) {
+		var bundleID *asc.BundleIDResponse
+		if bundleID, err = client.GetProfileBundleID(ctx, replacedID); err == nil && bundleID.Data.ID == options.BundleIDResourceID {
+			return true
+		}
+	}
+	if err != nil {
+		reason = "it could not be checked: " + err.Error()
+	}
+	if options.Stderr != nil {
+		fmt.Fprintf(options.Stderr, "Warning: profiles %s and %s (%q) were left alone; the name says that the second replaces the first, but %s\n", replacedID, standby.ID, standby.Attributes.Name, reason)
+	}
+	return false
 }
 
 func isStandbyFor(standby, profile asc.Resource[asc.ProfileAttributes], profileType string) bool {
