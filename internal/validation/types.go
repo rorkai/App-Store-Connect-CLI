@@ -150,9 +150,9 @@ type Report struct {
 	MonetizationKnown     bool          `json:"-"`
 	HasPaidAppPrice       bool          `json:"-"`
 	AppPricingKnown       bool          `json:"-"`
-	// ReadySubscription reports whether the public API lists a subscription
-	// that is READY_TO_SUBMIT.
-	ReadySubscription bool `json:"-"`
+	// FirstSubscriptionReady reports whether the public API lists a
+	// READY_TO_SUBMIT subscription and none that was approved before.
+	FirstSubscriptionReady bool `json:"-"`
 	// UnreadableSubscriptionGroups lists groups whose subscriptions could not
 	// be read and were left out of the subscription checks.
 	UnreadableSubscriptionGroups []SubscriptionGroupRef `json:"-"`

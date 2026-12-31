@@ -136,7 +136,7 @@ func buildDeepValidation(ctx context.Context, report validation.Report, client d
 			findings = append(findings, *privacyFinding)
 		}
 
-		subscriptions, subscriptionFinding := collectSubscriptionDeepCheck(ctx, client, report.AppID, report.VersionState, report.ReadySubscription)
+		subscriptions, subscriptionFinding := collectSubscriptionDeepCheck(ctx, client, report.AppID, report.VersionState, report.FirstSubscriptionReady)
 		deep.Checks = append(deep.Checks, subscriptions)
 		if subscriptionFinding != nil {
 			findings = append(findings, *subscriptionFinding)

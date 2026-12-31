@@ -81,8 +81,10 @@ func Validate(input Input, strict bool) Report {
 		MonetizationKnown:     strings.TrimSpace(input.SubscriptionFetchSkipReason) == "" && strings.TrimSpace(input.IAPFetchSkipReason) == "",
 		HasPaidAppPrice:       input.HasPaidAppPrice,
 		AppPricingKnown:       input.AppPricingKnown,
-		ReadySubscription: slices.ContainsFunc(input.Subscriptions, func(sub Subscription) bool {
+		FirstSubscriptionReady: slices.ContainsFunc(input.Subscriptions, func(sub Subscription) bool {
 			return normalizeMonetizationState(sub.State) == "READY_TO_SUBMIT"
+		}) && !slices.ContainsFunc(input.Subscriptions, func(sub Subscription) bool {
+			return SubscriptionWasApproved(sub.State)
 		}),
 	}
 }
