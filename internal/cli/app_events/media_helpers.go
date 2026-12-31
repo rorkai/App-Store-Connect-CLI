@@ -59,6 +59,11 @@ func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, clien
 		if state == "FAILED" {
 			return struct{}{}, false, appEventDeliveryFailedError("video clip", clipID, errors, appEventVideoClipDeleteCommand)
 		}
+		if state == "COMPLETE" {
+			if frame := resp.Data.Attributes.PreviewFrameImage; frame != nil && frame.State != nil && strings.EqualFold(strings.TrimSpace(frame.State.State), "FAILED") {
+				return struct{}{}, false, appEventPosterFrameFailedError(clipID, frame.State.Errors)
+			}
+		}
 		return struct{}{}, state == "COMPLETE", nil
 	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 	if ctx.Err() != nil && err != nil {
@@ -111,6 +116,14 @@ func appEventCommitError(ctx context.Context, d *shared.Deps, id, deleteCommand 
 func appEventDeliveryFailedError(kind, id string, details []asc.StateDetail, deleteCommand string) error {
 	err := fmt.Errorf("%s %s delivery failed: %s; delete it with %s %q --confirm, then upload a corrected file", kind, id, formatAppEventStateErrors(details), deleteCommand, id)
 	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "--path")
+}
+
+// appEventPosterFrameFailedError reports a clip whose video was processed but
+// whose poster frame was not. App Store Connect does not accept another time
+// code for a processed clip.
+func appEventPosterFrameFailedError(clipID string, details []asc.StateDetail) error {
+	err := fmt.Errorf("video clip %s was delivered, but its poster frame failed: %s; check it with asc app-events video-clips view --clip-id %q, and if the frame is still FAILED, delete the clip with %s %q --confirm and upload it again with another --time-code", clipID, formatAppEventStateErrors(details), clipID, appEventVideoClipDeleteCommand, clipID)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "--time-code")
 }
 
 func formatAppEventStateErrors(details []asc.StateDetail) string {

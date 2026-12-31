@@ -1377,7 +1377,7 @@ func planPreviewUpload(ctx context.Context, d *shared.Deps, client *asc.Client, 
 	existingPreviews := make([]asc.Resource[asc.AppPreviewAttributes], 0)
 	if set.ID != "" {
 		fetchCtx, fetchCancel := d.Timeout(ctx)
-		existingPreviews, err = getAllAppPreviews(fetchCtx, client, set.ID)
+		existingPreviews, err = GetAllAppPreviews(fetchCtx, client, set.ID)
 		fetchCancel()
 		if err != nil {
 			return previewUploadPlan{}, err
@@ -1536,7 +1536,8 @@ func hasAppPreviewUploadResultOutput(result asc.AppPreviewUploadResult) bool {
 		len(result.Failures) > 0
 }
 
-func getAllAppPreviews(ctx context.Context, client *asc.Client, setID string) ([]asc.Resource[asc.AppPreviewAttributes], error) {
+// GetAllAppPreviews reads every page of the previews in a set.
+func GetAllAppPreviews(ctx context.Context, client *asc.Client, setID string) ([]asc.Resource[asc.AppPreviewAttributes], error) {
 	firstPage, err := client.GetAppPreviews(ctx, setID)
 	if err != nil {
 		return nil, err

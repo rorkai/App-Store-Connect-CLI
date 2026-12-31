@@ -64,16 +64,24 @@ func TestAppEventVideoClipsCreateRefusesTimeCodePastTheEnd(t *testing.T) {
 
 // Catches either spelling not reaching the POST, and an omitted flag sending a
 // time code. Every status read reports no frame state, and a second read fails
-// the test, so it also catches create polling for a frame.
+// the test, so it also catches create polling for a frame. A frame reported as
+// FAILED must not exit as a delivered clip.
 func TestAppEventVideoClipsCreateTimeCodeRequestWiring(t *testing.T) {
 	tests := []struct {
 		name     string
 		flags    []string
 		wantCode any
+		frame    string
+		wantErr  string
 	}{
-		{"time code", []string{"--time-code", " 00:00:05:00 "}, "00:00:05:00"},
-		{"older spelling", []string{"--preview-frame-time-code", "00:00:05:00"}, "00:00:05:00"},
-		{"omitted", nil, nil},
+		{name: "time code", flags: []string{"--time-code", " 00:00:05:00 "}, wantCode: "00:00:05:00"},
+		{name: "older spelling", flags: []string{"--preview-frame-time-code", "00:00:05:00"}, wantCode: "00:00:05:00"},
+		{name: "omitted"},
+		{
+			name: "failed frame", flags: []string{"--time-code", "00:00:05:00"}, wantCode: "00:00:05:00",
+			frame:   `,"previewFrameImage":{"state":{"state":"FAILED","errors":[{"code":"FRAME_ERROR","description":"No frame there."}]}}`,
+			wantErr: "video clip clip-1 was delivered, but its poster frame failed: FRAME_ERROR: No frame there.",
+		},
 	}
 
 	for _, test := range tests {
@@ -110,7 +118,7 @@ func TestAppEventVideoClipsCreateTimeCodeRequestWiring(t *testing.T) {
 					if gets > 1 {
 						t.Fatalf("polled again after delivery")
 					}
-					return statusJSONResponse(`{"data":{"type":"appEventVideoClips","id":"clip-1","attributes":{"videoDeliveryState":{"state":"COMPLETE"}}}}`), nil
+					return statusJSONResponse(`{"data":{"type":"appEventVideoClips","id":"clip-1","attributes":{"videoDeliveryState":{"state":"COMPLETE"}` + test.frame + `}}}`), nil
 				default:
 					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
 					return nil, nil
@@ -129,8 +137,8 @@ func TestAppEventVideoClipsCreateTimeCodeRequestWiring(t *testing.T) {
 				exitCode = rootcmd.Run(args, "1.2.3")
 			})
 
-			if exitCode != rootcmd.ExitSuccess {
-				t.Fatalf("exit code = %d, stderr=%q", exitCode, stderr)
+			if failed := exitCode != rootcmd.ExitSuccess; failed != (test.wantErr != "") || !strings.Contains(stderr, test.wantErr) {
+				t.Fatalf("exit code = %d, stderr=%q, want error %q", exitCode, stderr, test.wantErr)
 			}
 			if got := createAttributes["previewFrameTimeCode"]; got != test.wantCode {
 				t.Fatalf("previewFrameTimeCode = %v, want %v", got, test.wantCode)
