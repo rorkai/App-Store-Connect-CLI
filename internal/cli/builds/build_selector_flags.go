@@ -139,7 +139,7 @@ func (s buildSelectorFlags) resolveBuild(ctx context.Context, client *asc.Client
 func (s buildSelectorFlags) resolveBuildID(ctx context.Context, client *asc.Client) (string, error) {
 	buildID := strings.TrimSpace(s.value(s.buildID))
 	if buildID != "" {
-		return buildID, nil
+		return buildID, requireBuildOfApp(ctx, client, s.value(s.appID), buildID)
 	}
 
 	buildResp, err := s.resolveBuild(ctx, client)

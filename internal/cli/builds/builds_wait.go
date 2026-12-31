@@ -96,8 +96,8 @@ Examples:
 			}
 
 			if buildValue != "" {
-				if strings.TrimSpace(*appID) != "" || *latest || versionValue != "" || buildNumberValue != "" || platformValue != "" || sinceValue != "" {
-					return waitUsageError(d, "--build-id is mutually exclusive with app-scoped selectors (--app, --latest, --version, --build-number, --platform, --since)", shared.DiagnosticConflictingInput, "--build-id")
+				if *latest || versionValue != "" || buildNumberValue != "" || platformValue != "" || sinceValue != "" {
+					return waitUsageError(d, "--build-id is mutually exclusive with app-scoped selectors (--latest, --version, --build-number, --platform, --since)", shared.DiagnosticConflictingInput, "--build-id")
 				}
 			} else {
 				if resolvedAppID == "" {
@@ -162,7 +162,19 @@ Examples:
 				sinceValue: sinceValue,
 				observed:   buildWaitObservation{readVersion: true},
 			}
+			var typedAppID string
+			ownerChecked := buildValue == ""
 			if buildValue != "" {
+				typedAppID, err = shared.ResolveAppIDWithExactLookup(requestCtx, client, *appID)
+				if err != nil {
+					return fmt.Errorf("builds wait: %w", err)
+				}
+				err = requireBuildOfApp(requestCtx, client, typedAppID, buildValue)
+				// An upload ID has no build to check until the wait finds it.
+				if err != nil && !asc.IsNotFound(err) {
+					return fmt.Errorf("builds wait: %w", err)
+				}
+				ownerChecked = err == nil
 				buildResp = &asc.BuildResponse{
 					Data: asc.Resource[asc.BuildAttributes]{
 						ID: buildValue,
@@ -224,6 +236,12 @@ Examples:
 				}
 				shared.PrintUploadWarnings(d.IO.ErrOut, timedOut.observed.uploadWarnings())
 				return fmt.Errorf("builds wait: %w", err)
+			}
+
+			if !ownerChecked {
+				if err := requireBuildOfApp(requestCtx, client, typedAppID, waitBuildID); err != nil {
+					return fmt.Errorf("builds wait: %w", err)
+				}
 			}
 
 			warnings := timedOut.observed.uploadWarnings()

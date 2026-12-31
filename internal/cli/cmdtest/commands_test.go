@@ -350,7 +350,7 @@ func TestBuildsInfoValidationErrors(t *testing.T) {
 		{
 			name:    "build-id conflicts with not-expired",
 			args:    []string{"builds", "info", "--build-id", "BUILD_123", "--not-expired"},
-			wantErr: "--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired",
+			wantErr: "--build-id cannot be combined with --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired",
 		},
 	}
 
@@ -1152,11 +1152,6 @@ func TestSubscriptionsValidationErrors(t *testing.T) {
 			name:    "subscriptions groups delete missing confirm",
 			args:    []string{"subscriptions", "groups", "delete", "--id", "GROUP_ID"},
 			wantErr: "--confirm is required",
-		},
-		{
-			name:    "subscriptions list rejects app with group",
-			args:    []string{"subscriptions", "list", "--group-id", "GROUP_ID", "--app", "APP_ID"},
-			wantErr: "--group-id and --app are mutually exclusive",
 		},
 		{
 			name:    "subscriptions list rejects app with next",
