@@ -568,7 +568,7 @@ Examples:
 				cancel()
 				if attachErr != nil {
 					refusal := fmt.Errorf("beta-testers add: tester %s was created, but attaching build(s) %s failed: %w", tester.Data.ID, strings.Join(buildIDs, ", "), attachErr)
-					if explained := explainAllBuildsGroupRefusal(ctx, d, client, refusal, strings.TrimSpace(*email), groupIDs, buildIDs); explained != nil {
+					if explained := explainAllBuildsGroupRefusal(ctx, d, client, refusal, strings.TrimSpace(*email), groupIDs, buildIDs, "The tester was created, but attaching the build(s) failed. "); explained != nil {
 						return explained
 					}
 					const rerun = "Rerun the same command; it finds the existing tester and attaches only the missing build(s)."
