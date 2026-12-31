@@ -1009,8 +1009,18 @@ func NormalizePreviewType(input string) (string, error) {
 	return normalizePreviewType(input)
 }
 
+// AllPreviewSets reads every page of the preview sets of one localization,
+// whose resource type is parent. page returns the first page for an empty next
+// URL; a next URL of another localization is refused.
+func AllPreviewSets(ctx context.Context, client *asc.Client, parent, localizationID string, page func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error)) (*asc.AppPreviewSetsResponse, error) {
+	collectionPath := "/v1/" + parent + "/" + url.PathEscape(localizationID) + "/appPreviewSets"
+	return collectScopedScreenshotPages(ctx, client, collectionPath, nil, page)
+}
+
 func findPreviewSet(ctx context.Context, client *asc.Client, localizationID, previewType string) (asc.Resource[asc.AppPreviewSetAttributes], error) {
-	resp, err := client.GetAppPreviewSets(ctx, localizationID)
+	resp, err := AllPreviewSets(ctx, client, "appStoreVersionLocalizations", localizationID, func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error) {
+		return client.GetAppStoreVersionLocalizationPreviewSets(ctx, localizationID, asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](next))
+	})
 	if err != nil {
 		return asc.Resource[asc.AppPreviewSetAttributes]{}, err
 	}

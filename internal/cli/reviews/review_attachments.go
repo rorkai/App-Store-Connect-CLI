@@ -311,6 +311,9 @@ Examples:
 			if err != nil {
 				return withReviewAttachmentConflictHint(fmt.Errorf("review attachments-upload: failed to commit upload: %w", err), reviewAttachmentCommitConflictHint)
 			}
+			if err := reviewAttachmentDeliveryFailure(resp.Data.ID, commitResp); err != nil {
+				return fmt.Errorf("review attachments-upload: %w", err)
+			}
 
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)
 		},
@@ -320,8 +323,27 @@ Examples:
 const (
 	reviewAttachmentCreateConflictHint = "App Store Connect refused the attachment for the current state of this review detail. Check the attachments it already has with `asc review attachments-list --review-detail REVIEW_DETAIL_ID` before retrying."
 	reviewAttachmentCommitConflictHint = "App Store Connect refused to finish this attachment. Check its state with `asc review attachments-get --id ATTACHMENT_ID`. If it is not complete, delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm` before retrying the upload."
+	reviewAttachmentFailedHint         = "App Store Connect could not process this attachment. Check its state and errors with `asc review attachments-get --id ATTACHMENT_ID --output json`. If it is still FAILED, delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm`, then upload a corrected file."
 	reviewAttachmentDiscardFailedHint  = "This upload could not delete the attachment it reserved. Delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm` before retrying the upload."
 )
+
+// reviewAttachmentDeliveryFailure reports an attachment that App Store Connect
+// accepted but marked FAILED in the response to the commit.
+func reviewAttachmentDeliveryFailure(attachmentID string, resp *asc.AppStoreReviewAttachmentResponse) error {
+	if resp == nil {
+		return nil
+	}
+	delivery := resp.Data.Attributes.AssetDeliveryState
+	if delivery == nil || delivery.State == nil || !strings.EqualFold(strings.TrimSpace(*delivery.State), "FAILED") {
+		return nil
+	}
+	message := fmt.Sprintf("App Store Connect marked attachment %s as FAILED", attachmentID)
+	if details := asc.FormatStateDetails(delivery.Errors); details != "" {
+		message += ": " + details
+	}
+	err := shared.WithDiagnostic(errors.New(asc.SanitizeTerminalText(message)), shared.DiagnosticRequestFailed, "")
+	return shared.WithRecoveryHints(err, reviewAttachmentFailedHint, reviewAttachmentFailedHint)
+}
 
 // withReviewAttachmentConflictHint adds hint to App Store Connect's 409 on
 // creating or committing a review attachment. Any other error is returned
