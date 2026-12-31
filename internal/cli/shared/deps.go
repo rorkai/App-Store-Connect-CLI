@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,9 +67,8 @@ type Deps struct {
 	// whose value was resolved before parsing.
 	typedFlagValues map[*flag.Flag]string
 
-	// outputFlagSets holds the flag sets with --output, so that printing can
-	// find the --limit typed for the command that ran.
-	outputFlagSets []*flag.FlagSet
+	// typedLimit is the --limit typed for the command that runs, or 0.
+	typedLimit int
 }
 
 // DefaultDeps returns the dependencies of a normal run: the shared client
@@ -283,23 +281,18 @@ func (d *Deps) NewFlagSet(name string, errorHandling flag.ErrorHandling) *flag.F
 func (d *Deps) BindOutputFlags(fs *flag.FlagSet) OutputFlags {
 	output := BindOutputFlagsWith(fs, "output", d.DefaultOutputFormat(), "Output format: json, table, markdown")
 	fs.Lookup("output").Value.(*validatedOutputValue).defaultKind = "dynamic"
-	d.outputFlagSets = append(d.outputFlagSets, fs)
 	return output
 }
 
-// typedLimit returns the --limit typed for the command that ran, or 0.
-func (d *Deps) typedLimit() int {
+// limitTypedIn returns the --limit typed for a command, or 0.
+func limitTypedIn(fs *flag.FlagSet) int {
 	limit := 0
-	for _, fs := range slices.Backward(d.outputFlagSets) {
-		if !fs.Parsed() {
-			continue
-		}
+	if fs != nil {
 		fs.Visit(func(f *flag.Flag) {
 			if f.Name == "limit" {
 				limit, _ = strconv.Atoi(f.Value.String())
 			}
 		})
-		break
 	}
 	return limit
 }
@@ -319,7 +312,7 @@ func (d *Deps) PrintOutput(data any, format string, pretty bool) error {
 	if err := printOutputTo(d.IO.Out, d.IO.ErrOut, data, format, pretty); err != nil {
 		return err
 	}
-	warnMorePages(d.IO.ErrOut, data, d.typedLimit())
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit)
 	return nil
 }
 
@@ -330,7 +323,7 @@ func (d *Deps) PrintOutputWithRenderers(data any, format string, pretty bool, ta
 	if err := printOutputWithRenderersTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, tableRenderer, markdownRenderer); err != nil {
 		return err
 	}
-	warnMorePages(d.IO.ErrOut, data, d.typedLimit())
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit)
 	return nil
 }
 
@@ -340,7 +333,7 @@ func (d *Deps) PrintOutputRows(data any, format string, pretty bool, headers []s
 	if err := printOutputRowsTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, headers, rows); err != nil {
 		return err
 	}
-	warnMorePages(d.IO.ErrOut, data, d.typedLimit())
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit)
 	return nil
 }
 

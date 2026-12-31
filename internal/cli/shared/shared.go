@@ -1664,7 +1664,7 @@ func warnMorePages(w io.Writer, data any, typedLimit int) {
 	}
 
 	count, countOK := asc.PageDataLen(page)
-	if countOK && count == typedLimit && typedLimit < usualLimitMax {
+	if countOK && typedLimit > 0 && count == typedLimit && typedLimit < usualLimitMax {
 		return
 	}
 	if countOK {
@@ -2051,6 +2051,7 @@ func wrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents []*ffcli.C
 			fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err)
 			return outputValidationUsageError(err)
 		}
+		d.typedLimit = limitTypedIn(cmd.FlagSet)
 		return originalExec(ctx, args)
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
@@ -730,6 +731,11 @@ func TestPrintOutputTruncationWarning(t *testing.T) {
 			wantStderr: "Warning: showing 2 of 7 results; more pages exist (use --paginate or --next where supported)\n",
 		},
 		{
+			name:       "empty filtered page without a limit",
+			data:       makeTruncatedTestPage(0, nextURL, ""),
+			wantStderr: "Warning: showing 0 results; more pages exist (use --paginate or --next where supported)\n",
+		},
+		{
 			name:       "typed maximum",
 			args:       []string{"--limit", "200"},
 			data:       makeTruncatedTestPage(200, nextURL, `{"paging":{"total":201,"limit":200}}`),
@@ -747,11 +753,12 @@ func TestPrintOutputTruncationWarning(t *testing.T) {
 				fs := flag.NewFlagSet("list", flag.ContinueOnError)
 				fs.Int("limit", 0, "")
 				d.BindOutputFlags(fs)
-				if err := fs.Parse(tt.args); err != nil {
-					t.Fatalf("Parse() error = %v", err)
-				}
-				if err := d.PrintOutput(tt.data, "json", false); err != nil {
-					t.Errorf("PrintOutput() error = %v", err)
+				command := &ffcli.Command{Name: "list", FlagSet: fs, Exec: func(context.Context, []string) error {
+					return d.PrintOutput(tt.data, "json", false)
+				}}
+				WrapCommandOutputValidation(command, d)
+				if err := command.ParseAndRun(context.Background(), tt.args); err != nil {
+					t.Errorf("list error = %v", err)
 				}
 			})
 
