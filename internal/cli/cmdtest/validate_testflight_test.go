@@ -52,6 +52,8 @@ func newValidateTestFlightClient(t *testing.T, fixture validateTestFlightFixture
 			return jsonResponse(http.StatusOK, fixture.buildApp)
 		case "/v1/builds/build-1/buildBetaDetail":
 			return jsonResponse(http.StatusOK, fixture.betaDetail)
+		case "/v1/builds/build-1/appEncryptionDeclaration":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"appEncryptionDeclarations","id":"declaration-1","attributes":{"appEncryptionDeclarationState":"APPROVED"}}}`)
 		case "/v1/apps/app-1/betaAppReviewDetail":
 			if fixture.betaReviewDetail != "" {
 				return jsonResponse(http.StatusOK, fixture.betaReviewDetail)
@@ -313,6 +315,24 @@ func TestValidateTestFlightMissingProcessingStateBlocksStrictOnly(t *testing.T) 
 		if !ok || check.Severity != validation.SeverityWarning {
 			t.Fatalf("strict %v: checks = %+v, want an unverified processing state warning", strict, report.Checks)
 		}
+	}
+}
+
+func TestValidateTestFlightOnlyWarnsWhileAnApprovedDeclarationIsTakenOver(t *testing.T) {
+	fixture := validValidateTestFlightFixture()
+	fixture.build = strings.Replace(fixture.build, `"usesNonExemptEncryption":false`, `"usesNonExemptEncryption":true`, 1)
+	fixture.betaDetail = strings.Replace(fixture.betaDetail, "READY_FOR_BETA_TESTING", "MISSING_EXPORT_COMPLIANCE", 1)
+	client := newValidateTestFlightClient(t, fixture)
+	stdout, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "testflight", "--app", "app-1", "--build-id", "build-1")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	var report validation.TestFlightReport
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatalf("failed to parse JSON output: %v", err)
+	}
+	if len(report.Checks) != 1 || report.Checks[0].ID != "testflight.build.internal_state" || report.Checks[0].Severity != validation.SeverityWarning {
+		t.Fatalf("checks = %+v, want only a TestFlight state warning", report.Checks)
 	}
 }
 
