@@ -19,6 +19,7 @@ func TestXcodeExportNamesTheSigningProblem(t *testing.T) {
 	const started = "2027-01-01 04:02:25.308 xcodebuild[36407:148908226] [MT] IDEDistribution: -[IDEDistributionLogging _createLoggingBundleAtPath:]: Created bundle at path \"/tmp/T.xcdistributionlogs\".\n"
 	for _, test := range []struct {
 		name, output string
+		truncated    string
 		want         []string
 	}{
 		{
@@ -28,10 +29,11 @@ func TestXcodeExportNamesTheSigningProblem(t *testing.T) {
 			want: []string{"No profiles for 'com.example.asctest' were found.", "asc signing fetch --bundle-id com.example.asctest "},
 		},
 		{
-			name: "named profile is not installed",
+			name:      "named profile is not installed, at the start of a truncated log",
+			truncated: " (output truncated to 65536 bytes; preserving recognized errors and final output)",
 			output: `error: exportArchive No "iOS App Store" profiles for team 'ABCDE12345' matching 'Missing Profile' are installed.
   Install a profile (by dragging and dropping it onto Xcode's dock item) or specify a different profile in your Export Options property list.`,
-			want: []string{"matching 'Missing Profile' are installed. ", "asc signing fetch --bundle-id BUNDLE_ID "},
+			want: []string{"matching 'Missing Profile' are installed. ", "asc profiles list --name PROFILE_NAME"},
 		},
 		{
 			name: "no certificate",
@@ -49,7 +51,7 @@ func TestXcodeExportNamesTheSigningProblem(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			defer overrideXcodeCommandTestHooks(t)()
 			runExport = func(context.Context, localxcode.ExportOptions) (*localxcode.ExportResult, error) {
-				return nil, fmt.Errorf("xcodebuild export failed: %s\n\n** EXPORT FAILED **%w", test.output, &localxcode.CommandFailureError{})
+				return nil, fmt.Errorf("xcodebuild export failed%s: %s\n\n** EXPORT FAILED **%w", test.truncated, test.output, &localxcode.CommandFailureError{})
 			}
 			cmd := newXcodeExportCommand(newXcodeTestDeps(nil))
 			cmd.FlagSet.SetOutput(io.Discard)
