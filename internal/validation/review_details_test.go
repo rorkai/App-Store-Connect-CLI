@@ -173,6 +173,24 @@ func TestReviewDetailsChecks_PassWithDemoAccount(t *testing.T) {
 	}
 }
 
+func TestReviewDetailsChecks_ReferenceText(t *testing.T) {
+	checks := reviewDetailsChecks(&ReviewDetails{
+		ID:                  "detail-1",
+		ContactFirstName:    "Dev",
+		ContactLastName:     "Support",
+		ContactEmail:        "dev@example.com",
+		ContactPhone:        "+1 408 555 0100",
+		DemoAccountPassword: "@env:ASC_DEMO_ACCOUNT_PASSWORD",
+		Notes:               "Use @file:notes.txt as a sample",
+	})
+	if len(checks) != 1 || checks[0].ID != "review_details.value_reference" || checks[0].Field != "demoAccountPassword" || checks[0].Severity != SeverityError {
+		t.Fatalf("checks = %+v", checks)
+	}
+	if strings.Contains(checks[0].Message+checks[0].Remediation, "ASC_DEMO_ACCOUNT_PASSWORD") {
+		t.Fatalf("check repeats the saved text: %+v", checks[0])
+	}
+}
+
 func TestReviewDetailsChecks_DemoCredentialPermutations(t *testing.T) {
 	for _, required := range []bool{false, true} {
 		for _, hasName := range []bool{false, true} {

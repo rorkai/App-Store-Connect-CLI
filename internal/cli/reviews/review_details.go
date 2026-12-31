@@ -365,6 +365,9 @@ Any other 409 keeps failing.`,
 				visited[f.Name] = true
 			})
 
+			if err := d.RejectValueReferences(fs, shared.ReviewDetailTextFlags...); err != nil {
+				return err
+			}
 			if visited["demo-account-password"] {
 				if err := validateReviewDetailDemoPasswordSecret(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
 					return err
@@ -473,7 +476,7 @@ Any other 409 keeps failing.`,
 				}
 				handled = true
 			} else {
-				resp, err = client.CreateAppStoreReviewDetail(requestCtx, versionValue, attrsPtr)
+				resp, err = client.CreateAppStoreReviewDetail(requestCtx, versionValue, reviewDetailCreateAttributes(attrsPtr))
 			}
 			if err != nil {
 				var resolveErr error
@@ -575,6 +578,9 @@ Examples:
 
 			if !hasReviewDetailUpdates(visited) {
 				return d.UpdateFlagRequired(fs, contactFirstName, contactLastName, contactEmail, contactPhone, demoAccountName, demoAccountPassword, demoAccountRequired, notes)
+			}
+			if err := d.RejectValueReferences(fs, shared.ReviewDetailTextFlags...); err != nil {
+				return err
 			}
 			if visited["demo-account-password"] {
 				if err := validateReviewDetailDemoPasswordSecret(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
@@ -824,6 +830,21 @@ func validateReviewDetailInputValues(d *shared.Deps, visited map[string]bool, no
 		return validateReviewDetailContactPhone(d, contactPhone)
 	}
 	return nil
+}
+
+// reviewDetailCreateAttributes sends the documented default of
+// --demo-account-required when no demo flag was given, because App Store
+// Connect may otherwise save true.
+func reviewDetailCreateAttributes(attrs *asc.AppStoreReviewDetailCreateAttributes) *asc.AppStoreReviewDetailCreateAttributes {
+	create := asc.AppStoreReviewDetailCreateAttributes{}
+	if attrs != nil {
+		create = *attrs
+	}
+	if create.DemoAccountRequired == nil && create.DemoAccountName == nil && create.DemoAccountPassword == nil {
+		required := false
+		create.DemoAccountRequired = &required
+	}
+	return &create
 }
 
 func validateReviewDetailNotesLength(d *shared.Deps, notes string) error {
