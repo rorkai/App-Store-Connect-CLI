@@ -30,6 +30,7 @@ const (
 	stepAttachBuild          = "attach_build"
 	stepValidateReadiness    = "validate_readiness"
 	releaseModeStage         = "stage"
+	copySourceRemediation    = "Pass an existing version to --copy-metadata-from (try `asc versions list --app <id>`) and rerun."
 	releaseRunTimeout        = 30 * time.Minute
 )
 
@@ -267,6 +268,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	// ensuredVersion is the version as ensure_version saw it; it stays nil when
 	// a resumed run skips that step.
 	var ensuredVersion *asc.AppStoreVersionResponse
+	versionCreated := false
 
 	runStep := func(name, remediation string, fn func() (stepOutcome, error)) error {
 		start := d.Now()
@@ -420,8 +422,8 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				return stepOutcome{}, fmt.Errorf("ensure version: %w", shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppStoreVersionError(opts.Version, opts.Platform, versionResp.Data, "", "")))
 			}
 			if opts.CopyMetadataFrom != "" {
-				if sourceErr := shared.RequireVersionMetadataCopySource(requestCtx, client, opts.AppID, opts.Platform, opts.CopyMetadataFrom); sourceErr != nil {
-					return stepOutcome{Remediation: "Pass an existing version to --copy-metadata-from (try `asc versions list --app <id>`) and rerun."}, fmt.Errorf("ensure version: %w", sourceErr)
+				if sourceErr := shared.RequireVersionMetadataCopySource(requestCtx, client, opts.AppID, opts.Platform, opts.CopyMetadataFrom, ""); sourceErr != nil {
+					return stepOutcome{Remediation: copySourceRemediation}, fmt.Errorf("ensure version: %w", sourceErr)
 				}
 			}
 			if opts.DryRun {
@@ -448,7 +450,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			if createErr != nil {
 				return stepOutcome{}, fmt.Errorf("ensure version: create app store version: %w", shared.WithAppStoreVersionCreateConflictRerunDiagnostics(requestCtx, client, opts.AppID, opts.Version, opts.Platform, createErr))
 			}
-			ensuredVersion = created
+			ensuredVersion, versionCreated = created, true
 			return stepOutcome{
 				Status:     "ok",
 				Message:    "created app store version",
@@ -497,7 +499,13 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 					Details: map[string]any{"deferred": true, "reason": "version would be created during real run"},
 				}, nil
 			}
-			settings, settingsErr := shared.EnsureVersionReleaseSettings(requestCtx, d, client, versionID, ensuredVersion, opts.ReleaseSettings, opts.DryRun)
+			// ensure_version checked the source of a version it created.
+			if opts.CopyMetadataFrom != "" && !versionCreated {
+				if sourceErr := shared.RequireVersionMetadataCopySource(requestCtx, client, opts.AppID, opts.Platform, opts.CopyMetadataFrom, versionID); sourceErr != nil {
+					return stepOutcome{Remediation: copySourceRemediation}, fmt.Errorf("apply release settings: %w", sourceErr)
+				}
+			}
+			settings, settingsErr := shared.EnsureVersionReleaseSettings(requestCtx, d, client, versionID, ensuredVersion, versionCreated, opts.ReleaseSettings, opts.DryRun)
 			if settingsErr != nil {
 				return stepOutcome{Details: settings}, fmt.Errorf("apply release settings: %w", settingsErr)
 			}

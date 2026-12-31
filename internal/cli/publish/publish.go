@@ -1227,13 +1227,12 @@ Examples:
 
 			if releaseSettings.Requested() {
 				run.start(publishPlanStepApplyReleaseSettings)
-				releaseSettingsResult, err = shared.EnsureVersionReleaseSettings(ctx, d, client, versionResp.Data.ID, versionResp, releaseSettings, false)
+				releaseSettingsResult, err = shared.EnsureVersionReleaseSettings(ctx, d, client, versionResp.Data.ID, versionResp, versionCreated, releaseSettings, false)
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				if run != nil {
-					unchanged := !versionCreated && len(releaseSettingsResult.Changes) == 0
-					run.finish(publishPlanStepApplyReleaseSettings, unchanged, fmt.Sprintf("version %s did not have the requested release settings", versionResp.Data.ID))
+					run.finish(publishPlanStepApplyReleaseSettings, len(releaseSettingsResult.Changes) == 0, fmt.Sprintf("version %s did not have the requested release settings", versionResp.Data.ID))
 				}
 			}
 

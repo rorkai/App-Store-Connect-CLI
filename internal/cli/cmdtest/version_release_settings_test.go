@@ -18,15 +18,20 @@ const releaseSettingsVersionPath = "/v1/appStoreVersions/version-1"
 // releaseSettingsServer adds the release type, date and phased release of
 // version-1 to publishJournalServer. writes lists every version and phased
 // release write with its attributes, and submissions counts review submissions.
+// Version 1.2.2 is a metadata source whose localizations cannot be read, unless
+// missingSource is set. With sparseWrites the answer to a version write has no
+// attributes.
 type releaseSettingsServer struct {
 	*publishJournalServer
-	exists       bool
-	attributes   map[string]string
-	phased       bool
-	refusePhased bool
-	writes       []string
-	phasedReads  int
-	submissions  int
+	exists        bool
+	attributes    map[string]string
+	phased        bool
+	refusePhased  bool
+	missingSource bool
+	sparseWrites  bool
+	writes        []string
+	phasedReads   int
+	submissions   int
 }
 
 func (s *releaseSettingsServer) version() string {
@@ -39,6 +44,13 @@ func (s *releaseSettingsServer) version() string {
 		s.t.Fatal(err)
 	}
 	return `{"type":"appStoreVersions","id":"version-1","attributes":` + string(data) + `,"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}`
+}
+
+func (s *releaseSettingsServer) writtenVersion() string {
+	if s.sparseWrites {
+		return `{"data":{"type":"appStoreVersions","id":"version-1"}}`
+	}
+	return `{"data":` + s.version() + `}`
 }
 
 func (s *releaseSettingsServer) write(req *http.Request) {
@@ -67,19 +79,25 @@ func (s *releaseSettingsServer) RoundTrip(req *http.Request) (*http.Response, er
 	const phased = `{"data":{"type":"appStoreVersionPhasedReleases","id":"phased-1","attributes":{"phasedReleaseState":"INACTIVE"}}}`
 	switch req.Method + " " + req.URL.Path {
 	case "GET /v1/apps/app-1/appStoreVersions":
-		if isReleasedVersionStateQuery(req.URL.Query()) || !s.exists || req.URL.Query().Get("filter[versionString]") == "1.2.2" {
+		source := req.URL.Query().Get("filter[versionString]") == "1.2.2"
+		if source && !s.missingSource {
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-0","attributes":{"versionString":"1.2.2","platform":"IOS"}}]}`)
+		}
+		if source || isReleasedVersionStateQuery(req.URL.Query()) || !s.exists {
 			return jsonResponse(http.StatusOK, `{"data":[]}`)
 		}
 		return jsonResponse(http.StatusOK, `{"data":[`+s.version()+`]}`)
 	case "POST /v1/appStoreVersions":
 		s.write(req)
 		s.exists = true
-		return jsonResponse(http.StatusCreated, `{"data":`+s.version()+`}`)
+		return jsonResponse(http.StatusCreated, s.writtenVersion())
+	case "GET /v1/appStoreVersions/version-0/appStoreVersionLocalizations":
+		return jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
 	case "GET " + releaseSettingsVersionPath:
 		return jsonResponse(http.StatusOK, `{"data":`+s.version()+`}`)
 	case "PATCH " + releaseSettingsVersionPath:
 		s.write(req)
-		return jsonResponse(http.StatusOK, `{"data":`+s.version()+`}`)
+		return jsonResponse(http.StatusOK, s.writtenVersion())
 	case "GET " + releaseSettingsVersionPath + "/appStoreVersionPhasedRelease":
 		s.phasedReads++
 		if !s.phased {
@@ -111,27 +129,54 @@ func newReleaseSettingsServer(exists bool, attributes map[string]string) *releas
 func TestPublishAppStoreAppliesReleaseSettings(t *testing.T) {
 	const date = "2027-02-01T08:00:00Z"
 	for _, tc := range []struct {
-		name       string
-		server     *releaseSettingsServer
-		args       []string
-		wantWrites []string
-		wantStatus string
-		wantReads  int
+		name        string
+		server      *releaseSettingsServer
+		args        []string
+		wantWrites  []string
+		wantStatus  string
+		wantReads   int
+		wantChanges string
 	}{
 		{
-			name:       "new version",
-			server:     newReleaseSettingsServer(false, nil),
-			args:       []string{"--release-type", "manual", "--phased-release"},
-			wantWrites: []string{`POST {"platform":"IOS","releaseType":"MANUAL","versionString":"1.2.3"}`, `POST {"phasedReleaseState":"INACTIVE"}`},
-			wantStatus: "apply_release_settings=done",
-			wantReads:  1,
+			name:        "new version",
+			server:      newReleaseSettingsServer(false, nil),
+			args:        []string{"--release-type", "manual", "--phased-release"},
+			wantWrites:  []string{`POST {"platform":"IOS","releaseType":"MANUAL","versionString":"1.2.3"}`, `POST {"phasedReleaseState":"INACTIVE"}`},
+			wantStatus:  "apply_release_settings=done",
+			wantReads:   1,
+			wantChanges: `["releaseType","phasedRelease"]`,
 		},
 		{
-			name:       "existing version with another release type",
-			server:     newReleaseSettingsServer(true, map[string]string{"releaseType": "AFTER_APPROVAL"}),
-			args:       []string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-02-01T13:30:00+05:30"},
-			wantWrites: []string{`PATCH {"earliestReleaseDate":"2027-02-01T13:30:00+05:30","releaseType":"SCHEDULED"}`},
-			wantStatus: "apply_release_settings=done",
+			name: "new version with a sparse answer",
+			server: func() *releaseSettingsServer {
+				s := newReleaseSettingsServer(false, nil)
+				s.sparseWrites = true
+				return s
+			}(),
+			args:        []string{"--release-type", "MANUAL"},
+			wantWrites:  []string{`POST {"platform":"IOS","releaseType":"MANUAL","versionString":"1.2.3"}`},
+			wantStatus:  "apply_release_settings=done",
+			wantChanges: `["releaseType"]`,
+		},
+		{
+			name: "existing version with a sparse answer",
+			server: func() *releaseSettingsServer {
+				s := newReleaseSettingsServer(true, map[string]string{"releaseType": "AFTER_APPROVAL"})
+				s.sparseWrites = true
+				return s
+			}(),
+			args:        []string{"--release-type", "MANUAL"},
+			wantWrites:  []string{`PATCH {"releaseType":"MANUAL"}`},
+			wantStatus:  "apply_release_settings=done",
+			wantChanges: `["releaseType"]`,
+		},
+		{
+			name:        "existing version with another release type",
+			server:      newReleaseSettingsServer(true, map[string]string{"releaseType": "AFTER_APPROVAL"}),
+			args:        []string{"--release-type", "SCHEDULED", "--earliest-release-date", "2027-02-01T13:30:00+05:30"},
+			wantWrites:  []string{`PATCH {"earliestReleaseDate":"2027-02-01T13:30:00+05:30","releaseType":"SCHEDULED"}`},
+			wantStatus:  "apply_release_settings=done",
+			wantChanges: `["releaseType","earliestReleaseDate"]`,
 		},
 		{
 			name: "existing version with the same settings",
@@ -140,9 +185,10 @@ func TestPublishAppStoreAppliesReleaseSettings(t *testing.T) {
 				s.phased = true
 				return s
 			}(),
-			args:       []string{"--release-type", "SCHEDULED", "--earliest-release-date", date, "--phased-release"},
-			wantStatus: "apply_release_settings=skipped-verified",
-			wantReads:  1,
+			args:        []string{"--release-type", "SCHEDULED", "--earliest-release-date", date, "--phased-release"},
+			wantStatus:  "apply_release_settings=skipped-verified",
+			wantReads:   1,
+			wantChanges: `[]`,
 		},
 		{
 			name:       "new version without the flags",
@@ -166,8 +212,8 @@ func TestPublishAppStoreAppliesReleaseSettings(t *testing.T) {
 				}
 				return
 			}
-			if !strings.Contains(statuses, "ensure_version=done,"+tc.wantStatus+",attach_build=done") || !strings.Contains(stdout, `"releaseSettings":{`) {
-				t.Fatalf("steps = %s, want %s before the build is attached\n%s", statuses, tc.wantStatus, stdout)
+			if !strings.Contains(statuses, "ensure_version=done,"+tc.wantStatus+",attach_build=done") || !strings.Contains(stdout, `"changes":`+tc.wantChanges) {
+				t.Fatalf("steps = %s, want %s before the build is attached and changes %s\n%s", statuses, tc.wantStatus, tc.wantChanges, stdout)
 			}
 		})
 	}
@@ -215,8 +261,8 @@ func TestPublishAppStoreStopsBeforeReviewWhenPhasedReleaseIsRefused(t *testing.T
 	server.refusePhased = true
 	_, args := setupPublishJournalTest(t, server.publishJournalServer)
 
-	stdout, stderr, code := runWithDeps(t, stubClient(t, server), append(args, "--phased-release", "--submit", "--confirm")...)
-	if code != cmd.ExitConflict || !strings.Contains(stderr, "App Store Connect refused a phased release for version version-1") || !strings.Contains(stderr, "asc versions view --version-id version-1") {
+	stdout, stderr, code := runWithDeps(t, stubClient(t, server), append(append([]string{"--profile", "release"}, args...), "--phased-release", "--submit", "--confirm")...)
+	if code != cmd.ExitConflict || !strings.Contains(stderr, "App Store Connect refused a phased release for version version-1") || !strings.Contains(stderr, "asc --profile release versions view --version-id version-1") {
 		t.Fatalf("exit = %d, stderr = %q, want the refusal and a next step", code, stderr)
 	}
 	receipt := parsePublishJournalReceipt(t, stdout)
@@ -233,7 +279,7 @@ func TestReleaseStageAppliesReleaseSettings(t *testing.T) {
 	t.Chdir(t.TempDir())
 	server := newReleaseSettingsServer(true, map[string]string{"releaseType": "AFTER_APPROVAL"})
 	server.t = t
-	// The metadata source does not exist, so each confirmed run stops after the
+	// The metadata source cannot be read, so each confirmed run stops after the
 	// release settings and the next one resumes.
 	stage := []string{"release", "stage", "--app", "app-1", "--version", "1.2.3", "--build-id", "BUILD_123", "--copy-metadata-from", "1.2.2", "--release-type", "MANUAL", "--phased-release"}
 	run := func(mode string) string {
@@ -256,6 +302,22 @@ func TestReleaseStageAppliesReleaseSettings(t *testing.T) {
 	server.attributes["releaseType"] = "AFTER_APPROVAL"
 	if resumed := run("--confirm"); !strings.Contains(resumed, `"resumed":true`) || !slices.Equal(server.writes, []string{`PATCH {"releaseType":"MANUAL"}`}) {
 		t.Fatalf("resumed run writes = %q, want the release type set again and the phased release kept\n%s", server.writes, resumed)
+	}
+}
+
+// The metadata source is checked before the version changes, also when a
+// resumed run skips ensure_version.
+func TestReleaseStageChecksTheMetadataSourceBeforeReleaseSettings(t *testing.T) {
+	setupAuth(t)
+	t.Chdir(t.TempDir())
+	server := newReleaseSettingsServer(true, map[string]string{"releaseType": "AFTER_APPROVAL"})
+	server.t = t
+	server.missingSource = true
+	for _, run := range []string{"first", "resumed"} {
+		_, stderr, code := runWithDeps(t, stubClient(t, server), "release", "stage", "--app", "app-1", "--version", "1.2.3", "--build-id", "BUILD_123", "--copy-metadata-from", "1.2.2", "--release-type", "MANUAL", "--phased-release", "--confirm")
+		if code != cmd.ExitNotFound || !strings.Contains(stderr, `source version "1.2.2" not found`) || len(server.writes) != 0 {
+			t.Fatalf("%s run: exit = %d, writes = %q, want the missing source refused before any write\n%s", run, code, server.writes, stderr)
+		}
 	}
 }
 

@@ -73,7 +73,7 @@ func answerPublishExportCompliance(ctx context.Context, d *shared.Deps, client *
 		}
 		if detail != nil && strings.EqualFold(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState), asc.BuildProcessingStateProcessing) {
 			err := shared.NewValidationError(fmt.Errorf("TestFlight is still preparing build %q, so its export compliance answer is not known yet; nothing was changed", buildID))
-			return false, shared.WithDiagnostic(shared.WithRecoveryTemplate(err, "Wait until asc builds build-beta-detail view --build-id BUILD_ID no longer shows externalBuildState PROCESSING, then "+continueHint, "BUILD_ID", buildID), shared.DiagnosticStateNotReady, "")
+			return false, shared.WithDiagnostic(shared.WithRecoveryTemplate(err, "Wait until asc builds build-beta-detail view --build-id BUILD_ID no longer shows externalBuildState PROCESSING, then "+continueHint, "BUILD_ID", buildID, "asc ", shared.NextCommandPrefix()+" "), shared.DiagnosticStateNotReady, "")
 		}
 		readCtx, cancel := d.Timeout(ctx)
 		defer cancel()
@@ -89,7 +89,7 @@ func answerPublishExportCompliance(ctx context.Context, d *shared.Deps, client *
 		}
 		err := fmt.Errorf("build %q already has usesNonExemptEncryption=%t, not the requested %t; nothing was changed", buildID, *current, answer)
 		hint := "Upload a build whose Info.plist sets ITSAppUsesNonExemptEncryption to the right value. To continue with the answer the build has, leave out --uses-non-exempt-encryption and " + continueHint
-		return false, &oppositeComplianceAnswerError{shared.WithDiagnostic(shared.WithRecoveryTemplate(shared.NewValidationError(err), hint, "BUILD_ID", buildID), shared.DiagnosticConflictingInput, "--"+publishEncryptionFlag)}
+		return false, &oppositeComplianceAnswerError{shared.WithDiagnostic(shared.WithRecoveryTemplate(shared.NewValidationError(err), hint, "BUILD_ID", buildID, "asc ", shared.NextCommandPrefix()+" "), shared.DiagnosticConflictingInput, "--"+publishEncryptionFlag)}
 	}
 	updateCtx, cancel := d.Timeout(ctx)
 	defer cancel()

@@ -27,6 +27,9 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 	if err := os.WriteFile(filepath.Join(metadataDir, "version", "1.2.3", "en-US.json"), []byte(`{"description":"Demo"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	phasedStep := func(prefix string) string {
+		return " Before the last step, read the phased release with `" + prefix + " versions phased-release view --version-id VERSION_ID`, with the version ID the first command returns. If there is none, create it with `" + prefix + " versions phased-release create --version-id VERSION_ID`."
+	}
 	quotedDir, ok := shared.ShellQuote(metadataDir)
 	if !ok {
 		t.Fatalf("cannot quote %q", metadataDir)
@@ -40,17 +43,24 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 		local     bool
 		uploadErr error
 		args      []string
+		profile   string
 		want      string
 	}{
 		{name: "refused duplicate", uploadErr: refused, want: landedUploadLead + steps("42", "versions attach-build") + "`."},
 		{name: "refused duplicate with metadata and submit", uploadErr: refused, args: []string{"--metadata-dir", metadataDir, "--submit", "--confirm"}, want: landedUploadLead + steps("42", "review submit") + " --confirm`." + metadataStep},
 		{name: "local build committed with another build number", local: true, uploadErr: committed, want: committedUploadLead + steps("43", "versions attach-build") + "`."},
 		{name: "local build fails after the upload", local: true, want: committedUploadLead + steps("42", "versions attach-build") + "`."},
-		{name: "local build with release settings", local: true, args: []string{"--release-type", "MANUAL", "--phased-release"}, want: committedUploadLead + strings.Replace(steps("42", "versions attach-build"), "--if-exists skip", "--if-exists update --release-type MANUAL", 1) + "`." + appStorePhasedReleaseSuffix},
+		{name: "local build with release settings", local: true, args: []string{"--release-type", "MANUAL", "--phased-release"}, want: committedUploadLead + strings.Replace(steps("42", "versions attach-build"), "--if-exists skip", "--if-exists update --release-type MANUAL", 1) + "`." + phasedStep("asc")},
+		{name: "local build with a phased release and a profile", local: true, args: []string{"--phased-release"}, profile: "Team", want: committedUploadLead + strings.ReplaceAll(steps("42", "versions attach-build"), "`asc ", "`asc --profile Team ") + "`." + phasedStep("asc --profile Team")},
 		{name: "local build rejected in processing", local: true, args: []string{"--wait"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stubPublishCommandSeams(t)
+			if tc.profile != "" {
+				previous := shared.SelectedProfile()
+				shared.SetSelectedProfile(tc.profile)
+				t.Cleanup(func() { shared.SetSelectedProfile(previous) })
+			}
 			t.Cleanup(SetJournalRootForTest(t.TempDir()))
 			stubPublishIPAUpload(asc.BuildProcessingStateValid)
 			waitForPublishBuildProcessingFn = func(d *shared.Deps, ctx context.Context, client *asc.Client, _, buildID string, interval time.Duration) (*asc.BuildResponse, error) {

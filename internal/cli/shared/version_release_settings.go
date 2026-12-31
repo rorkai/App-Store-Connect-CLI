@@ -168,10 +168,11 @@ const phasedReleaseRefusedHint = "This command stopped before any review submiss
 
 // EnsureVersionReleaseSettings makes sure versionID has settings, changing only
 // what differs, and keeps a phased release that already exists. current is the
-// version as just read or created, or nil to read it. With dryRun it only
-// reports what would change. The result is set even when an error follows a
+// version as just read or created, or nil to read it. With created, the create
+// request already carried the release type and date. With dryRun it only reports
+// what would change. The result is set even when an error follows a
 // change.
-func EnsureVersionReleaseSettings(ctx context.Context, d *Deps, client *asc.Client, versionID string, current *asc.AppStoreVersionResponse, settings VersionReleaseSettings, dryRun bool) (*asc.AppStoreVersionReleaseSettings, error) {
+func EnsureVersionReleaseSettings(ctx context.Context, d *Deps, client *asc.Client, versionID string, current *asc.AppStoreVersionResponse, created bool, settings VersionReleaseSettings, dryRun bool) (*asc.AppStoreVersionReleaseSettings, error) {
 	result := &asc.AppStoreVersionReleaseSettings{
 		ReleaseType:         settings.ReleaseType,
 		EarliestReleaseDate: settings.EarliestReleaseDate,
@@ -183,14 +184,19 @@ func EnsureVersionReleaseSettings(ctx context.Context, d *Deps, client *asc.Clie
 				return client.GetAppStoreVersion(requestCtx, versionID)
 			})
 		}
-		if current == nil {
+		if created {
+			_, result.Changes = settings.versionUpdate(asc.AppStoreVersionAttributes{})
+		}
+		if current == nil || settings.unreported(current.Data.Attributes) {
 			var err error
 			if current, err = readVersion(ctx); err != nil {
 				return result, fmt.Errorf("read the release settings of version %s: %w", versionID, err)
 			}
 		}
 		attrs, changes := settings.versionUpdate(current.Data.Attributes)
-		if len(changes) > 0 && !dryRun {
+		if dryRun {
+			result.Changes = changes
+		} else if len(changes) > 0 {
 			updated, _, err := RunReconciledMutationWith(ctx, d,
 				func(requestCtx context.Context) (*asc.AppStoreVersionResponse, error) {
 					return client.UpdateAppStoreVersion(requestCtx, versionID, attrs)
@@ -207,11 +213,18 @@ func EnsureVersionReleaseSettings(ctx context.Context, d *Deps, client *asc.Clie
 			if err != nil {
 				return result, fmt.Errorf("set the release settings of version %s: %w", versionID, err)
 			}
+			if !created {
+				result.Changes = changes
+			}
+			if settings.unreported(updated.Data.Attributes) {
+				if updated, err = readVersion(ctx); err != nil {
+					return result, fmt.Errorf("read the release settings of version %s after setting them: %w", versionID, err)
+				}
+			}
 			if _, missing := settings.versionUpdate(updated.Data.Attributes); len(missing) > 0 {
 				return result, fmt.Errorf("version %s has releaseType %q and earliestReleaseDate %q in App Store Connect after setting release type %s, so this command stopped before any review submission", versionID, updated.Data.Attributes.ReleaseType, updated.Data.Attributes.EarliestReleaseDate, strings.Join(settings.VersionArgs()[1:], " "))
 			}
 		}
-		result.Changes = append(result.Changes, changes...)
 	}
 	if !settings.PhasedRelease {
 		return result, nil
@@ -236,7 +249,7 @@ func EnsureVersionReleaseSettings(ctx context.Context, d *Deps, client *asc.Clie
 				return client.CreateAppStoreVersionPhasedRelease(requestCtx, versionID, "")
 			}, readPhased)
 			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && (apiErr.StatusCode == http.StatusConflict || apiErr.StatusCode == http.StatusUnprocessableEntity) {
-				return result, WithRecoveryTemplate(&PhasedReleaseRefusedError{versionID: versionID, err: err}, phasedReleaseRefusedHint, "VERSION_ID", versionID)
+				return result, WithRecoveryTemplate(&PhasedReleaseRefusedError{versionID: versionID, err: err}, phasedReleaseRefusedHint, "VERSION_ID", versionID, "asc ", NextCommandPrefix()+" ")
 			}
 			if err != nil {
 				return result, fmt.Errorf("create a phased release for version %s: %w", versionID, err)
@@ -253,11 +266,17 @@ func EnsureVersionReleaseSettings(ctx context.Context, d *Deps, client *asc.Clie
 	return result, nil
 }
 
+// unreported reports whether current leaves out a requested attribute, as the
+// answer to a write may.
+func (s VersionReleaseSettings) unreported(current asc.AppStoreVersionAttributes) bool {
+	return (s.ReleaseType != "" && current.ReleaseType == "") || (s.EarliestReleaseDate != "" && current.EarliestReleaseDate == "")
+}
+
 // versionUpdate returns the update that gives a version with current the
 // settings, and the names of the attributes that differ.
 func (s VersionReleaseSettings) versionUpdate(current asc.AppStoreVersionAttributes) (asc.AppStoreVersionUpdateAttributes, []string) {
 	var update asc.AppStoreVersionUpdateAttributes
-	var changes []string
+	changes := []string{}
 	if s.ReleaseType != "" && s.ReleaseType != current.ReleaseType {
 		update.ReleaseType = &s.ReleaseType
 		changes = append(changes, "releaseType")

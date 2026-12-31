@@ -15,8 +15,9 @@ const (
 	appStoreSubmitTemplate   = "asc review submit --app APP_ID --version VERSION --build-number BUILD_NUMBER --platform PLATFORM --wait --confirm"
 	appStoreMetadataTemplate = "asc metadata push --app APP_ID --version VERSION --platform PLATFORM --dir METADATA_DIR --dry-run"
 
-	appStoreReleaseTypeTemplate = "asc versions create --app APP_ID --version VERSION --platform PLATFORM --if-exists update --release-type RELEASE_TYPE"
-	appStorePhasedReleaseSuffix = " Before the last step, read the phased release with asc versions phased-release view --version-id VERSION_ID, with the version ID the first command returns. If there is none, create it with asc versions phased-release create --version-id VERSION_ID."
+	appStoreReleaseTypeTemplate  = "asc versions create --app APP_ID --version VERSION --platform PLATFORM --if-exists update --release-type RELEASE_TYPE"
+	appStorePhasedViewTemplate   = "asc versions phased-release view --version-id VERSION_ID"
+	appStorePhasedCreateTemplate = "asc versions phased-release create --version-id VERSION_ID"
 
 	appStoreStepsJSONHintTail = ", then attach the build with " + appStoreAttachTemplate + ", or submit it with " + appStoreSubmitTemplate + ". If the metadata was not applied yet, do that before you submit; preview it with " + appStoreMetadataTemplate + ", which also shows app info changes when the folder has them."
 )
@@ -97,7 +98,7 @@ func (c appStoreContinuation) jsonSteps() shared.JSONHint {
 	}
 	steps := "Make sure the version exists with " + create + appStoreStepsJSONHintTail
 	if c.release.PhasedRelease {
-		steps += appStorePhasedReleaseSuffix
+		steps += " Before the last step, read the phased release with " + appStorePhasedViewTemplate + ", with the version ID the first command returns. If there is none, create it with " + appStorePhasedCreateTemplate + "."
 	}
 	return steps
 }
@@ -116,7 +117,7 @@ func (c appStoreContinuation) steps() string {
 	}
 	steps := "Continue with " + create + ", then " + finish + "."
 	if c.release.PhasedRelease {
-		steps += appStorePhasedReleaseSuffix
+		steps += " Before the last step, read the phased release with " + render(appStorePhasedViewTemplate, "versions", "phased-release", "view", "--version-id", "VERSION_ID") + ", with the version ID the first command returns. If there is none, create it with " + render(appStorePhasedCreateTemplate, "versions", "phased-release", "create", "--version-id", "VERSION_ID") + "."
 	}
 	if c.metadataDir != "" {
 		steps += " If the metadata was not applied yet, do that before the last step; preview it with " + render(appStoreMetadataTemplate, "metadata", "push", "--app", c.appID, "--version", c.version, "--platform", c.platform, "--dir", c.metadataDir, "--dry-run") + ", which also shows app info changes when the folder has them."
