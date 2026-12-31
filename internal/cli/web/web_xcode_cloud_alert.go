@@ -705,6 +705,15 @@ func redactUsageAlertErrorBody(text, endpoint string, headers http.Header) strin
 					sanitized = strings.ReplaceAll(sanitized, candidate, urlsanitize.RedactedPlaceholder)
 				}
 			}
+			for _, pair := range strings.FieldsFunc(parsed.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
+				_, raw, _ := strings.Cut(pair, "=")
+				decoded, _ := url.QueryUnescape(raw)
+				for _, value := range []string{raw, decoded} {
+					if len(value) >= 4 {
+						sanitized = strings.ReplaceAll(sanitized, value, urlsanitize.RedactedPlaceholder)
+					}
+				}
+			}
 			for _, segment := range strings.Split(strings.Trim(parsed.Path, "/"), "/") {
 				if len(segment) >= 4 && segment != "services" {
 					sanitized = strings.ReplaceAll(sanitized, segment, urlsanitize.RedactedPlaceholder)
