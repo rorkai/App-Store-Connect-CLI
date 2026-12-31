@@ -69,6 +69,9 @@ type publishJournalServer struct {
 	// rejectedState, when set, is the processing state of build-42; an upload
 	// then creates build-43.
 	rejectedState string
+	// journaled, when set, answers reads of a journaled resource by path until
+	// a new upload is created.
+	journaled map[string]string
 }
 
 func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -78,6 +81,9 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 	}
 	if resp, err, ok := respondToPublishAppLookup(t, req); ok {
 		return resp, err
+	}
+	if body := s.journaled[req.URL.Path]; body != "" && req.Method == http.MethodGet && s.uploads == 0 {
+		return jsonResponse(http.StatusOK, body)
 	}
 	switch {
 	case s.falseAppNotFound && req.Method == http.MethodGet && (req.URL.Path == "/v1/buildUploads/upload-1" || req.URL.Path == "/v1/builds/build-42"):
@@ -670,6 +676,47 @@ func TestPublishAppStoreDryRunMarksJournaledStepsWithoutSideEffects(t *testing.T
 			}
 			if got := strings.Join(steps, ","); got != test.want {
 				t.Fatalf("plan = %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+func TestPublishAppStoreResumeNeverAttachesAnotherBuild(t *testing.T) {
+	const scoped = `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"},"relationships":{"app":{"data":{"type":"apps","id":"%APP%"}}}},"included":[{"type":"preReleaseVersions","id":"prv-0","attributes":{"version":"%VERSION%","platform":"%PLATFORM%"}}]}`
+	build := func(app, version, platform string) map[string]string {
+		return map[string]string{"/v1/builds/build-42": strings.NewReplacer("%APP%", app, "%VERSION%", version, "%PLATFORM%", platform).Replace(scoped)}
+	}
+	for _, test := range []struct {
+		name, journal string
+		journaled     map[string]string
+		wantUploads   int
+	}{
+		{name: "committed upload of another build number", journal: `"buildUploadId":"upload-1","completed":[]`, journaled: map[string]string{
+			"/v1/buildUploads/upload-1": `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"41","platform":"IOS"},"relationships":{"build":{"data":{"type":"builds","id":"build-41"}}}}}`,
+			"/v1/builds/build-41":       `{"data":{"type":"builds","id":"build-41","attributes":{"version":"41","processingState":"VALID"}}}`,
+		}, wantUploads: 1},
+		{name: "finished build of another version", journal: `"buildId":"build-42","completed":["upload_build"]`, journaled: build("app-1", "1.0", "IOS"), wantUploads: 1},
+		{name: "finished build of another platform", journal: `"buildId":"build-42","completed":["upload_build"]`, journaled: build("app-1", "1.2.3", "TV_OS"), wantUploads: 1},
+		{name: "finished build of another app", journal: `"buildId":"build-42","completed":["upload_build"]`, journaled: build("app-2", "1.2.3", "IOS"), wantUploads: 1},
+		{name: "finished build that still fits", journal: `"buildId":"build-42","completed":["upload_build"]`, journaled: build("app-1", "1.2.3", "IOS")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := &publishJournalServer{journaled: test.journaled}
+			journalPath, args := setupPublishJournalTest(t, server)
+			if err := os.MkdirAll(filepath.Dir(journalPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			journal := `{"schemaVersion":1,"appId":"app-1","version":"1.2.3","platform":"IOS","buildNumber":"42",` + test.journal + `}`
+			if err := os.WriteFile(journalPath, []byte(journal), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			stdout, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if server.uploads != test.wantUploads || server.versionBuild != "build-42" {
+				t.Fatalf("uploads=%d, attached %q; want %d uploads and build-42 attached: %s", server.uploads, server.versionBuild, test.wantUploads, stdout)
 			}
 		})
 	}

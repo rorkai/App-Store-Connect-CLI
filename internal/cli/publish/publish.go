@@ -1145,12 +1145,12 @@ Examples:
 						return fmt.Errorf("publish appstore: %w", err)
 					}
 				} else if run.priorDone(publishPlanStepUploadBuild) {
-					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID)
+					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
 					switch {
-					case getErr == nil && strings.TrimSpace(existing.Data.Attributes.Version) == buildNumberValue:
+					case getErr == nil && journaledBuildMatches(existing, resolvedPublishAppID, versionValue, buildNumberValue, normalizedPlatform):
 						buildResp = existing
 					case getErr == nil || asc.IsMissingResourceOfType(getErr, "builds"):
-						reuploadReason = fmt.Sprintf("journaled build %s is no longer build %s in App Store Connect", run.prior.BuildID, buildNumberValue)
+						reuploadReason = fmt.Sprintf("journaled build %s is not build %s of version %s for %s in App Store Connect", run.prior.BuildID, buildNumberValue, versionValue, normalizedPlatform)
 					default:
 						return fmt.Errorf("publish appstore: %w", unverifiedJournalError("build "+run.prior.BuildID, getErr))
 					}
@@ -1661,6 +1661,10 @@ func resumeCommittedUpload(ctx context.Context, d *shared.Deps, client *asc.Clie
 	}
 	if err != nil {
 		return nil, "", unverifiedJournalError("build upload "+uploadID, err)
+	}
+	attributes := upload.Data.Attributes
+	if !journaledValuesMatch(attributes.CFBundleShortVersionString, string(attributes.Platform), version, platform) || !unknownOrEqual(attributes.CFBundleVersion, buildNumber) {
+		return nil, fmt.Sprintf("journaled build upload %s is for version %s build %s on %s", uploadID, attributes.CFBundleShortVersionString, attributes.CFBundleVersion, attributes.Platform), nil
 	}
 	if shared.BuildUploadFailureError(upload) != nil {
 		return nil, fmt.Sprintf("App Store Connect failed journaled build upload %s", uploadID), nil

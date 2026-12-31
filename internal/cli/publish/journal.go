@@ -248,6 +248,39 @@ func (r *publishRun) priorDone(step string) bool {
 	return r != nil && r.prior.done(step)
 }
 
+// journaledBuildMatches reports whether a journaled build is still the build
+// this publish uploads. The build number alone can repeat in another version.
+func journaledBuildMatches(build *asc.BuildResponse, appID, version, buildNumber, platform string) bool {
+	var relationships struct {
+		App asc.Relationship `json:"app"`
+	}
+	if len(build.Data.Relationships) > 0 && json.Unmarshal(build.Data.Relationships, &relationships) != nil {
+		return false
+	}
+	var included []asc.Resource[asc.PrereleaseVersionAttributes]
+	if len(build.Included) > 0 && json.Unmarshal(build.Included, &included) != nil {
+		return false
+	}
+	for _, resource := range included {
+		if resource.Type == asc.ResourceTypePreReleaseVersions &&
+			!journaledValuesMatch(resource.Attributes.Version, string(resource.Attributes.Platform), version, platform) {
+			return false
+		}
+	}
+	return strings.TrimSpace(build.Data.Attributes.Version) == buildNumber && unknownOrEqual(relationships.App.Data.ID, appID)
+}
+
+func journaledValuesMatch(gotVersion, gotPlatform, version, platform string) bool {
+	return (strings.TrimSpace(gotVersion) == "" || shared.IsEquivalentAppStoreVersion(version, gotVersion)) &&
+		unknownOrEqual(gotPlatform, platform)
+}
+
+// unknownOrEqual lets a value App Store Connect left out pass.
+func unknownOrEqual(got, want string) bool {
+	got = strings.TrimSpace(got)
+	return got == "" || strings.EqualFold(got, want)
+}
+
 // publishAppStoreNextCommand names the command that waits for App Review
 // after a submission; publish appstore stops after submitting.
 func publishAppStoreNextCommand(d *shared.Deps, appID, platform string) string {
