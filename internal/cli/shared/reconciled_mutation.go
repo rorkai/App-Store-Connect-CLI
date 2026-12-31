@@ -108,6 +108,10 @@ func runReconciledMutation[T any](
 		if errors.Is(mutationErr, readonly.ErrRefused) || errors.Is(mutationErr, asc.ErrUnauthorized) || errors.Is(mutationErr, asc.ErrForbidden) {
 			return zero, "", mutationErr
 		}
+		if asc.IsUnreadableWriteResponse(mutationErr) {
+			// App Store Connect accepted the write, so only readback may settle it.
+			replay = false
+		}
 		if !replay && !isAmbiguousMutationError(ctx, mutationErr) {
 			return zero, "", mutationErr
 		}
