@@ -56,7 +56,7 @@ func describeWrongBuildID(ctx context.Context, client *asc.Client, buildID strin
 
 	switch {
 	case shared.BuildUploadFailureError(upload) != nil:
-		return "This is the ID of a build upload that failed, so it has no build. Read the reason with asc builds uploads view --id UPLOAD_ID.", "UPLOAD_ID"
+		return "This is the ID of a build upload that failed, so it has no build. Read the reason with asc builds uploads view --id UPLOAD_ID --output json.", "UPLOAD_ID"
 	case upload != nil:
 		return "This is the ID of a build upload. Get its build with asc builds wait --build-id UPLOAD_ID, which also waits for a build that is not ready yet, or read the state of the upload with asc builds uploads view --id UPLOAD_ID.", "UPLOAD_ID"
 	case preRelease:
