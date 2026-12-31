@@ -28,7 +28,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
-const deviceWithoutCreateMissingError = "--device requires --create-missing because device IDs are only applied to profiles this command creates"
+const deviceWithoutCreateMissingError = "--device requires --create-missing or --force-for-new-devices, because an existing profile keeps its devices otherwise"
 
 // maxProfileNameLength is the issue #2520 proposed guard, measured in Unicode
 // code points. The OpenAPI snapshot has no maxLength; generated names stay
@@ -57,7 +57,7 @@ func newSigningFetchCommand(d *shared.Deps) *ffcli.Command {
 	bundleID := fs.String("bundle-id", "", "Bundle identifier (e.g., com.example.app) - required")
 	profileType := fs.String("profile-type", "", "Profile type: IOS_APP_STORE, IOS_APP_DEVELOPMENT, MAC_APP_STORE, etc. (required)")
 	deviceIDs := fs.String("device", "", "Device ID(s), comma-separated (requires --create-missing or --force-for-new-devices; development and ad hoc profiles need --device or --all-devices)")
-	allDevices := fs.Bool("all-devices", false, "With --create-missing, include every enabled device the profile type accepts (development and ad hoc profiles)")
+	allDevices := fs.Bool("all-devices", false, "Include every enabled device the profile type accepts in a new or replaced development or ad hoc profile (requires --create-missing or --force-for-new-devices)")
 	certType := fs.String("certificate-type", "", "Certificate types to match, comma-separated; --create-missing-certificate creates the first (default: inferred from --profile-type, such as DISTRIBUTION,IOS_DISTRIBUTION)")
 	outputPath := fs.String("output", "./signing", "Output directory for signing files")
 	createMissing := fs.Bool("create-missing", false, "Create missing profiles")
@@ -91,19 +91,19 @@ Native macOS profiles are written as .provisionprofile files. iOS and tvOS
 profiles continue to use .mobileprovision files.
 
 With --create-missing, it will create a new profile if none exist for the
-specified configuration. Devices are only applied to profiles this command
-creates, so --device without --create-missing is rejected with a usage error.
-Development and ad hoc profiles need either --device or --all-devices.
-An existing profile keeps its devices. --force-for-new-devices replaces an
+specified configuration; a development or ad hoc profile then needs --device or
+--all-devices. An existing profile keeps its devices, so --device without
+--create-missing or --force-for-new-devices is rejected with a usage error.
+--force-for-new-devices replaces an
 active development or ad hoc profile when its devices differ from --device or,
 without it, from the enabled devices the profile type accepts. The new profile
 keeps the name and every certificate that is still valid; the old one is deleted. It requires --confirm.
 --dry-run lists the device IDs that would be added and removed under
 profileLifecycle and changes nothing. Without --include-mac-in-profiles, Macs
 are left out of iOS profiles.
---all-devices lists enabled devices only when a profile has to be created and
-uses every one the profile type accepts; it fails before creating anything
-when none match.
+--all-devices uses every enabled device the profile type accepts, and fails
+before creating anything when none match. With --create-missing, it lists
+devices only when a profile has to be created.
 --create-missing-certificate also creates a key, CSR, certificate, and
 password-protected .p12 when no active certificate exists. It requires
 --create-missing and --identity-password-file. The .p12 uses the modern
@@ -130,9 +130,8 @@ several active profiles match, the one with the latest expiration date wins.
 and profile type before matching; it requires --confirm. Every stale profile is
 listed before any deletion, and staleProfiles in the output separates planned,
 deleted, and failed profiles. If any deletion fails, the command stops before
-fetching or creating anything. --dry-run (only with --delete-stale-profiles)
-prints the plan and exits without deleting, creating, or writing files. With
---match-extensions, stale profiles are planned for every matched bundle ID
+fetching or creating anything. --dry-run prints the plan
+and exits without deleting, creating, or writing files. With --match-extensions, stale profiles are planned for every matched bundle ID
 before any deletion, and each result carries its own staleProfiles receipt.
 
 Examples:
@@ -217,7 +216,7 @@ Examples:
 			}
 			if *allDevices {
 				if !*createMissing && !*forceForNewDevices {
-					return d.UsageError("--all-devices requires --create-missing because devices are only applied to profiles this command creates")
+					return d.UsageError("--all-devices requires --create-missing or --force-for-new-devices, because an existing profile keeps its devices otherwise")
 				}
 				if !isDeviceProfileType(profType) {
 					return d.InvalidUsageErrorf("--all-devices requires a development or ad hoc profile type; %s profiles have no device list", profType)
@@ -385,6 +384,14 @@ Examples:
 			createdFlag := false
 			progress := &signingAssetsProgress{}
 			var dryRunPlan profileCreatePlan
+			// A dry run does not create a missing output folder; --confirm does.
+			warnExistingOutput := func(profileName, profileID string, certificates []asc.Resource[asc.CertificateAttributes]) {
+				for _, path := range signingOutputPaths(outputDir, profileName, profileID, profType, certificates) {
+					if _, err := os.Lstat(path); err == nil {
+						fmt.Fprintf(d.IO.ErrOut, "Warning: with --confirm, the command stops before changing anything: output file already exists: %s\n", path)
+					}
+				}
+			}
 
 			if *createMissingCertificate {
 				if err := prepareOutputDir(); err != nil {
@@ -449,12 +456,7 @@ Examples:
 							}
 						}
 						if *dryRun {
-							// --confirm creates a missing output folder.
-							for _, path := range signingOutputPaths(outputDir, plan.ProfileName, "", profType, plan.Certificates) {
-								if _, err := os.Lstat(path); err == nil {
-									fmt.Fprintf(d.IO.ErrOut, "Warning: with --confirm, the command stops before changing anything: output file already exists: %s\n", path)
-								}
-							}
+							warnExistingOutput(plan.ProfileName, "", plan.Certificates)
 							dryRunPlan = plan
 							return errSigningFetchDryRun
 						}
@@ -478,6 +480,7 @@ Examples:
 				if err == nil {
 					result.ProfileID = profile.Data.ID
 					result.CertificateIDs = extractIDs(certs.Data)
+					warnExistingOutput(profile.Data.Attributes.Name, profile.Data.ID, certs.Data)
 				}
 				if count := len(dryRunPlan.Replaced); count > 0 && strings.HasPrefix(dryRunPlan.Replaced[count-1].Attributes.Name, standbyProfilePrefix) {
 					leftover := dryRunPlan.Replaced[count-1]
@@ -1101,11 +1104,14 @@ func findCertificates(ctx context.Context, client *asc.Client, profileType, cert
 }
 
 type signingAssetsOptions struct {
-	BundleIDResourceID       string
-	BundleIdentifier         string
-	ProfileType              string
-	CertificateType          string
-	DeviceIDs                []string
+	BundleIDResourceID string
+	BundleIdentifier   string
+	ProfileType        string
+	CertificateType    string
+	DeviceIDs          []string
+	// DevicesListed says that DeviceIDs come from the enabled device list, not
+	// from the user, so they need no check.
+	DevicesListed            bool
 	CreateMissing            bool
 	CreateMissingCertificate bool
 	CertificateCreate        signingCertificateCreateRequest
@@ -1199,7 +1205,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		}
 		if len(options.DeviceIDs) > 0 {
 			ids := uniqueSortedSigningSyncStrings(options.DeviceIDs)
-			if options.ForceForNewDevices {
+			if options.ForceForNewDevices && !options.DevicesListed {
 				if err := checkProfileDeviceIDs(ctx, client, options.ProfileType, ids); err != nil {
 					return nil, err
 				}
@@ -1235,8 +1241,14 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 					return nil, nil, false, fmt.Errorf("list certificates of profile %s: %w", profile.Data.ID, err)
 				}
 				associated = usableProfileCertificates(associated, options.Now(), false)
-				if _, _, interrupted := parseStandbyProfileName(profileResource.Attributes.Name, options.ProfileType); interrupted && ownsReplacedProfile(ctx, client, options, profileResource) {
-					return finishStandbyReplacement(ctx, client, options, profileResource, certificates, associated, resolveDesiredDevices)
+				if _, _, interrupted := parseStandbyProfileName(profileResource.Attributes.Name, options.ProfileType); interrupted {
+					owned, err := ownsReplacedProfile(ctx, client, options, profileResource)
+					if err != nil {
+						return nil, nil, false, err
+					}
+					if owned {
+						return finishStandbyReplacement(ctx, client, options, profileResource, certificates, associated, resolveDesiredDevices)
+					}
 				}
 			}
 			var leftovers []asc.Resource[asc.ProfileAttributes]
@@ -1244,8 +1256,14 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				if (!options.ForceForNewDevices && !options.RenewExpired) || !isStandbyFor(standby, profileResource, options.ProfileType) {
 					continue
 				}
-				replacedID, _, _ := parseStandbyProfileName(standby.Attributes.Name, options.ProfileType)
-				if replacedID == profileResource.ID || ownsReplacedProfile(ctx, client, options, standby) {
+				owned := standbyProfileName(profileResource.ID, options.ProfileType, profileResource.Attributes.Name) == standby.Attributes.Name
+				if !owned {
+					owned, err = ownsReplacedProfile(ctx, client, options, standby)
+					if err != nil {
+						warnStandbyLeftAlone(options, standby, err.Error())
+					}
+				}
+				if owned {
 					leftovers = append(leftovers, standby)
 				}
 			}

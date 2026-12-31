@@ -147,7 +147,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 			if err := prepareRepository(); err != nil {
 				return err
 			}
-			plan.Replaced = stored.withImportedUUIDs(plan.Replaced, bundleID)
+			plan.Replaced = stored.withImportedUUIDs(plan, bundleID, options.ProfileType)
 			plannedPaths := []string{signingSyncBatchProfilePath(bundleID, options.ProfileType, "new")}
 			for _, certificate := range plan.Certificates {
 				certificateContent, err := decodeBase64Content("certificate", certificate.Attributes.CertificateContent)
@@ -195,6 +195,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	// Every target is compared with the same enabled device set, so it is
 	// listed once before any target is resolved.
 	deviceIDs := options.DeviceIDs
+	devicesListed := false
 	if options.ForceForNewDevices && len(deviceIDs) == 0 && isDeviceProfileType(options.ProfileType) {
 		devicesCtx, cancelDevices := d.Timeout(ctx)
 		enabled, err := listEnabledProfileDeviceIDs(devicesCtx, client, options.ProfileType, options.IncludeMacDevices)
@@ -202,7 +203,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 		if err != nil {
 			return partial(err, targets)
 		}
-		deviceIDs = enabled
+		deviceIDs, devicesListed = enabled, true
 	}
 	// A lifecycle push deletes and recreates profiles one target at a time.
 	// Resolve and preflight every target without mutations first, so a later
@@ -225,6 +226,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				ProfileType:              options.ProfileType,
 				CertificateType:          options.CertificateType,
 				DeviceIDs:                deviceIDs,
+				DevicesListed:            devicesListed,
 				CreateMissing:            options.CreateMissing,
 				CreateMissingCertificate: options.CreateMissingCertificate,
 				Progress:                 &signingAssetsProgress{},
@@ -302,6 +304,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				ProfileType:              options.ProfileType,
 				CertificateType:          options.CertificateType,
 				DeviceIDs:                deviceIDs,
+				DevicesListed:            devicesListed,
 				CreateMissing:            options.CreateMissing,
 				CreateMissingCertificate: options.CreateMissingCertificate,
 				CertificateCreate:        certificateRequest,

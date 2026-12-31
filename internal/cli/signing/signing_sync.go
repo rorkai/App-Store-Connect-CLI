@@ -566,7 +566,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						if err := prepareRepository(); err != nil {
 							return err
 						}
-						plan.Replaced = stored.withImportedUUIDs(plan.Replaced, bundle)
+						plan.Replaced = stored.withImportedUUIDs(plan, bundle, profType)
 						if identity != nil {
 							identityArtifacts, err = prepareSigningIdentityArtifacts(identity, pass, bundle, profType)
 							if err != nil {

@@ -114,20 +114,26 @@ func runSigningFetchForceDevices(t *testing.T, api *lifecycleAPI, extra ...strin
 func TestSigningFetchForceForNewDevicesKeepsProfileWhenInputIsBad(t *testing.T) {
 	const content = `"certificateContent":"Y2VydA==",`
 	for _, test := range []struct {
-		name, device, content, wantErr string
+		name, profileType, device, content, wantErr string
 	}{
 		{name: "unknown device", device: "TYPO", content: content, wantErr: "--device TYPO is not a registered device"},
 		{name: "disabled device", device: "device-off", content: content, wantErr: "--device device-off is disabled"},
 		{name: "device of another platform", device: "device-tv", content: content, wantErr: "--device device-tv (APPLE_TV) cannot be part of"},
+		{name: "Vision Pro in a tvOS profile", profileType: "TVOS_APP_DEVELOPMENT", device: "device-vision", content: content, wantErr: "--device device-vision (APPLE_VISION_PRO) cannot be part of"},
 		{name: "certificate without content", device: "device-1", wantErr: "certificate cert-1"},
 	} {
 		for _, mode := range []string{"--confirm", "--dry-run"} {
 			t.Run(test.name+" "+mode, func(t *testing.T) {
 				api := newLifecycleAPI(t)
 				api.bundleProfiles = activeDevelopmentProfile
-				api.devices = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"}, [4]string{"device-off", "UDID2", "IPHONE", "DISABLED"}, [4]string{"device-tv", "UDID3", "APPLE_TV", "ENABLED"})
+				api.devices = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"}, [4]string{"device-off", "UDID2", "IPHONE", "DISABLED"}, [4]string{"device-tv", "UDID3", "APPLE_TV", "ENABLED"}, [4]string{"device-vision", "UDID4", "APPLE_VISION_PRO", "ENABLED"})
 				api.profileCerts = strings.Replace(api.profileCerts, `"attributes":{`, `"attributes":{`+test.content, 1)
-				_, err := runSigningFetchForceDevices(t, api, mode, "--device", test.device)
+				args := []string{mode, "--device", test.device}
+				if test.profileType != "" {
+					api.bundleProfiles = strings.Replace(api.bundleProfiles, "IOS_APP_DEVELOPMENT", test.profileType, 1)
+					args = append(args, "--profile-type", test.profileType)
+				}
+				_, err := runSigningFetchForceDevices(t, api, args...)
 				if err == nil || !strings.Contains(err.Error(), test.wantErr) || len(api.mutations()) != 0 {
 					t.Fatalf("error = %v, mutations = %v, want %q and no change", err, api.mutations(), test.wantErr)
 				}
@@ -159,10 +165,13 @@ func TestSigningFetchForceForNewDevicesReportsExistingFile(t *testing.T) {
 	for _, test := range []struct {
 		name, mode    string
 		missingFolder bool
+		current       bool
 	}{
 		{name: "dry run", mode: "--dry-run"},
 		{name: "confirmed", mode: "--confirm"},
 		{name: "dry run without the folder", mode: "--dry-run", missingFolder: true},
+		{name: "dry run of a current profile", mode: "--dry-run", current: true},
+		{name: "confirmed with a current profile", mode: "--confirm", current: true},
 	} {
 		mode := test.mode
 		t.Run(test.name, func(t *testing.T) {
@@ -171,6 +180,9 @@ func TestSigningFetchForceForNewDevicesReportsExistingFile(t *testing.T) {
 			api.profileDevices["profile-old"] = lifecycleDevicesJSON([4]string{"device-1", "UDID1", "IPHONE", "ENABLED"})
 			api.devices = lifecycleDevicesJSON([4]string{"device-2", "UDID2", "IPHONE", "ENABLED"})
 			api.profileCerts = strings.Replace(api.profileCerts, `"attributes":{`, `"attributes":{"certificateContent":"Y2VydA==",`, 1)
+			if test.current {
+				api.devices = api.profileDevices["profile-old"]
+			}
 			outDir := t.TempDir()
 			existing := profileOutputPath(outDir, "Team Dev", "", "IOS_APP_DEVELOPMENT")
 			if test.missingFolder {
