@@ -693,6 +693,7 @@ func TestTestFlightTestersExplainInternalGroupRefusals(t *testing.T) {
 		noTesters   = `{"data":[]}`
 		notOnTeam   = `Hint: "Internal Testing" (group-1) is an internal group, and internal groups take only users of your App Store Connect team. No team user has the email tester@example.com`
 		onTeam      = `Hint: "Internal Testing" (group-1) is an internal group. tester@example.com is a user of your App Store Connect team, but internal groups take only users who can see this app.`
+		unknown     = `who can see this app. Look the person up with asc users list --email`
 		noBuildFlag = `has access to all builds, so --build-id is not needed`
 	)
 	invite := []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com", "--group", "Internal Testing"}
@@ -704,6 +705,9 @@ func TestTestFlightTestersExplainInternalGroupRefusals(t *testing.T) {
 		register            func(*asctest.Registry)
 	}{
 		{"invite creates the tester", noTesters, notOnTeam, invite, func(reg *asctest.Registry) {
+			reg.Register(asctest.POST("/v1/betaTesters"), refused)
+		}},
+		{"invite with unreadable team invitations", noTesters, unknown, invite, func(reg *asctest.Registry) {
 			reg.Register(asctest.POST("/v1/betaTesters"), refused)
 		}},
 		{"invite adds a removed tester back", fmt.Sprintf(tester, "REVOKED"), onTeam, invite, func(reg *asctest.Registry) {
@@ -732,7 +736,11 @@ func TestTestFlightTestersExplainInternalGroupRefusals(t *testing.T) {
 			reg.Register(asctest.GET("/v1/betaTesters", testerQuery...), asctest.JSON(http.StatusOK, test.testers))
 			reg.Register(asctest.GET("/v1/betaGroups/group-1"), asctest.JSON(http.StatusOK, `{"data":`+group+`}`))
 			if test.args[2] == "invite" {
-				reg.Register(asctest.GET("/v1/userInvitations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+				invitations := asctest.JSON(http.StatusOK, `{"data":[]}`)
+				if test.want == unknown {
+					invitations = asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+				}
+				reg.Register(asctest.GET("/v1/userInvitations", "limit=200"), invitations)
 				users := `{"data":[]}`
 				if test.want == onTeam {
 					users = `{"data":[{"type":"users","id":"user-1","attributes":{"username":"tester@example.com"}}]}`

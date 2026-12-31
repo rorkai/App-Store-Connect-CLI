@@ -56,7 +56,7 @@ func resolveBetaTesterAddConflict(
 		}
 		outcome := &betaTesterAddConflictOutcome{internalGroups: internal}
 		if len(internal) > 0 {
-			outcome.pendingInvitation = pendingTeamInvitation(ctx, d, client, email)
+			outcome.pendingInvitation, _ = pendingTeamInvitation(ctx, d, client, email)
 		}
 		return outcome, nil
 	}
@@ -153,10 +153,12 @@ func explainGroupRefusal(ctx context.Context, d *shared.Deps, client *asc.Client
 		return refusal
 	}
 	if email != "" {
-		if invitation := pendingTeamInvitation(ctx, d, client, email); invitation != nil {
+		invitation, inviteErr := pendingTeamInvitation(ctx, d, client, email)
+		if invitation != nil {
 			return unacceptedTeamInvitationRefusal(refusal, email, internal, invitation)
 		}
-		if onTeam, err := isTeamUser(ctx, d, client, email); err == nil {
+		// Without the invitations, someone who is not on the team may still have one to accept.
+		if onTeam, err := isTeamUser(ctx, d, client, email); err == nil && (onTeam || inviteErr == nil) {
 			if !onTeam {
 				return shared.WithRecoveryHints(refusal,
 					fmt.Sprintf("%s is an internal group, and internal groups take only users of your App Store Connect team. No team user has the email %s, so add the person to an external group instead.",
@@ -304,14 +306,13 @@ func internalBetaGroupNames(ctx context.Context, d *shared.Deps, client *asc.Cli
 
 // pendingTeamInvitation returns the open team invitation for email, which
 // keeps the person out of internal groups until they accept it. It returns
-// nil when there is none or the invitations cannot be read, so the caller
-// keeps its general explanation.
-func pendingTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Client, email string) *asc.Resource[asc.UserInvitationAttributes] {
+// nil when there is none, and an error when the invitations cannot be read.
+func pendingTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Client, email string) (*asc.Resource[asc.UserInvitationAttributes], error) {
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	first, err := client.GetUserInvitations(requestCtx, asc.Limit[asc.UserInvitationsOption](200))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	all, err := asc.PaginateAll(requestCtx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
 		boundNext, err := shared.BindCollectionNextURL(ctx, client, next, "/v1/userInvitations", nil)
@@ -320,16 +321,19 @@ func pendingTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Clie
 		}
 		return client.GetUserInvitations(ctx, asc.NextURL[asc.UserInvitationsOption](boundNext))
 	})
+	if err != nil {
+		return nil, err
+	}
 	invitations, ok := all.(*asc.UserInvitationsResponse)
-	if err != nil || !ok || invitations == nil {
-		return nil
+	if !ok || invitations == nil {
+		return nil, errors.New("the user invitations response was empty")
 	}
 	for i := range invitations.Data {
 		if strings.EqualFold(strings.TrimSpace(invitations.Data[i].Attributes.Email), email) {
-			return &invitations.Data[i]
+			return &invitations.Data[i], nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // isTeamUser reports whether email belongs to a user of the App Store Connect team.

@@ -49,7 +49,7 @@ func newBetaTesterAddGroupsServer(
 			}
 			return
 		}
-		if req.URL.Path == "/v1/betaTesters/tester-1" {
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/betaTesters/tester-1" {
 			w.Header().Set("Content-Type", "application/json")
 			if _, err := io.WriteString(w, `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"firstName":"Anonymous"}}}`); err != nil {
 				t.Errorf("write tester: %v", err)
