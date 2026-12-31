@@ -96,7 +96,7 @@ func lookupBuildGroupMembership(
 		failures = checkInferredBuildGroups(ctx, client, appID, buildID, groupByID, explicitIDs, failures)
 		result := buildGroupMembershipResult(buildID, appID, groupByID, explicitIDs, failures, buildGroupLookupServerFilter)
 		if len(failures) > 0 {
-			return result, false, fmt.Errorf("membership lookup incomplete: %d all-build group relationship lookup failed", len(failures))
+			return result, false, fmt.Errorf("membership lookup incomplete: %d all-build group membership lookup failed", len(failures))
 		}
 		return result, false, nil
 	}
@@ -108,7 +108,7 @@ func lookupBuildGroupMembership(
 	failures = checkInferredBuildGroups(ctx, client, appID, buildID, groupByID, explicitIDs, failures)
 	result := buildGroupMembershipResult(buildID, appID, groupByID, explicitIDs, failures, buildGroupLookupInverseRelationships)
 	if len(failures) > 0 {
-		return result, true, fmt.Errorf("membership lookup incomplete: %d group relationship lookup failed", len(failures))
+		return result, true, fmt.Errorf("membership lookup incomplete: %d group membership lookup failed", len(failures))
 	}
 	return result, true, nil
 }

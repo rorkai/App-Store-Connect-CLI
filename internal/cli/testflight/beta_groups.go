@@ -904,7 +904,7 @@ func runBuildGroupMembershipList(
 		return err
 	}
 	if lookupErr != nil {
-		fmt.Fprintf(d.IO.ErrOut, "%d group relationship lookup failed; membership result is incomplete\n", len(result.Failures))
+		fmt.Fprintf(d.IO.ErrOut, "%d group membership lookup failed; membership result is incomplete\n", len(result.Failures))
 		return shared.NewReportedError(lookupErr)
 	}
 	return nil

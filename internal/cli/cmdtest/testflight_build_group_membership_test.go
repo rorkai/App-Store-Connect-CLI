@@ -442,7 +442,7 @@ func TestTestFlightGroupsListBuildMembershipPreservesPartialResultAndFails(t *te
 	if !strings.Contains(runErr.Error(), "membership lookup incomplete") {
 		t.Fatalf("unexpected error: %v", runErr)
 	}
-	if !strings.Contains(stderr, "1 group relationship lookup failed") {
+	if !strings.Contains(stderr, "1 group membership lookup failed") {
 		t.Fatalf("expected partial failure diagnostic, got %q", stderr)
 	}
 
@@ -563,7 +563,7 @@ func TestTestFlightGroupsListBuildMembershipOfXcodeCloudBuildNeedsAssignment(t *
 				}
 				return
 			}
-			if err == nil || got.Complete || len(got.Failures) != 1 || got.Failures[0].GroupID != "group-all" || !strings.Contains(got.Failures[0].Error, tc.failure) {
+			if err == nil || got.Complete || len(got.Failures) != 1 || got.Failures[0].GroupID != "group-all" || !strings.Contains(got.Failures[0].Error, tc.failure) || !strings.Contains(stderr, "1 group membership lookup failed") {
 				t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
 			}
 		})
