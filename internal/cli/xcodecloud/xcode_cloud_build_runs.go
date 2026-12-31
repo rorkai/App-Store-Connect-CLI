@@ -3,6 +3,9 @@ package xcodecloud
 import (
 	"context"
 	"flag"
+	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -10,23 +13,37 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-func xcodeCloudBuildRunsListFlags(d *shared.Deps, fs *flag.FlagSet) (workflowID *string, sort *string, limit *int, next *string, paginate *bool, output *string, pretty *bool) {
-	workflowID = shared.BindResourceIDFlag(fs, "workflow-id", "ciWorkflows", "Workflow ID to list build runs for")
-	sort = fs.String("sort", "", "Sort by number or -number")
-	limit = fs.Int("limit", 0, shared.LimitFlagUsage(200))
-	next = fs.String("next", "", shared.NextFlagUsage)
-	paginate = fs.Bool("paginate", false, shared.PaginateFlagUsage)
-	outputFlags := d.BindOutputFlags(fs)
-	output = outputFlags.Output
-	pretty = outputFlags.Pretty
-	return
+type xcodeCloudBuildRunsListFlags struct {
+	fs         *flag.FlagSet
+	workflowID *string
+	productID  *string
+	appID      *string
+	sort       *string
+	limit      *int
+	next       *string
+	paginate   *bool
+	output     shared.OutputFlags
+}
+
+func bindXcodeCloudBuildRunsListFlags(d *shared.Deps, fs *flag.FlagSet) xcodeCloudBuildRunsListFlags {
+	return xcodeCloudBuildRunsListFlags{
+		fs:         fs,
+		workflowID: shared.BindResourceIDFlag(fs, "workflow-id", "ciWorkflows", "Workflow ID to list build runs for"),
+		productID:  shared.BindResourceIDFlag(fs, "product-id", "ciProducts", "Xcode Cloud product ID to list build runs for"),
+		appID:      fs.String("app", "", "List build runs of every workflow of the app: "+xcodeCloudAppFlagUsage),
+		sort:       fs.String("sort", "", "Sort by number or -number"),
+		limit:      fs.Int("limit", 0, shared.LimitFlagUsage(200)),
+		next:       fs.String("next", "", shared.NextFlagUsage),
+		paginate:   fs.Bool("paginate", false, shared.PaginateFlagUsage),
+		output:     d.BindOutputFlags(fs),
+	}
 }
 
 // newXcodeCloudBuildRunsCommand returns the xcode-cloud build-runs subcommand.
 func newXcodeCloudBuildRunsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("build-runs", flag.ExitOnError)
 
-	workflowID, sort, limit, next, paginate, output, pretty := xcodeCloudBuildRunsListFlags(d, fs)
+	flags := bindXcodeCloudBuildRunsListFlags(d, fs)
 
 	return &ffcli.Command{
 		Name:       "build-runs",
@@ -50,10 +67,7 @@ Examples:
 			newXcodeCloudBuildRunsBuildsCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "xcode-cloud build-runs", 200, "sort"); err != nil {
-				return err
-			}
-			return xcodeCloudBuildRunsList(ctx, d, *workflowID, *sort, *limit, *next, *paginate, *output, *pretty)
+			return xcodeCloudBuildRunsList(ctx, d, "xcode-cloud build-runs", flags)
 		},
 	}
 }
@@ -61,26 +75,28 @@ Examples:
 func newXcodeCloudBuildRunsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
-	workflowID, sort, limit, next, paginate, output, pretty := xcodeCloudBuildRunsListFlags(d, fs)
+	flags := bindXcodeCloudBuildRunsListFlags(d, fs)
 
 	return &ffcli.Command{
 		Name:       "list",
 		ShortUsage: "asc xcode-cloud build-runs list [flags]",
-		ShortHelp:  "List Xcode Cloud build runs for a workflow.",
-		LongHelp: `List Xcode Cloud build runs for a workflow.
+		ShortHelp:  "List Xcode Cloud build runs for a workflow, product or app.",
+		LongHelp: `List Xcode Cloud build runs for a workflow, product or app.
+
+Pass one of --workflow-id, --product-id and --app. Without them, the command
+uses the app from ASC_APP_ID or the config file.
 
 Examples:
   asc xcode-cloud build-runs list --workflow-id "WORKFLOW_ID"
+  asc xcode-cloud build-runs list --app "APP_ID" --sort "-number"
+  asc xcode-cloud build-runs list --product-id "PRODUCT_ID"
   asc xcode-cloud build-runs list --workflow-id "WORKFLOW_ID" --sort "-number"
   asc xcode-cloud build-runs list --workflow-id "WORKFLOW_ID" --limit 50
   asc xcode-cloud build-runs list --workflow-id "WORKFLOW_ID" --paginate`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "xcode-cloud build-runs list", 200, "sort"); err != nil {
-				return err
-			}
-			return xcodeCloudBuildRunsList(ctx, d, *workflowID, *sort, *limit, *next, *paginate, *output, *pretty)
+			return xcodeCloudBuildRunsList(ctx, d, "xcode-cloud build-runs list", flags)
 		},
 	}
 }
@@ -145,38 +161,71 @@ Examples:
 	})
 }
 
-func xcodeCloudBuildRunsList(ctx context.Context, d *shared.Deps, workflowID string, sort string, limit int, next string, paginate bool, output string, pretty bool) error {
-	const workflowIDHint = `Find workflow IDs with: asc xcode-cloud workflows list --app "APP_ID"`
-	if err := requireXcodeCloudParent(d, workflowID, "workflow-id", workflowIDHint, next); err != nil {
+func xcodeCloudBuildRunsList(ctx context.Context, d *shared.Deps, command string, flags xcodeCloudBuildRunsListFlags) error {
+	if err := d.ValidatePaginationFlags(ctx, flags.fs, command, 200, "sort", "product-id", "app"); err != nil {
 		return err
 	}
-	if err := shared.ValidateSort(sort, "number", "-number"); err != nil {
+	workflowID := strings.TrimSpace(*flags.workflowID)
+	productID := strings.TrimSpace(*flags.productID)
+	next := strings.TrimSpace(*flags.next)
+	var appSelector shared.AppSelector
+	if next == "" {
+		selected := 0
+		for _, name := range []string{"workflow-id", "product-id", "app"} {
+			if shared.FlagProvided(flags.fs, name) {
+				selected++
+			}
+		}
+		if selected > 1 {
+			conflicting := "--product-id"
+			if shared.FlagProvided(flags.fs, "app") {
+				conflicting = "--app"
+			}
+			return shared.WithDiagnostic(d.InvalidUsageError("--workflow-id, --product-id, and --app are mutually exclusive"), shared.DiagnosticConflictingInput, conflicting)
+		}
+		if err := d.RejectBlankFlags(flags.fs, "product-id", "app"); err != nil {
+			return err
+		}
+		// A blank --workflow-id must not widen the list to the configured app.
+		if productID == "" && !shared.FlagProvided(flags.fs, "workflow-id") {
+			appSelector = d.ResolveAppSelector(*flags.appID)
+		}
+		if workflowID == "" && productID == "" && appSelector.Value == "" {
+			fmt.Fprintln(d.IO.ErrOut, `Error: --workflow-id is required. Find workflow IDs with: asc xcode-cloud workflows list --app "APP_ID". Or pass --app to list the runs of every workflow.`)
+			return shared.MissingRequiredUsageError("--workflow-id")
+		}
+	}
+	if err := shared.ValidateSort(*flags.sort, "number", "-number"); err != nil {
 		return d.UsageErr(err)
 	}
 
-	return runXcodeCloudPaginatedParentList(
-		ctx,
-		d,
-		workflowID,
-		"workflow-id",
-		workflowIDHint,
-		limit,
-		next,
-		paginate,
-		output,
-		pretty,
-		"xcode-cloud build-runs",
-		func(ctx context.Context, client *asc.Client, workflowID string, limit int, next string) (asc.PaginatedResponse, error) {
-			return client.GetCiBuildRuns(
-				ctx,
-				workflowID,
-				asc.WithCiBuildRunsSort(sort),
-				asc.Limit[asc.CiBuildRunsOption](limit),
-				asc.NextURL[asc.CiBuildRunsOption](next),
-			)
-		},
-		func(ctx context.Context, client *asc.Client, workflowID string, next string) (asc.PaginatedResponse, error) {
-			return client.GetCiBuildRuns(ctx, workflowID, asc.NextURL[asc.CiBuildRunsOption](next))
+	fetch := func(ctx context.Context, client *asc.Client, limit int, next string) (asc.PaginatedResponse, error) {
+		opts := []asc.CiBuildRunsOption{
+			asc.WithCiBuildRunsSort(*flags.sort),
+			asc.Limit[asc.CiBuildRunsOption](limit),
+			asc.NextURL[asc.CiBuildRunsOption](next),
+		}
+		if productID == "" && appSelector.Value == "" {
+			return client.GetCiBuildRuns(ctx, workflowID, opts...)
+		}
+		ctx = asc.WithNoRedirectReads(ctx)
+		if productID == "" {
+			var err error
+			if productID, err = resolveXcodeCloudProductID(ctx, client, appSelector); err != nil {
+				return nil, err
+			}
+		}
+		next, err := client.ValidateNoRedirectReadContinuation(ctx, next, fmt.Sprintf("/v1/ciProducts/%s/buildRuns", url.PathEscape(productID)))
+		if err != nil {
+			return nil, err
+		}
+		return client.GetCiProductBuildRuns(ctx, productID, append(opts, asc.NextURL[asc.CiBuildRunsOption](next))...)
+	}
+	return runXcodeCloudPaginatedList(
+		ctx, d, *flags.limit, next, *flags.paginate, *flags.output.Output, *flags.output.Pretty, "xcode-cloud build-runs",
+		fetch,
+		func(ctx context.Context, client *asc.Client, next string) (asc.PaginatedResponse, error) {
+			return fetch(ctx, client, 0, next)
 		},
 	)
 }

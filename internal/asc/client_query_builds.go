@@ -1,6 +1,7 @@
 package asc
 
 import (
+	"cmp"
 	"net/url"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ type buildsQuery struct {
 	preReleasePlatforms  []string
 	preReleaseVersionIDs []string
 	betaReviewStates     []string
+	betaGroupIDs         []string
 	expired              *bool
 	include              []string
 	fields               []string
@@ -44,12 +46,14 @@ type buildBundlesQuery struct {
 	limit int
 }
 
+// maxIncludedBuildBundles is Apple's maximum for limit[buildBundles]. Without a
+// limit Apple includes fewer bundles, and the included ones cannot be paged.
+const maxIncludedBuildBundles = 50
+
 func buildBuildBundlesQuery(query *buildBundlesQuery) string {
 	values := url.Values{}
 	values.Set("include", "buildBundles")
-	if query.limit > 0 {
-		values.Set("limit[buildBundles]", strconv.Itoa(query.limit))
-	}
+	values.Set("limit[buildBundles]", strconv.Itoa(cmp.Or(query.limit, maxIncludedBuildBundles)))
 	return values.Encode()
 }
 
@@ -154,6 +158,11 @@ func WithBuildsBetaReviewStates(states []string) BuildsOption {
 			q.betaReviewStates = normalized
 		}
 	}
+}
+
+// WithBuildsBetaGroups filters builds by one or more beta group IDs.
+func WithBuildsBetaGroups(groupIDs []string) BuildsOption {
+	return func(q *buildsQuery) { q.betaGroupIDs = normalizeList(groupIDs) }
 }
 
 // WithBuildsPreReleaseVersion filters builds by a single pre-release version ID.

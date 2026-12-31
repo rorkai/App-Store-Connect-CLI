@@ -110,8 +110,8 @@ func TestPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T) {
 
 	stdout, stderr, runErr := runPricingAvailabilityView(t, server, "pricing", "availability", "view", "--app", "app-1", "--output", "json")
 
-	assertNotConfiguredExpectedNegative(t, runErr, "This app has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true.")
-	wantStderr := `App app-1 has no availability configured yet; create it with: asc pricing availability create --app app-1 --territory "USA" --available true --available-in-new-territories true` + "\n"
+	assertNotConfiguredExpectedNegative(t, runErr, "This app has no availability yet. Create it with asc pricing availability create --app APP_ID --territory TERRITORIES --available true --available-in-new-territories TRUE_OR_FALSE.")
+	wantStderr := `App app-1 has no availability configured yet; create it with: asc pricing availability create --app app-1 --territory "TERRITORIES" --available true --available-in-new-territories TRUE_OR_FALSE` + "\n"
 	if stderr != wantStderr {
 		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 	}

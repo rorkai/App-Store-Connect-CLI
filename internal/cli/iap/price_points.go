@@ -124,7 +124,7 @@ Examples:
 				opts = append(opts, asc.WithIAPPricePointsTerritory(strings.Join(territoryIDs, ",")))
 			}
 
-			if *paginate || (priceFilter.HasFilter() && strings.TrimSpace(*next) == "") {
+			if *paginate || priceFilter.HasFilter() {
 				paginateOpts := append(opts, asc.Limit[asc.IAPPricePointsOption](8000))
 				firstPageCtx, firstPageCancel := d.Timeout(ctx)
 				firstPage, err := client.GetInAppPurchasePricePoints(firstPageCtx, iapValue, paginateOpts...)

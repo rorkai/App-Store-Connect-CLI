@@ -150,8 +150,8 @@ func newIAPOfferCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 	appID := addIAPLookupAppFlag(fs)
 	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
 	name := fs.String("name", "", "Offer code name")
-	eligibilities := fs.String("eligibilities", "", "Customer eligibilities (comma-separated)")
-	prices := fs.String("prices", "", "Prices: TERRITORY:PRICE_POINT_ID or TERRITORY:FREE entries (territory accepts alpha-2, alpha-3, or exact English country name)")
+	eligibilities := shared.OnceCSVFlag(fs, "eligibilities", "", "Customer eligibilities (comma-separated)")
+	prices := shared.OnceCSVFlag(fs, "prices", "", "Prices: TERRITORY:PRICE_POINT_ID or TERRITORY:FREE entries (territory accepts alpha-2, alpha-3, or exact English country name)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

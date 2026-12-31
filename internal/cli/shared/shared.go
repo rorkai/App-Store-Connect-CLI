@@ -437,7 +437,7 @@ func (v *validatedOutputValue) Validate() error {
 		pretty = *v.pretty
 	}
 	// The table default only means stdout is a terminal; --pretty asks for JSON.
-	if pretty && !v.explicit && v.defaultKind == "dynamic" && defaultOutputFromEnv(io.Discard) == "" {
+	if pretty && !v.explicit && *v.value == "table" && slices.Contains(v.allowed, "json") && defaultOutputFromEnv(io.Discard) == "" {
 		*v.value = "json"
 	}
 
@@ -677,12 +677,42 @@ type credentialMetadataSummary struct {
 	keyType  string
 }
 
+// ErrBearerTokenWithoutKeyID reports a usable bearer token that does not name
+// the API key that signed it.
+var ErrBearerTokenWithoutKeyID = errors.New("the bearer token does not name its API key")
+
 func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthCredentials, error) {
+	if client, ok, err := bearerTokenClient(0); ok {
+		if err != nil {
+			return ResolvedAuthCredentials{}, err
+		}
+		info, _ := client.BearerTokenInfo()
+		if info.KeyID == "" {
+			return ResolvedAuthCredentials{}, ErrBearerTokenWithoutKeyID
+		}
+		return ResolvedAuthCredentials{KeyID: info.KeyID}, nil
+	}
+
 	profile := strings.TrimSpace(profileOverride)
 	if profile == "" {
 		profile = resolveProfileName()
 	}
-	if profile == "" && !auth.ShouldBypassKeychain() {
+	var storedErr error
+	if auth.ShouldBypassKeychain() {
+		// Only the config file is read, so metadata of a keychain key with the
+		// same name must not win.
+		var cfg *config.Config
+		cfg, _, storedErr = auth.GetCredentialsWithSource(profile)
+		if storedErr == nil && cfg != nil && strings.TrimSpace(cfg.KeyID) != "" {
+			return ResolvedAuthCredentials{
+				KeyID:    strings.TrimSpace(cfg.KeyID),
+				IssuerID: strings.TrimSpace(cfg.IssuerID),
+				KeyType:  normalizedResolvedKeyType(cfg.KeyType),
+				Profile:  strings.TrimSpace(cfg.DefaultKeyName),
+			}, nil
+		}
+	}
+	if profile == "" && (storedErr == nil || allowsEnvFallbackForStoredError(storedErr)) {
 		if envMetadata, ok := resolveCompleteEnvCredentialMetadata(); ok {
 			return envMetadata, nil
 		}
@@ -1352,12 +1382,13 @@ func checkMixedCredentialSourcesForKeyType(sources credentialSource, keyType str
 }
 
 func checkIgnoredEnvCredentialIDs(storedKeyID, storedIssuerID, storedSource string) error {
-	hasKeyEnv := strings.TrimSpace(os.Getenv("ASC_PRIVATE_KEY_PATH")) != "" ||
-		strings.TrimSpace(os.Getenv(privateKeyEnvVar)) != "" ||
-		strings.TrimSpace(os.Getenv(privateKeyBase64EnvVar)) != ""
-	if hasKeyEnv && strings.TrimSpace(os.Getenv("ASC_KEY_ID")) != "" &&
-		(strings.TrimSpace(os.Getenv("ASC_ISSUER_ID")) != "" || config.IsIndividualCredentialKeyType(os.Getenv(keyTypeEnvVar))) {
+	envCreds, err := resolveEnvCredentials()
+	if err == nil && envCreds.complete {
 		return nil
+	}
+	reason := "the environment credentials are incomplete"
+	if err != nil {
+		reason = fmt.Sprintf("the environment credentials are invalid (%v)", err)
 	}
 	var ignored []string
 	if envKeyID := strings.TrimSpace(os.Getenv("ASC_KEY_ID")); envKeyID != "" && storedKeyID != "" && envKeyID != strings.TrimSpace(storedKeyID) {
@@ -1371,9 +1402,9 @@ func checkIgnoredEnvCredentialIDs(storedKeyID, storedIssuerID, storedSource stri
 	}
 	names := strings.Join(ignored, " and ")
 	if strictAuthEnabled() {
-		return unusableCredentialsError(fmt.Errorf("mixed authentication sources detected: %s ignored because the environment credentials are incomplete; using %s credentials", names, storedSource), DiagnosticConflictingInput)
+		return unusableCredentialsError(fmt.Errorf("mixed authentication sources detected: %s ignored because %s; using %s credentials", names, reason, storedSource), DiagnosticConflictingInput)
 	}
-	fmt.Fprintf(diagnosticoutput.Writer(os.Stderr), "Warning: %s ignored because the environment credentials are incomplete; using %s credentials\n", names, storedSource)
+	fmt.Fprintf(diagnosticoutput.Writer(os.Stderr), "Warning: %s ignored because %s; using %s credentials\n", names, reason, storedSource)
 	return nil
 }
 
@@ -1987,6 +2018,9 @@ func wrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents []*ffcli.C
 		wrapCommandOutputValidation(sub, d, path)
 	}
 
+	if cmd.FlagSet != nil {
+		useDecimalFlags(cmd.FlagSet)
+	}
 	if cmd.Exec == nil {
 		return
 	}
@@ -2042,10 +2076,15 @@ type AppSelector struct {
 }
 
 func (d *Deps) ResolveAppSelector(appID string) AppSelector {
-	if strings.TrimSpace(appID) != "" {
-		return AppSelector{Value: d.ResolveAppID(appID), Source: AppSelectorFromFlag}
+	return appSelectorWith(d.ResolveAppID, appID)
+}
+
+func appSelectorWith(resolveApp func(string) string, appID string) AppSelector {
+	source := AppSelectorFromFlag
+	if strings.TrimSpace(appID) == "" {
+		source = AppSelectorFromConfiguration
 	}
-	return AppSelector{Value: d.ResolveAppID(appID), Source: AppSelectorFromConfiguration}
+	return AppSelector{Value: resolveApp(appID), Source: source}
 }
 
 func resolveAppID(appID string) string {
