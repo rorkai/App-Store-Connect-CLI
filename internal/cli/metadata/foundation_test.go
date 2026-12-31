@@ -3,6 +3,7 @@ package metadata
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -291,6 +292,29 @@ func TestApplyWritePlansInRootWritesThroughInternalSymlinkedVersionDir(t *testin
 	data, err := os.ReadFile(filepath.Join(sharedDir, "en-US.json"))
 	if err != nil || string(data) != `{"description":"shared"}` {
 		t.Fatalf("expected write through internal symlink, data=%q err=%v", data, err)
+	}
+}
+
+// Pulled review information holds contact details, so a file that its owner
+// made private must not become readable for other users.
+func TestApplyWritePlansInRootKeepsPrivateFilePrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not store these permissions")
+	}
+	rootDir := t.TempDir()
+	path := filepath.Join(rootDir, "review-information.json")
+	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyWritePlansInRoot(rootDir, []WritePlan{{Path: path, Contents: []byte(`{"contactPhone":"1"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 || info.Size() == 2 {
+		t.Fatalf("mode %v, size %d; want the new contents with mode 0600", info.Mode().Perm(), info.Size())
 	}
 }
 
