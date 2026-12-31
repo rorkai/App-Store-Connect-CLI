@@ -490,6 +490,15 @@ func TestRunMatrixDropsReplacedFramedPathBeforeReview(t *testing.T) {
 }
 
 func TestRunMatrixMarksScreenshotsFailedWhenFramingFailsBeforePromotion(t *testing.T) {
+	for _, restoreErr := range []bool{false, true} {
+		t.Run(fmt.Sprintf("restore fails %v", restoreErr), func(t *testing.T) {
+			testRunMatrixFramingFailure(t, restoreErr)
+		})
+	}
+}
+
+func testRunMatrixFramingFailure(t *testing.T, restoreErr bool) {
+	t.Helper()
 	dir := t.TempDir()
 	basePath := filepath.Join(dir, "base.json")
 	matrixPath := filepath.Join(dir, "matrix.json")
@@ -507,7 +516,7 @@ func TestRunMatrixMarksScreenshotsFailedWhenFramingFailsBeforePromotion(t *testi
 		Frame: func(context.Context, FrameRequest) (*FrameResult, error) {
 			return nil, errors.New("injected koubou failure")
 		},
-		Appearance: &matrixTestAppearance{},
+		Appearance: &matrixTestAppearance{restoreErr: restoreErr},
 	})
 	if runErr == nil {
 		t.Fatal("RunMatrixWithDependencies() error = nil, want framing cell failure")
@@ -516,8 +525,12 @@ func TestRunMatrixMarksScreenshotsFailedWhenFramingFailsBeforePromotion(t *testi
 		t.Fatalf("result = %+v, want one failed framing cell", result)
 	}
 	cell := result.Cells[0]
-	if cell.FailureStage != "framing" || len(cell.FramedPaths) != 0 {
-		t.Fatalf("cell = %+v, want framing failure with no promoted frames", cell)
+	wantStage := "framing"
+	if restoreErr {
+		wantStage = "cleanup"
+	}
+	if cell.FailureStage != wantStage || len(cell.FramedPaths) != 0 {
+		t.Fatalf("cell = %+v, want %s failure with no promoted frames", cell, wantStage)
 	}
 	if len(cell.Screenshots) != 1 || cell.Screenshots[0].RawPath == "" || cell.Screenshots[0].FramedPath != "" {
 		t.Fatalf("screenshot metadata = %+v, want raw path without framed path", cell.Screenshots)
@@ -849,6 +862,8 @@ func TestValidateMatrixFrameMappingForSimulatorUsesActualFamily(t *testing.T) {
 		Name:                 "iPad Pro 13-inch (M4)",
 		DeviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB",
 	}
+	renamed := phone
+	renamed.Name = "iPhone 16 Pro - Mac CI"
 	unknown := matrixSimulatorDevice{
 		Name:                 "Test Device",
 		DeviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.Unknown",
@@ -865,6 +880,7 @@ func TestValidateMatrixFrameMappingForSimulatorUsesActualFamily(t *testing.T) {
 		{name: "other families on iPhone", matrixID: "phone", simulator: phone, frames: []string{"ipad-pro-13", "watch-ultra-3", "apple-tv"}, wantCode: matrixPreflightFrameMismatch},
 		{name: "iPad frames on iPad", matrixID: "tablet", simulator: ipad, frames: []string{"ipad-pro-13", "ipad-pro-11", "ipad-air-13", "ipad-air-11", "ipad-mini"}},
 		{name: "other families on iPad", matrixID: "tablet", simulator: ipad, frames: []string{"iphone-17-pro", "watch-ultra-3", "apple-tv", "mac"}, wantCode: matrixPreflightFrameMismatch},
+		{name: "iPhone renamed after a Mac", matrixID: "phone", simulator: renamed, frames: []string{"iphone-17-pro"}},
 		{name: "unknown simulator type", matrixID: "sim-a", simulator: unknown, frames: []string{"iphone-17-pro"}, wantCode: matrixPreflightFamilyUnknown},
 	}
 	for _, tc := range tests {

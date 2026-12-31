@@ -611,7 +611,7 @@ func buildSuggestedCommands(signals migrationSignals, resolver MigrationSuggesti
 		add(`asc auth login --name "MyKey" --key-id "KEY_ID" --issuer-id "ISSUER_ID" --private-key /path/to/AuthKey.p8`)
 	}
 	if hasMetadataSignal {
-		fastlaneDir := formatFastlaneDir(signals.fastlaneDir)
+		fastlaneDir := suggestedFastlaneDir(signals)
 		add(fmt.Sprintf("asc migrate validate --fastlane-dir %s", fastlaneDir))
 		// --app and --version-id override what the Deliverfile selects.
 		importCommand := "asc migrate import"
@@ -722,11 +722,21 @@ func resolveLocalAppID() string {
 	return strings.TrimSpace(cfg.AppID)
 }
 
+// suggestedFastlaneDir names the detected directory as the migrate commands
+// read it: relative to the working directory, not to the repository root.
+func suggestedFastlaneDir(signals migrationSignals) string {
+	dir := signals.fastlaneDir
+	if cwd, err := os.Getwd(); err == nil && signals.root != "" {
+		dir = relativePath(cwd, filepath.Join(signals.root, dir))
+	}
+	return formatFastlaneDir(dir)
+}
+
 func formatFastlaneDir(dir string) string {
 	if dir == "" || dir == "." {
 		return "."
 	}
-	if strings.HasPrefix(dir, "./") {
+	if dir == ".." || strings.HasPrefix(dir, "./") || strings.HasPrefix(dir, "../") {
 		return dir
 	}
 	return "./" + dir
