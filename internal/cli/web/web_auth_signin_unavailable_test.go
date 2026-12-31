@@ -248,3 +248,23 @@ func TestResolveSessionKeepsCacheWhenCleanRetryFailsLocally(t *testing.T) {
 		t.Fatalf("did not expect the 5xx hint for a non-5xx failure: %q", err.Error())
 	}
 }
+
+func TestResolveSessionExplainsFederatedAppleAccount(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	fixture := newSigninUnavailableFixture(t, d, true)
+	webLoginWithClientFn = func(context.Context, *http.Client, webcore.LoginCredentials) (*webcore.AuthSession, error) {
+		fixture.cachedAttempts++
+		return nil, &webcore.SigninServiceError{
+			Stage: "signin_complete", Status: http.StatusForbidden,
+			Codes: []string{"-22320"}, ServiceErrors: []string{`-22320: "Federated Authentication is required."`},
+		}
+	}
+	_, _, err := resolveSession(context.Background(), d, "user@example.com", "", "")
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if !ok || !strings.Contains(hinted.Hint, "identity provider of its organization") || !strings.Contains(err.Error(), "-22320") {
+		t.Fatalf("error = %v, want Apple's code and the reason", err)
+	}
+	if fixture.cachedAttempts != 1 || fixture.freshAttempts != 0 {
+		t.Fatalf("attempts: cached = %d, fresh = %d; want no second sign-in", fixture.cachedAttempts, fixture.freshAttempts)
+	}
+}

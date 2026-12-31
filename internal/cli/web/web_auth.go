@@ -1511,6 +1511,9 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 			// and every attempt is one more against a locked account.
 			return nil, "", false, appleAccountLockedError(reauthAppleID, loginErr)
 		}
+		if errors.Is(loginErr, webcore.ErrAppleAccountFederated) {
+			return nil, "", false, appleAccountFederatedError(loginErr)
+		}
 		if errors.Is(loginErr, webcore.ErrInvalidAppleAccountCredentials) {
 			if silentPassword.source != webPasswordSourceStored {
 				return nil, "", false, fmt.Errorf("web auth auto-reauth failed: %w", loginErr)
@@ -1685,7 +1688,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 	loginWithPromptedFreshFallback := func(candidate resolvedWebPassword) (*webcore.AuthSession, error) {
 		session, twoFactorStarted, err := login(candidate)
 		blockedByTwoFactor := twoFactorStarted && !webcore.IsStaleSessionAfterTwoFactor(err)
-		if err == nil || candidate.source != webPasswordSourcePrompted || expiredCachedSession == nil || blockedByTwoFactor || errors.Is(err, errSecurityKeyPreflight) || errors.Is(err, webcore.ErrInvalidAppleAccountCredentials) || errors.Is(err, webcore.ErrAppleAccountLocked) {
+		if err == nil || candidate.source != webPasswordSourcePrompted || expiredCachedSession == nil || blockedByTwoFactor || errors.Is(err, errSecurityKeyPreflight) || errors.Is(err, webcore.ErrInvalidAppleAccountCredentials) || errors.Is(err, webcore.ErrAppleAccountLocked) || errors.Is(err, webcore.ErrAppleAccountFederated) {
 			return session, err
 		}
 		// Match the non-interactive reauth path: a non-credential failure can
@@ -1726,6 +1729,9 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		if errors.Is(err, webcore.ErrAppleAccountLocked) {
 			return nil, "", appleAccountLockedError(resolvedAppleID, err)
 		}
+		if errors.Is(err, webcore.ErrAppleAccountFederated) {
+			return nil, "", appleAccountFederatedError(err)
+		}
 		err = fmt.Errorf("web auth login failed: %w", err)
 		if errors.Is(err, webcore.ErrAppleAccountActionRequired) {
 			return nil, "", shared.WithJSONRecoveryHint(
@@ -1760,6 +1766,15 @@ func appleAccountLockedError(appleID string, err error) error {
 		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
 		appleAccountLockedJSONHint,
 	)
+}
+
+// appleAccountFederatedError reports an account that asc cannot sign in: no
+// password exists that Apple would accept for it.
+func appleAccountFederatedError(err error) error {
+	const hint = "This Apple Account signs in through the identity provider of its organization, which asc does not support. Sign in to asc web commands with another Apple Account (--apple-id EMAIL). Most other commands use an App Store Connect API key instead; add one with asc auth login."
+	return shared.WithDiagnostic(shared.NewValidationError(
+		shared.WithRecoveryHints(fmt.Errorf("web auth login failed: %w", err), hint, hint),
+	), shared.DiagnosticAuthenticationRejected, "")
 }
 
 // isSigninServerError reports a 5xx from an Apple IdMSA sign-in stage, which

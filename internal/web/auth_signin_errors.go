@@ -22,12 +22,22 @@ const (
 	// sign-in. A browser sign-in to App Store Connect can still succeed, so
 	// only the account owner can clear it, at iforgot.apple.com.
 	appleAccountLockedCode = "-20209"
+
+	// appleAccountFederatedCode is the serviceErrors code of "Federated
+	// Authentication is required.": the account signs in through the identity
+	// provider of an organization, not with an Apple password.
+	appleAccountFederatedCode = "-22320"
 )
 
 // ErrAppleAccountLocked reports that Apple has locked the Apple Account for
 // the API sign-in path asc uses. A *SigninServiceError matches it through
 // errors.Is when its stage, status, and code say so.
 var ErrAppleAccountLocked = errors.New("this Apple Account is locked for API sign-in")
+
+// ErrAppleAccountFederated reports an Apple Account that signs in through an
+// organization's identity provider. A *SigninServiceError matches it through
+// errors.Is when Apple's code says so.
+var ErrAppleAccountFederated = errors.New("this Apple Account needs federated authentication")
 
 // SigninServiceError reports an unexpected response from an Apple IdMSA
 // sign-in stage. It carries only Apple's public service error codes and
@@ -72,10 +82,17 @@ func (e *SigninServiceError) AccountLocked() bool {
 	return false
 }
 
-// Is lets errors.Is(err, ErrAppleAccountLocked) recognize a locked account
-// while callers keep Apple's status, message, and request ID.
+// Is lets errors.Is recognize a locked or federated account while callers keep
+// Apple's status, message, and request ID.
 func (e *SigninServiceError) Is(target error) bool {
-	return target == ErrAppleAccountLocked && e.AccountLocked()
+	switch target {
+	case ErrAppleAccountLocked:
+		return e.AccountLocked()
+	case ErrAppleAccountFederated:
+		return e != nil && !e.IsServerError() && slices.Contains(e.Codes, appleAccountFederatedCode)
+	default:
+		return false
+	}
 }
 
 func (e *SigninServiceError) Error() string {
