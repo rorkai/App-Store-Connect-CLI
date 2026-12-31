@@ -562,7 +562,14 @@ Examples:
 				return err
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web bundle-ids capabilities sync-app-clip")
+				hinted := withWebAuthHint(err, "web bundle-ids capabilities sync-app-clip")
+				var unverified *webcore.DeveloperBundleIDCapabilityUnverifiedError
+				if errors.As(err, &unverified) {
+					persistDeveloperPortalSessionWith(d, session)
+					fmt.Fprintf(d.IO.ErrOut, "Warning: syncing %s on Bundle ID %s may have changed the App ID, which can invalidate existing provisioning profiles. Inspect the Bundle ID before retrying.\n", resolvedCapability, resolvedBundleID)
+					return unverifiedBundleIDCapabilityError(hinted, resolvedBundleID)
+				}
+				return hinted
 			}
 			if result == nil {
 				return fmt.Errorf("web bundle-ids capabilities sync-app-clip failed: missing sync result")

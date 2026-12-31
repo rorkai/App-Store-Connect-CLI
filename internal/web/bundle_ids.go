@@ -118,6 +118,15 @@ func (r webBundleIDCapabilityRelationship) toOneRelationshipID(name string) stri
 	return strings.TrimSpace(relationship.Data.ID)
 }
 
+// hasRelationshipData reports whether the relationship names its target, which
+// includes an explicit null for no target.
+func (r webBundleIDCapabilityRelationship) hasRelationshipData(name string) bool {
+	var relationship map[string]json.RawMessage
+	_ = json.Unmarshal(r.Relationships[name], &relationship)
+	_, ok := relationship["data"]
+	return ok
+}
+
 func (r webBundleIDCapabilityRelationship) capabilityID() string {
 	return strings.ToUpper(r.toOneRelationshipID("capability"))
 }
@@ -196,7 +205,7 @@ func (c *Client) SyncAppClipBundleIDCapability(ctx context.Context, req AppClipB
 		return nil, err
 	}
 	if appClipBundleIDSyncContradicted(body, req) {
-		return nil, fmt.Errorf("the answer to the update of Bundle ID %s does not show %s with the requested state, parent, and settings; the App ID may still have changed, which invalidates its provisioning profiles; check it with asc web bundle-ids view --bundle-id %s", req.BundleID, req.Capability, req.BundleID)
+		return nil, newDeveloperBundleIDUnverifiedError("the answer to the update of Bundle ID %s does not show %s with the requested state, parent, and settings", req.BundleID, req.Capability)
 	}
 	result.Changed = true
 	result.Status = "synced"
@@ -217,10 +226,9 @@ func appClipBundleIDSyncContradicted(body []byte, req AppClipBundleIDCapabilityS
 			continue
 		}
 		_, hasEnabled := capability.Attributes["enabled"].(bool)
-		parent := capability.parentBundleID()
 		settings, hasSettings := capability.settings()
 		if (!hasEnabled || capability.enabled() == req.Enabled) &&
-			(parent == "" || parent == req.ParentBundleID) &&
+			(!capability.hasRelationshipData("parentBundleId") || capability.parentBundleID() == req.ParentBundleID) &&
 			(!hasSettings || !req.SettingsProvided || requestedSettingsApplied(req.Settings, settings)) {
 			return false
 		}

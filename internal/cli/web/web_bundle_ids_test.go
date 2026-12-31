@@ -378,7 +378,7 @@ func TestWebBundleIDCapabilitiesSyncAppClipWarnsWhenSessionPersistFails(t *testi
 	}
 }
 
-func TestWebBundleIDCapabilitiesSyncAppClipDoesNotPersistSessionWhenSyncFails(t *testing.T) {
+func TestWebBundleIDCapabilitiesSyncAppClipPersistsSessionOnlyAfterAWrite(t *testing.T) {
 	origResolveSession := resolveSessionFn
 	origNewWebClient := newWebClientFn
 	origSync := syncAppClipBundleIDCapabilityFn
@@ -394,25 +394,42 @@ func TestWebBundleIDCapabilitiesSyncAppClipDoesNotPersistSessionWhenSyncFails(t 
 		return &webcore.AuthSession{}, "cache", nil
 	}
 	newWebClientFn = func(session *webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
+	var syncErr error
+	persisted := false
 	syncAppClipBundleIDCapabilityFn = func(ctx context.Context, client *webcore.Client, req webcore.AppClipBundleIDCapabilitySyncRequest) (*webcore.AppClipBundleIDCapabilitySyncResult, error) {
-		return nil, errors.New("boom")
+		return nil, syncErr
 	}
 	persistWebSessionFn = func(session *webcore.AuthSession) error {
-		t.Fatal("session must not be persisted when the sync fails")
+		persisted = true
 		return nil
 	}
 
-	d, depsStdout, depsStderr := newWebTestDeps()
-	cmd := newWebBundleIDCapabilitiesSyncAppClipCommand(d)
-	if err := cmd.FlagSet.Parse([]string{"--bundle-id", "clip-1", "--parent-bundle-id", "parent-1", "--capability", "PUSH_NOTIFICATIONS", "--confirm", "--output", "json"}); err != nil {
-		t.Fatalf("parse error: %v", err)
+	for _, test := range []struct {
+		name        string
+		err         error
+		wantPersist bool
+	}{
+		{"failed sync", errors.New("boom"), false},
+		{"unverified write", &webcore.DeveloperBundleIDCapabilityUnverifiedError{Err: errors.New("boom")}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			syncErr, persisted = test.err, false
+			d, depsStdout, depsStderr := newWebTestDeps()
+			cmd := newWebBundleIDCapabilitiesSyncAppClipCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--bundle-id", "clip-1", "--parent-bundle-id", "parent-1", "--capability", "PUSH_NOTIFICATIONS", "--confirm", "--output", "json"}); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+			_, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
+				err := cmd.Exec(context.Background(), nil)
+				if err == nil || !strings.Contains(err.Error(), "boom") {
+					t.Fatalf("expected sync error, got %v", err)
+				}
+			})
+			if persisted != test.wantPersist || strings.Contains(stderr, "may have changed the App ID") != test.wantPersist {
+				t.Fatalf("persisted = %t, stderr = %q, want saved session and warning: %t", persisted, stderr, test.wantPersist)
+			}
+		})
 	}
-	_, _ = runWithWebTestDeps(depsStdout, depsStderr, func() {
-		err := cmd.Exec(context.Background(), nil)
-		if err == nil || !strings.Contains(err.Error(), "boom") {
-			t.Fatalf("expected sync error, got %v", err)
-		}
-	})
 }
 
 func TestWebBundleIDCapabilitiesEnableValidationErrors(t *testing.T) {

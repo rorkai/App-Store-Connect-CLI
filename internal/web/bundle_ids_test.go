@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -307,6 +308,7 @@ func TestSyncAppClipBundleIDCapabilityChecksPatchAnswer(t *testing.T) {
 	}{
 		{"still off", answer("false", parent("parent-bundle")), true},
 		{"other parent", answer("true", parent("old-parent")), true},
+		{"no parent", answer("true", `,"parentBundleId":{"data":null}`), true},
 		{"saved", answer("true", parent("parent-bundle")), false},
 		{"parent left out", answer("true", ""), false},
 	} {
@@ -318,11 +320,18 @@ func TestSyncAppClipBundleIDCapabilityChecksPatchAnswer(t *testing.T) {
 				}
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}}
-			_, err := client.SyncAppClipBundleIDCapability(context.Background(), AppClipBundleIDCapabilitySyncRequest{
+			result, err := client.SyncAppClipBundleIDCapability(context.Background(), AppClipBundleIDCapabilitySyncRequest{
 				BundleID: "clip-bundle", ParentBundleID: "parent-bundle", Capability: "PUSH_NOTIFICATIONS", Enabled: true,
 			})
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("error = %v, want error %t", err, tc.wantErr)
+			if tc.wantErr {
+				var unverified *DeveloperBundleIDCapabilityUnverifiedError
+				if !errors.As(err, &unverified) {
+					t.Fatalf("error = %v, want an unverified change", err)
+				}
+				return
+			}
+			if err != nil || !result.Changed || result.Status != "synced" {
+				t.Fatalf("result = %+v, error = %v, want a synced change", result, err)
 			}
 		})
 	}
