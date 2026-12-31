@@ -466,8 +466,8 @@ func TestTestersImportFailFastCreatesGroupsOnlyForReachedRows(t *testing.T) {
 			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]=first@example.com,last@example.com,outsider@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[]}`))
 			reg.Register(asctest.GET("/v1/users", "filter[username]=outsider@example.com"), asctest.JSON(200, `{"data":[]}`))
 			if mode == "--confirm" {
-				reg.Register(asctest.POST("/v1/betaGroups"), asctest.JSON(201, `{"data":{"type":"betaGroups","id":"g1","attributes":{"name":"Reached"}}}`))
-				reg.Register(asctest.POST("/v1/betaTesters"), asctest.JSON(201, `{"data":{"type":"betaTesters","id":"t1"}}`))
+				reg.Register(asctest.POST("/v1/betaGroups").JSONBody(`{"data":{"type":"betaGroups","attributes":{"name":"Reached","isInternalGroup":false,"publicLinkEnabled":false},"relationships":{"app":{"data":{"type":"apps","id":"a1"}}}}}`), asctest.JSON(201, `{"data":{"type":"betaGroups","id":"g1","attributes":{"name":"Reached"}}}`))
+				reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"first@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"g1"}]}}}}`), asctest.JSON(201, `{"data":{"type":"betaTesters","id":"t1"}}`))
 			}
 			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "a1", "--input", path, "--create-missing-groups", "--continue-on-error=false", mode)
 			var out asc.BetaTestersImportSummary

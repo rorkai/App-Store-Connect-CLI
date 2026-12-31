@@ -443,6 +443,20 @@ Examples:
 				}
 			}
 
+			refuseNewTester := func(rowNumber int, email string, groupIDs []string) bool {
+				refusal, err := newTesterInternalGroupRefusal(ctx, d, client, groupResolver, resolvedAppID, email, groupIDs)
+				if err != nil {
+					apiFailure = cmp.Or(apiFailure, err)
+					refusal = err.Error()
+				}
+				if refusal == "" {
+					return false
+				}
+				summary.Failed++
+				summary.Failures = append(summary.Failures, asc.BetaTestersImportFailure{Row: rowNumber, Email: email, Error: refusal})
+				return true
+			}
+
 			for idx, row := range parsedRows {
 				rowNumber := idx + 1 // 1-based data row index (excluding header)
 				if row.failure != "" {
@@ -454,33 +468,24 @@ Examples:
 				emailValue := strings.TrimSpace(row.email)
 				emailLower := strings.ToLower(emailValue)
 
-				names := append([]string{appliedGroupValue}, row.groups...)
-				if _, exists := existingByEmail[emailLower]; !exists {
-					var known []string
-					for _, name := range names {
-						if id, err := groupResolver.Resolve(name); err == nil {
-							known = append(known, id)
-						}
-					}
-					refusal, err := newTesterInternalGroupRefusal(ctx, d, client, groupResolver, resolvedAppID, emailValue, uniqueSortedStrings(known))
-					if err != nil {
-						apiFailure = cmp.Or(apiFailure, err)
-						refusal = err.Error()
-					}
-					if refusal != "" {
-						summary.Failed++
-						summary.Failures = append(summary.Failures, asc.BetaTestersImportFailure{Row: rowNumber, Email: emailValue, Error: refusal})
-						if !*continueOnError {
-							break
-						}
-						continue
-					}
-				}
 				if !*continueOnError && len(missingGroups) > 0 {
-					// Stopping at the first failure must not leave groups of rows never reached.
+					// Stopping at the first failure must not leave groups of a refused
+					// row or of rows never reached.
+					names := append([]string{appliedGroupValue}, row.groups...)
 					rowMissing := make(map[string]string)
 					if err := collectMissingBetaGroups(groupResolver, names, true, rowMissing); err != nil {
 						return fmt.Errorf("beta-testers import: %w", err)
+					}
+					if _, exists := existingByEmail[emailLower]; !exists && len(rowMissing) > 0 {
+						var known []string
+						for _, name := range names {
+							if id, err := groupResolver.Resolve(name); err == nil {
+								known = append(known, id)
+							}
+						}
+						if refuseNewTester(rowNumber, emailValue, uniqueSortedStrings(known)) {
+							break
+						}
 					}
 					if err := createGroups(slices.Sorted(maps.Values(rowMissing))); err != nil {
 						return err
@@ -565,6 +570,13 @@ Examples:
 						continue
 					}
 					summary.Updated++
+					continue
+				}
+
+				if refuseNewTester(rowNumber, emailValue, groupIDs) {
+					if !*continueOnError {
+						break
+					}
 					continue
 				}
 
