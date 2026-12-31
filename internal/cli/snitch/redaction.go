@@ -233,6 +233,7 @@ var (
 		redactCurlConfigCertificatePasswords,
 		redactSecretMarkedValues,
 		redactKubectlSecretLiterals,
+		redactCredentialStdin,
 		redactSecurityCredentialArguments,
 		redactOpenSSLCredentialArguments,
 		redactNamedCommandArguments("keytool", "", keytoolCredentialFlagPattern),
