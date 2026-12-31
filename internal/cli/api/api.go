@@ -1006,7 +1006,7 @@ func requestError(err error, method, path, command string, paginate bool) error 
 		pageFlag := ""
 		if unserved && paginate {
 			last := strings.LastIndex(path, "/")
-			if _, pages := relatedCommand(path[:last], path[last+1:]); pages {
+			if native, pages := relatedCommand(path[:last], path[last+1:]); pages && native == command {
 				pageFlag = " --paginate"
 			}
 		}
