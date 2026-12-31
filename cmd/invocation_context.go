@@ -21,6 +21,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
@@ -33,6 +34,8 @@ type invocationAnalysis struct {
 	unknownToken string
 	unknownIndex int
 	unknownFlag  bool
+	// moreUnknownFlags names the other flags a leaf command does not define.
+	moreUnknownFlags []string
 	// afterEmpty is set when an empty argument comes before unknownToken.
 	afterEmpty bool
 }
@@ -115,6 +118,8 @@ func analyzeInvocation(root *ffcli.Command, args []string) invocationAnalysis {
 				unknownToken: token,
 				unknownIndex: i,
 				unknownFlag:  true,
+
+				moreUnknownFlags: laterUnknownFlags(current, args, i),
 			}
 		}
 		if len(current.Subcommands) > 0 {
@@ -373,11 +378,40 @@ func unknownFlagName(analysis invocationAnalysis) string {
 }
 
 func unknownFlagError(analysis invocationAnalysis, commandName string) error {
+	also := ""
+	if len(analysis.moreUnknownFlags) > 0 {
+		also = "; also unknown: `" + strings.Join(analysis.moreUnknownFlags, "`, `") + "`"
+	}
 	return fmt.Errorf(
-		"unknown flag `%s` for `%s`",
+		"unknown flag `%s` for `%s`%s",
 		shared.SanitizeTerminal(unknownFlagName(analysis)),
 		commandName,
+		also,
 	)
+}
+
+var longFlagPattern = &lazyregexp.Regexp{Expr: `^--[a-z][a-z0-9-]*$`}
+
+// laterUnknownFlags names the long flags after args[first], itself an unknown
+// flag, that the leaf command does not define either.
+func laterUnknownFlags(command *ffcli.Command, args []string, first int) []string {
+	if len(command.Subcommands) > 0 {
+		return nil
+	}
+	firstName, _, _ := strings.Cut(args[first], "=")
+	var unknown []string
+	for i := first + 1; i < len(args) && args[i] != "--"; {
+		if next, consumed := consumeFlagToken(command.FlagSet, args[i], args, i); consumed {
+			i = next
+			continue
+		}
+		name, _, _ := strings.Cut(args[i], "=")
+		if longFlagPattern.MatchString(name) && !isHelpToken(args[i]) && name != firstName && !slices.Contains(unknown, name) {
+			unknown = append(unknown, name)
+		}
+		i++
+	}
+	return unknown
 }
 
 func visibleSubcommandNames(command *ffcli.Command) []string {
