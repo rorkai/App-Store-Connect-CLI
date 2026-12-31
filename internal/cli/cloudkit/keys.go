@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
 const maxPublicKeyBytes = 64 << 10
@@ -258,13 +259,16 @@ Examples:
 			if err != nil {
 				if reserved != nil {
 					_ = reserved.Close()
-					_ = os.Remove(reserved.Name())
+					// A file with contents is not the reservation any more.
+					if info, statErr := os.Lstat(outPath); statErr == nil && info.Mode().IsRegular() && info.Size() == 0 {
+						_ = os.Remove(outPath)
+					}
 				}
 				return err
 			}
 			if outPath != "" {
 				if err := writePrivateKey(reserved, outPath, privatePEM); err != nil {
-					return fmt.Errorf("created key %s, but %w; revoke it with `asc cloudkit keys revoke`", created.SecretID, err)
+					return fmt.Errorf("created key %s, but %w; without its private key, revoke it with `asc cloudkit keys revoke`", created.SecretID, err)
 				}
 			}
 			result := keyCreateResult{
@@ -299,7 +303,8 @@ func readKeyFile(path string) ([]byte, error) {
 
 // writePrivateKey writes pemData with mode 0600 to file, the new file
 // reserved at path, or replaces path when file is nil. It never follows a
-// symlink.
+// symlink. If the reserved file is gone from path, the key goes to a new file
+// at path or, when another file took the name, to a file next to it.
 func writePrivateKey(file *os.File, path string, pemData []byte) error {
 	if file == nil {
 		if _, err := shared.WriteFileNoSymlinkOverwrite(path, bytes.NewReader(pemData), 0o600, ".asc-cloudkit-key-*", ".asc-cloudkit-key-backup-*"); err != nil {
@@ -307,15 +312,39 @@ func writePrivateKey(file *os.File, path string, pemData []byte) error {
 		}
 		return nil
 	}
+	reserved, err := writeReservedKey(file, path, pemData)
+	if err == nil && !reserved {
+		if file, err = shared.OpenNewFileNoFollow(path, 0o600); err == nil {
+			reserved, err = writeReservedKey(file, path, pemData)
+		}
+	}
+	if reserved && err == nil {
+		return nil
+	}
+	if err == nil || errors.Is(err, os.ErrExist) {
+		if file, err = secureopen.CreateTempNoFollow(filepath.Dir(path), ".asc-cloudkit-key-*", 0o600); err == nil {
+			if _, err = writeReservedKey(file, file.Name(), pemData); err == nil {
+				return fmt.Errorf("write private key: %s was replaced while the key was created; the private key is saved at %s", path, file.Name())
+			}
+		}
+	}
+	return fmt.Errorf("write private key: %w", err)
+}
+
+// writeReservedKey writes pemData to the empty file, closes it, and reports
+// whether path now holds the key.
+func writeReservedKey(file *os.File, path string, pemData []byte) (bool, error) {
+	if info, err := file.Stat(); err == nil && info.Size() != 0 {
+		return false, file.Close() // Something else wrote to the reserved file.
+	}
 	_, err := file.Write(pemData)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
+	written, statErr := file.Stat()
+	current, pathErr := os.Lstat(path)
+	reserved := statErr == nil && pathErr == nil && os.SameFile(written, current)
+	if err = errors.Join(err, file.Close()); err != nil && reserved {
+		_ = os.Remove(path)
 	}
-	if err != nil {
-		_ = os.Remove(file.Name())
-		return fmt.Errorf("write private key: %w", err)
-	}
-	return nil
+	return reserved, err
 }
 
 // checkWritableDir fails unless a file can be created in dir, so --overwrite
