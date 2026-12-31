@@ -112,6 +112,10 @@ func exportPlan(ctx context.Context, d *shared.Deps, client *asc.Client, version
 						return nil, nil, err
 					}
 				}
+				names := make([]string, 0, len(items))
+				for _, item := range items {
+					names = append(names, item.Attributes.FileName)
+				}
 				order := make([]string, 0, len(items))
 				for _, item := range items {
 					name := item.Attributes.FileName
@@ -144,7 +148,7 @@ func exportPlan(ctx context.Context, d *shared.Deps, client *asc.Client, version
 					}
 					if item.Attributes.PreviewFrameTimeCode != "" {
 						frame := item.Attributes.PreviewFrameTimeCode + "\n"
-						files = append(files, ExportFile{Path: strings.TrimSuffix(path, filepath.Ext(path)) + ".poster_frame.txt", Text: &frame})
+						files = append(files, ExportFile{Path: filepath.Join(filepath.Dir(path), posterFrameFile(name, names)), Text: &frame})
 					}
 				}
 				if len(order) > 0 {

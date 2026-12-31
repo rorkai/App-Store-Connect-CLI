@@ -441,7 +441,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 	filesSeen := 0
 
 	appInfoDir := filepath.Join(dir, appInfoDirName)
-	appInfoEntries, err := os.ReadDir(appInfoDir)
+	appInfoEntries, err := ReadMetadataDir(dir, appInfoDirName)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", appInfoDir, err)
 	}
@@ -487,7 +487,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 		return localMetadataBundle{}, err
 	}
 	versionDir := filepath.Join(dir, versionDirName, resolvedVersion)
-	versionEntries, err := os.ReadDir(versionDir)
+	versionEntries, err := ReadMetadataDir(dir, versionDirName, resolvedVersion)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", versionDir, err)
 	}

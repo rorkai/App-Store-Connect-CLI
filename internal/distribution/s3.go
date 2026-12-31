@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -23,6 +25,7 @@ import (
 	"github.com/aws/smithy-go"
 	transporthttp "github.com/aws/smithy-go/transport/http"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -340,6 +343,16 @@ func equivalentContentType(left, right string) bool {
 		}
 	}
 	return true
+}
+
+var virtualHostBucketPattern = &lazyregexp.Regexp{Expr: `^[a-z0-9-]{3,63}$`}
+
+// VirtualHostAddressable reports whether the S3 client puts bucket into the
+// host name of endpoint when virtual addressing is chosen. It uses the path
+// for a bucket whose name cannot be one label of a host name, such as one with
+// a dot, and for an endpoint that is an IP address.
+func VirtualHostAddressable(bucket string, endpoint *url.URL) bool {
+	return virtualHostBucketPattern.MatchString(bucket) && net.ParseIP(endpoint.Hostname()) == nil
 }
 
 func addressingPathStyle(value string) (bool, error) {

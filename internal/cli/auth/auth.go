@@ -129,24 +129,32 @@ Examples:
 				return wrapAuthConfigError("auth init", err)
 			}
 
+			alreadyExists := func() error {
+				hint := existingConfigHint
+				if *local {
+					hint = existingLocalConfigHint
+				}
+				return shared.WithDiagnostic(
+					shared.NewValidationError(shared.WithRecoveryHints(fmt.Errorf("auth init: config already exists at %s", path), string(hint), hint)),
+					shared.DiagnosticResourceConflict,
+					"",
+				)
+			}
+			save := config.SaveAt
 			if !*force {
 				if _, err := os.Stat(path); err == nil {
-					hint := existingConfigHint
-					if *local {
-						hint = existingLocalConfigHint
-					}
-					return shared.WithDiagnostic(
-						shared.NewValidationError(shared.WithRecoveryHints(fmt.Errorf("auth init: config already exists at %s", path), string(hint), hint)),
-						shared.DiagnosticResourceConflict,
-						"",
-					)
+					return alreadyExists()
 				} else if !os.IsNotExist(err) {
 					return fmt.Errorf("auth init: %w", err)
 				}
+				// Another command may save credentials before this one writes.
+				save = config.CreateAt
 			}
 
 			template := &config.Config{}
-			if err := config.SaveAt(path, template); err != nil {
+			if err := save(path, template); errors.Is(err, os.ErrExist) {
+				return alreadyExists()
+			} else if err != nil {
 				return wrapAuthConfigWriteError("auth init", err, *local)
 			}
 			if *local {
@@ -212,6 +220,8 @@ Examples:
 					Fix:        *fix && *confirm,
 					Profile:    shared.ResolveProfileName(),
 					StrictAuth: shared.StrictAuthEnabled(),
+					// Checking the selection does not run the token command.
+					SelectionError: shared.BearerTokenSelectionError(),
 				},
 				doctorMigrationSuggestionResolver(ctx, d),
 			)
@@ -1183,6 +1193,14 @@ Examples:
 			if err != nil {
 				return d.UsageErr(err)
 			}
+			// --profile would otherwise be ignored and every profile exported.
+			if strings.TrimSpace(shared.SelectedProfile()) != "" {
+				return shared.WithDiagnostic(
+					d.InvalidUsageError("--profile does not select what auth export-to-config exports; remove it to export every keychain profile"),
+					shared.DiagnosticConflictingInput,
+					"--"+shared.RootProfileFlagName,
+				)
+			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
@@ -1383,6 +1401,9 @@ Examples:
 			}
 			if trimmedName != "" && *all {
 				return d.InvalidUsageError("--all and --name are mutually exclusive")
+			}
+			if trimmedName == "" && !*all && shared.FlagProvided(fs, "all") {
+				return d.InvalidUsageError("--all=false needs --name; pass the name of the credential to remove, or use --all to remove every stored credential")
 			}
 			// --profile would otherwise be ignored and every profile removed.
 			if profile := strings.TrimSpace(shared.SelectedProfile()); profile != "" && trimmedName == "" && !*all {

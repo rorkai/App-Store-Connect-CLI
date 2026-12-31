@@ -361,3 +361,22 @@ func TestMetadataPushReadsSymlinkedVersionDir(t *testing.T) {
 		t.Fatalf("expected the symlinked version description update, got %+v", plan.Updates)
 	}
 }
+
+// Catches publishing the store text of another app through a linked directory.
+func TestMetadataPushRefusesVersionDirLinkedOutsideDir(t *testing.T) {
+	setupMetadataScopeEnv(t)
+	dir, otherApp := t.TempDir(), t.TempDir()
+	writeMetadataScopeFile(t, filepath.Join(otherApp, "en-US.json"), `{"description":"Another app"}`)
+	if err := os.MkdirAll(filepath.Join(dir, "version"), 0o755); err != nil {
+		t.Fatalf("mkdir version: %v", err)
+	}
+	if err := os.Symlink(otherApp, filepath.Join(dir, "version", "1.2.3")); err != nil {
+		t.Fatalf("symlink version dir: %v", err)
+	}
+	installMetadataScopeTransport(t)
+
+	stdout, _, err := runMetadataScopePush(t, "--dir", dir, "--dry-run")
+	if err == nil || stdout != "" || !strings.Contains(err.Error(), "metadata is only read inside "+dir) {
+		t.Fatalf("err = %v, stdout = %q; want the linked directory refused", err, stdout)
+	}
+}
