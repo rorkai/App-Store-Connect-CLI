@@ -288,6 +288,36 @@ func (a CustomerReviewAttributes) MarshalJSON() ([]byte, error) {
 	return a.api.marshal(alias(a))
 }
 
+func (a *BetaFeedbackScreenshotSubmissionAttributes) UnmarshalJSON(data []byte) error {
+	type alias BetaFeedbackScreenshotSubmissionAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a BetaFeedbackScreenshotSubmissionAttributes) MarshalJSON() ([]byte, error) {
+	type alias BetaFeedbackScreenshotSubmissionAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *BetaFeedbackCrashSubmissionAttributes) UnmarshalJSON(data []byte) error {
+	type alias BetaFeedbackCrashSubmissionAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a BetaFeedbackCrashSubmissionAttributes) MarshalJSON() ([]byte, error) {
+	type alias BetaFeedbackCrashSubmissionAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *CustomerReviewSummarizationAttributes) UnmarshalJSON(data []byte) error {
+	type alias CustomerReviewSummarizationAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a CustomerReviewSummarizationAttributes) MarshalJSON() ([]byte, error) {
+	type alias CustomerReviewSummarizationAttributes
+	return a.api.marshal(alias(a))
+}
+
 func (a *AppTagAttributes) UnmarshalJSON(data []byte) error {
 	type alias AppTagAttributes
 	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)

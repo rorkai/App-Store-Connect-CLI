@@ -85,6 +85,30 @@ func TestReadCommandsPrintAppleNullAndEmptyAttributes(t *testing.T) {
 			},
 		},
 		{
+			name: "testflight feedback list",
+			args: []string{"testflight", "feedback", "list", "--app", "100000001"},
+			responses: map[string]string{
+				"/v1/apps/100000001/betaFeedbackScreenshotSubmissions": `{"data":[{"type":"betaFeedbackScreenshotSubmissions","id":"fb-1","attributes":{"appUptimeInMilliseconds":0,"diskBytesAvailable":0}}],"links":{}}`,
+			},
+			attrs: map[string]string{
+				"appUptimeInMilliseconds": "0",
+				"diskBytesAvailable":      "0",
+			},
+			deps: true,
+		},
+		{
+			name: "testflight crashes list",
+			args: []string{"testflight", "crashes", "list", "--app", "100000001"},
+			responses: map[string]string{
+				"/v1/apps/100000001/betaFeedbackCrashSubmissions": `{"data":[{"type":"betaFeedbackCrashSubmissions","id":"crash-1","attributes":{"appUptimeInMilliseconds":0,"batteryPercentage":0}}],"links":{}}`,
+			},
+			attrs: map[string]string{
+				"appUptimeInMilliseconds": "0",
+				"batteryPercentage":       "0",
+			},
+			deps: true,
+		},
+		{
 			name: "builds test-notes list",
 			args: []string{"builds", "test-notes", "list", "--build-id", "build-1"},
 			responses: map[string]string{
@@ -170,5 +194,15 @@ func TestReadCommandsPrintAppleNullAndEmptyAttributes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReviewsSummarizationsPrintsOnlyWhatAppleSent(t *testing.T) {
+	const resource = `{"type":"customerReviewSummarizations","id":"sum-1","attributes":{"text":"Useful app"},"links":{"self":"https://api.appstoreconnect.apple.com/v1/customerReviewSummarizations/sum-1"}}`
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/100000001/customerReviewSummarizations"), asctest.JSON(http.StatusOK, `{"data":[`+resource+`],"links":{}}`))
+	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "reviews", "summarizations", "--app", "100000001", "--platform", "IOS", "--fields", "text", "--output", "json")
+	if err != nil || !strings.Contains(stdout, resource) {
+		t.Fatalf("err=%v stdout=%s, want the resource as Apple sent it: %s", err, stdout, resource)
 	}
 }
