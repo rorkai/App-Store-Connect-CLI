@@ -115,6 +115,23 @@ func (r Root) WithBeforePublish(check func() error) Root {
 	return r
 }
 
+// WithPrivateNewFiles returns r with the files that CreateNewFile, WriteFile and
+// their streaming forms write readable by the owner only. Mode 0600 alone is not
+// enough: a file can inherit access-list entries for other accounts from its
+// directory. The file mode must be owner-only.
+func (r Root) WithPrivateNewFiles() Root {
+	r.privateNewFiles = true
+	return r
+}
+
+func (r Root) createStagingFile(parent *os.Root, perm os.FileMode) (*os.File, string, error) {
+	creator := secureopen.OpenNewFileNoFollowInRoot
+	if r.privateNewFiles {
+		creator = secureopen.OpenNewPrivateFileNoFollowInRoot
+	}
+	return secureopen.CreateTempNoFollowInRootWithCreator(parent, ".", temporaryFilePattern, perm, creator)
+}
+
 func (r Root) createNewFromWithInfo(name string, reader io.Reader, perm os.FileMode, retainPublishedIdentity bool, identityData []byte, identityOut **FileIdentity, strictIdentity bool) (written int64, _ os.FileInfo, resultErr error) {
 	resolved, err := r.prepareWrite(name)
 	if err != nil {
@@ -145,7 +162,7 @@ func (r Root) createNewFromWithInfo(name string, reader io.Reader, perm os.FileM
 		r.afterValidationForTest()
 	}
 
-	file, temporaryName, err := secureopen.CreateTempNoFollowInRoot(parent, ".", temporaryFilePattern, perm)
+	file, temporaryName, err := r.createStagingFile(parent, perm)
 	if err != nil {
 		return 0, nil, err
 	}

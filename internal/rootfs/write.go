@@ -54,7 +54,7 @@ func (r Root) writeFromPreservingMetadata(
 		r.afterValidationForTest()
 	}
 
-	temporary, temporaryName, err := secureopen.CreateTempNoFollowInRoot(parent, ".", temporaryFilePattern, perm)
+	temporary, temporaryName, err := r.createStagingFile(parent, perm)
 	if err != nil {
 		return 0, err
 	}

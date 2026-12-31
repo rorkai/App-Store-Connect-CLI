@@ -476,10 +476,11 @@ func (outputs *signingCertificateOutputs) Write(index int, data []byte) error {
 		return fmt.Errorf("certificate output plan is unavailable")
 	}
 	output := outputs.paths[index]
+	root := output.root.WithPrivateNewFiles()
 	if outputs.replace {
-		return output.root.WriteFile(output.rooted, data, 0o600)
+		return root.WriteFile(output.rooted, data, 0o600)
 	}
-	return output.root.CreateNewFile(output.rooted, data, 0o600)
+	return root.CreateNewFile(output.rooted, data, 0o600)
 }
 
 func (outputs *signingCertificateOutputs) Close() error {
