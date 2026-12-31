@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
@@ -39,7 +40,45 @@ func normalizeDirectoryPath(pathValue string) string {
 	if trimmed == "" {
 		return ""
 	}
-	return filepath.Clean(trimmed)
+	cleaned, _ := cleanFollowingSymlinks(trimmed, false)
+	return cleaned
+}
+
+// cleanFollowingSymlinks cleans path without changing what it names.
+// filepath.Clean turns link/../App into App, but the operating system goes to
+// the parent of the directory that link points to. It returns path as given with
+// an error when a symlink before ".." leads nowhere, or, if strict is set, when
+// anything before ".." is not an existing directory.
+func cleanFollowingSymlinks(path string, strict bool) (string, error) {
+	current := filepath.VolumeName(path)
+	rest := path[len(current):]
+	if rest != "" && os.IsPathSeparator(rest[0]) {
+		current += string(filepath.Separator)
+	}
+	for _, component := range strings.FieldsFunc(rest, func(r rune) bool { return r < utf8.RuneSelf && os.IsPathSeparator(uint8(r)) }) {
+		if component == ".." && current != "" {
+			info, err := os.Lstat(current)
+			isLink := err == nil && info.Mode()&os.ModeSymlink != 0
+			if (isLink || strict) && !existingDirectory(current) {
+				return path, fmt.Errorf("%s goes up from %s, which is not an existing directory", path, current)
+			}
+			if isLink {
+				if current, err = filepath.EvalSymlinks(current); err != nil {
+					return path, err
+				}
+			}
+		}
+		current = filepath.Join(current, component)
+	}
+	if current == ".." || strings.HasPrefix(current, ".."+string(filepath.Separator)) {
+		// The shell may have entered the working directory through a symlink.
+		if directory, err := os.Getwd(); err == nil {
+			if resolved, err := filepath.EvalSymlinks(directory); err == nil && resolved != directory {
+				return filepath.Join(resolved, current), nil
+			}
+		}
+	}
+	return current, nil
 }
 
 // InputPathNotFoundError reports that an input path named by Flag does not exist.

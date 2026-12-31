@@ -185,6 +185,7 @@ Examples:
 				return fmt.Errorf("subscriptions prices delete: %w", err)
 			}
 
+			ctx = shared.WithRateLimitWaits(ctx, d)
 			resolvedSubID, err := resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, trimmedSubID)
 			if err != nil {
 				return err
@@ -197,7 +198,7 @@ Examples:
 
 			targets, err := filterSubscriptionPriceBulkDeleteTargets(
 				prices,
-				today,
+				subscriptionPricingToday(d),
 				normalizedStartDate,
 				normalizedPlanType,
 				*allTerritories,
@@ -301,11 +302,11 @@ func fetchSubscriptionPricesForBulkDelete(
 			if err != nil {
 				return nil, err
 			}
-			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+			return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 				return client.GetSubscriptionPrices(requestCtx, subscriptionID, asc.NextURL[asc.SubscriptionPricesOption](mergedNext))
 			})
 		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+		return shared.ReadWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 			return client.GetSubscriptionPrices(requestCtx, subscriptionID, firstOpts...)
 		})
 	}
@@ -416,6 +417,18 @@ func filterSubscriptionPriceBulkDeleteTargets(
 	return targets, nil
 }
 
+var errSubscriptionPriceInEffect = errors.New("not deleted because the price is no longer scheduled")
+
+// checkSubscriptionPriceStillScheduled stops a delete whose price took effect
+// while the command waited.
+func checkSubscriptionPriceStillScheduled(d *shared.Deps, target asc.SubscriptionPriceBulkDeleteTarget) error {
+	startAt, err := time.Parse(subscriptionPricingDateLayout, target.StartDate)
+	if err != nil || startAt.After(subscriptionPricingToday(d)) {
+		return err
+	}
+	return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("%w: it took effect on %s", errSubscriptionPriceInEffect, target.StartDate)), shared.DiagnosticStateNotReady, "")
+}
+
 func executeSubscriptionPriceBulkDeletes(
 	ctx context.Context,
 	d *shared.Deps,
@@ -451,9 +464,16 @@ func executeSubscriptionPriceBulkDeletes(
 				if operationCtx.Err() != nil {
 					return
 				}
-				deleteCtx, deleteCancel := d.Timeout(bulkCtx)
-				err := client.DeleteSubscriptionPrice(deleteCtx, targets[idx].PriceID)
-				deleteCancel()
+				_, err := shared.WaitOutRateLimit(bulkCtx, func() (struct{}, error) {
+					return asc.RetryGuardedMutation(bulkCtx, func(attemptCtx context.Context, _ bool) (struct{}, error) {
+						if err := checkSubscriptionPriceStillScheduled(d, targets[idx]); err != nil {
+							return struct{}{}, err
+						}
+						deleteCtx, deleteCancel := d.Timeout(attemptCtx)
+						defer deleteCancel()
+						return struct{}{}, client.DeleteSubscriptionPrice(deleteCtx, targets[idx].PriceID)
+					})
+				})
 				outcomes[idx] = subscriptionPriceBulkDeleteOutcome{
 					attempted: true,
 					err:       err,
@@ -484,7 +504,7 @@ enqueueLoop:
 	unknown := false
 	var remaining []string
 	for idx, outcome := range outcomes {
-		gone := outcome.attempted && (outcome.err == nil || asc.IsNotFound(outcome.err))
+		gone := outcome.attempted && (outcome.err == nil || asc.IsNotFound(outcome.err)) || checkSubscriptionPriceStillScheduled(d, targets[idx]) != nil
 		if !gone && targets[idx].Territory != "" && !slices.Contains(remaining, targets[idx].Territory) {
 			remaining = append(remaining, targets[idx].Territory)
 		}
@@ -583,6 +603,9 @@ func bulkDeleteRetry(byTerritory bool, remaining []string, rateLimited, unknown 
 // bulkDeleteOutcomeUnknown reports whether a failed delete may still have been
 // applied. Only a 4xx answer other than a timeout proves that it was not.
 func bulkDeleteOutcomeUnknown(err error) bool {
+	if errors.Is(err, errSubscriptionPriceInEffect) {
+		return false
+	}
 	var statusErr interface{ HTTPStatusCode() int }
 	if !errors.As(err, &statusErr) {
 		return true

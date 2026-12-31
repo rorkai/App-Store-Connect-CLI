@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -63,6 +62,16 @@ func applyPublishVersionMetadata(ctx context.Context, d *shared.Deps, client *as
 		return results, errors.Join(recoveryErr, err)
 	}
 	return results, nil
+}
+
+// exportedVersionMetadataError refuses to put the text of the requested version
+// on the other version that Xcode exported.
+func exportedVersionMetadataError(requested, exported string) error {
+	return shared.WithDiagnostic(shared.WithRecoveryHints(
+		shared.NewValidationError(fmt.Errorf("the exported app is version %s, but --version and the --metadata-dir text are for %s; nothing was uploaded", exported, requested)),
+		fmt.Sprintf("To publish %s, run the command with --version %s and text for that version in --metadata-dir. To publish %s, make the app's CFBundleShortVersionString use MARKETING_VERSION, which --version sets.", exported, exported, requested),
+		"Pass --version with the version of the exported app and text for it in --metadata-dir, or make the app's CFBundleShortVersionString use MARKETING_VERSION, which --version sets.",
+	), shared.DiagnosticConflictingInput, "--version")
 }
 
 // requireAcceptedMetadataURLs refuses a URL that App Store Connect is certain to
@@ -131,7 +140,7 @@ func loadPublishVersionMetadata(dir, version string) (map[string]map[string]stri
 		return nil, nil, err
 	}
 
-	entries, err := os.ReadDir(versionDir)
+	entries, err := metadata.ReadMetadataDir(filepath.Dir(filepath.Dir(versionDir)), "version", filepath.Base(versionDir))
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to read %s: %w", versionDir, err)
 	}

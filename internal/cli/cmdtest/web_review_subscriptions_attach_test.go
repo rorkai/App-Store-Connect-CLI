@@ -402,6 +402,17 @@ func TestWebReviewSubscriptionsAttachReviewItems(t *testing.T) {
 			wantStderr: []string{"--submission must identify a READY_FOR_REVIEW review submission of --app"},
 		},
 		{
+			name: "attach-group refuses a subscription that is on another draft than --submission",
+			args: []string{"attach-group", "--group-id", "group-1", "--submission", "rs-1"},
+			register: func(reg *asctest.Registry) {
+				registerAttachLookups(reg)
+				registerAttachDrafts(reg, map[string]string{"rs-2": attachItemsBody("rs-2", "item-1", "ver-1")}, "rs-1", "rs-2")
+				reg.Register(asctest.GET("/v1/subscriptions/sub-1/versions", "limit=200"), asctest.JSON(http.StatusOK, attachVersionsBody("ver-1", "READY_FOR_REVIEW")))
+			},
+			wantUsage:  true,
+			wantStderr: []string{"subscription \"sub-1\" is already on review submission rs-2; drop --submission"},
+		},
+		{
 			name: "attach-group reports a group with nothing to add as not ready",
 			args: []string{"attach-group", "--group-id", "group-1"},
 			register: func(reg *asctest.Registry) {
