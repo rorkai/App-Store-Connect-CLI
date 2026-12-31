@@ -346,10 +346,6 @@ the same path when resuming.
 The upload step is not executed again because its declared outputs were already
 persisted in the run-state file.
 
-A resume evaluates each `if` again, with one exception: a call to a workflow that
-stopped at a failure tolerated by an outer `continue_on_error` is replayed even
-when its `if` is now false, so the steps after the call stay unrun.
-
 Notes:
 
 - `VERSION` must be a valid next marketing version for your app. If the latest
@@ -371,6 +367,9 @@ Notes:
   refused. `--dry-run` runs no steps, so it leaves these references unresolved.
   A step's `if` sees its step `env` with every reference that resolves already
   substituted.
+- A resume evaluates each `if` again, with one exception: a call to a workflow that
+  stopped at a failure tolerated by an outer `continue_on_error` is replayed even
+  when its `if` is now false, so the steps after the call stay unrun.
 
 ### Apple-hosted asset packs for external testers
 
