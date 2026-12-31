@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -221,7 +222,11 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 			if !ok {
 				code = shared.DiagnosticInvalidInput
 			}
-			return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("validate: --ipa: %w", loadErr)), code, "--ipa")
+			err := fmt.Errorf("validate: --ipa: %w", loadErr)
+			if errors.Is(loadErr, os.ErrNotExist) {
+				err = shared.NewErrorWithCause(fmt.Errorf("validate: --ipa file not found: %q", opts.IPAPath), loadErr)
+			}
+			return shared.WithDiagnostic(shared.NewValidationError(err), code, "--ipa")
 		}
 		localIPA = loaded
 	}
