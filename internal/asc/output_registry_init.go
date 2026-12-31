@@ -615,6 +615,7 @@ func registerAllOutputRenderers() {
 		return nil
 	})
 	registerRows(salesReportResultRows)
+	registerRows(salesReportRangeResultRows)
 	registerRows(financeReportResultRows)
 	registerRows(financeRegionsRows)
 	registerRows(analyticsReportRequestResultRows)

@@ -18,6 +18,41 @@ type SalesReportResult struct {
 	DecompressedSize int64  `json:"decompressedSize,omitempty"`
 }
 
+// Statuses of a report in a SalesReportRangeResult.
+const (
+	SalesReportRangeDownloaded = "downloaded"
+	// SalesReportRangeExisting marks a report an earlier run had saved.
+	SalesReportRangeExisting = "existing"
+	// SalesReportRangeNoSales marks a published period that had no sales.
+	SalesReportRangeNoSales      = "noSales"
+	SalesReportRangeNotPublished = "notPublished"
+	// SalesReportRangeMissing marks a report that the run stopped before saving.
+	SalesReportRangeMissing = "missing"
+)
+
+// SalesReportRangeResult lists every period of a sales report range.
+type SalesReportRangeResult struct {
+	VendorNumber  string                   `json:"vendorNumber"`
+	ReportType    string                   `json:"reportType"`
+	ReportSubType string                   `json:"reportSubType"`
+	Frequency     string                   `json:"frequency"`
+	Version       string                   `json:"version"`
+	Since         string                   `json:"since"`
+	Until         string                   `json:"until"`
+	OutputDir     string                   `json:"outputDir"`
+	Reports       []SalesReportRangeReport `json:"reports"`
+}
+
+// SalesReportRangeReport is one period of a range and its files, if any.
+type SalesReportRangeReport struct {
+	ReportDate       string `json:"reportDate"`
+	Status           string `json:"status"`
+	FilePath         string `json:"filePath,omitempty"`
+	FileSize         int64  `json:"fileSize,omitempty"`
+	DecompressedPath string `json:"decompressedPath,omitempty"`
+	DecompressedSize int64  `json:"decompressedSize,omitempty"`
+}
+
 // AnalyticsReportRequestResult represents CLI output for created requests.
 type AnalyticsReportRequestResult struct {
 	RequestID              string `json:"requestId"`
@@ -184,6 +219,24 @@ func analyticsReportRequestReuseResultRows(result *AnalyticsReportRequestReuseRe
 		boolValue(result.StoppedDueToInactivity),
 		fmt.Sprintf("%t", result.Created),
 	}}
+	return headers, rows
+}
+
+func salesReportRangeResultRows(result *SalesReportRangeResult) ([]string, [][]string) {
+	headers := []string{"Date", "Status", "Compressed File", "Compressed Size", "Decompressed File", "Decompressed Size"}
+	size := func(path string, bytes int64) string {
+		if path == "" {
+			return ""
+		}
+		return fmt.Sprintf("%d", bytes)
+	}
+	rows := make([][]string, 0, len(result.Reports))
+	for _, report := range result.Reports {
+		rows = append(rows, []string{
+			report.ReportDate, report.Status, report.FilePath, size(report.FilePath, report.FileSize),
+			report.DecompressedPath, size(report.DecompressedPath, report.DecompressedSize),
+		})
+	}
 	return headers, rows
 }
 

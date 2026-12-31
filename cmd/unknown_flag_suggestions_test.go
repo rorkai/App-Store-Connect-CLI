@@ -790,11 +790,6 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "  --app-info\n",
 		},
 		{
-			name: "analytics sales output-dir maps to path-valued output",
-			args: []string{"analytics", "sales", "--output-dir", "./reports"},
-			want: "  --output\n",
-		},
-		{
 			name: "metadata pull output-dir maps to dir",
 			args: []string{"metadata", "pull", "--app", "1234567890", "--version", "1.0", "--output-dir", "./metadata"},
 			want: "  --dir\n",
