@@ -701,3 +701,16 @@ func TestTestersImportNamesEverySemicolonGroupItCannotTellApart(t *testing.T) {
 		})
 	}
 }
+
+func TestTestersImportAmbiguousGroupStillAbortsNextToASemicolonGroup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "testers.csv")
+	if err := os.WriteFile(path, []byte("email,groups\none@example.com,QA;US;Core   Team\ntwo@example.com,Beta\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"QA;US"}},{"type":"betaGroups","id":"g2","attributes":{"name":"Core Team"}},{"type":"betaGroups","id":"g3","attributes":{"name":"Core  Team"}},{"type":"betaGroups","id":"g4","attributes":{"name":"Beta"}}]}`))
+	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "a1", "--input", path, "--confirm")
+	if err == nil || stdout != "" || !strings.Contains(err.Error(), "g2") || !strings.Contains(err.Error(), "g3") {
+		t.Fatalf("stdout=%s err=%v", stdout, err)
+	}
+}
