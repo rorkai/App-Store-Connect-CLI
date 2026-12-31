@@ -630,7 +630,7 @@ func TestOfferCodesGenerateRedeemURLFile(t *testing.T) {
 	reg.Register(asctest.POST("/v1/subscriptionOfferCodeOneTimeUseCodes").JSONBody(`{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31"},"relationships":{"offerCode":{"data":{"type":"subscriptionOfferCodes","id":"offer-1"}}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","id":"batch-1","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31","active":true}}}`))
 	reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
-		offerCodeCSVResponse("code\nABC123\nDEF456\n"))
+		offerCodeCSVResponse("code\n"+strings.Repeat("ABC123\n", 499)+"DEF456\n"))
 
 	outputPath := filepath.Join(t.TempDir(), "generated-redeem-urls.txt")
 	stdout, stderr, err := runCommand(t, []string{
@@ -669,7 +669,7 @@ func TestOfferCodesGenerateRedeemURLFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read output file: %v", err)
 	}
-	want := "https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=ABC123\n" +
+	want := strings.Repeat("https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=ABC123\n", 499) +
 		"https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=DEF456\n"
 	if got := string(data); got != want {
 		t.Fatalf("output file = %q, want %q", got, want)
@@ -741,16 +741,19 @@ func TestOfferCodesGenerateUnwritableFolderFailsBeforeHTTP(t *testing.T) {
 }
 
 // TestOfferCodesGenerateFailedSaveNamesTheBatch guards against sending the user
-// back to generate, which would create a second batch.
+// back to generate, which would create a second batch, and against saving only
+// part of a batch as if it were complete.
 func TestOfferCodesGenerateFailedSaveNamesTheBatch(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		args     []string
+		values   asctest.Responder
 		wantText string
 		wantJSON string
 	}{
 		{name: "codes", wantText: "asc --strict-auth subscriptions offers offer-codes values --batch-id batch-1 --output NEW_FILE.", wantJSON: "asc subscriptions offers offer-codes values --batch-id BATCH_ID --output NEW_FILE."},
 		{name: "redemption URLs", args: []string{"--redeem-url", "--app", "6837858011"}, wantText: "offer-codes values --batch-id batch-1 --output NEW_FILE --redeem-url --app 6837858011.", wantJSON: "offer-codes values --batch-id BATCH_ID --output NEW_FILE --redeem-url --app APP_ID."},
+		{name: "fewer codes than the batch has", values: offerCodeCSVResponse("code\nABC123\nDEF456\n"), wantText: "offer-codes values --batch-id batch-1 --output NEW_FILE.", wantJSON: "offer-codes values --batch-id BATCH_ID --output NEW_FILE."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
@@ -761,15 +764,19 @@ func TestOfferCodesGenerateFailedSaveNamesTheBatch(t *testing.T) {
 			reg.Install()
 			reg.Register(asctest.POST("/v1/subscriptionOfferCodeOneTimeUseCodes"),
 				asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","id":"batch-1","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31","active":true}}}`))
-			reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
-				asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`))
+			values := tc.values
+			if values == nil {
+				values = asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+			}
+			reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"), values)
 
+			outputPath := filepath.Join(t.TempDir(), "codes.txt")
 			_, _, err := runCommand(t, append([]string{
 				"--strict-auth", "subscriptions", "offers", "offer-codes", "generate",
 				"--offer-code-id", "offer-1",
 				"--quantity", "500",
 				"--expiration-date", "2026-12-31",
-				"--output", filepath.Join(t.TempDir(), "codes.txt"),
+				"--output", outputPath,
 			}, tc.args...))
 			hinted, ok := errors.AsType[*shared.HintedError](err)
 			if !ok || !strings.Contains(hinted.Hint, tc.wantText) {
@@ -777,6 +784,9 @@ func TestOfferCodesGenerateFailedSaveNamesTheBatch(t *testing.T) {
 			}
 			if got := shared.JSONRecoveryHint(err); !strings.Contains(got, tc.wantJSON) {
 				t.Fatalf("JSON hint = %q, want %q", got, tc.wantJSON)
+			}
+			if _, err := os.Lstat(outputPath); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("output file exists after a failed save: %v", err)
 			}
 		})
 	}
