@@ -256,15 +256,12 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 		}
 		hint += "."
 	}
-	if primaryLocale != "" && len(localizations.Data) > 0 && !slices.ContainsFunc(localizations.Data, func(localization asc.Resource[asc.BetaAppLocalizationAttributes]) bool {
-		return strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), primaryLocale)
-	}) {
-		missing = append(missing, fmt.Sprintf("beta app localization in the app's primary locale %s", SanitizeTerminal(primaryLocale)))
-		fixes = append(fixes, betaAppLocalizationCreateCommand(appID, primaryLocale))
+	before := len(missing)
+	if missing, fixes = appendMissingPrimaryBetaLocalization(missing, fixes, appID, primaryLocale, localizations.Data); len(missing) > before {
 		hint += betaLocalizationCreateJSONHint
 	}
 	if len(details.Data) > 0 {
-		before := len(missing)
+		before = len(missing)
 		var flags string
 		missing, fixes, flags = appendMissingBetaReviewDetailInfo(missing, fixes, details.Data[0])
 		if flags != "" {
@@ -356,6 +353,18 @@ func appendMissingBetaLocalizationInfo(missing, fixes []string, appID, locale st
 	return missing, fixes
 }
 
+// appendMissingPrimaryBetaLocalization names the beta app localization in the
+// app's primary locale when the app only has others, which Apple refuses.
+func appendMissingPrimaryBetaLocalization(missing, fixes []string, appID, primaryLocale string, localizations []asc.Resource[asc.BetaAppLocalizationAttributes]) ([]string, []string) {
+	if primaryLocale == "" || len(localizations) == 0 || slices.ContainsFunc(localizations, func(localization asc.Resource[asc.BetaAppLocalizationAttributes]) bool {
+		return strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), primaryLocale)
+	}) {
+		return missing, fixes
+	}
+	return append(missing, fmt.Sprintf("beta app localization in the app's primary locale %s", SanitizeTerminal(primaryLocale))),
+		append(fixes, betaAppLocalizationCreateCommand(appID, primaryLocale))
+}
+
 func betaAppLocalizationCreateCommand(appID, locale string) string {
 	return fmt.Sprintf("asc testflight app-localizations create --app %q --locale %q --description \"DESCRIPTION\" --feedback-email \"EMAIL\"", appID, locale)
 }
@@ -398,21 +407,24 @@ func appendMissingBetaReviewDetailInfo(missing, fixes []string, detail asc.Resou
 	return missing, fixes, strings.Join(flags, " ")
 }
 
-// CheckBuildAppOwnership verifies the selected app before acting on an existing build.
-func CheckBuildAppOwnership(ctx context.Context, client betaReviewReadinessClient, appID, buildID string) error {
+// CheckBuildAppOwnership verifies the selected app before acting on an existing
+// build, and returns the app's primary locale.
+func CheckBuildAppOwnership(ctx context.Context, client betaReviewReadinessClient, appID, buildID string) (string, error) {
 	app, err := client.GetBuildApp(ctx, buildID)
 	if err != nil {
-		return fmt.Errorf("read build app: %w", err)
+		return "", fmt.Errorf("read build app: %w", err)
 	}
 	if app == nil || app.Data.Type != "apps" || app.Data.ID != appID {
-		return fmt.Errorf("build %s does not belong to app %s", buildID, appID)
+		return "", fmt.Errorf("build %s does not belong to app %s", buildID, appID)
 	}
-	return nil
+	return strings.TrimSpace(app.Data.Attributes.PrimaryLocale), nil
 }
 
 // BuildBetaReviewReadinessOptions controls how CheckBuildBetaReviewReadiness
 // waits for the external beta state of the build to settle.
 type BuildBetaReviewReadinessOptions struct {
+	// PrimaryLocale is the app's primary locale, "" when unknown.
+	PrimaryLocale string
 	// UsesNonExemptEncryption is the value the build reports, nil when it has none.
 	UsesNonExemptEncryption *bool
 	// PollInterval is how often a settling state is read again; zero uses the default.
@@ -468,7 +480,8 @@ func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSu
 			}
 		}
 	}
-	missing, fixes := appendMissingBetaLocalizationInfo(nil, nil, appID, "", localizations.Data)
+	missing, fixes := appendMissingBetaLocalizationInfo(nil, nil, appID, opts.PrimaryLocale, localizations.Data)
+	missing, fixes = appendMissingPrimaryBetaLocalization(missing, fixes, appID, opts.PrimaryLocale, localizations.Data)
 	if details == nil || len(details.Data) == 0 {
 		missing = append(missing, "beta app review details")
 	} else {

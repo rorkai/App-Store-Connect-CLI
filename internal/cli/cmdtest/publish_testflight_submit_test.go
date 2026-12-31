@@ -134,6 +134,42 @@ func TestPublishTestflightSubmitWaitsForProcessingBeforeAddingGroups(t *testing.
 	}
 }
 
+func TestPublishTestflightSubmitRequiresTheBetaLocalizationInThePrimaryLocale(t *testing.T) {
+	for _, tt := range []struct{ name, localizations string }{
+		{"none", ``},
+		{"another locale only", `{"type":"betaAppLocalizations","id":"bl1","attributes":{"locale":"en-US","description":"Test build","feedbackEmail":"feedback@example.com"}}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/builds/build-1/app"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123","attributes":{"primaryLocale":"de-DE"}}}`))
+			reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=123"),
+				asctest.JSON(http.StatusOK, `{"data":[`+tt.localizations+`]}`))
+			reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"),
+				asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+			reg.Register(asctest.GET("/v1/betaAppReviewDetails", "filter[app]=123"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaAppReviewDetails","id":"br1","attributes":{"contactFirstName":"Test","contactLastName":"Person","contactEmail":"review@example.com","contactPhone":"+14155550100","demoAccountRequired":false}}]}`))
+			reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"bd1","attributes":{"externalBuildState":"READY_FOR_BETA_SUBMISSION"}}}`))
+			reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false}}]}`))
+			reg.Register(asctest.GET("/v1/builds/build-1"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
+			reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
+
+			_, _, err := runRootWithDeps(t, stubClient(t, reg), "publish", "testflight", "--app", "123", "--build-id", "build-1", "--group", "group-external", "--submit", "--confirm")
+			if err == nil || !strings.Contains(err.Error(), `asc testflight app-localizations create --app "123" --locale "de-DE"`) {
+				t.Fatalf("error = %v, want the command that creates the de-DE localization", err)
+			}
+		})
+	}
+}
+
 func TestPublishTestflightSubmitSkipsBetaReviewSubmissionForInternalGroups(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
