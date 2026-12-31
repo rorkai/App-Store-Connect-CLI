@@ -316,7 +316,7 @@ func TestBuildRejectsCompilerProductAsDestination(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", tools)
-	for _, path := range []string{filepath.Join(directory, "xtool/App.app"), filepath.Join(directory, "xtool/App.app/Copy.app"), filepath.Join(alias, "xtool/App.app")} {
+	for _, path := range []string{filepath.Join(directory, "xtool/App.app"), filepath.Join(directory, "xtool/App.app/Copy.app"), filepath.Join(alias, "xtool/App.app"), filepath.Join(directory, "xtool/app.app")} {
 		_, err := Build(t.Context(), BuildOptions{PackagePath: directory, Product: "App", AppPath: path, Platform: "device", Configuration: "release", LogWriter: io.Discard})
 		if err == nil || !strings.Contains(err.Error(), "choose another path") {
 			t.Fatalf("Build(%s) error = %v, want destination refusal", path, err)

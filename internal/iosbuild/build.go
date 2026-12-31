@@ -120,6 +120,13 @@ func runTool(ctx context.Context, directory string, logs io.Writer, env []string
 
 var afterAppReservedForTest func()
 
+// pathWithinFold reports whether path is directory or lies below it. It ignores
+// letter case, because many macOS volumes do.
+func pathWithinFold(path, directory string) bool {
+	path, directory = strings.ToLower(path), strings.ToLower(directory)
+	return path == directory || strings.HasPrefix(path, directory+string(filepath.Separator))
+}
+
 // Build compiles using xtool, fixes simulator metadata and signs simulator output ad hoc.
 func Build(ctx context.Context, opts BuildOptions) (result *asc.IOSArtifactResult, resultErr error) {
 	ctx, stop := ContextWithSignals(ctx)
@@ -146,7 +153,8 @@ func Build(ctx context.Context, opts BuildOptions) (result *asc.IOSArtifactResul
 	if err != nil {
 		return result, err
 	}
-	compilerProduct, err := rootfs.ResolveProspectivePath(filepath.Join(packagePath, "xtool", opts.Product+".app"))
+	compilerProduct := filepath.Join(packagePath, "xtool", opts.Product+".app")
+	physicalProduct, err := rootfs.ResolveProspectivePath(compilerProduct)
 	if err != nil {
 		return result, err
 	}
@@ -154,7 +162,7 @@ func Build(ctx context.Context, opts BuildOptions) (result *asc.IOSArtifactResul
 	if err != nil {
 		return result, err
 	}
-	if physicalDestination == compilerProduct || strings.HasPrefix(physicalDestination, compilerProduct+string(filepath.Separator)) {
+	if pathWithinFold(destination, compilerProduct) || pathWithinFold(physicalDestination, physicalProduct) {
 		return result, fmt.Errorf("app destination %s is where xtool writes its own product; choose another path", destination)
 	}
 	parent, err := rootfs.New(filepath.Dir(destination))
