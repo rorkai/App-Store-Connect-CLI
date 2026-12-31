@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/mail"
 	"net/url"
 	"os"
@@ -410,33 +411,36 @@ Examples:
 			}
 
 			var refused, apiFailure error
-			for _, name := range missingGroups {
-				item := asc.BetaTestersImportGroup{Name: name, Status: "planned"}
-				id := "planned:" + name
-				if !*dryRun {
-					id, err = ensureBetaTesterImportGroup(ctx, d, client, resolvedAppID, name)
-					if err != nil {
-						item.Status, item.Error = "failed", err.Error()
-						summary.Groups = append(summary.Groups, item)
-						if *continueOnError {
-							refused = shared.KeepReadOnlyRefusal(refused, err)
-							apiFailure = cmp.Or(apiFailure, err)
-							continue
+			createGroups := func(names []string) error {
+				for _, name := range names {
+					item := asc.BetaTestersImportGroup{Name: name, Status: "planned"}
+					id := "planned:" + name
+					if !*dryRun {
+						id, err = ensureBetaTesterImportGroup(ctx, d, client, resolvedAppID, name)
+						if err != nil {
+							item.Status, item.Error = "failed", err.Error()
+							summary.Groups = append(summary.Groups, item)
+							if *continueOnError {
+								refused = shared.KeepReadOnlyRefusal(refused, err)
+								apiFailure = cmp.Or(apiFailure, err)
+								continue
+							}
+							if printErr := d.PrintOutput(summary, *format.Output, *format.Pretty); printErr != nil {
+								return printErr
+							}
+							return shared.NewReportedError(fmt.Errorf("beta-testers import: create group %q: %w", name, err))
 						}
-						if printErr := d.PrintOutput(summary, *format.Output, *format.Pretty); printErr != nil {
-							return printErr
-						}
-						return shared.NewReportedError(fmt.Errorf("beta-testers import: create group %q: %w", name, err))
+						item.ID, item.Status = id, "succeeded"
 					}
-					item.ID, item.Status = id, "succeeded"
+					summary.Groups = append(summary.Groups, item)
+					groupResolver.addImportGroup(name, id)
 				}
-				summary.Groups = append(summary.Groups, item)
-				groupResolver.addImportGroup(name, id)
+				return nil
 			}
-			var appliedGroupID string
-			var appliedGroupErr error
-			if appliedGroupValue != "" {
-				appliedGroupID, appliedGroupErr = groupResolver.Resolve(appliedGroupValue)
+			if *continueOnError {
+				if err := createGroups(missingGroups); err != nil {
+					return err
+				}
 			}
 
 			for idx, row := range parsedRows {
@@ -450,11 +454,51 @@ Examples:
 				emailValue := strings.TrimSpace(row.email)
 				emailLower := strings.ToLower(emailValue)
 
+				names := append([]string{appliedGroupValue}, row.groups...)
+				if _, exists := existingByEmail[emailLower]; !exists {
+					var known []string
+					for _, name := range names {
+						if id, err := groupResolver.Resolve(name); err == nil {
+							known = append(known, id)
+						}
+					}
+					refusal, err := newTesterInternalGroupRefusal(ctx, d, client, groupResolver, resolvedAppID, emailValue, uniqueSortedStrings(known))
+					if err != nil {
+						apiFailure = cmp.Or(apiFailure, err)
+						refusal = err.Error()
+					}
+					if refusal != "" {
+						summary.Failed++
+						summary.Failures = append(summary.Failures, asc.BetaTestersImportFailure{Row: rowNumber, Email: emailValue, Error: refusal})
+						if !*continueOnError {
+							break
+						}
+						continue
+					}
+				}
+				if !*continueOnError && len(missingGroups) > 0 {
+					// Stopping at the first failure must not leave groups of rows never reached.
+					rowMissing := make(map[string]string)
+					if err := collectMissingBetaGroups(groupResolver, names, true, rowMissing); err != nil {
+						return fmt.Errorf("beta-testers import: %w", err)
+					}
+					if err := createGroups(slices.Sorted(maps.Values(rowMissing))); err != nil {
+						return err
+					}
+				}
+
 				var groupIDs []string
 				if needsGroups {
-					groupErr := appliedGroupErr
+					var appliedGroupID string
+					var groupErr error
+					if appliedGroupValue != "" {
+						appliedGroupID, groupErr = groupResolver.Resolve(appliedGroupValue)
+					}
 					if groupErr == nil {
 						groupIDs, groupErr = groupResolver.ResolveAll(row.groups)
+					}
+					if groupErr == nil && appliedGroupID != "" {
+						groupIDs = uniqueSortedStrings(append(groupIDs, appliedGroupID))
 					}
 					if groupErr != nil {
 						summary.Failed++
@@ -469,11 +513,6 @@ Examples:
 						continue
 					}
 				}
-				if appliedGroupID != "" {
-					groupIDs = append(groupIDs, appliedGroupID)
-					groupIDs = uniqueSortedStrings(groupIDs)
-				}
-
 				if tester, ok := existingByEmail[emailLower]; ok {
 					testerID := tester.Data.ID
 					summary.Existed++
@@ -526,20 +565,6 @@ Examples:
 						continue
 					}
 					summary.Updated++
-					continue
-				}
-
-				refusal, err := newTesterInternalGroupRefusal(ctx, d, client, groupResolver, resolvedAppID, emailValue, groupIDs)
-				if err != nil {
-					apiFailure = cmp.Or(apiFailure, err)
-					refusal = err.Error()
-				}
-				if refusal != "" {
-					summary.Failed++
-					summary.Failures = append(summary.Failures, asc.BetaTestersImportFailure{Row: rowNumber, Email: emailValue, Error: refusal})
-					if !*continueOnError {
-						break
-					}
 					continue
 				}
 

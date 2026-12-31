@@ -454,6 +454,33 @@ func TestTestersImportContinuesAfterGroupCreationFailure(t *testing.T) {
 	}
 }
 
+func TestTestersImportFailFastCreatesGroupsOnlyForReachedRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "testers.csv")
+	if err := os.WriteFile(path, []byte("email,groups\nfirst@example.com,Reached\noutsider@example.com,Staff;Refused\nlast@example.com,Skipped\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"--dry-run", "--confirm"} {
+		t.Run(mode, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"staff","attributes":{"name":"Staff","isInternalGroup":true}}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]=first@example.com,last@example.com,outsider@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/users", "filter[username]=outsider@example.com"), asctest.JSON(200, `{"data":[]}`))
+			if mode == "--confirm" {
+				reg.Register(asctest.POST("/v1/betaGroups"), asctest.JSON(201, `{"data":{"type":"betaGroups","id":"g1","attributes":{"name":"Reached"}}}`))
+				reg.Register(asctest.POST("/v1/betaTesters"), asctest.JSON(201, `{"data":{"type":"betaTesters","id":"t1"}}`))
+			}
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "a1", "--input", path, "--create-missing-groups", "--continue-on-error=false", mode)
+			var out asc.BetaTestersImportSummary
+			if parseErr := json.Unmarshal([]byte(stdout), &out); parseErr != nil || err == nil {
+				t.Fatalf("stdout=%q stderr=%q err=%v", stdout, stderr, err)
+			}
+			if len(out.Groups) != 1 || out.Groups[0].Name != "Reached" || out.Created != 1 || out.Failed != 1 || out.Failures[0].Row != 2 {
+				t.Fatalf("summary=%+v", out)
+			}
+		})
+	}
+}
+
 func TestTestersImportResolvesCommaGroupBeforePlanningCreates(t *testing.T) {
 	for _, tc := range []struct {
 		name, groupResources, memberResources string
