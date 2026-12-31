@@ -42,15 +42,10 @@ asc age-rating edit --app-info-id "APP_INFO_ID" --loot-box false
 asc age-rating edit --version-id "APP_STORE_VERSION_ID" --advertising true
 ```
 
-`--id` is an unscoped direct target. If a saved profile or `ASC_APP_ID`
-would select an app, clear that fallback for the invocation:
-
-```bash
-ASC_APP_ID= asc age-rating edit --id "DECLARATION_ID" --gambling false
-```
-
-Use `--app`, `--app-info-id`, or `--version-id` instead when the edit should
-be scoped to an app.
+With `--app`, `--app-info-id`, `--version-id`, `ASC_APP_ID`, or a saved
+default app, `--id` must be the declaration they select; the command checks
+that before it writes. Pass `--app` for the app that owns the declaration when
+`ASC_APP_ID` or saved config selects another one.
 
 Every update flag is sparse: omitted values remain unchanged. Boolean fields
 take explicit `true` or `false`. Common content-frequency fields accept
