@@ -456,14 +456,14 @@ func selectSubmissionHoldingVersion(ctx context.Context, client *asc.Client, sub
 		if selected == nil || versionID == "" || !strings.EqualFold(selected.State, string(asc.ReviewSubmissionStateUnresolvedIssues)) {
 			return selected, nil
 		}
-		items, err := summarizeReviewSubmissionItems(ctx, client, selected.ID, versionID)
+		holdsVersion, err := submitcli.ReviewSubmissionHoldsActiveVersion(ctx, client, selected.ID, versionID)
 		if asc.IsNotFound(err) || errors.Is(err, asc.ErrForbidden) {
 			return selected, nil
 		}
 		if err != nil {
 			return nil, fmt.Errorf("fetch review submission items for %q: %w", selected.ID, err)
 		}
-		if items.ActiveCount > 0 {
+		if holdsVersion {
 			return selected, nil
 		}
 		submissions = slices.DeleteFunc(slices.Clone(submissions), func(submission asc.ReviewSubmissionResource) bool {
