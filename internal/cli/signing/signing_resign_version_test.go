@@ -22,10 +22,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-// TestSigningResignVersionCommand runs the whole command with real ad-hoc
+// TestSigningResignCommandVersionNumbers runs the whole command with real ad-hoc
 // codesign. Only the keychain, Apple's trust anchor, and the signer
 // certificate check are replaced.
-func TestSigningResignVersionCommand(t *testing.T) {
+func TestSigningResignCommandVersionNumbers(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("signing resign is macOS-only")
 	}
