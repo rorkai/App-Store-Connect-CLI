@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,6 +23,7 @@ type versionTrainTransport struct {
 	platform string
 	builds   func(req *http.Request) string
 	build    func(id string) string
+	linked   string
 
 	mu       sync.Mutex
 	attached []string
@@ -62,6 +64,8 @@ func (tr *versionTrainTransport) RoundTrip(req *http.Request) (*http.Response, e
 		return jsonResponse(http.StatusOK, buildScopeProof(strings.TrimPrefix(req.URL.Path, "/v1/builds/"), tr.platform))
 	case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/builds/") && tr.build != nil:
 		return jsonResponse(http.StatusOK, tr.build(strings.TrimPrefix(req.URL.Path, "/v1/builds/")))
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+		return jsonResponse(http.StatusOK, `{"data":`+cmp.Or(tr.linked, "null")+`,"links":{}}`)
 	case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
 		body, _ := io.ReadAll(req.Body)
 		var payload struct {
@@ -129,7 +133,7 @@ func TestVersionsAttachBuildByBuildNumberResolvesVersionAndBuild(t *testing.T) {
 	if code != rootcmd.ExitSuccess {
 		t.Fatalf("exit code = %d, want success; stderr=%q", code, stderr)
 	}
-	if stdout != `{"versionId":"version-1","buildId":"build-45","attached":true}`+"\n" {
+	if stdout != `{"versionId":"version-1","buildId":"build-45","buildVersion":"1.2.0","buildNumber":"45","attached":true,"data":{"type":"appStoreVersions","id":"version-1"}}`+"\n" {
 		t.Fatalf("stdout = %q", stdout)
 	}
 	if !strings.Contains(stderr, "Selected build 45 (build-45) for version 1.2.0 on IOS") {
@@ -374,6 +378,8 @@ func TestVersionsAttachBuildAllowsSameCollectionContinuation(t *testing.T) {
 			return jsonResponse(http.StatusOK, buildsCollection("build-46", "46", "VALID"))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-46":
 			return jsonResponse(http.StatusOK, buildScopeProof("build-46", "IOS"))
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			return jsonResponse(http.StatusOK, `{"data":null,"links":{}}`)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
 			return jsonResponse(http.StatusNoContent, "")
 		default:
@@ -382,7 +388,7 @@ func TestVersionsAttachBuildAllowsSameCollectionContinuation(t *testing.T) {
 		}
 	})
 	stdout, stderr, code := runWithDeps(t, stubClient(t, flow), "versions", "attach-build", "--version-id", "version-1", "--latest", "--output", "json")
-	if code != rootcmd.ExitSuccess || stdout == "" || stderr == "" || len(requests) != 6 {
+	if code != rootcmd.ExitSuccess || stdout == "" || stderr == "" || len(requests) != 7 {
 		t.Fatalf("exit=%d stdout=%q stderr=%q requests=%v", code, stdout, stderr, requests)
 	}
 }
@@ -457,6 +463,8 @@ func TestVersionsAttachBuildNumberAllowsSameCollectionBuildContinuation(t *testi
 			return jsonResponse(http.StatusOK, buildsCollection("build-45", "45", "VALID"))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-45":
 			return jsonResponse(http.StatusOK, buildScopeProof("build-45", "IOS"))
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			return jsonResponse(http.StatusOK, `{"data":null,"links":{}}`)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
 			return jsonResponse(http.StatusNoContent, "")
 		default:
@@ -465,7 +473,7 @@ func TestVersionsAttachBuildNumberAllowsSameCollectionBuildContinuation(t *testi
 		}
 	})
 	stdout, stderr, code := runWithDeps(t, stubClient(t, flow), "versions", "attach-build", "--version-id", "version-1", "--build-number", "45", "--output", "json")
-	if code != rootcmd.ExitSuccess || stdout == "" || stderr == "" || requests != 6 {
+	if code != rootcmd.ExitSuccess || stdout == "" || stderr == "" || requests != 7 {
 		t.Fatalf("exit=%d stdout=%q stderr=%q requests=%d", code, stdout, stderr, requests)
 	}
 }
@@ -557,6 +565,8 @@ func TestVersionsAttachBuildAcceptsEquivalentMarketingVersion(t *testing.T) {
 			return jsonResponse(http.StatusOK, buildsCollection("build-46", "46", "VALID"))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-46":
 			return jsonResponse(http.StatusOK, buildScopeProofWithScope("build-46", "123456789", "prv-1", "1.2", "IOS", "46"))
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+			return jsonResponse(http.StatusOK, `{"data":null,"links":{}}`)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
 			return jsonResponse(http.StatusNoContent, "")
 		default:
@@ -565,7 +575,7 @@ func TestVersionsAttachBuildAcceptsEquivalentMarketingVersion(t *testing.T) {
 		}
 	})
 	stdout, stderr, code := runWithDeps(t, stubClient(t, flow), "versions", "attach-build", "--version-id", "version-1", "--latest", "--output", "json")
-	if code != rootcmd.ExitSuccess || stdout == "" || stderr == "" || requests != 5 {
+	if code != rootcmd.ExitSuccess || stdout == "" || stderr == "" || requests != 6 {
 		t.Fatalf("exit=%d stdout=%q stderr=%q requests=%d", code, stdout, stderr, requests)
 	}
 }
@@ -785,14 +795,29 @@ func TestVersionsAttachBuildByIDOnlyAttaches(t *testing.T) {
 	if code != rootcmd.ExitSuccess {
 		t.Fatalf("exit code = %d, want success; stderr=%q", code, stderr)
 	}
-	if stdout != `{"versionId":"version-1","buildId":"build-1","attached":true}`+"\n" {
+	if stdout != `{"versionId":"version-1","buildId":"build-1","buildVersion":"1.2.0","buildNumber":"46","attached":true,"data":{"type":"appStoreVersions","id":"version-1"}}`+"\n" {
 		t.Fatalf("stdout = %q", stdout)
 	}
 	if stderr != "" {
 		t.Fatalf("stderr = %q, want empty", stderr)
 	}
-	if got := strings.Join(transport.requests, ","); got != "PATCH /v1/appStoreVersions/version-1/relationships/build" {
-		t.Fatalf("requests = %s, want only the attach request", got)
+	if got := strings.Join(transport.requests, ","); got != "GET /v1/appStoreVersions/version-1/relationships/build,PATCH /v1/appStoreVersions/version-1/relationships/build,GET /v1/builds/build-1" {
+		t.Fatalf("requests = %s, want the attached build read, the attach, and the build read for the receipt", got)
+	}
+}
+
+// Apple answers a repeated attach on a version in review with 409, which reads
+// as if the build were missing.
+func TestVersionsAttachBuildAlreadyAttached(t *testing.T) {
+	transport := &versionTrainTransport{t: t, platform: "IOS", linked: `{"type":"builds","id":"build-1"}`}
+	t.Setenv("ASC_APP_ID", "")
+	code, stdout, stderr := runVersionBuildSelector(t, transport,
+		"versions", "attach-build", "--version-id", "version-1", "--build-id", "build-1", "--output", "json")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `"buildNumber":"46","attached":true`) || stderr != "Build build-1 is already attached to version version-1; nothing changed.\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if len(transport.attached) != 0 {
+		t.Fatalf("attached = %v, want no write", transport.attached)
 	}
 }
 

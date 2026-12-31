@@ -12,6 +12,7 @@ type AppStoreVersionAttributes struct {
 	AppStoreState       string   `json:"appStoreState,omitempty"`
 	AppVersionState     string   `json:"appVersionState,omitempty"`
 	Copyright           string   `json:"copyright,omitempty"`
+	ReviewType          string   `json:"reviewType,omitempty"`
 	CreatedDate         string   `json:"createdDate,omitempty"`
 	ReleaseType         string   `json:"releaseType,omitempty"`
 	EarliestReleaseDate string   `json:"earliestReleaseDate,omitempty"`

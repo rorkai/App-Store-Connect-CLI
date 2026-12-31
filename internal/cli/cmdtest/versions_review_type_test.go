@@ -158,3 +158,30 @@ func TestVersionsCreateIfExistsUpdateAppliesReviewType(t *testing.T) {
 		t.Fatalf("stdout = %q, want action=updated", stdout)
 	}
 }
+
+// A create or update can succeed while App Store Connect keeps another value.
+// The receipt shows what it returned, and stderr names the difference.
+func TestVersionsReceiptShowsReturnedSettings(t *testing.T) {
+	settings := []string{"--copyright", "2026 Example LLC", "--release-type", "SCHEDULED", "--earliest-release-date", "2027-03-11T13:00:00+05:30", "--output", "json"}
+	for _, command := range [][]string{
+		{"versions", "create", "--app", "app-1", "--version", "2.0.0"},
+		{"versions", "update", "--version-id", "version-1"},
+	} {
+		t.Run(command[1], func(t *testing.T) {
+			stdout, stderr, _, runErr := runIfExistsCommand(t, append(command, settings...), func(ifExistsRequest) (*http.Response, error) {
+				return jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"2.0.0","platform":"IOS","copyright":"2026 Example Inc","releaseType":"SCHEDULED","reviewType":"APP_STORE","earliestReleaseDate":"2027-03-10T23:30:00-08:00"}}}`)
+			})
+			if runErr != nil {
+				t.Fatalf("run error: %v", runErr)
+			}
+			if want := `"copyright":"2026 Example Inc","releaseType":"SCHEDULED","reviewType":"APP_STORE","earliestReleaseDate":"2027-03-10T23:30:00-08:00","data":{"type":"appStoreVersions","id":"version-1"}`; !strings.Contains(stdout, want) {
+				t.Fatalf("stdout = %s, want %s", stdout, want)
+			}
+			// The same moment in another time zone is not a difference.
+			want := `Warning: App Store Connect returned copyright "2026 Example Inc" instead of the requested "2026 Example LLC"; check the version with: asc versions view --version-id "version-1"` + "\n"
+			if stderr != want {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		})
+	}
+}

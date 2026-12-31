@@ -195,6 +195,11 @@ func CopyVersionMetadataFromSource(
 		}
 	}
 
+	for _, item := range copies {
+		if item.attributes.WhatsNew != "" {
+			summary.WhatsNewLocales = append(summary.WhatsNewLocales, item.locale)
+		}
+	}
 	return summary, nil
 }
 
