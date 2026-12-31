@@ -32,14 +32,15 @@ const signingCheckStatesHelp = `state is the first problem found, and detail nam
   untrusted             the profile is not signed by Apple
   invalid               App Store Connect marks the profile INVALID, or the certificate is not valid yet
   not-found             App Store Connect does not list it, for example because it was revoked or deleted
-  certificate-mismatch  the profile does not embed the certificate`
+  certificate-mismatch  the profile does not embed the certificate
+  other-team            the file belongs to another team than the API key, so its state at Apple is unknown`
 
 const signingCheckLimitsHelp = `App Store Connect does not say why a profile is invalid or a certificate is
 missing. The check does not compare the profile with the entitlements of the app
 or with the registered devices. notChecked in the output lists these limits and
-every file whose state at Apple is unknown. If the files and the API key belong
-to different teams, the command fails and names both teams. --offline sends no
-request and checks only dates and whether the files match.
+every file whose state at Apple is unknown. If no file belongs to the team of
+the API key, the command fails without a report and names both teams. --offline
+sends no request and checks only dates and whether the files match.
 
 Any state but ok exits 1 after the report. fixCommands holds commands that
 create a replacement, or only read when the check cannot tell which one fits.
@@ -154,7 +155,9 @@ type signingCheckTarget struct {
 	// certificateExpires is the latest end of the certificates that the profile
 	// embeds. In a store, only stored certificates count.
 	certificateExpires time.Time
-	problems           []string
+	// otherTeam marks a file that the API key cannot judge or replace.
+	otherTeam bool
+	problems  []string
 }
 
 // signingCheck collects the signing files of one run and judges them together.
@@ -296,6 +299,7 @@ func (check *signingCheck) run(ctx context.Context, d *shared.Deps, command stri
 			return fmt.Errorf("%s: %w", command, err)
 		}
 	}
+	check.judgeCertificateFiles()
 	check.judgeExpiring()
 	check.markUnused()
 
@@ -307,7 +311,9 @@ func (check *signingCheck) run(ctx context.Context, d *shared.Deps, command stri
 		target.Detail = strings.Join(target.problems, "; ")
 		if target.State != asc.SigningCheckOK && !target.Unused {
 			failed++
-			target.FixCommands = check.fixCommands(target)
+			if !target.otherTeam {
+				target.FixCommands = check.fixCommands(target)
+			}
 		}
 		result.Targets = append(result.Targets, target.SigningCheckTarget)
 	}
@@ -342,6 +348,27 @@ func (check *signingCheck) judgeFiles() {
 				target.problem(asc.SigningCheckBundleIDMismatch, "the profile covers %q, not %q", target.BundleID, check.bundleID)
 			}
 			check.judgeCertificateMatch(target)
+		}
+	}
+}
+
+// judgeCertificateFiles reports the profiles of a signing sync store that a pull
+// for one bundle ID refuses: it needs a stored .cer file that the profile
+// embeds, and the one of a linked identity.
+func (check *signingCheck) judgeCertificateFiles() {
+	if check.links == nil {
+		return
+	}
+	for _, target := range check.targets {
+		if target.profile == nil || target.State == asc.SigningCheckCertificateMismatch {
+			continue
+		}
+		link := check.links[target.Path]
+		if !slices.ContainsFunc(check.certificates, func(certificate *x509.Certificate) bool {
+			fingerprint := signingCertificateSHA256(certificate)
+			return target.embeds(fingerprint) && (link == "" || link == fingerprint)
+		}) {
+			target.problem(asc.SigningCheckCertificateMissing, "the store has no matching .cer file, so asc signing sync pull --bundle-id refuses the profile")
 		}
 	}
 }
@@ -531,7 +558,9 @@ func (check *signingCheck) judgeMissing(matched map[*signingCheckTarget]bool, na
 			check.gaps = append(check.gaps, asc.SigningCheckGap{Path: target.Path, Reason: reason})
 		}
 		if otherTeam(target) {
+			target.otherTeam = true
 			unknown(fmt.Sprintf("The file belongs to team %s, but the API key belongs to team %s.", target.TeamID, keyTeams))
+			target.problem(asc.SigningCheckOtherTeam, "the file belongs to team %s and the API key to team %s, so its state at Apple is unknown", target.TeamID, keyTeams)
 			continue
 		}
 		if target.certificate != nil {

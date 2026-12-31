@@ -39,6 +39,10 @@ without changing the store or App Store Connect. The files are decrypted in
 memory only, and no keychain is used.
 
 ` + signingCheckStatesHelp + `
+  certificate-missing   the store has no .cer file for the profile, so sync pull --bundle-id refuses it
+
+A store with files of several teams exits 1 with any API key, because one key
+can judge only its own team. Read state for each file, or use --offline.
 
 A file that a working one replaces, such as the previous profile of a renewed
 one, has unused set and does not fail the check.

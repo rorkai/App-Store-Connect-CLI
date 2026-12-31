@@ -355,10 +355,13 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 	write("profiles/adhoc/widget.mobileprovision", widgetProfile)
 	link(current, currentKey, "com.example.app", "profiles/adhoc/current.mobileprovision", currentProfile)
 	link(current, currentKey, "com.example.widget", "profiles/adhoc/widget.mobileprovision", widgetProfile)
-	if err := store.CommitAndPush(context.Background(), "seed signing assets"); err != nil {
-		t.Fatal(err)
+	commit := func() {
+		t.Helper()
+		if err := store.CommitAndPush(context.Background(), "seed signing assets"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	head := gitOutput(t, remotePath, "rev-parse", "main")
+	commit()
 	password := filepath.Join(t.TempDir(), "password")
 	writePrivateTestFile(t, password, []byte("repository-password"))
 
@@ -376,7 +379,17 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 		return targets, err
 	}
 
+	// Pull refuses to select a profile without a public certificate file.
 	targets, err := check("ACTIVE")
+	if got := targets["profiles/adhoc/current.mobileprovision"].State; err == nil || got != asc.SigningCheckCertificateMissing {
+		t.Fatalf("state = %q, error = %v, want %s", got, err, asc.SigningCheckCertificateMissing)
+	}
+	write("certs/distribution/current.cer", current.Raw)
+	write("certs/distribution/previous.cer", previous.Raw)
+	commit()
+	head := gitOutput(t, remotePath, "rev-parse", "main")
+
+	targets, err = check("ACTIVE")
 	if err != nil {
 		t.Fatalf("a replaced profile and its revoked identity failed the check: %v", err)
 	}
@@ -398,5 +411,15 @@ func TestSigningSyncCheckReportsStoredFilesInUse(t *testing.T) {
 	}
 	if after := gitOutput(t, remotePath, "rev-parse", "main"); after != head {
 		t.Errorf("remote head = %s, want it unchanged at %s", after, head)
+	}
+
+	otherKey := mustECKey(t)
+	other := signingCheckCertificateOfTeam(t, otherKey, "OTHER")
+	write("certs/distribution/other.cer", other.Raw)
+	write("profiles/adhoc/other.mobileprovision", mustSignedProfile(t, other, otherKey, "OTHER", "OTHER.com.example.other", time.Now().Add(20*time.Hour)))
+	commit()
+	targets, err = check("ACTIVE")
+	if got := targets["profiles/adhoc/other.mobileprovision"]; err == nil || !strings.Contains(err.Error(), "1 of 6 ") || got.State != asc.SigningCheckOtherTeam || len(got.FixCommands) != 0 {
+		t.Errorf("profile of another team = %+v, error = %v, want %s and no fix command", got, err, asc.SigningCheckOtherTeam)
 	}
 }
