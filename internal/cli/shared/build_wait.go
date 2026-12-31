@@ -58,7 +58,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 		if uploadID != "" {
 			upload, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID)
 			if err != nil {
-				if !shouldIgnoreBuildWaitLookupError(err) {
+				if !IsBuildWaitNotVisibleYet(err) {
 					return nil, false, err
 				}
 			} else {
@@ -74,7 +74,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 					// lookups that legitimately have not materialized yet.
 					build, err := client.GetBuild(ctx, buildID)
 					if err != nil {
-						if !shouldIgnoreBuildWaitLookupError(err) {
+						if !IsBuildWaitNotVisibleYet(err) {
 							return nil, false, err
 						}
 					} else {
@@ -109,6 +109,34 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 // include=build is requested, so plain reads never reveal the created build.
 func getBuildUploadWithLinkedBuild(ctx context.Context, client *asc.Client, uploadID string) (*asc.BuildUploadResponse, error) {
 	return client.GetBuildUpload(ctx, uploadID, asc.WithBuildUploadInclude([]string{"build"}))
+}
+
+// WaitForBuildOfUpload waits until App Store Connect exposes the build created
+// from uploadID and returns it. It fails when the upload does not exist or
+// failed. observe receives every upload state it reads.
+func WaitForBuildOfUpload(ctx context.Context, stderr io.Writer, client *asc.Client, uploadID string, pollInterval time.Duration, observe func(*asc.BuildUploadResponse)) (*asc.BuildResponse, error) {
+	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
+		upload, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID)
+		if err != nil {
+			return nil, false, err
+		}
+		observe(upload)
+		if err := BuildUploadFailureError(upload); err != nil {
+			return nil, false, err
+		}
+		buildID, err := buildIDForUpload(upload)
+		if err != nil || buildID == "" {
+			return nil, false, err
+		}
+		build, err := client.GetBuild(ctx, buildID)
+		if err != nil {
+			if IsBuildWaitNotVisibleYet(err) {
+				return nil, false, nil
+			}
+			return nil, false, err
+		}
+		return build, true, nil
+	}, asc.PollOptions{Tolerate: isTransientBuildWaitError, Stderr: stderr})
 }
 
 // BuildUploadWaitSelector identifies the build uploads a build wait reports on
@@ -247,7 +275,7 @@ func VerifyBuildUploadAfterCommit(ctx context.Context, client *asc.Client, appID
 			// Transient lookup errors stay ignorable for the whole verification
 			// window: expiry of the bounded window itself is reported by the
 			// poll context, not by this predicate.
-			if shouldIgnoreBuildWaitLookupError(err) || asc.IsRetryDelayExceeded(err) || asc.IsTransientWaitError(callerCtx, err) {
+			if IsBuildWaitNotVisibleYet(err) || asc.IsRetryDelayExceeded(err) || asc.IsTransientWaitError(callerCtx, err) {
 				return nil, false, nil
 			}
 			return nil, false, err
@@ -884,7 +912,10 @@ func joinDiagnosticDetails(values []string) string {
 	return strings.Join(xcode.UniqueDiagnosticDetails(values), "; ")
 }
 
-func shouldIgnoreBuildWaitLookupError(err error) bool {
+// IsBuildWaitNotVisibleYet reports whether err is App Store Connect's 404 for a
+// resource it does not show, rather than a 404 that outlasted the client's
+// retries.
+func IsBuildWaitNotVisibleYet(err error) bool {
 	return asc.IsNotFound(err) && !isTerminalBuildWaitNotFound(err)
 }
 

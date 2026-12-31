@@ -97,6 +97,24 @@ func (t *buildsWaitTimeout) discoveryTimeout() error {
 	return t.finish(prefix, state, result, selectorFlags)
 }
 
+// uploadTimeout reports a wait on an ID that names no build, before a build
+// of the upload it may name was visible.
+func (t *buildsWaitTimeout) uploadTimeout(uploadID string) error {
+	prefix := fmt.Sprintf("builds wait: timed out waiting for the build of upload %s after %s", uploadID, t.timeout.Round(time.Second))
+	upload := t.observed.upload
+	if failure := shared.BuildUploadFailureError(upload); failure != nil {
+		return fmt.Errorf("%s; %w", prefix, failure)
+	}
+	result := t.newResult(buildWaitPhaseDiscovery)
+	state := fmt.Sprintf("no build has the ID %q, and App Store Connect did not answer in time whether it is a build upload", shared.SanitizeTerminal(uploadID))
+	if upload != nil {
+		result.Upload = buildWaitPendingUpload(upload)
+		result.BuildNumber = result.Upload.BuildNumber
+		state = describeBuildWaitPendingUpload(result.Upload)
+	}
+	return t.finish(prefix, state, result, []buildsWaitResumeFlag{{name: "build-id", value: uploadID}})
+}
+
 // processingTimeout reports a wait whose build had not finished processing.
 // The resume command selects the build by ID so a newer upload cannot replace
 // it.
