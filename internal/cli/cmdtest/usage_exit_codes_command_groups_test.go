@@ -713,6 +713,18 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "localizations download app info rejects version",
+			args:    []string{"localizations", "download", "--type", "app-info", "--app", "app-a", "--version", "version-b", "--path", "localizations"},
+			wantErr: "--version requires --type version",
+			deps:    true,
+		},
+		{
+			name:    "localizations upload app info rejects version",
+			args:    []string{"localizations", "upload", "--type", "app-info", "--app", "app-a", "--version", "version-b", "--path", "localizations"},
+			wantErr: "--version requires --type version",
+			deps:    true,
+		},
+		{
 			name:    "localizations download version rejects app info",
 			args:    []string{"localizations", "download", "--version", "version-a", "--app-info", "info-b", "--path", "localizations"},
 			wantErr: "--app-info requires --type app-info",
