@@ -915,22 +915,32 @@ func downloadAttachmentsForShow(
 	pattern string,
 	overwrite bool,
 ) ([]reviewAttachmentDownloadResult, []string, error) {
+	// --pattern filters on Apple's file name. The name a file is saved under
+	// counts only when no original name matches.
 	selected := make([]webcore.ReviewAttachment, 0, len(attachments))
+	var savedNameMatches []webcore.ReviewAttachment
 	for _, attachment := range attachments {
+		original := attachment.FileName
 		attachment.FileName = normalizeAttachmentFilename(attachment)
 		if !attachment.Downloadable || strings.TrimSpace(attachment.DownloadURL) == "" {
 			continue
 		}
 		if strings.TrimSpace(pattern) != "" {
-			matched, err := filepath.Match(pattern, attachment.FileName)
+			matched, err := filepath.Match(pattern, filepath.Base(strings.TrimSpace(original)))
 			if err != nil {
 				return nil, nil, d.InvalidUsageErrorf("--pattern is invalid: %v", err)
 			}
 			if !matched {
+				if saved, _ := filepath.Match(pattern, attachment.FileName); saved {
+					savedNameMatches = append(savedNameMatches, attachment)
+				}
 				continue
 			}
 		}
 		selected = append(selected, attachment)
+	}
+	if len(selected) == 0 {
+		selected = savedNameMatches
 	}
 	if len(selected) == 0 {
 		return []reviewAttachmentDownloadResult{}, nil, nil
