@@ -58,7 +58,9 @@ func (c *Client) BuildWithUploadReader(buildID string) func(context.Context) (*B
 }
 
 // WaitForBuildProcessingTo polls a build until processing completes, writing
-// transient-error notices to stderr; nil means the process stderr.
+// transient-error notices to stderr; nil means the process stderr. The build
+// must be known to exist: App Store Connect can list a new build before it
+// answers for its ID, so a 404 that names the build keeps the wait going.
 func (c *Client) WaitForBuildProcessingTo(ctx context.Context, stderr io.Writer, buildID string, pollInterval time.Duration) (*BuildResponse, error) {
 	buildID = strings.TrimSpace(buildID)
 	if buildID == "" {
@@ -71,6 +73,9 @@ func (c *Client) WaitForBuildProcessingTo(ctx context.Context, stderr io.Writer,
 	read := c.BuildWithUploadReader(buildID)
 	build, err := PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*BuildResponse, bool, error) {
 		build, err := read(ctx)
+		if IsMissingResourceOfType(err, "builds") {
+			return nil, false, nil
+		}
 		if err != nil {
 			return nil, false, err
 		}
