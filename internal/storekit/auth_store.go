@@ -87,12 +87,10 @@ func StoreCredentials(name string, credentials Credentials) error {
 			if err == nil {
 				err = saveDefaultNameAt(name, path)
 			}
-			_, kept, _ := findCredentialInActiveConfig(name)
-			if !kept {
-				_, kept, _ = findCredentialInResolvedConfig(name)
-			}
+			kept := configHoldsCredential(name)
 			if err == nil && kept {
-				// A config entry that stays is used instead of the new key.
+				// A config entry that stays is used instead of the new key, here
+				// or in another folder.
 				err = removeErr
 			}
 			if err != nil {
@@ -613,6 +611,23 @@ func configStoragePaths() ([]string, error) {
 		paths = append(paths, globalPath)
 	}
 	return paths, nil
+}
+
+// configHoldsCredential reports whether the active or the global config has an
+// entry with this name. A config that cannot be read counts as having none.
+func configHoldsCredential(name string) bool {
+	paths, err := configStoragePaths()
+	if err != nil {
+		return false
+	}
+	for _, path := range paths {
+		if cfg, err := config.LoadAt(path); err == nil {
+			if _, ok := selectCredential(strings.TrimSpace(name), storedCredentialsFromConfig(cfg, path)); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func listFromConfig() ([]StoredCredential, error) {

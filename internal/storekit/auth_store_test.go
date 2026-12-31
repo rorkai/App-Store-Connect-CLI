@@ -607,6 +607,43 @@ func TestStoreCredentialsConfigAtStoresAbsoluteKeyPath(t *testing.T) {
 	}
 }
 
+// A repo config hides the global entry here, but other folders still use it.
+func TestStoreCredentialsReportsOldGlobalEntryThatStays(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory mode that stops this user from writing")
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "0")
+	t.Cleanup(SetKeyringForTest(keyring.NewArrayKeyring(nil)))
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	credentials := testCredentials(t)
+	credentials.PrivateKeyPath = "/old/SubscriptionKey.p8"
+	for path, name := range map[string]string{globalPath: "Work", filepath.Join(repo, ".asc", "config.json"): "Other"} {
+		if err := StoreCredentialsConfigAt(name, credentials, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(repo)
+	globalDir := filepath.Dir(globalPath)
+	if err := os.Remove(globalPath + ".lock"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(globalDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(globalDir, 0o700) })
+
+	err = StoreCredentials("Work", credentials)
+	if stored, ok := errors.AsType[*auth.DefaultProfileSaveError](err); !ok || !stored.ConfigEntryKept || !strings.Contains(err.Error(), globalPath) {
+		t.Fatalf("StoreCredentials() error = %v, want the entry kept in %s", err, globalPath)
+	}
+}
+
 func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs a directory mode that stops this user from writing")
