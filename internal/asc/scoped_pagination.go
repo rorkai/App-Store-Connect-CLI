@@ -45,6 +45,9 @@ func (c *Client) ValidateNoRedirectReadContinuation(ctx context.Context, nextURL
 	}
 
 	if parsed.EscapedPath() != expectedPath {
+		if err := ValidateNextPage(ctx, nextURL, expectedPath); err != nil {
+			return "", err
+		}
 		return "", fmt.Errorf("rejected scoped pagination URL path %q: expected %q", parsed.EscapedPath(), expectedPath)
 	}
 	return parsed.String(), nil

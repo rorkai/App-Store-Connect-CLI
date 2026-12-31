@@ -128,10 +128,11 @@ func requestedNextURL(fs *flag.FlagSet) string {
 }
 
 // nextOfAnotherCollection turns the client's refusal of a --next page of
-// another collection into a usage error of cmd and returns other errors as is.
+// another collection into a usage error of cmd. It returns other errors, and a
+// refusal the command has already reported, as they are.
 func nextOfAnotherCollection(ctx context.Context, d *Deps, cmd *ffcli.Command, err error) error {
 	other, ok := errors.AsType[*asc.OtherCollectionError](err)
-	if !ok {
+	if !ok || errors.Is(err, flag.ErrHelp) {
 		return err
 	}
 	command := RewriteUsageMessage(ctx, commandErrorPrefixFromUsage(cmd.ShortUsage))
