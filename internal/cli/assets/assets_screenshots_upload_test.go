@@ -1785,7 +1785,8 @@ func TestScreenshotReplacementDryRunShowsTheNewOrder(t *testing.T) {
 		files = append(files, path)
 		items[2-index] = fmt.Sprintf(`{"type":"appScreenshots","id":"shot-%d","attributes":{"fileName":%q,"sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}`, index+1, name, checksum)
 	}
-	set := `{"data":[` + strings.Join(items[:2], ",") + `],"links":{}}`
+	old := `{"type":"appScreenshots","id":"old","attributes":{"fileName":"old.png","sourceFileChecksum":"00000000000000000000000000000000","assetDeliveryState":{"state":"COMPLETE"}}}`
+	set := `{"data":[` + strings.Join(append(items[:2:2], old), ",") + `],"links":{}}`
 	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		switch req.Method + " " + req.URL.Path {
 		case "GET /v1/appStoreVersionLocalizations/LOC_123":
@@ -1812,7 +1813,10 @@ func TestScreenshotReplacementDryRunShowsTheNewOrder(t *testing.T) {
 	for _, item := range result.Results {
 		states[item.AssetID] = item.State
 	}
-	if len(states) != 3 || states["shot-3"] != "would-reorder" || states["shot-2"] == "would-reorder" {
+	if len(states) != 4 || states["shot-3"] != "would-reorder" || states["shot-2"] == "would-reorder" {
 		t.Fatalf("states = %v, want only shot-3 to change its place", states)
+	}
+	if last := result.Results[len(result.Results)-1]; last.State != "would-delete" {
+		t.Fatalf("results = %v, want the old screenshot deleted after the upload", result.Results)
 	}
 }

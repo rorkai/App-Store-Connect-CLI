@@ -193,6 +193,9 @@ func fillScreenshotChecksums(ctx context.Context, client *asc.Client, items []as
 			return screenshotStateConflict(fmt.Errorf("screenshot %s is COMPLETE in the set but reads differently on its own; inspect it before retrying", item.ID))
 		}
 		items[index].Attributes.SourceFileChecksum = screenshot.Data.Attributes.SourceFileChecksum
+		if item.Attributes.FileName == "" {
+			items[index].Attributes.FileName = screenshot.Data.Attributes.FileName
+		}
 	}
 	return nil
 }
@@ -424,6 +427,12 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	if err := cfg.WriteTurn.beginAlone(ctx); err != nil {
 		return asc.AppScreenshotUploadResult{}, err
 	}
+	// The old screenshots stay until the new ones are in the set. Only a set
+	// without enough free places loses some of them first.
+	stay := 0
+	if len(files) > 0 {
+		stay = max(0, min(len(plan.Remove), appScreenshotSetMaxScreenshots-len(kept)-len(files)))
+	}
 	if cfg.DryRun {
 		results := append([]asc.AssetUploadResultItem{}, kept...)
 		if len(files) == 0 && len(plan.Remove) == 0 && !sameAssetIDOrder(order, orderAssetIDsForLocalFiles(nil, cfg.Files, kept, nil)) {
@@ -433,12 +442,16 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		} else if err := markScreenshotReorders(cfg.Files, files, results, order); err != nil {
 			return asc.AppScreenshotUploadResult{}, err
 		}
-		for _, item := range plan.Remove {
-			results = append(results, asc.AssetUploadResultItem{AssetID: item.AssetID, FileName: item.FileName, State: "would-delete"})
+		wouldDelete := func(items []screenshotPendingAsset) {
+			for _, item := range items {
+				results = append(results, asc.AssetUploadResultItem{AssetID: item.AssetID, FileName: item.FileName, State: "would-delete"})
+			}
 		}
+		wouldDelete(plan.Remove[:len(plan.Remove)-stay])
 		for _, path := range files {
 			results = append(results, asc.AssetUploadResultItem{FileName: filepath.Base(path), FilePath: path, State: "would-upload"})
 		}
+		wouldDelete(plan.Remove[len(plan.Remove)-stay:])
 		result := buildAppScreenshotUploadResult(cfg.LocalizationID, set, true, results)
 		existingCount := len(existing)
 		result.ExistingCount = &existingCount
@@ -527,12 +540,6 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		}
 		return nil
 	}
-	// The old screenshots stay until the new ones are in the set. Only a set
-	// without enough free places loses some of them first.
-	stay := 0
-	if len(files) > 0 {
-		stay = max(0, min(len(plan.Remove), appScreenshotSetMaxScreenshots-len(kept)-len(files)))
-	}
 	if err := removeUntil(stay); err != nil {
 		return finish(err)
 	}
@@ -553,7 +560,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			stillListed := slices.ContainsFunc(deleted, func(item asc.AssetUploadResultItem) bool {
 				return slices.Contains(current, item.AssetID) || slices.ContainsFunc(inventory, func(listed asc.Resource[asc.AppScreenshotAttributes]) bool { return listed.ID == item.AssetID })
 			})
-			if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || err == nil && len(current) <= len(want) || !stillListed && !screenshotListedTwice(inventory, plan.Checksums) {
+			if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || !stillListed && (err == nil && len(current) <= len(want) || !screenshotListedTwice(inventory, plan.Checksums)) {
 				break
 			}
 			if err = waitToReadScreenshotsAgain(uploadCtx, cfg.Deps); err == nil {
@@ -588,14 +595,14 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		if err := progress.failUndelivered(inventory); err != nil {
 			return finish(err)
 		}
-		// The old screenshots must still be the pictures that were read before.
-		old := func(items []asc.Resource[asc.AppScreenshotAttributes]) []asc.Resource[asc.AppScreenshotAttributes] {
+		// The screenshots from before must still be the same pictures.
+		before := func(items []asc.Resource[asc.AppScreenshotAttributes]) []asc.Resource[asc.AppScreenshotAttributes] {
 			return slices.DeleteFunc(slices.Clone(items), func(listed asc.Resource[asc.AppScreenshotAttributes]) bool {
-				return !slices.ContainsFunc(plan.Remove, func(item screenshotPendingAsset) bool { return item.AssetID == listed.ID })
+				return !slices.Contains(want, listed.ID) || slices.ContainsFunc(progress.Results, func(item asc.AssetUploadResultItem) bool { return item.AssetID == listed.ID })
 			})
 		}
-		if !sameReplacementInventory(old(existing), old(inventory)) {
-			return finish(screenshotStateConflict(errors.New("an old screenshot changed during the upload; inspect the set before retrying")))
+		if !sameReplacementInventory(before(existing), before(inventory)) {
+			return finish(screenshotStateConflict(errors.New("a screenshot from before changed during the upload; inspect the set before retrying")))
 		}
 		if err := removeUntil(0); err != nil {
 			return finish(err)
