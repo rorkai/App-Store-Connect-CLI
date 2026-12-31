@@ -85,7 +85,16 @@ Examples:
 const (
 	unfinishedUploadFileTransferHint = "The transfer did not finish, and the reserved upload file stays on the version. Find its ID with `asc background-assets upload-files list --version-id VERSION_ID` and check it with `asc background-assets upload-files view --upload-file-id UPLOAD_FILE_ID` before creating another."
 	unfinishedUploadFileCommitHint   = "The file was transferred, so do not create another upload file. Find its ID with `asc background-assets upload-files list --version-id VERSION_ID` and check its state with `asc background-assets upload-files view --upload-file-id UPLOAD_FILE_ID`. If it is still AWAITING_UPLOAD, commit it with `asc background-assets upload-files update --upload-file-id UPLOAD_FILE_ID --uploaded true --file FILE_PATH --checksum`."
+	failedUploadFileHint             = "App Store Connect could not process this file. Check its state and errors with `asc background-assets upload-files view --upload-file-id UPLOAD_FILE_ID` before uploading a corrected file."
+	failedNewUploadFileHint          = failedUploadFileHint + " `asc background-assets upload-files list --version-id VERSION_ID` shows its ID."
 )
+
+func uploadFileDeliveryFailure(resp *asc.BackgroundAssetUploadFileResponse, hint shared.JSONHint, replacements ...string) error {
+	if resp == nil {
+		return nil
+	}
+	return shared.DeliveryFailure("upload file", resp.Data.ID, resp.Data.Attributes.AssetDeliveryState, hint, replacements...)
+}
 
 func newBackgroundAssetsUploadFilesCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("create", flag.ExitOnError)
@@ -197,6 +206,9 @@ Examples:
 			if err != nil {
 				return shared.WithRecoveryTemplate(fmt.Errorf("background-assets upload-files create: failed to commit upload file %q: %w", resp.Data.ID, err), unfinishedUploadFileCommitHint, unfinished...)
 			}
+			if err := uploadFileDeliveryFailure(commitResp, failedNewUploadFileHint, unfinished...); err != nil {
+				return fmt.Errorf("background-assets upload-files create: %w", err)
+			}
 
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)
 		},
@@ -301,6 +313,11 @@ Examples:
 			commitCancel()
 			if err != nil {
 				return fmt.Errorf("background-assets upload-files update: failed to update: %w", err)
+			}
+			if uploadedBool {
+				if err := uploadFileDeliveryFailure(commitResp, failedUploadFileHint, "UPLOAD_FILE_ID", shared.ShellQuoteFlagValueOr(commitResp.Data.ID, "UPLOAD_FILE_ID")); err != nil {
+					return fmt.Errorf("background-assets upload-files update: %w", err)
+				}
 			}
 
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)

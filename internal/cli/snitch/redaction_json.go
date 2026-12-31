@@ -2,7 +2,10 @@ package snitch
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 )
 
 var (
@@ -18,6 +21,7 @@ var (
 	escapedCredentialObject                = lazyMustCompile(`(?i)\\"` + structuredCredentialName + `\\"[ \t\r\n]*:[ \t\r\n]*\{`)
 	rawCredentialArray                     = lazyMustCompile(`(?i)"` + structuredCredentialName + `"[ \t\r\n]*:[ \t\r\n]*\[`)
 	escapedCredentialArray                 = lazyMustCompile(`(?i)\\"` + structuredCredentialName + `\\"[ \t\r\n]*:[ \t\r\n]*\[`)
+	tableLastCell                          = lazyMustCompile(`^[ \t]*[│|].*[│|][ \t]*([^ \t│|](?:[^│|]*[^ \t│|])?)[ \t]*[│|][ \t]*$`)
 	jsonCredentialName                     = lazyMustCompile(`(?i)^(?:` + structuredCredentialName + `)$`)
 	structuredContainerValueRedactionRules = []redactionRule{
 		{lazyMustCompile(`(?i)("value"[ \t\r\n]*:[ \t\r\n]*")(?:\\.|[^"\\\r\n])*(")([ \t\r\n]*(?:[,}\]]|\z))`), `${1}` + redactionMarker + `${2}${3}`},
@@ -338,7 +342,7 @@ func redactSensitiveJSONNameValuePairsAtDepth(value string, escapeDepth int) (st
 
 func redactSensitiveJSONNameValueObject(object string, escapeDepth int) (string, bool) {
 	properties := parseJSONObjectProperties(object, escapeDepth)
-	if !hasJSONStringProperty(object, properties, escapeDepth, "name", jsonCredentialName.MatchString) {
+	if !hasJSONStringProperty(object, properties, escapeDepth, "name", jsonCredentialName.MatchString) && !marksSecretJSONValue(object, properties, escapeDepth) {
 		return object, false
 	}
 
@@ -354,6 +358,46 @@ func redactSensitiveJSONNameValueObject(object string, escapeDepth int) (string,
 		replacements = append(replacements, textReplacement{property.valueStart, valueEnd, replacementValue})
 	}
 	return applyTextReplacements(object, replacements), len(replacements) > 0
+}
+
+// marksSecretJSONValue reports whether object says its "value" is secret: a
+// CloudKit token receipt, whose "token" describes an API token, or an Xcode
+// Cloud variable with "secret": true.
+func marksSecretJSONValue(object string, properties []jsonObjectProperty, escapeDepth int) bool {
+	return slices.ContainsFunc(properties, func(property jsonObjectProperty) bool {
+		value := object[property.valueStart:property.valueEnd]
+		switch {
+		case strings.EqualFold(property.key, "secret"):
+			return strings.TrimSpace(value) == "true"
+		case strings.EqualFold(property.key, "token"):
+			return hasJSONStringProperty(value, parseJSONObjectProperties(value, escapeDepth), escapeDepth, "type", func(kind string) bool { return kind == cloudkit.APITokenType })
+		}
+		return false
+	})
+}
+
+// redactTokenTableValues redacts the Value column of the table or Markdown
+// receipt of asc cloudkit tokens create.
+func redactTokenTableValues(value string) (string, bool) {
+	lines := strings.SplitAfter(value, "\n")
+	inTable, changed := false, false
+	for line := range lines {
+		content, ending := splitLineEnding(lines[line])
+		cell := tableLastCell.FindStringSubmatchIndex(content)
+		if cell == nil {
+			inTable = inTable && strings.HasPrefix(strings.TrimSpace(content), "├")
+			continue
+		}
+		text := content[cell[2]:cell[3]]
+		switch {
+		case text == "Value" && strings.Contains(content, "Token ID"):
+			inTable = true
+		case inTable && strings.Trim(text, ":-") != "" && text != redactionMarker:
+			lines[line] = content[:cell[2]] + redactionMarker + content[cell[3]:] + ending
+			changed = true
+		}
+	}
+	return strings.Join(lines, ""), changed
 }
 
 func redactJSONValuesInNamedContainer(value string, escapeDepth int, rule contextualJSONContainerRule) (string, bool) {

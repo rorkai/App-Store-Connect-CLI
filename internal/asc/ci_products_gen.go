@@ -163,7 +163,15 @@ type CiBuildRunsOption func(*ciBuildRunsQuery)
 
 type ciBuildRunsQuery struct {
 	listQuery
-	sort string
+	builds []string
+	sort   string
+}
+
+// WithCiBuildRunsBuilds sets filter[builds].
+func WithCiBuildRunsBuilds(builds []string) CiBuildRunsOption {
+	return func(q *ciBuildRunsQuery) {
+		q.builds = normalizeList(builds)
+	}
 }
 
 // WithCiBuildRunsSort sets sort.
@@ -177,6 +185,7 @@ func WithCiBuildRunsSort(sort string) CiBuildRunsOption {
 
 func buildCiBuildRunsQuery(query *ciBuildRunsQuery) string {
 	values := url.Values{}
+	addCSV(values, "filter[builds]", query.builds)
 	if strings.TrimSpace(query.sort) != "" {
 		values.Set("sort", strings.TrimSpace(query.sort))
 	}

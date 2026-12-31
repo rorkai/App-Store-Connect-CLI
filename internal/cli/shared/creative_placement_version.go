@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -125,12 +126,17 @@ func (v *placementVersion) list(ctx context.Context, d *Deps, client *asc.Client
 
 	errs := make([]error, len(result.Localizations))
 	slots := make(chan struct{}, placementListConcurrency)
+	var failed atomic.Bool
 	var wg sync.WaitGroup
 	for i := range result.Localizations {
+		slots <- struct{}{}
+		if failed.Load() {
+			break
+		}
 		wg.Go(func() {
-			slots <- struct{}{}
 			defer func() { <-slots }()
 			if errs[i] = readLocalizationPlacements(ctx, d, client, &result.Localizations[i], query); errs[i] != nil {
+				failed.Store(true)
 				errs[i] = fmt.Errorf("locale %s: %w", result.Localizations[i].Locale, errs[i])
 			}
 		})
