@@ -1310,6 +1310,9 @@ Examples:
 					timeoutValue,
 				)
 				if err != nil {
+					holderCtx, holderCancel := d.Timeout(ctx)
+					err = submitcli.ExplainReplaceableSubmission(holderCtx, client, err, resolvedPublishAppID, normalizedPlatform, versionResp.Data.ID, buildResp.Data.ID)
+					holderCancel()
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				if existingSubmissionID != "" {

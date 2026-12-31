@@ -1030,8 +1030,8 @@ func TestSubmitResolvedVersionConvergesWhenVersionIsAlreadySubmitted(t *testing.
 					t.Fatalf("expected resource_conflict diagnostic, got %+v", diagnostic)
 				}
 				hinted, ok := errors.AsType[*shared.HintedError](err)
-				if !ok || !strings.Contains(hinted.Hint, `asc submit cancel --id "submitted-1" --confirm`) {
-					t.Fatalf("expected a cancel hint, got %v", err)
+				if !ok || !strings.Contains(hinted.Hint, `asc review submit --app "app-1" --version-id "version-1" --build-id "build-1" --wait --replace-in-review --confirm`) {
+					t.Fatalf("expected a replace hint, got %v", err)
 				}
 				return
 			}
