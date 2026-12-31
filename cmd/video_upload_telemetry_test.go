@@ -29,6 +29,8 @@ func TestScreenshotUploadTelemetry(t *testing.T) {
 			_, _ = fmt.Fprint(w, `{"data":[{"type":"appScreenshotSets","id":"set","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`)
 		case "GET /v1/appScreenshotSets/set/appScreenshots", "GET /v1/appScreenshotSets/set/relationships/appScreenshots":
 			_, _ = fmt.Fprint(w, `{"data":[]}`)
+		case "GET /v1/appStoreVersionLocalizations/loc":
+			http.NotFound(w, r)
 		case "POST /v1/appScreenshots":
 			w.WriteHeader(http.StatusConflict)
 			_, _ = fmt.Fprint(w, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict"}]}`)

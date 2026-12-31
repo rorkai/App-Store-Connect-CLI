@@ -325,7 +325,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	}
 
 	explain := func(item screenshotLocaleAssetFiles, err error) error {
-		if !isScreenshotStateError(err) {
+		if !isScreenshotStateError(err, cfg.Replace) {
 			return err
 		}
 		requestCtx, cancel := cfg.RequestContext(ctx)

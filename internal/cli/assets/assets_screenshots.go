@@ -1256,7 +1256,7 @@ Examples:
 				if errors.Is(err, flag.ErrHelp) {
 					return err
 				}
-				if locID := strings.TrimSpace(*localizationID); locID != "" && isScreenshotStateError(err) {
+				if locID := strings.TrimSpace(*localizationID); locID != "" && isScreenshotStateError(err, *replace) {
 					if client, clientErr := d.Client(); clientErr == nil {
 						requestCtx, cancel := d.Timeout(ctx)
 						defer cancel()
@@ -1270,12 +1270,15 @@ Examples:
 	}
 }
 
-// isScreenshotStateError reports an App Store Connect 409 or a screenshot
-// state an upload could not work with, which a version that is not
-// editable can explain.
-func isScreenshotStateError(err error) bool {
+// isScreenshotStateError reports an App Store Connect 409 or, for a
+// replacement, a screenshot state it could not work with. A version that is not
+// editable can explain both.
+func isScreenshotStateError(err error, replace bool) bool {
 	if errors.Is(err, asc.ErrConflict) {
 		return true
+	}
+	if !replace {
+		return false
 	}
 	diagnostic, ok := shared.DiagnosticFromError(err)
 	return ok && (diagnostic.Code == shared.DiagnosticStateNotReady || diagnostic.Code == shared.DiagnosticResourceConflict)
