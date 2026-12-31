@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -70,6 +71,7 @@ func TestIAPPriceSchedulesCreate_TierUsesIAPPricePoints(t *testing.T) {
 			],
 			"links":{"next":""}
 		}`))
+	registerNoIAPPriceSchedule(reg, "9000000003")
 	reg.Register(asctest.POST("/v1/inAppPurchasePriceSchedules").JSONBody(`{"data":{"type":"inAppPurchasePriceSchedules","relationships":{"inAppPurchase":{"data":{"type":"inAppPurchases","id":"9000000003"}},"baseTerritory":{"data":{"type":"territories","id":"USA"}},"manualPrices":{"data":[{"type":"inAppPurchasePrices","id":"${local-manual-price-1}"}]}}},"included":[{"type":"inAppPurchasePrices","id":"${local-manual-price-1}","attributes":{"startDate":"2026-03-01"},"relationships":{"inAppPurchaseV2":{"data":{"type":"inAppPurchases","id":"9000000003"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"iap-pp-2"}}}}]}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1","attributes":{}}}`))
 
@@ -99,6 +101,7 @@ func TestIAPPriceSchedulesCreateUsesCanonicalErrorPrefix(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
+	registerNoIAPPriceSchedule(reg, "9000000003")
 	reg.Register(asctest.POST("/v1/inAppPurchasePriceSchedules").JSONBody(`{"data":{"type":"inAppPurchasePriceSchedules","relationships":{"inAppPurchase":{"data":{"type":"inAppPurchases","id":"9000000003"}},"baseTerritory":{"data":{"type":"territories","id":"USA"}},"manualPrices":{"data":[{"type":"inAppPurchasePrices","id":"${local-manual-price-1}"}]}}},"included":[{"type":"inAppPurchasePrices","id":"${local-manual-price-1}","attributes":{},"relationships":{"inAppPurchaseV2":{"data":{"type":"inAppPurchases","id":"9000000003"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"PP1"}}}}]}`),
 		asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_ERROR","title":"boom"}]}`))
 
@@ -131,7 +134,7 @@ func TestPriceScheduleCreateReportsALostReplyAsUnknown(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "0")
 			writes := 0
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appPriceSchedule" {
+				if req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "riceSchedule") {
 					return nil, context.DeadlineExceeded
 				}
 				if req.Method != http.MethodPost || !strings.HasSuffix(req.URL.Path, "riceSchedules") {
@@ -158,6 +161,7 @@ func TestIAPPriceSchedulesCreateKeepsPricesConflictUnexplained(t *testing.T) {
 	body := readPricingScheduleConflictFixture(t, "start_date_past.json")
 	reg := asctest.NewRegistry(t)
 	reg.Install()
+	registerNoIAPPriceSchedule(reg, "9000000003")
 	reg.Register(asctest.POST("/v1/inAppPurchasePriceSchedules"), asctest.JSON(http.StatusConflict, body))
 
 	_, _, err := runCommand(t, []string{
@@ -203,6 +207,8 @@ func TestIAPPriceSchedulesCreateRefreshesContextAfterTierResolution(t *testing.T
 				Body:       io.NopCloser(strings.NewReader(body)),
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
+		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/iapPriceSchedule"):
+			return asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)(req)
 		case req.Method == http.MethodPost && strings.Contains(req.URL.Path, "/inAppPurchasePriceSchedules"):
 			deadline, ok := req.Context().Deadline()
 			if !ok {
@@ -255,5 +261,39 @@ func TestIAPPriceSchedulesCreateRefreshesContextAfterTierResolution(t *testing.T
 	}
 	if !strings.Contains(stdout, `"id":"sched-1"`) {
 		t.Fatalf("expected schedule output, got %q", stdout)
+	}
+}
+
+func registerNoIAPPriceSchedule(reg *asctest.Registry, iapID string) {
+	reg.Register(asctest.GET("/v2/inAppPurchases/"+iapID+"/iapPriceSchedule"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`))
+}
+
+func TestIAPPriceSchedulesCreateNamesThePricesItLeavesOut(t *testing.T) {
+	price := func(territory, startDate, endDate string) string {
+		return fmt.Sprintf(`{"type":"inAppPurchasePrices","id":"price-%s%s","attributes":{"startDate":%s,"endDate":%s,"manual":true},"relationships":{"territory":{"data":{"type":"territories","id":"%s"}}}}`, territory, strings.Trim(startDate, `"`), startDate, endDate, territory)
+	}
+	const later = `"2099-03-01"`
+	for _, test := range []struct {
+		name, included, want string
+	}{
+		{"scheduled and manual", price("USA", "null", later) + "," + price("USA", later, "null") + "," + price("DEU", "null", "null") + "," + price("FRA", "null", `"2020-01-01"`), "leaves out 1 scheduled price (USA from 2099-03-01) and 1 manual price (DEU) that the old one had"},
+		{"only the replaced base price", price("USA", "null", "null"), ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v2/inAppPurchases/9000000003/iapPriceSchedule", "include=manualPrices", "limit[manualPrices]=50"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"},"included":[`+test.included+`],"links":{}}`))
+			reg.Register(asctest.POST("/v1/inAppPurchasePriceSchedules"), asctest.JSON(http.StatusCreated, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"}}`))
+
+			_, stderr, err := runCommand(t, []string{"iap", "pricing", "schedules", "create", "--iap-id", "9000000003", "--base-territory", "USA", "--prices", "PP1"})
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if (test.want == "" && stderr != "") || !strings.Contains(stderr, test.want) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.want)
+			}
+		})
 	}
 }
