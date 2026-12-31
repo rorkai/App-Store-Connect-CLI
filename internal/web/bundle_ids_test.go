@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -292,6 +293,39 @@ func newSyncAppClipBundleIDTestServer(t *testing.T, getBody string, patchCount *
 		return http.DefaultTransport.RoundTrip(rewritten)
 	})
 	return &Client{httpClient: &http.Client{Transport: transport}}
+}
+
+func TestSyncAppClipBundleIDCapabilityChecksPatchAnswer(t *testing.T) {
+	answer := func(enabled, parent string) string {
+		return `{"data":{"id":"clip-bundle","type":"bundleIds"},"included":[{"id":"push","type":"bundleIdCapabilities",` +
+			`"attributes":{"enabled":` + enabled + `},"relationships":{"capability":{"data":{"type":"capabilities","id":"PUSH_NOTIFICATIONS"}}` + parent + `}}]}`
+	}
+	parent := func(id string) string { return `,"parentBundleId":{"data":{"type":"bundleIds","id":"` + id + `"}}` }
+	for _, tc := range []struct {
+		name, answer string
+		wantErr      bool
+	}{
+		{"still off", answer("false", parent("parent-bundle")), true},
+		{"other parent", answer("true", parent("old-parent")), true},
+		{"saved", answer("true", parent("parent-bundle")), false},
+		{"parent left out", answer("true", ""), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				body := `{"data":{"id":"clip-bundle","type":"bundleIds"}}`
+				if r.Method == http.MethodPatch {
+					body = tc.answer
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}}
+			_, err := client.SyncAppClipBundleIDCapability(context.Background(), AppClipBundleIDCapabilitySyncRequest{
+				BundleID: "clip-bundle", ParentBundleID: "parent-bundle", Capability: "PUSH_NOTIFICATIONS", Enabled: true,
+			})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("error = %v, want error %t", err, tc.wantErr)
+			}
+		})
+	}
 }
 
 const syncedAppClipBundleIDGetBody = `{

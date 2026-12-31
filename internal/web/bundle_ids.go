@@ -191,12 +191,42 @@ func (c *Client) SyncAppClipBundleIDCapability(ctx context.Context, req AppClipB
 	}
 
 	payload := buildAppClipBundleIDCapabilityPatchRequest(current, existing, req)
-	if _, err := c.doIrisV1Request(ctx, http.MethodPatch, fmt.Sprintf("/bundleIds/%s", url.PathEscape(req.BundleID)), payload); err != nil {
+	body, err = c.doIrisV1Request(ctx, http.MethodPatch, fmt.Sprintf("/bundleIds/%s", url.PathEscape(req.BundleID)), payload)
+	if err != nil {
 		return nil, err
+	}
+	if appClipBundleIDSyncContradicted(body, req) {
+		return nil, fmt.Errorf("the answer to the update of Bundle ID %s does not show %s with the requested state, parent, and settings; the App ID may still have changed, which invalidates its provisioning profiles; check it with asc web bundle-ids view --bundle-id %s", req.BundleID, req.Capability, req.BundleID)
 	}
 	result.Changed = true
 	result.Status = "synced"
 	return result, nil
+}
+
+// appClipBundleIDSyncContradicted reports whether the answer to a write lists
+// the capability, but no record of it agrees with the request. Parts that the
+// answer leaves out contradict nothing.
+func appClipBundleIDSyncContradicted(body []byte, req AppClipBundleIDCapabilitySyncRequest) bool {
+	var updated webBundleIDResponse
+	if err := json.Unmarshal(body, &updated); err != nil {
+		return false
+	}
+	contradicted := false
+	for _, capability := range currentBundleIDCapabilities(updated) {
+		if capability.capabilityID() != req.Capability {
+			continue
+		}
+		_, hasEnabled := capability.Attributes["enabled"].(bool)
+		parent := capability.parentBundleID()
+		settings, hasSettings := capability.settings()
+		if (!hasEnabled || capability.enabled() == req.Enabled) &&
+			(parent == "" || parent == req.ParentBundleID) &&
+			(!hasSettings || !req.SettingsProvided || requestedSettingsApplied(req.Settings, settings)) {
+			return false
+		}
+		contradicted = true
+	}
+	return contradicted
 }
 
 // appClipBundleIDCapabilityAlreadySynced reports whether the current graph

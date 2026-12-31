@@ -116,6 +116,7 @@ Examples:
 			}
 			persistDeveloperPortalSessionWith(d, session)
 
+			warnFirstPagePagingTotal(d, result, len(result.Data))
 			return d.PrintOutputWithRenderers(
 				result,
 				*output.Output,
