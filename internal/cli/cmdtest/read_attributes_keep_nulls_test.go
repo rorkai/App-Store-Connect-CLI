@@ -200,7 +200,7 @@ func TestReadCommandsPrintAppleNullAndEmptyAttributes(t *testing.T) {
 func TestReviewsSummarizationsPrintsOnlyWhatAppleSent(t *testing.T) {
 	const resource = `{"type":"customerReviewSummarizations","id":"sum-1","attributes":{"text":"Useful app"},"links":{"self":"https://api.appstoreconnect.apple.com/v1/customerReviewSummarizations/sum-1"}}`
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/100000001/customerReviewSummarizations"), asctest.JSON(http.StatusOK, `{"data":[`+resource+`],"links":{}}`))
+	reg.Register(asctest.GET("/v1/apps/100000001/customerReviewSummarizations", "filter[platform]=IOS", "fields[customerReviewSummarizations]=text"), asctest.JSON(http.StatusOK, `{"data":[`+resource+`],"links":{}}`))
 	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "reviews", "summarizations", "--app", "100000001", "--platform", "IOS", "--fields", "text", "--output", "json")
 	if err != nil || !strings.Contains(stdout, resource) {
 		t.Fatalf("err=%v stdout=%s, want the resource as Apple sent it: %s", err, stdout, resource)
