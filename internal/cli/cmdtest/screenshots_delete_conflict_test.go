@@ -185,9 +185,8 @@ func TestScreenshotsUploadSetConflictNamesOwningVersion(t *testing.T) {
 			sets, create := "", "/v1/appScreenshotSets"
 			if test.setThere {
 				sets, create = `{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}`, "/v1/appScreenshots"
-				for _, path := range []string{"/v1/appScreenshotSets/set-1/appScreenshots", "/v1/appScreenshotSets/set-1/relationships/appScreenshots"} {
-					reg.Register(asctest.GET(path, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
-				}
+				reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/appScreenshots"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
+				reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/relationships/appScreenshots", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
 			}
 			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-116/appScreenshotSets"),
 				asctest.JSON(http.StatusOK, `{"data":[`+sets+`],"links":{"self":"x"}}`))

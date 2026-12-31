@@ -1289,8 +1289,13 @@ func isScreenshotStateError(err error, replace bool) bool {
 // gets a line of its own.
 func explainScreenshotUploadVersion(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID string, err error) error {
 	explained := withScreenshotVersionFacts(ctx, client, "Localization "+localizationID, localizationID, err)
-	if hinted, ok := errors.AsType[*shared.HintedError](explained); ok && explained != err && shared.IsPrintedToStderr(err) {
-		fmt.Fprintln(d.IO.ErrOut, "Hint: "+shared.SanitizeTerminal(strings.ReplaceAll(hinted.Hint, "\n", " ")))
+	_, hintedBefore := errors.AsType[*shared.HintedError](err)
+	if hinted, ok := errors.AsType[*shared.HintedError](explained); ok && !hintedBefore && shared.IsPrintedToStderr(err) {
+		lines := strings.Split(hinted.Hint, "\n")
+		for index := range lines {
+			lines[index] = shared.SanitizeTerminal(lines[index])
+		}
+		fmt.Fprintln(d.IO.ErrOut, "Hint: "+strings.Join(lines, "\n"))
 	}
 	return explained
 }
