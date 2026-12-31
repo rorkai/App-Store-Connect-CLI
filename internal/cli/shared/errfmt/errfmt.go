@@ -556,18 +556,19 @@ const (
 )
 
 var (
-	subscriptionVersionUnmodifiableNextStep      = versionUnmodifiableNextStep("subscription", "asc subscriptions versions", "--subscription-id SUBSCRIPTION_ID", "subscriptionVersion")
-	iapVersionUnmodifiableNextStep               = versionUnmodifiableNextStep("in-app purchase", "asc iap versions", "--iap-id IAP_ID", "inAppPurchaseVersion")
-	subscriptionGroupVersionUnmodifiableNextStep = versionUnmodifiableNextStep("subscription group", "asc subscriptions groups versions", "--group-id GROUP_ID", "subscriptionGroupVersion")
+	subscriptionVersionUnmodifiableNextStep      = versionUnmodifiableNextStep("subscription", "asc subscriptions versions", "--subscription-id SUBSCRIPTION_ID", "subscriptionVersion", "It may become editable once that item is removed.")
+	iapVersionUnmodifiableNextStep               = versionUnmodifiableNextStep("in-app purchase", "asc iap versions", "--iap-id IAP_ID", "inAppPurchaseVersion", "Remove that item with `asc review items remove --id ITEM_ID --confirm`, edit the version, then add it again.")
+	subscriptionGroupVersionUnmodifiableNextStep = versionUnmodifiableNextStep("subscription group", "asc subscriptions groups versions", "--group-id GROUP_ID", "subscriptionGroupVersion", "It may become editable once that item is removed.")
 )
 
 // versionUnmodifiableNextStep covers every state, because Apple's code does not
 // say which one the version is in. A product has one version in progress at a
-// time, so creating another is right only when none is.
-func versionUnmodifiableNextStep(product, versions, owner, item string) string {
+// time, so creating another is right only when none is. That removing the review
+// item unlocks the version is proven for in-app purchases only.
+func versionUnmodifiableNextStep(product, versions, owner, item, removeItem string) string {
 	return "This " + product + " version can no longer be edited. List all versions with `" + versions + " list " + owner + "` and go by their state. " +
 		"PREPARE_FOR_SUBMISSION: edit that version. " +
-		"READY_FOR_REVIEW: it is in a review submission; find it with `asc review submissions-list --app APP_ID` and `asc review items list --submission SUBMISSION_ID --include " + item + "`. It may become editable once that item is removed. " +
+		"READY_FOR_REVIEW: it is in a review submission; find it with `asc review submissions-list --app APP_ID` and `asc review items list --submission SUBMISSION_ID --include " + item + "`. " + removeItem + " " +
 		"WAITING_FOR_REVIEW or IN_REVIEW: wait for the review. " +
 		"If none is in progress, create the next version with `" + versions + " create " + owner + "`."
 }
