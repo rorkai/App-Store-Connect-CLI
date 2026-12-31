@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // RedactedValuePlaceholder marks a secret that was withheld from output. It is
 // a presentation marker and must be rejected at credential mutation boundaries
 // so exported redacted output cannot overwrite a real credential.
 const RedactedValuePlaceholder = "(redacted)"
+
+// RedactedPlanValue marks a withheld secret in metadata plans. Saved plans and
+// their approvals hold this text, so it stays as it is.
+const RedactedPlanValue = "<redacted>"
 
 // RedactSecret returns the placeholder for any non-empty secret and leaves the
 // empty value untouched so absent fields stay absent in rendered output. The
@@ -22,8 +27,22 @@ func RedactSecret(value string) string {
 	return RedactedValuePlaceholder
 }
 
+// DemoPasswordInput returns a password given on the command line as it is sent.
+// Spaces can belong to a password; only a line ending left by a file or a shell
+// variable is dropped.
+func DemoPasswordInput(value string) string {
+	return strings.TrimRight(value, "\r\n")
+}
+
+// IsRedactedValue reports a value that asc prints in place of a secret: the
+// placeholder of command output, or the one of metadata plans.
+func IsRedactedValue(value string) bool {
+	value = strings.TrimSpace(value)
+	return value == RedactedValuePlaceholder || value == RedactedPlanValue
+}
+
 func validateSecretMutationValue(value *string) error {
-	if value != nil && *value == RedactedValuePlaceholder {
+	if value != nil && IsRedactedValue(*value) {
 		return fmt.Errorf("demo account password is the redaction placeholder; provide the actual password or omit the field")
 	}
 	return nil
