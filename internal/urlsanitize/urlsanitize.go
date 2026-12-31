@@ -86,8 +86,8 @@ func SanitizeURLForLog(rawURL string, signedKeys, sensitiveKeys map[string]struc
 		return ""
 	}
 	parsedURL, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
+	if err != nil || parsedURL.Opaque != "" {
+		return RedactedPlaceholder
 	}
 	if parsedURL.User != nil {
 		parsedURL.User = url.User("[REDACTED]")
