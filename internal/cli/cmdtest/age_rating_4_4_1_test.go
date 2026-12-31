@@ -90,7 +90,7 @@ func TestAgeRatingEditChecksDirectIDAgainstTheSelectedApp(t *testing.T) {
 			t.Run(test.name+" "+id, func(t *testing.T) {
 				t.Setenv("ASC_APP_ID", test.envApp)
 				reg := asctest.NewRegistry(t)
-				reg.Register(asctest.GET("/v1/apps/100000001/appInfos"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`))
+				reg.Register(asctest.GET("/v1/apps/100000001/appInfos", "fields[appInfos]=state", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`))
 				reg.Register(asctest.GET("/v1/appInfos/info-1/ageRatingDeclaration"), asctest.JSON(http.StatusOK, `{"data":{"type":"ageRatingDeclarations","id":"age-441","attributes":{}}}`))
 				if owned {
 					reg.Register(asctest.PATCH("/v1/ageRatingDeclarations/age-441"), asctest.JSON(http.StatusOK, `{"data":{"type":"ageRatingDeclarations","id":"age-441","attributes":{"gambling":true}}}`))
