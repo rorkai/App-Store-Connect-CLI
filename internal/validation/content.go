@@ -218,15 +218,17 @@ func findContentMatches(value, locale string, patterns []*regexp.Regexp) []strin
 // shouldReportContentMatch requires marker punctuation for TODO because the
 // same uppercase word is ordinary localized copy and can be a product name.
 // TBD and FIXME remain unambiguous standalone markers. In Spanish and
-// Portuguese, TODO after another word is the word for "everything", as in
-// "ORGANIZA TODO: tareas y notas".
+// Portuguese, TODO that ends an all-capitals clause is the word for
+// "everything", as in "ORGANIZA TODO: tareas y notas".
 func shouldReportContentMatch(value, locale string, location contentMatch, phrase string) bool {
 	if phrase != "TODO" {
 		return true
 	}
 	if strings.HasPrefix(locale, "es") || strings.HasPrefix(locale, "pt") {
-		before := strings.TrimRight(value[:location.start], " \u00a0")
-		if previous, _ := utf8.DecodeLastRuneInString(before); before != "" && isContentTokenRune(previous) {
+		clause := value[strings.LastIndexAny(value[:location.start], "\n.,:;!?")+1 : location.start]
+		words := strings.Fields(clause)
+		if len(words) > 0 && strings.IndexFunc(clause, unicode.IsLower) < 0 &&
+			strings.IndexFunc(words[len(words)-1], func(r rune) bool { return !unicode.IsUpper(r) }) < 0 {
 			return false
 		}
 	}
