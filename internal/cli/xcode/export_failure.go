@@ -14,19 +14,23 @@ var (
 		hint    shared.JSONHint
 	}{
 		{
-			&lazyregexp.Regexp{Expr: `^No profiles for '([A-Za-z0-9.-]+)' were found|requires a provisioning profile`},
+			&lazyregexp.Regexp{Expr: `^No profiles for '([A-Za-z0-9.-]+)' were found`},
 			"`asc profiles local list` shows the profiles installed on this Mac. To download the profile of an app, run `asc signing fetch --bundle-id BUNDLE_ID --profile-type PROFILE_TYPE --output ./signing`, and install the file with `asc profiles local install --path FILE`.",
 		},
 		{
 			&lazyregexp.Regexp{Expr: `^No ".+" profiles for team '.+' matching '.+' are installed`},
-			"The export options name a profile that is not installed on this Mac. Find it with `asc profiles list --name PROFILE_NAME` and install it with `asc profiles local install --id PROFILE_ID`, or name an installed profile from `asc profiles local list` in the export options.",
+			"The export options name a profile that is not installed on this Mac. Find it with `asc profiles list --name PROFILE_NAME`, or by the uuid field of `asc profiles list --paginate`, and install it with `asc profiles local install --id PROFILE_ID`, or name an installed profile from `asc profiles local list` in the export options.",
 		},
 		{
-			&lazyregexp.Regexp{Expr: `^No signing certificate ".+" found|^Signing certificate ".+" is not valid for code signing`},
+			&lazyregexp.Regexp{Expr: `^".+" requires a provisioning profile`},
+			"With manual signing, provisioningProfiles in the export options must map each bundle ID of the app and its extensions to a profile. `asc profiles local list` shows the profiles installed on this Mac.",
+		},
+		{
+			&lazyregexp.Regexp{Expr: `^No signing certificate ".+" found|^Signing certificate ".+" is not valid for code signing|^Provisioning profile ".+" doesn't include any certificate for which`},
 			"The certificate must be valid and be in a keychain of this Mac together with its private key. `asc certificates list` shows the certificates of the team. For an iOS App Store or ad hoc export with a .p12 file and its profile, `asc signing run` makes them available to one command; see `asc signing run --help`.",
 		},
 		{
-			&lazyregexp.Regexp{Expr: `^Provisioning profile ".+" (?:doesn't include any certificate|belongs to team|has app ID|expired on)`},
+			&lazyregexp.Regexp{Expr: `^Provisioning profile ".+" (?:belongs to team|has app ID|expired on)`},
 			"`asc profiles local list` shows the bundle ID, team, and expiration date of the profiles installed on this Mac. To download the current profile of an app, run `asc signing fetch --bundle-id BUNDLE_ID --profile-type PROFILE_TYPE --output ./signing`, and install the file with `asc profiles local install --path FILE`.",
 		},
 		{
