@@ -2031,3 +2031,57 @@ func TestRun_RepeatedSubWorkflowDoesNotReuseEarlierOutputs(t *testing.T) {
 		t.Errorf("ledger = %q, want the first call's output once", got)
 	}
 }
+
+func TestRun_NestedSubWorkflowOutputsBelongToOneCall(t *testing.T) {
+	ledger := filepath.Join(t.TempDir(), "ledger")
+	def, _ := loadWorkflowForRetryTest(t, fmt.Sprintf(`{
+		"env": {"LEDGER": %q, "ID": "caller"},
+		"workflows": {
+			"bare": {"steps": [
+				{"workflow": "one", "with": {"LOOKUP": "1", "ID": "first"}},
+				{"workflow": "one", "with": {"LOOKUP": "0"}}
+			]},
+			"found": {"steps": [
+				{"workflow": "find"},
+				{"workflow": "one", "with": {"LOOKUP": "0"}}
+			]},
+			"one": {"steps": [
+				{"workflow": "find", "if": "LOOKUP"},
+				"echo ${steps.lookup.ID} >> \"$LEDGER\""
+			]},
+			"find": {"steps": [
+				{"name": " lookup ", "run": "echo '{\"id\":\"'$ID'\"}'", "outputs": {"ID": "$.id"}}
+			]}
+		}
+	}`, ledger))
+
+	if _, err := Run(context.Background(), def, runOpts("bare")); err == nil || !strings.Contains(err.Error(), "one step 2") {
+		t.Errorf("second call without a lookup: err = %v, want its missing output", err)
+	}
+	if _, err := Run(context.Background(), def, runOpts("found")); err != nil {
+		t.Errorf("call after the caller's own lookup: %v", err)
+	}
+	if got, want := readFileOrEmpty(t, ledger), "first\ncaller\n"; got != want {
+		t.Errorf("ledger = %q, want %q", got, want)
+	}
+}
+
+func TestRun_UnsavedFinishedStepOffersNoResume(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.ToSlash(filepath.Join(dir, "runs"))
+	def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{"env": {"STATE": %q}, "workflows": {"ship": {"steps": [
+		"true",
+		"mv \"$STATE\" \"$STATE.old\" && echo full > \"$STATE\""
+	]}}}`, state))
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = state
+
+	result, err := Run(context.Background(), def, opts)
+	if err == nil {
+		t.Fatal("expected the unsaved step to fail the run")
+	}
+	if result.Recoverable || result.Resume != nil || !result.Terminal || !strings.Contains(result.TerminalReason, "could not be saved") {
+		t.Errorf("a resume would repeat step 2, got %+v", result)
+	}
+}
