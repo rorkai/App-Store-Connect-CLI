@@ -252,6 +252,25 @@ func TestVideoPreviewsUploadVersionStaysInsidePath(t *testing.T) {
 	}
 }
 
+// A file that is gone when its turn comes must not cost a full set a preview.
+func TestVideoPreviewsUploadVersionKeepsAFullSetWhenAFileIsGone(t *testing.T) {
+	fake := &previewVersionFake{t: t, sets: map[string][]string{"ja": {"old-1", "old-2", "old-3"}}, onSetRead: func(dir string) {
+		if err := os.Remove(filepath.Join(dir, "ja", "intro.mov")); err != nil {
+			t.Error(err)
+		}
+	}}
+	receipt, _, err := fake.upload(t, "--replace", "--confirm")
+	if err == nil || !strings.Contains(err.Error(), "upload locale ja") || !strings.Contains(err.Error(), "previews still in the set: old-1, old-2, old-3") {
+		t.Fatalf("err = %v, want a failure for ja that names the kept previews", err)
+	}
+	if !slices.Equal(fake.sets["ja"], []string{"old-1", "old-2", "old-3"}) || !slices.Equal(fake.sets["en-US"], []string{"new-en-US"}) {
+		t.Fatalf("sets = %v, want ja unchanged and en-US uploaded", fake.sets)
+	}
+	if ja := receipt.Localizations[len(receipt.Localizations)-1]; ja.Locale != "ja" || ja.Failed != 1 || len(ja.Failures) != 1 {
+		t.Fatalf("ja = %+v, want its file reported as failed", ja)
+	}
+}
+
 func TestVideoPreviewsUploadVersionFlags(t *testing.T) {
 	nested := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(nested, "en-US", "ipad"), 0o755); err != nil {
