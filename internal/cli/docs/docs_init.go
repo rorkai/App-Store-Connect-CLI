@@ -87,8 +87,9 @@ Examples:
 
 // initReference generates ASC.md in the target repo and links agent files.
 // Every validation, including the symlink containment checks on the ASC.md
-// destination and the agent files, runs before the first write, so a failed
-// init leaves the repository untouched.
+// destination and the agent files, runs before the first write. ASC.md is
+// written last, and a write that still fails restores the agent files, so a
+// plain rerun starts over.
 func initReference(d *shared.Deps, opts InitOptions) (InitResult, error) {
 	targetPath, linkRoot, err := resolveOutputPath(d, opts.Path)
 	if err != nil {
@@ -100,6 +101,11 @@ func initReference(d *shared.Deps, opts InitOptions) (InitResult, error) {
 		return InitResult{}, err
 	}
 	defer ascPlan.root.Close()
+	if ascPlan.symlink || opts.Link {
+		if err := checkNotAgentFile(ascPlan); err != nil {
+			return InitResult{}, err
+		}
+	}
 
 	linkPlan := agentLinkPlan{}
 	if opts.Link {
@@ -118,14 +124,13 @@ func initReference(d *shared.Deps, opts InitOptions) (InitResult, error) {
 		return InitResult{}, err
 	}
 
-	created, overwritten, err := writeASCReference(ascPlan)
-	if err != nil {
-		return InitResult{}, err
-	}
-
 	linked, err := applyAgentFileLinks(linkPlan)
 	if err != nil {
 		return InitResult{}, err
+	}
+	created, overwritten, err := writeASCReference(ascPlan)
+	if err != nil {
+		return InitResult{}, errors.Join(err, restoreAgentFiles(linkPlan, len(linkPlan.updates)))
 	}
 
 	return InitResult{
@@ -245,6 +250,32 @@ type ascReferencePlan struct {
 	name   string
 	exists bool
 	perm   os.FileMode
+	// symlink reports that ASC.md is a symlink and name is its target.
+	symlink bool
+}
+
+// checkNotAgentFile refuses to write ASC.md over the repository's agent
+// instructions, which happens when one of them is a symlink to the other.
+func checkNotAgentFile(plan ascReferencePlan) error {
+	target, err := os.Lstat(filepath.Join(plan.root.Path(), plan.name))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{"AGENTS.md", "Agents.md", "CLAUDE.md"} {
+		// An entry that leads out of the repository can't be the ASC.md target,
+		// which was already checked to be inside it.
+		resolved, err := resolveContainedDocsEntry(plan.root, name)
+		if err != nil {
+			continue
+		}
+		if info, err := os.Lstat(filepath.Join(plan.root.Path(), resolved)); err == nil && os.SameFile(info, target) {
+			return fmt.Errorf("%s and %s are the same file, so writing %s would replace your agent instructions; remove the symlink first", ascReferenceFile, name, ascReferenceFile)
+		}
+	}
+	return nil
 }
 
 // planASCReference validates the ASC.md destination without writing anything.
@@ -267,7 +298,7 @@ func planASCReference(rootDir, path string, force bool) (ascReferencePlan, error
 	// Lstat, not Stat, so a dangling symlink still counts as an existing entry.
 	// A final symlink may be followed only after proving that its physical target
 	// is still a regular file beneath the repository root.
-	exists := false
+	exists, symlink := false, false
 	perm := defaultDocsFileMode
 	if info, err := os.Lstat(path); err == nil {
 		exists = true
@@ -275,6 +306,7 @@ func planASCReference(rootDir, path string, force bool) (ascReferencePlan, error
 			// Preserve the operator's chosen mode when replacing the file.
 			perm = info.Mode().Perm()
 		} else if info.Mode()&os.ModeSymlink != 0 {
+			symlink = true
 			name, err = root.ResolveContainedFinalSymlink(name)
 			if err != nil {
 				return ascReferencePlan{}, fmt.Errorf("%w: ASC.md target is not contained: %w", rootfs.ErrSymlink, err)
@@ -307,7 +339,7 @@ func planASCReference(rootDir, path string, force bool) (ascReferencePlan, error
 	}
 
 	keep = true
-	return ascReferencePlan{root: root, name: name, exists: exists, perm: perm}, nil
+	return ascReferencePlan{root: root, name: name, exists: exists, perm: perm, symlink: symlink}, nil
 }
 
 func writeASCReference(plan ascReferencePlan) (bool, bool, error) {
@@ -329,6 +361,7 @@ func writeASCReference(plan ascReferencePlan) (bool, bool, error) {
 // agentFileUpdate is one planned agent-file rewrite.
 type agentFileUpdate struct {
 	name        string
+	original    string
 	content     string
 	perm        os.FileMode
 	reportPaths []string
@@ -370,12 +403,13 @@ func planAgentFileLinks(rootDir string, relRef string) (agentLinkPlan, error) {
 		return agentLinkPlan{}, err
 	}
 	if agentsFound {
+		original := agentsContent
 		agentsContent, agentsChanged, err := planAgentsLinkContent(agentsContent, relRef)
 		if err != nil {
 			return agentLinkPlan{}, err
 		}
 		if agentsChanged {
-			update, err := plannedAgentFileUpdate(rootDir, agentsTarget, agentsContent)
+			update, err := plannedAgentFileUpdate(rootDir, agentsTarget, original, agentsContent)
 			if err != nil {
 				return agentLinkPlan{}, err
 			}
@@ -394,6 +428,7 @@ func planAgentFileLinks(rootDir string, relRef string) (agentLinkPlan, error) {
 		return agentLinkPlan{}, err
 	}
 	if claudeFound {
+		original := claudeContent
 		claudeContent, claudeChanged, err := planClaudeLinkContent(claudeContent, relRef)
 		if err != nil {
 			return agentLinkPlan{}, err
@@ -401,7 +436,7 @@ func planAgentFileLinks(rootDir string, relRef string) (agentLinkPlan, error) {
 		if claudeChanged {
 			update, ok := pending[claudeTarget]
 			if !ok {
-				update, err = plannedAgentFileUpdate(rootDir, claudeTarget, claudeContent)
+				update, err = plannedAgentFileUpdate(rootDir, claudeTarget, original, claudeContent)
 				if err != nil {
 					return agentLinkPlan{}, err
 				}
@@ -507,8 +542,8 @@ func readPendingAgentFile(root rootfs.Root, pending map[string]agentFileUpdate, 
 // plannedAgentFileUpdate records the rewrite along with the file's current
 // mode, so applying the plan preserves the operator's chosen permissions. The
 // rooted read that produced content already rejected symlinked entries.
-func plannedAgentFileUpdate(rootDir, name, content string) (agentFileUpdate, error) {
-	update := agentFileUpdate{name: name, content: content, perm: defaultDocsFileMode}
+func plannedAgentFileUpdate(rootDir, name, original, content string) (agentFileUpdate, error) {
+	update := agentFileUpdate{name: name, original: original, content: content, perm: defaultDocsFileMode}
 	info, err := os.Lstat(filepath.Join(rootDir, name))
 	switch {
 	case err == nil:
@@ -521,11 +556,23 @@ func plannedAgentFileUpdate(rootDir, name, content string) (agentFileUpdate, err
 	return update, nil
 }
 
+// restoreAgentFiles puts back the first count agent files after a later write
+// failed.
+func restoreAgentFiles(plan agentLinkPlan, count int) error {
+	var errs []error
+	for _, update := range plan.updates[:count] {
+		if err := plan.root.WriteFilePreservingMode(update.name, []byte(update.original), update.perm); err != nil {
+			errs = append(errs, fmt.Errorf("restore %s: %w", update.name, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 func applyAgentFileLinks(plan agentLinkPlan) ([]string, error) {
 	linked := []string{}
-	for _, update := range plan.updates {
+	for i, update := range plan.updates {
 		if err := plan.root.WriteFilePreservingMode(update.name, []byte(update.content), update.perm); err != nil {
-			return nil, err
+			return nil, errors.Join(err, restoreAgentFiles(plan, i))
 		}
 		for _, reportPath := range update.reportPaths {
 			linked = append(linked, filepath.Join(plan.rootDir, reportPath))
@@ -619,8 +666,12 @@ func planClaudeLinkContent(content string, relRef string) (string, bool, error) 
 }
 
 func isAgentsReferenceLine(line string) bool {
-	return strings.HasPrefix(line, "See `") &&
-		strings.HasSuffix(line, "` for the command catalog and workflows.")
+	ref, found := strings.CutPrefix(line, "See `")
+	if !found {
+		return false
+	}
+	ref, found = strings.CutSuffix(ref, "` for the command catalog and workflows.")
+	return found && strings.EqualFold(filepath.Base(ref), ascReferenceFile)
 }
 
 func isASCReferenceDirective(line string) bool {

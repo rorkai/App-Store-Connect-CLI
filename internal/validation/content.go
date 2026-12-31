@@ -115,6 +115,11 @@ type contentMatch struct {
 	end   int
 }
 
+// LocalizationContentChecks returns the content findings for localized text.
+func LocalizationContentChecks(versionLocs []VersionLocalization, appInfoLocs []AppInfoLocalization) []CheckResult {
+	return contentChecks(versionLocs, appInfoLocs)
+}
+
 func contentChecks(versionLocs []VersionLocalization, appInfoLocs []AppInfoLocalization) []CheckResult {
 	fields := make([]contentField, 0, len(versionLocs)*4+len(appInfoLocs)*2)
 
@@ -148,7 +153,7 @@ func contentChecks(versionLocs []VersionLocalization, appInfoLocs []AppInfoLocal
 			if field.field == "keywords" && rule.keywordPatterns != nil {
 				patterns = rule.keywordPatterns
 			}
-			matches := findContentMatches(field.value, patterns)
+			matches := findContentMatches(field.value, field.locale, patterns)
 			if len(matches) == 0 {
 				continue
 			}
@@ -176,7 +181,7 @@ func contentFieldWith(base contentField, field string, label string, value strin
 }
 
 // findContentMatches returns distinct normalized phrases in source order.
-func findContentMatches(value string, patterns []*regexp.Regexp) []string {
+func findContentMatches(value, locale string, patterns []*regexp.Regexp) []string {
 	ranges := make([]contentMatch, 0, 2)
 	for _, pattern := range patterns {
 		for _, location := range pattern.FindAllStringIndex(value, -1) {
@@ -197,7 +202,7 @@ func findContentMatches(value string, patterns []*regexp.Regexp) []string {
 	matches := make([]string, 0, len(ranges))
 	for _, location := range ranges {
 		phrase := strings.Join(strings.Fields(value[location.start:location.end]), " ")
-		if !shouldReportContentMatch(value, location, phrase) {
+		if !shouldReportContentMatch(value, locale, location, phrase) {
 			continue
 		}
 		key := strings.ToLower(phrase)
@@ -212,8 +217,10 @@ func findContentMatches(value string, patterns []*regexp.Regexp) []string {
 
 // shouldReportContentMatch requires marker punctuation for TODO because the
 // same uppercase word is ordinary localized copy and can be a product name.
-// TBD and FIXME remain unambiguous standalone markers.
-func shouldReportContentMatch(value string, location contentMatch, phrase string) bool {
+// TBD and FIXME remain unambiguous standalone markers. In Spanish and
+// Portuguese, TODO that ends an all-capitals clause is the word for
+// "everything", as in "ORGANIZA TODO: tareas y notas".
+func shouldReportContentMatch(value, locale string, location contentMatch, phrase string) bool {
 	if phrase != "TODO" {
 		return true
 	}
@@ -224,9 +231,24 @@ func shouldReportContentMatch(value string, location contentMatch, phrase string
 			end += size
 			continue
 		}
-		return runeValue == ':' || runeValue == '\uff1a' || runeValue == '-' || runeValue == '\u2013' || runeValue == '\u2014'
+		return strings.ContainsRune(":\uff1a-\u2013\u2014", runeValue) && !endsUppercaseTodoClause(value[:location.start], locale)
 	}
 	return false
+}
+
+// endsUppercaseTodoClause reports whether TODO after before continues an
+// all-capitals Spanish or Portuguese clause on the same line.
+func endsUppercaseTodoClause(before, locale string) bool {
+	if !strings.HasPrefix(locale, "es") && !strings.HasPrefix(locale, "pt") {
+		return false
+	}
+	if index := strings.LastIndexAny(before, "\n\r\v\f\u0085\u2028\u2029.,:;!?\u00a1\u00bf\uff1a\u2013\u2014"); index >= 0 {
+		_, size := utf8.DecodeRuneInString(before[index:])
+		before = before[index+size:]
+	}
+	words := strings.Fields(before)
+	return len(words) > 0 && strings.IndexFunc(before, unicode.IsLower) < 0 &&
+		strings.IndexFunc(words[len(words)-1], func(r rune) bool { return !unicode.IsUpper(r) && !unicode.IsMark(r) }) < 0
 }
 
 func quoteContentMatches(matches []string) string {

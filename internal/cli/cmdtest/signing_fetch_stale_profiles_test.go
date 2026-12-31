@@ -353,18 +353,18 @@ func TestSigningFetchTableShowsStaleProfiles(t *testing.T) {
 }
 
 func TestSigningFetchDeleteStaleRejectsUnsupportedTypesBeforeRequests(t *testing.T) {
-	for name, extra := range map[string][]string{
-		"certificate type": {"--certificate-type", "NOT_A_TYPE"},
-		"profile type":     {"--profile-type", "NOT_A_PROFILE_TYPE"},
+	for _, test := range []struct{ flag, value, want string }{
+		{"--certificate-type", "NOT_A_TYPE", "--delete-stale-profiles:"},
+		{"--profile-type", "NOT_A_PROFILE_TYPE", "--profile-type must be a supported"},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(test.flag, func(t *testing.T) {
 			stub := startStaleProfilesStub(t, staleProfilesStubConfig{})
-			args := append([]string{"--delete-stale-profiles", "--confirm", "--output", t.TempDir()}, extra...)
+			args := append([]string{"--delete-stale-profiles", "--confirm", "--output", t.TempDir()}, test.flag, test.value)
 			code, stdout, stderr := runStaleSigningFetch(t, args...)
 			if code != rootcmd.ExitUsage {
 				t.Fatalf("exit code = %d, want %d (stderr %q)", code, rootcmd.ExitUsage, stderr)
 			}
-			if stdout != "" || !strings.Contains(stderr, "--delete-stale-profiles:") {
+			if stdout != "" || !strings.Contains(stderr, test.want) {
 				t.Fatalf("stdout = %q, stderr = %q", stdout, stderr)
 			}
 			if got := stub.snapshot(); len(got) != 0 {
