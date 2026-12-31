@@ -239,9 +239,14 @@ func manualExportOptionsAdvice(method string) string {
 		exportOptionsMethodDebugging:       "development",
 		exportOptionsMethodEnterprise:      "enterprise",
 	}[method]
-	return "write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: " +
+	advice := "write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: " +
 		"asc xcode signing plan --project APP.xcodeproj --profile APP.mobileprovision --export-method " + planMethod +
 		" --export-options-out ExportOptions.plist (repeat --profile for each extension)"
+	if method == exportOptionsMethodAppStoreConnect {
+		// The signing plan leaves out destination, which means a local export.
+		advice += "; for a direct upload, also add the destination key with the value upload to the file"
+	}
+	return advice
 }
 
 func normalizeExportOptionsGenerateOptions(opts ExportOptionsGenerateOptions) ExportOptionsGenerateOptions {

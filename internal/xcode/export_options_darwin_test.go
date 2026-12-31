@@ -236,6 +236,9 @@ func TestGenerateManualExportOptionsNamesSigningPlanForVisionOS(t *testing.T) {
 			!strings.Contains(err.Error(), "asc xcode signing plan --project APP.xcodeproj --profile APP.mobileprovision --export-method "+planMethod+" --export-options-out") {
 			t.Fatalf("%s: error = %v, want the signing plan command for %s", method, err, planMethod)
 		}
+		if strings.Contains(err.Error(), "for a direct upload") != (method == exportOptionsMethodAppStoreConnect) {
+			t.Fatalf("%s: error = %v, want upload advice only for app-store-connect", method, err)
+		}
 	}
 }
 
