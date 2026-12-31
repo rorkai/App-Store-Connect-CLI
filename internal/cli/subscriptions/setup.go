@@ -62,6 +62,7 @@ type subscriptionsSetupOptions struct {
 	RefreshTierCache          bool
 	Territories               []string
 	AllTerritories            bool
+	ExcludedTerritories       []string
 	AvailableInNewTerritories bool
 	EnableMonthlyCommitment   bool
 	NoVerify                  bool
@@ -193,6 +194,7 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 
 	territories := shared.OnceCSVFlag(fs, "territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
 	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
+	excludeTerritories := shared.BindExcludeTerritoriesFlag(fs)
 	availableInNewTerritories := &bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically when creating availability").value
 	enableMonthlyCommitment := &bindVisitedBoolFlag(fs, lastBool, "enable-monthly-commitment", "Also configure Monthly with 12-Month Commitment availability for ONE_YEAR subscriptions").value
 	noVerify := &bindVisitedBoolFlag(fs, lastBool, "no-verify", "Skip post-create readback verification for faster execution").value
@@ -237,6 +239,7 @@ version-scoped localization commands.
 Examples:
   asc subscriptions setup --app "APP_ID" --group-reference-name "Pro" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --price "2.99" --price-territory "United States" --territories "US,Canada" --review-screenshot "./review.png" --no-verify
   asc subscriptions setup --group-id "GROUP_ID" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --all-territories --available-in-new-territories --no-verify
+  asc subscriptions setup --group-id "GROUP_ID" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --all-territories --exclude-territories "CHN"
   asc subscriptions setup --group-id "GROUP_ID" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --no-verify
   asc subscriptions setup --group-id "GROUP_ID" --reference-name "Pro Yearly" --product-id "com.example.pro.yearly" --subscription-period ONE_YEAR --group-level 1 --review-note "Same paywall structure, design may differ" --no-verify`,
 		FlagSet:   fs,
@@ -278,6 +281,10 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
 				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
 			}
+			excludedTerritories, err := excludeTerritories.Resolve(d, *allTerritories)
+			if err != nil {
+				return err
+			}
 
 			opts := subscriptionsSetupOptions{
 				TypedApp:                  d.TypedFlagValue(fs.Lookup("app")),
@@ -302,6 +309,7 @@ Examples:
 				Price:                     strings.TrimSpace(*price),
 				Territories:               territoryValues,
 				AllTerritories:            *allTerritories,
+				ExcludedTerritories:       excludedTerritories,
 				AvailableInNewTerritories: *availableInNewTerritories,
 				EnableMonthlyCommitment:   *enableMonthlyCommitment,
 				RefreshTierCache:          *refresh,
@@ -485,7 +493,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 	}
 
 	if opts.AllTerritories {
-		opts.Territories, _, err = fetchAllTerritoryIDs(ctx, d, client, false)
+		opts.Territories, _, err = fetchAllTerritoryIDs(ctx, d, client, opts.ExcludedTerritories, false)
 		if err != nil {
 			return failSubscriptionsSetupStep(result, subscriptionsSetupStepSetAvailability, err, "failed to read the territory catalog")
 		}
@@ -1866,6 +1874,9 @@ func mismatchedExistingSubscriptionSetupAvailabilityError(subscriptionID string,
 	selection := "--territories TERRITORIES"
 	if opts.AllTerritories {
 		selection = "--all-territories"
+		if len(opts.ExcludedTerritories) > 0 {
+			selection += " --exclude-territories " + strings.Join(opts.ExcludedTerritories, ",")
+		}
 	}
 	selection += " --available-in-new-territories"
 	if !opts.AvailableInNewTerritories {
