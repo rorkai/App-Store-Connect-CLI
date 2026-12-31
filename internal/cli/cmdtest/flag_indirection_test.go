@@ -246,7 +246,7 @@ func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
 		}
 		switch req.Method + " " + req.URL.Path {
 		case "GET /v1/apps/app-1/betaGroups":
-			return jsonResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`)
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false,"publicLinkEnabled":true}}]}`)
 		case "POST /v1/buildUploads":
 			return jsonResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"The provided entity includes an attribute with a value that has already been used"}]}`)
 		case "GET /v1/apps/app-1/buildUploads":

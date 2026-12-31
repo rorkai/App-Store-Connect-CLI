@@ -13,7 +13,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-const addGroupsExternalQABody = `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false}}]}`
+const addGroupsExternalQABody = `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false,"publicLinkEnabled":true}}]}`
 
 func registerAddGroupsExternalPreflight(reg *asctest.Registry, externalBuildState string) {
 	reg.Register(asctest.GET("/v1/builds/build-1"),
@@ -96,6 +96,7 @@ func TestBuildsAddGroupsSubmitSkipsBetaReviewSubmissionForInternalGroups(t *test
 	registerAddGroupsLookups(reg, `{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Friends & Family","isInternalGroup":true}}]}`)
 	reg.Register(asctest.GET("/v1/builds/build-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false}}}`))
+	registerGroupTester(reg, "group-internal")
 	registerAddGroupsPost(reg, "group-internal")
 
 	stdout, stderr, err := runCommand(t, []string{
@@ -114,6 +115,7 @@ func TestBuildsAddGroupsSubmitSkipsBetaReviewSubmissionForInternalGroups(t *test
 		"GET /v1/apps/app-1/betaGroups",
 		"GET /v1/builds/build-1",
 		"POST /v1/builds/build-1/relationships/betaGroups",
+		"GET /v1/betaGroups/group-internal/relationships/betaTesters",
 	)
 	if !strings.Contains(stdout, `"groupIds":["group-internal"]`) {
 		t.Fatalf("expected internal group in output, got %q", stdout)

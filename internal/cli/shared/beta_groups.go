@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
@@ -27,6 +28,7 @@ type ResolvedBetaGroup struct {
 	Name                 string
 	IsInternalGroup      bool
 	HasAccessToAllBuilds bool
+	PublicLinkEnabled    bool
 }
 
 func (g ResolvedBetaGroup) NameForDisplay() string {
@@ -253,6 +255,7 @@ func resolveBetaGroupsFromList(inputGroups []string, groups *asc.BetaGroupsRespo
 			Name:                 strings.TrimSpace(group.Attributes.Name),
 			IsInternalGroup:      group.Attributes.IsInternalGroup,
 			HasAccessToAllBuilds: group.Attributes.HasAccessToAllBuilds,
+			PublicLinkEnabled:    group.Attributes.PublicLinkEnabled,
 		})
 	}
 
@@ -290,6 +293,29 @@ func AddBuildBetaGroups(ctx context.Context, client buildBetaGroupsMutationClien
 		SkippedInternalAllBuildsGroups: plan.SkippedInternalAllBuildsGroups,
 		NotificationAction:             notificationAction,
 	}, nil
+}
+
+// NoteBetaGroupsWithoutTesters prints a note for each group that has no
+// testers. People can still join through a public link, so such a group is
+// skipped. A group whose testers cannot be read gets no note.
+func NoteBetaGroupsWithoutTesters(ctx context.Context, d *Deps, client *asc.Client, appID string, groups []ResolvedBetaGroup) {
+	ctx, cancel := ContextWithTimeoutDuration(ctx, 5*time.Second)
+	defer cancel()
+	for _, group := range groups {
+		if group.PublicLinkEnabled || ValidateBetaGroupRequestID(group.ID) != nil {
+			continue
+		}
+		testers, err := client.GetBetaGroupBetaTestersRelationships(ctx, group.ID, asc.Limit[asc.LinkagesOption](1))
+		if err != nil || testers.Data == nil || len(testers.Data) > 0 {
+			continue
+		}
+		internalOnly := ""
+		if group.IsInternalGroup {
+			internalOnly = " (only members of your App Store Connect team can join an internal group)"
+		}
+		fmt.Fprintf(d.IO.ErrOut, "Note: group %q has no testers, so nobody can install the build through it. Add one with asc testflight testers add --app %q --email EMAIL --group %q%s\n",
+			group.NameForDisplay(), appID, group.ID, internalOnly)
+	}
 }
 
 // ListAllBetaGroups fetches and paginates all beta groups for an app.
