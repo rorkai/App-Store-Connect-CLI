@@ -733,13 +733,21 @@ Examples:
 				return reportPartialFailure(publishFailureStageNotification, errors.New(result.NotificationRecovery.Message))
 			}
 			populateBuildVersion()
-			if hasExternalGroups && !*submit {
+			// A submission that Apple approved earlier may still wait for its release.
+			reusedApproval := submissionResult.Submitted && !submissionResult.Created && strings.EqualFold(submissionResult.ReviewState, "APPROVED")
+			if hasExternalGroups && (!*submit || reusedApproval) {
 				detailCtx, cancelDetail := context.WithTimeout(requestCtx, 5*time.Second)
 				if detail, err := client.GetBuildBuildBetaDetail(detailCtx, buildResp.Data.ID); err == nil {
-					result.ExternalBuildState = detail.Data.Attributes.ExternalBuildState
+					if !*submit {
+						result.ExternalBuildState = detail.Data.Attributes.ExternalBuildState
+					}
 					// A notification sent here released an approved build already.
 					detail.Data.Attributes.AutoNotifyEnabled = detail.Data.Attributes.AutoNotifyEnabled || result.NotificationAction == asc.BuildBetaGroupsNotificationActionManual
-					shared.NoteExternalTestersWait(d.IO.ErrOut, buildResp.Data.ID, detail.Data.Attributes)
+					if reusedApproval {
+						shared.NoteApprovedBuildNotReleased(d.IO.ErrOut, buildResp.Data.ID, detail.Data.Attributes)
+					} else {
+						shared.NoteExternalTestersWait(d.IO.ErrOut, buildResp.Data.ID, detail.Data.Attributes)
+					}
 				}
 				cancelDetail()
 			}

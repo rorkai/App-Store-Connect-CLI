@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,7 +20,7 @@ func registerAddGroupsExternalPreflight(reg *asctest.Registry, externalBuildStat
 	reg.Register(asctest.GET("/v1/builds/build-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false,"buildAudienceType":"APP_STORE_ELIGIBLE","usesNonExemptEncryption":false}}}`))
 	reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"),
-		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"`+externalBuildState+`"}}}`))
+		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":false,"externalBuildState":"`+externalBuildState+`"}}}`))
 }
 
 // registerAddGroupsVersionReviewReads answers the reads for builds of build-1's
@@ -82,7 +83,11 @@ func TestBuildsAddGroupsSubmitCreatesBetaReviewSubmissionForExternalGroups(t *te
 	if !strings.Contains(stderr, "Successfully added 1 group(s) to build build-1") {
 		t.Fatalf("expected add-groups success message, got %q", stderr)
 	}
-	if !strings.Contains(stdout, `"betaReviewSubmitted":true,"betaReviewSubmissionId":"submission-1","betaReviewState":"WAITING_FOR_REVIEW"`) || strings.Contains(stdout, "externalBuildState") {
+	var receipt asc.BuildBetaGroupsUpdateResult
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt.BetaReviewSubmitted == nil || !*receipt.BetaReviewSubmitted || receipt.BetaReviewSubmissionID != "submission-1" || receipt.BetaReviewState != "WAITING_FOR_REVIEW" || receipt.ExternalBuildState != "" {
 		t.Fatalf("expected the review submission without an outdated external state in output, got %q", stdout)
 	}
 	if !strings.Contains(stderr, "Submitted build build-1 for beta app review (submission-1); betaReviewState is WAITING_FOR_REVIEW") {
@@ -94,7 +99,7 @@ func TestExternalGroupAssignmentNamesMissingBetaReview(t *testing.T) {
 	const submit = `it has not been submitted for beta app review (externalBuildState READY_FOR_BETA_SUBMISSION). Submit it with: asc testflight review submit --build-id "build-1" --confirm`
 	for _, command := range [][]string{
 		{"builds", "add-groups", "--build-id", "build-1", "--group", "group-external"},
-		{"publish", "testflight", "--app", "app-1", "--build-id", "build-1", "--group", "group-external"},
+		{"publish", "testflight", "--app", "123", "--build-id", "build-1", "--group", "group-external"},
 	} {
 		for state, want := range map[string]string{
 			"READY_FOR_BETA_SUBMISSION": submit,
@@ -104,7 +109,12 @@ func TestExternalGroupAssignmentNamesMissingBetaReview(t *testing.T) {
 		} {
 			t.Run(command[0]+" "+state, func(t *testing.T) {
 				reg := asctest.NewRegistry(t)
-				registerAddGroupsLookups(reg, addGroupsExternalQABody)
+				appID := "app-1"
+				if command[0] == "publish" {
+					appID = "123"
+				}
+				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"`+appID+`"}}`))
+				reg.Register(asctest.GET("/v1/apps/"+appID+"/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, addGroupsExternalQABody))
 				registerAddGroupsExternalPreflight(reg, state)
 				registerAddGroupsPost(reg, "group-external")
 				if command[0] == "publish" {

@@ -140,7 +140,8 @@ func NoteExternalTestersWait(stderr io.Writer, buildID string, detail asc.BuildB
 // build but, with auto-notify off, nothing releases it to external testers.
 func NoteApprovedBuildNotReleased(stderr io.Writer, buildID string, detail asc.BuildBetaDetailAttributes) {
 	state := strings.ToUpper(strings.TrimSpace(detail.ExternalBuildState))
-	if state != externalBetaStateBetaApproved || detail.AutoNotifyEnabled {
+	autoNotify, known := detail.AutoNotifyValue()
+	if state != externalBetaStateBetaApproved || autoNotify || !known {
 		return
 	}
 	buildID = SanitizeTerminal(strings.TrimSpace(buildID))
