@@ -698,7 +698,7 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 		// Only the config file is read, so metadata of a keychain key with the
 		// same name must not win.
 		var cfg *config.Config
-		cfg, _, storedErr = getCredentialsWithSourceFn(profile)
+		cfg, _, storedErr = auth.GetCredentialsWithSource(profile)
 		if storedErr == nil && cfg != nil && strings.TrimSpace(cfg.KeyID) != "" {
 			return ResolvedAuthCredentials{
 				KeyID:    strings.TrimSpace(cfg.KeyID),
