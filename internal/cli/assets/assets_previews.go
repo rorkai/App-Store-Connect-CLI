@@ -1685,6 +1685,12 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 		if err != nil {
 			break
 		}
+		// A file that is gone must not cost a preview.
+		opened, openErr := openPreviewFile(uploadCtx, file)
+		if openErr != nil {
+			return results, &previewUploadFailure{FilePath: file, Err: explain(fmt.Errorf("open %q: %w", file, openErr)), Left: left}
+		}
+		_ = opened.Close()
 		last := len(left) - 1
 		if _, err := deleteExistingPreviews(uploadCtx, client, left[last:]); err != nil {
 			return results, explain(err)
