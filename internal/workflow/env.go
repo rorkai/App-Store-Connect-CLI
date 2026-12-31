@@ -99,16 +99,8 @@ func evalStepIf(expr string, env map[string]string) (bool, error) {
 			values[environmentKey(key)] = value
 		}
 	}
-	lookup := func(operand string) (string, error) {
+	declared := func(operand string) (string, error) {
 		name := strings.TrimSpace(operand)
-		// In read-only mode the step gets ASC_READ_ONLY=1, see forceReadOnlyEnv.
-		// An exported value that already turns the mode on is compared as it is.
-		if environmentKey(strings.TrimPrefix(name, "$")) == readonly.EnvVar && readonly.Enabled() {
-			if val := os.Getenv(readonly.EnvVar); isTruthy(val) {
-				return val, nil
-			}
-			return "1", nil
-		}
 		if val, ok := values[environmentKey(name)]; ok {
 			return val, nil
 		}
@@ -123,6 +115,16 @@ func evalStepIf(expr string, env map[string]string) (bool, error) {
 			return val, nil
 		}
 		return os.Getenv(name), nil
+	}
+	// In read-only mode the step gets ASC_READ_ONLY=1, see forceReadOnlyEnv. A
+	// value that already says so, such as "true", is compared as it is written.
+	lookup := func(operand string) (string, error) {
+		val, err := declared(operand)
+		name := strings.TrimPrefix(strings.TrimSpace(operand), "$")
+		if err == nil && environmentKey(name) == readonly.EnvVar && readonly.Enabled() && !isTruthy(val) {
+			return "1", nil
+		}
+		return val, err
 	}
 
 	op := strings.Index(expr, "==")

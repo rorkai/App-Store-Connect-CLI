@@ -41,20 +41,19 @@ func TestBuildEnvSliceForcesReadOnlyIntoSteps(t *testing.T) {
 
 // A step guarded by ASC_READ_ONLY must agree with the mode its command gets.
 func TestRun_ConditionSeesReadOnlyMode(t *testing.T) {
-	const steps = `{"workflows": {"ship": {"steps": [
-		{"name": "preview", "if": "ASC_READ_ONLY", "run": "true"},
-		{"name": "upload", "env": {"ASC_READ_ONLY": "0"}, "if": "$ASC_READ_ONLY != %s", "run": "true"}
-	]}}}`
-	for _, exported := range []string{"", "true"} {
-		t.Run("exported "+exported, func(t *testing.T) {
-			t.Setenv(readonly.EnvVar, exported)
-			readonly.SetFlagEnabled(true)
-			t.Cleanup(func() { readonly.SetFlagEnabled(false) })
-			value := exported
-			if value == "" {
-				value = "1"
-			}
-			def, _ := loadWorkflowForRetryTest(t, fmt.Sprintf(steps, value))
+	readonly.SetFlagEnabled(true)
+	t.Cleanup(func() { readonly.SetFlagEnabled(false) })
+	for _, tc := range []struct{ exported, declared, want string }{
+		{"", "0", "1"},
+		{"true", "true", "true"},
+		{"true", "1", "1"},
+	} {
+		t.Run(tc.exported+" "+tc.declared, func(t *testing.T) {
+			t.Setenv(readonly.EnvVar, tc.exported)
+			def, _ := loadWorkflowForRetryTest(t, fmt.Sprintf(`{"workflows": {"ship": {"steps": [
+				{"if": "ASC_READ_ONLY", "run": "true"},
+				{"env": {"ASC_READ_ONLY": %q}, "if": "$ASC_READ_ONLY != %s", "run": "true"}
+			]}}}`, tc.declared, tc.want))
 			result, err := Run(context.Background(), def, runOpts("ship"))
 			if err != nil {
 				t.Fatal(err)
