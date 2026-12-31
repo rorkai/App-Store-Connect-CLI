@@ -150,6 +150,7 @@ func newMarketplaceWebhooksUpdateCommand(d *shared.Deps) *ffcli.Command {
 	webhookID := shared.BindResourceIDFlag(fs, "webhook-id", "marketplaceWebhooks", "Marketplace webhook ID")
 	url := fs.String("url", "", "Webhook endpoint URL")
 	secret := fs.String("secret", "", "Webhook secret")
+	shared.AllowBlankFlags(fs, "secret")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

@@ -203,7 +203,9 @@ Environment files:
 Authentication:
   asc commands in steps and hooks use the --profile and --strict-auth of this
   run. ASC_PROFILE or ASC_STRICT_AUTH in workflow env, step env, or a KEY:VALUE
-  param overrides the flag. Repeat the flags with --resume, as the printed
+  param overrides the flag. With --profile, a step or hook whose env or params
+  set ASC_KEY_ID, ASC_BEARER_TOKEN, or ASC_BEARER_TOKEN_COMMAND runs with those
+  credentials and no profile. Repeat the flags with --resume, as the printed
   resume command does.
 
 Security note:

@@ -22,6 +22,7 @@ const (
 func NewShotsReviewGenerateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("review-generate", flag.ExitOnError)
 	rawDir := fs.String("raw-dir", defaultShotsReviewRawDir, "Directory containing raw screenshots (optional)")
+	shared.AllowBlankFlags(fs, "raw-dir") // empty reviews the framed images only
 	framedDir := fs.String("framed-dir", defaultShotsReviewFramedDir, "Directory containing framed screenshots (required)")
 	outputDir := fs.String("output-dir", defaultShotsReviewOutputDir, "Directory to write HTML and JSON review artifacts")
 	approvalPath := fs.String("approval-path", "", "Optional approvals file path (default: <output-dir>/approved.json)")

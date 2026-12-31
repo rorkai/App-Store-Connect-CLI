@@ -49,7 +49,9 @@ entries retain their last-value precedence. On Unix, differently cased names sta
 separate. Read-only mode still takes precedence over a step's declared environment.
 `asc --profile NAME workflow run ...` selects the profile for the `asc` commands in
 steps and hooks, also when `ASC_PROFILE` is exported. A workflow or step that sets
-`ASC_PROFILE` itself keeps its own value.
+`ASC_PROFILE` itself keeps its own value, and one that sets
+`ASC_KEY_ID`, `ASC_BEARER_TOKEN`, or `ASC_BEARER_TOKEN_COMMAND` runs with those
+credentials and no profile.
 Saved runs with case-ambiguous parameter names cannot resume on Windows; resolve
 the conflicting names and start a new run.
 

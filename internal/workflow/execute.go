@@ -27,7 +27,8 @@ type RunOptions struct {
 	FileEnv map[string]string
 	// FlagEnv holds the root flags of this run as the variables a child asc
 	// reads. It overrides the process environment and FileEnv; workflow, step,
-	// and parameter values override it.
+	// and parameter values override it. A step that brings its own credentials
+	// gets an empty ASC_PROFILE instead of the selected one.
 	FlagEnv map[string]string
 	// RootFlags are the quoted root flags the printed resume command repeats.
 	// OmitResumeCommand is set when they cannot be quoted, because a command
@@ -44,6 +45,24 @@ type RunOptions struct {
 	StateDir     string
 	ResumeRunID  string
 	Progress     func(ProgressEvent)
+}
+
+// credentialEnvNames are the variables that select an account on their own. A
+// profile would take their place in a child asc.
+var credentialEnvNames = []string{"ASC_KEY_ID", "ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND"}
+
+// childEnv puts the workflow, step, and parameter values of one step or hook
+// over FileEnv and FlagEnv. With --profile and own credentials, ASC_PROFILE is
+// emptied, not left out, so that an exported one does not take their place.
+func (o RunOptions) childEnv(own map[string]string) map[string]string {
+	flagEnv := o.FlagEnv
+	for name, value := range own {
+		if flagEnv["ASC_PROFILE"] != "" && slices.Contains(credentialEnvNames, environmentKey(name)) && strings.TrimSpace(value) != "" {
+			flagEnv = maps.Clone(flagEnv)
+			flagEnv["ASC_PROFILE"] = ""
+		}
+	}
+	return mergeEnv(o.FileEnv, flagEnv, own)
 }
 
 // StepResult records one executed step.
@@ -200,7 +219,6 @@ func Run(ctx context.Context, def *Definition, opts RunOptions) (*RunResult, err
 			fileEnv[k] = v
 		}
 	}
-	fileEnv = mergeEnv(fileEnv, opts.FlagEnv)
 	opts.FileEnv = fileEnv
 
 	r, err := newRunner(def, opts, result)
@@ -214,7 +232,7 @@ func Run(ctx context.Context, def *Definition, opts RunOptions) (*RunResult, err
 	defer func() { r.emitProgress(ProgressEvent{Event: "run_finished", Status: result.Status}) }()
 
 	env := mergeEnv(def.Env, wf.Env, r.opts.Params)
-	hookEnv := mergeEnv(fileEnv, env)
+	hookEnv := opts.childEnv(env)
 
 	if resumed := r.resumedHook("before_all", def.BeforeAll); resumed != nil {
 		result.ensureHooks().BeforeAll = resumed
@@ -461,10 +479,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 		if len(step.Env) > 0 {
 			stepEnv = mergeEnv(env, step.Env)
 		}
-		runEnv := stepEnv
-		if len(r.opts.FileEnv) > 0 {
-			runEnv = mergeEnv(r.opts.FileEnv, stepEnv)
-		}
+		runEnv := r.opts.childEnv(stepEnv)
 
 		// A recorded tolerated failure is replayed before the step's condition
 		// is evaluated again: the condition may read differently on resume, and
@@ -487,7 +502,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 		if strings.TrimSpace(step.If) != "" {
 			ifEnv := runEnv
 			if len(step.Env) > 0 {
-				ifEnv = mergeEnv(r.opts.FileEnv, env, resolveKnownStepOutputs(step.Env, r.outputs))
+				ifEnv = r.opts.childEnv(mergeEnv(env, resolveKnownStepOutputs(step.Env, r.outputs)))
 			}
 			pass, err := evalStepIf(step.If, ifEnv)
 			if err != nil {
@@ -517,10 +532,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 				continue
 			}
 			stepEnv = mergeEnv(env, resolvedEnv)
-			runEnv = stepEnv
-			if len(r.opts.FileEnv) > 0 {
-				runEnv = mergeEnv(r.opts.FileEnv, stepEnv)
-			}
+			runEnv = r.opts.childEnv(stepEnv)
 		}
 
 		if ref := sr.Workflow; ref != "" {
