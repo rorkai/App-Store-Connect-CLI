@@ -47,6 +47,9 @@ A single `env` or `with` object cannot contain differently cased forms of the sa
 name; validation rejects that ambiguity. Ordered parameters and environment-file
 entries retain their last-value precedence. On Unix, differently cased names stay
 separate. Read-only mode still takes precedence over a step's declared environment.
+`asc --profile NAME workflow run ...` selects the profile for the `asc` commands in
+steps and hooks, also when `ASC_PROFILE` is exported. A workflow or step that sets
+`ASC_PROFILE` itself keeps its own value.
 Saved runs with case-ambiguous parameter names cannot resume on Windows; resolve
 the conflicting names and start a new run.
 

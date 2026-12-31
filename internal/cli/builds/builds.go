@@ -187,6 +187,7 @@ readiness, the command stops without sending that request.`,
 			if submissionResult.Message != "" {
 				fmt.Fprintln(d.IO.ErrOut, submissionResult.Message)
 			}
+			shared.NoteBetaGroupsWithoutTesters(requestCtx, d, client, appID, plan.GroupsToAdd)
 
 			result := &asc.BuildBetaGroupsUpdateResult{
 				BuildID:                buildID,

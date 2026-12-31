@@ -93,7 +93,7 @@ func TestResolveExistingKeychainPathClassifiesMissingKeychain(t *testing.T) {
 
 func TestClassifySigningInputErrorHandlesPreflightErrors(t *testing.T) {
 	fixture := newSigningRunFixture(t, signingRunFixtureOptions{profileExpired: true})
-	_, inspectErr := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	_, inspectErr := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), [][]byte{fixture.profile}, signingRunPurposeReleaseTesting, fixture.roots, fixture.now)
 	if inspectErr == nil {
 		t.Fatal("expected error for expired provisioning profile")
 	}

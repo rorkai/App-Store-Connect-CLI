@@ -625,18 +625,15 @@ func (r *strictReviewBatchReader) fillPending() error {
 			if unit >= 0xDC00 {
 				return fmt.Errorf("invalid JSON Unicode surrogate: unexpected low surrogate")
 			}
-			slash, err := r.readRune()
-			if err != nil {
-				return fmt.Errorf("invalid JSON Unicode surrogate pair: %w", err)
-			}
-			r.pendingTo += utf8.EncodeRune(r.pending[r.pendingTo:], slash)
-			u, err := r.readRune()
-			if err != nil {
-				return fmt.Errorf("invalid JSON Unicode surrogate pair: %w", err)
-			}
-			r.pendingTo += utf8.EncodeRune(r.pending[r.pendingTo:], u)
-			if slash != '\\' || u != 'u' {
-				return fmt.Errorf("invalid JSON Unicode surrogate pair")
+			for _, want := range `\u` {
+				separator, err := r.readRune()
+				if err != nil {
+					return fmt.Errorf("invalid JSON Unicode surrogate pair: %w", err)
+				}
+				if separator != want {
+					return fmt.Errorf("invalid JSON Unicode surrogate pair")
+				}
+				r.pendingTo += utf8.EncodeRune(r.pending[r.pendingTo:], separator)
 			}
 			low, err := r.readHexCodeUnit()
 			if err != nil {
@@ -659,7 +656,6 @@ func (r *strictReviewBatchReader) readHexCodeUnit() (uint16, error) {
 		if err != nil {
 			return 0, fmt.Errorf("incomplete JSON Unicode escape: %w", err)
 		}
-		r.pendingTo += utf8.EncodeRune(r.pending[r.pendingTo:], digit)
 		value <<= 4
 		switch {
 		case digit >= '0' && digit <= '9':
@@ -671,6 +667,8 @@ func (r *strictReviewBatchReader) readHexCodeUnit() (uint16, error) {
 		default:
 			return 0, fmt.Errorf("invalid JSON Unicode escape")
 		}
+		// pending has room for one escaped surrogate pair of ASCII characters.
+		r.pendingTo += utf8.EncodeRune(r.pending[r.pendingTo:], digit)
 	}
 	return value, nil
 }

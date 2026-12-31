@@ -35,15 +35,23 @@ func TestDepsBindOutputFlagsDefaultFollowsStdoutTTY(t *testing.T) {
 		args      []string
 		want      string
 		wantErr   string
+		custom    bool
 	}{
 		{stdoutTTY: true, want: "table"},
 		{stdoutTTY: false, want: "json"},
 		{stdoutTTY: true, args: []string{"--pretty"}, want: "json"},
 		{stdoutTTY: true, args: []string{"--output", "table", "--pretty"}, wantErr: "--pretty is only valid with JSON output"},
+		{custom: true, stdoutTTY: true, args: []string{"--pretty"}, want: "json"},
+		{custom: true, stdoutTTY: true, args: []string{"--output", "table", "--pretty"}, wantErr: "--pretty is only valid with JSON output"},
 	} {
 		d := &Deps{IO: &IO{StdoutTTY: tt.stdoutTTY}}
 		fs := flag.NewFlagSet("list", flag.ContinueOnError)
-		output := d.BindOutputFlags(fs)
+		var output OutputFlags
+		if tt.custom {
+			output = BindOutputFlagsWithAllowed(fs, "output", d.DefaultOutputFormat(), "Output format: table, json", "table", "json")
+		} else {
+			output = d.BindOutputFlags(fs)
+		}
 		if err := fs.Parse(tt.args); err != nil {
 			t.Fatalf("parse %v: %v", tt.args, err)
 		}

@@ -851,17 +851,49 @@ func TestCloudKitLogsPaginateWithLimitOneReadsEveryPage(t *testing.T) {
 }
 
 func TestCloudKitLogsPaginateFailsWhenAPageCannotAdvance(t *testing.T) {
-	isolateCloudKitEnv(t)
-	seedConsoleSession(t)
-	page := `{"logs":[` + consoleLogEntry("r1", "2026-12-05T15:50:00.000Z") + `,` + consoleLogEntry("r2", "2026-12-05T15:50:00.000Z") + `],"totalCount":2}`
-	transport, got := consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
-	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
-		"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "2", "--paginate", "--output", "json")
-	if code == rootcmd.ExitSuccess || stdout != "" || !strings.Contains(stderr, "more than 2 log entries share 2026-12-05T15:50:00Z") {
-		t.Fatalf("exit code = %d, stdout = %q, stderr = %q, want an error instead of a partial result", code, stdout, stderr)
+	for _, at := range []string{"2026-12-05T15:50:00Z", "2026-12-05T15:00:00Z"} { // inside the window and at its start
+		t.Run(at, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			seedConsoleSession(t)
+			page := `{"logs":[` + consoleLogEntry("r1", at) + `,` + consoleLogEntry("r2", at) + `],"totalCount":2}`
+			transport, got := consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
+			stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+				"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "2", "--paginate", "--output", "json")
+			if code == rootcmd.ExitSuccess || stdout != "" || !strings.Contains(stderr, "more than 2 log entries share "+at) {
+				t.Fatalf("exit code = %d, stdout = %q, stderr = %q, want an error instead of a partial result", code, stdout, stderr)
+			}
+			if len(*got) != 2 {
+				t.Fatalf("requests = %d, want 2", len(*got))
+			}
+		})
 	}
-	if len(*got) != 2 {
-		t.Fatalf("requests = %d, want 2", len(*got))
+}
+
+// --end cannot move past entries that share the window's only millisecond, also
+// when --end is more precise than the window that is sent.
+func TestCloudKitLogsAdviceWhenNoPageCanFollow(t *testing.T) {
+	const at = "2026-12-05T15:00:00.000Z"
+	for _, tc := range []struct {
+		limit, count int
+		end, want    string
+	}{
+		{limit: 1, count: 1, end: "2026-12-05T15:00:00.0015Z", want: "larger --limit"},
+		{limit: 1000, count: 1000, end: "2026-12-05T15:00:00.001Z", want: "narrow the logs with filters"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			seedConsoleSession(t)
+			entries := make([]string, tc.count)
+			for i := range entries {
+				entries[i] = consoleLogEntry(fmt.Sprintf("r%d", i), at)
+			}
+			transport, _ := consoleFake(t, map[string][]string{consoleLogsRoute: {`{"logs":[` + strings.Join(entries, ",") + `]}`}}, nil)
+			_, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+				"--environment", "production", "--start", at, "--end", tc.end, "--limit", fmt.Sprint(tc.limit), "--output", "table")
+			if code != rootcmd.ExitSuccess || !strings.Contains(stderr, tc.want) || strings.Contains(stderr, "--end") {
+				t.Fatalf("exit code = %d, stderr = %q, want %q and no --end", code, stderr, tc.want)
+			}
+		})
 	}
 }
 

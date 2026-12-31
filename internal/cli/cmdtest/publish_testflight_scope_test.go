@@ -114,6 +114,8 @@ func TestPublishTestflightBindsCollectionPagesAndResourceTypes(t *testing.T) {
 						buildID = "foreign"
 					}
 					payload = map[string]any{"data": map[string]any{"type": "builds", "id": buildID, "attributes": map[string]string{"version": "42", "processingState": "VALID"}}}
+				case "GET /v1/betaGroups/g1/relationships/betaTesters":
+					payload = map[string]any{"data": []any{map[string]string{"type": "betaTesters", "id": "t1"}}}
 				case "GET /v1/betaGroups/g1/relationships/builds":
 					relationshipType := tc.membershipType
 					if relationshipType == "" {
@@ -182,7 +184,7 @@ func TestPublishTestflightReportsLocaleCreationBeforeBoundedNotesFailure(t *test
 		var payload string
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/apps/123/betaGroups":
-			payload = `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"External"}}]}`
+			payload = `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"External","publicLinkEnabled":true}}]}`
 		case "GET /v1/builds/b1/app":
 			payload = `{"data":{"type":"apps","id":"123"}}`
 		case "GET /v1/builds/b1":
@@ -286,7 +288,7 @@ func TestPublishTestflightBindsReviewMetadataPages(t *testing.T) {
 				payload := ""
 				switch r.Method + " " + r.URL.Path {
 				case "GET /v1/apps/123/betaGroups":
-					payload = `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"External"}}]}`
+					payload = `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"External","publicLinkEnabled":true}}]}`
 				case "GET /v1/builds/b1/app":
 					payload = `{"data":{"type":"apps","id":"123"}}`
 				case "GET /v1/builds/b1":
@@ -424,7 +426,7 @@ func TestPublishTestflightScopedReadsDoNotFollowRedirects(t *testing.T) {
 				var payload string
 				switch r.Method + " " + r.URL.Path {
 				case "GET /v1/apps/123/betaGroups":
-					payload = `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"External"}}]}`
+					payload = `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"External","publicLinkEnabled":true}}]}`
 				case "GET /v1/builds/b1/app":
 					payload = `{"data":{"type":"apps","id":"123"}}`
 				case "GET /v1/builds/b1":
@@ -530,6 +532,8 @@ func TestPublishTestflightKeepsConfiguredBundleProvenance(t *testing.T) {
 				case "GET /v1/builds/b1/preReleaseVersion":
 					scopedReads++
 					payload = `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`
+				case "GET /v1/betaGroups/g1/relationships/betaTesters":
+					payload = `{"data":[{"type":"betaTesters","id":"t1"}]}`
 				case "GET /v1/betaGroups/g1/relationships/builds":
 					scopedReads++
 					payload = `{"data":[]}`

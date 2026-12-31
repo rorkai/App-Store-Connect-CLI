@@ -211,6 +211,31 @@ func TestDiffSchemasRecordTypeSummaryIgnoresCommentsAndQuotes(t *testing.T) {
 	}
 }
 
+func TestDiffSchemasIgnoresCommentedOutRoles(t *testing.T) {
+	const exported = "CREATE ROLE Editor;\nCREATE ROLE \"A--B\";\nRECORD TYPE A (\n  a STRING\n);"
+	for _, tc := range []struct {
+		name, from string
+		want       []string
+	}{
+		{name: "added in a comment", from: "/*\nCREATE ROLE Archived;\n*/\n// CREATE ROLE Old;\n" + exported},
+		{name: "existing role commented out", from: strings.Replace(exported, "CREATE ROLE Editor;", "/*\nCREATE ROLE Editor;\n*/", 1), want: []string{ChangeRoleRemoved + " Editor"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := DiffSchemas(context.Background(), "from", "to", tc.from, exported, false)
+			if err != nil {
+				t.Fatalf("DiffSchemas() error = %v", err)
+			}
+			var got []string
+			for _, change := range res.Changes {
+				got = append(got, change.Kind+" "+change.Detail)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("changes = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestDiffSchemasEmptySideHunkHeader(t *testing.T) {
 	res, err := DiffSchemas(context.Background(), "from", "to", `RECORD TYPE A ( "___recordID" REFERENCE QUERYABLE )`, "", false)
 	if err != nil {

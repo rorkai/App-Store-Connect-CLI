@@ -420,8 +420,11 @@ func (r Root) CheckDirectoryWritable(name string, perm os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	if err := r.validateExistingDir(resolved); err != nil {
-		return err
+	// The operator chose the root, which may itself be a symlink like /tmp.
+	if resolved != r.path {
+		if err := r.validateExistingDir(resolved); err != nil {
+			return err
+		}
 	}
 	rooted, relative, err := r.openRooted(resolved, false)
 	if err != nil {

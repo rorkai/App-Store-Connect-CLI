@@ -598,6 +598,19 @@ func TestReviewsResponseForReviewReturnsNotConfiguredStateWhenUnset(t *testing.T
 	}
 }
 
+// Catches JSON output dropping fields App Store Connect sent.
+func TestReviewsResponseJSONKeepsEveryField(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const body = `{"data":{"type":"customerReviewResponses","id":"response-1","attributes":{"responseBody":"Thanks","state":"PUBLISHED"},"relationships":{"review":{"data":{"type":"customerReviews","id":"review-1"}}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/customerReviewResponses/response-1"}},"included":[{"type":"customerReviews","id":"review-1"}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/customerReviewResponses/response-1"}}`
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/customerReviewResponses/response-1"), asctest.JSON(http.StatusOK, body))
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "reviews", "response", "view", "--id", "response-1", "--output", "json")
+	if err != nil || strings.TrimSpace(stdout) != body {
+		t.Fatalf("stdout = %s, want %s (err=%v, stderr=%s)", stdout, body, err, stderr)
+	}
+}
+
 func TestReviewsResponseForReviewPreservesErrorForUnknownReviewID(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 

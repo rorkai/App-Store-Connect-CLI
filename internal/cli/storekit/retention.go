@@ -573,8 +573,11 @@ func validateUUIDFlag(d *shared.Deps, name, value string) error {
 }
 
 func parseUUIDFlag(d *shared.Deps, name, value string) (string, error) {
-	parsed, err := uuid.Parse(strings.TrimSpace(value))
-	if err != nil {
+	value = strings.TrimSpace(value)
+	parsed, err := uuid.Parse(value)
+	// Parse drops the first and last of 38 characters without checking that
+	// they are braces; Validate checks them.
+	if err != nil || uuid.Validate(value) != nil {
 		return "", d.InvalidUsageError(name + " must be a UUID")
 	}
 	return parsed.String(), nil

@@ -122,6 +122,43 @@ func TestRunSubscriptionsPricingEqualizePartialFailureKeepsConflictCause(t *test
 	}
 }
 
+func TestRunSubscriptionsPricingEqualizeReadOnlyRefusalIsNotSuccess(t *testing.T) {
+	run := runSubscriptionPricingCommand(
+		t, func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if serveEqualizePreflight(w, req, equalizeAllTerritoriesAvailable) {
+				return
+			}
+			price := func(territory, pricePoint string) string {
+				return fmt.Sprintf(`{"type":"subscriptionPrices","id":"price-%[1]s","attributes":{"startDate":"2025-01-01"},"relationships":{"territory":{"data":{"type":"territories","id":%[1]q}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":%[2]q}}}}`, territory, pricePoint)
+			}
+			switch {
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/"+equalizeTestPricePointUSA+"/equalizations":
+				fmt.Fprint(w, `{"data":[{"type":"subscriptionPricePoints","id":"pp-can","attributes":{"customerPrice":"1.29"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}}}}],"links":{}}`)
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/relationships/prices":
+				fmt.Fprint(w, `{"data":[{"type":"subscriptionPrices","id":"price-USA"}],"links":{}}`)
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPriceTiers":
+				fmt.Fprint(w, `{"data":[],"links":{}}`)
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+				fmt.Fprint(w, `{"data":[`+price("USA", equalizeTestPricePointUSA)+","+price("CAN", "pp-can")+`],"included":[{"type":"subscriptionPricePoints","id":"pp-usa","attributes":{"customerPrice":"0.99"}},{"type":"subscriptionPricePoints","id":"pp-can","attributes":{"customerPrice":"1.29"}}],"links":{}}`)
+			default:
+				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		},
+		"--read-only", "subscriptions", "pricing", "equalize",
+		"--subscription-id", "8000000001",
+		"--base-price", "0.99",
+		"--auto-start-date=false",
+		"--confirm",
+		"--output", "json",
+	)
+
+	if run.exitCode != ExitReadOnly || !strings.Contains(run.stderr, "Done: 0 succeeded, 2 failed") {
+		t.Fatalf("exit code = %d, want %d with no success; stderr=%q", run.exitCode, ExitReadOnly, run.stderr)
+	}
+}
+
 func TestRunSubscriptionsPricingEqualizeMissingAvailabilityIsStateNotReady(t *testing.T) {
 	run := runSubscriptionPricingCommand(
 		t, func(w http.ResponseWriter, req *http.Request) {
@@ -570,7 +607,7 @@ func TestRunSubscriptionsIntroductoryOffersNotFoundRecovery(t *testing.T) {
 	}{
 		{name: "view id", args: []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--id", "offer-missing"}},
 		{name: "view offer-id", args: []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--offer-id", "offer-missing"}},
-		{name: "update id", args: []string{"subscriptions", "offers", "introductory", "update", "--id", "offer-missing", "--end-date", "2026-12-31"}},
+		{name: "update id", args: []string{"subscriptions", "offers", "introductory", "update", "--id", "offer-missing", "--end-date", "2099-12-31"}},
 		{name: "delete id", args: []string{"subscriptions", "offers", "introductory", "delete", "--id", "offer-missing", "--confirm"}},
 	}
 

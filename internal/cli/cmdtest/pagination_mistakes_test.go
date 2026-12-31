@@ -420,7 +420,7 @@ func TestListsCheckParentBeforeFilters(t *testing.T) {
 		{args: []string{"testflight", "testers", "metrics", "--period", "BOGUS_VALUE"}, wantErr: "--tester-id is required"},
 		{args: []string{"versions", "customer-reviews", "list", "--fields", "BOGUS_VALUE"}, wantErr: "--version-id is required"},
 		{args: []string{"versions", "list", "--alternative-distribution-package-fields", "BOGUS_VALUE"}, wantErr: "--app is required (or set ASC_APP_ID)"},
-		{args: []string{"xcode-cloud", "build-runs", "--sort", "BOGUS_VALUE"}, wantErr: "--workflow-id is required. Find workflow IDs with: asc xcode-cloud workflows list --app \"APP_ID\""},
-		{args: []string{"xcode-cloud", "build-runs", "list", "--sort", "BOGUS_VALUE"}, wantErr: "--workflow-id is required. Find workflow IDs with: asc xcode-cloud workflows list --app \"APP_ID\""},
+		{args: []string{"xcode-cloud", "build-runs", "--sort", "BOGUS_VALUE"}, wantErr: "--workflow-id is required. Find workflow IDs with: asc xcode-cloud workflows list --app \"APP_ID\". Or pass --app to list the runs of every workflow."},
+		{args: []string{"xcode-cloud", "build-runs", "list", "--sort", "BOGUS_VALUE"}, wantErr: "--workflow-id is required. Find workflow IDs with: asc xcode-cloud workflows list --app \"APP_ID\". Or pass --app to list the runs of every workflow."},
 	})
 }

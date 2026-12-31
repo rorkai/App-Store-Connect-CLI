@@ -53,6 +53,7 @@ func newXcodeCloudWorkflowsListCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc xcode-cloud workflows list --app "APP_ID"
+  asc xcode-cloud workflows list --product-id "PRODUCT_ID"
   asc xcode-cloud workflows list --app "APP_ID" --limit 50
   asc xcode-cloud workflows list --app "APP_ID" --paginate`,
 	)
@@ -67,6 +68,9 @@ func xcodeCloudWorkflowsListCommand(d *shared.Deps, name, shortUsage, shortHelp,
 		ParentFlag:           "app",
 		ParentUsage:          xcodeCloudAppFlagUsage,
 		ResolveApp:           true,
+		DirectIDFlag:         "product-id",
+		DirectIDUsage:        "Xcode Cloud product ID (alternative to --app)",
+		DirectIDType:         "ciProducts",
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"app"},
 		ErrorPrefix:          "xcode-cloud workflows",
@@ -76,16 +80,11 @@ func xcodeCloudWorkflowsListCommand(d *shared.Deps, name, shortUsage, shortHelp,
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
 		LookupParentSelector: func(ctx context.Context, client *asc.Client, appSelector shared.AppSelector) (string, error) {
-			scopedCtx := asc.WithNoRedirectReads(ctx)
-			resolvedAppID, err := resolveXcodeCloudAppID(scopedCtx, client, appSelector)
+			productID, err := resolveXcodeCloudProductID(asc.WithNoRedirectReads(ctx), client, appSelector)
 			if err != nil {
 				return "", fmt.Errorf("xcode-cloud workflows: %w", err)
 			}
-			product, err := client.ResolveCiProductForApp(scopedCtx, resolvedAppID)
-			if err != nil {
-				return "", classifyXcodeCloudLookupError(fmt.Errorf("xcode-cloud workflows: %w", err))
-			}
-			return product.ID, nil
+			return productID, nil
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, productID string, limit int, next string) (asc.PaginatedResponse, error) {
 			if strings.TrimSpace(productID) == "" {

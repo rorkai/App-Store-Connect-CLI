@@ -28,7 +28,7 @@ func TestBuildsDSYMExistingFileMalformedSignedURLIsRedacted(t *testing.T) {
 	reg.Install()
 	reg.Register(asctest.GET("/v1/builds/build-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
-	reg.Register(asctest.GET("/v1/builds/build-1", "include=buildBundles"),
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=buildBundles", "limit[buildBundles]=50"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}},"included":[{"type":"buildBundles","id":"bundle","attributes":{"bundleId":"com.example.app","dSYMUrl":"https://downloads.example.com/bad\u007f.zip?X-Amz-Signature=secret-sentinel"}}]}`))
 	stdout, stderr, err := runDSYMErr(t, "builds", "dsyms", "--build-id", "build-1", "--output-dir", outputDir)
 	if err == nil {

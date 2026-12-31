@@ -4,12 +4,14 @@
   "types": [
     "GameCenterActivityVersionReleaseCreateData",
     "GameCenterActivityVersionReleaseCreateRequest",
+    "GameCenterActivityVersionReleaseRelationships",
     "GameCenterActivityVersionReleaseResponse"
   ],
   "relationships": [
-    {"data":"GameCenterActivityVersionReleaseCreateData","type":"*GameCenterActivityVersionReleaseRelationships","omitempty":true}
+    {"data":"GameCenterActivityVersionReleaseCreateData","type":"*GameCenterActivityVersionReleaseRelationships"}
   ],
   "operations": [
+    {"operation":"gameCenterActivityVersionReleases_createInstance","name":"CreateGameCenterActivityVersionRelease","params":["gcDetailID","versionID"],"links":["gameCenterDetail","version"]},
     {"operation":"gameCenterActivityVersionReleases_deleteInstance","name":"DeleteGameCenterActivityVersionRelease","params":["releaseID"]},
     {"operation":"gameCenterActivityVersionReleases_getInstance","name":"GetGameCenterActivityVersionRelease","params":["releaseID"]}
   ]

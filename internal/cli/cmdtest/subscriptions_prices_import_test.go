@@ -369,6 +369,52 @@ func TestSubscriptionsPricesImport_RejectsPricePointThatIsNotTheRowPrice(t *test
 	}
 }
 
+func TestSubscriptionsPricesImport_RejectsUnquotedDecimalComma(t *testing.T) {
+	csvPath := filepath.Join(t.TempDir(), "input.csv")
+	if err := os.WriteFile(csvPath, []byte("territory,price\nFRA,4,99\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", csvPath, "--confirm")
+	if code != cmd.ExitUsage || !strings.Contains(stderr, "row 1 has more values than the header has columns") {
+		t.Fatalf("exit=%d stderr=%q, want a usage error before any request", code, stderr)
+	}
+}
+
+func TestSubscriptionsPricesImport_FailureWithoutFirstPriceNamesNextStep(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("input.csv", []byte("territory,price\nUSA,4.99\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Only a refused price write means that the first price is missing.
+	for path, wantHint := range map[string]bool{"/v1/subscriptionPrices": true, "/v1/subscriptions/8000000001/pricePoints": false} {
+		t.Run(path, func(t *testing.T) {
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				resp := jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`)
+				switch {
+				case req.URL.Path == path:
+					resp = jsonHTTPResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`)
+				case strings.HasSuffix(req.URL.Path, "/pricePoints"):
+					resp = jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"PP_499","attributes":{"customerPrice":"4.99"}}],"links":{}}`)
+				}
+				resp.Request = req
+				return resp, nil
+			}))
+			_, stderr := captureOutput(t, func() {
+				synctest.Test(t, func(*testing.T) {
+					if code := cmd.Run([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", "input.csv", "--confirm"}, "1.2.3"); code == cmd.ExitSuccess {
+						t.Error("import succeeded")
+					}
+				})
+			})
+			if got := strings.Contains(stderr, "This subscription has no price yet") && strings.Contains(stderr, "pricing prices set"); got != wantHint {
+				t.Fatalf("stderr = %q, want first price hint: %t", stderr, wantHint)
+			}
+		})
+	}
+}
+
 func TestSubscriptionsPricesImport_ScheduledPriceConflictNamesNextStep(t *testing.T) {
 	setupAuth(t)
 	t.Chdir(t.TempDir())

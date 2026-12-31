@@ -432,10 +432,8 @@ profile, and `.p12` in one pass. `signing keychain` installs and manages a
 dedicated keychain, and `xcode signing plan --profile` maps downloaded profiles
 onto Xcode targets; [docs/CI_CD.md](docs/CI_CD.md) lists the fresh-runner
 sequence. For multi-target release testing, `signing reconcile` plans exact
-device/profile changes. `signing run` provides a temporary macOS keychain only
-for single-target archives. Multi-target exports must import the identity into
-a job-scoped keychain and install every reconciled profile for the job-exclusive
-macOS user. See the
+device/profile changes. `signing run` provides a temporary macOS keychain and
+installs one profile per bundle ID for a single command, such as an export. See the
 [signing guide](website/src/content/docs/guides/code-signing.mdx) for setup, CI, rotation, security
 boundaries, and troubleshooting.
 

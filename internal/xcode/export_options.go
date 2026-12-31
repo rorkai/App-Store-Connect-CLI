@@ -34,6 +34,8 @@ type ExportOptionsGenerateOptions struct {
 	SigningStyle string
 	TeamID       string
 	Overwrite    bool
+	// KeepBuildNumber stops Xcode from changing the build number on upload.
+	KeepBuildNumber bool
 }
 
 // ExportOptionsGenerateResult describes the generated ExportOptions.plist.
@@ -140,6 +142,9 @@ func GenerateExportOptions(ctx context.Context, opts ExportOptionsGenerateOption
 	}
 
 	payload := buildExportOptionsPayload(opts, teamID, manual)
+	if opts.KeepBuildNumber {
+		payload["manageAppVersionAndBuildNumber"] = false
+	}
 	if err := validateExportOptionsPayload(payload, opts.Method, opts.SigningStyle, manual.ProvisioningProfilesOptional); err != nil {
 		return nil, err
 	}

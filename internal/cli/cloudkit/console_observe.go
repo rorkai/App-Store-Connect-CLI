@@ -330,7 +330,11 @@ Examples:
 				return err
 			}
 			if result.body.Truncated && format != "json" {
-				fmt.Fprintf(d.IO.ErrOut, "Showing the newest %d entries; the window may hold more. Use --paginate, or --end %s for the next page.\n", len(result.body.Logs), result.body.NextEnd)
+				hint := fmt.Sprintf("Use --paginate, or --end %s for the next page.", result.body.NextEnd)
+				if result.body.NextEnd == "" {
+					hint = "They share one timestamp; " + sharedTimestampAdvice(pageSize) + "."
+				}
+				fmt.Fprintf(d.IO.ErrOut, "Showing the newest %d entries; the window may hold more. %s\n", len(result.body.Logs), hint)
 			}
 			return printRaw(d, raw, format, *output.Pretty, []string{"Time", "Operation", "Status", "Database", "Platform", "Ms", "Request"}, result.rows)
 		},
@@ -369,12 +373,22 @@ type logsResult struct {
 	rows [][]string
 }
 
+// sharedTimestampAdvice says how to reach entries that a page of limit entries
+// at one timestamp left out.
+func sharedTimestampAdvice(limit int) string {
+	if limit < maxLogsPerPage {
+		return "rerun with a larger --limit"
+	}
+	return "narrow the logs with filters such as --operation or --status"
+}
+
 // fetchLogs reads logs newest first. Apple's logs2 has no page cursor, so
 // --paginate moves the window's end back to the oldest entry of each full
 // page and drops entries it already has. Each page gets its own timeout.
 func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from, to time.Time, filter cloudkitcore.LogsFilter, limit int, paginate bool) (logsResult, error) {
 	result := logsResult{body: logsBody{Logs: []json.RawMessage{}}, rows: [][]string{}}
 	seen := map[string]bool{}
+	to = to.Truncate(time.Millisecond) // the precision of a request's window
 	for {
 		raw, err := page(cloudkitcore.NewLogsWindow(from, to, filter))
 		if err != nil {
@@ -405,10 +419,12 @@ func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from
 			result.body.Logs = append(result.body.Logs, item)
 			result.rows = append(result.rows, []string{entry.Time, entry.OperationType, entry.OverallStatus, entry.Database, entry.Platform, entry.ExecutionTimeMs, entry.RequestID})
 		}
-		full := len(body.Logs) >= limit && oldest.After(from)
+		// A full page may leave out entries even when it reaches the start, since
+		// others can share the start's millisecond.
+		full := len(body.Logs) >= limit
 		// latestTime is exclusive: keep the oldest millisecond in the next
 		// window, since entries sharing it may not all have fit in this page.
-		next := oldest.Add(time.Millisecond)
+		next := oldest.Truncate(time.Millisecond).Add(time.Millisecond)
 		if !paginate {
 			result.body.TotalCount = len(result.body.Logs)
 			if body.TotalCount != nil {
@@ -416,7 +432,9 @@ func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from
 			}
 			if full {
 				result.body.Truncated = true
-				result.body.NextEnd = next.UTC().Format("2006-01-02T15:04:05.000Z")
+				if next.Before(to) {
+					result.body.NextEnd = next.UTC().Format("2006-01-02T15:04:05.000Z")
+				}
 			}
 			return result, nil
 		}
@@ -425,7 +443,7 @@ func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from
 			return result, nil
 		}
 		if added == 0 || !next.Before(to) {
-			return logsResult{}, fmt.Errorf("more than %d log entries share %s, so --paginate cannot page past them; rerun with a larger --limit", limit, oldest.UTC().Format(time.RFC3339Nano))
+			return logsResult{}, fmt.Errorf("more than %d log entries share %s, so --paginate cannot page past them; %s", limit, oldest.UTC().Format(time.RFC3339Nano), sharedTimestampAdvice(limit))
 		}
 		to = next
 	}
