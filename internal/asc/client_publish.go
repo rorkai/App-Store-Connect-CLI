@@ -28,12 +28,14 @@ func IsBuildProcessingFailure(err error) bool {
 
 // BuildWithUploadReader returns a function that reads a build and includes the
 // upload it came from. The upload only adds detail, so once App Store Connect
-// refuses the include, this and every later read leave it out.
-func (c *Client) BuildWithUploadReader(buildID string) func(context.Context) (*BuildResponse, error) {
+// refuses the include, this and every later read leave it out. alsoInclude
+// names further related resources, which are left out with it.
+func (c *Client) BuildWithUploadReader(buildID string, alsoInclude ...string) func(context.Context) (*BuildResponse, error) {
+	include := append([]string{"buildUpload"}, alsoInclude...)
 	refused := false
 	return func(ctx context.Context) (*BuildResponse, error) {
 		if !refused {
-			build, err := c.GetBuild(ctx, buildID, WithBuildInclude([]string{"buildUpload"}))
+			build, err := c.GetBuild(ctx, buildID, WithBuildInclude(include))
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) || (apiErr.StatusCode != http.StatusBadRequest && apiErr.StatusCode != http.StatusForbidden) {
 				return build, err

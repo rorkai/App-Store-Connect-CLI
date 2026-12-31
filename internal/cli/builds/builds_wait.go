@@ -2,9 +2,11 @@ package builds
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -157,6 +159,7 @@ Examples:
 					Since:       sinceTime,
 				},
 				sinceValue: sinceValue,
+				observed:   buildWaitObservation{readVersion: true},
 			}
 			if buildValue != "" {
 				buildResp = &asc.BuildResponse{
@@ -183,6 +186,8 @@ Examples:
 				timedOut.observed.sawBuild(buildResp)
 			}
 
+			foundFinal := timedOut.observed.discovered && !timedOut.observed.missed && isFinalBuildState(buildResp)
+
 			waitBuildID := buildResp.Data.ID
 			buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
 			// An ID that already answered as a build is not an upload ID.
@@ -197,6 +202,10 @@ Examples:
 					timedOut.observed.sawBuild(uploaded)
 					buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
 				}
+			}
+			newerUpload := *latest && foundFinal && sinceTime == nil && reportNewerProcessingUpload(requestCtx, d, client, timedOut.selector, timedOut.observed.build)
+			if !newerUpload && timedOut.observed.discovered && versionValue == "" && sinceTime == nil {
+				reportMatchedBuild(d.IO.ErrOut, &timedOut.observed, *latest, foundFinal)
 			}
 			if err != nil {
 				if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
@@ -218,9 +227,13 @@ Examples:
 			if processingState == "" {
 				processingState = "UNKNOWN"
 			}
+			if processingState == asc.BuildProcessingStateValid && buildResp.Data.Attributes.UsesNonExemptEncryption == nil {
+				fmt.Fprintf(d.IO.ErrOut, "Note: the build shows no export compliance answer, so TestFlight may hold it; if none was given, answer with: %s builds update --build-id %q --uses-non-exempt-encryption=TRUE_OR_FALSE\n", shared.NextCommandPrefix(), shared.SanitizeTerminal(waitBuildID))
+			}
 			result := &asc.BuildWaitResult{
 				Data:            buildResp.Data,
 				Links:           buildResp.Links,
+				Version:         timedOut.observed.version,
 				BuildID:         strings.TrimSpace(buildResp.Data.ID),
 				BuildNumber:     strings.TrimSpace(buildResp.Data.Attributes.Version),
 				ProcessingState: processingState,
@@ -264,6 +277,11 @@ type buildWaitObservation struct {
 	// warnings are the last upload warnings read with the build. A later read
 	// may come without its upload.
 	warnings []asc.StateDetail
+	// readVersion asks build reads for the marketing version, kept in version.
+	readVersion bool
+	version     string
+	// missed is set when a discovery poll found no build.
+	missed bool
 }
 
 func (o *buildWaitObservation) sawBuild(build *asc.BuildResponse) {
@@ -271,6 +289,101 @@ func (o *buildWaitObservation) sawBuild(build *asc.BuildResponse) {
 	if warnings := shared.UploadWarnings(build); len(warnings) > 0 {
 		o.warnings = warnings
 	}
+	if version := includedMarketingVersion(build); version != "" {
+		o.version = version
+	}
+}
+
+// includedMarketingVersion returns the marketing version that came with a
+// build read, from its pre-release version or else its upload.
+func includedMarketingVersion(build *asc.BuildResponse) string {
+	var included []struct {
+		Type       asc.ResourceType `json:"type"`
+		Attributes struct {
+			Version       string `json:"version"`
+			UploadVersion string `json:"cfBundleShortVersionString"`
+		} `json:"attributes"`
+	}
+	if build == nil || json.Unmarshal(build.Included, &included) != nil {
+		return ""
+	}
+	fromUpload := ""
+	for _, resource := range included {
+		switch resource.Type {
+		case asc.ResourceTypePreReleaseVersions:
+			if version := strings.TrimSpace(resource.Attributes.Version); version != "" {
+				return version
+			}
+		case asc.ResourceTypeBuildUploads:
+			fromUpload = strings.TrimSpace(resource.Attributes.UploadVersion)
+		}
+	}
+	return fromUpload
+}
+
+// reportMatchedBuild names the build an unscoped selector picked. Build numbers
+// repeat across versions, so a build that was final before the wait started can
+// be an older one than the caller has in mind.
+func reportMatchedBuild(stderr io.Writer, observed *buildWaitObservation, latest, foundFinal bool) {
+	attributes := observed.build.Data.Attributes
+	line := "Matched build " + strings.TrimSpace(attributes.Version)
+	if observed.version != "" {
+		line += " of version " + observed.version
+	}
+	if uploaded := strings.TrimSpace(attributes.UploadedDate); uploaded != "" {
+		line += ", uploaded " + uploaded
+	}
+	if foundFinal {
+		line += ". It had finished processing before this wait; to wait for a newer upload, add "
+		if latest {
+			line += "--since"
+		} else {
+			line += "--version or --since"
+		}
+	}
+	fmt.Fprintln(stderr, shared.SanitizeTerminal(line))
+}
+
+// reportNewerProcessingUpload says when --latest picked a finished build while
+// App Store Connect still processes a later upload, which it lists only
+// afterwards. A failed read reports nothing.
+func reportNewerProcessingUpload(ctx context.Context, d *shared.Deps, client *asc.Client, selector appBuildWaitSelector, build *asc.BuildResponse) bool {
+	uploadedAt, err := parseBuildUploadedTimestamp(build.Data.Attributes.UploadedDate)
+	if err != nil {
+		return false
+	}
+	after := uploadedAt.Add(time.Nanosecond)
+	resp, err := shared.LatestBuildUploadForWait(ctx, client, shared.BuildUploadWaitSelector{
+		AppID: selector.AppID, Version: selector.Version, Platform: selector.Platform, Since: &after,
+	})
+	if err != nil || resp == nil {
+		return false
+	}
+	upload := buildWaitPendingUpload(resp)
+	if upload.State != asc.BuildProcessingStateProcessing || upload.BuildNumber == "" || upload.Version == "" || upload.Platform == "" {
+		return false
+	}
+	fmt.Fprintln(d.IO.ErrOut, shared.SanitizeTerminal(fmt.Sprintf(
+		"The latest listed build is %s, but build %s of version %s was uploaded later and is still PROCESSING; wait for it with: %s builds wait --app %q --build-number %q --version %q --platform %s",
+		strings.TrimSpace(build.Data.Attributes.Version), upload.BuildNumber, upload.Version,
+		shared.NextCommandPrefix(), selector.AppID, upload.BuildNumber, upload.Version, upload.Platform)))
+	return true
+}
+
+// uploadProgress describes the received upload in a discovery progress line.
+func (o *buildWaitObservation) uploadProgress() string {
+	if o == nil || o.upload == nil {
+		return ""
+	}
+	upload := buildWaitPendingUpload(o.upload)
+	if upload.State == "" {
+		return ""
+	}
+	line := "build upload"
+	if upload.Version != "" {
+		line += " of version " + upload.Version
+	}
+	return shared.SanitizeTerminal(line+" is "+upload.State) + ", "
 }
 
 // uploadWarnings returns the warnings seen on the build's upload. An upload
@@ -309,6 +422,7 @@ func waitForBuildDiscovery(
 		}
 
 		if observed != nil {
+			observed.missed = true
 			upload, uploadErr := shared.LatestBuildUploadForWait(ctx, client, shared.BuildUploadWaitSelector{
 				AppID:       selector.AppID,
 				Version:     selector.Version,
@@ -325,7 +439,8 @@ func waitForBuildDiscovery(
 
 		fmt.Fprintf(
 			d.IO.ErrOut,
-			"Waiting for build discovery... (%s elapsed)\n",
+			"Waiting for build discovery... (%s%s elapsed)\n",
+			observed.uploadProgress(),
 			d.Now().Sub(started).Round(time.Second),
 		)
 		return nil, false, nil
@@ -425,6 +540,9 @@ func waitForBuildProcessingState(
 ) (*asc.BuildResponse, error) {
 	started := d.Now()
 	read := client.BuildWithUploadReader(buildID)
+	if observed != nil && observed.readVersion {
+		read = client.BuildWithUploadReader(buildID, "preReleaseVersion")
+	}
 
 	// A build that was already read by ID needs no second read once final.
 	if observed != nil && observed.build != nil && !observed.discovered {
@@ -550,6 +668,11 @@ func finalBuildState(build *asc.BuildResponse, failOnInvalid bool) (bool, error)
 	default:
 		return state == asc.BuildProcessingStateValid || state == asc.BuildProcessingStateInvalid, nil
 	}
+}
+
+func isFinalBuildState(build *asc.BuildResponse) bool {
+	done, err := finalBuildState(build, true)
+	return done || err != nil
 }
 
 // terminalBuildProcessingState stops polling at a failing processing state.
