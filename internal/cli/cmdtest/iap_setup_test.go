@@ -1708,10 +1708,12 @@ func TestIAPSetupCreatesVersionAndVersionScopedLocalization(t *testing.T) {
 		args             []string
 		wantVersionID    string
 		wantLocalization bool
+		wantStderr       string
 	}{
 		{name: "creates version without localization flags", wantVersionID: "ver-created"},
 		{name: "localizes the created version", args: localizationArgs, wantVersionID: "ver-created", wantLocalization: true},
 		{name: "reuses provisioned version", provisioned: true, args: localizationArgs, wantVersionID: "ver-existing", wantLocalization: true},
+		{name: "warns about a missing description", args: localizationArgs[:4], wantVersionID: "ver-created", wantLocalization: true, wantStderr: "Warning: the en-US localization has no description, so the in-app purchase is not ready for review. Add one with `asc iap versions localizations update --localization-id loc-1 --description TEXT`.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupAuth(t)
@@ -1723,8 +1725,8 @@ func TestIAPSetupCreatesVersionAndVersionScopedLocalization(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run error: %v\nstderr=%s", err, stderr)
 			}
-			if stderr != "" {
-				t.Fatalf("expected empty stderr, got %q", stderr)
+			if stderr != tc.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, tc.wantStderr)
 			}
 			var result struct {
 				iapSetupOutput

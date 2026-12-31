@@ -251,11 +251,14 @@ Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 				return d.RequiredFlag("--name")
 			}
 			description.value = strings.TrimSpace(description.value)
-			if err := shared.ValidateProductLocalizationDescription(d, description.value); err != nil {
-				return err
-			}
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
 			if err != nil {
+				if strings.EqualFold(strings.TrimSpace(*ifExists), string(shared.IfExistsUpdate)) {
+					fmt.Fprintln(d.IO.ErrOut, "To change an existing localization, use `asc subscriptions versions localizations update --id LOCALIZATION_ID`.")
+				}
+				return err
+			}
+			if err := shared.ValidateProductLocalizationDescription(d, description.value); err != nil {
 				return err
 			}
 			attrs := asc.SubscriptionLocalizationV2CreateAttributes{Name: nameValue, Locale: localeValue}

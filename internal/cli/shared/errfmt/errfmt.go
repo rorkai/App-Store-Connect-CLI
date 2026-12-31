@@ -550,13 +550,27 @@ const (
 // Apple's 409 codes for an in-app purchase or subscription version that has
 // left its editable state.
 const (
-	subscriptionVersionUnmodifiableCode          = "STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE"
-	subscriptionVersionUnmodifiableNextStep      = "This subscription version can no longer be edited. Check its state with `asc subscriptions versions view --id VERSION_ID` and create a new version with `asc subscriptions versions create --subscription-id SUBSCRIPTION_ID` if needed."
-	iapVersionUnmodifiableCode                   = "STATE_ERROR.IAP_VERSION_UNMODIFIABLE"
-	iapVersionUnmodifiableNextStep               = "This in-app purchase version can no longer be edited. Check its state with `asc iap versions view --version-id VERSION_ID` and create a new version with `asc iap versions create --iap-id IAP_ID` if needed."
-	subscriptionGroupVersionUnmodifiableCode     = "STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE"
-	subscriptionGroupVersionUnmodifiableNextStep = "This subscription group version can no longer be edited. Check its state with `asc subscriptions groups versions view --version-id VERSION_ID` and create a new version with `asc subscriptions groups versions create --group-id GROUP_ID` if needed."
+	subscriptionVersionUnmodifiableCode      = "STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE"
+	iapVersionUnmodifiableCode               = "STATE_ERROR.IAP_VERSION_UNMODIFIABLE"
+	subscriptionGroupVersionUnmodifiableCode = "STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE"
 )
+
+var (
+	subscriptionVersionUnmodifiableNextStep      = versionUnmodifiableNextStep("subscription", "asc subscriptions versions", "--subscription-id SUBSCRIPTION_ID", "subscriptionVersion")
+	iapVersionUnmodifiableNextStep               = versionUnmodifiableNextStep("in-app purchase", "asc iap versions", "--iap-id IAP_ID", "inAppPurchaseVersion")
+	subscriptionGroupVersionUnmodifiableNextStep = versionUnmodifiableNextStep("subscription group", "asc subscriptions groups versions", "--group-id GROUP_ID", "subscriptionGroupVersion")
+)
+
+// versionUnmodifiableNextStep covers every state, because Apple's code does not
+// say which one the version is in. A product has one version in progress at a
+// time, so creating another is right only when none is.
+func versionUnmodifiableNextStep(product, versions, owner, item string) string {
+	return "This " + product + " version can no longer be edited. List all versions with `" + versions + " list " + owner + "` and go by their state. " +
+		"PREPARE_FOR_SUBMISSION: edit that version. " +
+		"READY_FOR_REVIEW: it is in a review submission; find it with `asc review submissions-list --app APP_ID` and `asc review items list --submission SUBMISSION_ID --include " + item + "`. It may become editable once that item is removed. " +
+		"WAITING_FOR_REVIEW or IN_REVIEW: wait for the review. " +
+		"If none is in progress, create the next version with `" + versions + " create " + owner + "`."
+}
 
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.

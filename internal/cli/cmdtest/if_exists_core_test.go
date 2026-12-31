@@ -446,6 +446,19 @@ func TestIfExistsRejectsUnsupportedModeBeforeHTTP(t *testing.T) {
 			args: []string{"review", "items-add", "--submission", "submission-1", "--item-type", "appStoreVersions", "--item-id", "version-1", "--if-exists", "update", "--output", "json"},
 			want: `Error: --if-exists must be one of fail, skip (got "update")`,
 		},
+		{
+			// The mode is checked before the text length, so one run shows the way.
+			name: "iap versions localizations create names update",
+			deps: true,
+			args: []string{"iap", "versions", "localizations", "create", "--version-id", "version-1", "--locale", "ja", "--name", "Pro", "--description", strings.Repeat("x", 300), "--if-exists", "update"},
+			want: "asc iap versions localizations update --localization-id LOCALIZATION_ID",
+		},
+		{
+			name: "subscriptions versions localizations create names update",
+			deps: true,
+			args: []string{"subscriptions", "versions", "localizations", "create", "--version-id", "version-1", "--locale", "ja", "--name", "Pro", "--description", strings.Repeat("x", 300), "--if-exists", "update"},
+			want: "asc subscriptions versions localizations update --id LOCALIZATION_ID",
+		},
 	}
 
 	for _, test := range tests {
