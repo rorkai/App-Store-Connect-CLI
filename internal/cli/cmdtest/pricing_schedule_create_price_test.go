@@ -75,3 +75,20 @@ func TestPricingScheduleCreateNormalizesBaseTerritory(t *testing.T) {
 		t.Fatalf("run error: %v", err)
 	}
 }
+
+func TestPricingScheduleCreatePriceZeroSelectsTheFreePricePoint(t *testing.T) {
+	setupAuth(t)
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/apps/app-1/appPricePoints", "filter[territory]=USA", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appPricePoints","id":"pp-free","attributes":{"customerPrice":"0.0"}},{"type":"appPricePoints","id":"pp-029","attributes":{"customerPrice":"0.29"}}],"links":{}}`))
+	reg.Register(asctest.POST("/v1/appPriceSchedules").JSONBody(`{"data":{"type":"appPriceSchedules","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"baseTerritory":{"data":{"type":"territories","id":"USA"}},"manualPrices":{"data":[{"type":"appPrices","id":"${local-manual-price-1}"}]}}},"included":[{"type":"appPrices","id":"${local-manual-price-1}","attributes":{"startDate":"2026-03-01"},"relationships":{"appPricePoint":{"data":{"type":"appPricePoints","id":"pp-free"}}}}]}`),
+		asctest.JSON(http.StatusCreated, `{"data":{"type":"appPriceSchedules","id":"sched-1","attributes":{}}}`))
+
+	if _, stderr, err := runCommand(t, []string{
+		"pricing", "schedule", "create", "--app", "app-1", "--price", "0.00", "--base-territory", "USA", "--start-date", "2026-03-01",
+	}); err != nil {
+		t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+	}
+}

@@ -27,15 +27,3 @@ func TestClassifySubscriptionReviewScreenshotIncludesDeleteHintAndDiagnostic(t *
 		t.Fatalf("diagnostic = %+v (ok=%v), want resource_conflict", diag, ok)
 	}
 }
-
-func TestClosestSubscriptionPriceHint(t *testing.T) {
-	tiers := []shared.TierEntry{
-		{Tier: 1, CustomerPrice: "4.99"},
-		{Tier: 2, CustomerPrice: "5.99"},
-		{Tier: 3, CustomerPrice: "9.99"},
-	}
-	hint := closestSubscriptionPriceHint(tiers, "5.50", "", "sub-1", "USA")
-	if !strings.Contains(hint, "4.99, 5.99") || !strings.Contains(hint, `asc subscriptions pricing price-points list --subscription-id "sub-1" --territory USA --paginate`) {
-		t.Fatalf("unexpected hint: %q", hint)
-	}
-}

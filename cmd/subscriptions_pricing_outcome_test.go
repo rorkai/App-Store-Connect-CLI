@@ -441,7 +441,7 @@ func TestRunSubscriptionsPricingMonthlyCommitmentEnablePriceChecksAreExpectedNeg
 			territories:   "Norway",
 			upfront:       map[string]string{"NOR": "120.00"},
 			pricePoint:    "10.49",
-			wantError:     "Error: subscriptions pricing monthly-commitment enable: resolve monthly price for NOR: no price point found matching price 10.00 in this territory",
+			wantError:     "Error: subscriptions pricing monthly-commitment enable: resolve monthly price for NOR: no price point found matching price 10.00 in this territory; closest prices: 10.49",
 			wantHint:      "Hint: List the prices Apple offers in NOR with `asc subscriptions pricing price-points list --subscription-id \"8000000001\" --territory NOR --paginate --min-price 10.00 --max-price 15.00` and pass one of them as --price.",
 			wantCode:      shared.DiagnosticInvalidInput,
 			wantParameter: "--price",

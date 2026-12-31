@@ -2,9 +2,11 @@ package shared
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -329,34 +331,45 @@ func ResolvePricePointByTier(tiers []TierEntry, tier int) (string, error) {
 }
 
 func resolveFreeAppPricePointWithFetcher(territory string, fetchPage freePricePointPageFetcher) (string, error) {
+	id, found, err := findFreePricePoint(fetchPage)
+	if err == nil && !found {
+		err = fmt.Errorf("no free ($0) price point found for territory %s", territory)
+	}
+	return id, err
+}
+
+func findFreePricePoint(fetchPage freePricePointPageFetcher) (string, bool, error) {
 	var nextURL string
 	var guard asc.NextPageGuard
 
 	for page := 1; ; page++ {
 		freePage, err := fetchPage(nextURL)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if freePage.found {
-			return freePage.pricePointID, nil
+			return freePage.pricePointID, true, nil
 		}
 		if freePage.nextURL == "" {
 			break
 		}
 		if err := guard.Check(page+1, freePage.nextURL); err != nil {
-			return "", fmt.Errorf("fetch price points: %w", err)
+			return "", false, fmt.Errorf("fetch price points: %w", err)
 		}
 		nextURL = freePage.nextURL
 	}
 
-	return "", fmt.Errorf("no free ($0) price point found for territory %s", territory)
+	return "", false, nil
+}
+
+func isFreePrice(customerPrice string) bool {
+	parsed, err := strconv.ParseFloat(strings.TrimSpace(customerPrice), 64)
+	return err == nil && parsed == 0
 }
 
 func findFreePricePointID(pricePoints []asc.Resource[asc.AppPricePointV3Attributes]) (string, bool) {
 	for _, pp := range pricePoints {
-		cp := strings.TrimSpace(pp.Attributes.CustomerPrice)
-		parsed, err := strconv.ParseFloat(cp, 64)
-		if err == nil && parsed == 0 {
+		if isFreePrice(pp.Attributes.CustomerPrice) {
 			return pp.ID, true
 		}
 	}
@@ -378,11 +391,83 @@ func ResolvePricePointByPrice(tiers []TierEntry, price string) (string, error) {
 		if err != nil {
 			continue
 		}
-		if math.Abs(cp-target) < 0.005 {
+		if math.Abs(cp-target) < priceMatchTolerance {
 			return t.PricePointID, nil
 		}
 	}
-	return "", WithDiagnostic(NewValidationError(fmt.Errorf("no price point found matching price %s in this territory", price)), DiagnosticInvalidInput, "--price")
+	message := fmt.Sprintf("no price point found matching price %s in this territory", price)
+	if closest := ClosestPrices(tiers, price); closest != "" {
+		message += "; closest prices: " + closest
+	}
+	return "", WithDiagnostic(NewValidationError(errors.New(message)), DiagnosticInvalidInput, "--price")
+}
+
+// ClosestPrices lists the next lower and the next higher customer price in
+// tiers, or "" when there is neither.
+func ClosestPrices(tiers []TierEntry, price string) string {
+	target, err := strconv.ParseFloat(strings.TrimSpace(price), 64)
+	if err != nil {
+		return ""
+	}
+	below, above := math.Inf(-1), math.Inf(1)
+	belowText, aboveText := "", ""
+	for _, tier := range tiers {
+		text := strings.TrimSpace(tier.CustomerPrice)
+		value, err := strconv.ParseFloat(text, 64)
+		switch {
+		case err != nil:
+		case value < target && value > below:
+			below, belowText = value, text
+		case value > target && value < above:
+			above, aboveText = value, text
+		}
+	}
+	return strings.Join(slices.DeleteFunc([]string{belowText, aboveText}, func(text string) bool { return text == "" }), ", ")
+}
+
+// ResolveIAPPricePointByPrice finds an in-app purchase's price point for a
+// customer price. Tiers leave out the free price point, so a price of 0 is read
+// from the price points themselves.
+func (d *Deps) ResolveIAPPricePointByPrice(ctx context.Context, client *asc.Client, iapID, territory, price string, refresh bool) (string, error) {
+	if value, err := strconv.ParseFloat(strings.TrimSpace(price), 64); err == nil && value == 0 {
+		id, found, err := FindFreeIAPPricePoint(ctx, client, iapID, territory)
+		if err != nil || found {
+			return id, err
+		}
+	}
+	tiers, err := d.ResolveIAPTiers(ctx, client, iapID, territory, refresh)
+	if err != nil {
+		return "", fmt.Errorf("resolve tiers: %w", err)
+	}
+	return ResolvePricePointByPrice(tiers, price)
+}
+
+// FindFreeIAPPricePoint finds an in-app purchase's price point of 0 in a
+// territory, if Apple offers one.
+func FindFreeIAPPricePoint(ctx context.Context, client *asc.Client, iapID, territory string) (string, bool, error) {
+	normalizedIAPID, normalizedTerritory, err := normalizeTierResolverInputs("in-app purchase", iapID, territory)
+	if err != nil {
+		return "", false, err
+	}
+	return findFreePricePoint(func(nextURL string) (freePricePointPage, error) {
+		opts := []asc.IAPPricePointsOption{
+			asc.Limit[asc.IAPPricePointsOption](8000),
+			asc.WithIAPPricePointsTerritory(normalizedTerritory),
+		}
+		if nextURL != "" {
+			opts = []asc.IAPPricePointsOption{asc.NextURL[asc.IAPPricePointsOption](nextURL)}
+		}
+		resp, err := client.GetInAppPurchasePricePoints(ctx, normalizedIAPID, opts...)
+		if err != nil {
+			return freePricePointPage{}, fmt.Errorf("fetch price points: %w", err)
+		}
+		for _, point := range resp.Data {
+			if isFreePrice(point.Attributes.CustomerPrice) {
+				return freePricePointPage{pricePointID: point.ID, found: true}, nil
+			}
+		}
+		return freePricePointPage{nextURL: resp.Links.Next}, nil
+	})
 }
 
 // ValidatePriceSelectionFlags checks that --price-point, --tier, --price, and --free are mutually exclusive.

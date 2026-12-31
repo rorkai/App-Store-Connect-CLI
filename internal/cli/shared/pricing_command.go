@@ -152,7 +152,7 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 				}
 			}
 
-			if freeValue {
+			if freeValue || isFreePrice(priceValue) {
 				resolvedID, err := ResolveFreeAppPricePoint(requestCtx, client, resolvedAppID, baseTerritoryID)
 				if err != nil {
 					return fmt.Errorf("%s: %w", config.ErrorPrefix, err)
