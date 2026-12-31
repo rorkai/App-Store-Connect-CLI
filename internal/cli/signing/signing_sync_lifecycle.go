@@ -141,7 +141,7 @@ func checkProfileDeviceIDs(ctx context.Context, client *asc.Client, profileType 
 // isKnownDeviceClass keeps a class Apple adds later from being refused here.
 func isKnownDeviceClass(class asc.DeviceClass) bool {
 	switch class {
-	case asc.DeviceClassIPhone, asc.DeviceClassIPad, asc.DeviceClassIPod, asc.DeviceClassAppleWatch, asc.DeviceClassAppleTV, asc.DeviceClassMac:
+	case asc.DeviceClassIPhone, asc.DeviceClassIPad, asc.DeviceClassIPod, asc.DeviceClassAppleWatch, asc.DeviceClassAppleTV, asc.DeviceClassMac, "APPLE_VISION_PRO":
 		return true
 	default:
 		return false
