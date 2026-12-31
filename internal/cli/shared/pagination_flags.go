@@ -24,7 +24,8 @@ func LimitFlagUsage(limitMax int) string {
 // list command on d's stderr, in the order every list command checks them: a
 // --limit outside 1..limitMax (0 leaves it unset), a --next value that is not
 // an App Store Connect URL, then --limit or a flag in nextConflicts given
-// together with --next, which is requested verbatim. Each message starts with
+// together with --next, which is requested verbatim, then a --next page of
+// another resource than the one a flag names. Each message starts with
 // command, the command path without "asc ", after the command-path rewrites
 // carried by ctx. Run it before the command's required-flag and filter checks.
 func (d *Deps) ValidatePaginationFlags(ctx context.Context, fs *flag.FlagSet, command string, limitMax int, nextConflicts ...string) error {
@@ -40,7 +41,10 @@ func validatePaginationFlags(ctx context.Context, stderr io.Writer, fs *flag.Fla
 	if err := validateNextURL(next); err != nil {
 		return WithDiagnostic(invalidUsageErrorfTo(stderr, "%s: %v", command, err), DiagnosticInvalidInput, "--next")
 	}
-	return rejectNextFlagConflicts(stderr, fs, next, command, append([]string{"limit"}, nextConflicts...)...)
+	if err := rejectNextFlagConflicts(stderr, fs, next, command, append([]string{"limit"}, nextConflicts...)...); err != nil {
+		return err
+	}
+	return rejectNextOfAnotherParent(stderr, fs, next, command)
 }
 
 func flagValue(fs *flag.FlagSet, name string) any {

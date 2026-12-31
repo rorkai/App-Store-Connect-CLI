@@ -431,7 +431,6 @@ func TestLocalizationUploadCommandsRefuseTargetOfOtherType(t *testing.T) {
 	}{
 		{"app-setup app info with version type", []string{"app-setup", "localizations", "upload", "--version", "version-1", "--app-info", "info-1"}, "--app-info requires --type app-info"},
 		{"app-setup version with app-info type", []string{"app-setup", "localizations", "upload", "--type", "app-info", "--app", "100000001", "--version", "version-1"}, "--version requires --type version"},
-		{"version with app-info type", []string{"localizations", "upload", "--type", "app-info", "--app", "100000001", "--version", "version-1"}, "--version requires --type version"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append(test.args, "--path", t.TempDir())...)

@@ -3,6 +3,7 @@
 package certificates
 
 import (
+	"errors"
 	"fmt"
 	"os"
 )
@@ -66,4 +67,24 @@ func createCertificateExportStagingFile(root *os.Root, name string, perm os.File
 
 func permissionErrorForCertificateExport(label string) error {
 	return fmt.Errorf("%s permissions must be 0600 or more restrictive", label)
+}
+
+// removeInheritedKeyACL runs before a private key is written. A file can inherit
+// an ACL from its directory that lets other accounts read it despite mode 0600.
+// A filesystem without ACLs keeps the plain mode.
+func removeInheritedKeyACL(file *os.File) error {
+	hasACL, err := certificateExportFileHasACL(file)
+	if errors.Is(err, errors.ErrUnsupported) || err == nil && !hasACL {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := clearCertificateExportFileACL(file); err != nil {
+		return err
+	}
+	if hasACL, err = certificateExportFileHasACL(file); err == nil && hasACL {
+		return errors.New("the access list that lets other accounts read the private key could not be removed")
+	}
+	return err
 }
