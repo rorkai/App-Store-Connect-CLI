@@ -316,6 +316,8 @@ func TestMetadataApplyRejectsClearAddedToCreateAfterApproval(t *testing.T) {
 			asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`))
 		reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
 			asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
+		reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE,DEVELOPER_REMOVED_FROM_SALE,REMOVED_FROM_SALE", "filter[platform]=IOS", "limit=1"),
+			asctest.JSON(http.StatusOK, `{"data":[]}`))
 		args := append([]string{"metadata", command, "--app", "123456789", "--version", "1.2.3", "--platform", "IOS", "--dir", dir, "--if-exists", "update", "--review-dir", reviewDir, "--output", "json"}, extra...)
 		var code int
 		stdout, stderr := captureOutput(t, func() { code = cmd.Run(args, "1.2.3") })
