@@ -240,8 +240,8 @@ func manualExportOptionsAdvice(method string) string {
 		exportOptionsMethodEnterprise:      "enterprise",
 	}[method]
 	advice := "write an ExportOptions.plist and pass it to asc xcode export --export-options; for an iOS, tvOS, or visionOS app, this writes the file without changing the project: " +
-		"asc xcode signing plan --project APP.xcodeproj --profile APP.mobileprovision --export-method " + planMethod +
-		" --export-options-out ExportOptions.plist (repeat --profile for each extension)"
+		"asc xcode signing plan --project APP.xcodeproj --configuration CONFIGURATION --profile APP.mobileprovision --export-method " + planMethod +
+		" --export-options-out ExportOptions.plist (use the configuration of the archive, such as Release, and repeat --profile for each extension)"
 	if method == exportOptionsMethodAppStoreConnect {
 		// The signing plan leaves out destination, which means a local export.
 		advice += "; for a direct upload, also add the destination key with the value upload to the file"

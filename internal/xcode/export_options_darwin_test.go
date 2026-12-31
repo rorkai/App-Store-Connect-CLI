@@ -233,7 +233,7 @@ func TestGenerateManualExportOptionsNamesSigningPlanForVisionOS(t *testing.T) {
 	} {
 		_, err := generateManualExportOptions(t.Context(), archivePath, "TEAM123", method)
 		if err == nil || !strings.Contains(err.Error(), "archive platform is VISION_OS") ||
-			!strings.Contains(err.Error(), "asc xcode signing plan --project APP.xcodeproj --profile APP.mobileprovision --export-method "+planMethod+" --export-options-out") {
+			!strings.Contains(err.Error(), "asc xcode signing plan --project APP.xcodeproj --configuration CONFIGURATION --profile APP.mobileprovision --export-method "+planMethod+" --export-options-out") {
 			t.Fatalf("%s: error = %v, want the signing plan command for %s", method, err, planMethod)
 		}
 		if strings.Contains(err.Error(), "for a direct upload") != (method == exportOptionsMethodAppStoreConnect) {
