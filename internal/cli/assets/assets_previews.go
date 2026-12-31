@@ -118,7 +118,8 @@ func assetsPreviewsUploadCommandWithDependencies(d *shared.Deps, deps previewUpl
 	version := fs.String("version", "", "App Store version string or version ID; uploads every locale directory in --path")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID; uploads every locale directory in --path")
 	platform := fs.String("platform", "", "Platform of the version: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS for version strings; IDs use their actual platform)")
-	locale := fs.String("locale", "", "Upload one locale of the version; --path then points at that locale's previews")
+	locale := &singleLocaleValue{}
+	fs.Var(locale, "locale", "Upload one locale of the version; --path then points at that locale's previews")
 	path := fs.String("path", "", "Path to preview file or directory; with a version and no --locale, a directory with one folder per locale")
 	deviceType := fs.String("device-type", "", "Device type (e.g., IPHONE_DUO or IPHONE_65)")
 	skipExisting := fs.Bool("skip-existing", false, "Skip files whose MD5 checksum already exists in the target preview set")
@@ -153,8 +154,11 @@ be uploaded. It then uploads the files of all languages before it waits for App
 Store Connect to process them. In a full set, --replace still waits for a new
 preview before it deletes the next old one. A failure in one language does not
 stop the others. The receipt has one "localizations" entry per language with its
-results, failures and error; the command exits non-zero if any failed. Preview
-the uploads and deletions of every language with --dry-run.
+results, failures and error; the command exits non-zero if any failed. A file
+that was uploaded but could not be processed counts as failed. Preview the
+uploads and deletions of every language with --dry-run. ASC_UPLOAD_TIMEOUT covers
+the uploads and the processing of one language; the time it waits for other
+languages does not count.
 
 --version-localization is the App Store version localization resource ID
 returned as data[].id by:
@@ -232,9 +236,18 @@ Examples:
 			}
 			locID := strings.TrimSpace(*localizationID)
 			versionOptions := previewVersionUploadOptions{
-				App: *appID, Version: *version, VersionID: *versionID, Platform: *platform, Locale: *locale, Replace: *replace,
+				App: *appID, Version: *version, VersionID: *versionID, Platform: *platform, Locale: locale.String(), Replace: *replace,
 			}
 			versionMode := versionOptions.requested()
+			if err := d.RejectBlankFlags(fs, "app", "version", "version-id", "platform", "locale"); err != nil {
+				return err
+			}
+			if versionMode {
+				// A blank ID must not turn the upload of one localization into a whole version.
+				if err := d.RejectBlankFlags(fs, "version-localization"); err != nil {
+					return err
+				}
+			}
 			if locID == "" && !versionMode {
 				return d.WithUsageHint(d.RequiredFlag("--version-localization"), "Pass --version-localization VERSION_LOCALIZATION_ID, or upload to every language of a version with --app APP_ID --version VERSION.")
 			}
@@ -1017,6 +1030,7 @@ type previewUploadMode struct {
 	noWait      bool
 	posterFrame bool
 	stage       *previewWaitStage
+	root        *previewUploadRoot
 }
 
 func previewVideoState(attrs asc.AppPreviewAttributes) *asc.AssetDeliveryState {
@@ -1147,7 +1161,7 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return asc.AssetUploadResultItem{}, err
 	}
 
-	file, err := shared.OpenExistingNoFollow(filePath)
+	file, err := openPreviewFile(ctx, filePath)
 	if err != nil {
 		return asc.AssetUploadResultItem{}, err
 	}
@@ -1451,9 +1465,7 @@ func runPreviewUpload(ctx context.Context, d *shared.Deps, client *asc.Client, p
 	defer cancel()
 	stage := previewWaitStageFrom(ctx)
 	if stage != nil {
-		stage.waitContext = func() (context.Context, context.CancelFunc) {
-			return ContextWithAssetUploadTimeoutWith(workCtx, d)
-		}
+		stage.start(workCtx, uploadCtx)
 	}
 
 	var replaced []asc.Resource[asc.AppPreviewAttributes]
@@ -1616,28 +1628,42 @@ func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Cli
 	return results, failures, err
 }
 
+// previewsFittingBesideReplaced returns how many of the files a set has room
+// for while the previews they replace are still in it.
+func previewsFittingBesideReplaced(files, replaced int) int {
+	if replaced == 0 {
+		return files
+	}
+	return min(files, max(0, maxPreviewsPerSet-replaced))
+}
+
+// sortPreviewsInSetOrder sorts previews, all of a set's, into the set's order.
+func sortPreviewsInSetOrder(ctx context.Context, client *asc.Client, setID string, previews []asc.Resource[asc.AppPreviewAttributes]) error {
+	order, err := getOrderedAppPreviewIDs(ctx, client, setID)
+	if err != nil {
+		return fmt.Errorf("read the preview order before replacing a full set: %w; nothing was changed", err)
+	}
+	if len(order) != len(previews) || slices.ContainsFunc(previews, func(preview asc.Resource[asc.AppPreviewAttributes]) bool { return !slices.Contains(order, preview.ID) }) {
+		return fmt.Errorf("the previews in set %q changed while they were read; nothing was changed, so rerun the command", setID)
+	}
+	slices.SortStableFunc(previews, func(a, b asc.Resource[asc.AppPreviewAttributes]) int {
+		return cmp.Compare(slices.Index(order, a.ID), slices.Index(order, b.ID))
+	})
+	return nil
+}
+
 // replacePreviewFiles uploads files, runs finish on them, and only then deletes
 // the replaced previews, so files App Store Connect refuses leave them in place.
 // In a full set, each file that needs a slot first takes the one of the last
 // replaced preview, and from then on accepted files are kept when a later one is
 // refused.
 func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, setID string, setCreated, keepProcessing bool, replaced []asc.Resource[asc.AppPreviewAttributes], files []string, upload previewAssetUploadFunc, finish func(context.Context, []asc.AssetUploadResultItem) error) ([]asc.AssetUploadResultItem, error) {
-	fitting := len(files)
-	if len(replaced) > 0 {
-		fitting = min(fitting, max(0, maxPreviewsPerSet-len(replaced)))
-	}
+	fitting := previewsFittingBesideReplaced(len(files), len(replaced))
 	left := slices.Clone(replaced)
 	if fitting < len(files) {
-		order, err := getOrderedAppPreviewIDs(uploadCtx, client, setID)
-		if err != nil {
-			return nil, fmt.Errorf("read the preview order before replacing a full set: %w; nothing was changed", err)
+		if err := sortPreviewsInSetOrder(uploadCtx, client, setID, left); err != nil {
+			return nil, err
 		}
-		if len(order) != len(left) || slices.ContainsFunc(left, func(preview asc.Resource[asc.AppPreviewAttributes]) bool { return !slices.Contains(order, preview.ID) }) {
-			return nil, fmt.Errorf("the previews in set %q changed while they were read; nothing was changed, so rerun the command", setID)
-		}
-		slices.SortStableFunc(left, func(a, b asc.Resource[asc.AppPreviewAttributes]) int {
-			return cmp.Compare(slices.Index(order, a.ID), slices.Index(order, b.ID))
-		})
 	}
 	var deleted []asc.Resource[asc.AppPreviewAttributes]
 	var results []asc.AssetUploadResultItem

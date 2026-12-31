@@ -8,12 +8,63 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
+
+const (
+	previewRerunMissingHint shared.JSONHint = "Rerun the command with --skip-existing to upload only the files that are still missing."
+	previewRerunReplaceHint shared.JSONHint = "Languages without an error are finished. For a failed one, follow the advice in its error, or rerun it alone with --locale LOCALE and --path set to its folder; check with --dry-run first."
+)
+
+// singleLocaleValue is a --locale flag that refuses a second value.
+type singleLocaleValue struct {
+	value string
+	set   bool
+}
+
+func (v *singleLocaleValue) String() string { return v.value }
+
+func (v *singleLocaleValue) Set(value string) error {
+	if v.set {
+		return errors.New("--locale specified multiple times; it accepts exactly one locale. To upload several, omit --locale and point --path at a directory with one folder per locale")
+	}
+	v.value, v.set = value, true
+	return nil
+}
+
+// previewUploadRoot opens the files of a run below its --path only.
+type previewUploadRoot struct {
+	path string
+	root rootfs.Root
+}
+
+func openPreviewUploadRoot(path string) (*previewUploadRoot, error) {
+	if info, err := os.Lstat(path); err == nil && !info.IsDir() {
+		path = filepath.Dir(path)
+	}
+	root, err := rootfs.NewExisting(path)
+	return &previewUploadRoot{path: path, root: root}, err
+}
+
+func openPreviewFile(ctx context.Context, path string) (*os.File, error) {
+	mode, _ := ctx.Value(previewUploadModeKey{}).(previewUploadMode)
+	if mode.root == nil {
+		return shared.OpenExistingNoFollow(path)
+	}
+	relative, err := filepath.Rel(mode.root.path, path)
+	if err != nil {
+		return nil, err
+	}
+	return mode.root.root.OpenFile(relative)
+}
 
 type previewVersionUploadOptions struct {
 	App, Version, VersionID, Platform, Locale string
@@ -76,6 +127,12 @@ func uploadVersionPreviews(ctx context.Context, d *shared.Deps, request previewV
 		}
 	}
 
+	root, err := openPreviewUploadRoot(d.OSPath(request.path))
+	if err != nil {
+		return nil, ClassifyMediaInputError(err, "--path")
+	}
+	defer root.root.Close()
+
 	client, err := d.Client()
 	if err != nil {
 		return nil, err
@@ -110,6 +167,11 @@ func uploadVersionPreviews(ctx context.Context, d *shared.Deps, request previewV
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			uploads[i].plan, uploads[i].err = planPreviewUpload(readCtx, d, client, uploads[i].localizationID, request.previewType, item.Files, request.skipExisting, request.replace)
+			if plan := uploads[i].plan; uploads[i].err == nil && request.replace && previewsFittingBesideReplaced(len(plan.files), len(plan.existing)) < len(plan.files) {
+				orderCtx, orderCancel := d.Timeout(readCtx)
+				uploads[i].err = sortPreviewsInSetOrder(orderCtx, client, plan.set.ID, plan.existing)
+				orderCancel()
+			}
 			if uploads[i].err == nil && request.dryRun {
 				uploads[i].result = uploads[i].plan.dryRunResult(request.timeCode)
 			}
@@ -122,7 +184,7 @@ func uploadVersionPreviews(ctx context.Context, d *shared.Deps, request previewV
 		planned = planned && upload.err == nil
 	}
 	if planned && !request.dryRun {
-		runPreviewLocaleUploads(ctx, d, client, request, uploads, slots)
+		runPreviewLocaleUploads(ctx, d, client, request, root, uploads, slots)
 	}
 
 	result := &asc.AppPreviewFanoutUploadResult{
@@ -140,7 +202,21 @@ func uploadVersionPreviews(ctx context.Context, d *shared.Deps, request previewV
 		}
 		result.Localizations = append(result.Localizations, upload.receipt(request.dryRun))
 	}
-	return result, localeUploadFailure(d, "video-previews upload", failures)
+	err = localeUploadFailure(d, "video-previews upload", failures)
+	if err == nil || !planned || request.dryRun {
+		return result, err
+	}
+	hint := previewRerunMissingHint
+	if request.replace {
+		hint = previewRerunReplaceHint
+	}
+	switch {
+	case len(failures) > 1:
+		err = d.WithUsageHint(err, hint)
+	case shared.CarriedJSONHint(err) == "":
+		err = shared.WithRecoveryHints(err, string(hint), hint)
+	}
+	return result, err
 }
 
 type previewLocaleUpload struct {
@@ -165,7 +241,7 @@ func (u previewLocaleUpload) receipt(dryRun bool) asc.AppPreviewLocalizationUplo
 	for _, item := range u.result.Results {
 		if item.Skipped {
 			receipt.Skipped++
-		} else if previewCommitted(item.State) {
+		} else if previewCommitted(item.State) && !slices.ContainsFunc(u.result.Failures, func(failure asc.AssetUploadFailureItem) bool { return failure.FilePath == item.FilePath }) {
 			receipt.Uploaded++
 		}
 	}
@@ -179,7 +255,8 @@ func (u previewLocaleUpload) receipt(dryRun bool) asc.AppPreviewLocalizationUplo
 // runPreviewLocaleUploads carries out every plan, a few locales at a time. No
 // locale waits for processing until the files of all locales are uploaded, and
 // a failed locale does not stop the others.
-func runPreviewLocaleUploads(ctx context.Context, d *shared.Deps, client *asc.Client, request previewVersionUpload, uploads []previewLocaleUpload, slots chan struct{}) {
+func runPreviewLocaleUploads(ctx context.Context, d *shared.Deps, client *asc.Client, request previewVersionUpload, root *previewUploadRoot, uploads []previewLocaleUpload, slots chan struct{}) {
+	telemetry.MarkVideoUploadsOverlap(ctx)
 	var transfers, wg sync.WaitGroup
 	transfers.Add(len(uploads))
 	for i := range uploads {
@@ -201,7 +278,7 @@ func runPreviewLocaleUploads(ctx context.Context, d *shared.Deps, client *asc.Cl
 					<-slots
 				}
 			}()
-			mode := previewUploadMode{noWait: request.noWait, posterFrame: request.timeCode != ""}
+			mode := previewUploadMode{noWait: request.noWait, posterFrame: request.timeCode != "", root: root}
 			if !request.noWait {
 				mode.stage = stage
 			}
@@ -216,7 +293,8 @@ func runPreviewLocaleUploads(ctx context.Context, d *shared.Deps, client *asc.Cl
 type previewWaitStage struct {
 	transferred func() // says that this locale's transfers are over
 	wait        func() // returns when every locale's transfers are over
-	waitContext func() (context.Context, context.CancelFunc)
+	base        context.Context
+	uploadCtx   context.Context // base with the locale's deadline
 	ctx         context.Context
 	cancel      context.CancelFunc
 }
@@ -226,13 +304,19 @@ func previewWaitStageFrom(ctx context.Context) *previewWaitStage {
 	return mode.stage
 }
 
+func (s *previewWaitStage) start(base, uploadCtx context.Context) {
+	s.base, s.uploadCtx = base, uploadCtx
+}
+
 // begin starts the wait on its first call and returns the context for it, with
-// a deadline that does not count the time spent on other locales' transfers.
+// what is left of the locale's deadline. Waiting for other locales is free.
 func (s *previewWaitStage) begin() context.Context {
 	if s.ctx == nil {
+		deadline, _ := s.uploadCtx.Deadline()
+		left := time.Until(deadline)
 		s.transferred()
 		s.wait()
-		s.ctx, s.cancel = s.waitContext()
+		s.ctx, s.cancel = context.WithTimeoutCause(s.base, left, errAssetUploadDeadline)
 	}
 	return s.ctx
 }

@@ -81,7 +81,19 @@ set, `--replace` still waits for a new preview before it deletes the next old on
 A failure in one language does not stop the others. The receipt has `appId`,
 `version`, `versionId`, `platform`, `previewType`, and one `localizations` entry
 per language with its counts, `results`, `failures` and `error`. The command exits
-non-zero if any language failed. `--replace` needs `--confirm` and the numeric app
+non-zero if any language failed. `failed` counts files that were not uploaded, or
+that failed in processing or setting the poster frame; other problems, such as an
+order that could not be set, are only in `error`.
+
+After a failure, rerun with `--skip-existing` to upload only the missing files.
+After a failed `--replace`, rerun only the failed languages, one at a time, with
+`--locale` and `--path` set to that language's folder, unless the error of that
+language gives other advice.
+
+`ASC_UPLOAD_TIMEOUT` covers the uploads and the processing of one language. The
+time a language waits for the others does not count.
+
+`--replace` needs `--confirm` and the numeric app
 ID, and `--asset-library` works only with `--version-localization`.
 
 ### Video File Requirements
