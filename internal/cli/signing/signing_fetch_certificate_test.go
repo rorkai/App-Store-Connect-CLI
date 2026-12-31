@@ -853,6 +853,25 @@ func TestSigningFetchRefusesSymlinkedIdentityParentBeforeCertificatePOST(t *test
 	}
 }
 
+func TestSigningCertificateOutputsFollowOnlyASelectedSymlink(t *testing.T) {
+	target, link := t.TempDir(), filepath.Join(t.TempDir(), "signing")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	paths := []string{filepath.Join(link, "distribution.key")}
+
+	selected := &signingCertificateOutputs{BasePath: link, BaseSelected: true}
+	defer selected.Close()
+	if err := selected.Prepare(paths, false); err != nil {
+		t.Fatalf("Prepare(selected directory) error = %v", err)
+	}
+	byDefault := &signingCertificateOutputs{BasePath: link}
+	defer byDefault.Close()
+	if err := byDefault.Prepare(paths, false); !errors.Is(err, rootfs.ErrSymlink) {
+		t.Fatalf("Prepare(default directory) error = %v, want ErrSymlink", err)
+	}
+}
+
 func TestSigningCertificateOutputsForceReplacesRegularFilesButRefusesSymlinks(t *testing.T) {
 	output := t.TempDir()
 	paths := []string{
