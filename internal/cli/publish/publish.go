@@ -259,7 +259,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--confirm")
 				}
 				if *confirm && !*submit {
-					return d.ConfirmWithoutSubmitError(false, "Leave out --confirm to only distribute the build, or add --submit to also submit it for beta app review.")
+					return d.ConfirmWithoutSubmitError(false, "Leave out --confirm to only distribute the build, or add --submit to also submit it for beta app review, which only external groups need.")
 				}
 
 				if setFlags["from-dir"] {
