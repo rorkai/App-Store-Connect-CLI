@@ -158,9 +158,9 @@ func placeLibraryFiles(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		item.PlacementID, item.PlacementState, item.State = placementID, state, "placed"
 		if strings.EqualFold(strings.TrimSpace(state), "FAILED") {
 			item.State, item.Error = "placement-failed", fmt.Sprintf("App Store Connect marked placement %s as %s", placementID, state)
-			failure := fmt.Errorf("place %s: App Store Connect marked placement %s as %s (%d of %d file(s) uploaded, %d placed; the receipt lists every asset). See why with %s", item.FileName, placementID, state, len(result.Items), len(result.Items), i, placementInspection(result))
+			failure := fmt.Errorf("place %s: App Store Connect marked placement %s as %s (%d of %d file(s) uploaded, %d placed; the receipt lists every asset). See why with asc asset-library placements view --id %q --fields state,stateDetails --output json", item.FileName, placementID, state, len(result.Items), len(result.Items), i, placementID)
 			failure = shared.WithDiagnostic(failure, shared.DiagnosticRequestFailed, "")
-			return shared.WithJSONRecoveryHint(failure, "The assets were uploaded, but App Store Connect marked a placement as FAILED. Read its stateDetails with asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-group GROUP --paginate. If it is still FAILED, delete it with asc asset-library placements delete --id PLACEMENT_ID --confirm. Then create only the missing placements with asc asset-library placements create, using the asset IDs in the receipt.")
+			return shared.WithJSONRecoveryHint(failure, "The assets were uploaded, but App Store Connect marked a placement as FAILED. Read why with asc asset-library placements view --id PLACEMENT_ID --fields state,stateDetails --output json. If it is still FAILED, delete it with asc asset-library placements delete --id PLACEMENT_ID --confirm. Then create only the missing placements with asc asset-library placements create, using the asset IDs in the receipt.")
 		}
 	}
 	return nil
