@@ -1408,17 +1408,14 @@ func (p *stringsParser) skipWhitespaceAndComments() error {
 		if p.peek() == '/' && p.peekNext() == '*' {
 			p.next()
 			p.next()
-			for !p.eof() {
-				if p.peek() == '*' && p.peekNext() == '/' {
-					p.next()
-					p.next()
-					break
+			for p.peek() != '*' || p.peekNext() != '/' {
+				if p.eof() {
+					return p.errorf("unterminated block comment")
 				}
 				p.next()
 			}
-			if p.eof() {
-				return p.errorf("unterminated block comment")
-			}
+			p.next()
+			p.next()
 			continue
 		}
 		break
