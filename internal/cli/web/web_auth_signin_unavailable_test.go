@@ -46,6 +46,9 @@ func newSigninUnavailableFixture(t *testing.T, d *shared.Deps, cached bool) *sig
 		deleteStaleWebSessionFn = origDeleteStaleWebSession
 	})
 	t.Setenv(webPasswordEnv, "env-secret")
+	t.Setenv(webNoAutoLoginEnv, "")
+	t.Setenv("ASC_WEB_BROKER_URL", "")
+	t.Setenv("ASC_WEB_BROKER_TOKEN", "")
 
 	fixture := &signinUnavailableFixture{cached: cached}
 	d.IO.ErrOut = &fixture.warnings
