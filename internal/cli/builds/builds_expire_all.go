@@ -345,7 +345,7 @@ func parseOlderThanThreshold(value string, now time.Time) (time.Time, error) {
 	if parsed, err := time.Parse("2006-01-02", trimmed); err == nil {
 		return parsed, nil
 	}
-	if parsed, err := time.Parse(time.RFC3339, trimmed); err == nil {
+	if parsed, ok := shared.ParseRFC3339Date(trimmed); ok {
 		return parsed, nil
 	}
 	duration, err := parseOlderThanDuration(trimmed)

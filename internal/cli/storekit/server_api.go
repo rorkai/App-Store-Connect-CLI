@@ -576,11 +576,16 @@ func parseOptionalTimeFlag(d *shared.Deps, name, value string) (time.Time, error
 	if value == "" {
 		return time.Time{}, nil
 	}
-	if parsed, err := time.Parse("2006-01-02", value); err == nil {
-		return parsed, nil
+	parsed, err := time.Parse("2006-01-02", value)
+	if err != nil {
+		var ok bool
+		if parsed, ok = shared.ParseRFC3339Date(value); !ok {
+			return time.Time{}, d.InvalidUsageErrorf("%s must be YYYY-MM-DD or RFC3339", name)
+		}
 	}
-	if parsed, ok := shared.ParseRFC3339Date(value); ok {
-		return parsed, nil
+	if parsed.IsZero() {
+		// The zero time stands for an omitted flag, which would drop the filter.
+		return time.Time{}, d.InvalidUsageErrorf("%s must be after %s", name, value)
 	}
-	return time.Time{}, d.InvalidUsageErrorf("%s must be YYYY-MM-DD or RFC3339", name)
+	return parsed, nil
 }

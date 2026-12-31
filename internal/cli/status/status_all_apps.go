@@ -103,7 +103,7 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 		Apps:     make([]asc.StatusAppRow, 0, len(apps)),
 	}
 	if !since.IsZero() {
-		report.ReviewsSince = since.UTC().Format(time.RFC3339)
+		report.ReviewsSince = since.UTC().Format(time.RFC3339Nano)
 	}
 
 	type appRowResult struct {

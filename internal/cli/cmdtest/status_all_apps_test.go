@@ -92,7 +92,7 @@ func TestStatusAllAppsReportsEveryAppAndKeepsRowsWhenOneFacetFails(t *testing.T)
 		asctest.JSON(http.StatusOK, `{"data":[]}`),
 	)
 
-	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "status", "--all-apps", "--reviews-since", "2026-03-01", "--output", "json")
+	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "status", "--all-apps", "--reviews-since", "2026-03-01T00:00:00.500Z", "--output", "json")
 	if err == nil || !strings.Contains(err.Error(), "1 of 3 apps") {
 		t.Fatalf("expected partial-failure error naming 1 of 3 apps, got %v", err)
 	}
@@ -129,7 +129,7 @@ func TestStatusAllAppsReportsEveryAppAndKeepsRowsWhenOneFacetFails(t *testing.T)
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatalf("decode output %q: %v", stdout, err)
 	}
-	if report.AppCount != 3 || len(report.Apps) != 3 || report.ReviewsSince != "2026-03-01T00:00:00Z" {
+	if report.AppCount != 3 || len(report.Apps) != 3 || report.ReviewsSince != "2026-03-01T00:00:00.5Z" {
 		t.Fatalf("unexpected report: %s", stdout)
 	}
 

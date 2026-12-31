@@ -91,6 +91,12 @@ func TestParseOlderThanThreshold(t *testing.T) {
 			input:   "110000d",
 			wantErr: true,
 		},
+		{
+			// time.Parse reads this offset, which moves the threshold a day later.
+			name:    "offset of 24 hours",
+			input:   "2026-02-10T00:00:00-24:00",
+			wantErr: true,
+		},
 	}
 
 	for _, test := range tests {
