@@ -125,7 +125,7 @@ Examples:
 		defer cancel()
 		availability, err := client.GetInAppPurchaseAvailability(requestCtx, iapValue)
 		if err != nil {
-			hint := shared.JSONHint(iapIDNotFoundHint)
+			var hint shared.JSONHint = iapIDNotFoundHint
 			if asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
 				hint = "This in-app purchase has no availability yet. Create it with asc iap pricing availability set --iap-id IAP_ID --all-territories, or choose territories with --territories USA."
 			}
