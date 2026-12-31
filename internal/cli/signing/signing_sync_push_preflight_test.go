@@ -338,11 +338,12 @@ func TestSigningSyncPushKeepsAnImportedProfileWithTheSameName(t *testing.T) {
 		{name: "another platform of an unknown type", bundleID: "com.example.app", platform: "OSX", want: "stores a Mac profile"},
 		{name: "bundle ID in another case", bundleID: "com.example.App", platform: "iOS", want: "stores a profile of com.example.App"},
 		{name: "same scope", bundleID: "com.example.app", platform: "iOS"},
+		{name: "same bundle ID on several platforms", bundleID: "com.example.app", platform: "iOS OSX"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			content, err := plist.Marshal(map[string]any{
 				"UUID": "11111111-1111-4111-8111-111111111111", "Name": "Dev", "ApplicationIdentifierPrefix": []string{"TEAM123"}, "TeamIdentifier": []string{"TEAM123"},
-				"Platform": []string{test.platform}, "ProvisionedDevices": []string{"DEVICE1"},
+				"Platform": strings.Fields(test.platform), "ProvisionedDevices": []string{"DEVICE1"},
 				"Entitlements": map[string]any{"application-identifier": "TEAM123." + test.bundleID, "get-task-allow": true},
 			}, plist.XMLFormat)
 			if err != nil {
@@ -366,6 +367,9 @@ func TestSigningSyncPushKeepsAnImportedProfileWithTheSameName(t *testing.T) {
 			if test.want == "" {
 				if err != nil {
 					t.Fatalf("push of the same profile: %v", err)
+				}
+				if after := gitOutput(t, remotePath, "rev-parse", "main"); after == head {
+					t.Fatal("the push of the same profile published nothing")
 				}
 				return
 			}

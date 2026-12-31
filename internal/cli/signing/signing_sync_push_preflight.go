@@ -60,7 +60,12 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 				digest := sha256.Sum256(plaintext)
 				artifact.importedProfileSHA = hex.EncodeToString(digest[:])
 				artifact.importedProfileType = inferSigningCheckProfileType(profile)
-				artifact.importedMacProfile = signingPullProfilePlatformMatches(profile, "MAC_")
+				if signingPullProfilePlatformMatches(profile, "MAC_") {
+					// A profile for several platforms gets its type from its
+					// identity contexts only.
+					artifact.importedProfileType = ""
+					artifact.importedMacProfile = !signingPullProfilePlatformMatches(profile, "IOS_") && !signingPullProfilePlatformMatches(profile, "TVOS_")
+				}
 				if len(profile.TeamIdentifier) > 0 {
 					artifact.importedTeamID = strings.TrimSpace(profile.TeamIdentifier[0])
 				}
