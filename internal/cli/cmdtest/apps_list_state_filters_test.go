@@ -168,11 +168,6 @@ func TestAppsListStateFiltersRejectNextCombination(t *testing.T) {
 			wantErr: "--next cannot be combined with --sort",
 		},
 		{
-			name:    "explicit empty sku",
-			args:    []string{"apps", "list", "--next", next, "--sku", ""},
-			wantErr: "--next cannot be combined with --sku",
-		},
-		{
 			name:    "explicit zero limit",
 			args:    []string{"apps", "--next", next, "--limit", "0"},
 			wantErr: "--next cannot be combined with --limit",

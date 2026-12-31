@@ -104,6 +104,7 @@ func newAppClipReviewDetailsUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 	detailID := shared.BindResourceIDFlag(fs, "id", "appClipAppStoreReviewDetails", "Review detail ID")
 	urls := shared.BindOnceCSVFlag(fs, "url", "Invocation URL(s), comma-separated")
+	shared.ReplacingListFlags(fs, "url")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

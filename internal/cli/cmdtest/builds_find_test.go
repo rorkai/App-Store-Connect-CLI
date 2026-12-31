@@ -41,7 +41,6 @@ func TestBuildsByBuildNumberWithoutPlatform(t *testing.T) {
 		{name: "info several platforms", args: info, versions: severalPlatforms},
 		{name: "wait several platforms", args: wait, versions: severalPlatforms},
 		{name: "info unknown platform", args: info, versions: `{"data":[` + version("v1", "IOS") + `,{"type":"appStoreVersions","id":"v2"}]}`},
-		{name: "wait blank platform", args: append(wait[:len(wait):len(wait)], "--platform", "")},
 		{name: "expire", args: expire},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

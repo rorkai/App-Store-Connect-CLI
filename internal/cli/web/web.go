@@ -18,7 +18,7 @@ func NewWebCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "web",
 		ShortUsage: "asc web <subcommand> [flags]",
-		ShortHelp:  "Apple web-session workflows, including finance report downloads.",
+		ShortHelp:  "Apple web-session workflows: App Privacy, creating and deleting apps, agreements, App Review messages, and finance reports.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Use Apple web sessions for App Store Connect and Developer Portal workflows.

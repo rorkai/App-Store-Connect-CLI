@@ -29,6 +29,7 @@ Examples:
   asc review details-create --version-id "VERSION_ID" --contact-first-name "Dev" --contact-last-name "Support" --contact-email "dev@example.com" --contact-phone "+1 408 555 0100"
   asc review details-update --id "DETAIL_ID" --notes "Updated review notes"
   asc review attachments-list --review-detail "DETAIL_ID"
+  asc review attachments-upload --review-detail "DETAIL_ID" --file "./walkthrough.mp4"
   asc review submissions list --app "123456789"
   asc review submissions-list --app "123456789"
   asc review submissions-create --app "123456789" --platform IOS

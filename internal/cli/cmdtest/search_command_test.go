@@ -13,9 +13,10 @@ import (
 )
 
 type searchResponse struct {
-	Query   string         `json:"query"`
-	Count   int            `json:"count"`
-	Results []searchResult `json:"results"`
+	Query    string         `json:"query"`
+	Count    int            `json:"count"`
+	Commands []string       `json:"commands"`
+	Results  []searchResult `json:"results"`
 }
 
 type searchResult struct {
@@ -123,6 +124,12 @@ func TestSearchRanksExpectedCommandFirst(t *testing.T) {
 		{"delete App Review attachment upload", "asc review attachments-delete"},
 		{"TestFlight beta review submission status", "asc testflight review submissions view"},
 		{"list beta review submissions status", "asc testflight review submissions list"},
+		{"remove app from app store connect", "asc web apps delete"},
+		{"delete localization", "asc build-localizations delete"},
+		{"remove app from the app store", "asc pricing availability remove-from-sale"},
+		{"delete review walkthrough attachment", "asc review attachments-delete"},
+		{"walkthrough video", "asc review attachments-upload"},
+		{"feedback", "asc testflight feedback list"},
 		{"list TestFlight beta review submissions status", "asc testflight review submissions list"},
 		{"list TestFlight App Review submissions for build status", "asc testflight review submissions list"},
 		{"get TestFlight review submission build status", "asc testflight review submissions build"},
@@ -206,7 +213,7 @@ func TestSearchRanksExpectedCommandFirst(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.query, func(t *testing.T) {
 			response := runner(t, append([]string{"search", "--output", "json", "--limit", "5"}, strings.Fields(test.query)...)...)
-			if response.Results[0].Command != test.expected {
+			if response.Results[0].Command != test.expected || response.Commands[0] != test.expected {
 				t.Fatalf("expected %q first, got %#v", test.expected, response.Results)
 			}
 		})
@@ -228,6 +235,7 @@ func TestSearchDoesNotRankBroaderCommandFirst(t *testing.T) {
 		{"create a subscription version", "asc subscriptions create"},
 		{"create a subscription group version", "asc subscriptions groups create"},
 		{"create a subscription group localization", "asc subscriptions groups create"},
+		{"delete subscription localization", "asc build-localizations delete"},
 	}
 
 	runner := newSearchRunner(t)

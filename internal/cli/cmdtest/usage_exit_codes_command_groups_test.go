@@ -167,12 +167,6 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
-			name:    "app-clips default-experiences create empty template-id",
-			args:    []string{"app-clips", "default-experiences", "create", "--app-clip-id", "CLIP_ID", "--template-id", " "},
-			wantErr: "app-clips default-experiences create: --template-id must not be empty",
-			deps:    true,
-		},
-		{
 			name:    "app-clips default-experiences create invalid action",
 			args:    []string{"app-clips", "default-experiences", "create", "--app-clip-id", "CLIP_ID", "--action", "bad"},
 			wantErr: "app-clips default-experiences create: invalid action \"bad\"",

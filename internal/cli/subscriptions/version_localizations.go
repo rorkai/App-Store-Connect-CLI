@@ -228,6 +228,7 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 	var description optionalString
 	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
+	shared.AllowBlankFlags(fs, "description")
 	output := d.BindOutputFlags(fs)
 	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 	return &ffcli.Command{
@@ -295,6 +296,7 @@ func newSubscriptionsVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Co
 	fs.Var(&description, "description", fmt.Sprintf("Localized description (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	clearName := fs.Bool("clear-name", false, "Set the localized display name to null (App Store Connect may refuse it)")
 	clearDescription := fs.Bool("clear-description", false, "Set the localized description to null (App Store Connect may refuse it)")
+	shared.AllowBlankFlags(fs, "name", "description")
 	output := d.BindOutputFlags(fs)
 	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 	return &ffcli.Command{

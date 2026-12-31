@@ -311,14 +311,20 @@ func TestSyncAppClipBundleIDCapabilityChecksPatchAnswer(t *testing.T) {
 		{"no parent", answer("true", `,"parentBundleId":{"data":null}`), true},
 		{"saved", answer("true", parent("parent-bundle")), false},
 		{"parent left out", answer("true", ""), false},
+		{"redirected to another page", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				body := `{"data":{"id":"clip-bundle","type":"bundleIds"}}`
+				status, header := http.StatusOK, http.Header{}
 				if r.Method == http.MethodPatch {
 					body = tc.answer
+					if body == "" {
+						status = http.StatusFound
+						header.Set("Location", "/login")
+					}
 				}
-				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 			})}}
 			result, err := client.SyncAppClipBundleIDCapability(context.Background(), AppClipBundleIDCapabilitySyncRequest{
 				BundleID: "clip-bundle", ParentBundleID: "parent-bundle", Capability: "PUSH_NOTIFICATIONS", Enabled: true,

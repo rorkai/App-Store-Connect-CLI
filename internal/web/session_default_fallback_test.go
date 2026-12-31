@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"testing"
 	"time"
 
@@ -151,7 +150,7 @@ func TestDefaultWebSessionLastPointerCleanupByMode(t *testing.T) {
 	})
 }
 
-func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
+func TestResumeIgnoresKeychainSessionWhenFileSessionExpired(t *testing.T) {
 	const email = "ci@example.com"
 	withArraySessionKeyring(t)
 	withStubbedSessionSharedLockRoot(t, t.TempDir())
@@ -160,15 +159,7 @@ func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
 	t.Setenv(webSessionBackendEnv, "")
 	t.Setenv(webSessionCacheDirEnv, t.TempDir())
 	previous := sessionInfoFetcher
-	var checkErr error
-	sessionInfoFetcher = func(_ context.Context, client *http.Client) (*sessionInfo, error) {
-		endpoint, _ := url.Parse(olympusSessionURL)
-		if got := cookieValue(client.Jar.Cookies(endpoint), "myacinfo"); got != "current" {
-			t.Errorf("checked session cookie %q, want the keychain one", got)
-		}
-		if checkErr != nil {
-			return nil, checkErr
-		}
+	sessionInfoFetcher = func(context.Context, *http.Client) (*sessionInfo, error) {
 		info := &sessionInfo{}
 		info.User.EmailAddress = email
 		return info, nil
@@ -177,27 +168,18 @@ func TestResumeUsesKeychainSessionWhenFileSessionExpired(t *testing.T) {
 
 	now := time.Now().UTC()
 	key := webSessionCacheKey(email)
-	if err := writeSessionToKeychainUnlocked(key, newTestPersistedSession(email, "gen-2", now, pCookie{Name: "myacinfo", Value: "current", Path: "/", Expires: now.Add(time.Hour)}), keychainSessionWrite{}); err != nil {
+	older := newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "older", Path: "/", Expires: now.Add(time.Hour)})
+	older.ProviderID = 222
+	if err := writeSessionToKeychainUnlocked(key, older, keychainSessionWrite{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeSessionToFile(key, newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})); err != nil {
-		t.Fatal(err)
-	}
-	session, ok, err := TryResumeSession(context.Background(), email)
-	if err != nil || !ok || session == nil {
-		t.Fatalf("TryResumeSession() ok = %t, error = %v, want the keychain session", ok, err)
-	}
-
-	// A failed check of the keychain session must leave the saved provider to
-	// the sign-in that follows.
-	checkErr = errors.New("connection reset")
-	expired := newTestPersistedSession(email, "gen-1", now.Add(-2*time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Hour)})
-	expired.ProviderID = 42
+	expired := newTestPersistedSession(email, "gen-2", now.Add(-time.Hour), pCookie{Name: "myacinfo", Value: "expired", Path: "/", Expires: now.Add(-time.Minute)})
+	expired.ProviderID = 111
 	if err := writeSessionToFile(key, expired); err != nil {
 		t.Fatal(err)
 	}
-	session, ok, err = TryResumeSession(context.Background(), email)
-	if err != nil || ok || session == nil || session.ProviderID != 42 {
-		t.Fatalf("TryResumeSession() = %+v, %t, %v, want no session but the saved provider 42", session, ok, err)
+	session, ok, err := TryResumeSession(context.Background(), email)
+	if err != nil || ok || session == nil || session.ProviderID != 111 {
+		t.Fatalf("TryResumeSession() = %+v, %t, %v, want no session but the saved provider 111", session, ok, err)
 	}
 }

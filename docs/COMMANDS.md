@@ -47,7 +47,7 @@ asc <subcommand> [flags]
 
 ### Web Session Commands
 
-- `web` - Apple web-session workflows, including finance report downloads.
+- `web` - Apple web-session workflows: App Privacy, creating and deleting apps, agreements, App Review messages, and finance reports.
 
 ### Analytics and Finance
 

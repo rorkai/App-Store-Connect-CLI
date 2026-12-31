@@ -240,6 +240,7 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	clearName := fs.Bool("clear-name", false, "Clear the localization name")
 	description := fs.String("description", "", fmt.Sprintf("Description (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	clearDescription := fs.Bool("clear-description", false, "Clear the description")
+	shared.AllowBlankFlags(fs, "name", "description")
 	output := d.BindOutputFlags(fs)
 	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 	return &ffcli.Command{

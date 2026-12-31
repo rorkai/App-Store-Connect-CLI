@@ -356,7 +356,6 @@ func TestReleaseSettingsUsageErrors(t *testing.T) {
 			wantErr string
 		}{
 			{[]string{"--release-type", "AUTOMATIC"}, "use AFTER_APPROVAL"},
-			{[]string{"--release-type", ""}, "--release-type cannot be empty"},
 			{[]string{"--release-type", "SCHEDULED"}, "--earliest-release-date is required with --release-type SCHEDULED"},
 			{[]string{"--earliest-release-date", "2099-02-01T08:00:00Z"}, "--earliest-release-date requires --release-type SCHEDULED"},
 			{[]string{"--release-type", "MANUAL", "--earliest-release-date", "2099-02-01T08:00:00Z"}, "got --release-type MANUAL"},

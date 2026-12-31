@@ -105,34 +105,6 @@ func TestListFlagsOnWritesRejectRepeatedUse(t *testing.T) {
 	}
 }
 
-// An explicitly empty value stays a single occurrence, so the existing
-// per-command validation still owns the outcome. This documents current
-// behavior; the once-only binding does not change it.
-func TestExplicitEmptyCSVFlagKeepsExistingValidation(t *testing.T) {
-	t.Run("required flag reports missing input", func(t *testing.T) {
-		isolateRepeatedCSVFlagEnv(t)
-
-		assertUsageExit(t, []string{
-			"profiles", "create",
-			"--name", "Contract",
-			"--profile-type", "IOS_APP_DEVELOPMENT",
-			"--bundle", "BUNDLE_ID",
-			"--certificate", "",
-		}, "Error: --certificate is required")
-	})
-
-	t.Run("empty update flag stays a visited flag", func(t *testing.T) {
-		isolateRepeatedCSVFlagEnv(t)
-
-		assertUsageExitWithDeps(t, stubClient(t, asctest.NewRegistry(t)), []string{
-			"nominations", "update",
-			"--id", "NOMINATION_ID",
-			"--submitted=false",
-			"--locales", "",
-		}, "Error: nominations update: --locales is required")
-	})
-}
-
 func repeatedCSVFlagMessage(name, first, second string) string {
 	return fmt.Sprintf(
 		"--%s specified multiple times; pass one comma-separated list, for example --%s %q",

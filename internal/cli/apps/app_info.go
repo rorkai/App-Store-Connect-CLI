@@ -357,6 +357,7 @@ func newAppsInfoEditCommand(d *shared.Deps) *ffcli.Command {
 	marketingURL := fs.String("marketing-url", "", "Marketing URL")
 	promotionalText := fs.String("promotional-text", "", "Promotional text")
 	whatsNew := fs.String("whats-new", "", "What's New text")
+	shared.AllowBlankFlags(fs, "description", "keywords", "support-url", "marketing-url", "promotional-text", "whats-new")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -364,6 +365,9 @@ func newAppsInfoEditCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc apps info edit [flags]",
 		ShortHelp:  "Create or update app store version metadata.",
 		LongHelp: `Create or update App Store version metadata.
+
+Name, subtitle, and privacy policy URL are app information. Edit them with
+asc localizations update --app APP_ID --type app-info --locale LOCALE.
 
 Examples:
   asc apps info edit --app "APP_ID" --locale "en-US" --whats-new "Bug fixes"

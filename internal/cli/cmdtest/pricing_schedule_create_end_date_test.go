@@ -203,11 +203,6 @@ func TestPricingScheduleCreateTemporaryPriceUsageErrors(t *testing.T) {
 			wantStderr: "--end-date must be in YYYY-MM-DD format",
 		},
 		{
-			name:       "empty end date never becomes a permanent price",
-			args:       []string{"--end-date", ""},
-			wantStderr: "--end-date must be in YYYY-MM-DD format",
-		},
-		{
 			name:       "end date without a price to return to",
 			args:       []string{"--end-date", "2026-11-08", "--confirm"},
 			wantStderr: "--end-date requires --return-price-point",

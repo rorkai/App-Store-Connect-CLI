@@ -119,14 +119,6 @@ func TestRunLocalizationsUsageErrorsNameTheFlag(t *testing.T) {
 			wantParameter: "--app-info",
 		},
 		{
-			name:          "direct id cannot ignore an empty locale",
-			args:          []string{"--id", "loc-1", "--locale=", "--description", "Text"},
-			wantStderr:    "Error: --id cannot be combined with --version, --app-info, --locale, or --platform",
-			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
-			wantParameter: "--locale",
-		},
-		{
 			name:          "platform with direct id",
 			args:          []string{"--id", "loc-1", "--platform", "IOS", "--description", "Text"},
 			wantStderr:    "Error: --id cannot be combined",

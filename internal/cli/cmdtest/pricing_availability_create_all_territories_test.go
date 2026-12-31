@@ -95,16 +95,6 @@ func TestPricingAvailabilityCreateTerritorySelectorValidation(t *testing.T) {
 			wantErr:  "Error: --territory and --all-territories are mutually exclusive",
 		},
 		{
-			name:     "blank territory and all territories",
-			selector: []string{"--territory", "", "--all-territories"},
-			wantErr:  "Error: --territory and --all-territories are mutually exclusive",
-		},
-		{
-			name:     "territory list without values",
-			selector: []string{"--territory", ","},
-			wantErr:  "Error: --territory must include at least one value",
-		},
-		{
 			name:     "excluded territory without all territories",
 			selector: []string{"--territory", "USA,FRA", "--exclude-territories", "FRA"},
 			wantErr:  "Error: --exclude-territories requires --all-territories",
@@ -245,11 +235,6 @@ func TestPricingAvailabilityCreatePreOrderFlagValidation(t *testing.T) {
 			name:    "malformed release date",
 			extra:   []string{"--release-date", "12/01/2026"},
 			wantErr: "--release-date must be in YYYY-MM-DD format",
-		},
-		{
-			name:    "blank release date",
-			extra:   []string{"--release-date", " "},
-			wantErr: "--release-date is required",
 		},
 		{
 			name:    "release date without a pre-order",

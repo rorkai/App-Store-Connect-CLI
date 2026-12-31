@@ -181,6 +181,7 @@ func webXcodeCloudEnvVarsSetCommand(d *shared.Deps) *ffcli.Command {
 	workflowID := fs.String("workflow-id", "", "Xcode Cloud workflow ID (required)")
 	name := fs.String("name", "", "Environment variable name (required unless --batch-stdin)")
 	value := fs.String("value", "", "Environment variable value (required unless --value-stdin or --batch-stdin)")
+	shared.AllowBlankFlags(fs, "value")
 	valueStdin := fs.Bool("value-stdin", false, "Read environment variable value from stdin")
 	batchStdin := fs.Bool("batch-stdin", false, "Read a JSON batch of variables from stdin and apply atomically")
 	secret := fs.Bool("secret", false, "Encrypt the value as a secret")

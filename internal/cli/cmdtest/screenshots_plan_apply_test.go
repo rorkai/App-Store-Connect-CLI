@@ -1038,8 +1038,10 @@ func testScreenshotReviewVersionMismatch(t *testing.T, command, selector, appID,
 		"screenshots", command,
 		"--app", "123456789",
 		selector, "version-1",
-		"--platform", platform,
 		"--review-output-dir", reviewDir,
+	}
+	if platform != "" {
+		args = append(args, "--platform", platform)
 	}
 	if command == "apply" {
 		args = append(args, "--confirm")

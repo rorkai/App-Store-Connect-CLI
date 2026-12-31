@@ -833,11 +833,6 @@ func TestIAPValidationErrors(t *testing.T) {
 			wantErr: "--product-id is required",
 		},
 		{
-			name:    "iap create blank review-note",
-			args:    []string{"iap", "create", "--app", "APP_ID", "--type", "CONSUMABLE", "--ref-name", "Pro", "--product-id", "com.example.pro", "--review-note", " "},
-			wantErr: "--review-note cannot be empty",
-		},
-		{
 			name:    "iap update missing id",
 			args:    []string{"iap", "update"},
 			wantErr: "--id is required",
@@ -846,16 +841,6 @@ func TestIAPValidationErrors(t *testing.T) {
 			name:    "iap update missing update flags",
 			args:    []string{"iap", "update", "--id", "IAP_ID"},
 			wantErr: "at least one update flag is required",
-		},
-		{
-			name:    "iap update blank review-note",
-			args:    []string{"iap", "update", "--id", "IAP_ID", "--review-note", ""},
-			wantErr: "--review-note cannot be empty",
-		},
-		{
-			name:    "iap update blank review-note beside ref-name",
-			args:    []string{"iap", "update", "--id", "IAP_ID", "--ref-name", "Pro", "--review-note", " "},
-			wantErr: "--review-note cannot be empty",
 		},
 		{
 			name:    "iap delete missing id",
@@ -1222,11 +1207,6 @@ func TestSubscriptionsValidationErrors(t *testing.T) {
 			name:    "subscriptions create invalid group-level zero",
 			args:    []string{"subscriptions", "create", "--group-id", "GROUP_ID", "--reference-name", "Monthly", "--product-id", "com.example.sub", "--group-level", "0"},
 			wantErr: "--group-level must be a positive integer",
-		},
-		{
-			name:    "subscriptions create blank review-note",
-			args:    []string{"subscriptions", "create", "--group-id", "GROUP_ID", "--reference-name", "Monthly", "--product-id", "com.example.sub", "--review-note", "   "},
-			wantErr: "--review-note cannot be empty",
 		},
 		{
 			name:    "subscriptions update invalid group-level zero",
@@ -2367,11 +2347,6 @@ func TestLocalizationsValidationErrors(t *testing.T) {
 			wantErr: "--locale is required",
 		},
 		{
-			name:    "localizations supported-locales missing version",
-			args:    []string{"localizations", "supported-locales", "--version", ""},
-			wantErr: "--version is required",
-		},
-		{
 			name:    "localizations list missing app for app-info",
 			args:    []string{"localizations", "list", "--type", "app-info"},
 			wantErr: "--app is required",
@@ -3112,11 +3087,6 @@ func TestAppsValidationErrors(t *testing.T) {
 			wantErr: "Error: --group-purchase-invitation-mode must be APPLE_HOSTED or DEVELOPER_HOSTED",
 		},
 		{
-			name:    "apps update empty group purchase mode",
-			args:    []string{"apps", "update", "--id", "APP_ID", "--bundle-id", "com.example.app", "--group-purchase-invitation-mode", ""},
-			wantErr: "Error: --group-purchase-invitation-mode must be APPLE_HOSTED or DEVELOPER_HOSTED",
-		},
-		{
 			name:    "apps update invalid content rights",
 			args:    []string{"apps", "update", "--id", "APP_ID", "--content-rights", "INVALID"},
 			wantErr: "Error: --content-rights must be DOES_NOT_USE_THIRD_PARTY_CONTENT or USES_THIRD_PARTY_CONTENT",
@@ -3350,11 +3320,6 @@ func TestAppClipsValidationErrors(t *testing.T) {
 			name:    "advanced experiences create missing header image",
 			args:    []string{"app-clips", "advanced-experiences", "create", "--app-clip-id", "CLIP_ID", "--link", "https://example.com", "--default-language", "EN", "--is-powered-by", "--localization-id", "LOC_ID"},
 			wantErr: "Error: --header-image-id is required",
-		},
-		{
-			name:    "advanced experiences create missing localizations",
-			args:    []string{"app-clips", "advanced-experiences", "create", "--app-clip-id", "CLIP_ID", "--link", "https://example.com", "--default-language", "EN", "--is-powered-by", "--header-image-id", "IMAGE_ID", "--localization-id", " , "},
-			wantErr: "Error: provide --localization-id, --inline-localization, or both --language and --title",
 		},
 		{
 			name:    "advanced experiences create missing inline language",

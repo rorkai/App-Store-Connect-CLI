@@ -266,7 +266,9 @@ func newGameCenterLeaderboardSetMembersV2SetCommand(d *shared.Deps) *ffcli.Comma
 
 	setID := shared.BindResourceIDFlag(fs, "set-id", "gameCenterLeaderboardSets", "Game Center leaderboard set ID")
 	leaderboardIDs := shared.BindOnceCSVFlag(fs, "leaderboard-ids", "Comma-separated leaderboard IDs to set as members")
+	shared.ReplacingListFlags(fs, "leaderboard-ids")
 	confirm := fs.Bool("confirm", false, "Confirm replacing all members (required)")
+	shared.AllowBlankFlags(fs, "leaderboard-ids")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

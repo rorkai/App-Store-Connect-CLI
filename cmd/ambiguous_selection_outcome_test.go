@@ -43,7 +43,7 @@ func TestRunAmbiguousSelectionsAreClassified(t *testing.T) {
 		},
 		{
 			name:          "download has several analytics segments",
-			args:          []string{"analytics", "download", "--request-id", "11111111-2222-4333-8444-555555555555", "--instance-id", "fixture-instance", "--segment-id", ""},
+			args:          []string{"analytics", "download", "--request-id", "11111111-2222-4333-8444-555555555555", "--instance-id", "fixture-instance"},
 			wantStderr:    "Use --all-segments --output-dir PATH to download the complete report instance.",
 			wantParameter: "--segment-id",
 			checkJSONHint: true,

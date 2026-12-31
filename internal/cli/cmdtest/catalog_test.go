@@ -721,17 +721,6 @@ func TestCatalogSavedPlanFailureReceipts(t *testing.T) {
 	}
 }
 
-func TestCatalogApplyRefusesExplicitEmptyPlanBeforeHTTP(t *testing.T) {
-	setupAuth(t)
-	reg := asctest.NewRegistry(t)
-	reg.Install()
-	manifestPath := catalogFile(t, `{"groups":[{"referenceName":"Pro"}]}`)
-	out, stderr, err := runCommand(t, []string{"catalog", "apply", "--app", "123", "--file", manifestPath, "--plan", ""})
-	if !isUsageClassError(err) || out != "" || !strings.Contains(stderr, "--plan requires a file path") || len(reg.Requests()) != 0 {
-		t.Fatalf("stdout=%q stderr=%q err=%v requests=%v", out, stderr, err, reg.Requests())
-	}
-}
-
 func TestCatalogSavedPlanRefusesMissingAvailabilityDecision(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)

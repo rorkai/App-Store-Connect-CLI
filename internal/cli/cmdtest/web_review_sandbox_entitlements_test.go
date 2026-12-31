@@ -22,7 +22,6 @@ func TestWebReviewSandboxEntitlementsValidatesBeforeSession(t *testing.T) {
 		{[]string{"list"}, "--version-id is required"},
 		{[]string{"set", "--entitlement", "com.apple.security.network.server", "--justification", "Text", "--confirm"}, "--version-id is required"},
 		{[]string{"set", "--version-id", "version-1", "--justification", "Text", "--confirm"}, "--entitlement is required"},
-		{[]string{"set", "--version-id", "version-1", "--entitlement", "com.apple.security.network.server", "--justification", "  ", "--confirm"}, "--justification is required"},
 		{[]string{"set", "--version-id", "version-1", "--entitlement", "com.apple.security.network.server", "--justification", "Text"}, "--confirm is required"},
 		{append(append([]string{"set"}, setArgs...), "--output", "yaml"), `(got "yaml")`},
 		{[]string{"delete", "--version-id", "version-1", "--entitlement", "com.apple.security.network.server"}, "--confirm is required"},

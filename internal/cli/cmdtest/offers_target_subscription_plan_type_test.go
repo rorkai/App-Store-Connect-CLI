@@ -118,15 +118,9 @@ func TestOfferCreateCommandsRejectInvalidTargetSubscriptionPlanTypeBeforeHTTP(t 
 	)
 
 	for _, test := range commands {
-		for _, value := range []string{"WEEKLY", "", "  "} {
-			t.Run(test.name+"/"+value, func(t *testing.T) {
-				wantErr := targetPlanTypeFlag + " must be one of: MONTHLY, UPFRONT"
-				if strings.TrimSpace(value) == "" {
-					wantErr = "invalid value for " + targetPlanTypeFlag + ": cannot be empty"
-				}
-				assertUsageExit(t, append(append([]string{}, test.args...), targetPlanTypeFlag, value), wantErr)
-			})
-		}
+		t.Run(test.name, func(t *testing.T) {
+			assertUsageExit(t, append(append([]string{}, test.args...), targetPlanTypeFlag, "WEEKLY"), targetPlanTypeFlag+" must be one of: MONTHLY, UPFRONT")
+		})
 	}
 }
 

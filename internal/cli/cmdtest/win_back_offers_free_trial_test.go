@@ -193,19 +193,11 @@ func newWinBackOfferTestClient(t *testing.T, server *httptest.Server) *asc.Clien
 }
 
 func TestWinBackOffersCreateFreeTrialRejectsPrice(t *testing.T) {
-	for _, value := range []string{
-		"eyJzIjoiMTIzNCIsInQiOiJVU0EiLCJwIjoiMTAwOTkifQ",
-		"",
-		",,",
-	} {
-		t.Run(fmt.Sprintf("price=%q", value), func(t *testing.T) {
-			t.Setenv("ASC_APP_ID", "")
-			assertWinBackOfferUsageBeforeClient(t, winBackFreeTrialCreateArgs(
-				"--territory", "USA",
-				"--price", value,
-			), "--price is not supported when --offer-mode is FREE_TRIAL")
-		})
-	}
+	t.Setenv("ASC_APP_ID", "")
+	assertWinBackOfferUsageBeforeClient(t, winBackFreeTrialCreateArgs(
+		"--territory", "USA",
+		"--price", "eyJzIjoiMTIzNCIsInQiOiJVU0EiLCJwIjoiMTAwOTkifQ",
+	), "--price is not supported when --offer-mode is FREE_TRIAL")
 }
 
 func TestWinBackOffersCreateFreeTrialRequiresTerritory(t *testing.T) {

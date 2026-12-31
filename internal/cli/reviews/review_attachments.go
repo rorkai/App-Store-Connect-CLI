@@ -36,6 +36,8 @@ func newReviewDetailsAttachmentsListCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "List review attachments for a review detail.",
 		LongHelp: `List review attachments for a review detail.
 
+To add one, use asc review attachments-upload.
+
 ` + reviewAttachmentSelectorHelp + `
 
 Examples:
