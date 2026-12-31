@@ -533,9 +533,11 @@ func equivalentAppStoreVersionRow(rows []appStoreVersionDiagnosticRow, version s
 	var match appStoreVersionDiagnosticRow
 	found := false
 	for _, row := range rows {
-		if !row.exactReadTarget || !IsEquivalentAppStoreVersion(version, row.VersionString) {
+		platform, err := NormalizeAppStoreVersionPlatform(row.Platform)
+		if err != nil || !row.exactReadTarget || row.VersionString == version || !IsEquivalentAppStoreVersion(version, row.VersionString) {
 			continue
 		}
+		row.Platform = platform
 		if found {
 			return appStoreVersionDiagnosticRow{}, false
 		}
