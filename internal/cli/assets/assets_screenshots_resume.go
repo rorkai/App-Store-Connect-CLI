@@ -193,7 +193,7 @@ func (artifact *screenshotUploadFailureArtifact) blockedResume(path, failureName
 func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadResult, progress screenshotUploadProgress, replace bool, cause error) error {
 	var summary string
 	switch {
-	case progress.PendingDeletions > 0:
+	case progress.PendingDeletions > 0 && progress.FailedFile == "":
 		summary = fmt.Sprintf("screenshots upload: %d screenshot deletion(s) pending", progress.PendingDeletions)
 	case len(progress.PendingFiles) > 0:
 		summary = fmt.Sprintf("screenshots upload: %d of %d file(s) not uploaded", result.Pending, result.Total)

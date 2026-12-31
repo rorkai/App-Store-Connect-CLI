@@ -1646,13 +1646,15 @@ func TestScreenshotReplacementHandlesUnclearRemoteScreenshots(t *testing.T) {
 		// twinReads is how many reads list the local picture under a second ID.
 		twinReads    int
 		twinHasNoSum bool
+		uploadFails  bool
 		wantDeleted  []string
 		wantErr      string
 	}{
 		{name: "finished screenshot without a checksum", before: []string{"by-hand"}, wantDeleted: []string{"by-hand"}},
 		{name: "deleted together with its second ID", before: []string{"by-hand", "by-hand-2"}, wantDeleted: []string{"by-hand", "by-hand-2"}},
 		{name: "second ID goes away", before: []string{"by-hand"}, twinReads: 2, wantDeleted: []string{"by-hand"}},
-		{name: "second ID stays", before: []string{"by-hand"}, twinReads: 100, wantDeleted: []string{"by-hand"}, wantErr: `"01-home.png" as "new" and "twin"`},
+		{name: "second ID stays", before: []string{"by-hand"}, twinReads: 100, wantErr: `"01-home.png" as "new" and "twin"`},
+		{name: "failed upload keeps the old screenshot", before: []string{"by-hand"}, uploadFails: true, wantErr: "1 of 1 file(s) not uploaded"},
 		{name: "second ID without a checksum goes away", before: []string{"new"}, twinReads: 2, twinHasNoSum: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -1675,8 +1677,9 @@ func TestScreenshotReplacementHandlesUnclearRemoteScreenshots(t *testing.T) {
 				}
 			}
 			twinReads := test.twinReads
+			hasNew := func() bool { return slices.ContainsFunc(pictures, func(item picture) bool { return item.id == "new" }) }
 			listed := func() []picture {
-				if twinReads > 0 && len(pictures) > 0 && pictures[0].id == "new" {
+				if twinReads > 0 && hasNew() {
 					twin := picture{"twin", "01-home.png", checksum}
 					if test.twinHasNoSum {
 						twin.checksum = ""
@@ -1709,22 +1712,29 @@ func TestScreenshotReplacementHandlesUnclearRemoteScreenshots(t *testing.T) {
 					for _, item := range listed() {
 						items = append(items, fmt.Sprintf(`{"type":"appScreenshots","id":%q}`, item.id))
 					}
-					if len(pictures) > 0 && pictures[0].id == "new" {
+					if hasNew() {
 						twinReads--
 					}
 					writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`)
 				case "DELETE /v1/appScreenshots/by-hand":
 					deleted = append(deleted, "by-hand")
-					pictures = nil
+					pictures = slices.DeleteFunc(pictures, func(item picture) bool { return item.id != "new" })
 					w.WriteHeader(http.StatusNoContent)
 				case "DELETE /v1/appScreenshots/by-hand-2":
 					deleted = append(deleted, "by-hand-2")
 					writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`)
 				case "POST /v1/appScreenshots":
-					pictures = []picture{{"new", "01-home.png", checksum}}
+					pictures = append(pictures, picture{"new", "01-home.png", checksum})
 					writeAssetsTestJSON(w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"new","attributes":{"uploadOperations":[{"method":"PUT","url":"http://%s/upload","length":%d,"offset":0}]}}}`, req.Host, info.Size()))
 				case "PUT /upload":
+					if test.uploadFails {
+						w.WriteHeader(http.StatusForbidden)
+						return
+					}
 					w.WriteHeader(http.StatusOK)
+				case "DELETE /v1/appScreenshots/new":
+					pictures = slices.DeleteFunc(pictures, func(item picture) bool { return item.id == "new" })
+					w.WriteHeader(http.StatusNoContent)
 				case "PATCH /v1/appScreenshots/new", "GET /v1/appScreenshots/new":
 					writeAssetsTestJSON(w, http.StatusOK, asctest.CompletedScreenshot(t, "new", filePath))
 				default:
@@ -1744,9 +1754,60 @@ func TestScreenshotReplacementHandlesUnclearRemoteScreenshots(t *testing.T) {
 			if test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
 				t.Fatalf("error = %v, want %q", err, test.wantErr)
 			}
-			if !slices.Equal(deleted, test.wantDeleted) || result.Uploaded != min(1, len(deleted)) {
-				t.Fatalf("deleted = %v, uploaded = %d, want %v", deleted, result.Uploaded, test.wantDeleted)
+			wantUploaded := 1
+			if test.uploadFails || test.before[0] == "new" {
+				wantUploaded = 0
+			}
+			if !slices.Equal(deleted, test.wantDeleted) || result.Uploaded != wantUploaded {
+				t.Fatalf("deleted = %v, uploaded = %d, want %v and %d", deleted, result.Uploaded, test.wantDeleted, wantUploaded)
 			}
 		})
+	}
+}
+
+// Catches a replacement dry run that uploads files but does not say that the
+// kept screenshots change places.
+func TestScreenshotReplacementDryRunShowsTheNewOrder(t *testing.T) {
+	dir := t.TempDir()
+	var files []string
+	items := make([]string, 3)
+	for index, name := range []string{"01-new.png", "02-kept.png", "03-kept.png"} {
+		path := writeAssetsTestPNGWithSize(t, dir, name, 1242, 2688)
+		checksum, err := computeFileChecksum(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, path)
+		items[2-index] = fmt.Sprintf(`{"type":"appScreenshots","id":"shot-%d","attributes":{"fileName":%q,"sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}`, index+1, name, checksum)
+	}
+	set := `{"data":[` + strings.Join(items[:2], ",") + `],"links":{}}`
+	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/appStoreVersionLocalizations/LOC_123":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_123","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"VERSION_123"}}}}}`)
+		case "GET /v1/appStoreVersions/VERSION_123":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_123","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"100"}}}}}`)
+		case "GET /v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+		case "GET /v1/appScreenshotSets/set-1/appScreenshots", "GET /v1/appScreenshotSets/set-1/relationships/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, set)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+			http.Error(w, "unexpected request", http.StatusNotFound)
+		}
+	}))
+	result, err := executeAppScreenshotUpload(context.Background(), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+		Deps: newAssetsUploadTestDeps(), Client: client, AppID: "100", LocalizationID: "LOC_123", DisplayType: "APP_IPHONE_65",
+		Files: files, Replace: true, DryRun: true, Access: appStoreVersionScreenshotSetAccess,
+	}, filepath.Join(t.TempDir(), "failure.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]string{}
+	for _, item := range result.Results {
+		states[item.AssetID] = item.State
+	}
+	if len(states) != 3 || states["shot-3"] != "would-reorder" || states["shot-2"] == "would-reorder" {
+		t.Fatalf("states = %v, want only shot-3 to change its place", states)
 	}
 }

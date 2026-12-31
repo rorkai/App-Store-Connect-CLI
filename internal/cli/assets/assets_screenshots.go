@@ -1061,7 +1061,9 @@ comes before 10.png.
 --replace makes each target set match the sorted local files. It retains COMPLETE
 screenshots with matching source checksums, deletes only unwanted screenshots,
 uploads missing files, and verifies their order. A repeated successful run makes
-no changes. A COMPLETE screenshot without a source checksum matches no local file
+no changes. New files are uploaded before old screenshots are deleted, so a failed
+upload leaves the old ones in place; a set without enough free places loses only
+as many as the new files need first. A COMPLETE screenshot without a source checksum matches no local file
 and is deleted. Other unfinished or unverifiable remote assets are refused.
 Deletions require --confirm; --replace --dry-run previews the changes without it.
 asc screenshots download keeps a local copy of the current screenshots first.
