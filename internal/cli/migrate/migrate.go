@@ -1044,11 +1044,16 @@ func fetchAppInfosForExport(ctx context.Context, d *shared.Deps, client *asc.Cli
 		defer cancel()
 		return client.GetAppInfos(requestCtx, appID, opts...)
 	}
+	ctx = asc.WithNoRedirectReads(ctx)
 	firstPage, err := fetch(ctx)
 	if err != nil {
 		return nil, err
 	}
 	all, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		nextURL, err := client.ValidateNoRedirectReadContinuation(ctx, nextURL, fmt.Sprintf("/v1/apps/%s/appInfos", appID))
+		if err != nil {
+			return nil, err
+		}
 		return fetch(ctx, asc.NextURL[asc.AppInfoOption](nextURL))
 	})
 	if err != nil {
