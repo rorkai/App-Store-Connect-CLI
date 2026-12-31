@@ -38,6 +38,8 @@ func TestVersionLookupUsesTheOneListedMatch(t *testing.T) {
 					return jsonResponse(http.StatusOK, `{"data":[`+listed+`],"links":{}}`)
 				case req.URL.Path == "/v1/appStoreVersions/version-1":
 					return jsonResponse(http.StatusOK, `{"data":`+listed+`}`)
+				case req.URL.Path == "/v1/appStoreVersions/version-1/appStoreReviewDetail":
+					return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`)
 				}
 				return jsonResponse(http.StatusOK, `{"data":[],"links":{}}`)
 			})), test.args...)
