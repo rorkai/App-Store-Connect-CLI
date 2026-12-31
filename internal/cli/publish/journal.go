@@ -248,6 +248,9 @@ func (r *publishRun) priorDone(step string) bool {
 	return r != nil && r.prior.done(step)
 }
 
+// journaledBuildInclude asks for what journaledBuildMatches compares.
+var journaledBuildInclude = asc.WithBuildInclude([]string{"app", "preReleaseVersion"})
+
 // journaledBuildMatches reports whether a journaled build is still the build
 // this publish uploads. The build number alone can repeat in another version.
 func journaledBuildMatches(build *asc.BuildResponse, appID, version, buildNumber, platform string) bool {

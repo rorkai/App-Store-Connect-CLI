@@ -83,6 +83,10 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 		return resp, err
 	}
 	if body := s.journaled[req.URL.Path]; body != "" && req.Method == http.MethodGet && s.uploads == 0 {
+		if strings.HasPrefix(req.URL.Path, "/v1/builds/") && req.URL.Query().Get("include") != "app,preReleaseVersion" {
+			// App Store Connect names the app and version only when asked.
+			return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"`+filepath.Base(req.URL.Path)+`","attributes":{"version":"42","processingState":"VALID"}}}`)
+		}
 		return jsonResponse(http.StatusOK, body)
 	}
 	switch {
@@ -695,6 +699,11 @@ func TestPublishAppStoreResumeNeverAttachesAnotherBuild(t *testing.T) {
 			"/v1/buildUploads/upload-1": `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"41","platform":"IOS"},"relationships":{"build":{"data":{"type":"builds","id":"build-41"}}}}}`,
 			"/v1/builds/build-41":       `{"data":{"type":"builds","id":"build-41","attributes":{"version":"41","processingState":"VALID"}}}`,
 		}, wantUploads: 1},
+		{name: "committed upload of another app", journal: `"buildUploadId":"upload-1","completed":[]`, journaled: func() map[string]string {
+			journaled := build("app-2", "1.2.3", "IOS")
+			journaled["/v1/buildUploads/upload-1"] = `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"},"relationships":{"build":{"data":{"type":"builds","id":"build-42"}}}}}`
+			return journaled
+		}(), wantUploads: 1},
 		{name: "finished build of another version", journal: `"buildId":"build-42","completed":["upload_build"]`, journaled: build("app-1", "1.0", "IOS"), wantUploads: 1},
 		{name: "finished build of another platform", journal: `"buildId":"build-42","completed":["upload_build"]`, journaled: build("app-1", "1.2.3", "TV_OS"), wantUploads: 1},
 		{name: "finished build of another app", journal: `"buildId":"build-42","completed":["upload_build"]`, journaled: build("app-2", "1.2.3", "IOS"), wantUploads: 1},
