@@ -110,7 +110,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("equalize: %w", err)
 			}
-			ctx = withRateLimitWaits(ctx, d)
+			ctx = shared.WithRateLimitWaits(ctx, d)
 
 			resolveCtx, resolveCancel := d.Timeout(ctx)
 			subID, err = resolveSubscriptionLookupID(resolveCtx, d, client, *appID, subID)
@@ -121,7 +121,7 @@ Examples:
 
 			// Step 0: Fail fast if sale availability does not already cover all pricing territories.
 			fmt.Fprintln(d.IO.ErrOut, "Checking subscription availability coverage...")
-			coveredTerritories, err := waitOutRateLimit(ctx, func() (int, error) {
+			coveredTerritories, err := shared.WaitOutRateLimit(ctx, func() (int, error) {
 				return validateEqualizeAvailability(ctx, d, client, d.TypedFlagValue(fs.Lookup("app")), subID)
 			})
 			if err != nil {
@@ -131,7 +131,7 @@ Examples:
 
 			// Step 1: Find the base price point
 			fmt.Fprintf(d.IO.ErrOut, "Finding %s price point for %s...\n", territory, price)
-			pricePointID, err := waitOutRateLimit(ctx, func() (string, error) {
+			pricePointID, err := shared.WaitOutRateLimit(ctx, func() (string, error) {
 				return findPricePoint(ctx, d, client, subID, territory, price)
 			})
 			if err != nil {
@@ -141,7 +141,7 @@ Examples:
 
 			// Step 2: Get equalizations for all territories
 			fmt.Fprintf(d.IO.ErrOut, "Fetching equalized prices for all territories...\n")
-			equalizations, err := waitOutRateLimit(ctx, func() ([]equalization, error) {
+			equalizations, err := shared.WaitOutRateLimit(ctx, func() ([]equalization, error) {
 				return fetchEqualizations(ctx, d, client, pricePointID, territory)
 			})
 			if err != nil {
@@ -169,7 +169,7 @@ Examples:
 
 			if *dryRun {
 				if priceAttrs.StartDate == "" && *autoStartDate {
-					hasExistingPrices, err := waitOutRateLimit(ctx, func() (bool, error) {
+					hasExistingPrices, err := shared.WaitOutRateLimit(ctx, func() (bool, error) {
 						return subscriptionHasExistingPrices(ctx, d, client, subID)
 					})
 					if err != nil {
@@ -203,7 +203,7 @@ Examples:
 			succeeded := 0
 			failures := make([]equalizeAttemptFailure, 0)
 
-			hasExistingPrices, err := waitOutRateLimit(ctx, func() (bool, error) {
+			hasExistingPrices, err := shared.WaitOutRateLimit(ctx, func() (bool, error) {
 				return subscriptionHasExistingPrices(ctx, d, client, subID)
 			})
 			if err != nil {
@@ -678,7 +678,7 @@ func normalizeEqualizeStartDate(d *shared.Deps, value string) (string, time.Time
 // tomorrow, the day after today's US Pacific pricing date. It returns the
 // start date and the pricing date the prices take effect on.
 func autoScheduleEqualizeStartDate(ctx context.Context, d *shared.Deps, client *asc.Client, subID string) (string, string, bool, time.Time, error) {
-	state, err := waitOutRateLimit(ctx, func() (string, error) {
+	state, err := shared.WaitOutRateLimit(ctx, func() (string, error) {
 		return fetchEqualizeSubscriptionState(ctx, d, client, subID)
 	})
 	if err != nil {

@@ -729,21 +729,27 @@ func fetchAnalyticsReportSegmentsUntilMatch(ctx context.Context, d *shared.Deps,
 }
 
 func getAnalyticsReportsPage(ctx context.Context, d *shared.Deps, client *asc.Client, requestID string, opts ...asc.AnalyticsReportsOption) (*asc.AnalyticsReportsResponse, error) {
-	requestCtx, cancel := d.Timeout(ctx)
-	defer cancel()
-	return client.GetAnalyticsReports(requestCtx, requestID, opts...)
+	return shared.WaitOutRateLimit(ctx, func() (*asc.AnalyticsReportsResponse, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		return client.GetAnalyticsReports(requestCtx, requestID, opts...)
+	})
 }
 
 func getAnalyticsReportInstancesPage(ctx context.Context, d *shared.Deps, client *asc.Client, reportID string, opts ...asc.AnalyticsReportInstancesOption) (*asc.AnalyticsReportInstancesResponse, error) {
-	requestCtx, cancel := d.Timeout(ctx)
-	defer cancel()
-	return client.GetAnalyticsReportInstances(requestCtx, reportID, opts...)
+	return shared.WaitOutRateLimit(ctx, func() (*asc.AnalyticsReportInstancesResponse, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		return client.GetAnalyticsReportInstances(requestCtx, reportID, opts...)
+	})
 }
 
 func getAnalyticsReportSegmentsPage(ctx context.Context, d *shared.Deps, client *asc.Client, instanceID string, opts ...asc.AnalyticsReportSegmentsOption) (*asc.AnalyticsReportSegmentsResponse, error) {
-	requestCtx, cancel := d.Timeout(ctx)
-	defer cancel()
-	return client.GetAnalyticsReportSegments(requestCtx, instanceID, opts...)
+	return shared.WaitOutRateLimit(ctx, func() (*asc.AnalyticsReportSegmentsResponse, error) {
+		requestCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		return client.GetAnalyticsReportSegments(requestCtx, instanceID, opts...)
+	})
 }
 
 func downloadAnalyticsReportToFile(ctx context.Context, d *shared.Deps, client *asc.Client, segment asc.AnalyticsReportSegmentAttributes, outputPath string) (int64, error) {

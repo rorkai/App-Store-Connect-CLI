@@ -56,7 +56,7 @@ func writeSubscriptionPrice(
 	write func(context.Context) error,
 ) (bool, error) {
 	waited := false
-	return waitOutRateLimit(ctx, func() (bool, error) {
+	return shared.WaitOutRateLimit(ctx, func() (bool, error) {
 		afterWait := waited
 		waited = true
 		return asc.RetryGuardedMutation(ctx, func(attemptCtx context.Context, rateLimited bool) (bool, error) {
