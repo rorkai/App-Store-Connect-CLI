@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -257,6 +258,76 @@ func TestClientRetriesTransientStatusOnlyForReads(t *testing.T) {
 		})
 	}
 }
+
+func TestClientKeepsTheStatusOfAnErrorAnswerCutOff(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "2")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+	for _, tt := range []struct {
+		status       int
+		retryAfter   string
+		wantAttempts int32
+	}{
+		{status: http.StatusUnauthorized, wantAttempts: 1},
+		{status: http.StatusForbidden, wantAttempts: 1},
+		// An hour is longer than asc waits, so a second attempt means the
+		// Retry-After was lost.
+		{status: http.StatusTooManyRequests, retryAfter: strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10), wantAttempts: 1},
+	} {
+		t.Run(strconv.Itoa(tt.status), func(t *testing.T) {
+			var attempts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				attempts.Add(1)
+				if tt.retryAfter != "" {
+					w.Header().Set("Retry-After", tt.retryAfter)
+				}
+				w.Header().Set("Content-Length", "100")
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, `{"errorCode"`)
+			}))
+			defer server.Close()
+			client, err := NewClient(testCredentials(t), Sandbox, WithHTTPClient(server.Client()), WithBaseURL(server.URL))
+			if err != nil {
+				t.Fatalf("NewClient() error = %v", err)
+			}
+			_, err = client.ListMessages(context.Background())
+			apiErr, ok := errors.AsType[*APIError](err)
+			if !ok || apiErr.StatusCode != tt.status || (tt.retryAfter != "" && apiErr.RetryAfterDelay() <= 0) {
+				t.Fatalf("error = %#v, want the HTTP %d APIError with its Retry-After", err, tt.status)
+			}
+			if got := attempts.Load(); got != tt.wantAttempts {
+				t.Fatalf("attempts = %d, want %d", got, tt.wantAttempts)
+			}
+		})
+	}
+}
+
+func TestClientKeepsACancellationDuringAnErrorAnswer(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client, err := NewClient(testCredentials(t), Sandbox, WithTransport(cancelMidBodyTransport{cancel}))
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	if _, err := client.ListMessages(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %#v, want the cancellation, not the HTTP 401", err)
+	}
+}
+
+// cancelMidBodyTransport answers 401 and cancels the request while its body is
+// being read.
+type cancelMidBodyTransport struct{ cancel context.CancelFunc }
+
+func (transport cancelMidBodyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{}, Request: req, Body: io.NopCloser(readerFunc(func([]byte) (int, error) {
+		transport.cancel()
+		return 0, req.Context().Err()
+	}))}, nil
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
 
 func TestClientDecodesNumericAPIErrorCode(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
