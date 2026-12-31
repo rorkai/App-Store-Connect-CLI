@@ -133,7 +133,7 @@ func normalizeKeywordAppID(d *shared.Deps, appID string) (string, error) {
 	if err != nil || parsed <= 0 {
 		return "", d.InvalidUsageError("--app must be a positive App Store app ID representable as a 64-bit integer")
 	}
-	return resolved, nil
+	return strconv.FormatInt(parsed, 10), nil
 }
 
 // keywordFanOutResult pairs one keyword with the outcome of its lookup. A

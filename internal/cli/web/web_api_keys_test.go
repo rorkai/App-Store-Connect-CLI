@@ -41,10 +41,14 @@ func apiKeyTestP8(t *testing.T) []byte {
 }
 
 func TestWebAPIKeysCreateSavesP8AndPrintsMetadata(t *testing.T) {
+	testWebAPIKeysCreateSavesP8AndPrintsMetadata(t, t.TempDir())
+}
+
+func testWebAPIKeysCreateSavesP8AndPrintsMetadata(t *testing.T, outputDir string) {
+	t.Helper()
 	restore := installWebAPIKeyCreateFakes(t)
 	t.Cleanup(restore)
 
-	outputDir := t.TempDir()
 	d, depsStdout, depsStderr := newWebTestDeps()
 	cmd := newWebAPIKeysCreateCommand(d)
 	if err := cmd.FlagSet.Parse([]string{
@@ -359,6 +363,40 @@ func TestWebAPIKeysCreateDoesNotReplaceExistingP8(t *testing.T) {
 	}
 	if downloadCalls != 0 {
 		t.Fatalf("expected destination collision before one-time download, got %d download calls", downloadCalls)
+	}
+}
+
+func TestWebAPIKeysCreateNeedsPrivateFileBeforeContactingApple(t *testing.T) {
+	restore := installWebAPIKeyCreateFakes(t)
+	t.Cleanup(restore)
+	createKey, downloadKey, prepare := createWebAPIKeyFn, downloadWebAPIKeyFn, preparePrivateAPIKeyFileFn
+	t.Cleanup(func() { preparePrivateAPIKeyFileFn = prepare })
+	prepareErr := errors.New("access lists are not supported")
+	preparePrivateAPIKeyFileFn = func(*os.File, os.FileMode) error { return prepareErr }
+	var calls []string
+	createWebAPIKeyFn = func(ctx context.Context, client *webcore.Client, attrs webcore.APIKeyCreateAttributes) (*webcore.APIKey, error) {
+		calls = append(calls, "create")
+		return createKey(ctx, client, attrs)
+	}
+	downloadWebAPIKeyFn = func(ctx context.Context, client *webcore.Client, keyID string) ([]byte, error) {
+		calls = append(calls, "download")
+		return downloadKey(ctx, client, keyID)
+	}
+
+	outputDir := t.TempDir()
+	d, _, _ := newWebTestDeps()
+	cmd := newWebAPIKeysCreateCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--name", "Release automation", "--output-dir", outputDir}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	if err := cmd.Exec(context.Background(), nil); !errors.Is(err, prepareErr) {
+		t.Fatalf("error = %v, want the failed preparation", err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("Apple calls = %v, want none without a private file", calls)
+	}
+	if entries, err := os.ReadDir(outputDir); err != nil || len(entries) != 0 {
+		t.Fatalf("left files %v (%v), want none", entries, err)
 	}
 }
 

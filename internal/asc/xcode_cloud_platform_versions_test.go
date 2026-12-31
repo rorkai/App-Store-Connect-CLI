@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestCiPlatformVersionPages(t *testing.T) {
+func TestCiPagesKeepResourceLinks(t *testing.T) {
 	for _, tc := range []struct {
 		page  string
 		fetch func(*Client) (any, error)
@@ -31,6 +31,12 @@ func TestCiPlatformVersionPages(t *testing.T) {
 		"links":{"self":"https://api.appstoreconnect.apple.com/v1/ciXcodeVersions"},
 		"meta":{"paging":{"total":2,"limit":50}}
 	}`, func(c *Client) (any, error) { return c.GetCiXcodeVersions(t.Context()) }},
+		{`{
+		"data":[{"type":"ciProducts","id":"item-1","attributes":{"name":"App"},
+		"links":{"self":"https://api.appstoreconnect.apple.com/v1/ciProducts/item-1"}}],
+		"links":{"self":"https://api.appstoreconnect.apple.com/v1/ciProducts"},
+		"meta":{"paging":{"total":1,"limit":50}}
+	}`, func(c *Client) (any, error) { return c.GetCiProducts(t.Context()) }},
 	} {
 		page := tc.page
 		got, err := tc.fetch(newTestClient(t, nil, jsonResponse(http.StatusOK, page)))

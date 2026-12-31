@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"strconv"
@@ -96,7 +97,7 @@ Examples:
 			}
 			persistDeveloperPortalSessionWith(d, session)
 
-			warnICloudContainerPagingTotal(d, result)
+			warnFirstPagePagingTotal(d, result, len(result.Data))
 			return d.PrintOutputWithRenderers(
 				result,
 				*output.Output,
@@ -236,11 +237,15 @@ Examples:
 }
 
 // Shared output warns for links.next; this covers totals without a next link.
-func warnICloudContainerPagingTotal(d *shared.Deps, result *webcore.DeveloperICloudContainersListResult) {
-	if result.GetLinks().Next != "" {
+func warnFirstPagePagingTotal(d *shared.Deps, page interface {
+	GetLinks() *asc.Links
+	GetMeta() json.RawMessage
+}, count int,
+) {
+	if page.GetLinks().Next != "" {
 		return
 	}
-	if total, ok := asc.ParsePagingTotalOK(result.GetMeta()); ok && total > len(result.Data) {
-		fmt.Fprintf(d.IO.ErrOut, "Warning: showing %d of %d results; this command reads only the first page\n", len(result.Data), total)
+	if total, ok := asc.ParsePagingTotalOK(page.GetMeta()); ok && total > count {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: showing %d of %d results; this command reads only the first page\n", count, total)
 	}
 }

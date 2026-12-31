@@ -92,7 +92,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(*appID))
 			if err != nil {
 				return fmt.Errorf("builds count: %w", err)
 			}

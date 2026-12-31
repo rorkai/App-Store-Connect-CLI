@@ -50,13 +50,17 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 	include := fs.String("include", "", "Include related resources, comma-separated: "+strings.Join(includeValues, ", "))
 	includedFields := BindIncludedFieldFlags(fs, map[string]string{"image": "appAssetLibraryImages", "video": "appAssetLibraryVideos", "retentionMessageVersion": "retentionMessageVersions"})
 	filters := BindPlacementFilters(fs, filterResource)
+	var version *placementVersion
+	if !legacy {
+		version = bindPlacementVersion(fs)
+	}
 	limit := fs.Int("limit", 0, "Maximum results per page (1-200; 0 uses server default)")
 	next := fs.String("next", "", NextFlagUsage)
 	paginate := fs.Bool("paginate", false, PaginateFlagUsage)
 	output := d.BindOutputFlags(fs)
 	shortUsage, longHelp := "asc "+prefix+" placements list [flags]", "List asset placements for "+label+". These placement reads are documented in Apple's published OpenAPI 4.5.1. Apple enforces availability and permissions for the selected localization. Empty data means no matching asset is assigned. JSON preserves Apple's full envelope and included media. Filter and sort flags cannot be combined with --next.\n\nExamples:\n  asc "+prefix+" placements list --localization-id ID --placement-type "+listTypes[0]+"\n  asc "+prefix+" placements list --localization-id ID --placement-type "+listTypes[1]+" --include image,video\n  asc "+prefix+" placements list --localization-id ID --paginate --output table\n  asc "+prefix+" placements list --localization-id ID --state FAILED --sort -lastModifiedDate"
 	if !legacy {
-		shortUsage = "asc " + prefix + " placements list " + parents.usage() + " [flags]"
+		shortUsage = "asc " + prefix + " placements list (" + parents.choices(" | ") + " ID | --version-id ID | --app APP --version VERSION) [flags]"
 		longHelp = canonicalPlacementsListHelp
 	}
 	return &ffcli.Command{
@@ -69,13 +73,28 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			if err := d.ValidatePaginationFlags(ctx, fs, prefix+" placements list", 200, append([]string{"placement-type", "placement-group", "include", "limit"}, filters.Names()...)...); err != nil {
 				return err
 			}
-			parent, localizationID, assetFilters, err := parents.listParent(*next != "")
+			wholeVersion := firstSetFlag(fs, placementVersionFlagNames...) != ""
+			if wholeVersion {
+				if err := d.RejectBlankFlags(fs, placementVersionFlagNames...); err != nil {
+					return err
+				}
+				if name := firstSetFlag(fs, "next", "limit"); name != "" {
+					return WithDiagnostic(d.InvalidUsageErrorf(prefix+" placements list: --%s does not apply to a whole version; every page is read", name), DiagnosticConflictingInput, "--"+name)
+				}
+			}
+			parent, localizationID, assetFilters, err := parents.listParent(*next != "", wholeVersion)
 			if err != nil {
 				usage := d.UsageErr(fmt.Errorf("%s placements list: %w", prefix, err))
 				if diagnostic, ok := DiagnosticFromError(err); ok {
 					return WithDiagnostic(usage, diagnostic.Code, diagnostic.Parameter)
 				}
 				return usage
+			}
+			if wholeVersion {
+				if err := version.validate(d, prefix+" placements list"); err != nil {
+					return err
+				}
+				parent.flag = firstSetFlag(fs, "version", "version-id")
 			}
 			if name := filters.rejectedBy(parent.resource); name != "" {
 				return WithDiagnostic(d.InvalidUsageErrorf(prefix+" placements list: --%s cannot be combined with --%s", name, parent.flag), DiagnosticConflictingInput, "--"+name)
@@ -114,7 +133,7 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			}
 			target := *next
 			if target == "" {
-				if !placementLocalizationID.MatchString(localizationID) {
+				if !wholeVersion && !placementLocalizationID.MatchString(localizationID) {
 					return d.InvalidUsageError(prefix + " placements list: --" + parent.flag + " must be a resource ID")
 				}
 				target = "/v1/" + parent.resource + "/" + url.PathEscape(localizationID) + "/placements"
@@ -135,7 +154,7 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 				}
 				included.AddTo(q)
 				pageLimit := *limit
-				if *paginate && pageLimit == 0 {
+				if (*paginate || wholeVersion) && pageLimit == 0 {
 					pageLimit = 200
 				}
 				if pageLimit > 0 {
@@ -148,6 +167,13 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf(prefix+" placements list: %w", err)
+			}
+			if wholeVersion {
+				result, err := version.list(ctx, d, client, q)
+				if err != nil {
+					return fmt.Errorf(prefix+" placements list: %w", err)
+				}
+				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
 			var response []byte
 			if *paginate {

@@ -28,6 +28,8 @@ func metadataReviewInformationHTTP(t *testing.T, server *metadataReviewDetailSer
 		switch {
 		case req.URL.Path == "/v1/apps/123456789/appStoreVersions":
 			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`), nil
+		case req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations" && req.Method == http.MethodGet:
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Old"}}],"links":{"next":""}}`), nil
 		case req.URL.Path == "/v1/appStoreVersions/version-1/appStoreReviewDetail" && req.Method == http.MethodGet:
 			if server.detail == nil {
 				return jsonHTTPResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`), nil
@@ -151,8 +153,8 @@ func TestMetadataReviewInformationPlanAndApplyReportMutation(t *testing.T) {
 		operation string
 		write     string
 	}{
-		{"missing detail", nil, "create", `POST {"contactEmail":"ada@example.com","contactFirstName":"Ada","demoAccountRequired":false}`},
-		{"existing empty detail", map[string]any{}, "update", `PATCH {"contactEmail":"ada@example.com","contactFirstName":"Ada"}`},
+		{"missing detail", nil, "create", `POST {"contactEmail":"ada@example.com","contactFirstName":"Ada","contactPhone":"+44 844 209 0611","demoAccountRequired":false}`},
+		{"existing empty detail", map[string]any{}, "update", `PATCH {"contactEmail":"ada@example.com","contactFirstName":"Ada","contactPhone":"+44 844 209 0611"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -161,7 +163,7 @@ func TestMetadataReviewInformationPlanAndApplyReportMutation(t *testing.T) {
 			metadataReviewInformationHTTP(t, server)
 
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "review-information.json"), []byte(`{"contactFirstName":"Ada","contactEmail":"ada@example.com","demoAccountRequired":false}`), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "review-information.json"), []byte(`{"contactFirstName":"Ada","contactEmail":"ada@example.com","contactPhone":"+44 844 209 0611","demoAccountRequired":false}`), 0o644); err != nil {
 				t.Fatalf("write review information: %v", err)
 			}
 			common := []string{"--app", "123456789", "--version", "1.2.3", "--dir", dir, "--include", "review-information", "--output", "json"}
@@ -195,6 +197,28 @@ func TestMetadataReviewInformationPlanAndApplyReportMutation(t *testing.T) {
 				t.Errorf("apply actions = %v, want one successful review-information %s", actions, test.operation)
 			}
 		})
+	}
+}
+
+// Catches an apply that writes other scopes before App Store Connect refuses
+// a new review detail without a phone number.
+func TestMetadataReviewInformationCreateNeedsContactsBeforeWrites(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	server := &metadataReviewDetailServer{}
+	metadataReviewInformationHTTP(t, server)
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "review-information.json"), []byte(`{"contactFirstName":"Ada","contactEmail":"ada@example.com"}`), 0o644); err != nil {
+		t.Fatalf("write review information: %v", err)
+	}
+	// Any write of this pending description fails the test as unexpected.
+	writeMetadataScopeFile(t, filepath.Join(dir, "version", "1.2.3", "en-US.json"), `{"description":"New"}`)
+	_, stderr, err := runRootCommand(t, []string{
+		"metadata", "apply", "--app", "123456789", "--version", "1.2.3", "--dir", dir, "--include", "localizations,review-information",
+	})
+	if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, "review-information.json must set contactPhone") || len(server.writes) != 0 {
+		t.Fatalf("err = %v, stderr = %q, writes = %v; want a usage error for contactPhone and no write", err, stderr, server.writes)
 	}
 }
 

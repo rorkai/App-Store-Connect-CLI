@@ -69,13 +69,13 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 			manualNotifications, automaticNotifications := 0, 0
 			notificationCommitted := false
 			groups := []asc.Resource[asc.BetaGroupAttributes]{
-				{Type: "betaGroups", ID: "g1", Attributes: asc.BetaGroupAttributes{Name: "External"}},
+				{Type: "betaGroups", ID: "g1", Attributes: asc.BetaGroupAttributes{Name: "External", PublicLinkEnabled: true}},
 			}
 			if tc.mixed {
 				groups = append(groups, asc.Resource[asc.BetaGroupAttributes]{Type: "betaGroups", ID: "g2", Attributes: asc.BetaGroupAttributes{Name: "Internal", IsInternalGroup: true, HasAccessToAllBuilds: true}})
 			}
 			if tc.incremental != "" {
-				groups = append(groups, asc.Resource[asc.BetaGroupAttributes]{Type: "betaGroups", ID: "g0", Attributes: asc.BetaGroupAttributes{Name: "Existing"}})
+				groups = append(groups, asc.Resource[asc.BetaGroupAttributes]{Type: "betaGroups", ID: "g0", Attributes: asc.BetaGroupAttributes{Name: "Existing", PublicLinkEnabled: true}})
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
@@ -162,6 +162,8 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 					case "state type":
 						payload = `{"data":{"type":"apps","id":"bd1","attributes":{"autoNotifyEnabled":false}}}`
 					}
+				case "GET /v1/betaGroups/g2/relationships/betaTesters":
+					payload = `{"data":[{"type":"betaTesters","id":"t1"}]}`
 				case "GET /v1/betaGroups/g1/relationships/builds", "GET /v1/betaGroups/g2/relationships/builds", "GET /v1/betaGroups/g0/relationships/builds":
 					if tc.wrongApp {
 						t.Error("group membership read before build ownership was verified")

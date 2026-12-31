@@ -16,6 +16,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+// errIntroductoryOfferEnded marks work to skip because its offer ended while
+// the command waited for a rate limit.
+var errIntroductoryOfferEnded = errors.New("the introductory offer ended")
+
 type introductoryOfferWorkOutcome struct {
 	skipped             bool
 	succeeded           bool
@@ -175,7 +179,12 @@ func runIntroductoryOfferBulkWork(
 				res.succeeded++
 				continue
 			}
-			if err := mutate(i); err != nil {
+			err := mutate(i)
+			if errors.Is(err, errIntroductoryOfferEnded) {
+				res.skipped = append(res.skipped, i)
+				continue
+			}
+			if err != nil {
 				recordFailure(i, err)
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					res.operationErr = ctxErr
@@ -208,7 +217,7 @@ func runIntroductoryOfferBulkWork(
 			outcomes[idx] = introductoryOfferWorkOutcome{canceledBeforeStart: true, err: ctxErr, ctxErr: ctxErr}
 		default:
 			if err := mutate(idx); err != nil {
-				outcomes[idx] = introductoryOfferWorkOutcome{err: err, ctxErr: ctx.Err()}
+				outcomes[idx] = introductoryOfferWorkOutcome{skipped: errors.Is(err, errIntroductoryOfferEnded), err: err, ctxErr: ctx.Err()}
 				return
 			}
 			outcomes[idx] = introductoryOfferWorkOutcome{succeeded: true}
@@ -279,6 +288,47 @@ func isSubscriptionIntroductoryOfferRateLimited(err error) bool {
 	return errors.As(err, &statusErr) && statusErr.HTTPStatusCode() == http.StatusTooManyRequests
 }
 
+// introductoryOfferCreateTerritories returns the ID of the availability that
+// covers the plan and its territories. A MONTHLY plan has its own availability,
+// which never includes the United States or Singapore.
+func introductoryOfferCreateTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, typedApp, subscriptionID string, planType asc.SubscriptionPlanType) (string, []string, error) {
+	if planType == asc.SubscriptionPlanTypeMonthly {
+		requestCtx, cancel := d.Timeout(ctx)
+		plans, err := client.GetSubscriptionPlanAvailabilitiesForSubscription(requestCtx, subscriptionID)
+		cancel()
+		if err != nil {
+			return "", nil, fmt.Errorf("subscriptions introductory-offers create: failed to fetch plan availabilities: %w", err)
+		}
+		plan, ok := findMonthlySubscriptionPlanAvailability(plans)
+		if !ok {
+			const hint = "Turn the monthly plan on first; see asc subscriptions pricing monthly-commitment enable --help."
+			return "", nil, shared.WithRecoveryHints(shared.WithDiagnostic(
+				shared.NewValidationError(fmt.Errorf("subscriptions introductory-offers create: subscription %q has no MONTHLY plan availability", subscriptionID)),
+				shared.DiagnosticStateNotReady, "",
+			), hint, hint)
+		}
+		territories, err := subscriptionPlanAvailabilityTerritories(ctx, d, client, plan.ID)
+		if err != nil {
+			return "", nil, fmt.Errorf("subscriptions introductory-offers create: failed to fetch MONTHLY plan territories: %w", err)
+		}
+		return strings.TrimSpace(plan.ID), territories, nil
+	}
+
+	availability, err := readSubscriptionAvailability(ctx, d, client, "subscriptions introductory-offers create", typedApp, subscriptionID)
+	if err != nil {
+		return "", nil, err
+	}
+	availabilityID := strings.TrimSpace(availability.Data.ID)
+	if availabilityID == "" {
+		return "", nil, fmt.Errorf("subscriptions introductory-offers create: subscription availability readback returned empty id")
+	}
+	territories, err := fetchIntroductoryOfferAvailabilityTerritories(ctx, d, client, availabilityID)
+	if err != nil {
+		return "", nil, fmt.Errorf("subscriptions introductory-offers create: %w", err)
+	}
+	return availabilityID, territories, nil
+}
+
 func createSubscriptionIntroductoryOffersForAllTerritories(
 	ctx context.Context,
 	d *shared.Deps,
@@ -294,17 +344,9 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 ) error {
 	ctx = asc.WithBulkMutatingRequestLimit(ctx)
 
-	availability, err := readSubscriptionAvailability(ctx, d, client, "subscriptions introductory-offers create", typedApp, subscriptionID)
+	availabilityID, territories, err := introductoryOfferCreateTerritories(ctx, d, client, typedApp, subscriptionID, attrs.TargetSubscriptionPlanType)
 	if err != nil {
 		return err
-	}
-	availabilityID := strings.TrimSpace(availability.Data.ID)
-	if availabilityID == "" {
-		return fmt.Errorf("subscriptions introductory-offers create: subscription availability readback returned empty id")
-	}
-	territories, err := fetchIntroductoryOfferAvailabilityTerritories(ctx, d, client, availabilityID)
-	if err != nil {
-		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
 	}
 
 	existing, err := fetchOverlappingIntroductoryOfferTerritories(ctx, d, client, subscriptionID, attrs)
@@ -323,9 +365,11 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 			return ok
 		},
 		func(idx int) error {
-			createCtx, createCancel := d.Timeout(ctx)
-			defer createCancel()
-			_, err := client.CreateSubscriptionIntroductoryOffer(createCtx, subscriptionID, attrs, territories[idx], "")
+			_, err := shared.WaitOutRateLimit(ctx, func() (*asc.SubscriptionIntroductoryOfferResponse, error) {
+				createCtx, createCancel := d.Timeout(ctx)
+				defer createCancel()
+				return client.CreateSubscriptionIntroductoryOffer(createCtx, subscriptionID, attrs, territories[idx], "")
+			})
 			return err
 		},
 	)
@@ -375,7 +419,7 @@ func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opt
 
 	operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
 	defer operationCancel()
-	operationCtx = asc.WithBulkMutatingRequestLimit(operationCtx)
+	operationCtx = shared.WithRateLimitWaits(asc.WithBulkMutatingRequestLimit(operationCtx), d)
 
 	subID, err := resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, opts.appID, opts.subscriptionID)
 	if err != nil {
@@ -387,20 +431,25 @@ func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opt
 		return fmt.Errorf("subscriptions introductory-offers update: %w", err)
 	}
 
-	today := shared.PricingDate(d.Now()).Format("2006-01-02")
+	ended := func(idx int) bool {
+		return targets[idx].endDate != "" && targets[idx].endDate < shared.PricingDate(d.Now()).Format("2006-01-02")
+	}
 	res := runIntroductoryOfferBulkWork(
 		operationCtx,
 		len(targets),
 		opts.dryRun,
 		opts.continueOnError,
 		opts.workers,
-		func(idx int) bool {
-			return targets[idx].endDate != "" && targets[idx].endDate < today
-		},
+		ended,
 		func(idx int) error {
-			reqCtx, reqCancel := d.Timeout(operationCtx)
-			defer reqCancel()
-			_, err := client.UpdateSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID, attrs)
+			_, err := shared.WaitOutRateLimit(operationCtx, func() (*asc.SubscriptionIntroductoryOfferResponse, error) {
+				if ended(idx) {
+					return nil, errIntroductoryOfferEnded
+				}
+				reqCtx, reqCancel := d.Timeout(operationCtx)
+				defer reqCancel()
+				return client.UpdateSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID, attrs)
+			})
 			return err
 		},
 	)
@@ -449,7 +498,7 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 
 	operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
 	defer operationCancel()
-	operationCtx = asc.WithBulkMutatingRequestLimit(operationCtx)
+	operationCtx = shared.WithRateLimitWaits(asc.WithBulkMutatingRequestLimit(operationCtx), d)
 
 	subID, err := resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, opts.appID, opts.subscriptionID)
 	if err != nil {
@@ -470,9 +519,11 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		opts.workers,
 		nil,
 		func(idx int) error {
-			reqCtx, reqCancel := d.Timeout(operationCtx)
-			defer reqCancel()
-			err := client.DeleteSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID)
+			_, err := shared.WaitOutRateLimit(operationCtx, func() (struct{}, error) {
+				reqCtx, reqCancel := d.Timeout(operationCtx)
+				defer reqCancel()
+				return struct{}{}, client.DeleteSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID)
+			})
 			gone[idx] = err == nil || asc.IsNotFound(err)
 			return err
 		},
@@ -533,17 +584,20 @@ func buildIntroductoryOfferBulkFailures(targets []introductoryOfferTarget, items
 }
 
 func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, availabilityID string) ([]string, error) {
-	territoriesCtx, territoriesCancel := d.Timeout(ctx)
-	firstPage, err := client.GetSubscriptionAvailabilityAvailableTerritories(territoriesCtx, availabilityID, asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
-	territoriesCancel()
+	fetchPage := func(option asc.SubscriptionAvailabilityTerritoriesOption) (*asc.TerritoriesResponse, error) {
+		return shared.WaitOutRateLimit(ctx, func() (*asc.TerritoriesResponse, error) {
+			pageCtx, pageCancel := d.Timeout(ctx)
+			defer pageCancel()
+			return client.GetSubscriptionAvailabilityAvailableTerritories(pageCtx, availabilityID, option)
+		})
+	}
+	firstPage, err := fetchPage(asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch subscription availability territories: %w", err)
 	}
 
 	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		pageCtx, pageCancel := d.Timeout(ctx)
-		defer pageCancel()
-		return client.GetSubscriptionAvailabilityAvailableTerritories(pageCtx, availabilityID, asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
+		return fetchPage(asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
 	})
 	if err != nil {
 		return nil, fmt.Errorf("paginate subscription availability territories: %w", err)
@@ -571,22 +625,23 @@ func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *share
 }
 
 func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) ([]asc.Resource[asc.SubscriptionIntroductoryOfferAttributes], error) {
-	offersCtx, offersCancel := d.Timeout(ctx)
-	firstPage, err := client.GetSubscriptionIntroductoryOffers(
-		offersCtx,
-		subscriptionID,
+	fetchPage := func(options ...asc.SubscriptionIntroductoryOffersOption) (*asc.SubscriptionIntroductoryOffersResponse, error) {
+		return shared.WaitOutRateLimit(ctx, func() (*asc.SubscriptionIntroductoryOffersResponse, error) {
+			pageCtx, pageCancel := d.Timeout(ctx)
+			defer pageCancel()
+			return client.GetSubscriptionIntroductoryOffers(pageCtx, subscriptionID, options...)
+		})
+	}
+	firstPage, err := fetchPage(
 		asc.Limit[asc.SubscriptionIntroductoryOffersOption](200),
 		asc.WithSubscriptionIntroductoryOffersInclude([]string{"territory"}),
 	)
-	offersCancel()
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch existing introductory offers: %w", err)
 	}
 
 	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		pageCtx, pageCancel := d.Timeout(ctx)
-		defer pageCancel()
-		return client.GetSubscriptionIntroductoryOffers(pageCtx, subscriptionID, asc.NextURL[asc.SubscriptionIntroductoryOffersOption](nextURL))
+		return fetchPage(asc.NextURL[asc.SubscriptionIntroductoryOffersOption](nextURL))
 	})
 	if err != nil {
 		return nil, fmt.Errorf("paginate existing introductory offers: %w", err)

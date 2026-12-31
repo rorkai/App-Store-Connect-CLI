@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -245,6 +247,35 @@ func TestSetAppDistributionMarksServerErrorUncertain(t *testing.T) {
 	}
 	if result == nil || result.Status != "uncertain" || result.Verified {
 		t.Fatalf("unexpected uncertain receipt: %+v", result)
+	}
+}
+
+func TestSetAppDistributionMarksUnreadableAnswerUncertain(t *testing.T) {
+	var answer bytes.Buffer
+	writer := gzip.NewWriter(&answer)
+	_, _ = writer.Write([]byte(`{}`))
+	_ = writer.Close()
+	answer.Bytes()[answer.Len()-8] ^= 0xff // breaks the checksum
+	patched := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		distribution := "APP_STORE"
+		if r.Method == http.MethodPatch {
+			patched = true
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(answer.Bytes())
+			return
+		}
+		if patched {
+			distribution = "CUSTOM"
+		}
+		_, _ = w.Write([]byte(`{"data":{"type":"apps","id":"app-123","attributes":{"distributionType":"` + distribution + `","educationDiscountType":"NOT_APPLICABLE"}}}`))
+	}))
+	defer server.Close()
+
+	result, err := testWebClient(server).SetAppDistribution(context.Background(), AppDistributionSetRequest{AppID: "app-123", DistributionType: AppDistributionTypeCustom})
+	var uncertainErr *AppDistributionUnverifiedError
+	if !errors.As(err, &uncertainErr) || result == nil || result.Status != "uncertain" || !result.Verified {
+		t.Fatalf("result = %+v, error = %v, want an uncertain receipt that reads back as saved", result, err)
 	}
 }
 

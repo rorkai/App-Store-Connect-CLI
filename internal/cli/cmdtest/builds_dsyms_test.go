@@ -63,7 +63,7 @@ func TestBuildsDsymsBuildSelectorIgnoresDefaultAppID(t *testing.T) {
 				Body:       io.NopCloser(strings.NewReader(body)),
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1" && req.URL.RawQuery == "include=buildBundles":
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1" && req.URL.RawQuery == "include=buildBundles&limit%5BbuildBundles%5D=50":
 			body := `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}},"included":[{"type":"buildBundles","id":"bundle-1","attributes":{"bundleId":"com.example.app","dSYMUrl":"https://downloads.example.com/app.dSYM.zip"}}]}`
 			return &http.Response{
 				StatusCode: http.StatusOK,
@@ -126,7 +126,7 @@ func TestBuildsDsymsSanitizesRemotePathTraversalComponents(t *testing.T) {
 				Body:       io.NopCloser(strings.NewReader(body)),
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1" && req.URL.RawQuery == "include=buildBundles":
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1" && req.URL.RawQuery == "include=buildBundles&limit%5BbuildBundles%5D=50":
 			body := `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}},"included":[{"type":"buildBundles","id":"bundle-1","attributes":{"bundleId":"../evil","dSYMUrl":"https://downloads.example.com/app.dSYM.zip"}}]}`
 			return &http.Response{
 				StatusCode: http.StatusOK,

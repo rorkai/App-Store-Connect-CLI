@@ -101,3 +101,38 @@ func TestTestFlightConfigExportLookupAmbiguousName(t *testing.T) {
 		t.Fatalf("expected no output file on lookup failure, but file exists: %s", outputPath)
 	}
 }
+
+func TestTestFlightConfigExportStaysInsideTheWorkingDirectory(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	t.Chdir(dir)
+	if err := os.Mkdir("real", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{"inside": "real", "reports": outside} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("symlinks are unavailable: %v", err)
+		}
+	}
+	kept := filepath.Join(outside, "testers.yaml")
+	if err := os.WriteFile(kept, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	args := []string{"testflight", "config", "export", "--app", "1001", "--output"}
+	if _, _, err := runRootWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append(args, "reports/testers.yaml")...); err == nil {
+		t.Error("export through a symlink that leaves the working directory succeeded")
+	}
+	if data, err := os.ReadFile(kept); err != nil || string(data) != "keep" {
+		t.Fatalf("file outside the working directory = %q err=%v", data, err)
+	}
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/1001/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg.Register(asctest.GET("/v1/apps/1001"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"1001","attributes":{"name":"Demo"}}}`))
+	if _, stderr, err := runRootWithDeps(t, stubClient(t, reg), append(args, "inside/new/testers.yaml")...); err != nil {
+		t.Fatalf("stderr=%s err=%v", stderr, err)
+	}
+	if _, err := os.Stat("real/new/testers.yaml"); err != nil {
+		t.Fatal(err)
+	}
+}

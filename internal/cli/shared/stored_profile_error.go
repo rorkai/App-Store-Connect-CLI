@@ -14,7 +14,7 @@ func StoredProfileLoginError(stored *auth.DefaultProfileSaveError, group, profil
 	err := fmt.Errorf("%s login: %w", group, stored)
 	hint := "Do not log in again. Pass " + profileFlag + " PROFILE to use the stored profile, or make it the default with asc " + group + " switch --name PROFILE once the config file can be written."
 	if stored.ConfigEntryKept {
-		hint = "Make the config file writable and log in again. Until then, " + profileFlag + " PROFILE still selects the older entry in the config file."
+		hint = "Make the config file writable and log in again. Until then, " + profileFlag + " PROFILE can still select the older entry in the config file."
 	}
 	return WithRecoveryTemplate(err, hint, "PROFILE", ShellQuoteFlagValueOr(stored.Name, "PROFILE"))
 }

@@ -228,11 +228,11 @@ func newSubscriptionsOfferCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 	appID := addSubscriptionLookupAppFlag(fs)
 	name := fs.String("name", "", "Offer code name")
 	offerEligibility := fs.String("offer-eligibility", "", "Offer eligibility: "+strings.Join(subscriptionOfferEligibilityValues, ", "))
-	customerEligibilities := fs.String("customer-eligibilities", "", "Comma-separated customer eligibilities (required): "+strings.Join(subscriptionCustomerEligibilityValues, ", "))
+	customerEligibilities := shared.OnceCSVFlag(fs, "customer-eligibilities", "", "Comma-separated customer eligibilities (required): "+strings.Join(subscriptionCustomerEligibilityValues, ", "))
 	offerDuration := fs.String("offer-duration", "", "Offer duration: "+strings.Join(subscriptionOfferDurationValues, ", "))
 	offerMode := fs.String("offer-mode", "", "Offer mode: "+strings.Join(subscriptionOfferModeValues, ", "))
 	numberOfPeriods := fs.Int("number-of-periods", 0, "Number of periods (required)")
-	prices := fs.String("prices", "", "Offer code prices (required): TERRITORY entries for FREE_TRIAL or TERRITORY:PRICE_POINT_ID entries for paid modes; territory accepts alpha-2, alpha-3, or exact English country name")
+	prices := shared.OnceCSVFlag(fs, "prices", "", "Offer code prices (required): TERRITORY entries for FREE_TRIAL or TERRITORY:PRICE_POINT_ID entries for paid modes; territory accepts alpha-2, alpha-3, or exact English country name")
 	var autoRenewEnabled shared.OptionalBool
 	fs.Var(&autoRenewEnabled, "auto-renew-enabled", "Enable auto-renew: true or false")
 	targetPlanType := d.BindTargetSubscriptionPlanTypeFlag(fs)

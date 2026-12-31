@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -212,8 +213,10 @@ Examples:
 				AllTerritories: true,
 				Available:      false,
 				ErrorPrefix:    "pricing availability remove-from-sale",
+
+				removalConfirmed: true,
 			})
-			if updateErr != nil && len(summary.FailedTerritories) == 0 {
+			if updateErr != nil && len(summary.FailedTerritories) == 0 && summary.VerificationError == "" {
 				return updateErr
 			}
 
@@ -235,6 +238,7 @@ Examples:
 				AlreadyUnavailableTerritories:     summary.SkippedTerritories,
 				VerifiedUnavailableTerritories:    summary.VerifiedTerritories,
 				FailedTerritories:                 append([]string{}, summary.FailedTerritories...),
+				VerificationError:                 summary.VerificationError,
 				PlatformListingsVerified:          platformListingsVerified,
 				PlatformListingsVerificationError: platformListingsVerificationError,
 				RemovedPlatformListings:           removedPlatformListings,
@@ -273,6 +277,8 @@ type availabilityUpdateRequest struct {
 	Available                         bool
 	ExpectedAvailableInNewTerritories *bool
 	ErrorPrefix                       string
+
+	removalConfirmed bool
 }
 
 type availabilityUpdateSummary struct {
@@ -283,10 +289,26 @@ type availabilityUpdateSummary struct {
 	SkippedTerritories        int
 	VerifiedTerritories       int
 	FailedTerritories         []string
+	// VerificationError is set when the writes were sent but the final state
+	// could not be read.
+	VerificationError string
+}
+
+// recordUnverified reports the writes by their own answers, because the final
+// state could not be read.
+func (s *availabilityUpdateSummary) recordUnverified(pending []availabilityEditTarget, patchErrors map[string]error, err error) {
+	s.VerificationError = err.Error()
+	for _, target := range pending {
+		if patchErrors[target.TerritoryID] != nil {
+			s.FailedTerritories = append(s.FailedTerritories, target.TerritoryID)
+			continue
+		}
+		s.UpdatedTerritories++
+	}
 }
 
 // CreateAppAvailabilityHint is the next step for an app without availability.
-const CreateAppAvailabilityHint JSONHint = "App APP_ID has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
+const CreateAppAvailabilityHint JSONHint = "App APP_ID has no availability yet. Create it with asc pricing availability create --app APP_ID --territory TERRITORIES --available true --available-in-new-territories TRUE_OR_FALSE."
 
 // AppAvailabilityNotFoundError reports that appID has no availability to read.
 // cause is the 404 for which IsAppAvailabilityMissing is true, or nil when
@@ -296,7 +318,7 @@ func AppAvailabilityNotFoundError(appID string, cause error, createHint JSONHint
 	hint := JSONHint("Verify the app ID with asc apps list --output json.")
 	switch {
 	case cause == nil:
-		hint = "Verify the app ID with asc apps list --output json, or check and create app availability with asc pricing availability view --app APP_ID and asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
+		hint = "Verify the app ID with asc apps list --output json, or check and create app availability with asc pricing availability view --app APP_ID and asc pricing availability create --app APP_ID --territory TERRITORIES --available true --available-in-new-territories TRUE_OR_FALSE."
 	case asc.IsMissingResourceOfType(cause, "appAvailabilities"):
 		hint = createHint
 	}
@@ -324,7 +346,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 		if isAppAvailabilityMissing(err) {
 			var hint JSONHint = "Verify the app ID with asc apps list --output json."
 			if asc.IsMissingResourceOfType(err, "appAvailabilities") {
-				hint = "This app has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
+				hint = "This app has no availability yet. Create it with asc pricing availability create --app APP_ID --territory TERRITORIES --available TRUE_OR_FALSE --available-in-new-territories TRUE_OR_FALSE, using your own values. The new-territories choice cannot be changed later through the public API."
 			}
 			return nil, summary, WithJSONRecoveryHint(NewErrorWithCause(
 				fmt.Errorf(
@@ -374,7 +396,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 		targets = make([]availabilityEditTarget, 0, len(territoryIDs))
 		for _, territoryID := range territoryIDs {
 			availability := territoryMap[territoryID]
-			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available})
+			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available, Unreported: !availability.Attributes.AvailabilityReported()})
 		}
 	} else {
 		missingTerritories := make([]string, 0)
@@ -385,7 +407,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 				missingTerritories = append(missingTerritories, territoryID)
 				continue
 			}
-			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available})
+			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available, Unreported: !availability.Attributes.AvailabilityReported()})
 		}
 		if len(missingTerritories) > 0 {
 			return nil, summary, fmt.Errorf("%s: %w", request.ErrorPrefix, MissingTerritoryAvailabilityError(missingTerritories))
@@ -395,7 +417,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 	summary.TotalTerritories = len(targets)
 	pending := make([]availabilityEditTarget, 0, len(targets))
 	for _, target := range targets {
-		if target.Available == request.Available {
+		if target.Available == request.Available && !target.Unreported {
 			summary.SkippedTerritories++
 			continue
 		}
@@ -407,10 +429,28 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 		return resp, summary, nil
 	}
 
+	if !request.Available && !request.removalConfirmed && endsSales(territoryMap, pending) {
+		if err := refuseUnconfirmedRemovalFromSale(ctx, client, request); err != nil {
+			return nil, summary, err
+		}
+	}
+
 	fmt.Fprintf(stderr, "Updating availability for %d territories (%d already matched)...\n", len(pending), summary.SkippedTerritories)
 	patchErrors := updateTerritoryAvailabilityTargets(ctx, client, pending, request.Available)
+	for _, target := range pending {
+		// Read-only mode refuses every write before it is sent, so there is
+		// nothing to verify.
+		if refused := KeepReadOnlyRefusal(nil, patchErrors[target.TerritoryID]); refused != nil {
+			for _, unchanged := range pending {
+				summary.FailedTerritories = append(summary.FailedTerritories, unchanged.TerritoryID)
+			}
+			summary.VerifiedTerritories = summary.SkippedTerritories
+			return nil, summary, NewBatchWriteError(fmt.Sprintf("%s: updated 0, skipped %d, failed %d (%s): %v", request.ErrorPrefix, summary.SkippedTerritories, len(pending), strings.Join(summary.FailedTerritories, ", "), refused), refused)
+		}
+	}
 	verifiedResp, err := getAllTerritoryAvailabilities(ctx, client, availabilityID)
 	if err != nil {
+		summary.recordUnverified(pending, patchErrors, err)
 		return nil, summary, fmt.Errorf(
 			"%s: attempted %d territory updates (%d request failures, %d skipped); final verification failed: %w",
 			request.ErrorPrefix,
@@ -422,14 +462,15 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 	}
 	verifiedMap, err := mapTerritoryAvailabilities(verifiedResp)
 	if err != nil {
+		summary.recordUnverified(pending, patchErrors, err)
 		return nil, summary, fmt.Errorf("%s: verify territory availabilities: %w", request.ErrorPrefix, err)
 	}
 
 	failureDetails := make([]string, 0)
 	for _, target := range targets {
 		verified, ok := verifiedMap[target.TerritoryID]
-		if ok && verified.Attributes.Available == request.Available {
-			if target.Available != request.Available {
+		if ok && verified.Attributes.Available == request.Available && verified.Attributes.AvailabilityReported() {
+			if target.Available != request.Available || target.Unreported {
 				summary.UpdatedTerritories++
 			}
 			continue
@@ -439,7 +480,9 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: %v", target.TerritoryID, patchErr))
 		} else if !ok {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: missing from verification response", target.TerritoryID))
-		} else if target.Available == request.Available {
+		} else if !verified.Attributes.AvailabilityReported() {
+			failureDetails = append(failureDetails, fmt.Sprintf("%s: verification response did not say whether it is available", target.TerritoryID))
+		} else if target.Available == request.Available && !target.Unreported {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: state changed during verification", target.TerritoryID))
 		} else {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: requested state was not observed", target.TerritoryID))
@@ -471,6 +514,57 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 
 	fmt.Fprintf(stderr, "Updated %d territories; %d already matched; verified %d updated territories.\n", summary.UpdatedTerritories, summary.SkippedTerritories, len(pending))
 	return resp, summary, nil
+}
+
+// endsSales reports whether making targets unavailable takes the app from being
+// sold somewhere to being sold nowhere.
+func endsSales(territories map[string]asc.Resource[asc.TerritoryAvailabilityAttributes], targets []availabilityEditTarget) bool {
+	targeted := make(map[string]bool, len(targets))
+	ends := false
+	for _, target := range targets {
+		targeted[target.TerritoryID] = true
+		// A territory of unknown state may be the one that sells the app.
+		ends = ends || target.Unreported
+	}
+	for territoryID, territory := range territories {
+		if !sellsInTerritory(territory.Attributes) {
+			continue
+		}
+		if !targeted[territoryID] {
+			return false
+		}
+		ends = true
+	}
+	return ends
+}
+
+// sellsInTerritory reports whether an available territory sells the app or
+// takes pre-orders. App Store Connect can keep a territory available and give
+// only blocking content statuses, such as CANNOT_SELL.
+func sellsInTerritory(attrs asc.TerritoryAvailabilityAttributes) bool {
+	if !attrs.Available {
+		return false
+	}
+	return len(attrs.ContentStatuses) == 0 || slices.ContainsFunc(attrs.ContentStatuses, func(status string) bool {
+		return strings.HasPrefix(status, "AVAILABLE") || status == "PROCESSING_TO_AVAILABLE" || status == "PROCESSING_TO_PRE_ORDER"
+	})
+}
+
+// refuseUnconfirmedRemovalFromSale stops an edit that would leave no territory
+// selling the app while the app has a live listing, or when that cannot be ruled
+// out. remove-from-sale makes the same change behind its confirmations.
+func refuseUnconfirmedRemovalFromSale(ctx context.Context, client *asc.Client, request availabilityUpdateRequest) error {
+	live, err := fetchLiveAvailabilityPlatformListings(ctx, client, request.AppID)
+	if err == nil && len(live) == 0 {
+		return nil
+	}
+	reason := "and it has a live App Store listing"
+	if err != nil {
+		reason = fmt.Sprintf("and its live App Store listings could not be checked (%v)", err)
+	}
+	refusal := fmt.Errorf("%s: this would leave app %s on sale in no territory, %s; nothing was changed", request.ErrorPrefix, request.AppID, reason)
+	return availabilityPreflightError(NewErrorWithCause(refusal, err), DiagnosticResourceConflict, "--available",
+		"See the live listings with asc pricing availability platforms --app APP_ID. To take the app off sale everywhere, use asc pricing availability remove-from-sale --app APP_ID --confirm, which asks for --all-platforms when more than one platform is live. To keep it on sale, leave at least one territory on sale.")
 }
 
 // FetchAvailabilityPlatformListings returns one listing per platform: the
@@ -624,6 +718,8 @@ type availabilityEditTarget struct {
 	TerritoryID    string
 	AvailabilityID string
 	Available      bool
+	// Unreported is set when Apple's answer left out the current value.
+	Unreported bool
 }
 
 type territoryAvailabilityUpdateResult struct {
@@ -805,6 +901,10 @@ type TerritoryAvailabilityUpdateRequest struct {
 	ExpectedAvailableInNewTerritories *bool
 	// ErrorPrefix prefixes returned errors, for example "pricing availability create".
 	ErrorPrefix string
+
+	// removalConfirmed lets the update make the app unavailable everywhere.
+	// Only remove-from-sale, which has its own confirmation, sets it.
+	removalConfirmed bool
 }
 
 // ApplyTerritoryAvailabilityUpdate applies request to an app's existing

@@ -56,7 +56,10 @@ func newIAPReviewScreenshotsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap review-screenshots view --iap-id "IAP_ID"
-  asc iap review-screenshots view --screenshot-id "SHOT_ID"`,
+  asc iap review-screenshots view --screenshot-id "SHOT_ID"
+
+With both --iap-id and --screenshot-id, the command fails when the screenshot
+is not the in-app purchase's current one.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -76,7 +79,7 @@ Examples:
 				return fmt.Errorf("iap review-screenshots view: %w", err)
 			}
 
-			if screenshotValue != "" {
+			if screenshotValue != "" && iapValue == "" {
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
@@ -98,6 +101,11 @@ Examples:
 			resp, err := client.GetInAppPurchaseAppStoreReviewScreenshotForIAP(requestCtx, iapValue, asc.WithIAPReviewScreenshotIAPFields(fieldValues))
 			if err != nil {
 				return shared.WithNotFoundRecovery(fmt.Errorf("iap review-screenshots view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
+			}
+			if screenshotValue != "" && strings.TrimSpace(resp.Data.ID) != screenshotValue {
+				const hint = "Read the in-app purchase's current review screenshot with asc iap review-screenshots view --iap-id IAP_ID, or read the screenshot alone with asc iap review-screenshots view --screenshot-id SCREENSHOT_ID."
+				mismatch := shared.NewErrorWithCause(fmt.Errorf("iap review-screenshots view: screenshot %s is not the review screenshot of in-app purchase %s", screenshotValue, iapValue), asc.ErrNotFound)
+				return shared.WithDiagnostic(shared.WithRecoveryHints(mismatch, hint, hint), shared.DiagnosticResourceNotFound, "--screenshot-id")
 			}
 			if strings.TrimSpace(resp.Data.ID) == "" {
 				safeID := asc.SanitizeTerminalText(iapValue)

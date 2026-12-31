@@ -36,7 +36,7 @@ func newAppClipInvocationLocalizationsListCommand(d *shared.Deps) *ffcli.Command
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
 	invocationID := shared.BindResourceIDFlag(fs, "invocation-id", "betaAppClipInvocations", "Invocation ID")
-	limit := fs.Int("limit", 0, "Maximum included localizations (1-200)")
+	limit := fs.Int("limit", 0, "Maximum included localizations (1-50)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -50,7 +50,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "app-clips invocations localizations list", 200); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "app-clips invocations localizations list", 50); err != nil {
 				return err
 			}
 
@@ -69,7 +69,7 @@ Examples:
 
 			resp, err := client.GetBetaAppClipInvocationLocalizations(requestCtx, invocationValue, *limit)
 			if err != nil {
-				if asc.IsNotFound(err) {
+				if asc.IsNotFoundWithParent(err, asc.ResourceTypeBetaAppClipInvocations) {
 					empty := &asc.BetaAppClipInvocationLocalizationsResponse{Data: []asc.Resource[asc.BetaAppClipInvocationLocalizationAttributes]{}}
 					return d.PrintOutput(empty, *output.Output, *output.Pretty)
 				}

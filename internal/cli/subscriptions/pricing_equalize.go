@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 const (
@@ -452,11 +453,11 @@ func verifyEqualizedPrices(ctx context.Context, d *shared.Deps, client *asc.Clie
 	for _, target := range targets {
 		territoryID := strings.ToUpper(strings.TrimSpace(target.Territory))
 		current := currentByTerritory[territoryID]
-		if current == strings.TrimSpace(target.PricePointID) {
+		failureErr := submissionErrByTerritory[territoryID]
+		if current == strings.TrimSpace(target.PricePointID) && !errors.Is(failureErr, readonly.ErrRefused) {
 			succeeded++
 			continue
 		}
-		failureErr := submissionErrByTerritory[territoryID]
 		if failureErr == nil {
 			if current == "" {
 				current = "no price"
@@ -730,7 +731,9 @@ func reconcileEqualizeFailures(ctx context.Context, d *shared.Deps, client *asc.
 	reconciled := 0
 	remaining := make([]equalizeAttemptFailure, 0, len(failures))
 	for _, failure := range failures {
-		if currentByTerritory[strings.ToUpper(strings.TrimSpace(failure.Target.Territory))] == strings.TrimSpace(failure.Target.PricePointID) {
+		// A write refused in read-only mode was never sent, so a price that
+		// already matches is not its result.
+		if currentByTerritory[strings.ToUpper(strings.TrimSpace(failure.Target.Territory))] == strings.TrimSpace(failure.Target.PricePointID) && !errors.Is(failure.Err, readonly.ErrRefused) {
 			reconciled++
 			continue
 		}

@@ -381,6 +381,10 @@ func TestValidateMessageRequiresImageAccessibilityText(t *testing.T) {
 	if err := ValidateMessage(message); err == nil || !strings.Contains(err.Error(), "image alt text is required") {
 		t.Fatalf("ValidateMessage() error = %v", err)
 	}
+	message.Image = &MessageImage{ImageIdentifier: "x22222222-2222-4222-8222-222222222222y", AltText: "Logo"}
+	if err := ValidateMessage(message); err == nil || !strings.Contains(err.Error(), "image identifier must be a UUID") {
+		t.Fatalf("ValidateMessage() error = %v", err)
+	}
 	message.Image = nil
 	message.BulletPoints = []MessageBulletPoint{{ImageIdentifier: "22222222-2222-4222-8222-222222222222", Text: "One benefit"}}
 	if err := ValidateMessage(message); err == nil || !strings.Contains(err.Error(), "bullet point 1 alt text is required") {
