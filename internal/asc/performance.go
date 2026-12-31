@@ -33,8 +33,8 @@ type DiagnosticInsightType string
 
 // DiagnosticInsightReferenceVersion describes a reference version for insight.
 type DiagnosticInsightReferenceVersion struct {
-	Version string  `json:"version,omitempty"`
-	Value   float64 `json:"value,omitempty"`
+	Version string   `json:"version,omitempty"`
+	Value   *float64 `json:"value,omitempty"`
 }
 
 // DiagnosticInsight describes insight details for diagnostic signatures.
@@ -48,7 +48,7 @@ type DiagnosticInsight struct {
 type DiagnosticSignatureAttributes struct {
 	DiagnosticType DiagnosticSignatureType `json:"diagnosticType,omitempty"`
 	Signature      string                  `json:"signature,omitempty"`
-	Weight         float64                 `json:"weight,omitempty"`
+	Weight         *float64                `json:"weight,omitempty"`
 	Insight        *DiagnosticInsight      `json:"insight,omitempty"`
 }
 

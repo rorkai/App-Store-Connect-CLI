@@ -67,6 +67,20 @@ func TestMigrateValidateAcceptsSupportedLocales(t *testing.T) {
 	}
 }
 
+// Catches validate refusing a folder that import skips.
+func TestMigrateValidateSkipsLocaleWithoutValues(t *testing.T) {
+	root := writeMigrateImportMetadata(t, map[string]map[string]string{
+		"en-US": {"description.txt": "English description"},
+		"nl":    {"apple_tv_privacy_policy.txt": "Privacy policy"},
+	})
+
+	result := runMigrateValidate(t, root)
+
+	if !result.Valid || len(result.Issues) != 0 || !slices.Equal(result.Locales, []string{"en-US"}) {
+		t.Fatalf("result = %+v, want only en-US checked", result)
+	}
+}
+
 func TestMigrateValidateChecksDefaultTemplateLikeImport(t *testing.T) {
 	root := t.TempDir()
 	for path, content := range map[string]string{
