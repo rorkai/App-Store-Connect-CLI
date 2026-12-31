@@ -824,8 +824,21 @@ func TestCloudKitLogsReportsTruncationAndSendsFilters(t *testing.T) {
 
 	transport, _ = consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
 	_, stderr, code = runCloudKit(t, transport, "", append(base, "--output", "table")...)
-	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "--end 2026-12-05T15:53:14.808Z") {
-		t.Fatalf("exit code = %d, stderr = %q, want a note naming the next --end", code, stderr)
+	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "--start 2026-12-05T15:00:00.000Z --end 2026-12-05T15:53:14.808Z for") {
+		t.Fatalf("exit code = %d, stderr = %q, want a note naming the next window", code, stderr)
+	}
+}
+
+// The next page must keep the start that --since stood for in this run.
+func TestCloudKitLogsNextPageKeepsTheStartOfSince(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	page := `{"logs":[` + consoleLogEntry("r1", "2026-12-05T15:30:00.000Z") + `],"totalCount":1}`
+	transport, _ := consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
+	_, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "production", "--since", "1h", "--end", "2026-12-05T16:00:00Z", "--limit", "1", "--output", "table")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "--start 2026-12-05T15:00:00.000Z --end 2026-12-05T15:30:00.001Z instead of --since") {
+		t.Fatalf("exit code = %d, stderr = %q, want a note that keeps the start of the window", code, stderr)
 	}
 }
 

@@ -238,8 +238,9 @@ environment, newest first. Filters match CloudKit Console's log filters.
 
 JSON output has Apple's log entries in logs, their count in totalCount,
 and truncated: true when the page was full, so the window may hold older
-entries. Rerun with --paginate, or with --end set to nextEnd to read the
-next page (it may repeat entries from that millisecond). With --paginate,
+entries. Rerun with --paginate, or read the next page with --start set to
+nextStart and --end set to nextEnd in place of --since, which would move the
+window (it may repeat entries from that millisecond). With --paginate,
 asc pages back from the end of the window and returns every entry.
 
 ` + consoleSessionHelp + `
@@ -330,7 +331,10 @@ Examples:
 				return err
 			}
 			if result.body.Truncated && format != "json" {
-				hint := fmt.Sprintf("Use --paginate, or --end %s for the next page.", result.body.NextEnd)
+				hint := fmt.Sprintf("Use --paginate, or --start %s --end %s for the next page.", result.body.NextStart, result.body.NextEnd)
+				if shared.FlagProvided(fs, "since") {
+					hint = fmt.Sprintf("Use --paginate, or --start %s --end %s instead of --since for the next page.", result.body.NextStart, result.body.NextEnd)
+				}
 				if result.body.NextEnd == "" {
 					hint = "They share one timestamp; " + sharedTimestampAdvice(pageSize) + "."
 				}
@@ -365,6 +369,7 @@ type logsBody struct {
 	Logs       []json.RawMessage `json:"logs"`
 	TotalCount int               `json:"totalCount"`
 	Truncated  bool              `json:"truncated"`
+	NextStart  string            `json:"nextStart,omitempty"`
 	NextEnd    string            `json:"nextEnd,omitempty"`
 }
 
@@ -433,7 +438,8 @@ func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from
 			if full {
 				result.body.Truncated = true
 				if next.Before(to) {
-					result.body.NextEnd = next.UTC().Format("2006-01-02T15:04:05.000Z")
+					following := cloudkitcore.NewLogsWindow(from, next, filter)
+					result.body.NextStart, result.body.NextEnd = following.EarliestTime, following.LatestTime
 				}
 			}
 			return result, nil
