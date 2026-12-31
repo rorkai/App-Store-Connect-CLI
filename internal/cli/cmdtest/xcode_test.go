@@ -259,6 +259,7 @@ func TestXcodeTestJUnitExitsNonZeroWhenBundleHasFailedTests(t *testing.T) {
 		{name: "failed tests", summary: failing, wantExit: rootcmd.ExitError, wantStderr: "Error: xcode test junit: 1 failed test(s); report written to "},
 		{name: "failed test missing from the report", summary: unlisted, wantExit: rootcmd.ExitError, wantStderr: "Error: xcode test junit: 1 failed test(s); report written to "},
 		{name: "failed tests allowed", summary: failing, extraArgs: []string{"--allow-failures"}, wantExit: rootcmd.ExitSuccess},
+		{name: "failed test missing from the report allowed", summary: unlisted, extraArgs: []string{"--allow-failures"}, wantExit: rootcmd.ExitSuccess},
 		{name: "passing tests", summary: passing, wantExit: rootcmd.ExitSuccess},
 	}
 	for _, test := range tests {
@@ -276,8 +277,12 @@ func TestXcodeTestJUnitExitsNonZeroWhenBundleHasFailedTests(t *testing.T) {
 			if !strings.Contains(stdout, `"reportFile":"`+reportFile+`"`) {
 				t.Fatalf("stdout = %q, want JSON receipt", stdout)
 			}
-			if _, err := os.Stat(reportFile); err != nil {
+			report, err := os.ReadFile(reportFile)
+			if err != nil {
 				t.Fatalf("report not written: %v", err)
+			}
+			if got, want := strings.Count(string(report), "<failure"), test.summary.Failed; got != want {
+				t.Fatalf("report has %d failures, want %d", got, want)
 			}
 			wantStderr := ""
 			if test.wantStderr != "" {
