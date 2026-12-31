@@ -130,6 +130,7 @@
 --blocks-json
 --body
 --body-file
+--boot
 --branch
 --brand
 --bucket
