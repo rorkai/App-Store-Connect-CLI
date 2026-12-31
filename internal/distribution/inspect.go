@@ -669,7 +669,7 @@ func preparationIssues(result Inspection, profile parsedProfile, now time.Time) 
 	if len(canonicalSet(profile.ProvisionedDevices)) == 0 {
 		issues = append(issues, "provisioning profile contains no devices")
 	}
-	if !bundleMatches(profile.BundleID, result.App.BundleID) {
+	if !BundleMatches(profile.BundleID, result.App.BundleID) {
 		issues = append(issues, "provisioning profile bundle identifier does not match the app")
 	}
 	if strings.TrimSpace(profile.UUID) == "" {
@@ -687,7 +687,9 @@ func preparationIssues(result Inspection, profile parsedProfile, now time.Time) 
 	return issues
 }
 
-func bundleMatches(profileBundleID, appBundleID string) bool {
+// BundleMatches reports whether a profile's bundle ID covers appBundleID: the
+// same ID, a lone *, or a dotted wildcard such as com.example.*.
+func BundleMatches(profileBundleID, appBundleID string) bool {
 	profileBundleID = strings.TrimSpace(profileBundleID)
 	appBundleID = strings.TrimSpace(appBundleID)
 	if profileBundleID == appBundleID {

@@ -25,9 +25,9 @@ func newBackgroundAssetsSubmitCommand(d *shared.Deps) *ffcli.Command {
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
 	platform := fs.String("platform", "IOS", "Platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	all := fs.Bool("all", false, "Submit the latest COMPLETE version of every non-archived background asset for the app")
-	assetPackIdentifiers := fs.String("asset-pack-identifier", "", "Comma-separated asset pack identifiers to submit")
-	backgroundAssetIDs := fs.String("background-asset-id", "", "Comma-separated background asset IDs to submit")
-	versionIDs := fs.String("version-id", "", "Comma-separated background asset version IDs to submit (skips lookup)")
+	assetPackIdentifiers := shared.OnceCSVFlag(fs, "asset-pack-identifier", "", "Comma-separated asset pack identifiers to submit")
+	backgroundAssetIDs := shared.OnceCSVFlag(fs, "background-asset-id", "", "Comma-separated background asset IDs to submit")
+	versionIDs := shared.OnceCSVFlag(fs, "version-id", "", "Comma-separated background asset version IDs to submit (skips lookup)")
 	submissionID := shared.BindResourceIDFlag(fs, "review-submission-id", "reviewSubmissions", "Attach items to this existing review submission instead of creating a new one")
 	confirm := fs.Bool("confirm", false, "Confirm submission (required unless --dry-run)")
 	dryRun := fs.Bool("dry-run", false, "Preview the submission flow without mutating")
@@ -624,8 +624,8 @@ func (r backgroundAssetSubmitResolver) latestCompleteVersion(ctx context.Context
 		return nil, nil
 	}
 	sort.Slice(complete, func(i, j int) bool {
-		if complete[i].Attributes.CreatedDate != complete[j].Attributes.CreatedDate {
-			return complete[i].Attributes.CreatedDate > complete[j].Attributes.CreatedDate
+		if order := shared.CompareRFC3339DateStrings(complete[i].Attributes.CreatedDate, complete[j].Attributes.CreatedDate); order != 0 {
+			return order > 0
 		}
 		return complete[i].Attributes.Version > complete[j].Attributes.Version
 	})

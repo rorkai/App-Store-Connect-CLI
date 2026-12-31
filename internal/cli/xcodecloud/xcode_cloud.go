@@ -2,6 +2,7 @@ package xcodecloud
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -21,6 +22,47 @@ func resolveXcodeCloudAppID(ctx context.Context, client *asc.Client, appSelector
 	}
 
 	return shared.ResolveScopedAppID(ctx, client, appSelector)
+}
+
+// resolveXcodeCloudProductID returns the ID of the app's Xcode Cloud product.
+func resolveXcodeCloudProductID(ctx context.Context, client *asc.Client, appSelector shared.AppSelector) (string, error) {
+	appID, err := resolveXcodeCloudAppID(ctx, client, appSelector)
+	if err != nil {
+		return "", err
+	}
+	if appID == "" {
+		return "", shared.WithDiagnostic(shared.NewValidationError(errors.New("--app does not name an app")), shared.DiagnosticInvalidInput, "--app")
+	}
+	product, err := client.ResolveCiProductForApp(ctx, appID)
+	if err != nil {
+		return "", classifyXcodeCloudLookupError(err)
+	}
+	return product.ID, nil
+}
+
+// getProductWorkflow reads the workflow and refuses one of another product.
+func getProductWorkflow(ctx context.Context, client *asc.Client, workflowID, productID, app string) (*asc.CiWorkflowResource, error) {
+	const hint shared.JSONHint = "List the app's workflows with asc xcode-cloud workflows list --app APP_ID."
+	resp, err := client.GetCiWorkflow(ctx, workflowID, asc.WithViewInclude([]string{"product"}))
+	if err != nil {
+		return nil, shared.WithNotFoundRecovery(fmt.Errorf("failed to get workflow: %w", err), "--workflow-id", hint)
+	}
+	workflow := &resp.Data
+	if workflow.Type != asc.ResourceTypeCiWorkflows || workflow.ID != workflowID {
+		return nil, fmt.Errorf("workflow lookup did not return the requested workflow %q", workflowID)
+	}
+	if workflow.Relationships == nil || workflow.Relationships.Product == nil || workflow.Relationships.Product.Data.Type != "ciProducts" || workflow.Relationships.Product.Data.ID == "" {
+		return nil, fmt.Errorf("cannot check that workflow %q belongs to app %q: the response does not name the workflow's product", workflowID, app)
+	}
+	if workflow.Relationships.Product.Data.ID != productID {
+		err := shared.NewValidationError(fmt.Errorf("workflow %q does not belong to app %q", workflowID, app))
+		return nil, shared.WithRecoveryTemplate(
+			shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--workflow-id"),
+			hint,
+			"APP_ID", shared.ShellQuoteFlagValueOr(app, "APP_ID"),
+		)
+	}
+	return workflow, nil
 }
 
 // NewXcodeCloudCommand returns the xcode-cloud command with subcommands.
@@ -87,6 +129,7 @@ func newXcodeCloudRunCommand(d *shared.Deps) *ffcli.Command {
 
 Standard mode:
 - Specify workflow by name (requires --app) or by ID (--workflow-id)
+- With --app and --workflow-id, the workflow must belong to the app
 - Specify source by branch/tag (--branch or --git-reference-id) or pull request (--pull-request-id)
 
 Rerun mode:
@@ -136,9 +179,6 @@ Examples:
 					return d.InvalidUsageError("--source-run-id is mutually exclusive with --branch, --git-reference-id, and --pull-request-id")
 				}
 			} else {
-				if hasWorkflowID && hasExplicitAppID {
-					return d.InvalidUsageError("--app cannot be combined with --workflow-id; use --workflow with --app to resolve a workflow by name")
-				}
 				if !hasWorkflowName && !hasWorkflowID {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --workflow or --workflow-id is required")
 					return shared.MissingRequiredUsageError("")
@@ -165,8 +205,7 @@ Examples:
 			}
 
 			appSelector := d.ResolveAppSelector(*appID)
-			resolvedAppID := appSelector.Value
-			if hasWorkflowName && !hasSourceRunID && resolvedAppID == "" {
+			if hasWorkflowName && !hasSourceRunID && appSelector.Value == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required when using --workflow (or set ASC_APP_ID)")
 				return shared.MissingRequiredUsageError("--app")
 			}
@@ -191,19 +230,18 @@ Examples:
 
 			if !hasSourceRunID {
 				proofCtx := asc.WithNoRedirectReads(requestCtx)
-				// Resolve workflow ID if needed.
-				if resolvedWorkflowID == "" {
-					resolvedAppID, err = resolveXcodeCloudAppID(proofCtx, client, appSelector)
+				// Resolve the workflow by name, or check that the ID is the app's.
+				if hasWorkflowName || hasExplicitAppID {
+					productID, err := resolveXcodeCloudProductID(proofCtx, client, appSelector)
 					if err != nil {
 						return fmt.Errorf("xcode-cloud run: %w", err)
 					}
 
-					product, err := client.ResolveCiProductForApp(proofCtx, resolvedAppID)
-					if err != nil {
-						return classifyXcodeCloudLookupError(fmt.Errorf("xcode-cloud run: %w", err))
+					if hasWorkflowID {
+						workflow, err = getProductWorkflow(proofCtx, client, resolvedWorkflowID, productID, appSelector.Value)
+					} else {
+						workflow, err = client.ResolveCiWorkflowByName(proofCtx, productID, strings.TrimSpace(*workflowName))
 					}
-
-					workflow, err = client.ResolveCiWorkflowByName(proofCtx, product.ID, strings.TrimSpace(*workflowName))
 					if err != nil {
 						return classifyXcodeCloudLookupError(fmt.Errorf("xcode-cloud run: %w", err))
 					}

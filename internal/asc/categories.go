@@ -8,13 +8,7 @@ import (
 )
 
 // AppCategory represents an app category resource.
-type AppCategory struct {
-	Type          ResourceType          `json:"type"`
-	ID            string                `json:"id"`
-	Attributes    AppCategoryAttributes `json:"attributes"`
-	Relationships json.RawMessage       `json:"relationships,omitempty"`
-	Links         json.RawMessage       `json:"links,omitempty"`
-}
+type AppCategory = Resource[AppCategoryAttributes]
 
 // AppCategoriesResponse is the response from app categories endpoint.
 type AppCategoriesResponse struct {

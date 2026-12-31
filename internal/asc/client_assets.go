@@ -150,11 +150,6 @@ func (c *Client) UpdateAppScreenshot(ctx context.Context, screenshotID string, u
 	return &response, nil
 }
 
-// GetAppPreviewSets retrieves preview sets for a localization.
-func (c *Client) GetAppPreviewSets(ctx context.Context, localizationID string) (*AppPreviewSetsResponse, error) {
-	return getJSON[AppPreviewSetsResponse](ctx, c, readRequest{Path: fmt.Sprintf("/v1/appStoreVersionLocalizations/%s/appPreviewSets", localizationID)})
-}
-
 // CreateAppPreviewSet creates a preview set for a localization.
 func (c *Client) CreateAppPreviewSet(ctx context.Context, localizationID string, previewType string) (*AppPreviewSetResponse, error) {
 	return c.createAppPreviewSet(ctx, previewType, &AppPreviewSetRelationships{

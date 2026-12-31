@@ -191,7 +191,8 @@ func TestOfferListCommandsShowTargetSubscriptionPlanType(t *testing.T) {
 }
 
 // Catches --all-territories reporting "already exists" and creating nothing
-// when the only offer in a territory targets the other billing plan.
+// when the only offer in a territory targets the other billing plan, and
+// creating monthly offers in the territories of the upfront plan.
 func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesScopesExistingOffersToTargetPlanType(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -213,14 +214,24 @@ func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesScopesExistingOffers
 
 			reg := asctest.NewRegistry(t)
 			reg.Install()
-			reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"),
-				asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`))
-			reg.Register(asctest.GET("/v1/subscriptionAvailabilities/avail-1/availableTerritories", "limit=200"),
-				asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`))
+			// A monthly plan is sold only in its own territories.
+			territory := "NOR"
+			if test.extraArgs != nil {
+				reg.Register(asctest.GET("/v1/subscriptions/8000000001/planAvailabilities"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPlanAvailabilities","id":"plan-1","attributes":{"planType":"MONTHLY"}}],"links":{}}`))
+				reg.Register(asctest.GET("/v1/subscriptionPlanAvailabilities/plan-1/relationships/availableTerritories", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"NOR"}],"links":{}}`))
+			} else {
+				territory = "USA"
+				reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`))
+				reg.Register(asctest.GET("/v1/subscriptionAvailabilities/avail-1/availableTerritories", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`))
+			}
 			reg.Register(asctest.GET("/v1/subscriptions/8000000001/introductoryOffers", "include=territory", "limit=200"),
-				asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionIntroductoryOffers","id":"intro-existing",`+test.existing+`"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`))
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionIntroductoryOffers","id":"intro-existing",`+test.existing+`"relationships":{"territory":{"data":{"type":"territories","id":"`+territory+`"}}}}],"links":{}}`))
 			if test.wantCreated == 1 {
-				reg.Register(asctest.POST("/v1/subscriptionIntroductoryOffers").JSONBody(`{"data":{"type":"subscriptionIntroductoryOffers","attributes":{"duration":"ONE_MONTH","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"MONTHLY"},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"territory":{"data":{"type":"territories","id":"USA"}}}}}`),
+				reg.Register(asctest.POST("/v1/subscriptionIntroductoryOffers").JSONBody(`{"data":{"type":"subscriptionIntroductoryOffers","attributes":{"duration":"ONE_MONTH","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"MONTHLY"},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"territory":{"data":{"type":"territories","id":"`+territory+`"}}}}}`),
 					asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionIntroductoryOffers","id":"intro-new"}}`))
 			}
 

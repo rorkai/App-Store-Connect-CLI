@@ -429,7 +429,7 @@ func TestLocalizationMediaIncludeAccess(t *testing.T) {
 	}
 }
 
-func TestResolveMultipleAppInfoAgeRating_UsesVersionStateSelection(t *testing.T) {
+func TestResolveMultipleAppInfos_UsesVersionStateSelection(t *testing.T) {
 	requests := 0
 	client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
@@ -445,7 +445,9 @@ func TestResolveMultipleAppInfoAgeRating_UsesVersionStateSelection(t *testing.T)
 					"primaryCategory":{"data":null}
 				}},
 				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"},"relationships":{
-					"ageRatingDeclaration":{"data":{"type":"ageRatingDeclarations","id":"age-live"}}
+					"ageRatingDeclaration":{"data":{"type":"ageRatingDeclarations","id":"age-live"}},
+					"appInfoLocalizations":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+					"primaryCategory":{"data":null}
 				}}
 			],
 			"included":[
@@ -461,14 +463,14 @@ func TestResolveMultipleAppInfoAgeRating_UsesVersionStateSelection(t *testing.T)
 	if err != nil {
 		t.Fatalf("fetchAppInfoReadinessData() error = %v", err)
 	}
-	if result.appInfoID != "info-draft" {
-		t.Fatalf("metadata app info = %q, want info-draft", result.appInfoID)
-	}
 	if result.ageRatingDeclaration != nil {
 		t.Fatalf("expected multi-app-info age rating to remain deferred, got %+v", result.ageRatingDeclaration)
 	}
-	if err := resolveMultipleAppInfoAgeRating(ctx, client, &result, "app-1", "READY_FOR_SALE"); err != nil {
-		t.Fatalf("resolveMultipleAppInfoAgeRating() error = %v", err)
+	if err := resolveMultipleAppInfos(ctx, client, &result, "app-1", "READY_FOR_SALE", false); err != nil {
+		t.Fatalf("resolveMultipleAppInfos() error = %v", err)
+	}
+	if result.appInfoID != "info-live" {
+		t.Fatalf("metadata app info = %q, want info-live", result.appInfoID)
 	}
 	if result.ageRatingDeclaration == nil || result.ageRatingDeclaration.Advertising == nil || !*result.ageRatingDeclaration.Advertising {
 		t.Fatalf("expected live app-info age rating, got %+v", result.ageRatingDeclaration)
@@ -478,7 +480,7 @@ func TestResolveMultipleAppInfoAgeRating_UsesVersionStateSelection(t *testing.T)
 	}
 }
 
-func TestResolveMultipleAppInfoAgeRating_UnreleasedVersionUsesSoleNonLiveAppInfo(t *testing.T) {
+func TestResolveMultipleAppInfos_UnreleasedVersionUsesSoleNonLiveAppInfo(t *testing.T) {
 	tests := []struct {
 		name          string
 		versionState  string
@@ -505,7 +507,7 @@ func TestResolveMultipleAppInfoAgeRating_UnreleasedVersionUsesSoleNonLiveAppInfo
 				{Type: "appInfos", ID: "info-next", Attributes: asc.AppInfoAttributes{"state": tt.nextState}},
 			}}}
 
-			err := resolveMultipleAppInfoAgeRating(withReadinessRequestGate(context.Background()), client, &result, "app-1", tt.versionState)
+			err := resolveMultipleAppInfos(withReadinessRequestGate(context.Background()), client, &result, "app-1", tt.versionState, true)
 			if tt.wantAmbiguous {
 				var ambiguous *shared.AmbiguousSelectionError
 				if !errors.As(err, &ambiguous) {
@@ -514,7 +516,7 @@ func TestResolveMultipleAppInfoAgeRating_UnreleasedVersionUsesSoleNonLiveAppInfo
 				return
 			}
 			if err != nil {
-				t.Fatalf("resolveMultipleAppInfoAgeRating() error = %v", err)
+				t.Fatalf("resolveMultipleAppInfos() error = %v", err)
 			}
 			if result.ageRatingDeclaration == nil || result.ageRatingDeclaration.Advertising == nil || !*result.ageRatingDeclaration.Advertising {
 				t.Fatalf("expected the non-live app info's age rating, got %+v", result.ageRatingDeclaration)

@@ -174,7 +174,7 @@ func TestPricingAvailabilityTerritoryAvailabilitiesNotFoundRecovery(t *testing.T
 	if !ok || diag.Code != shared.DiagnosticResourceNotFound || diag.Parameter != "--app" {
 		t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found on --app", diag, ok)
 	}
-	const want = "App APP_ID has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
+	const want = "App APP_ID has no availability yet. Create it with asc pricing availability create --app APP_ID --territory TERRITORIES --available true --available-in-new-territories TRUE_OR_FALSE."
 	if hint := shared.JSONRecoveryHint(err); hint != want {
 		t.Fatalf("JSONRecoveryHint = %q, want %q", hint, want)
 	}

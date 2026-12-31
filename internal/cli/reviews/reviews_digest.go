@@ -107,7 +107,10 @@ Each attempt starts from the committed cursor, or the explicit initial date:
 			if *lowest < 0 {
 				return shared.WithDiagnostic(d.InvalidUsageError("--lowest must be 0 or greater"), shared.DiagnosticInvalidInput, "--lowest")
 			}
-			path := strings.TrimSpace(*stateFile)
+			path := *stateFile
+			if strings.TrimSpace(path) == "" {
+				path = ""
+			}
 			if *writeState && path == "" {
 				return shared.WithDiagnostic(d.UsageError("--write-state requires --state-file"), shared.DiagnosticRequiredInputMissing, "--state-file")
 			}

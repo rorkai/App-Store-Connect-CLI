@@ -287,6 +287,9 @@ When ExportOptions.plist uses destination=upload, xcodebuild uploads directly
 to App Store Connect and asc returns archive metadata without writing a local
 artifact or requiring a destination path. Use --wait to generate direct-upload
 options and poll until the uploaded build appears and finishes processing.
+The generated options keep the archive's build number. In your own plist, set
+manageAppVersionAndBuildNumber to false, or --wait cannot find a build that
+Xcode renumbered.
 With --wait, the upload uses asc's team API key unless --xcodebuild-flag
 passes -authenticationKeyPath, -authenticationKeyID, and -authenticationKeyIssuerID.
 
@@ -430,6 +433,8 @@ Examples:
 					SigningStyle: signingStyleValue,
 					TeamID:       teamIDValue,
 					Overwrite:    false,
+					// --wait looks for the build number in the archive.
+					KeepBuildNumber: *wait,
 				})
 				if err != nil {
 					return xcodeCommandError("xcode export: generate export options", err)

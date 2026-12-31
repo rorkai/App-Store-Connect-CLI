@@ -1,6 +1,7 @@
 package offercodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/csv"
 	"errors"
@@ -135,6 +136,8 @@ Examples:
 						writeErr = fmt.Errorf("offer-codes generate: failed to fetch values: %w", err)
 					} else if len(codes) == 0 {
 						writeErr = fmt.Errorf("offer-codes generate: no codes returned to write")
+					} else if want := cmp.Or(resp.Data.Attributes.NumberOfCodes, *quantity); len(codes) < want {
+						writeErr = fmt.Errorf("offer-codes generate: App Store Connect returned %d of the batch's %d codes, so no file was written", len(codes), want)
 					} else if err := writeOfferCodesFile(*outputPath, codes, "text", resolvedAppID); err != nil {
 						writeErr = fmt.Errorf("offer-codes generate: %w", err)
 					}

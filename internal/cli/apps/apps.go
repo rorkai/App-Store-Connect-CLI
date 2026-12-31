@@ -491,7 +491,7 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 			return fmt.Errorf("apps: %w", err)
 		}
 
-		return d.PrintOutput(apps, output, pretty)
+		return printAppsList(d, apps, output, pretty)
 	}
 
 	apps, err := client.GetApps(requestCtx, opts...)
@@ -499,7 +499,21 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 		return fmt.Errorf("apps: failed to fetch: %w", err)
 	}
 
-	return d.PrintOutput(apps, output, pretty)
+	return printAppsList(d, apps, output, pretty)
+}
+
+// printAppsList hides the demo account password of beta app review details,
+// which a --next URL can include.
+func printAppsList(d *shared.Deps, resp asc.PaginatedResponse, output string, pretty bool) error {
+	apps, ok := resp.(*asc.AppsResponse)
+	if !ok {
+		return fmt.Errorf("apps: unexpected response type %T", resp)
+	}
+	safe, err := asc.RedactAppStoreReviewDetailIncludesInListResponse(apps)
+	if err != nil {
+		return fmt.Errorf("apps: %w", err)
+	}
+	return d.PrintOutput(safe, output, pretty)
 }
 
 func csvContainsEmptyValue(value string) bool {

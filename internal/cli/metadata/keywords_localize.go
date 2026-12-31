@@ -44,7 +44,7 @@ func newMetadataKeywordsLocalizeCommand(d *shared.Deps) *ffcli.Command {
 	dir := fs.String("dir", "", "Metadata root directory (required)")
 	version := fs.String("version", "", "App version string (for example 1.2.3)")
 	fromLocale := fs.String("from-locale", "", "Source locale to copy keywords from (required)")
-	toLocales := fs.String("to-locales", "", "Target locales (comma-separated, required)")
+	toLocales := shared.OnceCSVFlag(fs, "to-locales", "", "Target locales (comma-separated, required)")
 	overwrite := fs.Bool("overwrite", false, "Overwrite existing target keyword fields")
 	dryRun := fs.Bool("dry-run", false, "Preview local file changes without writing files")
 	output := d.BindOutputFlags(fs)

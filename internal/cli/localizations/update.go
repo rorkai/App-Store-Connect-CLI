@@ -29,7 +29,7 @@ func newLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "app-id", "app")
 	var platform localizationPlatformFlag
 	fs.Var(&platform, "platform", "Platform for version strings: IOS, MAC_OS, TV_OS, VISION_OS")
-	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
+	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (implies --type app-info)")
 	shared.BindFlagAlias(fs, "app-info-id", "app-info")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
 	locale := fs.String("locale", "", "Locale to update when resolving by parent (reuse exact ASC locale like en-US, ar-SA, zh-Hans)")
@@ -154,14 +154,17 @@ At least one field flag must be provided.`,
 				)
 			}
 
+			if normalizedType == shared.LocalizationTypeVersion && len(versionFields) > 0 && shared.FlagProvided(fs, "app-info") {
+				return appInfoRequiresAppInfoTypeError(d, "update")
+			}
+			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "update"); err != nil {
+				return err
+			}
 			if normalizedType == shared.LocalizationTypeAppInfo && platform.provided {
 				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), appInfoPlatformHint), shared.DiagnosticPlatformWithAppInfo, "--platform")
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
 				return shared.WithDiagnostic(d.UsageError("--version requires --type version"), shared.DiagnosticConflictingInput, "--version")
-			}
-			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
-				return shared.WithDiagnostic(d.UsageError("--app-info requires --type app-info"), shared.DiagnosticConflictingInput, "--app-info")
 			}
 			if shared.FlagProvided(fs, "app-info") && strings.TrimSpace(*appInfoID) == "" {
 				err := shared.WithJSONRecoveryHint(d.InvalidUsageError("--app-info must not be empty"),

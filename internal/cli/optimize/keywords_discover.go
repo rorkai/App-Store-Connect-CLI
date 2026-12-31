@@ -98,6 +98,9 @@ Examples:
 			if err != nil {
 				return keywordDiscoverUnavailableError(err)
 			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 
 			report := buildKeywordDiscoverReport(keywordDiscoverBuildInput{
 				GeneratedAt: d.Now().UTC().Format(time.RFC3339),

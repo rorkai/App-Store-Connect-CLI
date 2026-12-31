@@ -26,7 +26,7 @@ func TestXcodeInjectReportsManifestRelativePathsForRelativeManifest(t *testing.T
 		]
 	}`)
 
-	result, err := runXcodeInject(xcodeInjectOptions{ManifestPath: filepath.Join(".asc", "deployment.json"), Overwrite: true})
+	result, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: filepath.Join(".asc", "deployment.json"), Overwrite: true})
 	if err != nil {
 		t.Fatalf("runXcodeInject() error = %v", err)
 	}
@@ -55,7 +55,7 @@ func TestXcodeInjectRejectsParentTraversingOutputPath(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("runXcodeInject() error = nil, want traversal rejection")
 	}
@@ -74,7 +74,7 @@ func TestXcodeInjectRejectsAbsoluteOutputPath(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("runXcodeInject() error = nil, want absolute path rejection")
 	}
@@ -106,7 +106,7 @@ func TestXcodeInjectRejectsParentTraversingCopySource(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("runXcodeInject() error = nil, want copy source traversal rejection")
 	}
@@ -129,7 +129,7 @@ func TestXcodeInjectRejectsAbsoluteCopySource(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("runXcodeInject() error = nil, want copy source rejection")
 	}
@@ -152,7 +152,7 @@ func TestXcodeInjectRejectsEscapingSymlinkedOutputParent(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("runXcodeInject() error = nil, want symlink rejection")
 	}
@@ -181,7 +181,7 @@ func TestXcodeInjectRejectsEscapingSymlinkedCopySource(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("runXcodeInject() error = nil, want symlink rejection")
 	}
@@ -210,7 +210,7 @@ func TestXcodeInjectRejectsSymlinkedCopySourceFile(t *testing.T) {
 		]
 	}`)
 
-	_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+	_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 	if err == nil {
 		t.Fatal("runXcodeInject() error = nil, want symlink rejection")
 	}
@@ -236,7 +236,7 @@ func TestXcodeInjectPreservesWhitespaceInCopySourcePath(t *testing.T) {
 		]
 	}`)
 
-	result, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	result, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err != nil {
 		t.Fatalf("runXcodeInject() error = %v", err)
 	}
@@ -262,7 +262,7 @@ func TestXcodeInjectPreservesWhitespaceInOutputPath(t *testing.T) {
 		]
 	}`)
 
-	result, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath})
+	result, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath})
 	if err != nil {
 		t.Fatalf("runXcodeInject() error = %v", err)
 	}
@@ -295,7 +295,7 @@ func TestXcodeInjectContainmentRootExcludesHomeDirectory(t *testing.T) {
 			{"type": "text", "path": "../../.bashrc", "contents": "attacker\n"}
 		]
 	}`)
-	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: templateManifest, Overwrite: true}); err == nil {
+	if _, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: templateManifest, Overwrite: true}); err == nil {
 		t.Fatal("runXcodeInject() error = nil, want traversal rejection")
 	}
 	if _, err := os.Stat(filepath.Join(home, ".bashrc")); err == nil {
@@ -312,7 +312,7 @@ func TestXcodeInjectContainmentRootExcludesHomeDirectory(t *testing.T) {
 			{"type": "text", "path": "../.zshrc", "contents": "attacker\n"}
 		]
 	}`)
-	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: dotDirManifest, Overwrite: true}); err == nil {
+	if _, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: dotDirManifest, Overwrite: true}); err == nil {
 		t.Fatal("runXcodeInject() dot-directory error = nil, want traversal rejection")
 	}
 	if data, err := os.ReadFile(zshrc); err != nil || string(data) != "original\n" {
@@ -329,7 +329,7 @@ func TestXcodeInjectContainmentRootExcludesHomeDirectory(t *testing.T) {
 			{"type": "text", "path": "../Generated/version.txt", "contents": "1.2.3\n"}
 		]
 	}`)
-	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: projectManifest, Overwrite: true}); err != nil {
+	if _, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: projectManifest, Overwrite: true}); err != nil {
 		t.Fatalf("runXcodeInject() in-repository error = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(project, "Generated", "version.txt")); err != nil {
@@ -371,7 +371,7 @@ func TestXcodeInjectContainmentRootNeverReachesHomeOrItsAncestors(t *testing.T) 
 				]
 			}`)
 
-			_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+			_, err := runXcodeInject(t.Context(), xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
 			if err == nil {
 				t.Fatal("runXcodeInject() error = nil, want refusal")
 			}

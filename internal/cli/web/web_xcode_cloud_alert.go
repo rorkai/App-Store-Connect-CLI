@@ -693,35 +693,53 @@ func postUsageAlertJSON(
 }
 
 func redactUsageAlertErrorBody(text, endpoint string, headers http.Header) string {
-	if text == "" {
-		return ""
-	}
-	sanitized := text
-	if trimmed := strings.TrimSpace(endpoint); trimmed != "" {
-		sanitized = strings.ReplaceAll(sanitized, trimmed, urlsanitize.RedactedPlaceholder)
-		if parsed, err := url.Parse(trimmed); err == nil {
-			for _, candidate := range []string{parsed.RawQuery, parsed.EscapedPath(), parsed.Path} {
-				if len(candidate) > 1 {
-					sanitized = strings.ReplaceAll(sanitized, candidate, urlsanitize.RedactedPlaceholder)
+	// Every secret is looked up in the original text, so that hiding one
+	// cannot break up another that overlaps it.
+	hidden := make([]bool, len(text))
+	add := func(minLength int, values ...string) {
+		for _, value := range values {
+			if len(value) < minLength {
+				continue
+			}
+			for start := range len(text) {
+				if strings.HasPrefix(text[start:], value) {
+					for i := range len(value) {
+						hidden[start+i] = true
+					}
 				}
 			}
+		}
+	}
+	if trimmed := strings.TrimSpace(endpoint); trimmed != "" {
+		add(1, trimmed)
+		if parsed, err := url.Parse(trimmed); err == nil {
+			add(2, parsed.RawQuery, parsed.EscapedPath(), parsed.Path)
+			for _, pair := range strings.FieldsFunc(parsed.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
+				_, raw, _ := strings.Cut(pair, "=")
+				decoded, _ := url.QueryUnescape(raw)
+				add(4, raw, decoded)
+			}
 			for _, segment := range strings.Split(strings.Trim(parsed.Path, "/"), "/") {
-				if len(segment) >= 4 && segment != "services" {
-					sanitized = strings.ReplaceAll(sanitized, segment, urlsanitize.RedactedPlaceholder)
+				if segment != "services" {
+					add(4, segment)
 				}
 			}
 		}
 	}
 	for _, values := range headers {
 		for _, value := range values {
-			for _, secret := range append([]string{value}, strings.Fields(value)...) {
-				if len(secret) >= 4 {
-					sanitized = strings.ReplaceAll(sanitized, secret, urlsanitize.RedactedPlaceholder)
-				}
-			}
+			add(4, append([]string{value}, strings.Fields(value)...)...)
 		}
 	}
-	return sanitized
+	var redacted strings.Builder
+	for i := range len(text) {
+		if !hidden[i] {
+			redacted.WriteByte(text[i])
+		} else if i == 0 || !hidden[i-1] {
+			redacted.WriteString(urlsanitize.RedactedPlaceholder)
+		}
+	}
+	return redacted.String()
 }
 
 func renderCIUsageAlertTable(d *shared.Deps, result *CIUsageAlertResult) error {

@@ -883,7 +883,7 @@ func newBetaTestersAddBuildsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("add-builds", flag.ExitOnError)
 
 	id := shared.BindResourceIDFlag(fs, "id", "betaTesters", "Beta tester ID")
-	buildIDs := fs.String("build-id", "", "Comma-separated build IDs")
+	buildIDs := shared.OnceCSVFlag(fs, "build-id", "", "Comma-separated build IDs")
 	shared.BindFlagAlias(fs, "build", "build-id")
 	output := d.BindOutputFlags(fs)
 
@@ -951,7 +951,7 @@ func newBetaTestersRemoveBuildsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("remove-builds", flag.ExitOnError)
 
 	id := shared.BindResourceIDFlag(fs, "id", "betaTesters", "Beta tester ID")
-	buildIDs := fs.String("build-id", "", "Comma-separated build IDs")
+	buildIDs := shared.OnceCSVFlag(fs, "build-id", "", "Comma-separated build IDs")
 	shared.BindFlagAlias(fs, "build", "build-id")
 	confirm := fs.Bool("confirm", false, "Confirm removal")
 	output := d.BindOutputFlags(fs)
