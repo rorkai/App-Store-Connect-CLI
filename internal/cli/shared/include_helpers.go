@@ -35,15 +35,13 @@ func includeKey(value string) string {
 }
 
 // allowedInclude returns the allowed spelling of an --include value that
-// differs from it only in case or in being singular or plural.
+// differs from it only in case, or in case and in being singular or plural.
 func allowedInclude(value string, allowed []string) (string, bool) {
-	if slices.Contains(allowed, value) {
-		return value, true
+	if i := slices.IndexFunc(allowed, func(name string) bool { return strings.EqualFold(name, value) }); i >= 0 {
+		return allowed[i], true
 	}
-	for _, name := range allowed {
-		if includeKey(name) == includeKey(value) {
-			return name, true
-		}
+	if i := slices.IndexFunc(allowed, func(name string) bool { return includeKey(name) == includeKey(value) }); i >= 0 {
+		return allowed[i], true
 	}
 	return "", false
 }

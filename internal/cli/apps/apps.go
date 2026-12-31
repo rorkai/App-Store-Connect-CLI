@@ -185,8 +185,8 @@ Examples:
 			return func() (err error) {
 				if requestedIncludes, err = shared.NormalizeSelection(*include, appViewIncludeValues, "--include"); err != nil {
 					if invalid, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok && slices.Contains(shared.SplitCSV(*include), "bundleId") {
-						invalid.Message = invalid.Error() + "; bundleId is already in data.attributes"
-						invalid.Hint = "bundleId is already in data.attributes of asc apps view."
+						invalid.Message = invalid.Error() + "; bundleId is an app attribute and shown without --include; with --fields, add it there"
+						invalid.Hint = "bundleId is an app attribute: omit --include, and add bundleId to --fields when you use that."
 					}
 					return d.UsageErr(err)
 				}

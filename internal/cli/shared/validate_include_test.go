@@ -7,7 +7,7 @@ import (
 )
 
 func TestValidateInclude(t *testing.T) {
-	allowed := []string{"build", "tester"}
+	allowed := []string{"build", "tester", "image", "images"}
 
 	cases := []struct {
 		name    string
@@ -20,6 +20,7 @@ func TestValidateInclude(t *testing.T) {
 		{name: "multiple allowed", value: "build,tester", wantErr: false},
 		{name: "whitespace tolerated", value: " build , tester ", wantErr: false},
 		{name: "plural and case", value: "builds,Tester", want: "build,tester"},
+		{name: "case before plural", value: "Images", want: "images"},
 		{name: "unknown value", value: "crashLog", wantErr: true},
 		{name: "mixed valid and invalid", value: "build,bogus", wantErr: true},
 	}

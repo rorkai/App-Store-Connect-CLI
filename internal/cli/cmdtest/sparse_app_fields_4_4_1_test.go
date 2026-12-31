@@ -32,7 +32,7 @@ func TestSparseAppFieldFlagsValidateBeforeAuth(t *testing.T) {
 		{"app infos list unsupported include", []string{"apps", "info", "list", "--app", "100000001", "--include", "territoryAgeRatings"}, "--include must be one of: app, ageRatingDeclaration, appInfoLocalizations, primaryCategory"},
 		{"apps view unsupported include", []string{"apps", "view", "--id", "app-1", "--include", "appStoreVersionLocalizations"}, "--include must be one of: appStoreIcon, ciProduct, betaGroups"},
 		{"apps view include Apple rejects", []string{"apps", "view", "--id", "app-1", "--include", "appEncryptionDeclarations"}, "androidToIosAppMappingDetails; read it with asc encryption declarations list --app APP_ID"},
-		{"apps view include bundleId", []string{"apps", "view", "--id", "app-1", "--include", "bundleId"}, "; bundleId is already in data.attributes"},
+		{"apps view include bundleId", []string{"apps", "view", "--id", "app-1", "--include", "bundleId"}, "; bundleId is an app attribute"},
 		{"versions view include of another command", []string{"versions", "view", "--version-id", "version-1", "--include", "screenshots"}, "; read it with asc screenshots list --version-id VERSION_ID"},
 		{"app info fields conflict with version", []string{"apps", "info", "view", "--app", "100000001", "--version-id", "version-1", "--fields", "kidsAgeBand"}, "--fields cannot be used with version localization flags"},
 		{"app info age rating fields conflict with next", []string{"apps", "info", "view", "--app", "100000001", "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations?cursor=next", "--age-rating-fields", "socialMedia"}, "--next cannot be combined with --age-rating-fields"},
