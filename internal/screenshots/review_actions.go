@@ -485,6 +485,7 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (_ *ReviewAppr
 	if err != nil {
 		return nil, err
 	}
+	manifest.RelocateFramedPaths(manifestPath, outputDir)
 
 	if strings.TrimSpace(req.ApprovalPath) == "" && manifest.ApprovalPath != "" && !sameMatrixPath(manifest.ApprovalPath, approvalPath) &&
 		!sameMatrixPath(manifest.ApprovalPath, filepath.Join(manifest.OutputDir, defaultReviewApprovalsName)) {

@@ -250,6 +250,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 	if err != nil {
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), err)
 	}
+	manifest.RelocateFramedPaths(manifestPath, reviewOutputDir)
 	approvals, err := reviewshots.VerifiedReviewApprovals(requestCtx, approvalPath, manifest)
 	if err != nil {
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), err)
