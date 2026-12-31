@@ -122,6 +122,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing ppp: %w", err)
 			}
+			ctx = shared.WithRateLimitWaits(ctx, d)
 			subID, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, subID)
 			if err != nil {
 				return err
@@ -181,7 +182,9 @@ Examples:
 				basePricePointID := baseResolution.PricePointID
 				price = baseResolution.CustomerPrice
 				fmt.Fprintln(d.IO.ErrOut, "Fetching equalized prices for all territories...")
-				equalizations, err := fetchEqualizations(ctx, d, client, basePricePointID, territory)
+				equalizations, err := shared.WaitOutRateLimit(ctx, func() ([]equalization, error) {
+					return fetchEqualizations(ctx, d, client, basePricePointID, territory)
+				})
 				if err != nil {
 					return nil, fmt.Errorf("subscriptions pricing ppp: %w", err)
 				}

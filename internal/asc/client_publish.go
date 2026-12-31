@@ -19,6 +19,19 @@ func (e *buildProcessingFailure) Error() string {
 	return fmt.Sprintf("build processing failed: %s", e.state)
 }
 
+// BuildProcessingFailure returns the error WaitForBuildProcessing stops with
+// when build is already FAILED or INVALID, and nil for any other state.
+func BuildProcessingFailure(build *BuildResponse) error {
+	if build == nil {
+		return nil
+	}
+	state := strings.ToUpper(strings.TrimSpace(build.Data.Attributes.ProcessingState))
+	if state != BuildProcessingStateFailed && state != BuildProcessingStateInvalid {
+		return nil
+	}
+	return &buildProcessingFailure{build: build, state: state}
+}
+
 // IsBuildProcessingFailure reports whether err is WaitForBuildProcessing
 // stopping at a FAILED or INVALID processing state.
 func IsBuildProcessingFailure(err error) bool {
@@ -47,7 +60,9 @@ func (c *Client) BuildWithUploadReader(buildID string, alsoInclude ...string) fu
 }
 
 // WaitForBuildProcessingTo polls a build until processing completes, writing
-// transient-error notices to stderr; nil means the process stderr.
+// transient-error notices to stderr; nil means the process stderr. The build
+// must be known to exist: App Store Connect can list a new build before it
+// answers for its ID, so a 404 that names the build keeps the wait going.
 func (c *Client) WaitForBuildProcessingTo(ctx context.Context, stderr io.Writer, buildID string, pollInterval time.Duration) (*BuildResponse, error) {
 	buildID = strings.TrimSpace(buildID)
 	if buildID == "" {
@@ -60,18 +75,18 @@ func (c *Client) WaitForBuildProcessingTo(ctx context.Context, stderr io.Writer,
 	read := c.BuildWithUploadReader(buildID)
 	build, err := PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*BuildResponse, bool, error) {
 		build, err := read(ctx)
+		if IsMissingResourceOfType(err, "builds") {
+			return nil, false, nil
+		}
 		if err != nil {
 			return nil, false, err
 		}
 
-		state := strings.ToUpper(strings.TrimSpace(build.Data.Attributes.ProcessingState))
-		switch state {
-		case BuildProcessingStateValid:
+		if err := BuildProcessingFailure(build); err != nil {
+			return nil, false, err
+		}
+		if strings.EqualFold(strings.TrimSpace(build.Data.Attributes.ProcessingState), BuildProcessingStateValid) {
 			return build, true, nil
-		case BuildProcessingStateFailed:
-			return nil, false, &buildProcessingFailure{build: build, state: state}
-		case BuildProcessingStateInvalid:
-			return nil, false, &buildProcessingFailure{build: build, state: state}
 		}
 		return nil, false, nil
 	}, PollOptions{Tolerate: IsTransientWaitError, Stderr: stderr})
