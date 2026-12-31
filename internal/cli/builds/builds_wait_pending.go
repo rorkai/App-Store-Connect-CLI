@@ -25,6 +25,8 @@ const buildWaitTimeoutJSONHint = "The build was not ready when --timeout expired
 
 const buildWaitTokenEndJSONHint = "The build was not ready when the token in ASC_BEARER_TOKEN ended. Set ASC_BEARER_TOKEN_COMMAND to a command that prints a new token, or set a new ASC_BEARER_TOKEN, and rerun the same asc builds wait command to keep waiting. Add --report-pending to print the pending state and its resumeCommand on stdout with exit code 7."
 
+const tokenEndJSONHint = "The token in ASC_BEARER_TOKEN ended before the wait did. Set ASC_BEARER_TOKEN_COMMAND to a command that prints a new token, or set a new ASC_BEARER_TOKEN, before you wait again."
+
 const buildWaitNothingVisibleState = "no build or build upload matching the selector is visible yet"
 
 // buildWaitNothingVisibleAdvice names what a wait that saw nothing cannot tell
@@ -214,7 +216,11 @@ func (t *buildsWaitTimeout) finish(prefix, state string, result *asc.BuildWaitPe
 		fmt.Fprintf(t.d.IO.ErrOut, "The wait stopped early: %v.\n", t.tokenEnd)
 	}
 	fmt.Fprintln(t.d.IO.ErrOut, notice)
-	return shared.NewPendingError("builds wait: " + notice)
+	pending := shared.NewPendingError("builds wait: " + notice)
+	if t.tokenEnd != nil {
+		return shared.WithJSONRecoveryHint(pending, tokenEndJSONHint)
+	}
+	return pending
 }
 
 // buildsWaitResumeFlag is one selector flag of a resume command.

@@ -69,8 +69,12 @@ func waitForBuildInfo(
 	if observed.upload != nil {
 		state = describeBuildWaitPendingUpload(buildWaitPendingUpload(observed.upload))
 	}
-	return nil, shared.NewErrorWithCause(
+	notFound := shared.NewErrorWithCause(
 		fmt.Errorf("%s; %s; %s", prefix, state, shared.BuildsWaitHint(appID, selector.Version, selector.BuildNumber, selector.Platform)),
 		asc.ErrNotFound,
 	)
+	if shared.WaitTokenEnd(waitCtx) != nil {
+		return nil, shared.WithJSONRecoveryHint(notFound, tokenEndJSONHint)
+	}
+	return nil, notFound
 }

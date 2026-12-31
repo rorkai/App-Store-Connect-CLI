@@ -173,6 +173,10 @@ Examples:
 			} else {
 				lookupAppID, err := shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(*appID))
 				if err != nil {
+					if shared.WaitTokenEnd(requestCtx) != nil && errors.Is(err, context.DeadlineExceeded) {
+						timedOut.selector.AppID = resolvedAppID
+						return timedOut.discoveryTimeout(requestCtx)
+					}
 					return fmt.Errorf("builds wait: %w", err)
 				}
 				failureContext.AppID = lookupAppID

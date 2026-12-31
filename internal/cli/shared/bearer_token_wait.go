@@ -34,13 +34,13 @@ func WaitWithinToken(ctx context.Context, stderr io.Writer, client *asc.Client) 
 	if !ok {
 		return ctx, func() {}
 	}
+	if deadline, bounded := ctx.Deadline(); bounded && !expiresAt.Before(deadline) {
+		return ctx, func() {}
+	}
 	end := expiresAt.Add(-waitTokenMargin)
 	if !time.Now().Before(end) {
 		// Use what is left of the token: the first check may already succeed.
 		end = expiresAt
-	}
-	if deadline, bounded := ctx.Deadline(); bounded && !end.Before(deadline) {
-		return ctx, func() {}
 	}
 	cause := &WaitTokenEndError{expiresAt: expiresAt}
 	if stderr != nil && client.FirstTokenExpiryNotice() {

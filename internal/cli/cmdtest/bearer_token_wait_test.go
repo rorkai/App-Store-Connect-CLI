@@ -11,6 +11,8 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 // A wait that outlives a token asc cannot renew ends like a timeout and names
@@ -52,6 +54,9 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 				if !strings.HasPrefix(stderr, "Note: this wait can end early: "+reason) || !strings.Contains(strings.SplitN(stderr, "\n", 2)[1]+err.Error(), reason) || !strings.Contains(stderr, "ASC_BEARER_TOKEN_COMMAND") {
 					t.Fatalf("stderr = %q, error = %v; want the token end named at the start and at the end", stderr, err)
 				}
+				if hint := string(shared.JSONRecoveryHint(err)) + errfmt.JSONBearerTokenRecoveryHint(err); !strings.Contains(hint, "ASC_BEARER_TOKEN_COMMAND") {
+					t.Fatalf("JSON hint = %q, want the way to a new token", hint)
+				}
 				if time.Now().After(end) {
 					t.Fatalf("the wait ended at %s, after its token", time.Now())
 				}
@@ -67,7 +72,7 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 			}
 			d, _, stderr := newTestDeps(t, nil)
 			_, err = d.WaitForBuildProcessingWithDetails(t.Context(), client, "", "build-1", 30*time.Second)
-			if cmd.ExitCodeFromError(err) != cmd.ExitError || err == nil || !strings.Contains(err.Error(), `build "build-1", which had not finished processing: the token in ASC_BEARER_TOKEN expires at`) || strings.Count(stderr.String(), "Note:") != 1 {
+			if cmd.ExitCodeFromError(err) != cmd.ExitError || err == nil || !strings.Contains(err.Error(), `build "build-1" to finish processing: the token in ASC_BEARER_TOKEN expires at`) || strings.Count(stderr.String(), "Note:") != 1 {
 				t.Fatalf("error = %v, stderr = %q", err, stderr)
 			}
 		})

@@ -676,7 +676,7 @@ func waitForBuildProcessingWithDetailsTo(ctx context.Context, stderr io.Writer, 
 	defer cancel()
 	build, err := client.WaitForBuildProcessingTo(waitCtx, stderr, buildID, pollInterval)
 	if end := WaitTokenEnd(waitCtx); end != nil && errors.Is(err, context.DeadlineExceeded) {
-		return build, fmt.Errorf("stopped waiting for build %q, which had not finished processing: %w", SanitizeTerminal(buildID), end)
+		return build, fmt.Errorf("stopped waiting for build %q to finish processing: %w", SanitizeTerminal(buildID), end)
 	}
 	if err == nil || !asc.IsBuildProcessingFailure(err) {
 		return build, err
