@@ -276,6 +276,21 @@ func TestDiscoverScreenshotPlanOrdersNumberedFiles(t *testing.T) {
 	}
 }
 
+// Catches the second size of a shared set being ordered before the first file.
+func TestDiscoverScreenshotPlanOrdersSizesOfOneSetTogether(t *testing.T) {
+	root := t.TempDir()
+	localeDir := filepath.Join(root, "en-US")
+	if err := os.MkdirAll(localeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePNG(t, filepath.Join(localeDir, "iphone6.7_01.png"), 1290, 2796)
+	writePNG(t, filepath.Join(localeDir, "iphone6.9_02.png"), 1320, 2868)
+	plans, _, err := discoverScreenshotPlanWithOpenFiles(migrateTestDeps(), root, false)
+	if err != nil || len(plans) != 1 || plans[0].DisplayType != "APP_IPHONE_67" || len(plans[0].Files) != 2 || filepath.Base(plans[0].Files[0]) != "iphone6.7_01.png" {
+		t.Fatalf("plans = %+v, err = %v; want one APP_IPHONE_67 plan with both files in name order", plans, err)
+	}
+}
+
 func TestDiscoverScreenshotPlan_SkipsHiddenAndNonImageFiles(t *testing.T) {
 	root := t.TempDir()
 	localeDir := filepath.Join(root, "en-US")

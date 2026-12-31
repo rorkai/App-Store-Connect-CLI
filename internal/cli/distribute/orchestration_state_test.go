@@ -64,6 +64,8 @@ func TestReadDistributionConfigStrictPrivateS3(t *testing.T) {
 		"unknown":           strings.Replace(body, `"schemaVersion": 1`, `"schemaVersion": 1, "access":"public"`, 1),
 		"duplicate":         strings.Replace(body, `"schemaVersion": 1`, `"schemaVersion": 1, "schemaVersion":1`, 1),
 		"trailing":          body + `{}`,
+		"long title":        strings.Replace(body, `"title":"Preview"`, `"title":"`+strings.Repeat("a", 257)+`"`, 1),
+		"long channel":      strings.Replace(body, `"channel":"pr-42"`, `"channel":"`+strings.Repeat("a", 257)+`"`, 1),
 		"inline secret":     strings.Replace(body, `"passwordFile":"`+passwordPath+`"`, `"passwordFile":"`+passwordPath+`","password":"secret"`, 1),
 		"public config":     strings.Replace(body, `"prefix":"ios/pr-42"`, `"prefix":"ios/pr-42","publicBaseUrl":"https://public.example.com"`, 1),
 		"origin source URL": strings.Replace(body, "https://example.com/commit/abc123", "https://example.com", 1),
