@@ -84,6 +84,9 @@ Examples:
 			if err != nil {
 				return err
 			}
+			if name := strings.TrimSpace(*outputPath); name != "" && (os.IsPathSeparator(name[len(name)-1]) || filepath.Base(name) == "." || filepath.Base(name) == "..") {
+				return shared.WithDiagnostic(d.UsageError("--output must be a file path, not a folder"), shared.DiagnosticInvalidInput, "--output")
+			}
 			if err := checkNewOfferCodesFile(*outputPath); err != nil {
 				return fmt.Errorf("offer-codes generate: %w", err)
 			}

@@ -1554,6 +1554,38 @@ func TestCloudKitRecordsViewDownloadsAssets(t *testing.T) {
 	}
 }
 
+// Records whose names differ only in case share a file on most Mac volumes.
+// The second download must not replace the first and report both as saved.
+func TestCloudKitRecordsViewKeepsAssetsOfRecordsThatShareAFile(t *testing.T) {
+	setupCloudKitUserToken(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Case"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "case")); err != nil {
+		t.Skip("this volume tells upper and lower case apart")
+	}
+	record := func(name string) string {
+		return `{"type":"existing","recordName":"` + name + `","record":{"recordName":"` + name + `","recordType":"Note","recordChangeTag":"t1","fields":{"cover":{"type":"assetType","value":{"downloadUrl":"https://` + ckAssetHost + `/` + name + `/${f}","fileChecksum":"AQ","size":4}}}}}`
+	}
+	api := &ckUserFake{respond: func(ckCall, int) (int, string) {
+		return http.StatusOK, `{"recordResults":[` + record("Note") + `,` + record("note") + `]}`
+	}}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != ckAssetHost {
+			return api.RoundTrip(req)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"image/png"}}, Body: io.NopCloser(strings.NewReader(req.URL.Path))}, nil
+	})
+	_, stderr, code := runCloudKitRecords(t, transport, ckDevArgs("cloudkit", "records", "view", "--database", "private", "--name", "Note", "--name", "note", "--download-assets", dir, "--overwrite")...)
+	if code == rootcmd.ExitSuccess || strings.Count(stderr, "Saved ") != 1 || !strings.Contains(stderr, "is the same file as") {
+		t.Fatalf("exit %d, stderr %q; want one saved file and the other refused", code, stderr)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "Note", "cover.png")); err != nil || string(got) != "/Note/cover" {
+		t.Fatalf("saved %q (%v), want the first record's asset", got, err)
+	}
+}
+
 // A record name is Apple-supplied; one with control characters must not
 // become a directory name or reach the terminal.
 func TestCloudKitRecordsViewRefusesControlCharactersInAssetPaths(t *testing.T) {
