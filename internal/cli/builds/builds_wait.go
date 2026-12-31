@@ -247,6 +247,8 @@ type appBuildWaitSelector struct {
 	// ProcessingStates narrows the lookup; nil matches every processing state.
 	ProcessingStates []string
 	ExcludeExpired   bool
+	// OnMiss runs after every discovery poll without a match.
+	OnMiss func(context.Context)
 }
 
 // buildWaitObservation is the latest state a wait has seen, kept so a wait
@@ -331,6 +333,9 @@ func waitForBuildDiscovery(
 			"Waiting for build discovery... (%s elapsed)\n",
 			d.Now().Sub(started).Round(time.Second),
 		)
+		if selector.OnMiss != nil {
+			selector.OnMiss(ctx)
+		}
 		return nil, false, nil
 	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 }
