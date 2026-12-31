@@ -1650,8 +1650,12 @@ func rootAppFlagHint(rootFor func([]string) *ffcli.Command, args []string, fallb
 		rest = append(rest, args[i])
 	}
 	// The parsed root holds the command the --app value looked like, so
-	// build one for the remaining arguments.
+	// build one for the remaining arguments. That binds the report flags
+	// again, which clears the report the caller asked for.
+	reportFormat, reportFile := shared.ReportFormat(), shared.ReportFile()
 	root := rootFor(rest)
+	shared.SetReportFormat(reportFormat)
+	shared.SetReportFile(reportFile)
 	commandName := getCommandName(root, rest)
 	command := resolveCommandPath(root, strings.Fields(commandName)[1:])
 	if command == nil || command.Exec == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {

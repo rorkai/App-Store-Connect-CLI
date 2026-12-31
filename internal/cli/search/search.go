@@ -253,7 +253,7 @@ Examples:
 					return nil
 				},
 			); err != nil {
-				return d.UsageErr(err)
+				return fmt.Errorf("search: %w", err)
 			}
 			return nil
 		},
