@@ -28,8 +28,10 @@ const (
 	reviewDetailDemoPasswordMaxLength    = 100
 )
 
-func reviewDetailsReadContext(ctx context.Context, appSelector shared.AppSelector) context.Context {
-	if strings.TrimSpace(appSelector.Value) == "" {
+// reviewDetailsReadContext refuses redirected reads when a selector was given
+// to check the detail against, so another resource cannot stand in for it.
+func reviewDetailsReadContext(ctx context.Context, appSelector shared.AppSelector, detailID, versionID string) context.Context {
+	if strings.TrimSpace(appSelector.Value) == "" && (detailID == "" || versionID == "") {
 		return ctx
 	}
 	return asc.WithNoRedirectReads(ctx)
@@ -92,7 +94,7 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
+			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, detailValue, versionValue)
 
 			if detailValue != "" {
 				if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, versionValue, "review details-get"); err != nil {
@@ -169,7 +171,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			appSelector := d.ResolveAppSelector(*appID)
-			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
+			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, "", versionValue)
 
 			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-for-version"); err != nil {
 				return err
@@ -448,7 +450,7 @@ Any other 409 keeps failing.`,
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			appSelector := d.ResolveAppSelector("")
-			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
+			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, "", versionValue)
 
 			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-create"); err != nil {
 				return err
@@ -596,7 +598,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			appSelector := d.ResolveAppSelector(explicitAppValue)
-			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
+			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, detailValue, versionValue)
 
 			var existing *asc.AppStoreReviewDetailResponse
 			if detailValue != "" {
