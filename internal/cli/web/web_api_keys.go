@@ -546,7 +546,7 @@ Examples:
 				return downloadFailure
 			}
 
-			if err := outputRoot.WriteFile(fileName, p8, 0o600); err != nil {
+			if err := writePrivateAPIKey(outputRoot, fileName, p8, true); err != nil {
 				return fmt.Errorf(
 					"API key %q (%s) was created and its one-time P8 was downloaded, but saving %q failed; the P8 cannot be downloaded again: %w",
 					nameValue,

@@ -41,10 +41,14 @@ func apiKeyTestP8(t *testing.T) []byte {
 }
 
 func TestWebAPIKeysCreateSavesP8AndPrintsMetadata(t *testing.T) {
+	testWebAPIKeysCreateSavesP8AndPrintsMetadata(t, t.TempDir())
+}
+
+func testWebAPIKeysCreateSavesP8AndPrintsMetadata(t *testing.T, outputDir string) {
+	t.Helper()
 	restore := installWebAPIKeyCreateFakes(t)
 	t.Cleanup(restore)
 
-	outputDir := t.TempDir()
 	d, depsStdout, depsStderr := newWebTestDeps()
 	cmd := newWebAPIKeysCreateCommand(d)
 	if err := cmd.FlagSet.Parse([]string{
