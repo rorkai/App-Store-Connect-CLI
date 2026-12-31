@@ -127,7 +127,11 @@ func listSessionsBySelectionWithSource(selection backendSelection) ([]persistedS
 			sessions = hydratableSessions(sessions)
 		}
 		last := lastUsedFileAppleID()
-		if len(cachedSessionAppleIDs(sessions)) > 0 || !selection.fallbackKeychain {
+		if usable := len(cachedSessionAppleIDs(sessions)); usable > 0 || !selection.fallbackKeychain {
+			// The last save may have gone to the keychain, which has its own record.
+			if usable == 1 && last == "" && selection.fallbackKeychain {
+				_, last, _ = listSessionsFromKeychain()
+			}
 			return sessions, last, CachedSessionSourceFile, nil
 		}
 		fallback, lastInKeychain, err := listSessionsFromKeychain()

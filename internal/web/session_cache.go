@@ -684,12 +684,14 @@ func resumePersistedSessionWithKeychainFallback(
 	if fallbackErr != nil || !fallbackOK {
 		return resumed, origin, ok, err
 	}
-	if sess.ProviderID != 0 || sess.DeveloperTeamID != "" {
-		fallback.DeveloperTeamID = sess.DeveloperTeamID
-	}
-	// An older file entry can name a team without its provider.
-	if sess.ProviderID != 0 {
-		fallback.ProviderID = sess.ProviderID
+	if sess.UserEmail == "" || fallback.UserEmail == "" || strings.EqualFold(sess.UserEmail, fallback.UserEmail) {
+		if sess.ProviderID != 0 || sess.DeveloperTeamID != "" {
+			fallback.DeveloperTeamID = sess.DeveloperTeamID
+		}
+		// An older file entry can name a team without its provider.
+		if sess.ProviderID != 0 {
+			fallback.ProviderID = sess.ProviderID
+		}
 	}
 	fallbackResumed, fallbackResumedOK, fallbackResumeErr := resumeFromPersistedSession(ctx, fallback)
 	if fallbackResumeErr != nil || !fallbackResumedOK || fallbackResumed == nil {

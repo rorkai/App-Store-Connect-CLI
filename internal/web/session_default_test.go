@@ -544,9 +544,14 @@ func TestDefaultCachedAppleIDAutoBackendIgnoresUnusableFileIdentityWhenUsableFil
 }
 
 func TestDefaultCachedAppleIDDoesNotReplaceTheLastUsedAccount(t *testing.T) {
-	for name, write := range map[string]func(string, persistedSession) error{
-		"file":     writeSessionToFile,
-		"keychain": writeSessionToKeychain,
+	type write func(string, persistedSession) error
+	saveToKeychain := func(key string, sess persistedSession) error {
+		return errors.Join(writeSessionToKeychain(key, sess), clearLastKeyInFile())
+	}
+	for name, writes := range map[string][2]write{
+		"file":                      {writeSessionToFile, writeSessionToFile},
+		"keychain":                  {saveToKeychain, saveToKeychain},
+		"file and last in keychain": {writeSessionToFile, saveToKeychain},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(webSessionCacheEnabledEnv, "1")
@@ -555,12 +560,12 @@ func TestDefaultCachedAppleIDDoesNotReplaceTheLastUsedAccount(t *testing.T) {
 			withArraySessionKeyring(t)
 			withStubbedSessionSharedLockRoot(t, t.TempDir())
 			now := time.Now()
-			for _, account := range []struct {
+			for i, account := range []struct {
 				email   string
 				expires time.Time
 			}{{"other@example.com", now.Add(time.Hour)}, {"last@example.com", now.Add(-time.Hour)}} {
 				sess := newTestPersistedSession(account.email, "gen", now, pCookie{Name: "myacinfo", Value: "token", Path: "/", Expires: account.expires})
-				if err := write(webSessionCacheKey(account.email), sess); err != nil {
+				if err := writes[i](webSessionCacheKey(account.email), sess); err != nil {
 					t.Fatal(err)
 				}
 			}
