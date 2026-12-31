@@ -268,12 +268,14 @@ Examples:
 				if err != nil {
 					return shared.ClassifyLocalFileError(fmt.Errorf("screenshots download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
 				}
-				if err := root.MkdirAll(".", 0o755); err != nil {
-					_ = root.Close()
-					return shared.ClassifyLocalFileError(fmt.Errorf("screenshots download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
-				}
 				defer root.Close()
 				outputRoot = &root
+			}
+			prepareOutputDir := func() error {
+				if err := outputRoot.MkdirAll(".", 0o755); err != nil {
+					return shared.ClassifyLocalFileError(fmt.Errorf("screenshots download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
+				}
+				return nil
 			}
 
 			switch {
@@ -282,7 +284,14 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("screenshots download: %w", err)
 				}
+				// Only now, so a wrong version or locale leaves no empty directory.
+				if err := prepareOutputDir(); err != nil {
+					return err
+				}
 			case locID != "":
+				if err := prepareOutputDir(); err != nil {
+					return err
+				}
 				setsResp, err := client.GetAllAppScreenshotSets(ctx, locID, asc.WithAppScreenshotSetsIncludeScreenshots(), asc.WithAppScreenshotSetsRequestContext(d.Timeout))
 				if err != nil {
 					return fmt.Errorf("screenshots download: failed to fetch sets: %w", err)

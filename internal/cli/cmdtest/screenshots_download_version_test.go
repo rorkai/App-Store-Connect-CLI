@@ -61,6 +61,12 @@ func TestScreenshotsDownloadVersionRoundTripsThroughUpload(t *testing.T) {
 	})
 
 	outputDir := filepath.Join(t.TempDir(), "shots")
+	if _, _, err := runRootWithHTTPTransport(t, stubClient(t, rt), rt, "screenshots", "download", "--app", "123456789", "--version", "1.2.3", "--locale", "ja", "--output-dir", outputDir); err == nil {
+		t.Fatal("expected an error for a language the version does not have")
+	}
+	if _, err := os.Stat(outputDir); !os.IsNotExist(err) {
+		t.Fatalf("a refused selection left the output directory behind: %v", err)
+	}
 	stdout, stderr, err := runRootWithHTTPTransport(t, stubClient(t, rt), rt, "screenshots", "download", "--app", "123456789", "--version", "1.2.3", "--output-dir", outputDir)
 	if err == nil {
 		t.Fatal("expected an error for the screenshot that could not be downloaded")
