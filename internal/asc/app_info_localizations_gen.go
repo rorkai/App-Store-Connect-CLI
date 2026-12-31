@@ -66,6 +66,17 @@ func (c *Client) DeleteAppInfoLocalization(ctx context.Context, localizationID s
 	return sendNoContent(ctx, c, http.MethodDelete, fmt.Sprintf("/v1/appInfoLocalizations/%s", localizationID), nil)
 }
 
+// GetAppInfoLocalization sends GET /v1/appInfoLocalizations/{id} (appInfoLocalizations_getInstance).
+func (c *Client) GetAppInfoLocalization(ctx context.Context, localizationID string) (*AppInfoLocalizationResponse, error) {
+	localizationID = strings.TrimSpace(localizationID)
+	if localizationID == "" {
+		return nil, fmt.Errorf("localizationID is required")
+	}
+	return getJSON[AppInfoLocalizationResponse](ctx, c, readRequest{
+		Path: fmt.Sprintf("/v1/appInfoLocalizations/%s", localizationID),
+	})
+}
+
 // UpdateAppInfoLocalization sends PATCH /v1/appInfoLocalizations/{id} (appInfoLocalizations_updateInstance).
 func (c *Client) UpdateAppInfoLocalization(ctx context.Context, localizationID string, attrs AppInfoLocalizationUpdateAttributes) (*AppInfoLocalizationResponse, error) {
 	payload := AppInfoLocalizationUpdateRequest{
