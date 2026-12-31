@@ -323,6 +323,7 @@ func executeExperimentTreatmentLocalizationPreviewUpload(
 		deviceType:               deviceType,
 		invalidDeviceTypeIsUsage: true,
 		access: localizationPreviewSetAccess{
+			parent: "appStoreVersionExperimentTreatmentLocalizations",
 			list: func(ctx context.Context, client *asc.Client, localizationID, next string) (*asc.AppPreviewSetsResponse, error) {
 				return client.GetAppStoreVersionExperimentTreatmentLocalizationPreviewSets(ctx, localizationID, asc.NextURL[asc.AppStoreVersionExperimentTreatmentLocalizationPreviewSetsOption](next))
 			},

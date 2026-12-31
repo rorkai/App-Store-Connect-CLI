@@ -323,7 +323,7 @@ Examples:
 const (
 	reviewAttachmentCreateConflictHint = "App Store Connect refused the attachment for the current state of this review detail. Check the attachments it already has with `asc review attachments-list --review-detail REVIEW_DETAIL_ID` before retrying."
 	reviewAttachmentCommitConflictHint = "App Store Connect refused to finish this attachment. Check its state with `asc review attachments-get --id ATTACHMENT_ID`. If it is not complete, delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm` before retrying the upload."
-	reviewAttachmentFailedHint         = "App Store Connect could not process this attachment. Check its state and errors with `asc review attachments-get --id ATTACHMENT_ID`. If it is still FAILED, delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm`, then upload a corrected file."
+	reviewAttachmentFailedHint         = "App Store Connect could not process this attachment. Check its state and errors with `asc review attachments-get --id ATTACHMENT_ID --output json`. If it is still FAILED, delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm`, then upload a corrected file."
 	reviewAttachmentDiscardFailedHint  = "This upload could not delete the attachment it reserved. Delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm` before retrying the upload."
 )
 

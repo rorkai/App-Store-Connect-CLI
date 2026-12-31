@@ -1009,28 +1009,16 @@ func NormalizePreviewType(input string) (string, error) {
 	return normalizePreviewType(input)
 }
 
-// AllPreviewSets reads every page of a preview set collection. page returns the
-// first page for an empty next URL.
-func AllPreviewSets(ctx context.Context, page func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error)) (*asc.AppPreviewSetsResponse, error) {
-	firstPage, err := page(ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	allPages, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
-		return page(ctx, next)
-	})
-	if err != nil {
-		return nil, err
-	}
-	resp, ok := allPages.(*asc.AppPreviewSetsResponse)
-	if !ok {
-		return nil, fmt.Errorf("unexpected preview sets response type %T", allPages)
-	}
-	return resp, nil
+// AllPreviewSets reads every page of the preview sets of one localization,
+// whose resource type is parent. page returns the first page for an empty next
+// URL; a next URL of another localization is refused.
+func AllPreviewSets(ctx context.Context, client *asc.Client, parent, localizationID string, page func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error)) (*asc.AppPreviewSetsResponse, error) {
+	collectionPath := "/v1/" + parent + "/" + url.PathEscape(localizationID) + "/appPreviewSets"
+	return collectScopedScreenshotPages(ctx, client, collectionPath, nil, page)
 }
 
 func findPreviewSet(ctx context.Context, client *asc.Client, localizationID, previewType string) (asc.Resource[asc.AppPreviewSetAttributes], error) {
-	resp, err := AllPreviewSets(ctx, func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error) {
+	resp, err := AllPreviewSets(ctx, client, "appStoreVersionLocalizations", localizationID, func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error) {
 		return client.GetAppStoreVersionLocalizationPreviewSets(ctx, localizationID, asc.NextURL[asc.AppStoreVersionLocalizationPreviewSetsOption](next))
 	})
 	if err != nil {

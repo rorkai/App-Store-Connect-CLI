@@ -274,6 +274,7 @@ func executeCustomPagePreviewUpload(
 		sync:           sync,
 		confirm:        confirm,
 		access: localizationPreviewSetAccess{
+			parent: "appCustomProductPageLocalizations",
 			list: func(ctx context.Context, client *asc.Client, localizationID, next string) (*asc.AppPreviewSetsResponse, error) {
 				return client.GetAppCustomProductPageLocalizationPreviewSets(ctx, localizationID, asc.NextURL[asc.AppCustomProductPageLocalizationPreviewSetsOption](next))
 			},
@@ -295,6 +296,7 @@ func executeCustomPagePreviewUpload(
 }
 
 type localizationPreviewSetAccess struct {
+	parent string // resource type of the localization
 	list   func(ctx context.Context, client *asc.Client, localizationID, next string) (*asc.AppPreviewSetsResponse, error)
 	create func(ctx context.Context, client *asc.Client, localizationID, previewType string) (*asc.AppPreviewSetResponse, error)
 }
@@ -394,7 +396,7 @@ func collectCustomPageMediaFiles(path string) ([]string, error) {
 }
 
 func ensureLocalizationPreviewSet(ctx context.Context, client *asc.Client, access localizationPreviewSetAccess, localizationID, previewType string) (asc.Resource[asc.AppPreviewSetAttributes], bool, error) {
-	resp, err := assets.AllPreviewSets(ctx, func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error) {
+	resp, err := assets.AllPreviewSets(ctx, client, access.parent, localizationID, func(ctx context.Context, next string) (*asc.AppPreviewSetsResponse, error) {
 		return access.list(ctx, client, localizationID, next)
 	})
 	if err != nil {
