@@ -141,6 +141,7 @@ func TestShotsReviewGeneratePreservesWhitespaceApprovalPath(t *testing.T) {
 		"--framed-dir", framedDir,
 		"--output-dir", outputDir,
 		"--approval-path", approvalPath,
+		"--raw-dir", "",
 		"--output", "json",
 	}); err != nil {
 		t.Fatalf("parse error: %v", err)
