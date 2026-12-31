@@ -499,7 +499,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		return finish(err)
 	}
 	if extra := screenshotsListedTwice(inventory, desired); len(extra) > 0 {
-		return finish(screenshotStateConflict(fmt.Errorf("App Store Connect lists the same picture under several IDs: %s", strings.Join(extra, "; "))))
+		return finish(screenshotStateConflict(fmt.Errorf("the set lists one picture under several IDs: %s", strings.Join(extra, "; "))))
 	}
 	if len(current) != len(desired) {
 		return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement ordering")))
