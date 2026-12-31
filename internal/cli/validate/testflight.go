@@ -136,14 +136,23 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 		if err != nil {
 			return fmt.Errorf("validate testflight: failed to fetch beta build localizations: %w", err)
 		}
-		betaBuildLocalizations = make([]validation.BetaBuildLocalization, 0, len(locsResp.Data))
-		for _, loc := range locsResp.Data {
-			attrs := loc.Attributes
-			betaBuildLocalizations = append(betaBuildLocalizations, validation.BetaBuildLocalization{
-				ID:       loc.ID,
-				Locale:   attrs.Locale,
-				WhatsNew: attrs.WhatsNew,
-			})
+		if err := asc.PaginateEach(requestCtx, locsResp, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return client.GetBetaBuildLocalizations(ctx, build.ID, asc.NextURL[asc.BetaBuildLocalizationsOption](nextURL))
+		}, func(page asc.PaginatedResponse) error {
+			typed, ok := page.(*asc.BetaBuildLocalizationsResponse)
+			if !ok {
+				return fmt.Errorf("unexpected beta build localizations response type %T", page)
+			}
+			for _, loc := range typed.Data {
+				betaBuildLocalizations = append(betaBuildLocalizations, validation.BetaBuildLocalization{
+					ID:       loc.ID,
+					Locale:   loc.Attributes.Locale,
+					WhatsNew: loc.Attributes.WhatsNew,
+				})
+			}
+			return nil
+		}); err != nil {
+			return fmt.Errorf("validate testflight: failed to fetch beta build localizations: %w", err)
 		}
 	}
 
