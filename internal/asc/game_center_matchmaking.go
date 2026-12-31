@@ -33,6 +33,8 @@ type GameCenterMatchmakingRuleAttributes struct {
 	Type          string  `json:"type"`
 	Expression    string  `json:"expression"`
 	Weight        float64 `json:"weight,omitempty"`
+
+	api apiAttributes
 }
 
 // GameCenterMatchmakingRuleRelationships describes relationships for matchmaking rules.
@@ -67,7 +69,8 @@ type GameCenterMetricsDataPoint struct {
 
 // GameCenterMetricsDimension represents a metrics dimension entry.
 type GameCenterMetricsDimension struct {
-	Data any `json:"data,omitempty"`
+	Links json.RawMessage `json:"links,omitempty"`
+	Data  any             `json:"data,omitempty"`
 }
 
 // GameCenterMetricsData represents a metrics row.
