@@ -58,8 +58,9 @@ type Credentials struct {
 type ImageSize string
 
 const (
-	ImageSizeFull        ImageSize = "FULL_SIZE"
-	ImageSizeBulletPoint ImageSize = "BULLET_POINT"
+	ImageSizeFull           ImageSize = "FULL_SIZE"
+	ImageSizeUniversalAsset ImageSize = "UNIVERSAL_ASSET"
+	ImageSizeBulletPoint    ImageSize = "BULLET_POINT"
 )
 
 // ImageState is Apple's review state for an uploaded image.
