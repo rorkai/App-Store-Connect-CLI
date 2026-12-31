@@ -577,6 +577,24 @@ func TestReviewDetailsDirectIDMatchingAppWritesAfterOwnershipCheck(t *testing.T)
 	}
 }
 
+// Catches a write to a detail that is not the one of the given version.
+func TestReviewDetailsUpdateChecksTheVersionOfTheDetail(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	for versionID, writes := range map[string]int{"version-1": 1, "version-9": 0} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1", "fields[appStoreReviewDetails]=appStoreVersion", "include=appStoreVersion"), asctest.JSON(http.StatusOK,
+			`{"data":{"type":"appStoreReviewDetails","id":"detail-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`))
+		if writes == 1 {
+			reg.Register(asctest.PATCH("/v1/appStoreReviewDetails/detail-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"notes":"Updated"}}}`))
+		}
+		_, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-update", "--id", "detail-1", "--version-id", versionID, "--notes", "Updated")
+		if (err == nil) != (writes == 1) || len(reg.Requests()) != 1+writes {
+			t.Fatalf("%s: err=%v stderr=%q requests=%d", versionID, err, stderr, len(reg.Requests()))
+		}
+	}
+}
+
 func TestReviewDetailsDirectIDUpdateWithoutSelectedAppWritesOnce(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
