@@ -1861,7 +1861,7 @@ func latestBuildTestFlightBlocker(resp *dashboardResponse) string {
 	label := betaReviewBuildLabel(resp.TestFlight.latestBuild)
 	switch state := strings.ToUpper(strings.TrimSpace(resp.TestFlight.InternalBuildState)); state {
 	case "MISSING_EXPORT_COMPLIANCE":
-		return fmt.Sprintf("Latest %s has no export compliance answer (%s)", label, state)
+		return fmt.Sprintf("TestFlight holds back latest %s because of its export compliance (%s)", label, state)
 	case "PROCESSING_EXCEPTION":
 		return fmt.Sprintf("Latest %s failed TestFlight processing (%s)", label, state)
 	default:
