@@ -1,6 +1,6 @@
 //go:build !windows
 
-package versions
+package shared
 
 import (
 	"errors"
@@ -9,9 +9,9 @@ import (
 	"syscall"
 )
 
-// configurePhasedReleaseCheckProcess runs the check in its own process group so
-// a timeout or cancellation also stops processes the check started.
-func configurePhasedReleaseCheckProcess(command *exec.Cmd) {
+// StopProcessTreeOnCancel runs command in its own process group so a timeout or
+// cancellation also stops the processes it started.
+func StopProcessTreeOnCancel(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Cancel = func() error {
 		err := syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
