@@ -307,7 +307,8 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if openErr != nil {
 		return result, fmt.Errorf("submit review: query open review submissions: %w", openErr)
 	}
-	if opts.DryRun && openSubmission.id != "" && openSubmission.id == opts.WouldReplaceSubmissionID {
+	if opts.DryRun && openSubmission.id != "" && openSubmission.id == opts.WouldReplaceSubmissionID &&
+		openSubmission.state != asc.ReviewSubmissionStateUnresolvedIssues {
 		openSubmission = openReviewSubmission{}
 	}
 	switch openSubmission.state {
