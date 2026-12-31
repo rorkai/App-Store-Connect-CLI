@@ -130,6 +130,6 @@ func hasEmptyListEntry(f *flag.Flag) bool {
 }
 
 func blankFlagError(d *Deps, name string) error {
-	err := WithJSONRecoveryHint(d.InvalidUsageErrorf("--%s must not be empty", name), "Give --"+name+" a value, or leave it out if you do not need it.")
+	err := WithJSONRecoveryHint(d.InvalidUsageErrorf("--%s must not be empty", name), JSONHint("Give --"+name+" a value, or leave it out if you do not need it."))
 	return WithDiagnostic(err, DiagnosticInvalidInput, "--"+name)
 }
