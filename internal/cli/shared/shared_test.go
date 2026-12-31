@@ -2395,6 +2395,28 @@ func TestResolveAuthCredentialsMetadata_FollowsTheKeyRequestsUse(t *testing.T) {
 	}
 }
 
+func TestResolveAuthCredentialsMetadata_KeychainKeyComesBeforeConfigKeyOfTheSameName(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+	t.Setenv("ASC_PROFILE", "")
+	if err := config.SaveAt(configPath, &config.Config{
+		Keys: []config.Credential{{Name: "work", KeyID: "CONFIGKEY", IssuerID: "CONFIGISS", PrivateKeyPath: "/tmp/config.p8"}},
+	}); err != nil {
+		t.Fatalf("config.SaveAt() error: %v", err)
+	}
+	previousList := listCredentialSummariesFn
+	listCredentialSummariesFn = func() ([]auth.Credential, error) {
+		return []auth.Credential{{Name: "work", KeyID: "KEYCHAINKEY", IssuerID: "KEYCHAINISS", Source: "keychain"}}, nil
+	}
+	t.Cleanup(func() { listCredentialSummariesFn = previousList })
+
+	resolved, err := ResolveAuthCredentialsMetadata("work")
+	if err != nil || resolved.KeyID != "KEYCHAINKEY" {
+		t.Fatalf("ResolveAuthCredentialsMetadata() = %+v, %v; want the keychain key that requests use", resolved, err)
+	}
+}
+
 func TestResolveAuthCredentialsMetadata_UsesSelectedProfileMetadata(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("ASC_CONFIG_PATH", configPath)
