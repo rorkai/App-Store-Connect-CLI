@@ -169,8 +169,8 @@ func betaGroupsRows(resp *BetaGroupsResponse) ([]string, [][]string) {
 		rows = append(rows, []string{
 			item.ID,
 			compactWhitespace(item.Attributes.Name),
-			betaGroupBoolCell(item.Attributes, item.Attributes.IsInternalGroup, item.Attributes.isInternalGroupJSON),
-			betaGroupBoolCell(item.Attributes, item.Attributes.PublicLinkEnabled, item.Attributes.publicLinkEnabledJSON),
+			betaGroupBoolCell(item, item.Attributes.IsInternalGroup, item.Attributes.isInternalGroupJSON),
+			betaGroupBoolCell(item, item.Attributes.PublicLinkEnabled, item.Attributes.publicLinkEnabledJSON),
 			item.Attributes.PublicLink,
 		})
 	}
@@ -178,8 +178,8 @@ func betaGroupsRows(resp *BetaGroupsResponse) ([]string, [][]string) {
 }
 
 // betaGroupBoolCell leaves a field blank that Apple's answer did not contain.
-func betaGroupBoolCell(attrs BetaGroupAttributes, value bool, original json.RawMessage) string {
-	if attrs.attributesDecoded && !value && len(original) == 0 {
+func betaGroupBoolCell(group Resource[BetaGroupAttributes], value bool, original json.RawMessage) string {
+	if !value && len(original) == 0 && (group.Attributes.attributesDecoded || group.AttributesOmitted()) {
 		return ""
 	}
 	return fmt.Sprintf("%t", value)

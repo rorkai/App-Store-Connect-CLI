@@ -108,15 +108,6 @@ func formatOptionalInt(value *int) string {
 	return strconv.Itoa(*value)
 }
 
-// formatCountFromOne prints a number that Apple starts at one, such as a
-// rating or a version, and leaves the cell blank when Apple did not send it.
-func formatCountFromOne(value int) string {
-	if value == 0 {
-		return ""
-	}
-	return strconv.Itoa(value)
-}
-
 func formatInt(value int) string {
 	return strconv.Itoa(value)
 }

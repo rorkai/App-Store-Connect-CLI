@@ -25,7 +25,7 @@ func inAppPurchaseVersionsRows(resp *InAppPurchaseVersionsResponse) ([]string, [
 	headers := []string{"ID", "Version", "State"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
-		rows = append(rows, []string{item.ID, formatCountFromOne(item.Attributes.Version), item.Attributes.State})
+		rows = append(rows, []string{item.ID, fmt.Sprintf("%d", item.Attributes.Version), item.Attributes.State})
 	}
 	return headers, rows
 }

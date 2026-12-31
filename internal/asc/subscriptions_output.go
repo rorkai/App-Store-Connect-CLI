@@ -105,7 +105,7 @@ func subscriptionGroupVersionsRows(resp *SubscriptionGroupVersionsResponse) ([]s
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			item.ID,
-			formatCountFromOne(item.Attributes.Version),
+			fmt.Sprintf("%d", item.Attributes.Version),
 			item.Attributes.State,
 		})
 	}
@@ -151,7 +151,7 @@ func subscriptionVersionsRows(resp *SubscriptionVersionsResponse) ([]string, [][
 	headers := []string{"ID", "Version", "State"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
-		rows = append(rows, []string{item.ID, formatCountFromOne(item.Attributes.Version), string(item.Attributes.State)})
+		rows = append(rows, []string{item.ID, fmt.Sprintf("%d", item.Attributes.Version), string(item.Attributes.State)})
 	}
 	return headers, rows
 }

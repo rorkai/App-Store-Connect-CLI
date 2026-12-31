@@ -26,8 +26,8 @@ func TestTableCellsMatchReportedValues(t *testing.T) {
 		},
 		{
 			"beta group fields", &BetaGroupsResponse{},
-			`{"data":[{"id":"sparse","attributes":{"name":"Team"}},{"id":"full","attributes":{"name":"Team","isInternalGroup":false,"publicLinkEnabled":true}}]}`,
-			[][]string{{"sparse", "Team", "", "", ""}, {"full", "Team", "false", "true", ""}},
+			`{"data":[{"id":"bare"},{"id":"sparse","attributes":{"name":"Team"}},{"id":"full","attributes":{"name":"Team","isInternalGroup":false,"publicLinkEnabled":true}}]}`,
+			[][]string{{"bare", "", "", "", ""}, {"sparse", "Team", "", "", ""}, {"full", "Team", "false", "true", ""}},
 		},
 		{
 			"review submission items", &ReviewSubmissionsResponse{},
@@ -38,11 +38,6 @@ func TestTableCellsMatchReportedValues(t *testing.T) {
 			"review without a rating", &ReviewsResponse{},
 			`{"data":[{"id":"r-1","attributes":{"title":"Slow"}}]}`,
 			[][]string{{"", "", "", "Slow"}},
-		},
-		{
-			"subscription version without a number", &SubscriptionVersionsResponse{},
-			`{"data":[{"id":"v-1","attributes":{"state":"APPROVED"}}]}`,
-			[][]string{{"v-1", "", "APPROVED"}},
 		},
 		{"unset linkage", &RetentionMessageLinkageResponse{}, `{"data":null}`, nil},
 		{

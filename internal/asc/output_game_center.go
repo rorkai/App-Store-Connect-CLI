@@ -280,7 +280,7 @@ func gameCenterActivityVersionsRows(resp *GameCenterActivityVersionsResponse) ([
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			item.ID,
-			formatCountFromOne(item.Attributes.Version),
+			fmt.Sprintf("%d", item.Attributes.Version),
 			string(item.Attributes.State),
 			item.Attributes.FallbackURL,
 		})
