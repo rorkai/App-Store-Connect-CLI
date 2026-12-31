@@ -428,10 +428,27 @@ func TestCatalogReapplyKeepsInAppPurchasePriceInEffect(t *testing.T) {
 				"/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"price"}}}}],"links":{}}`,
 			})
 			out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"inAppPurchases":[{"productId":"p","name":"Coins","type":"NON_CONSUMABLE","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"`+startDate+`"}}]}`), "--output", "json")
-			if err != nil || !strings.Contains(out, `"kind":"inAppPurchasePricing","key":"p","id":"iap-1","action":"noop"`) {
+			var receipt asc.CatalogResult
+			if decodeErr := json.Unmarshal([]byte(out), &receipt); err != nil || decodeErr != nil || len(receipt.Items) != 2 || receipt.Items[1].Kind != "inAppPurchasePricing" || receipt.Items[1].Action != "noop" {
 				t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
 			}
 		})
+	}
+}
+
+// The undated initial price must not hide that a later price replaced it.
+func TestCatalogReapplySeesSupersededSubscriptionPrice(t *testing.T) {
+	price := `{"type":"subscriptionPrices","id":"%s","attributes":{"startDate":%s},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"%s"}},"additionalPriceTiers":{"data":[]}}}`
+	server := catalogServer(t, map[string]string{
+		"/v1/apps/app-1/subscriptionGroups":            `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}],"links":{}}`,
+		"/v1/apps/app-1/inAppPurchasesV2":              `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
+		"/v1/subscriptionGroups/group-1/subscriptions": `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`,
+		"/v1/subscriptions/sub-1/pricePoints":          `{"data":[{"type":"subscriptionPricePoints","id":"initial","attributes":{"customerPrice":"9.99"}}],"links":{}}`,
+		"/v1/subscriptions/sub-1/prices":               `{"data":[` + fmt.Sprintf(price, "price-1", "null", "initial") + "," + fmt.Sprintf(price, "price-2", `"2026-10-01"`, "later") + `],"links":{}}`,
+	})
+	out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"2026-10-02"}}]}`), "--output", "json")
+	if err == nil || out != "" || !strings.Contains(err.Error(), "multiple price periods") {
+		t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
 	}
 }
 

@@ -251,6 +251,7 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 	result := pricingComparison{}
 	type currentPrice struct{ date, point string }
 	current := map[string]currentPrice{}
+	inEffect := map[string]currentPrice{}
 	seenPeriods := map[string]bool{}
 	seenTerritories := map[string]bool{}
 	block := func(reason string) {
@@ -287,9 +288,12 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 		if endDate != "" && endDate <= today {
 			return nil
 		}
-		// App Store Connect drops the startDate of a price that is already in effect.
-		inEffect := date == "" && p.StartDate <= today
-		if p.StartDate != "" && date != p.StartDate && !inEffect {
+		if date <= today {
+			if prior, ok := inEffect[territory]; !ok || date > prior.date {
+				inEffect[territory] = currentPrice{date, point}
+			}
+		}
+		if p.StartDate != "" && date != p.StartDate {
 			return nil
 		}
 		if p.StartDate == "" && date > today {
@@ -397,6 +401,14 @@ func comparePricing(ctx context.Context, c *asc.Client, kind, id string, p *pric
 	}
 	if result.exists && p.StartDate > today {
 		block("a scheduled price change must preserve the current schedule")
+	}
+	// App Store Connect drops the startDate of a price that is already in effect.
+	if p.StartDate != "" && p.StartDate <= today {
+		for territory, price := range inEffect {
+			if _, ok := current[territory]; !ok && price.date == "" {
+				current[territory] = price
+			}
+		}
 	}
 	result.matches = baseMatches
 	for territory, point := range points {
