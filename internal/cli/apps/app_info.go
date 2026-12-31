@@ -1280,19 +1280,27 @@ const appInfoWhatsNewHint = "App Store Connect takes no What's New on an app's f
 // refused What's New: App Store Connect answers both with STATE_ERROR. It
 // returns "" when neither explains err.
 func appInfoEditRecovery(ctx context.Context, client *asc.Client, appID string, version asc.Resource[asc.AppStoreVersionAttributes], err error) (string, shared.JSONHint) {
-	current := shared.LocalizationVersion{
-		ID:            version.ID,
-		VersionString: version.Attributes.VersionString,
-		Platform:      string(version.Attributes.Platform),
-		State:         shared.LocalizationVersionState(version.Attributes),
-	}
-	if appID != "" && current.State != "" && shared.IsLocalizationStateConflict(err) {
-		if rows, readErr := shared.AppLocalizationVersions(ctx, client, appID, current.Platform); readErr == nil {
-			line, hint, ok := shared.NotEditableVersionLocalizationFacts(appID, current, rows, func(editable shared.LocalizationVersion) (string, shared.JSONHint) {
-				return fmt.Sprintf("Version %s (%s) is editable: retry with --version-id %q.", editable.VersionString, editable.State, editable.ID),
-					"Choose the editable version and retry with --version-id VERSION_ID."
-			})
-			if ok {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if ok && shared.IsLocalizationStateConflict(err) && !strings.HasPrefix(apiErr.Code, "STATE_ERROR.DUPLICATE_NAME") {
+		// The state may have changed since version was read.
+		if resp, readErr := client.GetAppStoreVersion(ctx, version.ID, asc.WithAppStoreVersionInclude([]string{"app"})); readErr == nil {
+			version = resp.Data
+			if ownerAppID, ownerErr := asc.AppStoreVersionAppID(resp); ownerErr == nil {
+				appID = ownerAppID
+			}
+		}
+		current := shared.LocalizationVersion{
+			ID:            version.ID,
+			VersionString: version.Attributes.VersionString,
+			Platform:      string(version.Attributes.Platform),
+			State:         shared.LocalizationVersionState(version.Attributes),
+		}
+		if appID != "" && current.State != "" && !slices.Contains(shared.LocalizationEditableVersionStates, current.State) {
+			if rows, readErr := shared.AppLocalizationVersions(ctx, client, appID, current.Platform); readErr == nil {
+				line, hint, _ := shared.NotEditableVersionLocalizationFacts(appID, current, rows, func(editable shared.LocalizationVersion) (string, shared.JSONHint) {
+					return fmt.Sprintf("Version %s (%s) is editable: retry with --version-id %q.", editable.VersionString, editable.State, editable.ID),
+						"Choose the editable version and retry with --version-id VERSION_ID."
+				})
 				return line, hint
 			}
 		}

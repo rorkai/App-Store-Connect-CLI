@@ -13,7 +13,7 @@ func requiredFieldChecks(primaryLocale string, versionString string, firstVersio
 	if normalizedState != "" && !isEditableVersionState(normalizedState) {
 		remediation := "Use an editable version state before submission"
 		if normalizedState == "WAITING_FOR_REVIEW" || normalizedState == "IN_REVIEW" {
-			remediation = "This version is already submitted; follow its review with `asc review status --app APP_ID`"
+			remediation = "This version is already submitted; follow its review with `asc review status --app APP_ID --version-id VERSION_ID`"
 		}
 		checks = append(checks, CheckResult{
 			ID:          "version.state.editable",
