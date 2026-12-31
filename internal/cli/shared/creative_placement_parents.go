@@ -110,7 +110,9 @@ type placementAssetFilters map[string]string
 // listParent selects the parent of a placement list. On the canonical list,
 // --image-id or --video-id alone selects the asset; next to a localization
 // parent each narrows that localization's placements to comma-separated assets.
-func (p placementParents) listParent(next bool) (placementParent, string, placementAssetFilters, error) {
+// With version, the parent is every localization of a version, so the returned
+// ID is empty and no other localization parent is allowed.
+func (p placementParents) listParent(next, version bool) (placementParent, string, placementAssetFilters, error) {
 	var empty error
 	p.fs.Visit(func(f *flag.Flag) {
 		for i, parent := range p.options {
@@ -142,6 +144,10 @@ func (p placementParents) listParent(next bool) (placementParent, string, placem
 	}
 	required := errors.New("supply exactly one of " + p.choices(", "))
 	switch {
+	case version && len(owners) > 0:
+		name := p.options[owners[0]].flag
+		return placementParent{}, "", nil, WithDiagnostic(fmt.Errorf("--%s cannot be combined with --app, --version, --version-id, --platform, or --locale", name), DiagnosticConflictingInput, "--"+name)
+	case version:
 	case len(owners) > 1:
 		return placementParent{}, "", nil, WithDiagnostic(required, DiagnosticConflictingInput, "")
 	case len(owners) == 0 && len(assets) > 1:
@@ -150,11 +156,14 @@ func (p placementParents) listParent(next bool) (placementParent, string, placem
 		if next {
 			return placementParent{}, "", nil, nil
 		}
-		return placementParent{}, "", nil, WithDiagnostic(required, DiagnosticRequiredInputMissing, "")
+		return placementParent{}, "", nil, WithDiagnostic(fmt.Errorf("%w; for a whole version use --version-id, or --app with --version", required), DiagnosticRequiredInputMissing, "")
 	case len(owners) == 0:
 		return p.options[assets[0]], strings.TrimSpace(*p.ids[assets[0]]), nil, nil
 	}
-	parent, id := p.options[owners[0]], strings.TrimSpace(*p.ids[owners[0]])
+	parent, id := versionLocalizationParent, ""
+	if !version {
+		parent, id = p.options[owners[0]], strings.TrimSpace(*p.ids[owners[0]])
+	}
 	filters := placementAssetFilters{}
 	for _, i := range assets {
 		asset := p.options[i]
@@ -188,11 +197,15 @@ func firstSetFlag(fs *flag.FlagSet, names ...string) string {
 
 const canonicalPlacementsListHelp = `List asset placements by their parent: a version, custom product page, in-app event, or product page optimization treatment localization, a retention message version, or an Asset Library image or video ("where is this asset placed").
 
-Supply exactly one parent flag. --image-id or --video-id next to a localization parent narrows that localization's placements to those assets and takes comma-separated IDs; both may be given. --version-localization, --custom-page-localization, --treatment-localization, and --event-localization filter by other localizations and are rejected next to their own parent flag. A retention message version has at most one placement, so it accepts only --include and the included-field flags. JSON preserves Apple's full envelope and included media; empty data means no matching asset is placed. Filter and sort flags cannot be combined with --next.
+Supply exactly one parent flag, or select a whole App Store version with --version-id, or with --app and --version. For a version every localization is read, every page of it, and the output is grouped by locale: JSON has a localizations array whose entries hold Apple's placement resources in placements, and the included media in included. --locale limits it to one localization. The placement filters, --sort, --image-id, --video-id, and --include work the same way there; --limit and --next do not apply.
+
+--image-id or --video-id next to a localization parent narrows that localization's placements to those assets and takes comma-separated IDs; both may be given. --version-localization, --custom-page-localization, --treatment-localization, and --event-localization filter by other localizations and are rejected next to their own parent flag. A retention message version has at most one placement, so it accepts only --include and the included-field flags. JSON preserves Apple's full envelope and included media; empty data means no matching asset is placed. Filter and sort flags cannot be combined with --next.
 
 Examples:
   asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-type PRODUCT_PAGE_HEADER_ASSET
   asc asset-library placements list --version-localization-id LOCALIZATION_ID --include image,video --paginate
+  asc asset-library placements list --app APP_ID --version 1.2.3
+  asc asset-library placements list --version-id VERSION_ID --locale en-US --state INVALID
   asc asset-library placements list --custom-page-localization-id LOCALIZATION_ID --state INVALID --sort -lastModifiedDate
   asc asset-library placements list --event-localization-id LOCALIZATION_ID --placement-type EVENT_CARD_ASSET
   asc asset-library placements list --retention-message-version-id VERSION_ID --include image

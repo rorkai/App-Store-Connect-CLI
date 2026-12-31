@@ -90,6 +90,11 @@ func TestCreativePlacementsUsage(t *testing.T) {
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--placement-id", "place"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--version-localization-id", "loc", "--video-id", "vid"},
 		{"--version-localization-id", "loc", "--image-id", ""},
+		{"--version-id", "ver", "--version-localization-id", "loc"},
+		{"--version-id", "ver", "--version-localization", "loc"},
+		{"--version-id", "ver", "--locale", ""},
+		{"--version-id", "ver", "--limit", "5"},
+		{"--app", "1", "--locale", "en-US"},
 		{"--version-localization-id", "loc", "--video-id", " "},
 		{"--image-id", "img", "--version-localization-id", ""},
 		{"--version-localization-id", ""},
@@ -362,6 +367,44 @@ func TestCreativePlacementViewUsage(t *testing.T) {
 			_, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), full...)
 			if !isUsageClassError(err) || !strings.Contains(stderr, "asset-library placements view: ") {
 				t.Fatalf("expected usage before auth, got %v %q", err, stderr)
+			}
+		})
+	}
+}
+
+func TestPlacementListReadsAWholeVersion(t *testing.T) {
+	const (
+		english = `{"type":"appAssetLibraryPlacements","id":"p-en","attributes":{"mediaType":"IMAGE","placementType":"APP_SCREENSHOT","state":"ACTIVE","future":1}}`
+		second  = `{"type":"appAssetLibraryPlacements","id":"p-en-2","attributes":{"mediaType":"IMAGE","placementType":"APP_SCREENSHOT","state":"ACTIVE"}}`
+		image   = `{"type":"appAssetLibraryImages","id":"img"}`
+	)
+	for _, tc := range []struct {
+		name, output string
+		args         []string
+		want         []string
+	}{
+		{"every locale", "json", nil, []string{`{"versionId":"ver","localizations":[{"locale":"de-DE","versionLocalizationId":"loc-de","placements":[]},{"locale":"en-US","versionLocalizationId":"loc-en","placements":[` + english + `,` + second + `],"included":[` + image + `]}]}`}},
+		{"one locale", "json", []string{"--locale", "de-DE"}, []string{`{"versionId":"ver","localizations":[{"locale":"de-DE","versionLocalizationId":"loc-de","placements":[]}]}`}},
+		{"table", "table", nil, []string{"Locale", "de-DE", "p-en-2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/1/appStoreVersions", "filter[versionString]=1.2.3", "filter[platform]=IOS", "limit=10"), asctest.JSON(200, `{"data":[{"type":"appStoreVersions","id":"ver","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{}}`))
+			reg.Register(asctest.GET("/v1/appStoreVersions/ver/appStoreVersionLocalizations", "limit=200"), asctest.JSON(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}},{"type":"appStoreVersionLocalizations","id":"loc-de","attributes":{"locale":"de-DE"}}],"links":{}}`))
+			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-de/placements", "filter[state]=ACTIVE", "include=image", "limit=200"), asctest.JSON(200, `{"data":[],"links":{}}`))
+			if tc.args == nil {
+				reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-en/placements", "filter[state]=ACTIVE", "include=image", "limit=200"), asctest.JSON(200, `{"data":[`+english+`],"included":[`+image+`],"links":{"next":"https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/loc-en/placements?cursor=2"}}`))
+				reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-en/placements", "cursor=2"), asctest.JSON(200, `{"data":[`+second+`],"links":{}}`))
+			}
+			args := append([]string{"asset-library", "placements", "list", "--app", "1", "--version", "1.2.3", "--state", "ACTIVE", "--include", "image", "--output", tc.output}, tc.args...)
+			stdout, stderr, err := runCreativePlacementsFor(t, reg, args...)
+			if err != nil || stderr != "" {
+				t.Fatalf("error=%v stderr=%q", err, stderr)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(stdout, want) {
+					t.Fatalf("stdout = %s, want %s", stdout, want)
+				}
 			}
 		})
 	}
