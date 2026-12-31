@@ -488,6 +488,16 @@ func (a GameCenterActivityAttributes) MarshalJSON() ([]byte, error) {
 	return a.api.marshal(alias(a))
 }
 
+func (a *GameCenterMatchmakingRuleAttributes) UnmarshalJSON(data []byte) error {
+	type alias GameCenterMatchmakingRuleAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a GameCenterMatchmakingRuleAttributes) MarshalJSON() ([]byte, error) {
+	type alias GameCenterMatchmakingRuleAttributes
+	return a.api.marshal(alias(a))
+}
+
 func (a *GameCenterAppVersionAttributes) UnmarshalJSON(data []byte) error {
 	type alias GameCenterAppVersionAttributes
 	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
