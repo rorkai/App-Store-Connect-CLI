@@ -27,9 +27,12 @@ type reviewSubmitResult struct {
 	SubmittedDate    string `json:"submittedDate,omitempty"`
 	AlreadySubmitted bool   `json:"alreadySubmitted,omitempty"`
 	// ReplacedSubmissionID is the submission --replace-in-review canceled.
-	ReplacedSubmissionID string                           `json:"replacedSubmissionId,omitempty"`
-	WouldSubmit          bool                             `json:"wouldSubmit,omitempty"`
-	BuildAttachment      *submitcli.BuildAttachmentResult `json:"buildAttachment,omitempty"`
+	ReplacedSubmissionID string `json:"replacedSubmissionId,omitempty"`
+	// WouldReplaceSubmissionID is the submission --replace-in-review would
+	// cancel, with --dry-run.
+	WouldReplaceSubmissionID string                           `json:"wouldReplaceSubmissionId,omitempty"`
+	WouldSubmit              bool                             `json:"wouldSubmit,omitempty"`
+	BuildAttachment          *submitcli.BuildAttachmentResult `json:"buildAttachment,omitempty"`
 	// ReviewItems lists every item submitted (or, with --dry-run, to be
 	// submitted) to App Review, the version first.
 	ReviewItems []asc.ReviewSubmissionReceiptItem `json:"reviewItems,omitempty"`
@@ -46,7 +49,7 @@ func newReviewSubmitCommand(d *shared.Deps) *ffcli.Command {
 	build := builds.BindVersionBuildSelectorWith(d, fs)
 	confirm := fs.Bool("confirm", false, "Confirm submission (required unless --dry-run)")
 	dryRun := fs.Bool("dry-run", false, "Preview the review submission flow without mutating")
-	replaceInReview := fs.Bool("replace-in-review", false, "Cancel the submission that already holds the version in review with another build, wait for the cancel, then submit (requires --confirm)")
+	replaceInReview := fs.Bool("replace-in-review", false, "Cancel the submission that already holds the version in review with another build, wait for the cancel, then submit (requires --confirm, or --dry-run to preview)")
 	subscriptionIDs := shared.BindRepeatableResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or name to stage and submit with the version (repeatable)")
 	subscriptionGroupIDs := shared.BindRepeatableResourceIDFlag(fs, "subscription-group-id", "subscriptionGroups", "Subscription group ID or reference name to stage and submit with the version (repeatable)")
 	output := d.BindOutputFlags(fs)
@@ -77,7 +80,9 @@ the command stops without changing anything and names the rerun with
 10 minutes until it is no longer CANCELING, then submits the selected build;
 the receipt names the canceled submission in replacedSubmissionId. It cancels
 nothing when that submission also holds other review items, such as in-app
-purchases or in-app events, because canceling would withdraw them too.
+purchases or in-app events, because canceling would withdraw them too. With
+--dry-run it makes the same checks, changes nothing, and names the submission
+it would cancel in wouldReplaceSubmissionId.
 
 When the version is already in a draft review submission that also holds
 subscription or subscription group versions (for example staged with
@@ -101,6 +106,7 @@ Examples:
   asc review submit --app "123456789" --version-id "VERSION_ID" --build-id "BUILD_ID" --dry-run
   asc review submit --app "123456789" --version "1.2.3" --build-id "BUILD_ID" --subscription-id "SUB_ID" --confirm
   asc review submit --app "123456789" --version "1.2.3" --build-id "BUILD_ID" --subscription-group-id "GROUP_ID" --dry-run
+  asc review submit --app "123456789" --version-id "VERSION_ID" --build-id "BUILD_ID" --replace-in-review --dry-run
   asc review submit --app "123456789" --version-id "VERSION_ID" --build-id "BUILD_ID" --replace-in-review --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -123,9 +129,6 @@ Examples:
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
-			}
-			if *replaceInReview && *dryRun {
-				return shared.WithDiagnostic(d.InvalidUsageError("--replace-in-review cannot be combined with --dry-run"), shared.DiagnosticConflictingInput, "--replace-in-review")
 			}
 
 			visited := map[string]bool{}
@@ -317,8 +320,20 @@ Examples:
 					replacementChecked = true
 					return preflight()
 				}
-				if err := cancelSubmissionForReplace(ctx, d, client, holder.ID, resolvedVersionID, checkReplacement); err != nil {
+				if err := cancelSubmissionForReplace(ctx, d, client, holder.ID, resolvedVersionID, *dryRun, checkReplacement); err != nil {
 					return fmt.Errorf("review submit: %w", err)
+				}
+				if *dryRun {
+					return printReviewSubmitResult(d, reviewSubmitResult{
+						AppID:                    resolvedAppID,
+						Version:                  versionString,
+						VersionID:                resolvedVersionID,
+						BuildID:                  buildID,
+						Platform:                 effectivePlatform,
+						DryRun:                   true,
+						WouldReplaceSubmissionID: holder.ID,
+						WouldSubmit:              true,
+					}, *output.Output, *output.Pretty)
 				}
 				result, err = submitOnce(true)
 				if err != nil {
