@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -515,10 +516,12 @@ func IsMissingResourceOfType(err error, resourceType string) bool {
 	if !ok || apiErr == nil || apiErr.StatusCode != http.StatusNotFound {
 		return false
 	}
-	detail := strings.ToLower(strings.TrimSpace(apiErr.Detail))
-	if detail == "" {
-		return false
-	}
+	return detailNamesMissingResource(apiErr.Detail, resourceType)
+}
+
+// detailNamesMissingResource matches a lowercase resourceType in one detail.
+func detailNamesMissingResource(detail, resourceType string) bool {
+	detail = strings.ToLower(detail)
 	// "There is no resource of type 'appAvailabilities' with id '123'"
 	if strings.Contains(detail, "no resource of type '"+resourceType+"'") {
 		return true
@@ -531,5 +534,14 @@ func IsMissingResourceOfType(err error, resourceType string) bool {
 // that does not name that parent as the missing resource. A 404 that names it
 // means the given ID does not exist, so the list must not be shown as empty.
 func IsNotFoundWithParent(err error, parentType ResourceType) bool {
-	return IsNotFound(err) && !IsMissingResourceOfType(err, string(parentType))
+	if !IsNotFound(err) {
+		return false
+	}
+	apiErr, ok := errors.AsType[*APIError](err)
+	if !ok || apiErr == nil {
+		return true
+	}
+	return !slices.ContainsFunc(append([]string{apiErr.Detail}, apiErr.AllDetails...), func(detail string) bool {
+		return detailNamesMissingResource(detail, strings.ToLower(string(parentType)))
+	})
 }
