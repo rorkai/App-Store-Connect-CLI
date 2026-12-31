@@ -82,7 +82,7 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 		{
 			name:             "custom page screenshots empty directory",
 			args:             customScreenshots(emptyDir),
-			wantStderrPrefix: "Error: custom-pages localizations screenshot-sets upload: no files found in \"" + emptyDir + "\"\n",
+			wantStderrPrefix: "Error: custom-pages localizations screenshot-sets upload: no files found in \"" + emptyDir + "\"\nHint: The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot.",
 			wantDiagnosis:    shared.DiagnosticFileNotFound,
 			wantParameter:    "--path",
 		},
@@ -96,7 +96,7 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 		{
 			name:             "treatment screenshots missing path",
 			args:             treatmentScreenshots(missing),
-			wantStderrPrefix: "Error: experiments treatments localizations screenshot-sets upload: " + lstatErr.Error() + "\n",
+			wantStderrPrefix: "Error: experiments treatments localizations screenshot-sets upload: " + lstatErr.Error() + "\nHint: Check that --path exists",
 			wantDiagnosis:    shared.DiagnosticFileNotFound,
 			wantParameter:    "--path",
 		},

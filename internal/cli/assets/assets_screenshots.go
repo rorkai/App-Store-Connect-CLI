@@ -330,7 +330,7 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 		return zero, invalidDeviceTypeError(err)
 	}
 	apiDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(displayType)
-	files, err := CollectAssetFiles(trimmedPath)
+	files, err := collectScreenshotSetFiles(trimmedPath)
 	if err != nil {
 		return zero, ClassifyMediaInputError(err, "--path")
 	}
