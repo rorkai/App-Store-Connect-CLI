@@ -146,11 +146,13 @@ func readBuildBetaGroupStateDiagnostics(
 	defer cancel()
 
 	lines := make([]string, 0, 4)
+	encryptionUnanswered := false
 	if build, err := client.GetBuild(diagnosticCtx, buildID); err == nil && build != nil {
 		if summary := formatCurrentBuildState(build.Data.Attributes); summary != "" {
 			lines = append(lines, summary)
 		}
 		lines = append(lines, buildStateGuidance(buildID, build.Data.Attributes)...)
+		encryptionUnanswered = build.Data.Attributes.UsesNonExemptEncryption == nil
 	}
 
 	if includesExternal {
@@ -166,7 +168,11 @@ func readBuildBetaGroupStateDiagnostics(
 				}
 			}
 		}
-	} else if detail, err := client.GetBuildBuildBetaDetail(diagnosticCtx, buildID); err == nil && detail != nil {
+	} else if encryptionUnanswered {
+		detail, err := client.GetBuildBuildBetaDetail(diagnosticCtx, buildID)
+		if err != nil || detail == nil {
+			return lines
+		}
 		if state := strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.InternalBuildState)); state != "" {
 			lines = append(lines, "Current internal beta state: internalBuildState="+state)
 			if state == "MISSING_EXPORT_COMPLIANCE" {

@@ -667,14 +667,13 @@ func TestBuildsAddGroupsDiagnosticReadFailurePreserves422(t *testing.T) {
 		groups(addGroupsInternalGroupsBody).
 		build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"VALID","expired":false,"usesNonExemptEncryption":false}}}`).
 		post(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"STATE_ERROR.ENTITY_STATE_INVALID","detail":"The build is not ready."}]}`).
-		build(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"Unavailable."}]}`).
-		detail(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"Unavailable."}]}`)
+		build(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"Unavailable."}]}`)
 	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
 	if runErr == nil {
 		t.Fatal("expected HTTP 422 failure")
 	}
-	if fixture.postCount() != 1 || fixture.buildReads() != 2 || fixture.detailReads() != 1 {
-		t.Fatalf("requests = %v, want one preflight build read, one POST, and one diagnostic build and detail read", fixture.requests())
+	if fixture.postCount() != 1 || fixture.buildReads() != 2 || fixture.detailReads() != 0 {
+		t.Fatalf("requests = %v, want one preflight build read, one POST, and one diagnostic build read", fixture.requests())
 	}
 	if rootcmd.ExitCodeFromError(runErr) != rootcmd.HTTPStatusToExitCode(http.StatusUnprocessableEntity) {
 		t.Fatalf("exit code = %d, want original HTTP 422 mapping (stderr=%q)", rootcmd.ExitCodeFromError(runErr), stderr)

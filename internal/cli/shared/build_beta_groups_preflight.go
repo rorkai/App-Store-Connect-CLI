@@ -270,7 +270,9 @@ func missingInternalExportCompliance(ctx context.Context, client buildBetaDetail
 	if attributes.UsesNonExemptEncryption != nil || !slices.ContainsFunc(plan.GroupsToAdd, func(group ResolvedBetaGroup) bool { return !group.HasAccessToAllBuilds }) {
 		return buildBetaGroupPrecondition{}, false
 	}
-	detail, err := client.GetBuildBuildBetaDetail(ctx, buildID)
+	readCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	detail, err := client.GetBuildBuildBetaDetail(readCtx, buildID)
 	if err != nil || detail == nil || !strings.EqualFold(strings.TrimSpace(detail.Data.Attributes.InternalBuildState), externalBetaStateMissingExportCompliance) {
 		return buildBetaGroupPrecondition{}, false
 	}
