@@ -496,7 +496,7 @@ func judgeCapabilityRequestAnswer(page *capabilityRequestPage, final *url.URL, b
 	if !strings.HasPrefix(final.Path, "/contact/") {
 		return unknown
 	}
-	document, err := html.Parse(bytes.NewReader(body))
+	document, err := parseCapabilityRequestHTML(body)
 	if err != nil {
 		return unknown
 	}

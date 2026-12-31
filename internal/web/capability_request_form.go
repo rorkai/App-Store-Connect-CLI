@@ -73,9 +73,14 @@ type capabilityRequestBlock struct {
 	used  bool
 }
 
+// parseCapabilityRequestHTML reads bytes that are not UTF-8 as U+FFFD, as a
+// browser does.
+func parseCapabilityRequestHTML(body []byte) (*html.Node, error) {
+	return html.Parse(bytes.NewReader(bytes.ToValidUTF8(body, []byte("\uFFFD"))))
+}
+
 func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityRequestPage, error) {
-	// A browser also reads bytes that are not UTF-8 as U+FFFD.
-	document, err := html.Parse(bytes.NewReader(bytes.ToValidUTF8(body, []byte("\uFFFD"))))
+	document, err := parseCapabilityRequestHTML(body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse Apple's request form: %w", err)
 	}

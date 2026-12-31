@@ -142,8 +142,8 @@ func newWebCapabilityRequestsSubmitCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Send one of Apple's capability request forms as the signed-in Account Holder.
 Sending it accepts the terms the form shows; read them with ` + "`view`" + ` first.
 
-The request is for the team of your web session, unless --developer-team names
-another one. ` + "`--dry-run`" + ` shows which team that is, as ` + "`teamId`" + `.
+The request is for the team of your web session, or for the only team the form
+offers. ` + "`--dry-run`" + ` shows it as ` + "`teamId`" + `; --developer-team sets it.
 
 --answers is a JSON object of field names to a string, or to a list of strings
 for a field with ` + "`multiple`" + ` true. Options are given by their value.
