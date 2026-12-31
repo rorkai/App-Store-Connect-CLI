@@ -596,3 +596,53 @@ func TestTestersImportRefusesNewNonTeamTesterInInternalGroup(t *testing.T) {
 		})
 	}
 }
+
+func TestTestersCSVKeepsGroupNamesWithSemicolonsApart(t *testing.T) {
+	groups := asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"both","attributes":{"name":"QA;US"}},{"type":"betaGroups","id":"g-qa","attributes":{"name":"QA"}},{"type":"betaGroups","id":"g-us","attributes":{"name":"US"}},{"type":"betaGroups","id":"beta","attributes":{"name":"Beta"}}]}`)
+	dir := t.TempDir()
+	exported := filepath.Join(dir, "exported.csv")
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), groups)
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"one@example.com"}},{"type":"betaTesters","id":"t2","attributes":{"email":"two@example.com"}}]}`))
+	for group, tester := range map[string]string{"both": "t1", "beta": "t1", "g-qa": "t2", "g-us": "t2"} {
+		reg.Register(asctest.GET("/v1/betaGroups/"+group+"/betaTesters", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaTesters","id":"`+tester+`"}]}`))
+	}
+	if _, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "export", "--app", "a1", "--include-groups", "--output", exported); err != nil {
+		t.Fatalf("export: stderr=%s err=%v", stderr, err)
+	}
+	older := filepath.Join(dir, "older.csv")
+	if err := os.WriteFile(older, []byte("email,groups\none@example.com,QA;US;Beta\ntwo@example.com,Beta;QA\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, input                string
+		membersOfOne, membersOfTwo []string
+		failed                     int
+	}{
+		{name: "exported file changes nothing", input: exported, membersOfOne: []string{"both", "beta"}, membersOfTwo: []string{"g-qa", "g-us"}},
+		{name: "older file is not split", input: older, membersOfTwo: []string{"beta", "g-qa"}, failed: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), groups)
+			emails := "one@example.com,two@example.com"
+			if tc.failed > 0 {
+				emails = "two@example.com"
+			}
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]="+emails, "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"one@example.com"}},{"type":"betaTesters","id":"t2","attributes":{"email":"two@example.com"}}]}`))
+			for id, members := range map[string][]string{"t1": tc.membersOfOne, "t2": tc.membersOfTwo} {
+				if members != nil {
+					reg.Register(asctest.GET("/v1/betaTesters/"+id+"/relationships/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"`+strings.Join(members, `"},{"type":"betaGroups","id":"`)+`"}]}`))
+				}
+			}
+			stdout, stderr, _ := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "a1", "--input", tc.input, "--confirm")
+			var out asc.BetaTestersImportSummary
+			if err := json.Unmarshal([]byte(stdout), &out); err != nil || out.Updated != 0 || out.Failed != tc.failed {
+				t.Fatalf("stdout=%s stderr=%s err=%v", stdout, stderr, err)
+			}
+			if tc.failed > 0 && !strings.Contains(out.Failures[0].Error, "ID is both") {
+				t.Fatalf("failure must name the group ID: %+v", out.Failures)
+			}
+		})
+	}
+}

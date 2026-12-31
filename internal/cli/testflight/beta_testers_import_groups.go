@@ -45,6 +45,14 @@ func planBetaTesterImportGroups(resolver *betaGroupResolver, rows []betaTestersC
 		if row.failure != "" {
 			continue
 		}
+		if id, name := resolver.semicolonGroupIn(row.groupList); id != "" {
+			row.failure = fmt.Sprintf("the groups value %q can mean the group named %q or several groups; write the group IDs instead (that group's ID is %s)", row.groupList, name, id)
+			if !continueOnError {
+				rows = rows[:i+1]
+				break
+			}
+			continue
+		}
 		if row.wholeGroup != "" {
 			if _, err := resolver.Resolve(row.wholeGroup); !errors.Is(err, errBetaGroupNotFound) {
 				row.groups = []string{row.wholeGroup}
