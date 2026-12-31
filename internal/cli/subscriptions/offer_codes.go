@@ -9,6 +9,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/offercodes"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -232,7 +233,11 @@ func newSubscriptionsOfferCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 	offerDuration := fs.String("offer-duration", "", "Offer duration: "+strings.Join(subscriptionOfferDurationValues, ", "))
 	offerMode := fs.String("offer-mode", "", "Offer mode: "+strings.Join(subscriptionOfferModeValues, ", "))
 	numberOfPeriods := fs.Int("number-of-periods", 0, "Number of periods (required)")
-	prices := shared.OnceCSVFlag(fs, "prices", "", "Offer code prices (required): TERRITORY entries for FREE_TRIAL or TERRITORY:PRICE_POINT_ID entries for paid modes; territory accepts alpha-2, alpha-3, or exact English country name")
+	prices := shared.OnceCSVFlag(fs, "prices", "", "Offer code prices (required unless --all-territories): TERRITORY entries for FREE_TRIAL or TERRITORY:PRICE_POINT_ID entries for paid modes; territory accepts alpha-2, alpha-3, or exact English country name")
+	allTerritories := fs.Bool("all-territories", false, "Offer the code in every territory where the subscription is sold; paid modes also need --price and --price-territory")
+	price := fs.String("price", "", "Offer price in --price-territory; other territories get Apple's equal price (requires --all-territories)")
+	priceTerritory := fs.String("price-territory", "", "Territory of --price (accepts alpha-2, alpha-3, or exact English country name)")
+	dryRun := fs.Bool("dry-run", false, "Print the territories and prices without creating the offer code")
 	var autoRenewEnabled shared.OptionalBool
 	fs.Var(&autoRenewEnabled, "auto-renew-enabled", "Enable auto-renew: true or false")
 	targetPlanType := d.BindTargetSubscriptionPlanTypeFlag(fs)
@@ -244,7 +249,15 @@ func newSubscriptionsOfferCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Create an offer code.",
 		LongHelp: `Create an offer code.
 
+The offer covers only the territories in --prices. Use --all-territories for
+every territory where the subscription is sold. A paid offer then takes --price
+in --price-territory; the other territories get Apple's equal price point, which
+is rounded per territory and not an exact share of each regular price. If Apple
+lists no equal price for a sale territory, nothing is created.
+
 Examples:
+  asc subscriptions offer-codes create --subscription-id "SUB_ID" --name "SPRING" --offer-eligibility STACK_WITH_INTRO_OFFERS --customer-eligibilities NEW --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1 --all-territories
+  asc subscriptions offer-codes create --subscription-id "SUB_ID" --name "SPRING" --offer-eligibility STACK_WITH_INTRO_OFFERS --customer-eligibilities NEW --offer-duration ONE_MONTH --offer-mode PAY_AS_YOU_GO --number-of-periods 1 --price "4.79" --price-territory "Italy" --all-territories --dry-run
   asc subscriptions offer-codes create --subscription-id "SUB_ID" --name "SPRING" --offer-eligibility STACK_WITH_INTRO_OFFERS --customer-eligibilities NEW --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1 --prices "US"
   asc subscriptions offer-codes create --subscription-id "SUB_ID" --name "SPRING" --offer-eligibility STACK_WITH_INTRO_OFFERS --customer-eligibilities NEW --offer-duration ONE_MONTH --offer-mode PAY_AS_YOU_GO --number-of-periods 1 --prices "US:PRICE_POINT_ID"
   asc subscriptions offer-codes create --subscription-id "SUB_ID" --name "SPRING" --offer-eligibility STACK_WITH_INTRO_OFFERS --customer-eligibilities NEW --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1 --prices "US" --target-subscription-plan-type MONTHLY`,
@@ -290,27 +303,102 @@ Examples:
 				return requiredPositiveIntegerUsageError(fs, "number-of-periods")
 			}
 
-			priceEntries, err := parseSubscriptionOfferCodePrices(*prices, mode)
-			if err != nil {
-				return d.UsageErr(err)
-			}
-			if len(priceEntries) == 0 {
-				return d.RequiredFlag("--prices")
+			offerPrice := strings.TrimSpace(*price)
+			offerPriceTerritory := strings.TrimSpace(*priceTerritory)
+			var priceEntries []asc.SubscriptionOfferCodePrice
+			if *allTerritories {
+				if shared.FlagProvided(fs, "prices") {
+					return shared.WithDiagnostic(d.UsageError("--prices and --all-territories are mutually exclusive"), shared.DiagnosticConflictingInput, "--all-territories")
+				}
+				if mode == asc.SubscriptionOfferModeFreeTrial {
+					for _, name := range []string{"price", "price-territory"} {
+						if shared.FlagProvided(fs, name) {
+							return shared.WithDiagnostic(d.UsageError("--"+name+" cannot be used with --offer-mode FREE_TRIAL"), shared.DiagnosticConflictingInput, "--"+name)
+						}
+					}
+				} else {
+					if offerPrice == "" {
+						return d.RequiredFlagError("--price", "--price is required with --all-territories when --offer-mode is "+string(mode))
+					}
+					if err := shared.ValidateFinitePriceFlag("--price", offerPrice); err != nil {
+						return d.UsageErr(err)
+					}
+					if offerPriceTerritory == "" {
+						return d.RequiredFlagError("--price-territory", "--price-territory is required with --price")
+					}
+					offerPriceTerritory, err = ascterritory.Normalize(offerPriceTerritory)
+					if err != nil {
+						return d.UsageErr(shared.TerritoryFlagError("--price-territory", err))
+					}
+				}
+			} else {
+				for _, name := range []string{"price", "price-territory"} {
+					if shared.FlagProvided(fs, name) {
+						return d.MissingUsageError("--" + name + " requires --all-territories; for single territories pass TERRITORY:PRICE_POINT_ID in --prices")
+					}
+				}
+				priceEntries, err = parseSubscriptionOfferCodePrices(*prices, mode)
+				if err != nil {
+					return d.UsageErr(err)
+				}
+				if len(priceEntries) == 0 {
+					return d.RequiredFlagError("--prices", "--prices is required (or --all-territories)")
+				}
 			}
 
 			planType, err := targetPlanType()
 			if err != nil {
 				return err
 			}
+			if *allTerritories && offerPrice != "" && planType == asc.SubscriptionPlanTypeMonthly {
+				return shared.WithDiagnostic(d.UsageError("--price does not support --target-subscription-plan-type MONTHLY; pass TERRITORY:PRICE_POINT_ID entries in --prices"), shared.DiagnosticConflictingInput, "--target-subscription-plan-type")
+			}
+
+			if err := d.RequireAppForStableSelector(d.ResolveAppID(*appID), id, "--subscription-id"); err != nil {
+				return err
+			}
+			plan := &asc.SubscriptionOfferCodeCreatePlan{SubscriptionID: id, Name: nameValue, OfferMode: string(mode), DryRun: true, AllTerritories: *allTerritories}
+			if *dryRun && !*allTerritories {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				for _, entry := range priceEntries {
+					plan.Prices = append(plan.Prices, asc.SubscriptionOfferCodeCreatePrice{Territory: entry.TerritoryID, PricePointID: entry.PricePointID})
+				}
+				plan.Total = len(plan.Prices)
+				return d.PrintOutput(plan, *output.Output, *output.Pretty)
+			}
 
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("subscriptions offer-codes create: %w", err)
 			}
+			if *allTerritories {
+				ctx = shared.WithRateLimitWaits(ctx, d)
+			}
 
 			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
+			}
+
+			if *allTerritories {
+				plan.SubscriptionID = id
+				plan.Prices, plan.MissingTerritories, err = planOfferCodeForAllTerritories(
+					ctx, d, client, d.TypedFlagValue(fs.Lookup("app")), id, planType, offerPrice, offerPriceTerritory)
+				if err != nil {
+					return err
+				}
+				plan.Total = len(plan.Prices)
+				if *dryRun {
+					return d.PrintOutput(plan, *output.Output, *output.Pretty)
+				}
+				if len(plan.MissingTerritories) > 0 {
+					return missingOfferCodeTerritoriesError(plan.MissingTerritories)
+				}
+				for _, entry := range plan.Prices {
+					priceEntries = append(priceEntries, asc.SubscriptionOfferCodePrice{TerritoryID: entry.Territory, PricePointID: entry.PricePointID})
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

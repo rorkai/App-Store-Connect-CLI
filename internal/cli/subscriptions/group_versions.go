@@ -46,6 +46,8 @@ Examples:
 	)
 }
 
+const subscriptionGroupOwnerAppUsage = "App that must own the subscription group (app ID, bundle ID, or exact name)"
+
 // newSubscriptionsGroupsVersionsCreateCommand creates a discrete version for a group.
 func newSubscriptionsGroupsVersionsCreateCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildCreateCommand(shared.WriteCommandConfig{
@@ -57,7 +59,12 @@ func newSubscriptionsGroupsVersionsCreateCommand(d *shared.Deps) *ffcli.Command 
 		IDFlag:      "group-id",
 		IDUsage:     "Subscription group ID",
 		IDType:      "subscriptionGroups",
-		Deps:        d,
+		AppUsage:    subscriptionGroupOwnerAppUsage,
+		ResolveInApp: func(ctx context.Context, client *asc.Client, app, id string) (string, error) {
+			_, err := requireSubscriptionSetupGroupInApp(ctx, d, client, app, id)
+			return id, err
+		},
+		Deps: d,
 		Send: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.CreateSubscriptionGroupVersion(ctx, id)
 		},
@@ -134,13 +141,14 @@ func bindSubscriptionGroupVersionFlags(fs *flag.FlagSet) (state, include, fields
 func newSubscriptionsGroupsVersionsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("groups versions list", flag.ExitOnError)
 	groupID := shared.BindResourceIDFlag(fs, "group-id", "subscriptionGroups", "Subscription group ID")
+	app := fs.String("app", "", subscriptionGroupOwnerAppUsage)
 	state, include, fields, groupFields, localizationFields, limit, localizationsLimit, next, paginate := bindSubscriptionGroupVersionFlags(fs)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name: "list", ShortUsage: `asc subscriptions groups versions list --group-id "GROUP_ID" [flags]`, ShortHelp: "List versions for a subscription group.",
 		LongHelp: "List versions for a subscription group.\n\nExamples:\n  asc subscriptions groups versions list --group-id \"GROUP_ID\" --state PREPARE_FOR_SUBMISSION --paginate", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "subscriptions groups versions list", 200, "state", "include", "fields", "group-fields", "localization-fields", "limit", "localizations-limit"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "subscriptions groups versions list", 200, "app", "state", "include", "fields", "group-fields", "localization-fields", "limit", "localizations-limit"); err != nil {
 				return err
 			}
 			id := strings.TrimSpace(*groupID)
@@ -158,6 +166,11 @@ func newSubscriptionsGroupsVersionsListCommand(d *shared.Deps) *ffcli.Command {
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("subscriptions groups versions list: %w", err)
+			}
+			if appValue := strings.TrimSpace(*app); appValue != "" {
+				if _, err := requireSubscriptionSetupGroupInApp(ctx, d, client, appValue, id); err != nil {
+					return fmt.Errorf("subscriptions groups versions list: %w", err)
+				}
 			}
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()

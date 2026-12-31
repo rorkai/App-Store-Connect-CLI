@@ -487,7 +487,11 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 		}
 		summary.FailedTerritories = append(summary.FailedTerritories, target.TerritoryID)
 		if patchErr := patchErrors[target.TerritoryID]; patchErr != nil {
-			failureDetails = append(failureDetails, fmt.Sprintf("%s: %v", target.TerritoryID, patchErr))
+			detail := fmt.Sprintf("%s: %v", target.TerritoryID, patchErr)
+			if ok && verified.Attributes.AvailabilityReported() && (isAmbiguousMutationError(ctx, patchErr) || asc.IsRetryBudgetExhausted(patchErr)) {
+				detail += fmt.Sprintf(" (App Store Connect still shows %s as %s; running the same command again is safe)", target.TerritoryID, availabilityWord(verified.Attributes.Available))
+			}
+			failureDetails = append(failureDetails, detail)
 		} else if !ok {
 			failureDetails = append(failureDetails, fmt.Sprintf("%s: missing from verification response", target.TerritoryID))
 		} else if !verified.Attributes.AvailabilityReported() {
@@ -524,6 +528,13 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 
 	fmt.Fprintf(stderr, "Updated %d territories; %d already matched; verified %d updated territories.\n", summary.UpdatedTerritories, summary.SkippedTerritories, len(pending))
 	return resp, summary, nil
+}
+
+func availabilityWord(available bool) string {
+	if available {
+		return "available"
+	}
+	return "unavailable"
 }
 
 // noteExcludedAvailableTerritories names the excluded territories that stay on
