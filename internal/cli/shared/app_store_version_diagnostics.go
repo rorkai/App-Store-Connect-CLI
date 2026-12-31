@@ -123,6 +123,8 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 
 	if retryCommand != nil {
 		lines = append(lines, appStoreVersionReadRetryLine(listing, safeVersion, safePlatform, retryCommand))
+	} else if same, found := equivalentAppStoreVersionRow(listing.Rows, safeVersion); found {
+		lines = append(lines, fmt.Sprintf("%s is the same version number written differently. Retry with version %s on %s.", same.VersionString, same.VersionString, same.Platform))
 	} else if safePlatform == "" {
 		lines = append(lines, "Retry with one of the listed version strings and its platform.")
 	} else if editable, found := newestEditableAppStoreVersion(listing.Rows); found {
@@ -213,6 +215,10 @@ func appStoreVersionReadRetryLine(listing appStoreVersionDiagnosticListing, safe
 			return fmt.Sprintf("Version %q exists on multiple platforms (%s); retry with --platform set to one of them.", safeVersion, strings.Join(platforms, ", "))
 		}
 		return fmt.Sprintf("Version %q has multiple matching entries on %s; use the intended listed version ID.", safeVersion, platforms[0])
+	}
+
+	if same, found := equivalentAppStoreVersionRow(candidates, safeVersion); found {
+		candidates = []appStoreVersionDiagnosticRow{same}
 	}
 
 	scope := ""
@@ -519,6 +525,23 @@ func formatAppStoreVersionDiagnosticRows(listing appStoreVersionDiagnosticListin
 		lines = append(lines, fmt.Sprintf("  ... and %d more; list every version: %s --paginate", remaining, listCommand))
 	}
 	return lines
+}
+
+// equivalentAppStoreVersionRow returns the only row whose version string is
+// another spelling of version, such as 1.0.0 for 1.0.
+func equivalentAppStoreVersionRow(rows []appStoreVersionDiagnosticRow, version string) (appStoreVersionDiagnosticRow, bool) {
+	var match appStoreVersionDiagnosticRow
+	found := false
+	for _, row := range rows {
+		if !row.exactReadTarget || !IsEquivalentAppStoreVersion(version, row.VersionString) {
+			continue
+		}
+		if found {
+			return appStoreVersionDiagnosticRow{}, false
+		}
+		match, found = row, true
+	}
+	return match, found
 }
 
 func newestEditableAppStoreVersion(rows []appStoreVersionDiagnosticRow) (appStoreVersionDiagnosticRow, bool) {
