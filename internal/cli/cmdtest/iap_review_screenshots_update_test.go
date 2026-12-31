@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -276,6 +277,46 @@ func TestIAPReviewScreenshotsUpdateReuploadsExistingInProgressScreenshot(t *test
 	}
 	if strings.Contains(stdout, "deprecated") {
 		t.Fatalf("unexpected deprecation output: %q", stdout)
+	}
+}
+
+// The upload takes most of the upload time limit, and App Store Connect
+// finishes the picture shortly after that limit would have ended.
+func TestIAPReviewScreenshotsUpdateGivesDeliveryItsOwnTimeLimit(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_UPLOAD_TIMEOUT", "30s")
+	filePath := filepath.Join(t.TempDir(), "review.png")
+	writeReviewScreenshotPNG(t, filePath)
+	info, err := os.Stat(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var committed time.Time
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/inAppPurchaseAppStoreReviewScreenshots/shot-1":
+			state := "UPLOADING"
+			if !committed.IsZero() && time.Since(committed) >= 5*time.Second {
+				state = "COMPLETE"
+			}
+			return jsonResponse(http.StatusOK, iapReviewScreenshotResponse("shot-1", committed.IsZero(), state, info.Size()))
+		case "PUT /part":
+			<-time.After(28 * time.Second)
+			return jsonResponse(http.StatusOK, "")
+		case "PATCH /v1/inAppPurchaseAppStoreReviewScreenshots/shot-1":
+			committed = time.Now()
+			return jsonResponse(http.StatusOK, iapReviewScreenshotResponse("shot-1", false, "UPLOADING", info.Size()))
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			return jsonResponse(http.StatusNotFound, `{}`)
+		}
+	}))
+
+	stdout, _, err := runCommandOnFakeClock(t, []string{"iap", "review-screenshots", "update", "--screenshot-id", "shot-1", "--file", filePath, "--output", "json"})
+	if err != nil || !strings.Contains(stdout, `"COMPLETE"`) {
+		t.Fatalf("error = %v, stdout = %s; want the delivered screenshot", err, stdout)
 	}
 }
 

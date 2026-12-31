@@ -389,6 +389,16 @@ func recoverEqualizedPrices(ctx context.Context, d *shared.Deps, client *asc.Cli
 	retryable, finalFailures := partitionEqualizeFailures(ctx, failures)
 
 	for pass := 1; len(retryable) > 0 && pass <= maxEqualizeRecoveryPasses; pass++ {
+		retryable = slices.DeleteFunc(retryable, func(failure equalizeAttemptFailure) bool {
+			err := shared.RetryAfterOverCap(failure.Err)
+			if err != nil {
+				finalFailures = append(finalFailures, equalizeAttemptFailure{Target: failure.Target, Err: err})
+			}
+			return err != nil
+		})
+		if len(retryable) == 0 {
+			break
+		}
 		if delay := maxEqualizeRetryAfter(retryable); delay > 0 {
 			fmt.Fprintf(d.IO.ErrOut, "Waiting %s before retrying %d retryable territory update(s)...\n", delay.Round(time.Second), len(retryable))
 			if err := sleepWithContext(ctx, d, delay); err != nil {

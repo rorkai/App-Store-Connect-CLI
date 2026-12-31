@@ -301,9 +301,14 @@ Examples:
 
 				requestCtx, uploadCancel := contextWithAssetUploadTimeout(ctx, d)
 				defer uploadCancel()
-				updated, err := updateIAPReviewScreenshotFromFile(requestCtx, d, client, id, snapshot, file.Name(), info.Size(), checksum.Hash)
+				if err := updateIAPReviewScreenshotFromFile(requestCtx, client, id, snapshot, file.Name(), info.Size(), checksum.Hash); err != nil {
+					return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap review-screenshots update: %w", err))
+				}
+				verifyCtx, verifyCancel := contextWithAssetUploadTimeout(ctx, d)
+				defer verifyCancel()
+				updated, err := waitForIAPReviewScreenshotDelivery(verifyCtx, d, client, id)
 				if err != nil {
-					return shared.ExplainTranslucentReviewScreenshot(markAssetUploadDeadline(requestCtx, fmt.Errorf("iap review-screenshots update: %w", err)), snapshot, info.Size())
+					return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("iap review-screenshots update: screenshot %q: %w", id, err), snapshot, info.Size())
 				}
 				return d.PrintOutput(updated, *output.Output, *output.Pretty)
 			}
@@ -335,7 +340,9 @@ Examples:
 	}
 }
 
-func updateIAPReviewScreenshotFromFile(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string, file *os.File, fileName string, fileSize int64, checksum string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, error) {
+// updateIAPReviewScreenshotFromFile uploads file into the open reservation and
+// commits it. The caller waits for the delivery.
+func updateIAPReviewScreenshotFromFile(ctx context.Context, client *asc.Client, screenshotID string, file *os.File, fileName string, fileSize int64, checksum string) error {
 	screenshotResp, err := client.GetInAppPurchaseAppStoreReviewScreenshot(ctx, screenshotID, asc.WithIAPReviewScreenshotFields([]string{
 		"fileSize",
 		"uploadOperations",
@@ -343,22 +350,22 @@ func updateIAPReviewScreenshotFromFile(ctx context.Context, d *shared.Deps, clie
 		"inAppPurchaseV2",
 	}))
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch screenshot %q: %w", screenshotID, err)
+		return fmt.Errorf("failed to fetch screenshot %q: %w", screenshotID, err)
 	}
 	if screenshotResp == nil {
-		return nil, fmt.Errorf("empty screenshot response for %q", screenshotID)
+		return fmt.Errorf("empty screenshot response for %q", screenshotID)
 	}
 
 	uploadOps := screenshotResp.Data.Attributes.UploadOperations
 	if len(uploadOps) == 0 {
-		return nil, completedIAPReviewScreenshotReplacementError(screenshotID, screenshotResp.Data.Relationships, fileName)
+		return completedIAPReviewScreenshotReplacementError(screenshotID, screenshotResp.Data.Relationships, fileName)
 	}
 	if screenshotResp.Data.Attributes.FileSize != fileSize {
-		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("file size %d does not match the existing screenshot upload reservation size %d", fileSize, screenshotResp.Data.Attributes.FileSize)), shared.DiagnosticInvalidInput, "--file")
+		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("file size %d does not match the existing screenshot upload reservation size %d", fileSize, screenshotResp.Data.Attributes.FileSize)), shared.DiagnosticInvalidInput, "--file")
 	}
 
 	if err := asc.UploadAssetFromFile(ctx, file, fileSize, uploadOps); err != nil {
-		return nil, fmt.Errorf("upload failed for screenshot %q: %w", screenshotID, err)
+		return fmt.Errorf("upload failed for screenshot %q: %w", screenshotID, err)
 	}
 
 	uploaded := true
@@ -366,15 +373,10 @@ func updateIAPReviewScreenshotFromFile(ctx context.Context, d *shared.Deps, clie
 		Uploaded:           &uploaded,
 		SourceFileChecksum: &checksum,
 	}); err != nil {
-		return nil, fmt.Errorf("failed to commit screenshot %q: %w", screenshotID, err)
+		return fmt.Errorf("failed to commit screenshot %q: %w", screenshotID, err)
 	}
 
-	verified, err := waitForIAPReviewScreenshotDelivery(ctx, d, client, screenshotID)
-	if err != nil {
-		return nil, fmt.Errorf("screenshot %q: %w", screenshotID, err)
-	}
-
-	return verified, nil
+	return nil
 }
 
 func completedIAPReviewScreenshotReplacementError(screenshotID string, relationships json.RawMessage, fileName string) error {

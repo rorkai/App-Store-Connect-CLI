@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -253,6 +254,28 @@ func TestRunReconciledMutationDoesNotRetryRateLimitRejection(t *testing.T) {
 	if !errors.As(err, &statusErr) || statusErr.HTTPStatusCode() != http.StatusTooManyRequests {
 		t.Fatalf("expected status 429 to remain inspectable, got %v", err)
 	}
+}
+
+func TestRunReconciledMutationDoesNotWaitLongerThanTheRetryCap(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_MAX_DELAY", "2s")
+	synctest.Test(t, func(t *testing.T) {
+		started, mutations := time.Now(), 0
+		_, _, err := RunReconciledMutation(
+			context.Background(),
+			func(context.Context) (string, error) {
+				mutations++
+				return "", &asc.RetryableError{Err: &asc.APIError{StatusCode: http.StatusServiceUnavailable}, RetryAfter: time.Hour}
+			},
+			func(context.Context) (string, bool, error) { return "", false, nil },
+		)
+		if waited := time.Since(started); mutations != 1 || waited != 0 {
+			t.Errorf("sent %d mutations and waited %s, want one and no wait", mutations, waited)
+		}
+		if err == nil || !strings.Contains(err.Error(), "asked to wait 1h0m0s, longer than the 2s retry cap") || !asc.IsRetryable(err) {
+			t.Errorf("error = %v, want the cap and the original failure", err)
+		}
+	})
 }
 
 func TestIsTransientMutationErrorRejectsUnhonoredRetryDelay(t *testing.T) {

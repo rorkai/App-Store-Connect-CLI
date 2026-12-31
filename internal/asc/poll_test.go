@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -178,6 +180,27 @@ func TestPollUntilTolerantToleratesTransientFailuresUntilSuccess(t *testing.T) {
 			t.Fatalf("tolerated failure %d = %+v, want %+v", i, tolerated[i], want[i])
 		}
 	}
+}
+
+func TestPollUntilTolerantWaitsAsLongAsAToleratedFailureAsks(t *testing.T) {
+	t.Setenv("ASC_MAX_DELAY", "30s")
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now()
+		var checks []time.Duration
+		_, err := PollUntilTolerant(context.Background(), time.Second, func(context.Context) (string, bool, error) {
+			checks = append(checks, time.Since(started))
+			switch len(checks) {
+			case 1:
+				return "", false, &retryBudgetExceededError{attempts: 2, err: &RetryableError{Err: errors.New("unavailable"), RetryAfter: 20 * time.Second}}
+			case 3:
+				return "", false, &RetryableError{Err: errors.New("unavailable"), RetryAfter: time.Hour}
+			}
+			return "", len(checks) == 4, nil
+		}, PollOptions{Tolerate: IsTransientWaitError, Stderr: io.Discard})
+		if want := []time.Duration{0, 20 * time.Second, 21 * time.Second, 51 * time.Second}; err != nil || !slices.Equal(checks, want) {
+			t.Errorf("checks at %v (error %v), want %v", checks, err, want)
+		}
+	})
 }
 
 func TestPollUntilTolerantDoesNotReplayRetryAfterBeyondCap(t *testing.T) {
