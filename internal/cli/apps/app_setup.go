@@ -450,7 +450,7 @@ func newAppSetupLocalizationsUploadCommand(d *shared.Deps) *ffcli.Command {
 
 	versionID := shared.BindResourceIDFlag(fs, "version", "appStoreVersions", "App Store version ID")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
-	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
+	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (implies --type app-info)")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
 	locale := shared.OnceCSVFlag(fs, "locale", "", "Filter by locale(s), comma-separated")
 	path := fs.String("path", "", "Input path (directory or .strings file)")
@@ -478,6 +478,10 @@ Examples:
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("app-setup localizations upload: %w", err))
+			}
+
+			if normalizedType, err = localizationscli.ResolveUploadType(d, fs, normalizedType); err != nil {
+				return err
 			}
 
 			if err := d.RejectBlankFlags(fs, "locale"); err != nil {
