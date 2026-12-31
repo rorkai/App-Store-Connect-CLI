@@ -91,7 +91,7 @@ func TestStatusDefaultJSONIncludesAllSections(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
-	registerStatusOnSale(reg, "app-1")
+	registerStatusOnSale(reg)
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
@@ -829,8 +829,8 @@ func TestStatusPlatformFiltersPlatformScopedSections(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
-	registerStatusOnSale(reg, "app-1")
-	registerStatusOnSale(reg, "app-1")
+	registerStatusOnSale(reg)
+	registerStatusOnSale(reg)
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
@@ -960,7 +960,7 @@ func TestStatusAppStorePaginatesBeforeChoosingLatestVersion(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
-	registerStatusOnSale(reg, "app-1")
+	registerStatusOnSale(reg)
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
@@ -1713,9 +1713,9 @@ const (
 	],"links":{}}`
 )
 
-func registerStatusOnSale(reg *asctest.Registry, appID string) {
-	reg.Register(asctest.GET("/v1/apps/"+appID+"/appAvailabilityV2"), asctest.JSON(http.StatusOK, statusAppAvailabilityBody))
-	reg.Register(asctest.GET("/v2/appAvailabilities/a-1/territoryAvailabilities", "limit=200"), asctest.JSON(http.StatusOK, statusOnSaleTerritoriesBody))
+func registerStatusOnSale(reg *asctest.Registry) {
+	reg.Register(asctest.GET("/v1/apps/app-1/appAvailabilityV2"), asctest.JSON(http.StatusOK, statusAppAvailabilityBody))
+	reg.Register(asctest.GET("/v2/appAvailabilities/a-1/territoryAvailabilities", "fields[territoryAvailabilities]=available,releaseDate,preOrderEnabled,preOrderPublishDate,contentStatuses,territory", "include=territory", "limit=200"), asctest.JSON(http.StatusOK, statusOnSaleTerritoriesBody))
 }
 
 func TestStatusReportsLiveAppThatNoTerritorySells(t *testing.T) {

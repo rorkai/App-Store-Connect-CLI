@@ -1494,7 +1494,7 @@ func countTerritoriesOnSale(ctx context.Context, client *asc.Client, appID strin
 		return nil, err
 	}
 	if len(territories.Data) == 0 {
-		return nil, errors.New("App Store Connect returned no territories")
+		return nil, errors.New("no territories returned")
 	}
 	count := 0
 	for _, territory := range territories.Data {
