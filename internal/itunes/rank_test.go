@@ -124,6 +124,20 @@ func TestRankAppIOSHandlesEmptyResults(t *testing.T) {
 	}
 }
 
+func TestRankAppIOSErrorsOnMissingResults(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeBody(t, w, `{"resultCount":1,"results":null}`)
+	}))
+	defer server.Close()
+
+	client := &Client{BaseURL: server.URL, HTTPClient: server.Client()}
+	result, err := client.RankApp(context.Background(), "123", "focus", "us", PublicSearchPlatformIOS)
+	var malformed interface{ MalformedUpstreamResponse() bool }
+	if !errors.As(err, &malformed) || !malformed.MalformedUpstreamResponse() {
+		t.Fatalf("RankApp() = %+v, error %v, want a malformed response error", result, err)
+	}
+}
+
 func TestRankAppRejectsUnsupportedPlatform(t *testing.T) {
 	client := &Client{}
 	_, err := client.RankApp(context.Background(), "123", "alpha", "us", PublicSearchPlatform("MAC_OS"))
