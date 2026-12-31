@@ -116,7 +116,13 @@ func missingSalesReportHint(err error, retry salesReportRetry, reportDate string
 	noSales := isNoSalesAPIError(err)
 
 	if now.Before(publishedAt) {
-		return unpublishedSalesReportHint(retry, reportDate, now)
+		latest := formatSalesPeriod(freq, latestPublishedSalesPeriod(freq, now))
+		hint := fmt.Sprintf("Apple has not published the %s report for %s yet: %s reports appear %s, by about 8 a.m. Pacific, so this one should appear on %s. The latest %s report that should be published is %s",
+			freq, label, freq, salesPublishSchedule(freq), publishedAt.Format("2006-01-02"), freq, latest)
+		if command, ok := retry.command(latest); ok {
+			return hint + ": " + command
+		}
+		return hint + "."
 	}
 	if noSales {
 		what, first := salesReportSubject(retry.reportType)
@@ -131,17 +137,17 @@ func missingSalesReportHint(err error, retry salesReportRetry, reportDate string
 	return hint + ", or add --allow-missing to get available=false instead of an error."
 }
 
-// unpublishedSalesReportHint says when the report for a period that Apple's
-// availability schedule has not reached appears, or "" when it is due already.
-func unpublishedSalesReportHint(retry salesReportRetry, reportDate string, now time.Time) string {
+// scheduledSalesReportHint says when a report appears by Apple's availability
+// schedule, or "" when it should be out already or Apple no longer makes it.
+func scheduledSalesReportHint(retry salesReportRetry, reportDate string, now time.Time) string {
 	freq := retry.frequency
 	periodEnd, publishedAt := salesReportPeriod(freq, reportDate, now)
-	if !now.Before(publishedAt) {
+	if !now.Before(publishedAt) || retry.reportType == asc.SalesReportTypeInstalls {
 		return ""
 	}
 	latest := formatSalesPeriod(freq, latestPublishedSalesPeriod(freq, now))
-	hint := fmt.Sprintf("Apple has not published the %s report for %s yet: %s reports appear %s, by about 8 a.m. Pacific, so this one should appear on %s. The latest %s report that should be published is %s",
-		freq, formatSalesPeriod(freq, periodEnd), freq, salesPublishSchedule(freq), publishedAt.Format("2006-01-02"), freq, latest)
+	hint := fmt.Sprintf("The report may also not be out yet: by Apple's schedule the %s report for %s appears on %s, by about 8 a.m. Pacific. The latest %s report that should be published is %s",
+		freq, formatSalesPeriod(freq, periodEnd), publishedAt.Format("2006-01-02"), freq, latest)
 	if command, ok := retry.command(latest); ok {
 		return hint + ": " + command
 	}

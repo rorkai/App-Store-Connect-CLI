@@ -340,7 +340,7 @@ func TestAnalyticsSalesReportFailureHints(t *testing.T) {
 			frequency: "MONTHLY",
 			date:      "2026-11",
 			wantCode:  cmd.ExitHTTPInternalServer,
-			wantHint:  "App Store Connect also answers this way when --vendor is not a vendor number of this API key's team. Check it first: the vendor number is below the legal entity name in the Reports section of App Store Connect, and the API cannot look it up. If it is right, check Apple's service health with `asc system-status --service \"App Store Connect\"`. Apple has not published the MONTHLY report for 2026-11 yet: MONTHLY reports appear five days after the month ends, by about 8 a.m. Pacific, so this one should appear on 2026-12-05. The latest MONTHLY report that should be published is 2026-10: asc analytics sales --vendor 12345678 --type SALES --subtype SUMMARY --frequency MONTHLY --date 2026-10",
+			wantHint:  "App Store Connect also answers this way when --vendor is not a vendor number of this API key's team. Check it first: the vendor number is below the legal entity name in the Reports section of App Store Connect, and the API cannot look it up. If it is right, check Apple's service health with `asc system-status --service \"App Store Connect\"`. The report may also not be out yet: by Apple's schedule the MONTHLY report for 2026-11 appears on 2026-12-05, by about 8 a.m. Pacific. The latest MONTHLY report that should be published is 2026-10: asc analytics sales --vendor 12345678 --type SALES --subtype SUMMARY --frequency MONTHLY --date 2026-10",
 		},
 		{
 			name:      "malformed vendor number",

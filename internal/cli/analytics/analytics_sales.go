@@ -266,9 +266,7 @@ separate --output-dir for each vendor, subtype, frequency, and version.
 					)
 				}
 				if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr.HTTPStatusCode() >= http.StatusInternalServerError {
-					// The cause of a server error is unknown, but a rerun before the
-					// period is due cannot get the report either.
-					if hint := unpublishedSalesReportHint(retry, reportDate, now); hint != "" {
+					if hint := scheduledSalesReportHint(retry, reportDate, now); hint != "" {
 						return &shared.HintedError{Err: err, Hint: errfmt.Classify(err).Hint + " " + hint}
 					}
 				}
