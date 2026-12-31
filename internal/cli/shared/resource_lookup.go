@@ -517,7 +517,7 @@ func listIAPCandidates(ctx context.Context, client iapSelectorClient, appID stri
 }
 
 func listSubscriptionCandidates(ctx context.Context, client subscriptionSelectorClient, appID string, opts ...asc.SubscriptionsOption) ([]ExactSelectorCandidate, error) {
-	groupIDs, err := listSubscriptionGroupIDs(ctx, client, appID)
+	groupIDs, err := ListSubscriptionGroupIDs(ctx, client, appID)
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +534,8 @@ func listSubscriptionCandidates(ctx context.Context, client subscriptionSelector
 	return candidates, nil
 }
 
-func listSubscriptionGroupIDs(ctx context.Context, client subscriptionSelectorClient, appID string) ([]string, error) {
+// ListSubscriptionGroupIDs returns the IDs of every subscription group of appID.
+func ListSubscriptionGroupIDs(ctx context.Context, client subscriptionSelectorClient, appID string) ([]string, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
 	firstPage, err := client.GetSubscriptionGroups(ctx, appID, asc.Limit[asc.SubscriptionGroupsOption](200))
 	if err != nil {

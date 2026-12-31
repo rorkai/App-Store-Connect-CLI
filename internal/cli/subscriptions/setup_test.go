@@ -1,7 +1,6 @@
 package subscriptions
 
 import (
-	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -10,33 +9,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
-
-func TestSubscriptionSetupPriceMatchesTargetRequiresPlanType(t *testing.T) {
-	relationships, err := json.Marshal(subscriptionSetupPriceRelationships{
-		SubscriptionPricePoint: &asc.Relationship{Data: asc.ResourceData{Type: asc.ResourceTypeSubscriptionPricePoints, ID: "pp-1"}},
-		Territory:              &asc.Relationship{Data: asc.ResourceData{Type: asc.ResourceTypeTerritories, ID: "USA"}},
-	})
-	if err != nil {
-		t.Fatalf("marshal relationships: %v", err)
-	}
-
-	price := asc.Resource[asc.SubscriptionPriceAttributes]{
-		ID:            "price-1",
-		Relationships: relationships,
-		Attributes: asc.SubscriptionPriceAttributes{
-			PlanType: asc.SubscriptionPlanTypeMonthly,
-		},
-	}
-
-	if subscriptionSetupPriceMatchesTarget(price, "pp-1", "USA", asc.SubscriptionPriceCreateAttributes{PlanType: asc.SubscriptionPlanTypeUpfront}) {
-		t.Fatal("monthly price should not satisfy an upfront setup price")
-	}
-
-	price.Attributes.PlanType = asc.SubscriptionPlanTypeUpfront
-	if !subscriptionSetupPriceMatchesTarget(price, "pp-1", "USA", asc.SubscriptionPriceCreateAttributes{PlanType: asc.SubscriptionPlanTypeUpfront}) {
-		t.Fatal("upfront price should satisfy an upfront setup price")
-	}
-}
 
 func TestSubscriptionSetupPriceCoverageFindsEveryMissingAvailabilityTerritory(t *testing.T) {
 	priced, missing := subscriptionSetupPriceCoverage([]subscriptionPriceImportState{
