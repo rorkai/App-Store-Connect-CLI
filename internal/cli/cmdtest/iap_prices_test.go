@@ -375,8 +375,17 @@ func TestIAPPricesFetchesAllScheduleEntriesWhenIncludedHitsLimit(t *testing.T) {
 }
 
 func TestIAPPricesCompletesPartialPricePointFromCatalog(t *testing.T) {
-	for _, attributes := range []string{`{"customerPrice":"9.99"}`, `{"proceeds":"8.49"}`} {
-		t.Run(attributes, func(t *testing.T) {
+	const usd = `,{"type":"territories","id":"USA","attributes":{"currency":"USD"}}`
+	const catalogPoint = `{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}`
+	const complete = `"currentPrice":{"amount":"9.99","currency":"USD"},"estimatedProceeds":{"amount":"8.49","currency":"USD"}`
+	for _, test := range []struct{ name, attributes, currency, catalog, want, wantStderr string }{
+		{"customer price only", `{"customerPrice":"9.99"}`, "", catalogPoint, complete, ""},
+		{"proceeds only", `{"proceeds":"8.49"}`, "", catalogPoint, complete, ""},
+		{"no currency", `{"customerPrice":"9.99","proceeds":"8.49"}`, "", catalogPoint, complete, ""},
+		{"customer price nowhere", `{"proceeds":"8.49"}`, usd, "", `"baseTerritory":"USA"}`, "Warning: in-app purchase 9000000001: current price in USA could not be read: price point pp-1 has no customer price\n"},
+		{"proceeds nowhere", `{"customerPrice":"9.99"}`, usd, "", `"currentPrice":{"amount":"9.99","currency":"USD"}}`, "Warning: in-app purchase 9000000001: estimated proceeds in USA could not be read: price point pp-1 has no proceeds\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
 			asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch req.URL.Path {
@@ -385,22 +394,22 @@ func TestIAPPricesCompletesPartialPricePointFromCatalog(t *testing.T) {
 				case "/v2/inAppPurchases/9000000001/iapPriceSchedule":
 					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}}}`), nil
 				case "/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices":
-					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"manual":true},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"pp-1"}}}}],"included":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":`+attributes+`,"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`), nil
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"manual":true},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"pp-1"}}}}],"included":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":`+test.attributes+`,"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}`+test.currency+`],"links":{}}`), nil
 				case "/v1/inAppPurchasePriceSchedules/schedule-1/automaticPrices":
 					return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 				case "/v2/inAppPurchases/9000000001/pricePoints":
-					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}],"included":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{}}`), nil
+					return jsonHTTPResponse(http.StatusOK, `{"data":[`+test.catalog+`],"included":[`+strings.TrimPrefix(usd, ",")+`],"links":{}}`), nil
 				}
 				t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
 				return nil, nil
 			}))
 
 			stdout, stderr, err := runRootCommand(t, []string{"iap", "pricing", "summary", "--iap-id", "9000000001", "--output", "json"})
-			if err != nil || stderr != "" {
-				t.Fatalf("error = %v, stderr = %q", err, stderr)
+			if err != nil || stderr != test.wantStderr {
+				t.Fatalf("error = %v, stderr = %q, want %q", err, stderr, test.wantStderr)
 			}
-			if want := `"currentPrice":{"amount":"9.99","currency":"USD"},"estimatedProceeds":{"amount":"8.49","currency":"USD"}`; !strings.Contains(stdout, want) {
-				t.Fatalf("stdout = %q, want %s", stdout, want)
+			if !strings.Contains(stdout, test.want) {
+				t.Fatalf("stdout = %q, want %s", stdout, test.want)
 			}
 		})
 	}

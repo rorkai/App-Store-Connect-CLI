@@ -68,6 +68,13 @@ type iapPricePointValue struct {
 	resourceID    string
 }
 
+// or fills the blank amounts of v from other.
+func (v iapPricePointValue) or(other iapPricePointValue) iapPricePointValue {
+	v.CustomerPrice = cmp.Or(v.CustomerPrice, other.CustomerPrice)
+	v.Proceeds = cmp.Or(v.Proceeds, other.Proceeds)
+	return v
+}
+
 // newIAPPricesCommand returns the canonical pricing summary command for IAPs.
 func newIAPPricesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("summary", flag.ExitOnError)
@@ -315,43 +322,39 @@ func resolveIAPPriceSummary(
 	estimatedProceeds := (*iapMoney)(nil)
 	if hasCurrent && targetTerritory != "" {
 		// The full schedule reads usually carry the price point already.
-		value, currency := points.values[currentEntry.PricePointID], points.currency
-		if value.CustomerPrice == "" || value.Proceeds == "" {
+		value := points.values[currentEntry.PricePointID]
+		currency := cmp.Or(points.currency, territoryCurrencies[targetTerritory])
+		if value.CustomerPrice == "" || value.Proceeds == "" || currency == "" {
 			catalogValues, catalogCurrency, err := fetchIAPPricePointValues(ctx, client, iap.ID, targetTerritory)
 			if err != nil {
 				return iapPriceSummary{}, err
 			}
-			catalogValue := catalogValues[currentEntry.PricePointID]
-			value.CustomerPrice = cmp.Or(value.CustomerPrice, catalogValue.CustomerPrice)
-			value.Proceeds = cmp.Or(value.Proceeds, catalogValue.Proceeds)
+			value = value.or(catalogValues[currentEntry.PricePointID])
 			currency = cmp.Or(currency, catalogCurrency)
 		}
-		if value.CustomerPrice == "" && value.Proceeds == "" {
+		var readErr error
+		if value.CustomerPrice == "" || value.Proceeds == "" {
 			fallbackValues, fallbackCurrency, fallbackErr := fetchManualSchedulePricePointValues(ctx, client, scheduleResp.Data.ID, targetTerritory)
-			value = fallbackValues[currentEntry.PricePointID]
+			value = value.or(fallbackValues[currentEntry.PricePointID])
 			currency = cmp.Or(currency, fallbackCurrency)
-			priceErr = fallbackErr
+			readErr = fallbackErr
 		}
-		if currency == "" {
-			currency = territoryCurrencies[targetTerritory]
-		}
-		if currency == "" {
-			currency = targetTerritory
-		}
-		if value.CustomerPrice != "" || value.Proceeds != "" {
-			currentPrice = &iapMoney{
-				Amount:   value.CustomerPrice,
-				Currency: currency,
+		currency = cmp.Or(currency, targetTerritory)
+		switch {
+		case value.CustomerPrice == "" && value.Proceeds == "":
+			readErr = cmp.Or(readErr, fmt.Errorf("price point %s was not found", currentEntry.PricePointID))
+			priceErr = fmt.Errorf("current price in %s could not be read: %w", targetTerritory, readErr)
+		case value.CustomerPrice == "":
+			readErr = cmp.Or(readErr, fmt.Errorf("price point %s has no customer price", currentEntry.PricePointID))
+			priceErr = fmt.Errorf("current price in %s could not be read: %w", targetTerritory, readErr)
+		default:
+			currentPrice = &iapMoney{Amount: value.CustomerPrice, Currency: currency}
+			if value.Proceeds == "" {
+				readErr = cmp.Or(readErr, fmt.Errorf("price point %s has no proceeds", currentEntry.PricePointID))
+				priceErr = fmt.Errorf("estimated proceeds in %s could not be read: %w", targetTerritory, readErr)
+				break
 			}
-			estimatedProceeds = &iapMoney{
-				Amount:   value.Proceeds,
-				Currency: currency,
-			}
-		} else {
-			if priceErr == nil {
-				priceErr = fmt.Errorf("price point %s was not found", currentEntry.PricePointID)
-			}
-			priceErr = fmt.Errorf("current price in %s could not be read: %w", targetTerritory, priceErr)
+			estimatedProceeds = &iapMoney{Amount: value.Proceeds, Currency: currency}
 		}
 	}
 
