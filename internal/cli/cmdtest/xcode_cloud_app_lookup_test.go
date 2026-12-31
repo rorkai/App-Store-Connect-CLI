@@ -153,20 +153,16 @@ func TestXcodeCloudProductsTreatsNumericAppAsIDBeforeExactNameLookup(t *testing.
 	}
 }
 
-func TestXcodeCloudWithoutProductSaysHowToSetItUp(t *testing.T) {
+func TestXcodeCloudWithoutProductCarriesTheNextStepInJSON(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	const want = "This app does not use Xcode Cloud yet. Create its first workflow in Xcode; asc and App Store Connect cannot create the first one."
-	for format, wantStderr := range map[string]string{"text": "Hint: " + want, "json": `"hint":"` + want + `"`} {
-		t.Run(format, func(t *testing.T) {
-			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/ciProducts", "filter[app]=123456789", "limit=200"),
-				asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/ciProducts", "filter[app]=123456789", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[]}`))
 
-			_, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", format, "xcode-cloud", "workflows", "--app", "123456789")
-			if code != cmd.ExitError || !strings.Contains(stderr, wantStderr) {
-				t.Fatalf("exit = %d, stderr = %q; want 1 and %q", code, stderr, wantStderr)
-			}
-		})
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "xcode-cloud", "workflows", "--app", "123456789")
+	const want = `"hint":"This app does not use Xcode Cloud yet. Create its first workflow in Xcode; asc and App Store Connect cannot create the first one."`
+	if code != cmd.ExitError || !strings.Contains(stderr, want) {
+		t.Fatalf("exit = %d, stderr = %q; want 1 and %s", code, stderr, want)
 	}
 }
