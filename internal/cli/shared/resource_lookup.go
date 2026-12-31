@@ -381,6 +381,13 @@ func resolveIAPCandidate(ctx context.Context, client iapSelectorClient, appID, s
 	}
 
 	candidate, err := resolveExactProductIDCandidate(selector, "in-app purchase", candidates)
+	if err == nil && looksLikeAppleID(selector) {
+		candidates, err = listIAPCandidates(ctx, client, appID)
+		if err != nil {
+			return ExactSelectorCandidate{}, fmt.Errorf("resolve in-app purchase by ID: %w", err)
+		}
+		return candidate, rejectOtherResourceWithID(selector, "in-app purchase", candidate, candidates)
+	}
 	if err == nil || !errors.Is(err, errSelectorNotFound) {
 		return candidate, err
 	}
@@ -433,6 +440,13 @@ func resolveSubscriptionCandidate(ctx context.Context, client subscriptionSelect
 	}
 
 	candidate, err := resolveExactProductIDCandidate(selector, "subscription", candidates)
+	if err == nil && looksLikeAppleID(selector) {
+		candidates, err = listSubscriptionCandidates(ctx, client, appID)
+		if err != nil {
+			return ExactSelectorCandidate{}, fmt.Errorf("resolve subscription by ID: %w", err)
+		}
+		return candidate, rejectOtherResourceWithID(selector, "subscription", candidate, candidates)
+	}
 	if err == nil || !errors.Is(err, errSelectorNotFound) {
 		return candidate, err
 	}
@@ -719,6 +733,20 @@ func resolveExactResourceIDCandidate(selector, resourceName string, candidates [
 		func(candidate ExactSelectorCandidate, selector string) bool {
 			return strings.TrimSpace(candidate.ID) == selector
 		},
+	)
+}
+
+// rejectOtherResourceWithID reports a selector that is the product ID of match
+// and the ID of another resource, so neither is changed by mistake.
+func rejectOtherResourceWithID(selector, resourceName string, match ExactSelectorCandidate, candidates []ExactSelectorCandidate) error {
+	other, err := resolveExactResourceIDCandidate(selector, resourceName, candidates)
+	if err != nil || other.ID == match.ID {
+		return nil
+	}
+	return WithDiagnostic(
+		NewValidationError(fmt.Errorf("%s %q is the ID of %q and the product ID of %q; pass product ID %q for the first or ID %q for the second", resourceName, selector, other.Name, match.Name, other.ProductID, match.ID)),
+		DiagnosticConflictingInput,
+		"",
 	)
 }
 

@@ -2,9 +2,9 @@ package testflight
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -16,6 +16,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 // TestFlightConfig is the YAML export schema for TestFlight config.
@@ -158,10 +159,11 @@ Examples:
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--tester")
 			}
 
-			resolvedOutputPath, err := resolveTestFlightOutputPath(d, outputValue)
+			outputRoot, outputName, err := openTestFlightOutput(d, outputValue)
 			if err != nil {
 				return fmt.Errorf("testflight sync pull: %w", err)
 			}
+			defer func() { _ = outputRoot.Close() }()
 
 			client, err := d.Client()
 			if err != nil {
@@ -189,7 +191,7 @@ Examples:
 				return fmt.Errorf("testflight sync pull: %w", err)
 			}
 
-			if err := writeTestFlightConfigYAML(resolvedOutputPath, config); err != nil {
+			if err := writeTestFlightConfigYAML(outputRoot, outputName, config); err != nil {
 				return fmt.Errorf("testflight sync pull: %w", err)
 			}
 
@@ -772,6 +774,34 @@ func resolveTestFlightOutputPath(d *shared.Deps, outputPath string) (string, err
 	return filepath.Clean(trimmed), nil
 }
 
+// openTestFlightOutput anchors a relative path to the working directory and an
+// absolute path to its own folder, and refuses a file it could not replace there.
+func openTestFlightOutput(d *shared.Deps, outputPath string) (rootfs.Root, string, error) {
+	resolved, err := resolveTestFlightOutputPath(d, outputPath)
+	if err != nil {
+		return rootfs.Root{}, "", err
+	}
+	dir := filepath.Dir(resolved)
+	if !filepath.IsAbs(strings.TrimSpace(outputPath)) {
+		if dir, err = d.Getwd(); err != nil {
+			return rootfs.Root{}, "", fmt.Errorf("resolve output path: %w", err)
+		}
+	}
+	name, err := filepath.Rel(dir, resolved)
+	if err != nil {
+		return rootfs.Root{}, "", fmt.Errorf("resolve output path: %w", err)
+	}
+	root, err := rootfs.New(dir)
+	if err != nil {
+		return rootfs.Root{}, "", err
+	}
+	root = root.AllowingInternalSymlinks()
+	if err := root.CheckWriteFile(name); err != nil {
+		return rootfs.Root{}, "", errors.Join(err, root.Close())
+	}
+	return root, name, nil
+}
+
 func marshalTestFlightConfigYAML(config *TestFlightConfig) ([]byte, error) {
 	if config == nil {
 		return nil, fmt.Errorf("config is %w", inputerror.ErrRequired)
@@ -779,52 +809,10 @@ func marshalTestFlightConfigYAML(config *TestFlightConfig) ([]byte, error) {
 	return yaml.Marshal(config)
 }
 
-func writeTestFlightConfigYAML(outputPath string, config *TestFlightConfig) error {
-	if config == nil {
-		return fmt.Errorf("config is %w", inputerror.ErrRequired)
-	}
-
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
-		return err
-	}
-
+func writeTestFlightConfigYAML(root rootfs.Root, name string, config *TestFlightConfig) error {
 	data, err := marshalTestFlightConfigYAML(config)
 	if err != nil {
 		return err
 	}
-
-	tempFile, err := os.CreateTemp(filepath.Dir(outputPath), ".testflight-*.yaml")
-	if err != nil {
-		return err
-	}
-	tempName := tempFile.Name()
-	committed := false
-	defer func() {
-		if tempFile != nil {
-			_ = tempFile.Close()
-		}
-		if !committed {
-			_ = os.Remove(tempName)
-		}
-	}()
-
-	if _, err := tempFile.Write(data); err != nil {
-		return err
-	}
-	if err := tempFile.Sync(); err != nil {
-		return err
-	}
-	if err := tempFile.Close(); err != nil {
-		return err
-	}
-	tempFile = nil
-	if err := os.Rename(tempName, outputPath); err != nil {
-		if info, statErr := os.Stat(outputPath); statErr == nil && info.IsDir() {
-			return fmt.Errorf("output path is a directory")
-		}
-		return err
-	}
-	committed = true
-
-	return nil
+	return root.WriteFile(name, data, 0o600)
 }
