@@ -104,12 +104,18 @@ func TestTestFlightMetricsGroupTestersKeepsToTheGroup(t *testing.T) {
 			t.Fatalf("%v: exit=%d stderr=%q requests=%d, want a usage error before any request", args, code, stderr, len(reg.Requests()))
 		}
 	}
-	for _, args := range [][]string{{"--group", "group-1"}, {"--next", host + groupPath + "?cursor=1"}} {
+	for _, test := range []struct {
+		args  []string
+		query []string
+	}{
+		{[]string{"--group", "group-1"}, []string{"groupBy=betaTesters", "limit=200"}},
+		{[]string{"--next", host + groupPath + "?cursor=1"}, []string{"cursor=1"}},
+	} {
 		reg := asctest.NewRegistry(t)
-		reg.Register(asctest.GET(groupPath), page)
-		stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"testflight", "metrics", "group-testers", "--paginate"}, args...)...)
+		reg.Register(asctest.GET(groupPath, test.query...), page)
+		stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"testflight", "metrics", "group-testers", "--paginate"}, test.args...)...)
 		if code == 0 || stdout != "" || !strings.Contains(stderr, "rejected scoped pagination URL path") {
-			t.Fatalf("%v: exit=%d stdout=%q stderr=%q, want the app-wide page refused", args, code, stdout, stderr)
+			t.Fatalf("%v: exit=%d stdout=%q stderr=%q, want the app-wide page refused", test.args, code, stdout, stderr)
 		}
 	}
 }
