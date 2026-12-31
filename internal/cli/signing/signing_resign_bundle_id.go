@@ -89,14 +89,9 @@ func mapSigningResignBundleIDs(ctx context.Context, tree rootfs.Root, archive si
 // identifier and watch keys, encoded in its original format. Other strings
 // that merely contain the old identifier are deliberately left unchanged.
 func planSigningResignInfoPlist(tree rootfs.Root, target, main signingResignTarget, byPath map[string]signingResignTarget) ([]byte, error) {
-	data, err := tree.ReadFileLimited(filepath.FromSlash(path.Join(target.RelativePath, "Info.plist")), infoplist.MaxBytes)
+	info, format, err := readSigningResignInfoPlist(tree, target)
 	if err != nil {
-		return nil, fmt.Errorf("read Info.plist: %w", err)
-	}
-	var info map[string]any
-	format, err := plist.Unmarshal(data, &info)
-	if err != nil {
-		return nil, fmt.Errorf("decode Info.plist")
+		return nil, err
 	}
 	if plistString(info["CFBundleIdentifier"]) != target.SourceBundleID {
 		return nil, fmt.Errorf("bundle identifier in Info.plist changed during planning")
@@ -119,6 +114,25 @@ func planSigningResignInfoPlist(tree rootfs.Root, target, main signingResignTarg
 		return nil, fmt.Errorf("encode Info.plist: %w", err)
 	}
 	return encoded, nil
+}
+
+// readSigningResignInfoPlist decodes the target's planned Info.plist, or the
+// one in the tree when nothing has planned a change yet.
+func readSigningResignInfoPlist(tree rootfs.Root, target signingResignTarget) (map[string]any, int, error) {
+	data := target.InfoPlistData
+	if data == nil {
+		var err error
+		data, err = tree.ReadFileLimited(filepath.FromSlash(path.Join(target.RelativePath, "Info.plist")), infoplist.MaxBytes)
+		if err != nil {
+			return nil, 0, fmt.Errorf("read Info.plist: %w", err)
+		}
+	}
+	var info map[string]any
+	format, err := plist.Unmarshal(data, &info)
+	if err != nil {
+		return nil, 0, fmt.Errorf("decode Info.plist")
+	}
+	return info, format, nil
 }
 
 // rewriteSigningResignWatchKey points a watch key at owner's new identifier
