@@ -375,7 +375,8 @@ Examples:
 			}
 
 			if !*force {
-				if err := ensureNoExistingPullTargets(plans, differingAssets, pullExistingTargetsHint(versionValue, platformValue, strings.TrimSpace(*appInfoID))); err != nil {
+				hint, jsonHint := pullExistingTargetsHint(versionValue, platformValue, strings.TrimSpace(*appInfoID))
+				if err := ensureNoExistingPullTargets(plans, differingAssets, hint, jsonHint); err != nil {
 					return err
 				}
 			}
@@ -451,11 +452,16 @@ Examples:
 	}
 }
 
+const (
+	metadataPullFirstVersionHint                        = "Pull into a new --dir to compare, or rerun with --force to replace the local files with the App Store Connect values."
+	metadataPullExistingTargetsJSONHint shared.JSONHint = "Compare first with asc metadata push --dry-run and the same --app, --dir, and --include; pass the version string of the pulled version to --version, and --platform and --app-info when the pull used them. Or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values."
+)
+
 // pullExistingTargetsHint names the read-only way to compare first. Push needs
 // a version string, so before the first version only another pull can compare.
-func pullExistingTargetsHint(version, platform, appInfoID string) string {
+func pullExistingTargetsHint(version, platform, appInfoID string) (string, shared.JSONHint) {
 	if version == "" {
-		return "Pull into a new --dir to compare, or rerun with --force to replace the local files with the App Store Connect values."
+		return metadataPullFirstVersionHint, metadataPullFirstVersionHint
 	}
 	selectors := " --version " + shared.SanitizeTerminal(version)
 	if platform != "" {
@@ -464,7 +470,7 @@ func pullExistingTargetsHint(version, platform, appInfoID string) string {
 	if appInfoID != "" {
 		selectors += " --app-info " + shared.SanitizeTerminal(appInfoID)
 	}
-	return fmt.Sprintf("Compare first with `asc metadata push --dry-run%s` and the same --app, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values.", selectors)
+	return fmt.Sprintf("Compare first with `asc metadata push --dry-run%s` and the same --app, --dir, and --include, or pull into a new --dir. Then push the local edits, or rerun with --force to replace them with the App Store Connect values.", selectors), metadataPullExistingTargetsJSONHint
 }
 
 // ensureNoExistingPullTargets refuses to replace a file whose JSON values
@@ -472,7 +478,7 @@ func pullExistingTargetsHint(version, platform, appInfoID string) string {
 // is an earlier pull's output, or an edit pushed since, so refreshing it loses
 // nothing; a re-pull into the same --dir then needs no --force. differingAssets
 // are the App Clip and preview files the asset export already refused.
-func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string, hint string) error {
+func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string, hint string, jsonHint shared.JSONHint) error {
 	var differing []string
 	for _, plan := range plans {
 		info, err := os.Lstat(plan.Path)
@@ -508,7 +514,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string, hi
 	message := fmt.Sprintf("refusing to overwrite %s from App Store Connect: %s", noun, strings.Join(differing, ", "))
 	refusal := shared.NewValidationError(errors.New(message))
 	return shared.WithDiagnostic(
-		shared.WithRecoveryHints(refusal, hint, shared.JSONHint(hint)),
+		shared.WithRecoveryHints(refusal, hint, jsonHint),
 		shared.DiagnosticStateNotReady,
 		"",
 	)

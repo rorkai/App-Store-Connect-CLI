@@ -346,8 +346,8 @@ func TestMetadataPullExistingFiles(t *testing.T) {
 				if !errors.As(runErr, &hinted) {
 					t.Fatalf("expected HintedError, got %T (%v)", runErr, runErr)
 				}
-				if gotHint := shared.JSONRecoveryHint(runErr); gotHint != hinted.Hint {
-					t.Fatalf("JSONRecoveryHint() = %q, want %q", gotHint, hinted.Hint)
+				if gotHint := shared.JSONRecoveryHint(runErr); !strings.HasPrefix(gotHint, "Compare first with asc metadata push --dry-run") || strings.Contains(gotHint, "1.2.3") {
+					t.Fatalf("JSONRecoveryHint() = %q, want a dry run first and no entered values", gotHint)
 				}
 				got := "Error: " + runErr.Error() + "\nHint: " + hinted.Hint + "\n"
 				if want := strings.ReplaceAll(test.wantStderr, "APPINFO", existingPath); got != want {
