@@ -182,13 +182,14 @@ asc video-previews list --version-localization VERSION_LOCALIZATION_ID.
 --no-wait cannot be combined with --asset-library, --time-code, or
 --poll-interval.
 
---replace deletes the existing previews only after App Store Connect accepted the
-new ones, so a refused file leaves them in place. When the set has no room for
-both, it deletes the last existing preview right before each file that needs its
-slot, and keeps the new previews already accepted if a later file is refused. With
---no-wait it deletes them once the new ones are uploaded. If only the poster frame
-or the order cannot be set, the existing previews not yet deleted stay next to the
-new ones; the error names them and the command that deletes them.
+--replace deletes the existing previews only after App Store Connect processed the
+videos of the new ones, which can take minutes, so a refused file leaves them in
+place. When the set has no room for both, it deletes the last existing preview
+right before each file that needs its slot, and keeps the new previews already
+accepted if a later file is refused. With --no-wait it deletes them once the new
+ones are uploaded. If only the poster frame or the order cannot be set, the
+existing previews not yet deleted stay next to the new ones; the error names them
+and the command that deletes them.
 
 If App Store Connect does not finish processing before ASC_UPLOAD_TIMEOUT, the
 command exits non-zero and removes the previews it uploaded, so running it again
@@ -1029,6 +1030,7 @@ type previewUploadModeKey struct{}
 type previewUploadMode struct {
 	noWait      bool
 	posterFrame bool
+	videoReady  bool // wait for processed videos, because previews they replace are deleted next
 	stage       *previewWaitStage
 	root        *previewUploadRoot
 }
@@ -1109,14 +1111,8 @@ func ObservePreviewVideoState(ctx context.Context, previewID string, attrs asc.A
 }
 
 func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDetail) {
-	if attrs.VideoDeliveryState != nil && attrs.VideoDeliveryState.State != nil {
-		if state := strings.ToUpper(strings.TrimSpace(*attrs.VideoDeliveryState.State)); state != "" {
-			errs := make([]asc.ErrorDetail, 0, len(attrs.VideoDeliveryState.Errors))
-			for _, detail := range attrs.VideoDeliveryState.Errors {
-				errs = append(errs, asc.ErrorDetail{Code: detail.Code, Message: detail.Message, Description: detail.Description})
-			}
-			return state, errs
-		}
+	if video := previewVideoState(attrs); video != nil {
+		return video.State, video.Errors
 	}
 	if attrs.AssetDeliveryState != nil {
 		if state := strings.ToUpper(strings.TrimSpace(attrs.AssetDeliveryState.State)); state != "" {
@@ -1260,6 +1256,29 @@ func waitForUploadedPreview(ctx context.Context, client *asc.Client, result asc.
 	}
 
 	return result, nil
+}
+
+// waitForReplacementVideo waits until App Store Connect processed the video of
+// a delivered preview. The asset delivery state turns COMPLETE minutes earlier
+// and says nothing about the video.
+func waitForReplacementVideo(ctx context.Context, client *asc.Client, item asc.AssetUploadResultItem) (asc.AssetUploadResultItem, error) {
+	tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker)
+	if video := tracker.observed(item.AssetID); video == nil || video.State == "COMPLETE" {
+		return item, nil
+	}
+	state, err := waitForAssetDeliveryState(ctx, item.AssetID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
+		resp, err := client.GetAppPreview(ctx, item.AssetID)
+		if err != nil {
+			return nil, err
+		}
+		tracker.observe(item.AssetID, resp.Data.Attributes)
+		return tracker.observed(item.AssetID), nil
+	})
+	if err != nil {
+		item.State = cmp.Or(state, item.State)
+		return item, asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("wait for preview %s video processing: %w", item.AssetID, err))
+	}
+	return item, nil
 }
 
 // UploadPreviewAsset uploads a preview file to a set and never deletes it.
@@ -1623,7 +1642,7 @@ func (e *previewUploadFailure) Unwrap() error {
 // setCreated must be true only when this run created the preview set. replaced
 // lists the previews the files take the place of.
 func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated, keepProcessing bool, replaced []asc.Resource[asc.AppPreviewAttributes], files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
-	results, err := replacePreviewFiles(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, keepProcessing, replaced, files, uploadPreviewAsset, nil)
+	results, err := replacePreviewFiles(WithPreviewVideoStateTracking(uploadCtx), rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, keepProcessing, replaced, files, uploadPreviewAsset, nil)
 	results, failures := previewUploadFailureReceipt(results, err)
 	return results, failures, err
 }
@@ -1654,6 +1673,8 @@ func sortPreviewsInSetOrder(ctx context.Context, client *asc.Client, setID strin
 
 // replacePreviewFiles uploads files, runs finish on them, and only then deletes
 // the replaced previews, so files App Store Connect refuses leave them in place.
+// It deletes none while the video of a new preview is processing, unless the run
+// does not wait.
 // In a full set, each file that needs a slot first takes the one of the last
 // replaced preview, and from then on accepted files are kept when a later one is
 // refused.
@@ -1676,12 +1697,19 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 		}
 		return replacedPreviewsLeft(err, left)
 	}
+	// uploadNext uploads the next files. finish checks the last videos itself
+	// when it sets poster frames.
+	uploadNext := func(files []string, setCreated, last bool) ([]asc.AssetUploadResultItem, error) {
+		mode, _ := uploadCtx.Value(previewUploadModeKey{}).(previewUploadMode)
+		mode.videoReady = len(left) > 0 && !mode.noWait && (!mode.posterFrame || !last)
+		return uploadPreviewFilesWithSetCleanup(context.WithValue(uploadCtx, previewUploadModeKey{}, mode), rollbackBase, timeout, client, setID, setCreated, keepProcessing, files, upload)
+	}
 	var err error
-	results, err = uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, timeout, client, setID, setCreated, keepProcessing, files[:fitting], upload)
+	results, err = uploadNext(files[:fitting], setCreated, fitting == len(files))
 	if stage := previewWaitStageFrom(uploadCtx); stage != nil {
 		uploadCtx = stage.begin()
 	}
-	for _, file := range files[fitting:] {
+	for i, file := range files[fitting:] {
 		if err != nil {
 			break
 		}
@@ -1697,7 +1725,7 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 		}
 		deleted, left = append(deleted, left[last]), left[:last]
 		var item []asc.AssetUploadResultItem
-		item, err = uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, timeout, client, setID, false, keepProcessing, []string{file}, upload)
+		item, err = uploadNext([]string{file}, false, fitting+i == len(files)-1)
 		results = append(results, item...)
 	}
 	if failure, ok := errors.AsType[*previewUploadFailure](err); ok {
@@ -1845,15 +1873,22 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 		}
 		results = append(results, item)
 	}
-	stage := previewWaitStageFrom(uploadCtx)
-	if stage == nil {
-		return results, nil
+	mode, _ := uploadCtx.Value(previewUploadModeKey{}).(previewUploadMode)
+	if mode.stage != nil {
+		uploadCtx = mode.stage.begin()
+		for i := range results {
+			var err error
+			if results[i], err = waitForUploadedPreview(uploadCtx, client, results[i]); err != nil {
+				return fail(files[i], results[i], err, results)
+			}
+		}
 	}
-	uploadCtx = stage.begin()
-	for i := range results {
-		var err error
-		if results[i], err = waitForUploadedPreview(uploadCtx, client, results[i]); err != nil {
-			return fail(files[i], results[i], err, results)
+	if mode.videoReady {
+		for i := range results {
+			var err error
+			if results[i], err = waitForReplacementVideo(uploadCtx, client, results[i]); err != nil {
+				return fail(files[i], results[i], err, results)
+			}
 		}
 	}
 	return results, nil
@@ -1969,9 +2004,9 @@ func deleteExistingPreviews(ctx context.Context, client *asc.Client, previews []
 	return nil, nil
 }
 
-func isFailedPreview(attrs asc.AppPreviewAttributes) bool {
-	if attrs.VideoDeliveryState != nil && attrs.VideoDeliveryState.State != nil &&
-		strings.EqualFold(strings.TrimSpace(*attrs.VideoDeliveryState.State), "FAILED") {
+// IsFailedPreview reports whether App Store Connect could not process a preview.
+func IsFailedPreview(attrs asc.AppPreviewAttributes) bool {
+	if video := previewVideoState(attrs); video != nil && video.State == "FAILED" {
 		return true
 	}
 	return attrs.AssetDeliveryState != nil &&
@@ -2032,7 +2067,7 @@ func filterExistingPreviewFiles(files []string, previews []asc.Resource[asc.AppP
 		if matches := existingByChecksum[checksum]; len(matches) > 0 {
 			usableIndex := -1
 			for i, existing := range matches {
-				if !isFailedPreview(existing.Attributes) {
+				if !IsFailedPreview(existing.Attributes) {
 					usableIndex = i
 					break
 				}
@@ -2050,7 +2085,7 @@ func filterExistingPreviewFiles(files []string, previews []asc.Resource[asc.AppP
 			continue
 		}
 		for _, existing := range previews {
-			if !isFailedPreview(existing.Attributes) || strings.TrimSpace(existing.Attributes.SourceFileChecksum) != "" || !strings.EqualFold(strings.TrimSpace(existing.Attributes.FileName), filepath.Base(filePath)) {
+			if !IsFailedPreview(existing.Attributes) || strings.TrimSpace(existing.Attributes.SourceFileChecksum) != "" || !strings.EqualFold(strings.TrimSpace(existing.Attributes.FileName), filepath.Base(filePath)) {
 				continue
 			}
 			return nil, nil, failedPreviewSkipError(filePath, existing, true)

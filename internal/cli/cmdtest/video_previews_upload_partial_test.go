@@ -482,6 +482,9 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 	}{
 		{name: "all ready", members: []string{"old-1"}, states: []string{"COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}},
 		{name: "last one refused", members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "SPEC_MISMATCH"},
+		{name: "refused with errors but no video state", members: []string{"old-1"}, states: []string{"COMPLETE", "ERRORS_ONLY"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "SPEC_MISMATCH"},
+		{name: "video still processing after delivery", members: []string{"old-1"}, states: []string{"VIDEO_PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "not replaced yet: old-1"},
+		{name: "video still processing in a full set with a poster frame", members: []string{"old-1", "old-2"}, states: []string{"VIDEO_PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "not replaced yet: old-1, old-2"},
 		{name: "refused in a full set", members: []string{"old-1", "old-2"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "existing previews already deleted: old-2; previews not replaced yet: old-1"},
 		{name: "first of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"FAILED", "COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2"}, wantErr: "already deleted: old-3; previews still in the set: old-1, old-2", notInErr: "once the new ones"},
 		{name: "last of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"COMPLETE", "COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}, wantErr: "already deleted: old-3, old-2, old-1"},
@@ -517,7 +520,11 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 				if state == "PROCESSING" {
 					assetState = "UPLOAD_COMPLETE"
 				}
-				return fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"sourceFileChecksum":%q,"previewFrameTimeCode":"00:00:01:00","assetDeliveryState":{"state":%q},"videoDeliveryState":{"state":%q,"errors":[{"code":"SPEC_MISMATCH"}]},"uploadOperations":[{"method":"PUT","url":"https://upload.example/part","length":1,"offset":0}]}}`, id, checksum, assetState, state)
+				videoState := fmt.Sprintf(`"state":%q,`, strings.TrimPrefix(state, "VIDEO_"))
+				if state == "ERRORS_ONLY" {
+					videoState = ""
+				}
+				return fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"sourceFileChecksum":%q,"previewFrameTimeCode":"00:00:01:00","assetDeliveryState":{"state":%q},"videoDeliveryState":{%s"errors":[{"code":"SPEC_MISMATCH"}]},"uploadOperations":[{"method":"PUT","url":"https://upload.example/part","length":1,"offset":0}]}}`, id, checksum, assetState, videoState)
 			}
 			list := func(item func(string) string) string {
 				items := make([]string, len(members))

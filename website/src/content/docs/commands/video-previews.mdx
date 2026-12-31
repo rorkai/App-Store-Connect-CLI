@@ -93,6 +93,10 @@ language gives other advice.
 `ASC_UPLOAD_TIMEOUT` covers the uploads and the processing of one language. The
 time a language waits for the others does not count.
 
+`--replace` deletes the existing previews only after App Store Connect processed the
+videos of the new ones, which can take minutes. With `--no-wait` it deletes them
+once the new ones are uploaded.
+
 `--replace` needs `--confirm` and the numeric app
 ID, and `--asset-library` works only with `--version-localization`.
 

@@ -99,11 +99,13 @@ func importTestClient(t *testing.T, transport http.RoundTripper) *asc.Client {
 // uploaded because its checksum matches the local file.
 func TestResolvePreviewMatchRejectsFailedPreview(t *testing.T) {
 	failed := "FAILED"
-	existing := []asc.Resource[asc.AppPreviewAttributes]{{ID: "VIDEO", Attributes: asc.AppPreviewAttributes{
-		SourceFileChecksum: "abc", VideoDeliveryState: &asc.AppMediaVideoState{State: &failed},
-	}}}
-	err := resolvePreviewMatch(context.Background(), testDeps(), nil, &PreviewLayout{FileName: "one.mov", checksum: "abc"}, existing)
-	if err == nil || !strings.Contains(err.Error(), `asc video-previews delete --id "VIDEO" --confirm`) {
-		t.Fatalf("err = %v, want the failed preview and its delete command", err)
+	for _, video := range []*asc.AppMediaVideoState{{State: &failed}, {Errors: []asc.StateDetail{{Code: "VIDEO_INVALID"}}}} {
+		existing := []asc.Resource[asc.AppPreviewAttributes]{{ID: "VIDEO", Attributes: asc.AppPreviewAttributes{
+			SourceFileChecksum: "abc", VideoDeliveryState: video,
+		}}}
+		err := resolvePreviewMatch(context.Background(), testDeps(), nil, &PreviewLayout{FileName: "one.mov", checksum: "abc"}, existing)
+		if err == nil || !strings.Contains(err.Error(), `asc video-previews delete --id "VIDEO" --confirm`) {
+			t.Fatalf("err = %v, want the failed preview and its delete command", err)
+		}
 	}
 }
