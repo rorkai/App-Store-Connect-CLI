@@ -797,6 +797,12 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "performance diagnostics list two diagnostic types",
+			args:    []string{"performance", "diagnostics", "list", "--build-id", "BUILD_ID", "--diagnostic-type", "HANGS,LAUNCHES"},
+			wantErr: "performance diagnostics list: --diagnostic-type accepts one type; leave it out for every type, or run a separate request for each type",
+			deps:    true,
+		},
+		{
 			name:    "performance metrics list invalid metric type",
 			args:    []string{"performance", "metrics", "list", "--app", "APP_ID", "--metric-type", "bad"},
 			wantErr: "performance metrics list: --metric-type must be one of: ANIMATION, BATTERY, DISK, HANG, LAUNCH, MEMORY, STORAGE, TERMINATION",

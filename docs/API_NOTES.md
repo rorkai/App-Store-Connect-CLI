@@ -315,6 +315,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `GET /v1/apps/{id}/builds` has no defined order and rejects `sort` with 400 `PARAMETER_ERROR.ILLEGAL`; always query latest builds via `GET /v1/builds?filter[app]={id}&sort=-uploadedDate&limit=1`. Relationship endpoints and top-level collections frequently accept different `sort`/`filter` parameters.
 - Build resources and `GET /v1/buildBundles/{id}/buildBundleFileSizes` do not identify `UIDeviceFamily` (iPhone-only builds still list iPad `deviceModel` rows); `asc validate` reads `UIDeviceFamily` from `--ipa` when checking required iPad screenshots.
 - Build Upload API reads (`/v1/buildUploads*`, `/v1/buildUploadFiles*`, `/v1/apps/{id}/buildUploads`, `/v1/apps/{id}/relationships/buildUploads`) intermittently return a false 404 `There is no resource of type 'apps' with id '…'`. Top-level reads retry that `type 'apps'` 404 directly; app-scoped reads first verify `GET /v1/apps/{id}` once and retry only when the app exists.
+- `GET /v1/builds/{id}/diagnosticSignatures` accepts one `filter[diagnosticType]` value, although the schema types it as an array. Two values return HTTP 400 `A parameter has an invalid value: filter[diagnosticType] contains more than one value` (live-verified 2027-01-01).
 
 ## Xcode Cloud workflows
 
