@@ -64,7 +64,7 @@ func prepareScreenshotResumeScope(ctx context.Context, d *shared.Deps, client *a
 		setID: artifact.SetID, members: make(map[string]bool),
 	}
 	replace := artifact.Replace || artifact.Replacement != nil
-	items, order, err := replacementInventory(ctx, scope.config, scope.setID)
+	items, order, err := replacementMembership(ctx, scope.config, scope.setID)
 	if err != nil {
 		return ctx, screenshotResumeReceiptRecovery(err, replace)
 	}

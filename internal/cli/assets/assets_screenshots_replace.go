@@ -531,7 +531,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	// without enough free places loses some of them first.
 	stay := 0
 	if len(files) > 0 {
-		stay = min(len(plan.Remove), appScreenshotSetMaxScreenshots-len(kept)-len(files))
+		stay = max(0, min(len(plan.Remove), appScreenshotSetMaxScreenshots-len(kept)-len(files)))
 	}
 	if err := removeUntil(stay); err != nil {
 		return finish(err)
@@ -550,7 +550,9 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	readMembers := func(want []string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
 		inventory, current, err := replacementInventory(uploadCtx, cfg, set.ID)
 		for range screenshotListedTwiceReads {
-			stillListed := slices.ContainsFunc(deleted, func(item asc.AssetUploadResultItem) bool { return slices.Contains(current, item.AssetID) })
+			stillListed := slices.ContainsFunc(deleted, func(item asc.AssetUploadResultItem) bool {
+				return slices.Contains(current, item.AssetID) || slices.ContainsFunc(inventory, func(listed asc.Resource[asc.AppScreenshotAttributes]) bool { return listed.ID == item.AssetID })
+			})
 			if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || err == nil && len(current) <= len(want) || !stillListed && !screenshotListedTwice(inventory, plan.Checksums) {
 				break
 			}
@@ -585,6 +587,15 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		}
 		if err := progress.failUndelivered(inventory); err != nil {
 			return finish(err)
+		}
+		// The old screenshots must still be the pictures that were read before.
+		old := func(items []asc.Resource[asc.AppScreenshotAttributes]) []asc.Resource[asc.AppScreenshotAttributes] {
+			return slices.DeleteFunc(slices.Clone(items), func(listed asc.Resource[asc.AppScreenshotAttributes]) bool {
+				return !slices.ContainsFunc(plan.Remove, func(item screenshotPendingAsset) bool { return item.AssetID == listed.ID })
+			})
+		}
+		if !sameReplacementInventory(old(existing), old(inventory)) {
+			return finish(screenshotStateConflict(errors.New("an old screenshot changed during the upload; inspect the set before retrying")))
 		}
 		if err := removeUntil(0); err != nil {
 			return finish(err)
