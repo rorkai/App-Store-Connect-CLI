@@ -119,7 +119,8 @@ type appStoreSection struct {
 	Platform    string `json:"platform,omitempty"`
 	CreatedDate string `json:"createdDate,omitempty"`
 	// TerritoriesOnSale counts the territories that sell the app or take
-	// pre-orders. It is read only while the app has a live version, and stays
+	// pre-orders, or are being processed to, so that a sale just opened does not
+	// read as none. It is read only while the app has a live version, and stays
 	// out when that read fails.
 	TerritoriesOnSale    *int `json:"territoriesOnSale,omitempty"`
 	live                 bool
@@ -255,7 +256,8 @@ reason and whether each command mutates App Store Connect. Read-only mode
 omits mutating commands.
 
 While the app has a live version, appstore.territoriesOnSale counts the
-territories that sell it or take pre-orders. --watch and --until leave it out.
+territories that sell it or take pre-orders, or where App Store Connect is
+still processing that. --watch and --until leave it out.
 
 --all-apps lists every app and reads each app's open App Store versions, latest
 build, open review submission, and, with --reviews-since, new 1-2 star reviews,
@@ -1498,6 +1500,9 @@ func countTerritoriesOnSale(ctx context.Context, client *asc.Client, appID strin
 	}
 	count := 0
 	for _, territory := range territories.Data {
+		if !territory.Attributes.AvailabilityReported() {
+			return nil, errors.New("a territory came back without its availability")
+		}
 		if shared.SellsInTerritory(territory.Attributes) {
 			count++
 		}
