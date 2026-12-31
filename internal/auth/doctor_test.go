@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kballard/go-shellquote"
+
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
@@ -861,6 +863,21 @@ func TestDoctorEnvironmentPrivateKeyPathRedactsShellQuotedCommandAndQuotedMessag
 		t.Fatalf("unexpected redacted recommendation: %q", check.Recommendation)
 	}
 
+	target, _ := remediationTarget(path)
+	ownership := "Run: " + takeOwnershipCommand + shellquote.Join(target) + " && " + cmd
+	for value, want := range map[string]string{
+		path:             `Run: sudo chown "$(id -un)" "$ASC_PRIVATE_KEY_PATH" && chmod 600 "$ASC_PRIVATE_KEY_PATH"`,
+		" " + path + " ": "Run: asc auth doctor --fix --confirm, as the owner of the key file",
+	} {
+		t.Setenv("ASC_PRIVATE_KEY_PATH", value)
+		check := DoctorCheck{Recommendation: ownership}
+		redactEnvironmentPrivateKeyPath(&check, path)
+		if check.Recommendation != want {
+			t.Errorf("ownership recommendation = %q, want %q", check.Recommendation, want)
+		}
+	}
+	t.Setenv("ASC_PRIVATE_KEY_PATH", "")
+
 	t.Run("untrimmed ASC_PRIVATE_KEY_PATH falls back to doctor fix", func(t *testing.T) {
 		t.Setenv("ASC_PRIVATE_KEY_PATH", " "+path+" ")
 		untrimmedCheck := DoctorCheck{
@@ -1287,6 +1304,11 @@ func saveDoctorKeyConfig(t *testing.T, dir, keyPath string) string {
 		t.Fatal(err)
 	}
 	t.Setenv("ASC_CONFIG_PATH", path)
+	// --fix also cleans the temporary directory.
+	temporary := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, temporary)
+	}
 	return path
 }
 

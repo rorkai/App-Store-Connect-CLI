@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kballard/go-shellquote"
+
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
@@ -417,7 +419,7 @@ func inspectPrivateKeyPath(path string, options DoctorOptions) DoctorCheck {
 		}
 		if options.Fix {
 			if changed, err := FixPrivateKeyFilePermissions(path); err != nil {
-				check = failedPermissionFix(path, err)
+				return failedPermissionFix(path, err)
 			} else if changed {
 				check.Status = DoctorOK
 				check.Message = fmt.Sprintf("%s - permissions fixed to 0600", path)
@@ -914,16 +916,22 @@ func redactEnvironmentPrivateKeyPath(check *DoctorCheck, path string) {
 		path, "ASC_PRIVATE_KEY_PATH",
 	).Replace(check.Message)
 
-	recPairs := make([]string, 0, 6)
+	recPairs := make([]string, 0, 8)
 	if command, safe := FilePermissionRemediationCommand(path); safe {
-		replacement := "asc auth doctor --fix --confirm"
+		target, _ := remediationTarget(path)
+		takeOwnership := takeOwnershipCommand + shellquote.Join(target)
 		if rawEnv := os.Getenv("ASC_PRIVATE_KEY_PATH"); rawEnv == "" || rawEnv == path {
-			replacement = `chmod 600 "$ASC_PRIVATE_KEY_PATH"`
+			variable := `"$ASC_PRIVATE_KEY_PATH"`
 			if strings.ContainsRune("-#=", rune(path[0])) {
-				replacement = `chmod 600 "./${ASC_PRIVATE_KEY_PATH:?}"`
+				variable = `"./${ASC_PRIVATE_KEY_PATH:?}"`
 			}
+			recPairs = append(recPairs, command, "chmod 600 "+variable, takeOwnership, takeOwnershipCommand+variable)
+		} else {
+			// The variable holds spaces around the path, so no command can use it.
+			recPairs = append(recPairs,
+				takeOwnership+" && "+command, "asc auth doctor --fix --confirm, as the owner of the key file",
+				command, "asc auth doctor --fix --confirm")
 		}
-		recPairs = append(recPairs, command, replacement)
 	}
 	recPairs = append(recPairs,
 		strconv.Quote(path), `"$ASC_PRIVATE_KEY_PATH"`,
