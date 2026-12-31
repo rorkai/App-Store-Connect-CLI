@@ -456,9 +456,12 @@ func planUpsert(scope Scope, backend string, req UpsertRequest, existing map[str
 
 // fieldsUnchanged reports whether every input field's value equals the value
 // the record holds. Fields the file leaves out are not compared, because an
-// update leaves them as they are.
+// update leaves them as they are. An asset file always counts as a change.
 func fieldsUnchanged(input, current map[string]json.RawMessage) bool {
 	for name, raw := range input {
+		if _, isAsset := AssetFilePath(raw); isAsset {
+			return false
+		}
 		want, ok := fieldValue(raw)
 		if !ok {
 			return false
