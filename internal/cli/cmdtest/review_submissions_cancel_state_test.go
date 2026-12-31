@@ -1,14 +1,18 @@
 package cmdtest
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 // Recorded App Store Connect response for a PATCH that asks to cancel a
@@ -149,6 +153,49 @@ func TestReviewSubmissionsCancelTreatsCancelingStateAsSuccess(t *testing.T) {
 	wantRequests := []string{"PATCH /v1/reviewSubmissions/sub-1", "GET /v1/reviewSubmissions/sub-1"}
 	if !reflect.DeepEqual(run.requests, wantRequests) {
 		t.Fatalf("requests = %v, want %v", run.requests, wantRequests)
+	}
+}
+
+func TestReviewSubmissionsCancelWaitsForTheFinalState(t *testing.T) {
+	for _, tc := range []struct {
+		name, timeout string
+		reads         []string
+		wantError     string
+	}{
+		{"complete", "10m", []string{"WAITING_FOR_REVIEW", "CANCELING", "COMPLETING", "COMPLETE"}, ""},
+		{"timeout", "15s", []string{"CANCELING", "CANCELING", "CANCELING"}, "App Store Connect accepted the cancel, but review submission sub-1 is still CANCELING after 15s; check it with `asc review submissions-get --id sub-1`"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-1"), asctest.JSON(http.StatusOK, reviewSubmissionStateBody("sub-1", "WAITING_FOR_REVIEW")))
+			for _, state := range tc.reads {
+				reg.Register(asctest.GET("/v1/reviewSubmissions/sub-1"), asctest.JSON(http.StatusOK, reviewSubmissionStateBody("sub-1", state)))
+			}
+			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			d, stdout, _ := newTestDeps(t, stubClient(t, reg))
+			d.Now = func() time.Time { return now }
+			d.After = func(wait time.Duration) <-chan time.Time {
+				now = now.Add(wait)
+				ready := make(chan time.Time, 1)
+				ready <- now
+				return ready
+			}
+			args := []string{"review", "submissions-cancel", "--id", "sub-1", "--confirm", "--wait", "--timeout", tc.timeout, "--output", "json"}
+			root := rootcmd.RootCommandForArgs("1.2.3", d, args)
+			if err := root.Parse(args); err != nil {
+				t.Fatal(err)
+			}
+			err := root.Run(context.Background())
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) || stdout.String() != "" {
+					t.Fatalf("err=%v stdout=%s", err, stdout)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(stdout.String(), `"state":"COMPLETE"`) {
+				t.Fatalf("err=%v stdout=%s", err, stdout)
+			}
+		})
 	}
 }
 
