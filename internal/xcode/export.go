@@ -162,10 +162,36 @@ func ValidateExportDir(dir, ipaPath, pkgPath string, overwrite, directUpload boo
 	if err != nil {
 		return fmt.Errorf("read export dir: %w", err)
 	}
-	if len(entries) > 0 {
+	if len(entries) > 0 && !holdsOnlyParentsOf(dir, ipaPath) && !holdsOnlyParentsOf(dir, pkgPath) {
 		return exportDestinationUsageError{message: fmt.Sprintf("--export-dir is not empty: %s (use --overwrite to replace matching entries)", dir)}
 	}
 	return nil
+}
+
+// holdsOnlyParentsOf reports whether dir contains nothing but the empty
+// directories that lead to artifactPath. The export preflight creates them.
+func holdsOnlyParentsOf(dir, artifactPath string) bool {
+	if artifactPath = strings.TrimSpace(artifactPath); artifactPath == "" {
+		return false
+	}
+	current, dirErr := filepath.EvalSymlinks(dir)
+	if dirErr == nil {
+		current, dirErr = filepath.Abs(current)
+	}
+	artifact, artifactErr := rootfs.ResolveProspectivePath(normalizeDirectoryPath(artifactPath))
+	if dirErr != nil || artifactErr != nil {
+		return false
+	}
+	for {
+		entries, err := os.ReadDir(current)
+		if err != nil || len(entries) == 0 {
+			return err == nil
+		}
+		current = filepath.Join(current, entries[0].Name())
+		if len(entries) != 1 || !entries[0].IsDir() || !strings.HasPrefix(artifact, current+string(filepath.Separator)) {
+			return false
+		}
+	}
 }
 
 func sameAbsolutePath(first, second string) bool {
@@ -250,7 +276,7 @@ func copyExportOutput(root rootfs.Root, sourcePath, rel string, overwrite bool) 
 }
 
 func preflightWritableParent(path, description string) error {
-	parent := filepath.Dir(path)
+	parent := filepath.Dir(normalizeDirectoryPath(path))
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return fmt.Errorf("create %s parent directory: %w", description, err)
 	}
@@ -269,6 +295,16 @@ func preflightWritableParent(path, description string) error {
 
 func Export(ctx context.Context, opts ExportOptions) (*ExportResult, error) {
 	opts = normalizeExportOptions(opts)
+	// Later steps take these paths apart, which is only safe without "..".
+	for flagName, path := range map[string]*string{"--ipa-path": &opts.IPAPath, "--pkg-path": &opts.PKGPath, "--export-dir": &opts.ExportDir} {
+		if strings.Contains(*path, "..") {
+			cleaned, err := cleanFollowingSymlinks(*path, true)
+			if err != nil {
+				return nil, inputErrorFrom(flagName, fmt.Errorf("%s: %w", flagName, err))
+			}
+			*path = cleaned
+		}
+	}
 	if err := validateExportOptions(opts); err != nil {
 		return nil, err
 	}

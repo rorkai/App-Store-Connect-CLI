@@ -3,6 +3,7 @@ package encryption
 import (
 	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -660,6 +661,16 @@ Examples:
 				return fmt.Errorf("encryption documents upload: file size must be greater than 0")
 			}
 
+			file, err := shared.OpenExistingNoFollow(d.OSPath(pathValue))
+			if err != nil {
+				return fmt.Errorf("encryption documents upload: %w", err)
+			}
+			defer file.Close()
+			checksum, err := asc.ComputeFileChecksumFromFile(file, asc.ChecksumAlgorithmMD5)
+			if err != nil {
+				return fmt.Errorf("encryption documents upload: checksum failed: %w", err)
+			}
+
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("encryption documents upload: %w", err)
@@ -672,20 +683,19 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("encryption documents upload: failed to create: %w", err)
 			}
-			if resp == nil || len(resp.Data.Attributes.UploadOperations) == 0 {
+			if resp == nil {
 				return fmt.Errorf("encryption documents upload: no upload operations returned")
+			}
+			documentID := resp.Data.ID
+			if len(resp.Data.Attributes.UploadOperations) == 0 {
+				return fmt.Errorf("encryption documents upload: no upload operations returned for document %q", documentID)
 			}
 
 			uploadCtx, uploadCancel := d.UploadTimeout(ctx)
-			err = asc.ExecuteUploadOperations(uploadCtx, d.OSPath(pathValue), resp.Data.Attributes.UploadOperations)
+			err = asc.ExecuteUploadOperationsFromFile(uploadCtx, file, resp.Data.Attributes.UploadOperations)
 			uploadCancel()
 			if err != nil {
-				return fmt.Errorf("encryption documents upload: upload failed: %w", err)
-			}
-
-			checksum, err := asc.ComputeFileChecksum(d.OSPath(pathValue), asc.ChecksumAlgorithmMD5)
-			if err != nil {
-				return fmt.Errorf("encryption documents upload: checksum failed: %w", err)
+				return fmt.Errorf("encryption documents upload: upload failed for document %q: %w", documentID, err)
 			}
 
 			uploaded := true
@@ -695,10 +705,17 @@ Examples:
 			}
 
 			commitCtx, commitCancel := d.UploadTimeout(ctx)
-			commitResp, err := client.UpdateAppEncryptionDeclarationDocument(commitCtx, resp.Data.ID, updateAttrs)
+			commitResp, err := client.UpdateAppEncryptionDeclarationDocument(commitCtx, documentID, updateAttrs)
 			commitCancel()
 			if err != nil {
-				return fmt.Errorf("encryption documents upload: failed to commit upload: %w", err)
+				return fmt.Errorf("encryption documents upload: failed to commit upload of document %q: %w", documentID, err)
+			}
+			if delivery := commitResp.Data.Attributes.AssetDeliveryState; delivery != nil && delivery.State != nil && *delivery.State == "FAILED" {
+				message := fmt.Sprintf("encryption documents upload: App Store Connect refused document %q with state FAILED", documentID)
+				if details := asc.FormatStateDetails(delivery.Errors); details != "" {
+					message += ": " + details
+				}
+				return shared.WithDiagnostic(shared.NewValidationError(errors.New(message)), shared.DiagnosticInvalidInput, "--file")
 			}
 
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)
