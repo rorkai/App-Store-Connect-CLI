@@ -427,6 +427,9 @@ func TestPricingAvailabilityEditStopsBeforeRemovingLiveAppFromSale(t *testing.T)
 		{name: "other territory is available but blocked", command: []string{"--territory", "USA"}, territories: strings.Replace(territoryAvailabilityBody(true, true), `"id":"ta-fra","attributes":{`, `"id":"ta-fra","attributes":{"contentStatuses":["TRADER_STATUS_NOT_PROVIDED"],`, 1), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
 		{name: "listing state unknown", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, false), versions: unknownPlatformStateAppStoreVersions, wantErr: "live App Store listings could not be checked"},
 		{name: "current state left out", command: []string{"--territory", "USA"}, territories: strings.Replace(territoryAvailabilityBody(true, false), `{"available":true}`, `{}`, 1), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
+		{name: "live version without its platform", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, false), versions: strings.Replace(singlePlatformAppStoreVersions, `"platform":"IOS",`, "", 1), wantErr: "live App Store listings could not be checked"},
+		{name: "replaced version with a stale legacy state", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, false), versions: strings.Replace(singlePlatformAppStoreVersions, "READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION", 1)},
+		{name: "same territory twice", command: []string{"--territory", "US,USA"}, territories: strings.Replace(territoryAvailabilityBody(true, true), `{"available":true}`, `{}`, 1)},
 		{name: "app that was never released", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, false), versions: preparedVersion},
 		{name: "another territory stays available", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, true)},
 	}
@@ -444,7 +447,7 @@ func TestPricingAvailabilityEditStopsBeforeRemovingLiveAppFromSale(t *testing.T)
 			if test.wantErr == "" {
 				wantPatches = 1
 				registerRemoveFromSalePatch(reg, "ta-usa", http.StatusOK)
-				registerTerritoryAvailabilitiesRead(reg, territoryAvailabilityBody(false, test.territories == territoryAvailabilityBody(true, true)))
+				registerTerritoryAvailabilitiesRead(reg, territoryAvailabilityBody(false, test.versions == ""))
 			}
 
 			_, _, err := runCommand(t, append([]string{"pricing", "availability", "edit", "--app", "app-1", "--available", "false"}, test.command...))

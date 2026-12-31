@@ -199,7 +199,6 @@ func TestAvailabilityListingStatusRequiresRecognizedVersionStates(t *testing.T) 
 				AppVersionState: "FUTURE_DISTRIBUTION_STATE",
 			},
 			wantState:      "FUTURE_DISTRIBUTION_STATE",
-			wantLive:       true,
 			wantStateKnown: false,
 		},
 	}

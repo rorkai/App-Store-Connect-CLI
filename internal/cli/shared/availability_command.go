@@ -97,7 +97,11 @@ func NewAvailabilitySetCommand(config AvailabilitySetCommandConfig) *ffcli.Comma
 				if normalizeErr != nil {
 					return d.UsageErr(TerritoryFlagError("--territory", normalizeErr))
 				}
-				territories = normalizedTerritories
+				for _, territoryID := range normalizedTerritories {
+					if !slices.Contains(territories, territoryID) {
+						territories = append(territories, territoryID)
+					}
+				}
 				if len(territories) == 0 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --territory must include at least one value")
 					return flag.ErrHelp
@@ -625,10 +629,14 @@ func FetchAvailabilityPlatformListings(ctx context.Context, client *asc.Client, 
 		}
 		for _, version := range resp.Data {
 			platform := string(version.Attributes.Platform)
-			if platform == "" {
-				continue
-			}
 			state, live, stateKnown := availabilityListingStatus(version.Attributes)
+			if platform == "" {
+				if stateKnown && !live {
+					continue
+				}
+				// It may be a live listing of any platform.
+				stateKnown = false
+			}
 			listing := asc.AvailabilityPlatformListing{
 				Platform:      platform,
 				VersionString: version.Attributes.VersionString,
@@ -704,7 +712,11 @@ func fetchLiveAvailabilityPlatformListings(ctx context.Context, client *asc.Clie
 			if state == "" {
 				state = "<missing>"
 			}
-			unverifiable = append(unverifiable, fmt.Sprintf("%s %s (%s)", listing.Platform, listing.VersionString, state))
+			platform := listing.Platform
+			if platform == "" {
+				platform = "<no platform>"
+			}
+			unverifiable = append(unverifiable, fmt.Sprintf("%s %s (%s)", platform, listing.VersionString, state))
 			continue
 		}
 		if listing.Live {
@@ -743,12 +755,7 @@ func availabilityListingStatus(attributes asc.AppStoreVersionAttributes) (string
 		}
 	}
 
-	appStoreStateUpper := strings.ToUpper(appStoreState)
-	appVersionStateUpper := strings.ToUpper(appVersionState)
-	live := appStoreStateUpper == "READY_FOR_SALE" ||
-		appStoreStateUpper == "PREORDER_READY_FOR_SALE" ||
-		appVersionStateUpper == "READY_FOR_DISTRIBUTION" ||
-		appVersionStateUpper == "PREORDER_READY_FOR_SALE"
+	live := IsLiveOrPreorderAppStoreVersion(attributes) || strings.EqualFold(appVersionState, preorderLiveAppStoreState)
 	return state, live, stateKnown
 }
 

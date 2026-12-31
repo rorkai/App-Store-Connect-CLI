@@ -196,6 +196,20 @@ func TestReviewDetailsChecks_ReferenceText(t *testing.T) {
 	}
 }
 
+func TestReviewDetailsChecks_ReferenceTextInNotesOnlyWarns(t *testing.T) {
+	checks := reviewDetailsChecks(&ReviewDetails{
+		ID:               "detail-1",
+		ContactFirstName: "Dev",
+		ContactLastName:  "Support",
+		ContactEmail:     "dev@example.com",
+		ContactPhone:     "+1 408 555 0100",
+		Notes:            "@env:NAME",
+	})
+	if len(checks) != 1 || checks[0].ID != "review_details.value_reference" || checks[0].Field != "notes" || checks[0].Severity != SeverityWarning {
+		t.Fatalf("checks = %+v, want one warning", checks)
+	}
+}
+
 func TestReviewDetailsChecks_DemoCredentialPermutations(t *testing.T) {
 	for _, required := range []bool{false, true} {
 		for _, hasName := range []bool{false, true} {

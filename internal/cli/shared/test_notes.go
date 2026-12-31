@@ -265,11 +265,20 @@ func UpsertBetaBuildLocalization(ctx context.Context, client *asc.Client, buildI
 		attrs := asc.BetaBuildLocalizationCreateAttributes{Locale: localeValue, WhatsNew: &notesValue}
 		saved, err = client.CreateBetaBuildLocalization(ctx, buildID, attrs)
 	}
-	if err == nil && opts.NotesWritten != nil {
+	if err != nil {
+		return saved, &testNotesWriteError{err}
+	}
+	if opts.NotesWritten != nil {
 		opts.NotesWritten()
 	}
-	return saved, err
+	return saved, nil
 }
+
+// testNotesWriteError is a failure of the write of the notes themselves, not of
+// a request before it.
+type testNotesWriteError struct{ error }
+
+func (e *testNotesWriteError) Unwrap() error { return e.error }
 
 // ensureBetaAppLocalization makes the locale available for TestFlight notes by
 // creating the app's beta app localization when it is missing. Existing

@@ -444,6 +444,26 @@ func TestPublishAppStoreResumeUploadsAgainWhenAppleRejectedTheBuild(t *testing.T
 	}
 }
 
+func TestPublishAppStoreResumeUsesRejectionSeenWhenCheckingTheBuild(t *testing.T) {
+	server := &publishJournalServer{rejectedState: "FAILED", journaled: map[string]string{
+		"/v1/buildUploads/upload-1": `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"},"relationships":{"build":{"data":{"type":"builds","id":"build-42"}}}}}`,
+		"/v1/builds/build-42":       `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"FAILED"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-1"}}}},"included":[{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.2.3","platform":"IOS"}}]}`,
+	}}
+	journalPath, args := setupPublishJournalTest(t, server)
+	if err := os.MkdirAll(filepath.Dir(journalPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	journal := `{"schemaVersion":1,"appId":"app-1","version":"1.2.3","platform":"IOS","buildNumber":"42","buildUploadId":"upload-1","completed":[]}`
+	if err := os.WriteFile(journalPath, []byte(journal), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err != nil || server.uploads != 1 || server.versionBuild != "build-43" {
+		t.Fatalf("err=%v, uploads=%d, version build=%q; want the rejected build replaced", err, server.uploads, server.versionBuild)
+	}
+}
+
 func TestPublishAppStoreFailedSubmitReceiptKeepsAttachedBuild(t *testing.T) {
 	server := &publishJournalServer{}
 	_, args := setupPublishJournalTest(t, server)

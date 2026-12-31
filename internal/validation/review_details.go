@@ -86,14 +86,19 @@ func reviewDetailsChecks(details *ReviewDetails) []CheckResult {
 		{"notes", details.Notes},
 	} {
 		if IsValueReference(field.value) {
+			severity, remediation := SeverityError, "Save the real value, for example with asc review details-update"
+			if field.name == "notes" {
+				// Free text can mean to say this: details-update saves "@@env:NAME" as "@env:NAME".
+				severity, remediation = SeverityWarning, "If the notes are not meant to say this, save the real value, for example with asc review details-update"
+			}
 			checks = append(checks, CheckResult{
 				ID:           "review_details.value_reference",
-				Severity:     SeverityError,
+				Severity:     severity,
 				Field:        field.name,
 				ResourceType: "appStoreReviewDetail",
 				ResourceID:   resourceID,
 				Message:      field.name + " holds the text of an @env: or @file: reference instead of the value it stands for",
-				Remediation:  "Save the real value, for example with asc review details-update",
+				Remediation:  remediation,
 			})
 		}
 	}
