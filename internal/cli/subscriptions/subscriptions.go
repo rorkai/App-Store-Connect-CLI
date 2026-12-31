@@ -1987,7 +1987,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 // existing price matched the selected one.
 func noteSkippedPriceMatrix(d *shared.Deps, force bool, territoryID string) {
 	if force {
-		fmt.Fprintf(d.IO.ErrOut, "Note: only the price in %s is set. --force re-saves the prices of every territory only when %s already has this price point, start date and preserved setting before the command runs.\n", territoryID, territoryID)
+		fmt.Fprintf(d.IO.ErrOut, "Note: only the price in %s is set. --force re-saves the prices of every territory only when %s already has this price, now or on the given --start-date, before the command runs.\n", territoryID, territoryID)
 	}
 }
 
