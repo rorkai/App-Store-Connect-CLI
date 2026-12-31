@@ -607,7 +607,7 @@ func TestRunSubscriptionsIntroductoryOffersNotFoundRecovery(t *testing.T) {
 	}{
 		{name: "view id", args: []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--id", "offer-missing"}},
 		{name: "view offer-id", args: []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--offer-id", "offer-missing"}},
-		{name: "update id", args: []string{"subscriptions", "offers", "introductory", "update", "--id", "offer-missing", "--end-date", "2026-12-31"}},
+		{name: "update id", args: []string{"subscriptions", "offers", "introductory", "update", "--id", "offer-missing", "--end-date", "2099-12-31"}},
 		{name: "delete id", args: []string{"subscriptions", "offers", "introductory", "delete", "--id", "offer-missing", "--confirm"}},
 	}
 
