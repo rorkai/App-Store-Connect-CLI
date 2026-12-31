@@ -162,10 +162,33 @@ func ValidateExportDir(dir, ipaPath, pkgPath string, overwrite, directUpload boo
 	if err != nil {
 		return fmt.Errorf("read export dir: %w", err)
 	}
-	if len(entries) > 0 {
+	if len(entries) > 0 && !holdsOnlyParentsOf(dir, ipaPath) && !holdsOnlyParentsOf(dir, pkgPath) {
 		return exportDestinationUsageError{message: fmt.Sprintf("--export-dir is not empty: %s (use --overwrite to replace matching entries)", dir)}
 	}
 	return nil
+}
+
+// holdsOnlyParentsOf reports whether dir contains nothing but the empty
+// directories that lead to artifactPath. The export preflight creates them.
+func holdsOnlyParentsOf(dir, artifactPath string) bool {
+	if artifactPath = strings.TrimSpace(artifactPath); artifactPath == "" {
+		return false
+	}
+	current, dirErr := filepath.Abs(dir)
+	artifact, artifactErr := filepath.Abs(artifactPath)
+	if dirErr != nil || artifactErr != nil {
+		return false
+	}
+	for {
+		entries, err := os.ReadDir(current)
+		if err != nil || len(entries) == 0 {
+			return err == nil
+		}
+		current = filepath.Join(current, entries[0].Name())
+		if len(entries) != 1 || !entries[0].IsDir() || !strings.HasPrefix(artifact, current+string(filepath.Separator)) {
+			return false
+		}
+	}
 }
 
 func sameAbsolutePath(first, second string) bool {

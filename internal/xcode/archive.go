@@ -73,6 +73,9 @@ func Archive(ctx context.Context, opts ArchiveOptions) (*ArchiveResult, error) {
 	}
 	var replacement *archiveReplacement
 	if replace {
+		if err := validateResultBundleOutsideArchive(opts.ResultBundlePath, destination); err != nil {
+			return nil, err
+		}
 		replacement, err = stageArchiveReplacement(destination)
 		if err != nil {
 			return nil, err
@@ -225,6 +228,32 @@ func buildArchiveCommand(opts ArchiveOptions) []string {
 	}
 	args = append(args, "archive", "-archivePath", strings.TrimSpace(opts.ArchivePath))
 	return args
+}
+
+// validateResultBundleOutsideArchive refuses a result bundle inside the archive
+// being replaced, because replacing the archive would delete the bundle too.
+func validateResultBundleOutsideArchive(resultBundlePath, archivePath string) error {
+	if resultBundlePath == "" {
+		return nil
+	}
+	archive, err := os.Lstat(archivePath)
+	if err != nil {
+		return fmt.Errorf("stat archive path: %w", err)
+	}
+	parent := filepath.Dir(resultBundlePath)
+	for {
+		if resolved, err := filepath.EvalSymlinks(parent); err == nil {
+			parent = resolved
+		}
+		if info, err := os.Stat(parent); err == nil && os.SameFile(info, archive) {
+			return inputErrorf("--result-bundle-path", "--result-bundle-path %s is inside the archive that --overwrite replaces; choose a path outside %s", resultBundlePath, archivePath)
+		}
+		next := filepath.Dir(parent)
+		if next == parent {
+			return nil
+		}
+		parent = next
+	}
 }
 
 func prepareArchiveDestination(archivePath string, overwrite bool) (bool, error) {

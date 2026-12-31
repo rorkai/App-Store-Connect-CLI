@@ -219,6 +219,57 @@ func TestArchiveNormalizesTrailingSeparatorArchivePath(t *testing.T) {
 	}
 }
 
+func TestArchiveOverwriteTouchesOnlyTheNamedArchive(t *testing.T) {
+	for _, tc := range []struct {
+		name, archive, resultBundle, want string
+	}{
+		{name: "parent of a symlinked directory", archive: "out/link/../Demo.xcarchive"},
+		{name: "result bundle inside", archive: "out/Demo.xcarchive", resultBundle: "out/Demo.xcarchive/run.xcresult", want: "inside the archive"},
+		{name: "result bundle inside through a symlink", archive: "out/Demo.xcarchive", resultBundle: "inner/run.xcresult", want: "inside the archive"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, dir := range []string{"Demo.xcodeproj", "out/Demo.xcarchive/Products", "builds/current"} {
+				if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for link, target := range map[string]string{"out/link": "builds/current", "inner": "out/Demo.xcarchive/Products"} {
+				if err := os.Symlink(filepath.Join(root, target), filepath.Join(root, link)); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+			}
+			marker := filepath.Join(root, "out/Demo.xcarchive/previous")
+			if err := os.WriteFile(marker, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(overrideTestEnvironment(t))
+			runtimeGOOS = "darwin"
+			lookPathFn = func(string) (string, error) { return "/usr/bin/xcodebuild", nil }
+			commandContextFn = helperCommandContext(t, filepath.Join(root, "commands.log"))
+
+			opts := ArchiveOptions{ProjectPath: filepath.Join(root, "Demo.xcodeproj"), Scheme: "Demo", ArchivePath: root + "/" + tc.archive, Overwrite: true}
+			if tc.resultBundle != "" {
+				opts.ResultBundlePath = filepath.Join(root, tc.resultBundle)
+			}
+			_, err := Archive(t.Context(), opts)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Stat(filepath.Join(root, "builds/Demo.xcarchive/Info.plist")); err != nil {
+					t.Fatalf("archive missing at the named path: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Archive() error = %v, want %q", err, tc.want)
+			}
+			if _, err := os.Stat(marker); err != nil {
+				t.Fatalf("another archive was replaced: %v", err)
+			}
+		})
+	}
+}
+
 func TestArchiveOverwritePreservesExistingArchiveUntilReplacementSucceeds(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
@@ -1624,6 +1675,23 @@ func TestMoveExportedIPAAtomicallyReplacesExistingDestination(t *testing.T) {
 	}
 	if string(data) != "new ipa" {
 		t.Fatalf("expected replacement IPA, got %q", data)
+	}
+}
+
+func TestExportDirAcceptsArtifactParentsCreatedByPreflight(t *testing.T) {
+	exportDir := filepath.Join(t.TempDir(), "out")
+	ipaPath := filepath.Join(exportDir, "ipa", "Demo.ipa")
+	if err := PreflightExportDestination(ipaPath, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateExportDir(exportDir, ipaPath, "", false, false); err != nil {
+		t.Fatalf("ValidateExportDir() after preflight error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(exportDir, "ipa", "old.plist"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateExportDir(exportDir, ipaPath, "", false, false); err == nil || !strings.Contains(err.Error(), "not empty") {
+		t.Fatalf("ValidateExportDir() with a file error = %v, want not empty", err)
 	}
 }
 

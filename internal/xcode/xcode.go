@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
@@ -39,7 +40,31 @@ func normalizeDirectoryPath(pathValue string) string {
 	if trimmed == "" {
 		return ""
 	}
-	return filepath.Clean(trimmed)
+	return cleanFollowingSymlinks(trimmed)
+}
+
+// cleanFollowingSymlinks cleans path without changing what it names.
+// filepath.Clean turns link/../App into App, but the operating system goes to
+// the parent of the directory that link points to.
+func cleanFollowingSymlinks(path string) string {
+	current := filepath.VolumeName(path)
+	rest := path[len(current):]
+	if rest != "" && os.IsPathSeparator(rest[0]) {
+		current += string(filepath.Separator)
+	}
+	for _, component := range strings.FieldsFunc(rest, func(r rune) bool { return r < utf8.RuneSelf && os.IsPathSeparator(uint8(r)) }) {
+		if component == ".." {
+			if info, err := os.Lstat(current); err == nil && info.Mode()&os.ModeSymlink != 0 {
+				resolved, err := filepath.EvalSymlinks(current)
+				if err != nil {
+					return path
+				}
+				current = resolved
+			}
+		}
+		current = filepath.Join(current, component)
+	}
+	return current
 }
 
 // InputPathNotFoundError reports that an input path named by Flag does not exist.
