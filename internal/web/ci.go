@@ -5,8 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -966,16 +967,46 @@ func ApplyJSONMergePatch(content json.RawMessage, patch json.RawMessage) (json.R
 		return nil, false, fmt.Errorf("failed to compact merged workflow content: %w", err)
 	}
 
-	changed := !reflect.DeepEqual(contentValue, mergedValue)
+	changed := !sameJSONValue(contentValue, mergedValue)
 	return buf.Bytes(), changed, nil
 }
 
 // unmarshalExactNumbers decodes one JSON document and keeps its numbers as
 // written, because float64 rounds large integers.
 func unmarshalExactNumbers(data []byte, value any) error {
+	// A decoder stops after the first value, so check the whole document first.
+	if err := json.Unmarshal(data, new(json.RawMessage)); err != nil {
+		return err
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	return decoder.Decode(value)
+}
+
+// sameJSONValue compares decoded JSON. Integers must match exactly; 1 and 1.0
+// are the same number.
+func sameJSONValue(left, right any) bool {
+	switch left := left.(type) {
+	case map[string]any:
+		right, ok := right.(map[string]any)
+		return ok && maps.EqualFunc(left, right, sameJSONValue)
+	case []any:
+		right, ok := right.([]any)
+		return ok && slices.EqualFunc(left, right, sameJSONValue)
+	case json.Number:
+		right, ok := right.(json.Number)
+		if !ok || left == right {
+			return ok
+		}
+		if !strings.ContainsAny(left.String()+right.String(), ".eE") {
+			return false
+		}
+		leftValue, leftErr := left.Float64()
+		rightValue, rightErr := right.Float64()
+		return leftErr == nil && rightErr == nil && leftValue == rightValue
+	default:
+		return left == right
+	}
 }
 
 func applyJSONMergePatchValue(target, patch any) any {
