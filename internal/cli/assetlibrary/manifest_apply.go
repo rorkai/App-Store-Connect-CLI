@@ -573,10 +573,11 @@ func assignCreativeManifestTarget(ctx context.Context, d *shared.Deps, client *a
 	return envelope.Data.ID, envelope.Data.Attributes.State, nil
 }
 
+// creativeManifestPlacementState accepts only finished placements: ACTIVE, and
+// the PARENT_ states, which describe the version that holds the placement.
 func creativeManifestPlacementState(state string) error {
-	switch state {
-	case "", "FAILED", "ASSET_PROCESSING":
-		return fmt.Errorf("placement state %s is not ready; receipt remains partial", state)
+	if state == "ACTIVE" || strings.HasPrefix(state, "PARENT_") {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("placement state %s is not ready; receipt remains partial", state)
 }

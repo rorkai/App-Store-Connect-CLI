@@ -29,9 +29,10 @@ import (
 
 func TestCreativeManifestApplyGroupedRecovery(t *testing.T) {
 	for _, tc := range []struct {
-		name                                                                                                                                                                                                                   string
-		replace, occupied, mismatch, unknownReserve, changedSlot, video, explicitPoster, journalRace, posterChanged, wrongReference, videoNull, missingPosterCode, processingPlacement, failedPlacement, rejectTransfer, table bool
-		journal                                                                                                                                                                                                                string
+		name                                                                                                                                                                                                  string
+		replace, occupied, mismatch, unknownReserve, changedSlot, video, explicitPoster, journalRace, posterChanged, wrongReference, videoNull, missingPosterCode, processingPlacement, rejectTransfer, table bool
+		journal                                                                                                                                                                                               string
+		failedPlacement                                                                                                                                                                                       string
 	}{
 		{name: "lost assignment response"},
 		{name: "journal parser cause retained", journal: `{"schemaVersion":]`},
@@ -41,7 +42,8 @@ func TestCreativeManifestApplyGroupedRecovery(t *testing.T) {
 		{name: "video explicit null URI", video: true, explicitPoster: true, videoNull: true},
 		{name: "video missing poster observation", video: true, missingPosterCode: true},
 		{name: "placement processing stays partial", processingPlacement: true},
-		{name: "placement failure stays partial", failedPlacement: true},
+		{name: "placement failure stays partial", failedPlacement: "FAILED"},
+		{name: "invalid placement stays partial", failedPlacement: "INVALID"},
 		{name: "reserved-only receipt cannot prove transferred bytes", rejectTransfer: true},
 		{name: "retained video poster changed", video: true, posterChanged: true},
 		{name: "concurrent journal edit", journalRace: true},
@@ -140,8 +142,8 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":176,"
 			if tc.processingPlacement {
 				placementState = "ASSET_PROCESSING"
 			}
-			if tc.failedPlacement {
-				placementState = "FAILED"
+			if tc.failedPlacement != "" {
+				placementState = tc.failedPlacement
 			}
 			videoPolls := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +174,7 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":176,"
 				response := ""
 				switch {
 				case r.Method == "GET" && r.URL.Path == "/v1/appStoreVersions/version-1":
-					response = `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"appStoreState":"PREPARE_FOR_SUBMISSION","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`
+					response = `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"appVersionState":"PREPARE_FOR_SUBMISSION","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`
 				case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/appStoreVersionLocalizations"):
 					response = `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}},{"type":"appStoreVersionLocalizations","id":"loc-de","attributes":{"locale":"de-DE"}}]}`
 				case r.Method == "GET" && r.URL.Path == "/v1/apps/123456789/assetLibrary":
@@ -333,8 +335,8 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":176,"
 					}
 					continue
 				}
-				if tc.failedPlacement {
-					if err == nil || !strings.Contains(err.Error(), "state FAILED") || posts != 1 {
+				if tc.failedPlacement != "" {
+					if err == nil || !strings.Contains(err.Error(), "state "+tc.failedPlacement) || posts != 1 {
 						t.Fatalf("failed placement err=%v posts=%d", err, posts)
 					}
 					continue
@@ -406,7 +408,7 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":176,"
 					ready = strings.ReplaceAll(ready, "00:00:00:00", "00:00:01:00")
 				}
 			}
-			if tc.unknownReserve || tc.changedSlot || tc.journalRace || tc.posterChanged || tc.wrongReference || tc.missingPosterCode || tc.failedPlacement || tc.rejectTransfer || tc.journal != "" || (tc.occupied && !tc.replace) || tc.mismatch {
+			if tc.unknownReserve || tc.changedSlot || tc.journalRace || tc.posterChanged || tc.wrongReference || tc.missingPosterCode || tc.failedPlacement != "" || tc.rejectTransfer || tc.journal != "" || (tc.occupied && !tc.replace) || tc.mismatch {
 				return
 			}
 			if tc.videoNull && videoPolls != 1 {

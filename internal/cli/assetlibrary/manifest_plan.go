@@ -134,7 +134,7 @@ func buildCreativeManifestPlan(ctx context.Context, d *shared.Deps, client *asc.
 	if err != nil {
 		return nil, err
 	}
-	result := &asc.CreativeManifestPlan{AppID: appID, VersionID: versionID, VersionState: string(owned.Attributes.AppStoreState), LibraryID: library.Data.ID, ReadOnly: true, Entries: []asc.CreativeManifestPlanEntry{}}
+	result := &asc.CreativeManifestPlan{AppID: appID, VersionID: versionID, VersionState: shared.ResolveAppStoreVersionState(owned.Attributes), LibraryID: library.Data.ID, ReadOnly: true, Entries: []asc.CreativeManifestPlanEntry{}}
 	sources := map[string]bool{}
 	for i, entry := range manifest.Entries {
 		if _, _, err := resolvePlacementGroup(d, reference, LocalizationUpload{PlacementType: entry.PlacementType, PlacementGroup: entry.PlacementGroup}); err != nil {
