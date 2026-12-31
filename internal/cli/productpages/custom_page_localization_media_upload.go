@@ -367,7 +367,7 @@ func uploadLocalizationPreviews(ctx context.Context, d *shared.Deps, opts locali
 	}
 	var replaced []asc.Resource[asc.AppPreviewAttributes]
 	if opts.sync {
-		replaced, err = assets.GetAllAppPreviews(requestCtx, client, set.ID)
+		replaced, err = client.GetAllAppPreviews(asc.WithNoRedirectReads(requestCtx), set.ID, nil)
 		if err != nil {
 			return nil, err
 		}

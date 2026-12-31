@@ -1468,9 +1468,7 @@ func planPreviewUpload(ctx context.Context, d *shared.Deps, client *asc.Client, 
 
 	existingPreviews := make([]asc.Resource[asc.AppPreviewAttributes], 0)
 	if set.ID != "" {
-		fetchCtx, fetchCancel := d.Timeout(ctx)
-		existingPreviews, err = GetAllAppPreviews(fetchCtx, client, set.ID)
-		fetchCancel()
+		existingPreviews, err = client.GetAllAppPreviews(asc.WithNoRedirectReads(ctx), set.ID, d.Timeout)
 		if err != nil {
 			return previewUploadPlan{}, err
 		}
@@ -1629,25 +1627,6 @@ func hasAppPreviewUploadResultOutput(result asc.AppPreviewUploadResult) bool {
 		strings.TrimSpace(result.PreviewType) != "" ||
 		len(result.Results) > 0 ||
 		len(result.Failures) > 0
-}
-
-// GetAllAppPreviews reads every page of the previews in a set.
-func GetAllAppPreviews(ctx context.Context, client *asc.Client, setID string) ([]asc.Resource[asc.AppPreviewAttributes], error) {
-	firstPage, err := client.GetAppPreviews(ctx, setID)
-	if err != nil {
-		return nil, err
-	}
-	paginated, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		return client.GetAppPreviews(ctx, setID, asc.WithAppPreviewsNextURL(nextURL))
-	})
-	if err != nil {
-		return nil, err
-	}
-	allPages, ok := paginated.(*asc.AppPreviewsResponse)
-	if !ok {
-		return nil, fmt.Errorf("unexpected app previews response")
-	}
-	return allPages.Data, nil
 }
 
 const previewCommitRecovery = "App Store Connect has not confirmed the preview upload. Check the set with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, then rerun the upload for any preview that is missing."

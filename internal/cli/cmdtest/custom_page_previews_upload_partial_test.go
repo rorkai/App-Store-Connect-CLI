@@ -248,3 +248,63 @@ func TestCustomPagePreviewsSyncReplacesEveryPageOfTheSet(t *testing.T) {
 		t.Fatalf("deleted = %v, want old-1 and old-2; stdout=%s stderr=%s err=%v", deleted, stdout, stderr, err)
 	}
 }
+
+// Catches a replacement deleting media of another set, or replacing another
+// localization's set, because a next link left the selected collection.
+func TestMediaReplacementRefusesPagesOfAnotherCollection(t *testing.T) {
+	pages := []string{"product-pages", "custom-pages", "localizations"}
+	treatments := []string{"product-pages", "experiments", "treatments", "localizations"}
+	for _, tc := range []struct {
+		name, setsPath, setType, items string
+		foreignSets                    bool
+		command                        []string
+	}{
+		{name: "custom page previews", setsPath: "/v1/appCustomProductPageLocalizations/loc-1/appPreviewSets", setType: "appPreviewSets", items: "appPreviews", command: append(pages, "preview-sets", "sync", "--localization-id", "loc-1")},
+		{name: "version previews", setsPath: "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets", setType: "appPreviewSets", items: "appPreviews", command: []string{"video-previews", "upload", "--replace", "--version-localization", "loc-1"}},
+		{name: "custom page screenshots", setsPath: "/v1/appCustomProductPageLocalizations/loc-1/appScreenshotSets", setType: "appScreenshotSets", items: "appScreenshots", command: append(pages, "screenshot-sets", "sync", "--localization-id", "loc-1")},
+		{name: "custom page screenshot sets", foreignSets: true, setsPath: "/v1/appCustomProductPageLocalizations/loc-1/appScreenshotSets", setType: "appScreenshotSets", items: "appScreenshots", command: append(pages, "screenshot-sets", "sync", "--localization-id", "loc-1")},
+		{name: "treatment screenshots", setsPath: "/v1/appStoreVersionExperimentTreatmentLocalizations/loc-1/appScreenshotSets", setType: "appScreenshotSets", items: "appScreenshots", command: append(treatments, "screenshot-sets", "sync", "--localization-id", "loc-1")},
+		{name: "treatment screenshot sets", foreignSets: true, setsPath: "/v1/appStoreVersionExperimentTreatmentLocalizations/loc-1/appScreenshotSets", setType: "appScreenshotSets", items: "appScreenshots", command: append(treatments, "screenshot-sets", "sync", "--localization-id", "loc-1")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			typeField, displayType, file := "previewType", "IPHONE_65", ""
+			if tc.items == "appPreviews" {
+				file = writePreviewUploadFile(t)
+			} else {
+				typeField, displayType = "screenshotDisplayType", "APP_IPHONE_65"
+				file = filepath.Join(t.TempDir(), "home.png")
+				writeFile(t, file, string(pngBytes(t, 1284, 2778)))
+			}
+			set := func(id string) string {
+				return fmt.Sprintf(`{"type":%q,"id":%q,"attributes":{%q:%q}}`, tc.setType, id, typeField, displayType)
+			}
+			var writes []string
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodGet {
+					writes = append(writes, req.Method+" "+req.URL.Path)
+					return statusJSONResponse(`{}`), nil
+				}
+				switch req.URL.Path {
+				case tc.setsPath:
+					if tc.foreignSets {
+						return statusJSONResponse(`{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com` + strings.Replace(tc.setsPath, "loc-1", "loc-2", 1) + `?cursor=2"}}`), nil
+					}
+					return statusJSONResponse(`{"data":[` + set("set-1") + `],"links":{}}`), nil
+				case strings.Replace(tc.setsPath, "loc-1", "loc-2", 1):
+					return statusJSONResponse(`{"data":[` + set("set-2") + `],"links":{}}`), nil
+				case "/v1/" + tc.setType + "/set-1/" + tc.items:
+					return statusJSONResponse(fmt.Sprintf(`{"data":[{"type":%q,"id":"old-1"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/%s/set-2/%s?cursor=2"}}`, tc.items, tc.setType, tc.items)), nil
+				case "/v1/" + tc.setType + "/set-2/" + tc.items:
+					return statusJSONResponse(fmt.Sprintf(`{"data":[{"type":%q,"id":"other-1"}],"links":{}}`, tc.items)), nil
+				}
+				t.Errorf("unexpected request: %s", req.URL)
+				return statusJSONResponse(`{}`), nil
+			}))
+			_, stderr, err := runCommand(t, append(tc.command, "--path", file, "--device-type", "IPHONE_65", "--confirm", "--output", "json"))
+			if err == nil || !strings.Contains(err.Error(), "rejected scoped pagination URL path") || len(writes) != 0 {
+				t.Fatalf("writes = %v, err = %v, want the foreign page refused before any write; stderr=%s", writes, err, stderr)
+			}
+		})
+	}
+}

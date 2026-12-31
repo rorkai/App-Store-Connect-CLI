@@ -185,10 +185,15 @@ func (c *Client) GetAllAppCustomProductPageLocalizationScreenshotSets(ctx contex
 		return nil, err
 	}
 
+	expectedPath := fmt.Sprintf("/v1/appCustomProductPageLocalizations/%s/appScreenshotSets", url.PathEscape(localizationID))
 	result, err := paginateAssetResponse(ctx, firstPage, func(parentCtx context.Context, nextURL string) (PaginatedResponse, error) {
+		canonicalURL, err := c.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
+		if err != nil {
+			return nil, err
+		}
 		nextCtx, nextCancel := requestContextFor(parentCtx, query.requestContext)
 		defer nextCancel()
-		return c.GetAppCustomProductPageLocalizationScreenshotSets(nextCtx, "", NextURL[AppCustomProductPageLocalizationScreenshotSetsOption](nextURL))
+		return c.GetAppCustomProductPageLocalizationScreenshotSets(nextCtx, "", NextURL[AppCustomProductPageLocalizationScreenshotSetsOption](canonicalURL))
 	})
 	if err != nil {
 		return nil, err
@@ -210,10 +215,15 @@ func (c *Client) GetAllAppStoreVersionExperimentTreatmentLocalizationScreenshotS
 		return nil, err
 	}
 
+	expectedPath := fmt.Sprintf("/v1/appStoreVersionExperimentTreatmentLocalizations/%s/appScreenshotSets", url.PathEscape(localizationID))
 	result, err := paginateAssetResponse(ctx, firstPage, func(parentCtx context.Context, nextURL string) (PaginatedResponse, error) {
+		canonicalURL, err := c.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
+		if err != nil {
+			return nil, err
+		}
 		nextCtx, nextCancel := requestContextFor(parentCtx, query.requestContext)
 		defer nextCancel()
-		return c.GetAppStoreVersionExperimentTreatmentLocalizationScreenshotSets(nextCtx, "", NextURL[AppStoreVersionExperimentTreatmentLocalizationScreenshotSetsOption](nextURL))
+		return c.GetAppStoreVersionExperimentTreatmentLocalizationScreenshotSets(nextCtx, "", NextURL[AppStoreVersionExperimentTreatmentLocalizationScreenshotSetsOption](canonicalURL))
 	})
 	if err != nil {
 		return nil, err
