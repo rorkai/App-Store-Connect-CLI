@@ -290,9 +290,7 @@ func TestClientKeepsTheStatusOfAnErrorAnswerCutOff(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewClient() error = %v", err)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
-			_, err = client.ListMessages(ctx)
+			_, err = client.ListMessages(context.Background())
 			apiErr, ok := errors.AsType[*APIError](err)
 			if !ok || apiErr.StatusCode != tt.status || (tt.retryAfter != "" && apiErr.RetryAfterDelay() <= 0) {
 				t.Fatalf("error = %#v, want the HTTP %d APIError with its Retry-After", err, tt.status)
@@ -303,6 +301,33 @@ func TestClientKeepsTheStatusOfAnErrorAnswerCutOff(t *testing.T) {
 		})
 	}
 }
+
+func TestClientKeepsACancellationDuringAnErrorAnswer(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client, err := NewClient(testCredentials(t), Sandbox, WithTransport(cancelMidBodyTransport{cancel}))
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	if _, err := client.ListMessages(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %#v, want the cancellation, not the HTTP 401", err)
+	}
+}
+
+// cancelMidBodyTransport answers 401 and cancels the request while its body is
+// being read.
+type cancelMidBodyTransport struct{ cancel context.CancelFunc }
+
+func (transport cancelMidBodyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{}, Request: req, Body: io.NopCloser(readerFunc(func([]byte) (int, error) {
+		transport.cancel()
+		return 0, req.Context().Err()
+	}))}, nil
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
 
 func TestClientDecodesNumericAPIErrorCode(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

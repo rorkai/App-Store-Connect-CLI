@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -234,8 +235,9 @@ func (c *Client) send(req *http.Request) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	responseBody, err := io.ReadAll(resp.Body)
-	if err != nil && resp.StatusCode >= 400 {
+	if err != nil && resp.StatusCode >= 400 && req.Context().Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
 		// The status is Apple's verdict, so drop the partial body and keep it.
+		// A cancellation or a timeout stays what it is.
 		responseBody, err = nil, nil
 	}
 	if err != nil {
