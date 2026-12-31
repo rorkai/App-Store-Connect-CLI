@@ -254,7 +254,7 @@ Examples:
 				return allTerritoriesConflict(d)
 			}
 			if agreementValue == nil && len(territoryIDs) == 0 && !*allTerritories {
-				return d.UpdateFlagRequired(fs, agreementText, territories)
+				return d.UpdateFlagRequired(fs, agreementText, territories, allTerritories)
 			}
 
 			client, err := d.Client()

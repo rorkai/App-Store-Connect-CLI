@@ -25,12 +25,17 @@ func TestVersionCommandsCheckTheGivenApp(t *testing.T) {
 	}{
 		{"iap product ID", []string{"iap", "versions", "create", "--app", app, "--iap-id", "com.example.lifetime"}, func(reg *asctest.Registry) {
 			reg.Register(asctest.GET("/v1/apps/"+app+"/inAppPurchasesV2", "filter[productId]=com.example.lifetime", "limit=200"), asctest.JSON(http.StatusOK, iaps))
-			reg.Register(asctest.POST("/v1/inAppPurchaseVersions"), created("inAppPurchaseVersions"))
+			reg.Register(asctest.POST("/v1/inAppPurchaseVersions").JSONBody(`{"data":{"type":"inAppPurchaseVersions","relationships":{"inAppPurchase":{"data":{"type":"inAppPurchases","id":"`+owned+`"}}}}}`), created("inAppPurchaseVersions"))
 		}, ""},
 		{"iap of another app", []string{"iap", "versions", "create", "--app", app, "--iap-id", foreign}, func(reg *asctest.Registry) {
 			reg.Register(asctest.GET("/v1/apps/"+app+"/inAppPurchasesV2", "filter[productId]="+foreign, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 			reg.Register(asctest.GET("/v1/apps/"+app+"/inAppPurchasesV2", "limit=200"), asctest.JSON(http.StatusOK, iaps))
 		}, "not a member of selected app"},
+		{"number of two purchases", []string{"iap", "versions", "create", "--app", app, "--iap-id", owned}, func(reg *asctest.Registry) {
+			second := `{"type":"inAppPurchases","id":"` + foreign + `","attributes":{"name":"Second","productId":"` + owned + `"}}`
+			reg.Register(asctest.GET("/v1/apps/"+app+"/inAppPurchasesV2", "filter[productId]="+owned, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+second+`],"links":{}}`))
+			reg.Register(asctest.GET("/v1/apps/"+app+"/inAppPurchasesV2", "limit=200"), asctest.JSON(http.StatusOK, strings.Replace(iaps, `],"links"`, `,`+second+`],"links"`, 1)))
+		}, "is the ID of"},
 		{"iap without --app", []string{"iap", "versions", "create", "--iap-id", foreign}, func(reg *asctest.Registry) {
 			reg.Register(asctest.POST("/v1/inAppPurchaseVersions"), created("inAppPurchaseVersions"))
 		}, ""},
