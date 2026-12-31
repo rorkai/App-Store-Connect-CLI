@@ -589,7 +589,7 @@ func newAnalyticsDownloadCommand(d *shared.Deps) *ffcli.Command {
 	decompress := fs.Bool("decompress", false, "Decompress gzip output to .csv")
 	outputFlags := shared.BindMetadataOutputFlags(fs)
 	allSegments := fs.Bool("all-segments", false, "Download every segment of the report instance")
-	outputDir := fs.String("output-dir", "", "New output directory with an existing parent (required with --all-segments or --report)")
+	outputDir := fs.String("output-dir", "", "New or empty output directory (required with --all-segments or --report)")
 	shared.BindFlagAlias(fs, "dir", "output-dir")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env); with --report, find the app's request instead of --request-id")
 	report := fs.String("report", "", "Report name or ID to download from the app's active ONGOING (else ONE_TIME_SNAPSHOT) request")
@@ -606,8 +606,8 @@ func newAnalyticsDownloadCommand(d *shared.Deps) *ffcli.Command {
 
 Use --all-segments with --output-dir to get the complete report instance.
 This mode uses .txt.gz files, with a .txt copy per segment when --decompress is
-set. The directory is published after all segments are saved, so --output-dir
-must be on a filesystem that supports an atomic no-replace rename.
+set. The files appear in --output-dir after all segments are saved. A new
+directory must be on a filesystem that supports an atomic no-replace rename.
 
 Use --report with --app, --since, and --output-dir to resolve the request,
 report, and instances yourself. It reads the app's active ONGOING request (else
