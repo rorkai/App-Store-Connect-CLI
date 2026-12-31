@@ -287,7 +287,10 @@ Examples:
 			keyPath := firstNonEmpty(*keyOut, filepath.Join(outputDir, certSlug+".key"))
 			csrPath := firstNonEmpty(*csrOut, filepath.Join(outputDir, certSlug+".csr"))
 			p12Path := firstNonEmpty(*p12Out, filepath.Join(outputDir, certSlug+".p12"))
-			certificateOutputs := &signingCertificateOutputs{BasePath: outputDir}
+			certificateOutputs := &signingCertificateOutputs{
+				BasePath:     outputDir,
+				BaseSelected: shared.FlagProvided(fs, "output") && strings.TrimSpace(*outputPath) != "",
+			}
 			defer func() { _ = certificateOutputs.Close() }()
 
 			var result *asc.SigningFetchResult
