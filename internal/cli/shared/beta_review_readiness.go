@@ -262,6 +262,9 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 		}
 		hint += "."
 	}
+	if slices.ContainsFunc(missing, func(item string) bool { return strings.HasPrefix(item, "beta app description in ") }) {
+		hint += " Take the localization of the app's primaryLocale (asc apps view --id APP_ID) when its description is blank."
+	}
 	before := len(missing)
 	if missing, fixes = appendMissingPrimaryBetaLocalization(missing, fixes, appID, primaryLocale, localizations.Data); len(missing) > before {
 		hint += betaLocalizationCreateJSONHint
