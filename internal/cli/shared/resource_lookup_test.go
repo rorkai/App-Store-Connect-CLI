@@ -366,7 +366,7 @@ func TestResolveSelectorRejectsIDOfAnotherPurchase(t *testing.T) {
 			iapLookupFixture{id: "9000000002", productID: selector, name: "Second"},
 		),
 	}}
-	if got, err := ResolveIAPID(context.Background(), iaps, "app-1", selector); err == nil || !strings.Contains(err.Error(), `is the ID of "First" and the product ID of "Second"`) {
+	if got, err := ResolveIAPID(context.Background(), iaps, "app-1", selector); err == nil || !strings.Contains(err.Error(), `is the ID of "First" and the product ID of "Second"; pass product ID "com.example.first" for the first or ID "9000000002" for the second`) {
 		t.Fatalf("ResolveIAPID() = %q, %v; want an error naming both purchases", got, err)
 	}
 
@@ -380,7 +380,7 @@ func TestResolveSelectorRejectsIDOfAnotherPurchase(t *testing.T) {
 			),
 		}},
 	}
-	if got, err := ResolveSubscriptionID(context.Background(), subscriptions, "app-1", selector); err == nil || !strings.Contains(err.Error(), `is the ID of "First" and the product ID of "Second"`) {
+	if got, err := ResolveSubscriptionID(context.Background(), subscriptions, "app-1", selector); err == nil || !strings.Contains(err.Error(), `is the ID of "First" and the product ID of "Second"; pass product ID "com.example.first" for the first or ID "9000000002" for the second`) {
 		t.Fatalf("ResolveSubscriptionID() = %q, %v; want an error naming both subscriptions", got, err)
 	}
 }

@@ -743,7 +743,7 @@ func rejectOtherResourceWithID(selector, resourceName string, match ExactSelecto
 		return nil
 	}
 	return WithDiagnostic(
-		NewValidationError(fmt.Errorf("%s %q is the ID of %q and the product ID of %q; pass the exact name of the one you mean", resourceName, selector, other.Name, match.Name)),
+		NewValidationError(fmt.Errorf("%s %q is the ID of %q and the product ID of %q; pass product ID %q for the first or ID %q for the second", resourceName, selector, other.Name, match.Name, other.ProductID, match.ID)),
 		DiagnosticConflictingInput,
 		"",
 	)

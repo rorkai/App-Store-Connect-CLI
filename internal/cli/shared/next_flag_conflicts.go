@@ -60,11 +60,11 @@ func rejectNextOfAnotherParent(stderr io.Writer, fs *flag.FlagSet, next, command
 		if resourceType == "apps" {
 			value = appSelfLinkID(value)
 		}
-		if mismatch != nil || pageID == "" || value == "" || strings.EqualFold(value, pageID) || !comparableResourceIDs(resourceType, value, pageID) {
+		if mismatch != nil || pageID == "" || value == "" || value == pageID || !comparableResourceIDs(resourceType, value, pageID) {
 			return
 		}
 		mismatch = WithDiagnostic(
-			invalidUsageErrorTo(stderr, fmt.Sprintf("%s: --next is a page of %q, not of --%s %q; remove --%s or pass a links.next URL from its own list", command, pageID, f.Name, value, f.Name)),
+			invalidUsageErrorTo(stderr, fmt.Sprintf("%s: --next is a page of %q, not of --%s %q; use --%s %q for this page, or pass a links.next URL from the list of %q", command, pageID, f.Name, value, f.Name, pageID, value)),
 			DiagnosticConflictingInput,
 			"--"+f.Name,
 		)
@@ -88,12 +88,13 @@ func nextPageParentID(next *url.URL, resourceType string) string {
 		return ""
 	}
 	segments := strings.Split(strings.Trim(next.EscapedPath(), "/"), "/")
-	if len(segments) > 3 && segments[1] == resourceType {
-		id, err := url.PathUnescape(segments[2])
-		if err != nil {
-			return ""
+	for i, segment := range segments {
+		if decoded, err := url.PathUnescape(segment); err == nil {
+			segments[i] = decoded
 		}
-		return id
+	}
+	if len(segments) > 3 && segments[1] == resourceType {
+		return segments[2]
 	}
 	if resourceType == "apps" {
 		return strings.TrimSpace(next.Query().Get("filter[app]"))
@@ -105,6 +106,9 @@ func nextPageParentID(next *url.URL, resourceType string) string {
 // name another resource. Flags of some types also accept a name, product ID,
 // identifier or version, which can belong to id.
 func comparableResourceIDs(resourceType, value, id string) bool {
+	if uuidPattern.MatchString(value) && strings.EqualFold(value, id) {
+		return false
+	}
 	switch resourceType {
 	case "apps", "appStoreVersions", "betaGroups", "bundleIds", "inAppPurchases", "subscriptionGroups", "subscriptions":
 		return looksLikeAppleID(value) && looksLikeAppleID(id) || uuidPattern.MatchString(value) && uuidPattern.MatchString(id)

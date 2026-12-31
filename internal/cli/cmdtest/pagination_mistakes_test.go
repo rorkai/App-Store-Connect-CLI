@@ -106,8 +106,8 @@ func TestListsReportLimitWithTheirOwnPath(t *testing.T) {
 
 func TestListsRejectNextOfAnotherParent(t *testing.T) {
 	runPaginationMistakeCases(t, []paginationMistakeCase{
-		{args: []string{"analytics", "instances", "list", "--report-id", "report-a", "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReports/report-b/instances?cursor=AQ"}, wantErr: `analytics instances list: --next is a page of "report-b", not of --report-id "report-a"; remove --report-id or pass a links.next URL from its own list`},
-		{args: []string{"builds", "list", "--app", "123456789", "--next", "https://api.appstoreconnect.apple.com/v1/builds?cursor=AQ&filter%5Bapp%5D=987654321"}, wantErr: `builds list: --next is a page of "987654321", not of --app "123456789"; remove --app or pass a links.next URL from its own list`},
+		{args: []string{"analytics", "instances", "list", "--report-id", "report-a", "--next", "https://api.appstoreconnect.apple.com/v1/analyticsReports/report-b/instances?cursor=AQ"}, wantErr: `analytics instances list: --next is a page of "report-b", not of --report-id "report-a"; use --report-id "report-b" for this page, or pass a links.next URL from the list of "report-a"`},
+		{args: []string{"builds", "list", "--app", "123456789", "--next", "https://api.appstoreconnect.apple.com/v1/builds?cursor=AQ&filter%5Bapp%5D=987654321"}, wantErr: `builds list: --next is a page of "987654321", not of --app "123456789"; use --app "987654321" for this page, or pass a links.next URL from the list of "123456789"`},
 	})
 }
 
