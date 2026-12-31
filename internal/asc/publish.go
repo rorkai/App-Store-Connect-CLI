@@ -88,6 +88,7 @@ type TestFlightPublishResult struct {
 	BuildVersion           string                            `json:"buildVersion,omitempty"`
 	BuildNumber            string                            `json:"buildNumber,omitempty"`
 	GroupIDs               []string                          `json:"groupIds,omitempty"`
+	AlreadyCoveredGroupIDs []string                          `json:"alreadyCoveredGroupIds,omitempty"`
 	Uploaded               bool                              `json:"uploaded"`
 	UploadOnly             bool                              `json:"uploadOnly,omitempty"`
 	ProcessingState        string                            `json:"processingState,omitempty"`
@@ -95,6 +96,8 @@ type TestFlightPublishResult struct {
 	NotificationAction     BuildBetaGroupsNotificationAction `json:"notificationAction,omitempty"`
 	BetaReviewSubmitted    *bool                             `json:"betaReviewSubmitted,omitempty"`
 	BetaReviewSubmissionID string                            `json:"betaReviewSubmissionId,omitempty"`
+	BetaReviewState        string                            `json:"betaReviewState,omitempty"`
+	ExternalBuildState     string                            `json:"externalBuildState,omitempty"`
 	Archive                *PublishArchiveStageResult        `json:"archive,omitempty"`
 	Export                 *PublishExportStageResult         `json:"export,omitempty"`
 	Publish                *TestFlightPublishStageResult     `json:"publish,omitempty"`

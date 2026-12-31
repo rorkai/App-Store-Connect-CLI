@@ -324,3 +324,12 @@ func TestAppsInfoEditRejectsTwoSpellingsOfOneLocale(t *testing.T) {
 		})
 	}
 }
+
+func TestAppsInfoEditRejectsTwoSpellingsOfOneField(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "en-US.json"), `{"whatsNew":"Draft","whats-new":"Approved"}`)
+	_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "apps", "info", "edit", "--version-id", "version-1", "--from-dir", dir)
+	if code != cmd.ExitUsage || !strings.Contains(stderr, `"whats-new" and "whatsNew" in "en-US.json" set the same field`) {
+		t.Fatalf("code=%d stderr=%q, want both spellings refused before any request", code, stderr)
+	}
+}
