@@ -93,24 +93,6 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 				`Hint: PRIVATE_CLOUD_COMPUTE is a Developer Portal-only capability. Enable it through a web session with asc web bundle-ids capabilities enable --bundle-id "BUNDLE1234" --capability PRIVATE_CLOUD_COMPUTE --confirm` + "\n",
 		},
 		{
-			name:       "entitlement-style name for an API type",
-			wantJSON:   "--capability APP_GROUPS",
-			bundle:     "BUNDLE1234",
-			capability: "APPLICATION_GROUPS",
-			body:       fmt.Sprintf(notInEnum, "APPLICATION_GROUPS"),
-			want: fmt.Sprintf(wrongType, "APPLICATION_GROUPS") +
-				`Hint: App Store Connect calls this capability APP_GROUPS: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability APP_GROUPS` + "\n",
-		},
-		{
-			name:       "Sign in with Apple under its portal name",
-			wantJSON:   "--capability APPLE_ID_AUTH",
-			bundle:     "BUNDLE1234",
-			capability: "SIGN_IN_WITH_APPLE",
-			body:       fmt.Sprintf(notInEnum, "SIGN_IN_WITH_APPLE"),
-			want: fmt.Sprintf(wrongType, "SIGN_IN_WITH_APPLE") +
-				`Hint: App Store Connect calls this capability APPLE_ID_AUTH: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability APPLE_ID_AUTH --settings ` + signInSettings + "\n",
-		},
-		{
 			name:       "Sign in with Apple without a configuration",
 			wantJSON:   "--settings",
 			bundle:     "BUNDLE1234",
@@ -196,6 +178,28 @@ func TestBundleIDsCapabilitiesBundleIdentifier(t *testing.T) {
 			},
 			wantCode:   cmd.ExitSuccess,
 			wantStdout: `"id":"IOS1234567_ICLOUD"`,
+		},
+		{
+			name:    "add sends the API name for application groups",
+			args:    []string{"add", "--capability", "application_groups"},
+			matches: iosBundle,
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.POST("/v1/bundleIdCapabilities").JSONBody(`{"data":{"type":"bundleIdCapabilities","attributes":{"capabilityType":"APP_GROUPS"},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"IOS1234567"}}}}}`),
+					asctest.JSON(http.StatusCreated, `{"data":{"type":"bundleIdCapabilities","id":"IOS1234567_APP_GROUPS"}}`))
+			},
+			wantCode:   cmd.ExitSuccess,
+			wantStdout: `"id":"IOS1234567_APP_GROUPS"`,
+		},
+		{
+			name:    "add sends the API name and a configuration for Sign in with Apple",
+			args:    []string{"add", "--capability", "SIGN_IN_WITH_APPLE"},
+			matches: iosBundle,
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.POST("/v1/bundleIdCapabilities").JSONBody(`{"data":{"type":"bundleIdCapabilities","attributes":{"capabilityType":"APPLE_ID_AUTH","settings":[{"key":"APPLE_ID_AUTH_APP_CONSENT","options":[{"key":"PRIMARY_APP_CONSENT","enabled":true}]}]},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"IOS1234567"}}}}}`),
+					asctest.JSON(http.StatusCreated, `{"data":{"type":"bundleIdCapabilities","id":"IOS1234567_APPLE_ID_AUTH"}}`))
+			},
+			wantCode:   cmd.ExitSuccess,
+			wantStdout: `"id":"IOS1234567_APPLE_ID_AUTH"`,
 		},
 		{
 			name:       "add refuses an identifier several bundle IDs share",

@@ -160,6 +160,10 @@ func newBundleIDsCapabilitiesAddCommand(d *shared.Deps) *ffcli.Command {
 Settings require exact JSON field names and value types. Setting and option key
 strings are sent unchanged so values newer than Apple's published schema work.
 
+APPLICATION_GROUPS is sent as APP_GROUPS and SIGN_IN_WITH_APPLE as
+APPLE_ID_AUTH, the names the API accepts. SIGN_IN_WITH_APPLE without --settings
+enables it as a primary App ID.
+
 Examples:
   asc bundle-ids capabilities add --bundle "BUNDLE_RESOURCE_ID" --capability ICLOUD
   asc bundle-ids capabilities add --bundle "BUNDLE_RESOURCE_ID" --capability ICLOUD --settings '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}]'
@@ -192,6 +196,15 @@ the API cannot create, even when that capability is already enabled.`,
 				return d.UsageErr(fmt.Errorf("bundle-ids capabilities add: %w", err))
 			}
 
+			createSettings := settingsValue
+			if apiName, ok := capabilityTypeAPINames[capabilityValue]; ok {
+				fmt.Fprintf(d.IO.ErrOut, "Note: App Store Connect calls %s %s.\n", capabilityValue, apiName)
+				capabilityValue = apiName
+				if apiName == "APPLE_ID_AUTH" && len(settingsValue) == 0 {
+					createSettings = primaryAppConsentSettings()
+				}
+			}
+
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip, shared.IfExistsUpdate)
 			if err != nil {
 				return err
@@ -212,7 +225,7 @@ the API cannot create, even when that capability is already enabled.`,
 
 			attrs := asc.BundleIDCapabilityCreateAttributes{
 				CapabilityType: capabilityValue,
-				Settings:       settingsValue,
+				Settings:       createSettings,
 			}
 			changed := true
 			resp, err := client.CreateBundleIDCapability(requestCtx, resolvedBundle, attrs)
@@ -562,13 +575,6 @@ func capabilitiesAddConflictEntryHints(entry asc.APIErrorEntry, bundle, capabili
 }
 
 func capabilityTypeRejectedHint(bundle, capability string, jsonMode bool) string {
-	if apiName, ok := capabilityTypeAPINames[capability]; ok {
-		hint := fmt.Sprintf("App Store Connect calls this capability %s: asc bundle-ids capabilities add --bundle %q --capability %s", apiName, bundle, apiName)
-		if apiName == "APPLE_ID_AUTH" {
-			hint += " --settings " + signInWithAppleSettings
-		}
-		return hint
-	}
 	if capability == "PRIVATE_CLOUD_COMPUTE" {
 		return fmt.Sprintf("PRIVATE_CLOUD_COMPUTE is a Developer Portal-only capability. Enable it through a web session with asc web bundle-ids capabilities enable --bundle-id %q --capability PRIVATE_CLOUD_COMPUTE --confirm", bundle)
 	}
