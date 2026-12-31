@@ -533,12 +533,14 @@ func TestPricingAvailabilityPlatformsPrefersLiveListingOverNewerNonLive(t *testi
 
 func TestPreOrdersUpdateStopsBeforeRemovingLiveAppFromSale(t *testing.T) {
 	usa := base64.RawStdEncoding.EncodeToString([]byte(`{"s":"app-1","t":"USA"}`))
+	deu := base64.RawStdEncoding.EncodeToString([]byte(`{"s":"app-1","t":"DEU"}`))
 	tests := []struct {
 		name         string
 		id           string
 		fraAvailable bool
 		wantErr      string
 	}{
+		{name: "territory missing from the availability", id: deu, wantErr: "has no territory availability for DEU"},
 		{name: "last selling territory of a live app", id: usa, wantErr: "on sale in no territory, and it has a live App Store listing"},
 		{name: "another territory stays available", id: usa, fraAvailable: true},
 		{name: "app cannot be read from the ID", id: "ta-usa", wantErr: "nothing was changed"},
@@ -548,7 +550,7 @@ func TestPreOrdersUpdateStopsBeforeRemovingLiveAppFromSale(t *testing.T) {
 			setupAuth(t)
 			reg := asctest.NewRegistry(t)
 			reg.Install()
-			if test.id == usa {
+			if test.id != "ta-usa" {
 				reg.Register(asctest.GET("/v1/apps/app-1/appAvailabilityV2"), asctest.JSON(http.StatusOK, `{"data":{"type":"appAvailabilities","id":"availability-1","attributes":{"availableInNewTerritories":true}}}`))
 				registerTerritoryAvailabilitiesRead(reg, strings.ReplaceAll(territoryAvailabilityBody(true, test.fraAvailable), "ta-usa", usa))
 			}

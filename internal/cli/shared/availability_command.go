@@ -632,8 +632,14 @@ func RefuseTerritoryRemovalEndingSales(ctx context.Context, client *asc.Client, 
 		return fmt.Errorf("%s: %w", errorPrefix, err)
 	}
 	current, ok := territories[territoryID]
+	if !ok {
+		return availabilityPreflightError(
+			fmt.Errorf("%s: app %s has no territory availability for %s; nothing was changed", errorPrefix, appID, territoryID),
+			DiagnosticResourceNotFound, "--territory-availability",
+			"Check the ID against asc pricing availability territory-availabilities --app APP_ID --paginate.")
+	}
 	reported := current.Attributes.AvailabilityReported()
-	if !ok || (reported && !current.Attributes.Available) {
+	if reported && !current.Attributes.Available {
 		return nil
 	}
 	if !endsSales(territories, []availabilityEditTarget{{TerritoryID: territoryID, Unreported: !reported}}) {
