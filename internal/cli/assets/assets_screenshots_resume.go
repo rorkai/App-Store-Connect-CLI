@@ -259,7 +259,7 @@ func recordScreenshotSets(access ScreenshotSetAccess, sets *[]asc.Resource[asc.A
 }
 
 // countOtherScreenshots counts the screenshots that match no selected file by
-// name or content.
+// name or content. Pass no files to match by content only.
 func countOtherScreenshots(existing []asc.Resource[asc.AppScreenshotAttributes], files []string, skipped []asc.AssetUploadResultItem) int {
 	names := make(map[string]bool, len(files))
 	for _, file := range files {
@@ -300,7 +300,11 @@ func warnOtherScreenshots(ctx context.Context, cfg screenshotUploadConfig[asc.Ap
 	var kept, advice []string
 	if others > 0 {
 		kept = append(kept, fmt.Sprintf("%d in %s", others, screenshotSetName(target.ID, cfg.DisplayType)))
-		advice = append(advice, "to show only the new ones there, rerun with --replace --dry-run, then with --replace --confirm")
+		if cfg.SkipExisting {
+			advice = append(advice, "to show only the files in --path there, first delete the extra copies if this command named any, then rerun with --replace --dry-run in place of --skip-existing, then with --replace --confirm")
+		} else {
+			advice = append(advice, "to show only the new ones there, rerun with --replace --dry-run, then with --replace --confirm")
+		}
 	}
 	otherSizes := false
 	for _, set := range sets {
@@ -398,7 +402,11 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 		return screenshotUploadPreparedState{}, err
 	}
 	if len(files) > 0 {
-		warnOtherScreenshots(ctx, cfg, set, sets, countOtherScreenshots(existingScreenshots, cfg.Files, skippedResults))
+		sameNameFiles := cfg.Files
+		if cfg.SkipExisting {
+			sameNameFiles = nil // a changed file is uploaded next to the old one
+		}
+		warnOtherScreenshots(ctx, cfg, set, sets, countOtherScreenshots(existingScreenshots, sameNameFiles, skippedResults))
 	}
 	if err := cfg.WriteTurn.begin(ctx); err != nil {
 		return screenshotUploadPreparedState{}, err
@@ -495,6 +503,8 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 				progress.OrderedIDs = desiredIDs
 			}
 			uploadErr = err
+		} else {
+			progress.OrderedIDs = desiredIDs
 		}
 	}
 
@@ -503,7 +513,7 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	result.ExistingCount = &prepared.ExistingCount
 
 	if uploadErr == nil {
-		setCount := prepared.ExistingCount + len(progress.Results)
+		setCount := len(progress.OrderedIDs)
 		result.SetCount = &setCount
 		return result, nil
 	}

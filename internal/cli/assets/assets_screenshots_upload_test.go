@@ -1406,6 +1406,7 @@ func TestAppScreenshotUploadNamesScreenshotsItDoesNotChange(t *testing.T) {
 	dir := t.TempDir()
 	filePath := writeAssetsTestPNGWithSize(t, dir, "01-home.png", 1242, 2688)
 	newPath := writeAssetsTestPNGWithSize(t, dir, "02-new.png", 2688, 1242)
+	changedPath := writeAssetsTestPNGWithSize(t, dir, "old.png", 2688, 1242)
 	checksum, err := computeFileChecksum(filePath)
 	if err != nil {
 		t.Fatalf("computeFileChecksum() error: %v", err)
@@ -1450,6 +1451,10 @@ func TestAppScreenshotUploadNamesScreenshotsItDoesNotChange(t *testing.T) {
 		{name: "skip existing with delivered copies", files: []string{filePath, newPath}, skipExisting: true, want: []string{
 			`extra copies of files in --path: "same-2" (01-home.png)`,
 			`: 1 in screenshot set "set-65" (APP_IPHONE_65), 2 in`,
+		}},
+		{name: "skip existing with a changed file", files: []string{changedPath, filePath}, skipExisting: true, want: []string{
+			`: 1 in screenshot set "set-65" (APP_IPHONE_65), 2 in`,
+			"in place of --skip-existing",
 		}},
 		{name: "nothing to upload", files: []string{filePath}, skipExisting: true, want: []string{`"same-2" (01-home.png)`}, unwanted: "does not change"},
 	} {
