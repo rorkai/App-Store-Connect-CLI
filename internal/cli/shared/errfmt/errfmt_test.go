@@ -27,8 +27,8 @@ func TestRejectedReadSelectorHints(t *testing.T) {
 		status             int
 		path, detail, want string
 	}{
-		{400, "asc testflight crashes list", singleFilter, "--app-platform"},
-		{400, "asc testflight feedback list", singleFilter, "--device-platform"},
+		{400, "asc testflight crashes list", singleFilter, "--build-pre-release-version"},
+		{400, "asc testflight feedback list", singleFilter, "--tester"},
 		{400, "asc testflight crashes list", "Invalid value", ""},
 		{400, "asc builds list", singleFilter, ""},
 		{400, "asc apps view", rejectedAgeBand, "asc age-rating view --app APP_ID --app-info-id APP_INFO_ID"},

@@ -890,7 +890,7 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 		switch path {
 		case "asc testflight crashes list", "asc testflight feedback list":
 			if strings.Contains(entry.Detail, "Too many filters for this type. Only 1 supported.") {
-				return "Use one value for the rejected filter. For --app-platform and --device-platform, pass one platform each and run separate requests for additional platforms."
+				return "Pass one value each to --build-pre-release-version and --tester, and run a separate request for each further value. --device-model and --os-version accept several."
 			}
 		case "asc analytics sales":
 			return "Verify --vendor, --type, --subtype, --frequency, and --date match an available App Store Connect sales report. If --type is INSTALLS, Apple stopped generating new INSTALLS reports on November 4, 2026."

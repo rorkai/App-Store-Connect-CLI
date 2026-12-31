@@ -40,7 +40,7 @@ func bindListCommandFlags(d *shared.Deps, fs *flag.FlagSet) listCommandFlags {
 		osVersion:          fs.String("os-version", "", "Filter by OS version(s), comma-separated"),
 		appPlatform:        fs.String("app-platform", "", "Filter by one app platform (IOS, MAC_OS, TV_OS, VISION_OS)"),
 		devicePlatform:     fs.String("device-platform", "", "Filter by one device platform (IOS, MAC_OS, TV_OS, VISION_OS)"),
-		buildID:            fs.String("build-id", "", "Filter by build ID(s), comma-separated"),
+		buildID:            fs.String("build-id", "", "Filter by one build ID"),
 		buildPreRelease:    fs.String("build-pre-release-version", "", "Filter by pre-release version ID(s), comma-separated"),
 		tester:             fs.String("tester", "", "Filter by tester ID(s), comma-separated"),
 		include:            fs.String("include", "", "Include related resources, comma-separated (build, tester)"),
@@ -103,6 +103,9 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 	}
 	if err := shared.ValidateBetaFeedbackPlatformFilters(*flags.appPlatform, *flags.devicePlatform); err != nil {
 		return d.UsageErr(fmt.Errorf("%s: %w", prefix, err))
+	}
+	if len(shared.SplitCSV(*flags.buildID)) > 1 {
+		return d.InvalidUsageErrorf("%s: --build-id accepts one build; run a separate request for each build", prefix)
 	}
 	if err := shared.ValidateInclude(*flags.include, "build", "tester"); err != nil {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\n\n", err)
