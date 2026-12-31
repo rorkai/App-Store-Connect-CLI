@@ -116,8 +116,11 @@ func newWebCapabilityRequestsSubmitCommand(d *shared.Deps) *ffcli.Command {
 	form := fs.String("form", "", webCapabilityRequestFormUsage)
 	version := fs.String("version", "", "Version of the form the answers were written for, from view")
 	answersFile := fs.String("answers", "", "JSON file with an object of field names to answers (\"-\" for stdin); use {} for a form without questions")
-	var files shared.MultiStringFlag
-	fs.Var(&files, "file", "Send the file at PATH as the answer to the file question FIELD, as FIELD=PATH (repeatable)")
+	var files []string // as given, because spaces can be part of a file name
+	fs.Func("file", "Send the file at PATH as the answer to the file question FIELD, as FIELD=PATH (repeatable)", func(value string) error {
+		files = append(files, value)
+		return nil
+	})
 	dryRun := fs.Bool("dry-run", false, "Read the form and check the answers without sending them")
 	confirm := fs.Bool("confirm", false, "Confirm sending the request and accepting the form's terms (required unless --dry-run)")
 	authFlags := bindWebSessionFlags(fs)
@@ -275,7 +278,6 @@ func webCapabilityRequestVerdictError(result *asc.WebCapabilityRequestResult) er
 // byte more than any form takes, so that the check against the form refuses it.
 func readWebCapabilityRequestFile(d *shared.Deps, value string) (webcore.CapabilityRequestFile, error) {
 	field, path, _ := strings.Cut(value, "=")
-	path = strings.TrimSpace(path)
 	opened, err := rootfs.OpenFile(d.OSPath(path))
 	if err != nil {
 		return webcore.CapabilityRequestFile{}, err

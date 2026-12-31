@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -127,9 +128,13 @@ func TestWebCapabilityRequestsSubmitStopsBeforeTheSession(t *testing.T) {
 	if err := os.Symlink(answers, filepath.Join(dir, "link.jpg")); err != nil {
 		t.Fatal(err)
 	}
-	for path, want := range map[string]string{
+	paths := map[string]string{
 		filepath.Join(dir, "missing.jpg"): "file_not_found", dir: "file_invalid_format", filepath.Join(dir, "link.jpg"): "file_invalid_format",
-	} {
+	}
+	if runtime.GOOS != "windows" { // where the space makes the path invalid
+		paths[" "+answers] = "file_not_found" // only the path without the space exists
+	}
+	for path, want := range paths {
 		err := run("screenshot=" + path)
 		if diagnostic, _ := shared.DiagnosticFromError(err); string(diagnostic.Code) != want || diagnostic.Parameter != "--file" {
 			t.Errorf("%s: error = %v, diagnostic = %+v", path, err, diagnostic)
