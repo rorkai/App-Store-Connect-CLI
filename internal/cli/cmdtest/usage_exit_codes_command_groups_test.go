@@ -769,7 +769,7 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 		{
 			name:    "performance diagnostics rejects a cursor for another build",
 			args:    []string{"performance", "diagnostics", "list", "--build-id", "build-a", "--next", "https://api.appstoreconnect.apple.com/v1/builds/build-b/diagnosticSignatures?cursor=AQ"},
-			wantErr: "performance diagnostics list: --build-id must match the build in --next",
+			wantErr: `performance diagnostics list: --next is a page of "build-b", not of --build-id "build-a"; use --build-id "build-b" for this page, or pass a links.next URL from the list of "build-a"`,
 			deps:    true,
 		},
 		{
