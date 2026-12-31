@@ -89,11 +89,13 @@ func testflightInternalStateChecks(build *Build, internalState string) []CheckRe
 	case "READY_FOR_BETA_TESTING", "IN_BETA_TESTING":
 		return nil
 	case "MISSING_EXPORT_COMPLIANCE":
-		if build.UsesNonExemptEncryption == nil || *build.UsesNonExemptEncryption {
-			return buildEncryptionChecks(build)
+		if checks := buildEncryptionChecks(build); len(checks) > 0 {
+			return checks
 		}
 		check.Severity = SeverityWarning
-		check.Remediation = "The build already says that it uses no non-exempt encryption; wait a few minutes, then validate again"
+		check.Remediation = "The build's encryption answer is already set; wait a few minutes, then validate again"
+	case "IN_EXPORT_COMPLIANCE_REVIEW":
+		check.Remediation = "Wait until Apple finishes the export compliance review, then validate again"
 	case "PROCESSING_EXCEPTION":
 		check.Remediation = "Choose another build or upload a new one, because App Store Connect failed to process this one"
 	case "EXPIRED":

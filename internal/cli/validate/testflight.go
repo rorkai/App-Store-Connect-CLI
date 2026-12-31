@@ -151,6 +151,11 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 			state = detail.Data.Attributes.InternalBuildState
 		}
 		internalBuildState = &state
+		if strings.EqualFold(strings.TrimSpace(state), "MISSING_EXPORT_COMPLIANCE") {
+			if err := populateBuildEncryptionDeclaration(requestCtx, client, build); err != nil {
+				return fmt.Errorf("validate testflight: %w", err)
+			}
+		}
 	}
 
 	var betaBuildLocalizations []validation.BetaBuildLocalization
