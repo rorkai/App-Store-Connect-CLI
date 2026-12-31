@@ -378,8 +378,9 @@ func TestPricingAvailabilityEditStopsBeforeRemovingLiveAppFromSale(t *testing.T)
 		versions    string
 		wantErr     string
 	}{
-		{name: "all territories of a live app", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, true), versions: multiPlatformAppStoreVersions, wantErr: "unavailable in every territory, and it has a live App Store listing"},
-		{name: "last available territory of a live app", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, false), versions: singlePlatformAppStoreVersions, wantErr: "unavailable in every territory, and it has a live App Store listing"},
+		{name: "all territories of a live app", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, true), versions: multiPlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
+		{name: "last available territory of a live app", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, false), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
+		{name: "other territory is available but blocked", command: []string{"--territory", "USA"}, territories: strings.Replace(territoryAvailabilityBody(true, true), `"id":"ta-fra","attributes":{`, `"id":"ta-fra","attributes":{"contentStatuses":["TRADER_STATUS_NOT_PROVIDED"],`, 1), versions: singlePlatformAppStoreVersions, wantErr: "on sale in no territory, and it has a live App Store listing"},
 		{name: "listing state unknown", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, false), versions: unknownPlatformStateAppStoreVersions, wantErr: "live App Store listings could not be checked"},
 		{name: "app that was never released", command: []string{"--all-territories"}, territories: territoryAvailabilityBody(true, false), versions: preparedVersion},
 		{name: "another territory stays available", command: []string{"--territory", "USA"}, territories: territoryAvailabilityBody(true, true)},
