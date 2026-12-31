@@ -1,6 +1,7 @@
 package asc
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"slices"
@@ -36,8 +37,8 @@ var sharedCollectionNames = []string{
 }
 
 // ValidateNextPage checks that nextURL is safe to request and, when the caller
-// passed it in, that it is a page of the collection at path. The ID in path may
-// be empty.
+// passed it in, that it is a page of the collection at path. The parent in path
+// may be empty or a name that is not escaped, because only its type is compared.
 func ValidateNextPage(ctx context.Context, nextURL, path string) error {
 	if err := validateNextURL(nextURL); err != nil {
 		return err
@@ -46,10 +47,12 @@ func ValidateNextPage(ctx context.Context, nextURL, path string) error {
 	if requested == "" || collectionPath(requested) != collectionPath(nextURL) {
 		return nil
 	}
-	want := strings.Split(collectionPath(path), "/")
+	want := strings.Split(path, "/")
 	got := strings.Split(collectionPath(nextURL), "/")
-	name := want[len(want)-1]
-	same := !slices.Contains(got[1:], "") &&
+	name, _, _ := strings.Cut(want[len(want)-1], "?")
+	want[len(want)-1] = name
+	// /v1/devices and /v1/apps/ID/builds list; /v1/apps/ID reads one resource.
+	same := len(got) != 4 && !slices.Contains(got[1:], "") &&
 		unversionedName(got[len(got)-1]) == unversionedName(name) &&
 		slices.Contains(got, "relationships") == slices.Contains(want, "relationships")
 	if same && slices.Contains(sharedCollectionNames, name) {
@@ -59,7 +62,7 @@ func ValidateNextPage(ctx context.Context, nextURL, path string) error {
 		return nil
 	}
 	if len(want) > 4 {
-		want[3] = "ID"
+		want[2], want[3] = cmp.Or(want[2], "TYPE"), "ID"
 	}
 	return &OtherCollectionError{Collection: strings.Join(want, "/")}
 }

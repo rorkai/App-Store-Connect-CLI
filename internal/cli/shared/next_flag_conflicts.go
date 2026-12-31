@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -99,7 +100,7 @@ func (d *Deps) rejectNextOfAnotherApp(ctx context.Context, fs *flag.FlagSet, com
 	}
 	app := strings.TrimSpace(fs.Lookup("app").Value.String())
 	pageID := nextPageParentID(parsed, "apps")
-	if app == "" || IsNumericAppID(app) || !looksLikeAppleID(pageID) {
+	if app == "" || strings.Contains(app, ",") || IsNumericAppID(app) || !looksLikeAppleID(pageID) {
 		return nil
 	}
 	command = RewriteUsageMessage(ctx, command)
@@ -140,7 +141,7 @@ func nextOfAnotherCollection(ctx context.Context, d *Deps, cmd *ffcli.Command, e
 }
 
 // nextPageParentID returns the resource of resourceType that a links.next URL
-// lists, from /vN/<type>/<id>/... or, for an app, filter[app].
+// lists, from /vN/<type>/<id>/... or, for an app, filter[app] or filter[apps].
 func nextPageParentID(next *url.URL, resourceType string) string {
 	if resourceType == "" {
 		return ""
@@ -155,7 +156,8 @@ func nextPageParentID(next *url.URL, resourceType string) string {
 		return segments[2]
 	}
 	if resourceType == "apps" {
-		return strings.TrimSpace(next.Query().Get("filter[app]"))
+		query := next.Query()
+		return strings.TrimSpace(cmp.Or(query.Get("filter[app]"), query.Get("filter[apps]")))
 	}
 	return ""
 }

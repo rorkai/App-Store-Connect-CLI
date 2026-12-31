@@ -26,6 +26,8 @@ func TestListsRefuseNextOfAnotherCollection(t *testing.T) {
 		{"builds links view --type icons", "/v1/builds/B1/icons", "/v1/builds/ID/relationships/icons"},
 		{"testflight groups builds list", "/v1/betaGroups/G1/betaTesters", "/v1/betaGroups/ID/builds"},
 		{"asset-library images list", "/v1/appAssetLibraries/L1/videos", "/v1/appAssetLibraries/ID/images"},
+		{"analytics segments list", "/v1/analyticsReportInstances/segments", "/v1/analyticsReportInstances/ID/segments"},
+		{"asset-library placements list", "/v1/devices", "/v1/TYPE/ID/placements"},
 		{"localizations placements list", "/v1/appStoreVersionLocalizations/L1/appScreenshotSets", "/v1/appStoreVersionLocalizations/ID/placements"},
 	} {
 		for _, paginate := range []string{"", " --paginate"} {
@@ -60,7 +62,7 @@ func TestListsAcceptNextOfTheSameCollectionBelowAnotherPath(t *testing.T) {
 func TestListComparesNextWithTheAppABundleIDNames(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	app := `{"data":[{"type":"apps","id":"123456789","attributes":{"name":"One","bundleId":"com.example.one"}}]}`
-	for range 2 {
+	for range 3 {
 		reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.one", "limit=200"), asctest.JSON(http.StatusOK, app))
 	}
 	reg.Register(asctest.GET("/v1/apps/123456789/accessibilityDeclarations", "cursor=AQ"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":""}}`))
@@ -68,9 +70,14 @@ func TestListComparesNextWithTheAppABundleIDNames(t *testing.T) {
 	if _, stderr, code := runWithDeps(t, client, "accessibility", "list", "--app", "com.example.one", "--next", nextHost+"/v1/apps/123456789/accessibilityDeclarations?cursor=AQ"); code != cmd.ExitSuccess {
 		t.Fatalf("page of the same app: code=%d stderr=%q", code, stderr)
 	}
-	stdout, stderr, code := runWithDeps(t, client, "builds", "list", "--app", "com.example.one", "--next", nextHost+"/v1/builds?cursor=AQ&filter%5Bapp%5D=987654321")
-	if want := `--next is a page of "987654321", not of --app "com.example.one"`; code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, want) {
-		t.Fatalf("page of another app: code=%d stdout=%q stderr=%q, want %q", code, stdout, stderr, want)
+	for _, test := range []struct{ command, next string }{
+		{"builds list", "/v1/builds?cursor=AQ&filter%5Bapp%5D=987654321"},
+		{"testflight testers list", "/v1/betaTesters?cursor=AQ&filter%5Bapps%5D=987654321"},
+	} {
+		stdout, stderr, code := runWithDeps(t, client, append(strings.Fields(test.command), "--app", "com.example.one", "--next", nextHost+test.next)...)
+		if want := `--next is a page of "987654321", not of --app "com.example.one"`; code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, want) {
+			t.Fatalf("%s: code=%d stdout=%q stderr=%q, want %q", test.command, code, stdout, stderr, want)
+		}
 	}
 }
 
