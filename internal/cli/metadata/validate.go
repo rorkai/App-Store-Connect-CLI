@@ -36,6 +36,9 @@ type ValidateIssue struct {
 	Message  string `json:"message"`
 	Length   int    `json:"length,omitempty"`
 	Limit    int    `json:"limit,omitempty"`
+	// ID and Remediation are set on content findings, as in asc validate.
+	ID          string `json:"id,omitempty"`
+	Remediation string `json:"remediation,omitempty"`
 }
 
 // ValidateResult is the structured result for metadata validate.
@@ -79,6 +82,8 @@ Checks:
   - optional redirect, final-host, status, and site-root checks for support and privacy policy URLs
   - implausibly short app name and description values
   - HTML markup in what's new (error) and description (warning)
+  - placeholder text, other mobile platforms, beta wording, and test wording
+    in localized text (warnings)
   - optional subscription-app Terms of Use / EULA description link heuristic
 
 --version limits the check to version/<VERSION> and app-info, the files
@@ -274,6 +279,11 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 			result.Issues = append(result.Issues, appInfoLengthIssues(filePath, resolvedLocale, loc)...)
 			result.Issues = append(result.Issues, appInfoURLIssues(filePath, resolvedLocale, loc)...)
 			result.Issues = append(result.Issues, appInfoMinimumLengthIssues(filePath, resolvedLocale, loc)...)
+			result.Issues = append(result.Issues, contentIssues(appInfoDirName, filePath, "", validation.LocalizationContentChecks(nil, []validation.AppInfoLocalization{{
+				Locale:   resolvedLocale,
+				Name:     loc.Name,
+				Subtitle: loc.Subtitle,
+			}}))...)
 			if options.checkURLs {
 				urlTargets = append(urlTargets, metadataURLTargets(appInfoDirName, filePath, resolvedLocale, "", []metadataURLField{
 					{field: "privacyPolicyUrl", label: "privacy policy URL", value: loc.PrivacyPolicyURL},
@@ -358,6 +368,13 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				result.Issues = append(result.Issues, versionMarkupIssues(filePath, version, resolvedLocale, loc)...)
 				result.Issues = append(result.Issues, versionURLIssues(filePath, version, resolvedLocale, loc)...)
 				result.Issues = append(result.Issues, versionMinimumLengthIssues(filePath, version, resolvedLocale, loc)...)
+				result.Issues = append(result.Issues, contentIssues(versionDirName, filePath, version, validation.LocalizationContentChecks([]validation.VersionLocalization{{
+					Locale:          resolvedLocale,
+					Description:     loc.Description,
+					Keywords:        loc.Keywords,
+					WhatsNew:        loc.WhatsNew,
+					PromotionalText: loc.PromotionalText,
+				}}, nil))...)
 				if options.subscriptionApp {
 					result.Issues = append(result.Issues, versionTermsIssues(filePath, version, resolvedLocale, loc)...)
 				}
@@ -590,6 +607,26 @@ func versionMarkupIssues(filePath, version, locale string, loc VersionLocalizati
 			Field:    issue.Field,
 			Severity: severity,
 			Message:  issue.Message(),
+		})
+	}
+	return issues
+}
+
+// contentIssues reports content findings as warnings, so they never fail the
+// command.
+func contentIssues(scope, filePath, version string, checks []validation.CheckResult) []ValidateIssue {
+	issues := make([]ValidateIssue, 0, len(checks))
+	for _, check := range checks {
+		issues = append(issues, ValidateIssue{
+			Scope:       scope,
+			File:        filePath,
+			Locale:      check.Locale,
+			Version:     version,
+			Field:       check.Field,
+			Severity:    issueSeverityWarning,
+			Message:     check.Message,
+			ID:          check.ID,
+			Remediation: check.Remediation,
 		})
 	}
 	return issues
