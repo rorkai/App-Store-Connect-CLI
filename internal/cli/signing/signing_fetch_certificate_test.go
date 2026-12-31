@@ -883,6 +883,12 @@ func TestSigningCertificateOutputsFollowOnlyASelectedSymlink(t *testing.T) {
 	if err := byDefault.Prepare(paths, false); !errors.Is(err, rootfs.ErrSymlink) {
 		t.Fatalf("Prepare(default directory) error = %v, want ErrSymlink", err)
 	}
+	// The profile and certificate still go to the default directory.
+	elsewhere := &signingCertificateOutputs{BasePath: link}
+	defer elsewhere.Close()
+	if err := elsewhere.Prepare([]string{filepath.Join(t.TempDir(), "distribution.key")}, false); !errors.Is(err, rootfs.ErrSymlink) {
+		t.Fatalf("Prepare(default directory, key elsewhere) error = %v, want ErrSymlink", err)
+	}
 }
 
 func TestCheckDefaultOutputDirectoryRefusesADirectoryReplacedAfterOpening(t *testing.T) {

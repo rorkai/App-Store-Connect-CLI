@@ -281,6 +281,16 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 		if err != nil {
 			return fmt.Errorf("resolve certificate output root %s: %w", outputs.BasePath, err)
 		}
+		// The profile and certificate go here even when every path is elsewhere.
+		if !outputs.BaseSelected {
+			info, err := os.Lstat(basePath)
+			if err == nil && info.Mode()&os.ModeSymlink != 0 {
+				err = rootfs.ErrSymlink
+			}
+			if err != nil {
+				return fmt.Errorf("inspect output parent %s: %w", outputs.BasePath, err)
+			}
+		}
 	}
 	rootByParent := make(map[string]*rootfs.Root, len(paths))
 	prepared := make([]signingCertificateOutput, 0, len(paths))
