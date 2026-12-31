@@ -25,7 +25,8 @@ func TestXcodeCloudRunChecksWorkflowIDBelongsToApp(t *testing.T) {
 			reg.Register(asctest.GET("/v1/ciWorkflows/wf-1", "include=product"),
 				asctest.JSON(http.StatusOK, `{"data":{"type":"ciWorkflows","id":"wf-1","attributes":{"name":"CI"},"relationships":`+test.relationships+`}}`))
 			if test.wantErr == "" {
-				reg.Register(asctest.POST("/v1/ciBuildRuns"), asctest.JSON(http.StatusCreated, `{"data":{"type":"ciBuildRuns","id":"run-1"}}`))
+				reg.Register(asctest.POST("/v1/ciBuildRuns").JSONBody(`{"data":{"type":"ciBuildRuns","relationships":{"workflow":{"data":{"type":"ciWorkflows","id":"wf-1"}},"sourceBranchOrTag":{"data":{"type":"scmGitReferences","id":"ref-1"}}}}}`),
+					asctest.JSON(http.StatusCreated, `{"data":{"type":"ciBuildRuns","id":"run-1"}}`))
 			}
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "xcode-cloud", "run", "--app", "123456789", "--workflow-id", "wf-1", "--git-reference-id", "ref-1")
 			if test.wantErr == "" {
