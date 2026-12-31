@@ -221,15 +221,18 @@ func TestArchiveNormalizesTrailingSeparatorArchivePath(t *testing.T) {
 
 func TestArchiveOverwriteTouchesOnlyTheNamedArchive(t *testing.T) {
 	for _, tc := range []struct {
-		name, archive, resultBundle, want string
+		name, directory, archive, resultBundle, want string
+		passthrough                                  bool
 	}{
 		{name: "parent of a symlinked directory", archive: "out/link/../Demo.xcarchive"},
+		{name: "parent of a symlinked working directory", directory: "out/link", archive: "../Demo.xcarchive"},
+		{name: "result bundle in passthrough", archive: "out/Demo.xcarchive", resultBundle: "out/Demo.xcarchive/run.xcresult", passthrough: true, want: "inside the archive"},
 		{name: "result bundle inside", archive: "out/Demo.xcarchive", resultBundle: "out/Demo.xcarchive/run.xcresult", want: "inside the archive"},
 		{name: "result bundle inside through a symlink", archive: "out/Demo.xcarchive", resultBundle: "inner/run.xcresult", want: "inside the archive"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			for _, dir := range []string{"Demo.xcodeproj", "out/Demo.xcarchive/Products", "builds/current"} {
+			for _, dir := range []string{"Demo.xcodeproj", "out/Demo.xcarchive/Products", "builds/current", "builds/Demo.xcarchive"} {
 				if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -249,7 +252,13 @@ func TestArchiveOverwriteTouchesOnlyTheNamedArchive(t *testing.T) {
 			commandContextFn = helperCommandContext(t, filepath.Join(root, "commands.log"))
 
 			opts := ArchiveOptions{ProjectPath: filepath.Join(root, "Demo.xcodeproj"), Scheme: "Demo", ArchivePath: root + "/" + tc.archive, Overwrite: true}
-			if tc.resultBundle != "" {
+			if tc.directory != "" {
+				t.Chdir(filepath.Join(root, tc.directory))
+				opts.ArchivePath = tc.archive
+			}
+			if tc.passthrough {
+				opts.XcodebuildArgs = []string{"-resultBundlePath", filepath.Join(root, tc.resultBundle)}
+			} else if tc.resultBundle != "" {
 				opts.ResultBundlePath = filepath.Join(root, tc.resultBundle)
 			}
 			_, err := Archive(t.Context(), opts)

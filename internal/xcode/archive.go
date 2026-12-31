@@ -73,8 +73,10 @@ func Archive(ctx context.Context, opts ArchiveOptions) (*ArchiveResult, error) {
 	}
 	var replacement *archiveReplacement
 	if replace {
-		if err := validateResultBundleOutsideArchive(opts.ResultBundlePath, destination); err != nil {
-			return nil, err
+		for _, resultBundle := range []string{opts.ResultBundlePath, passthroughResultBundlePath(opts.XcodebuildArgs)} {
+			if err := validateResultBundleOutsideArchive(resultBundle, destination); err != nil {
+				return nil, err
+			}
 		}
 		replacement, err = stageArchiveReplacement(destination)
 		if err != nil {
@@ -230,6 +232,15 @@ func buildArchiveCommand(opts ArchiveOptions) []string {
 	return args
 }
 
+func passthroughResultBundlePath(args []string) string {
+	for index, arg := range args {
+		if strings.EqualFold(strings.TrimSpace(arg), "-resultBundlePath") && index+1 < len(args) {
+			return normalizeDirectoryPath(args[index+1])
+		}
+	}
+	return ""
+}
+
 // validateResultBundleOutsideArchive refuses a result bundle inside the archive
 // being replaced, because replacing the archive would delete the bundle too.
 func validateResultBundleOutsideArchive(resultBundlePath, archivePath string) error {
@@ -240,7 +251,10 @@ func validateResultBundleOutsideArchive(resultBundlePath, archivePath string) er
 	if err != nil {
 		return fmt.Errorf("stat archive path: %w", err)
 	}
-	parent := filepath.Dir(resultBundlePath)
+	parent, err := filepath.Abs(filepath.Dir(resultBundlePath))
+	if err != nil {
+		return fmt.Errorf("resolve result bundle path: %w", err)
+	}
 	for {
 		if resolved, err := filepath.EvalSymlinks(parent); err == nil {
 			parent = resolved

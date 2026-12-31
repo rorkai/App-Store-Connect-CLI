@@ -174,8 +174,8 @@ func holdsOnlyParentsOf(dir, artifactPath string) bool {
 	if artifactPath = strings.TrimSpace(artifactPath); artifactPath == "" {
 		return false
 	}
-	current, dirErr := filepath.Abs(dir)
-	artifact, artifactErr := filepath.Abs(artifactPath)
+	current, dirErr := filepath.Abs(normalizeDirectoryPath(dir))
+	artifact, artifactErr := filepath.Abs(normalizeDirectoryPath(artifactPath))
 	if dirErr != nil || artifactErr != nil {
 		return false
 	}
@@ -273,7 +273,7 @@ func copyExportOutput(root rootfs.Root, sourcePath, rel string, overwrite bool) 
 }
 
 func preflightWritableParent(path, description string) error {
-	parent := filepath.Dir(path)
+	parent := filepath.Dir(normalizeDirectoryPath(path))
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return fmt.Errorf("create %s parent directory: %w", description, err)
 	}
@@ -515,6 +515,12 @@ func normalizeExportOptions(opts ExportOptions) ExportOptions {
 	opts.IPAPath = strings.TrimSpace(opts.IPAPath)
 	opts.PKGPath = strings.TrimSpace(opts.PKGPath)
 	opts.ExportDir = strings.TrimSpace(opts.ExportDir)
+	for _, path := range []*string{&opts.IPAPath, &opts.PKGPath, &opts.ExportDir} {
+		// Later steps take these paths apart, which is only safe without "..".
+		if strings.Contains(*path, "..") {
+			*path = normalizeDirectoryPath(*path)
+		}
+	}
 	opts.Environment = cloneEnvironment(opts.Environment)
 	return opts
 }

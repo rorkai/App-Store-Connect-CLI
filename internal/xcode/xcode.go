@@ -56,13 +56,21 @@ func cleanFollowingSymlinks(path string) string {
 		if component == ".." {
 			if info, err := os.Lstat(current); err == nil && info.Mode()&os.ModeSymlink != 0 {
 				resolved, err := filepath.EvalSymlinks(current)
-				if err != nil {
+				if err != nil || !existingDirectory(resolved) {
 					return path
 				}
 				current = resolved
 			}
 		}
 		current = filepath.Join(current, component)
+	}
+	if current == ".." || strings.HasPrefix(current, ".."+string(filepath.Separator)) {
+		// The shell may have entered the working directory through a symlink.
+		if directory, err := os.Getwd(); err == nil {
+			if resolved, err := filepath.EvalSymlinks(directory); err == nil && resolved != directory {
+				return filepath.Join(resolved, current)
+			}
+		}
 	}
 	return current
 }
