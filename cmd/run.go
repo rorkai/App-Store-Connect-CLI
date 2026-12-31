@@ -346,9 +346,6 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc review details-get" && flagName == "version":
 				diagnosticHint = "Use --version-id with an App Store version ID. To find the ID, run asc versions list --app APP_ID --version VERSION."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
-			case commandName == "asc video-previews list" && flagName == "app":
-				diagnosticHint = "App IDs are not version localization IDs. Find data[].id with " + versionLocalizationLookup + ", then run asc video-previews list --version-localization VERSION_LOCALIZATION_ID."
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc localizations update" && flagName == "version-localization":
 				diagnosticHint = "Find the localization with " + versionLocalizationLookup + ". For an app-scoped update, use --app APP_ID --version VERSION --locale LOCALE. For direct selection, use --id with the localization's data[].id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
@@ -1468,19 +1465,15 @@ const (
 	metadataVersionIDHint      = "Pass --version VERSION (the marketing version string matching version/<VERSION> under --dir, for example 1.2.3), not a version ID. Look up versionString with asc versions view --version-id VERSION_ID --output json."
 	localizationsUpdateFiles   = "asc localizations update sets fields via flags directly. To upload localization files, use asc localizations upload --version VERSION_ID --path FILE_OR_DIR, or sync canonical metadata files with asc metadata push --app APP_ID --version VERSION --dir ./metadata."
 	phasedReleaseVersionIDHint = "Find the App Store version ID with asc versions list --app APP_ID, then run asc versions phased-release view --version-id VERSION_ID."
-	xcodeCloudWorkflowsProduct = "List workflows for a product with asc xcode-cloud products workflows --id PRODUCT_ID."
-	xcodeCloudBuildRunsProduct = "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
-	xcodeCloudBuildRunsApp     = "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	xcodeCloudProductIDHint    = "Pass --product-id PRODUCT_ID, or --app APP_ID. Find product IDs with asc xcode-cloud products list --app APP_ID."
 	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
 	adsNegativeCampaignHint    = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID},{"field":"adGroupId","operator":"IS_NULL"}]}. For negative keywords in the campaign's ad groups, use operator IS_NOT_NULL.`
-	buildsListGroupHint        = "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
 	appInfoListIDHint          = "asc apps info list lists the app infos of an app: pass --app APP_ID. To view one app info by its ID, run asc apps info view --info-id APP_INFO_ID."
 	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
 
 	profilesBundleHint            = "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	testFlightReviewBuildHint     = "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
 	reviewAttachmentsVersionHint  = "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
-	videoPreviewsVersionHint      = "Pass --version-localization VERSION_LOCALIZATION_ID. Find it with asc localizations list --version VERSION_ID."
 	iapPriceScheduleTerritoryHint = "Omit --territory: the price lists have no territory filter. Pass --resolved for the current price per territory."
 )
 
@@ -1538,16 +1531,10 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc versions phased-release view", "id"}:                                      phasedReleaseVersionIDHint,
 	{"asc versions update", "platform"}:                                             "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform.",
 	{"asc apps info edit", "privacy-policy-url"}:                                    "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push.",
-	{"asc xcode-cloud workflows", "product-id"}:                                     xcodeCloudWorkflowsProduct,
-	{"asc xcode-cloud workflows", "product"}:                                        xcodeCloudWorkflowsProduct,
-	{"asc xcode-cloud workflows list", "product-id"}:                                xcodeCloudWorkflowsProduct,
-	{"asc xcode-cloud workflows list", "product"}:                                   xcodeCloudWorkflowsProduct,
-	{"asc xcode-cloud build-runs", "product-id"}:                                    xcodeCloudBuildRunsProduct,
-	{"asc xcode-cloud build-runs", "product"}:                                       xcodeCloudBuildRunsProduct,
-	{"asc xcode-cloud build-runs list", "product-id"}:                               xcodeCloudBuildRunsProduct,
-	{"asc xcode-cloud build-runs list", "product"}:                                  xcodeCloudBuildRunsProduct,
-	{"asc xcode-cloud build-runs", "app"}:                                           xcodeCloudBuildRunsApp,
-	{"asc xcode-cloud build-runs list", "app"}:                                      xcodeCloudBuildRunsApp,
+	{"asc xcode-cloud workflows", "product"}:                                        xcodeCloudProductIDHint,
+	{"asc xcode-cloud workflows list", "product"}:                                   xcodeCloudProductIDHint,
+	{"asc xcode-cloud build-runs", "product"}:                                       xcodeCloudProductIDHint,
+	{"asc xcode-cloud build-runs list", "product"}:                                  xcodeCloudProductIDHint,
 	{"asc ads ad-groups find", "campaign"}:                                          adsFindCampaignHint,
 	{"asc ads ad-groups find", "campaign-id"}:                                       adsFindCampaignHint,
 	{"asc ads targeting-keywords find", "campaign"}:                                 adsFindCampaignHint,
@@ -1556,8 +1543,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc ads negative-keywords find", "campaign-id"}:                               adsNegativeCampaignHint,
 	{"asc ads auth status", "ads-profile"}:                                          "Omit --ads-profile: asc ads auth status lists every stored Apple Ads profile (add --validate to check each one). To check one profile's access, run asc ads auth discover --ads-profile NAME.",
 	{"asc subscriptions pricing plan-availability show", "plan-type"}:               "Omit --plan-type: show prints every billing plan availability of the subscription. --plan-type selects the plan for asc subscriptions pricing plan-availability set.",
-	{"asc builds list", "group"}:                                                    buildsListGroupHint,
-	{"asc builds list", "group-id"}:                                                 buildsListGroupHint,
 	{"asc builds groups list", "paginate"}:                                          "asc builds groups list already fetches all required pages; omit --paginate.",
 	{"asc pricing availability view", "include"}:                                    "asc pricing availability view has no --include. List territory availabilities with asc pricing availability territory-availabilities --app APP_ID (or --availability AVAILABILITY_ID).",
 	{iapPricingScheduleManualPrices, "include"}:                                     priceScheduleIncludeHint(iapPricingScheduleManualPrices),
@@ -1580,8 +1565,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc subscriptions versions localizations create", "subscription-id"}: "Pass --version-id SUBSCRIPTION_VERSION_ID. Find the versions of a subscription with asc subscriptions versions list --subscription-id SUBSCRIPTION_ID.",
 	{"asc localizations view", "app"}:                                      "Pass --id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION, or for app info localizations with asc localizations list --app APP_ID --type app-info; view those with --type app-info --id LOCALIZATION_ID.",
 	{"asc localizations screenshot-sets list", "app"}:                      "Pass --localization-id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION.",
-	{"asc video-previews list", "version"}:                                 videoPreviewsVersionHint,
-	{"asc video-previews list", "version-id"}:                              videoPreviewsVersionHint,
 	{"asc game-center details view", "app"}:                                "Use asc game-center details list --app APP_ID. asc game-center details view reads one detail by --id DETAIL_ID.",
 	{"asc game-center achievements list", "v2"}:                            "Use asc game-center achievements v2 list --app APP_ID.",
 	{"asc game-center leaderboards list", "v2"}:                            "Use asc game-center leaderboards v2 list --app APP_ID.",
@@ -1599,7 +1582,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc web business dsa status", "app"}:                                 "Omit --app: the Digital Services Act status belongs to the account, not to one app.",
 	{"asc web analytics product-pages experiments results", "app"}:         "Pass --experiment EXPERIMENT_ID. Find experiments with asc web analytics product-pages experiments list --app APP_ID.",
 	{"asc ads apps eligibility find", "app"}:                               `Filter by app in the JSON query passed to --file: {"filters":[{"field":"adamId","operator":"EQUALS","value":APP_ID}]}.`,
-	{"asc asset-library placements list", "app"}:                           "Placements belong to a localization or an asset, not to an app. Find localization IDs with asc localizations list --app APP_ID --version VERSION, then pass --version-localization-id LOCALIZATION_ID.",
 	{"asc asset-library placements list", "localization-id"}:               "Name the kind of localization: --version-localization-id, --custom-page-localization-id, --event-localization-id, or --treatment-localization-id.",
 	{iapPricingScheduleManualPrices, "territory"}:                          iapPriceScheduleTerritoryHint,
 	{iapPricingScheduleAutomaticPrices, "territory"}:                       iapPriceScheduleTerritoryHint,

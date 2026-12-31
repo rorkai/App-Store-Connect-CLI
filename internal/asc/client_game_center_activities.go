@@ -250,25 +250,6 @@ func (c *Client) UploadGameCenterActivityImage(ctx context.Context, localization
 	return result, nil
 }
 
-// CreateGameCenterActivityVersionRelease creates a new activity version release.
-func (c *Client) CreateGameCenterActivityVersionRelease(ctx context.Context, versionID string) (*GameCenterActivityVersionReleaseResponse, error) {
-	payload := GameCenterActivityVersionReleaseCreateRequest{
-		Data: GameCenterActivityVersionReleaseCreateData{
-			Type: ResourceTypeGameCenterActivityVersionReleases,
-			Relationships: &GameCenterActivityVersionReleaseRelationships{
-				Version: &Relationship{
-					Data: ResourceData{
-						Type: ResourceTypeGameCenterActivityVersions,
-						ID:   strings.TrimSpace(versionID),
-					},
-				},
-			},
-		},
-	}
-
-	return sendJSON[GameCenterActivityVersionReleaseResponse](ctx, c, writeRequest{Method: http.MethodPost, Path: "/v1/gameCenterActivityVersionReleases", Payload: payload})
-}
-
 func buildRelationshipData(resourceType ResourceType, ids []string) []RelationshipData {
 	ids = normalizeList(ids)
 	if len(ids) == 0 {

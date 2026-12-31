@@ -153,6 +153,16 @@ Examples:
 			profile := ""
 			if resolvedKeyID == "" {
 				resolved, err := resolveWebAuthCredentialsFn("")
+				if errors.Is(err, context.Canceled) {
+					return err
+				}
+				if token, command := shared.BearerTokenEnv(); err != nil && (token != "" || command != "") {
+					err = fmt.Errorf("web auth capabilities: unable to resolve current API key ID from the bearer token; provide --key-id: %w", err)
+					if errors.Is(err, shared.ErrBearerTokenWithoutKeyID) {
+						return d.UsageErr(err)
+					}
+					return err
+				}
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("unable to resolve current API key ID; run 'asc auth login' or provide --key-id (%w)", err))
 				}

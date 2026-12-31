@@ -1,6 +1,9 @@
 package cmdtest
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestWinBackOffersCreateInvalidPricePointExitUsage(t *testing.T) {
 	assertUsageExit(t, []string{
@@ -18,4 +21,12 @@ func TestWinBackOffersCreateInvalidPricePointExitUsage(t *testing.T) {
 		"--priority", "HIGH",
 		"--price", "not-a-price-point!!",
 	}, `Error: subscriptions offers win-back create: --price "not-a-price-point!!" is not a subscription price point ID`)
+}
+
+// Two price points for one territory must not reach App Store Connect as two
+// prices of the same offer.
+func TestWinBackOffersCreateRefusesTwoPricesForOneTerritory(t *testing.T) {
+	args := winBackFreeTrialCreateArgs("--price", "eyJzIjoic3ViLTEiLCJ0IjoiVVNBIiwicCI6IjEwMDAwIn0,eyJzIjoic3ViLTEiLCJ0IjoiVVNBIiwicCI6IjEwMDAxIn0")
+	args[slices.Index(args, "FREE_TRIAL")] = "PAY_AS_YOU_GO"
+	assertWinBackOfferUsageBeforeClient(t, args, "--price has more than one price for USA")
 }

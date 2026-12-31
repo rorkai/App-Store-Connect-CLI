@@ -50,6 +50,7 @@ type validateFixture struct {
 	version                    string
 	appInfos                   string
 	appInfoLocs                string
+	appInfoLocsPage2           string
 	versionLocs                string
 	ageRating                  string
 	reviewDetails              string
@@ -150,6 +151,12 @@ func validateTestTransport(t *testing.T, fixture validateFixture) roundTripFunc 
 		case path == "/v1/apps/app-1/appInfos":
 			return jsonResponse(http.StatusOK, fixture.appInfos)
 		case path == "/v1/appInfos/info-1/appInfoLocalizations":
+			if req.URL.Query().Get("cursor") == "two" {
+				if fixture.appInfoLocsPage2 == "" {
+					return jsonResponse(http.StatusForbidden, apiErrorJSONForStatus(http.StatusForbidden))
+				}
+				return jsonResponse(http.StatusOK, fixture.appInfoLocsPage2)
+			}
 			return jsonResponse(http.StatusOK, fixture.appInfoLocs)
 		case path == "/v1/appInfos/info-1/relationships/primaryCategory":
 			if fixture.primaryCategory != "" {
@@ -1375,6 +1382,62 @@ func TestValidateRequiresPrivacyPolicyTextForTVOSVersion(t *testing.T) {
 				t.Fatalf("privacy policy text check present = %v, want %v; checks: %+v", got, test.want, report.Checks)
 			}
 		})
+	}
+}
+
+func TestValidateReadsTheAppInfoOfTheSelectedVersion(t *testing.T) {
+	loc := func(id, text string) string {
+		return `{"type":"appInfoLocalizations","id":"` + id + `","attributes":{"locale":"en-US","name":"My App","subtitle":"Subtitle","privacyPolicyUrl":"https://example.com/privacy","privacyPolicyText":"` + text + `"}}`
+	}
+	for _, test := range []struct {
+		name, oldText, nextText string
+		wantIDs                 []string
+	}{
+		{name: "only the replaced info lacks the text", nextText: "We collect nothing."},
+		{name: "only the next info lacks the text", oldText: "We collect nothing.", wantIDs: []string{"info-loc-next"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := validValidateFixture()
+			fixture.versions = strings.Replace(fixture.versions, `"platform":"IOS"`, `"platform":"TV_OS"`, 1)
+			fixture.version = strings.Replace(fixture.version, `"platform":"IOS"`, `"platform":"TV_OS"`, 1)
+			fixture.appInfos = `{"data":[
+				{"type":"appInfos","id":"info-old","attributes":{"state":"REPLACED_WITH_NEW_INFO"},"relationships":{
+					"appInfoLocalizations":{"data":[{"type":"appInfoLocalizations","id":"info-loc-old"}],"meta":{"paging":{"total":1,"limit":50}}},
+					"primaryCategory":{"data":null}}},
+				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},
+				{"type":"appInfos","id":"info-1","attributes":{"state":"WAITING_FOR_REVIEW"}}
+			],"included":[` + loc("info-loc-old", test.oldText) + `]}`
+			fixture.appInfoLocs = `{"data":[` + loc("info-loc-next", test.nextText) + `]}`
+
+			report, _ := runValidateReport(t, fixture)
+			var ids []string
+			for _, check := range report.Checks {
+				if check.ID == "legal.required.privacy_policy_text" {
+					ids = append(ids, check.ResourceID)
+				}
+			}
+			if !slices.Equal(ids, test.wantIDs) || hasCheckWithID(report.Checks, "categories.primary_missing") {
+				t.Fatalf("privacy policy text missing on %v, want %v; checks: %+v", ids, test.wantIDs, report.Checks)
+			}
+		})
+	}
+}
+
+func TestValidateReadsEveryPageOfAppInfoLocalizations(t *testing.T) {
+	fixture := validValidateFixture()
+	fixture.versions = strings.Replace(fixture.versions, `"platform":"IOS"`, `"platform":"TV_OS"`, 1)
+	fixture.version = strings.Replace(fixture.version, `"platform":"IOS"`, `"platform":"TV_OS"`, 1)
+	fixture.appInfoLocs = `{"data":[{"type":"appInfoLocalizations","id":"info-loc-1","attributes":{"locale":"en-US","name":"My App","subtitle":"Subtitle","privacyPolicyUrl":"https://example.com/privacy","privacyPolicyText":"We collect nothing."}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/appInfos/info-1/appInfoLocalizations?cursor=two"}}`
+	fixture.appInfoLocsPage2 = `{"data":[{"type":"appInfoLocalizations","id":"info-loc-2","attributes":{"locale":"fr-FR","name":"Mon App","subtitle":"Sous-titre","privacyPolicyUrl":"https://example.com/privacy"}}]}`
+
+	report, _ := runValidateReport(t, fixture)
+	if check, ok := findCheck(report.Checks, "legal.required.privacy_policy_text"); !ok || check.Locale != "fr-FR" {
+		t.Fatalf("expected the second page's locale to be checked, got %+v", report.Checks)
+	}
+
+	fixture.appInfoLocsPage2 = ""
+	if _, _, err := runValidateWithFixture(t, fixture, "validate", "--app", "app-1", "--version-id", "ver-1"); err == nil || !strings.Contains(err.Error(), "failed to fetch app info localizations: page 2") {
+		t.Fatalf("error = %v, want the failed second page", err)
 	}
 }
 

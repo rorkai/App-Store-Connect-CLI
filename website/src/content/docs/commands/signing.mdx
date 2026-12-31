@@ -34,7 +34,7 @@ Apple code signing has four separate pieces:
 | Plan profiles for every target in an iOS archive and an exact device set | `asc signing reconcile plan` |
 | Apply an approved reconciliation plan | `asc signing reconcile apply --confirm` |
 | Re-sign an existing IPA | `asc signing resign` |
-| Run one release-testing command with a temporary keychain | `asc signing run` |
+| Run one release-testing or App Store command with a temporary keychain | `asc signing run` |
 | Keep one identity in a new dedicated keychain | `asc signing keychain install --confirm` |
 | Inspect, unlock, lock, re-partition, or delete a dedicated keychain | `asc signing keychain list`, `unlock`, `lock`, `set-timeout`, `set-partition-list`, `delete --confirm` |
 | Point Xcode targets at downloaded profiles | `asc xcode signing plan --profile ...`, then `asc xcode signing apply --confirm` |
@@ -1057,11 +1057,18 @@ Value-specific entitlements such as App Groups, Apple Pay merchant IDs, Network 
 
 ## Run one command with a temporary signing identity
 
-`asc signing run` is macOS-only and currently accepts iOS release-testing profiles: the profile must contain registered devices, must not allow debugging, and must not be an enterprise or App Store profile.
+`asc signing run` is macOS-only and accepts iOS profiles that match `--purpose`:
 
-It validates the PKCS#12, private key, certificate, team, signed profile, expiration, and embedded certificate before changing local signing state. During child execution, it installs the profile in the user's Xcode provisioning-profile directory and prepends the temporary keychain to that user's keychain search list. This state is temporary, but it is visible to unrelated Xcode or `codesign` processes running as the same macOS user. Use a job-exclusive or disposable user so another process cannot consume or interfere with it. The command executes the argv after `--` without a shell, restores the search list, and removes ASC-owned temporary state afterward.
+| `--purpose` | Profiles |
+| --- | --- |
+| `release-testing` (default) | Ad hoc profiles with registered devices |
+| `app-store-connect` | App Store profiles |
 
-The wrapper accepts exactly one `--profile`. The example below therefore applies only to a single-target archive. For an archive with embedded targets, use a disposable macOS worker, import the identity into its job-scoped keychain, install each completed profile action's `outputPath` from `signing reconcile apply`, export, and discard the worker state after the job.
+Development, enterprise, macOS, and tvOS profiles are rejected.
+
+It validates the PKCS#12, private key, certificate, team, signed profiles, expiration, and embedded certificate before changing local signing state. During child execution, it installs the profiles in the user's Xcode provisioning-profile directory and prepends the temporary keychain to that user's keychain search list. This state is temporary, but it is visible to unrelated Xcode or `codesign` processes running as the same macOS user. Use a job-exclusive or disposable user so another process cannot consume or interfere with it. The command executes the argv after `--` without a shell, restores the search list, and removes ASC-owned temporary state afterward.
+
+For an archive with extensions or other embedded targets, repeat `--profile` once per bundle ID. All profiles must contain the identity's certificate and belong to the same team. Two profiles for the same bundle ID are refused. A profile that is already installed with the same content is used and left in place. A different file at that path stops the run, and the profiles installed before it are removed.
 
 ```bash
 signing_command=(
@@ -1076,13 +1083,14 @@ signing_command=(
 asc signing run \
   --identity .asc/signing/pulled/identities/distribution/IDENTITY.p12 \
   --identity-password-file ~/.config/asc/signing-sync-password \
-  --profile .asc/distribution/signing/profiles/PROFILE.mobileprovision \
+  --profile .asc/distribution/signing/profiles/APP_PROFILE.mobileprovision \
+  --profile .asc/distribution/signing/profiles/WIDGET_PROFILE.mobileprovision \
   --purpose release-testing \
   --receipt .asc/distribution/signing-run.json \
   -- "${signing_command[@]}"
 ```
 
-The child owns stdin, stdout, stderr, and its exit code. The optional receipt contains certificate/profile digests, profile UUID, team, bundle ID, child result, and cleanup state; it does not contain credentials, device identifiers, or child arguments.
+The child owns stdin, stdout, stderr, and its exit code. The optional receipt contains certificate/profile digests, profile UUID, team, bundle ID, child result, and cleanup state; it does not contain credentials, device identifiers, or child arguments. With more than one `--profile`, the receipt adds `profiles` with the digest, UUID, bundle ID, and cleanup state of each one. The top-level profile fields then describe the first profile, except that `profileCleanupState` is `failed` when any profile could not be removed.
 
 The receipt path is create-only, including when the child fails. Before retrying in the same workspace, retain or move the reviewed receipt, remove it only when it is no longer needed, or choose a fresh `--receipt` path. The command does not overwrite an existing receipt.
 
@@ -1230,9 +1238,37 @@ the new profiles; every other claim from the old signature must still be
 allowed by the new profile, or the run is refused. `--bundle-id` works with
 or without `--rebase-team-claims`. JSON adds `sourceBundleId` to each target.
 
-The command refuses, with exit code 2, a new identifier that is invalid or
-equals the current one; a nested identifier outside the old prefix; any App
-Clip target; and a watch key that names any other identifier. It cannot verify offline that a device
+To send a tested build again under a new number without a rebuild, pass
+`--version`, `--build-number`, or both:
+
+```bash
+asc signing resign \
+  --ipa ./build/App.ipa \
+  --output ./build/App-2.1.ipa \
+  --identity ./signing/distribution.p12 \
+  --profiles-manifest ./signing/profiles.json \
+  --version 2.1 \
+  --build-number 43 \
+  --format json
+
+asc validate ipa --ipa ./build/App-2.1.ipa
+```
+
+`--version` sets `CFBundleShortVersionString` and `--build-number` sets
+`CFBundleVersion`. The main app and every extension, watch app, and App Clip
+in it get the same value; frameworks keep their own versions. Each value must
+be one to three period-separated integers of at most 18 characters. Both
+options also work with `--bundle-id`. Nothing else in `Info.plist` changes, and
+an `Info.plist` with a value that cannot be written back unchanged is refused
+with exit code 2 before signing. A version compiled into the app's code or a script bundle stays as it was, so
+the app can still show the old number there. JSON adds `version` with
+`sourceVersion` and `buildNumber` with `sourceBuildNumber` to each target. A
+source field is left out when the bundle had no value.
+
+With `--bundle-id`, the command refuses, with exit code 2, a new identifier
+that is invalid or equals the current one; a nested identifier outside the old
+prefix; any App Clip target; and a watch key that names any other identifier.
+It cannot verify offline that a device
 installs the result, that extensions load, or that keychain and app-group
 access, push notifications, universal links, and iCloud work under the new
 identifier.
@@ -1318,7 +1354,7 @@ Move the input to an owner-controlled directory, replace symlinks with regular f
 
 ### `signing run` rejects the profile
 
-Use an iOS ad hoc profile with registered devices and `get-task-allow` disabled. App Store, development, enterprise, macOS, and tvOS profiles are outside the current `release-testing` boundary.
+Match the profile to `--purpose`: an iOS ad hoc profile with registered devices for `release-testing`, or an iOS App Store profile for `app-store-connect`. Development, enterprise, macOS, and tvOS profiles are not supported. With several profiles, the error names the one that failed.
 
 ### Reconciliation returns `ready: false`
 

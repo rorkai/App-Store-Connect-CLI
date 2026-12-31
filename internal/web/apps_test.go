@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -206,6 +207,24 @@ func TestDeleteAppSendsRemovedPatch(t *testing.T) {
 	}
 	if app == nil || app.Data.ID != "1234567890" {
 		t.Fatalf("expected app response id, got %+v", app)
+	}
+}
+
+func TestSetUserAppPermissionRejectsSignInRedirect(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			http.Redirect(w, r, "/signin", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte(`<html>Sign in</html>`))
+	}))
+	defer server.Close()
+
+	client := &Client{httpClient: server.Client(), baseURL: server.URL}
+	err := client.SetUserAppPermission(context.Background(), "123", "limited")
+	var unreadable *UnreadableResponseError
+	if !errors.As(err, &unreadable) {
+		t.Fatalf("error = %v, want the redirected write reported as unconfirmed", err)
 	}
 }
 

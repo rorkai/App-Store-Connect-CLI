@@ -213,9 +213,11 @@ func fetchAppInfoReadinessData(ctx context.Context, client *asc.Client, appID st
 	return fetchAppInfoData(ctx, client, appID, false)
 }
 
-// fetchAppInfoData reads the app info records. With ageRatingOnly it loads only
-// what is needed to resolve the age rating declaration and skips the app,
-// localization and primary category reads.
+// fetchAppInfoData reads the app info records and the app. A single app info is
+// resolved right away; with several, the caller picks the version's app info
+// with resolveMultipleAppInfos. With ageRatingOnly it loads only what is needed
+// to resolve the age rating declaration and skips the app, localization and
+// primary category reads.
 func fetchAppInfoData(ctx context.Context, client *asc.Client, appID string, ageRatingOnly bool) (appInfoReadinessData, error) {
 	options := []asc.AppInfoOption{asc.WithAppInfoInclude([]string{"ageRatingDeclaration"})}
 	if !ageRatingOnly {
@@ -237,43 +239,64 @@ func fetchAppInfoData(ctx context.Context, client *asc.Client, appID string, age
 		return appInfoReadinessData{}, fmt.Errorf("failed to select app info: %w", shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppInfoError(appID, "", asc.AppInfoCandidates(response.Data))))
 	}
 
-	appInfoID := shared.SelectBestAppInfoID(response)
-	if strings.TrimSpace(appInfoID) == "" {
+	if len(response.Data) == 0 || (len(response.Data) == 1 && strings.TrimSpace(response.Data[0].ID) == "") {
 		return appInfoReadinessData{}, fmt.Errorf("failed to select app info for app")
 	}
 
 	result := appInfoReadinessData{
-		appInfoID: appInfoID,
-		response:  response,
-		included:  newIncludedResourceIndex(response.Included),
+		response: response,
+		included: newIncludedResourceIndex(response.Included),
 	}
-	selected, selectedOK := selectAppInfoResource(response.Data, appInfoID)
+	appResolved := false
+	for _, appInfo := range response.Data {
+		appResource, state := resolveCompoundToOne[asc.AppAttributes](appInfo.Relationships, result.included, "app", asc.ResourceTypeApps)
+		if state == compoundLinkageResolved && strings.TrimSpace(appResource.ID) == strings.TrimSpace(appID) {
+			result.app, appResolved = appResource, true
+			break
+		}
+	}
 
-	appState := compoundLinkageFallback
+	tasks := make([]readinessTask, 0, 2)
+	if !ageRatingOnly && !appResolved {
+		tasks = append(tasks, func(taskCtx context.Context) error {
+			appResponse, err := doReadinessRequest(taskCtx, func(requestCtx context.Context) (*asc.AppResponse, error) {
+				return client.GetApp(requestCtx, appID)
+			})
+			if err != nil {
+				return fmt.Errorf("failed to fetch app: %w", err)
+			}
+			result.app = appResponse.Data
+			return nil
+		})
+	}
+	if len(response.Data) == 1 {
+		tasks = append(tasks, func(taskCtx context.Context) error {
+			return resolveAppInfoDetails(taskCtx, client, &result, response.Data[0].ID, ageRatingOnly)
+		})
+	}
+	if err := runReadinessTasks(ctx, tasks...); err != nil {
+		return appInfoReadinessData{}, err
+	}
+	return result, nil
+}
+
+// resolveAppInfoDetails fills result with the age rating declaration and,
+// unless ageRatingOnly, the localizations and primary category of one app info.
+func resolveAppInfoDetails(ctx context.Context, client *asc.Client, result *appInfoReadinessData, appInfoID string, ageRatingOnly bool) error {
+	result.appInfoID = appInfoID
 	ageRatingState := compoundLinkageFallback
-	resolveAgeRatingNow := len(response.Data) == 1
 	localizationsResolved := false
 	primaryCategoryState := compoundLinkageFallback
-	if selectedOK {
-		appResource, state := resolveCompoundToOne[asc.AppAttributes](selected.Relationships, result.included, "app", asc.ResourceTypeApps)
-		appState = state
-		if state == compoundLinkageResolved && strings.TrimSpace(appResource.ID) == strings.TrimSpace(appID) {
-			result.app = appResource
-		} else if state == compoundLinkageResolved {
-			appState = compoundLinkageFallback
-		}
-
-		if resolveAgeRatingNow {
-			ageRatingResource, state := resolveCompoundToOne[asc.AgeRatingDeclarationAttributes](
-				selected.Relationships,
-				result.included,
-				"ageRatingDeclaration",
-				asc.ResourceTypeAgeRatingDeclarations,
-			)
-			ageRatingState = state
-			if state == compoundLinkageResolved {
-				result.ageRatingDeclaration = mapAgeRatingDeclaration(appInfoID, ageRatingResource.Attributes)
-			}
+	if selected, ok := selectAppInfoResource(result.response.Data, appInfoID); ok {
+		ageRatingResource, state := resolveCompoundToOne[asc.AgeRatingDeclarationAttributes](
+			selected.Relationships,
+			result.included,
+			"ageRatingDeclaration",
+			asc.ResourceTypeAgeRatingDeclarations,
+		)
+		ageRatingState = state
+		if state == compoundLinkageResolved {
+			result.ageRatingDeclaration = mapAgeRatingDeclaration(appInfoID, ageRatingResource.Attributes)
 		}
 
 		result.localizations, localizationsResolved = resolveCompoundToMany[asc.AppInfoLocalizationAttributes](
@@ -295,19 +318,7 @@ func fetchAppInfoData(ctx context.Context, client *asc.Client, appID string, age
 		}
 	}
 
-	tasks := make([]readinessTask, 0, 4)
-	if !ageRatingOnly && appState != compoundLinkageResolved {
-		tasks = append(tasks, func(taskCtx context.Context) error {
-			appResponse, err := doReadinessRequest(taskCtx, func(requestCtx context.Context) (*asc.AppResponse, error) {
-				return client.GetApp(requestCtx, appID)
-			})
-			if err != nil {
-				return fmt.Errorf("failed to fetch app: %w", err)
-			}
-			result.app = appResponse.Data
-			return nil
-		})
-	}
+	tasks := make([]readinessTask, 0, 3)
 	if !ageRatingOnly && !localizationsResolved {
 		tasks = append(tasks, func(taskCtx context.Context) error {
 			localizationsResponse, err := doReadinessRequest(taskCtx, func(requestCtx context.Context) (*asc.AppInfoLocalizationsResponse, error) {
@@ -316,7 +327,24 @@ func fetchAppInfoData(ctx context.Context, client *asc.Client, appID string, age
 			if err != nil {
 				return fmt.Errorf("failed to fetch app info localizations: %w", err)
 			}
-			result.localizations = localizationsResponse.Data
+			if err := asc.PaginateEach(taskCtx, localizationsResponse, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+				scopedURL, err := asc.ScopedContinuationURL(nextURL, fmt.Sprintf("/v1/appInfos/%s/appInfoLocalizations", appInfoID))
+				if err != nil {
+					return nil, err
+				}
+				return doReadinessRequest(taskCtx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
+					return client.GetAppInfoLocalizations(requestCtx, appInfoID, asc.NextURL[asc.AppInfoLocalizationsOption](scopedURL))
+				})
+			}, func(page asc.PaginatedResponse) error {
+				typed, ok := page.(*asc.AppInfoLocalizationsResponse)
+				if !ok {
+					return fmt.Errorf("unexpected app info localizations response type %T", page)
+				}
+				result.localizations = append(result.localizations, typed.Data...)
+				return nil
+			}); err != nil {
+				return fmt.Errorf("failed to fetch app info localizations: %w", err)
+			}
 			return nil
 		})
 	}
@@ -335,7 +363,7 @@ func fetchAppInfoData(ctx context.Context, client *asc.Client, appID string, age
 			return nil
 		})
 	}
-	if resolveAgeRatingNow && ageRatingState == compoundLinkageFallback {
+	if ageRatingState == compoundLinkageFallback {
 		tasks = append(tasks, func(taskCtx context.Context) error {
 			ageRatingResponse, err := doReadinessRequest(taskCtx, func(requestCtx context.Context) (*asc.AgeRatingDeclarationResponse, error) {
 				return client.GetAgeRatingDeclarationForAppInfo(requestCtx, appInfoID)
@@ -351,10 +379,7 @@ func fetchAppInfoData(ctx context.Context, client *asc.Client, appID string, age
 		})
 	}
 
-	if err := runReadinessTasks(ctx, tasks...); err != nil {
-		return appInfoReadinessData{}, err
-	}
-	return result, nil
+	return runReadinessTasks(ctx, tasks...)
 }
 
 // FetchAgeRatingDeclaration reads the app's age rating declaration the way
@@ -378,20 +403,22 @@ func FetchAgeRatingDeclaration(ctx context.Context, client *asc.Client, appID, v
 		if err != nil {
 			return nil, fmt.Errorf("failed to fetch app store version: %w", err)
 		}
-		if err := resolveMultipleAppInfoAgeRating(ctx, client, &data, appID, shared.ResolveAppStoreVersionState(version.Data.Attributes)); err != nil {
+		if err := resolveMultipleAppInfos(ctx, client, &data, appID, shared.ResolveAppStoreVersionState(version.Data.Attributes), true); err != nil {
 			return nil, err
 		}
 	}
 	return data.ageRatingDeclaration, nil
 }
 
-func resolveMultipleAppInfoAgeRating(ctx context.Context, client *asc.Client, result *appInfoReadinessData, appID, versionState string) error {
+// resolveMultipleAppInfos resolves the details of the app info that belongs to
+// a version in versionState when the app has more than one app info.
+func resolveMultipleAppInfos(ctx context.Context, client *asc.Client, result *appInfoReadinessData, appID, versionState string, ageRatingOnly bool) error {
 	if result == nil || result.response == nil || len(result.response.Data) <= 1 {
 		return nil
 	}
 
 	candidates := asc.AppInfoCandidates(result.response.Data)
-	ageRatingAppInfoID, _, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, versionState)
+	appInfoID, _, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, versionState)
 	if !ok {
 		return fmt.Errorf("failed to fetch age rating declaration: %w", &shared.AmbiguousSelectionError{
 			Kind:        "app info",
@@ -401,36 +428,7 @@ func resolveMultipleAppInfoAgeRating(ctx context.Context, client *asc.Client, re
 		})
 	}
 
-	resource, unique := selectAppInfoResource(result.response.Data, ageRatingAppInfoID)
-	if unique {
-		ageRatingResource, state := resolveCompoundToOne[asc.AgeRatingDeclarationAttributes](
-			resource.Relationships,
-			result.included,
-			"ageRatingDeclaration",
-			asc.ResourceTypeAgeRatingDeclarations,
-		)
-		switch state {
-		case compoundLinkageEmpty:
-			result.ageRatingDeclaration = nil
-			return nil
-		case compoundLinkageResolved:
-			result.ageRatingDeclaration = mapAgeRatingDeclaration(ageRatingAppInfoID, ageRatingResource.Attributes)
-			return nil
-		}
-	}
-
-	ageRatingResponse, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.AgeRatingDeclarationResponse, error) {
-		return client.GetAgeRatingDeclarationForAppInfo(requestCtx, ageRatingAppInfoID)
-	})
-	if err != nil {
-		if asc.IsNotFound(err) {
-			result.ageRatingDeclaration = nil
-			return nil
-		}
-		return fmt.Errorf("failed to fetch age rating declaration: %w", err)
-	}
-	result.ageRatingDeclaration = mapAgeRatingDeclaration(ageRatingAppInfoID, ageRatingResponse.Data.Attributes)
-	return nil
+	return resolveAppInfoDetails(ctx, client, result, appInfoID, ageRatingOnly)
 }
 
 func selectAppInfoResource(resources []asc.Resource[asc.AppInfoAttributes], appInfoID string) (asc.Resource[asc.AppInfoAttributes], bool) {

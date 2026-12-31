@@ -441,6 +441,26 @@ func TestCheckWriteFileRefusesSymlinks(t *testing.T) {
 	}
 }
 
+func TestCheckDirectoryWritableAcceptsASymlinkSelectedAsTheRoot(t *testing.T) {
+	requireSymlinks(t)
+	target := t.TempDir()
+	link := filepath.Join(t.TempDir(), "output")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(target, "child")); err != nil {
+		t.Fatal(err)
+	}
+
+	root := mustRoot(t, link)
+	if err := root.CheckDirectoryWritable(".", 0o600); err != nil {
+		t.Fatalf("CheckDirectoryWritable(root) error = %v", err)
+	}
+	if err := root.CheckDirectoryWritable("child", 0o600); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("CheckDirectoryWritable(symlinked child) error = %v, want ErrSymlink", err)
+	}
+}
+
 func TestWriteFileRefusesSymlinkedParent(t *testing.T) {
 	requireSymlinks(t)
 

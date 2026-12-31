@@ -175,6 +175,10 @@ var allowedIncludes = []string{
 
 const maxBetaReviewBuildPrefetches = 5
 
+// maxApprovedBuildPages keeps the search for the distributed build to the
+// newest 1,000 approved, unexpired builds.
+const maxApprovedBuildPages = 5
+
 // NewStatusCommand returns the root status dashboard command.
 func NewStatusCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("status", flag.ExitOnError)
@@ -804,12 +808,33 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 		section.InternalBuildState = strings.ToUpper(strings.TrimSpace(betaStatesByBuild[latest.ID].internal))
 	}
 
-	for _, build := range buildsResp.Data {
-		state := strings.ToUpper(strings.TrimSpace(betaStatesByBuild[build.ID].external))
-		if isDistributedState(state) {
-			section.LatestDistributedBuildID = build.ID
-			section.ExternalBuildState = state
-			break
+	section.LatestDistributedBuildID, section.ExternalBuildState = latestDistributedBuild(buildsResp, betaStatesByBuild)
+	if section.LatestDistributedBuildID == "" && strings.TrimSpace(buildsResp.Links.Next) != "" {
+		// Every externally distributed build passed beta review, so filtered
+		// pages find it without paging through newer internal builds.
+		approvedOpts := []asc.BuildsOption{
+			asc.WithBuildsBetaReviewStates([]string{"APPROVED"}),
+			asc.WithBuildsExpired(false),
+			asc.WithBuildsSort("-uploadedDate"),
+			asc.Limit[asc.BuildsOption](200),
+			asc.WithBuildsInclude([]string{"buildBetaDetail"}),
+			asc.WithBuildsFields([]string{"version"}),
+			asc.WithIncludedFields[asc.BuildsOption](asc.IncludedFields{"buildBetaDetails": {"externalBuildState"}}),
+		}
+		if platform != "" {
+			approvedOpts = append(approvedOpts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
+		}
+		approved, err := client.GetBuilds(buildsCtx, appID, approvedOpts...)
+		if err != nil {
+			return err
+		}
+		section.LatestDistributedBuildID, section.ExternalBuildState = latestDistributedBuild(approved, buildBetaStatesByBuildID(approved))
+		for page := 1; page < maxApprovedBuildPages && section.LatestDistributedBuildID == "" && strings.TrimSpace(approved.Links.Next) != ""; page++ {
+			approved, err = client.GetBuilds(buildsCtx, appID, asc.NextURL[asc.BuildsOption](approved.Links.Next))
+			if err != nil {
+				return err
+			}
+			section.LatestDistributedBuildID, section.ExternalBuildState = latestDistributedBuild(approved, buildBetaStatesByBuildID(approved))
 		}
 	}
 
@@ -1638,9 +1663,20 @@ func sortBetaReviewSubmissionsLatestFirst(submissions []asc.Resource[asc.BetaApp
 	})
 }
 
+// latestDistributedBuild returns the first build in external distribution and
+// its external state.
+func latestDistributedBuild(builds *asc.BuildsResponse, statesByBuild map[string]betaBuildStates) (string, string) {
+	for _, build := range builds.Data {
+		if state := strings.ToUpper(strings.TrimSpace(statesByBuild[build.ID].external)); isDistributedState(state) {
+			return build.ID, state
+		}
+	}
+	return "", ""
+}
+
 func isDistributedState(state string) bool {
 	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case "IN_BETA_TESTING", "READY_FOR_TESTING":
+	case "IN_BETA_TESTING", "READY_FOR_BETA_TESTING", "READY_FOR_TESTING":
 		return true
 	default:
 		return false
@@ -1710,6 +1746,12 @@ func collectBlockers(resp *dashboardResponse) []string {
 
 	if resp.Builds != nil && resp.Builds.Latest == nil {
 		blockers = append(blockers, "No builds found for this app")
+	}
+	if resp.Builds != nil && resp.Builds.Latest != nil {
+		switch state := strings.ToUpper(strings.TrimSpace(resp.Builds.Latest.ProcessingState)); state {
+		case "FAILED", "INVALID":
+			blockers = append(blockers, fmt.Sprintf("Latest build %s failed processing (%s)", resp.Builds.Latest.BuildNumber, state))
+		}
 	}
 	if blocker := betaReviewBlocker(resp); blocker != "" {
 		blockers = append(blockers, blocker)

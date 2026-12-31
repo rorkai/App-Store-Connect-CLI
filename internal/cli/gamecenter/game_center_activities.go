@@ -910,7 +910,7 @@ func newGameCenterActivityReleasesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center activities releases list --app "APP_ID"
-  asc game-center activities releases create --version-id "VERSION_ID"
+  asc game-center activities releases create --app "APP_ID" --version-id "VERSION_ID"
   asc game-center activities releases delete --id "RELEASE_ID" --confirm`,
 	},
 		newGameCenterActivityReleasesListCommand(d),
@@ -946,21 +946,8 @@ Examples:
 
 // newGameCenterActivityReleasesCreateCommand returns the activity releases create subcommand.
 func newGameCenterActivityReleasesCreateCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildCreateCommand(shared.WriteCommandConfig{
-		Name:       "create",
-		ShortUsage: "asc game-center activities releases create --version-id \"VERSION_ID\"",
-		ShortHelp:  "Create a Game Center activity release.",
-		LongHelp: `Create a Game Center activity release. This publishes the version to live.
-
-Examples:
-  asc game-center activities releases create --version-id "VERSION_ID"`,
-		IDFlag:  "version-id",
-		IDUsage: "Game Center activity version ID",
-		IDType:  "gameCenterActivityVersions",
-		Send: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.CreateGameCenterActivityVersionRelease(ctx, id)
-		},
-		Deps: d,
+	return newGameCenterVersionReleasesCreateCommand(d, "activities", "activity", "gameCenterActivityVersions", func(ctx context.Context, client *asc.Client, gcDetailID, versionID string) (any, error) {
+		return client.CreateGameCenterActivityVersionRelease(ctx, gcDetailID, versionID)
 	})
 }
 

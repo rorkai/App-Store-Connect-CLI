@@ -538,18 +538,18 @@ func TestWebXcodeCloudUsageAlertRedactsWebhookSecretsAndRefusesRedirects(t *test
 					StatusCode: http.StatusBadRequest,
 					Header:     make(http.Header),
 					Body: io.NopCloser(strings.NewReader(
-						"bad request https://hooks.example.com" + secretPath + " header=" + headerSecret + " \x1b]52;c;ZmlsZQ==\x07",
+						"bad request https://hooks.example.com" + secretPath + " header=" + headerSecret + " token=query+secret plain/value plain%2Fvalue long-prefix-shared-tail \x1b]52;c;ZmlsZQ==\x07",
 					)),
 				}, nil
 			})
 		}
-		headers := http.Header{"Authorization": []string{headerSecret}}
-		_, err := postUsageAlertJSON(context.Background(), d, "https://hooks.example.com"+secretPath, headers, map[string]any{"ok": true})
+		headers := http.Header{"Authorization": []string{headerSecret}, "X-Key": []string{"shared-tail"}}
+		_, err := postUsageAlertJSON(context.Background(), d, "https://hooks.example.com"+secretPath+"?token=query%2Bsecret&key=plain%2Fvalue&mode=secret&from=long-prefix-shared", headers, map[string]any{"ok": true})
 		if err == nil {
 			t.Fatal("expected non-2xx error")
 		}
 		msg := err.Error()
-		for _, forbidden := range []string{secretPath, headerSecret, "super-secret-header-token", "\x1b", "\x07"} {
+		for _, forbidden := range []string{secretPath, headerSecret, "super-secret-header-token", "header-token", "query+", "plain/value", "plain%2Fvalue", "-tail", "\x1b", "\x07"} {
 			if strings.Contains(msg, forbidden) {
 				t.Fatalf("error leaked/unstripped %q: %q", forbidden, msg)
 			}
