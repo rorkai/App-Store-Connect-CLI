@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"iter"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -121,13 +123,78 @@ func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityR
 			fixed = append(fixed, []string{control.kind, control.name, control.value})
 		}
 	}
-	encoded, err := json.Marshal([]any{page.form, fixed})
+	private := page.accountText()
+	for index, text := range page.form.Text {
+		page.form.Text[index] = private(text)
+	}
+	before, after := capabilityRequestSurroundings(document, form, base)
+	var stable []string
+	for _, texts := range [][]string{before, after} {
+		for index, text := range texts {
+			texts[index] = private(text)
+			if !capabilityRequestDate.MatchString(texts[index]) {
+				stable = append(stable, capabilityRequestPerLoad.ReplaceAllString(texts[index], ""))
+			}
+		}
+	}
+	encoded, err := json.Marshal([]any{page.form, fixed, stable})
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode Apple's request form: %w", err)
 	}
 	sum := sha256.Sum256(encoded)
 	page.form.Version = hex.EncodeToString(sum[:])
+	page.form.Text = slices.Concat(before, page.form.Text, after)
 	return page, nil
+}
+
+// Text around the form can hold the time of the page load, which is shown but
+// is not part of the version. A date within a sentence can be a term and is.
+var (
+	capabilityRequestDate    = &lazyregexp.Regexp{Expr: `(?i)^((today|date|current date|as of)( is)?:? )?([a-z]{3,9}\.? \d{1,2},? \d{4}|\d{1,2} [a-z]{3,9}\.? \d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4})\.?$`}
+	capabilityRequestPerLoad = &lazyregexp.Regexp{Expr: `(?i)\b(\d{1,2}:\d{2}(:\d{2})?|[0-9a-f]{16,}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})\b`}
+)
+
+// capabilityRequestSurroundings returns the visible text of the page's main
+// content before and after the form, without navigation and footer.
+func capabilityRequestSurroundings(document, form *html.Node, base *url.URL) (before, after []string) {
+	skip := func(node *html.Node) bool {
+		role := htmlAttr(node, "role")
+		return htmlHidden(node) || node.DataAtom == atom.Footer || role == "navigation" || role == "contentinfo"
+	}
+	passed := false
+	for _, block := range htmlBlocksWithGroups(htmlMain(document), base, skip, map[*html.Node][]capabilityRequestControl{form: nil}) {
+		switch {
+		case block.group != nil:
+			passed = true
+		case passed:
+			after = append(after, block.text)
+		default:
+			before = append(before, block.text)
+		}
+	}
+	return before, after
+}
+
+// accountText returns a function that takes the account's details out of a text.
+func (page *capabilityRequestPage) accountText() func(string) string {
+	var values []string
+	for _, control := range page.controls {
+		if slices.Contains(capabilityRequestAccount, control.name) && control.value != "" {
+			values = append(values, regexp.QuoteMeta(control.value))
+		}
+	}
+	for _, team := range page.teams {
+		for _, value := range []string{team.TeamID, team.Name} {
+			if value != "" {
+				values = append(values, regexp.QuoteMeta(value))
+			}
+		}
+	}
+	if len(values) == 0 {
+		return func(text string) string { return text }
+	}
+	details := regexp.MustCompile(`(^|[^\pL\pN])(?:` + strings.Join(values, "|") + `)($|[^\pL\pN])`)
+	return func(text string) string { return details.ReplaceAllString(text, "${1}[account]${2}") }
 }
 
 // unsupported says why asc would not send what a browser sends for this form,
