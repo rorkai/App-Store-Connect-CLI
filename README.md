@@ -51,7 +51,7 @@ asc install-skills
 ```
 
 The command installs the 26 skills from pinned, reviewed commit
-`da95dd9813fc8f8b8f26d6f65a3213c6b3d7d68b` into `~/.agents/skills` and requires only `git`; it runs no Node.js, `npx`, npm package, or repository script. See
+`f3008e1c3e2677ffdef7b7497528cdddd99b90df` into `~/.agents/skills` and requires only `git`; it runs no Node.js, `npx`, npm package, or repository script. See
 [Agent skills](website/src/content/docs/installation.mdx#agent-skills) for what it verifies and changes.
 
 Claude Code does not load skills from `~/.agents/skills`. For Claude Code, install the asc plugin instead:

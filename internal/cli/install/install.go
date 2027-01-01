@@ -34,7 +34,7 @@ import (
 
 const (
 	skillsSourceRepositoryURL = "https://github.com/rorkai/app-store-connect-cli-skills.git"
-	skillsSourceCommit        = "da95dd9813fc8f8b8f26d6f65a3213c6b3d7d68b"
+	skillsSourceCommit        = "f3008e1c3e2677ffdef7b7497528cdddd99b90df"
 	expectedSkillsCount       = 26
 )
 
@@ -79,22 +79,22 @@ var expectedSkillTreeHashes = map[string]string{
 	"asc-cli-usage":                 "57d8095ce51a5ac1b2b5229c06d84a94cc4dac26",
 	"asc-crash-triage":              "a4990a5db3d38d6fc541b362d85d0e7ee04e5cd8",
 	"asc-id-resolver":               "2547d292b67d38b09fdf566e1b61b204fef3ffc8",
-	"asc-in-app-events":             "3cb025389ac18cc51beaa65873a6ff7c43a99462",
-	"asc-localize-metadata":         "e62586a64adca119eba2db2b213f53106565a1ad",
+	"asc-in-app-events":             "b854b502d615c576c9b26ea7a4a179a893457018",
+	"asc-localize-metadata":         "938daace40f3488af6e4c7ab920266af2c072c80",
 	"asc-metadata-sync":             "2746ff4af20f90c5b206a7057d9350dbce1d5667",
 	"asc-notarization":              "759e78c3969ba82745170351c4e221619ffeb809",
-	"asc-ppp-pricing":               "0ddf5122bd2493c8148731c331af913711a2743b",
-	"asc-release-flow":              "1046eecb18c829f56b0aeab8ff4401afb6853124",
-	"asc-revenuecat-catalog-sync":   "bed22d4d8e2f793c5832976fb206f7b73df5efc7",
-	"asc-screenshot-resize":         "6779c9801caa05b5a193d66868a77e9376db969e",
-	"asc-shots-pipeline":            "8ff8395d6fa72d205a1553ddf7b9355920e3c149",
-	"asc-signing-setup":             "d73aa66200702dbfa7a8ded6bb5f1921ca87239c",
-	"asc-submission-health":         "7cfe56872dc52a43f2860fd083dc3e974944b9a6",
+	"asc-ppp-pricing":               "c4f6d6957dfb461a143e039a51edcee1e0bd55d9",
+	"asc-release-flow":              "4e8cc1d4bd8564f331dfa92369349e07a995d494",
+	"asc-revenuecat-catalog-sync":   "117708b54381d86f7e6cea86a73efafe6c22db5c",
+	"asc-screenshot-resize":         "413e5860555f63264bf3269a020b059b232490aa",
+	"asc-shots-pipeline":            "d8c2548a14464183c34a787b291be569b665d965",
+	"asc-signing-setup":             "0cb3cc051085438e9d6c3de46636d096177a6e78",
+	"asc-submission-health":         "11df4336ac5a97703b69e30cf239f312d1ebb8ad",
 	"asc-subscription-localization": "70ccad3fa95a2d72e4df7c4aff7628fa21a49987",
-	"asc-testflight-orchestration":  "0907c4317a28290fe9f97f5862e6843d1af31888",
+	"asc-testflight-orchestration":  "f9cfd45a803a3763ebf04f47669bfea91f75ee9f",
 	"asc-wall-submit":               "80e3a2f914a7f07aa7641d523eadab226f869f41",
 	"asc-whats-new-writer":          "95607774f0b4f620cc4a02a33bc4a3281845a76b",
-	"asc-workflow":                  "463fcdc64f4bf49211d7d283436ffc05d4b15869",
+	"asc-workflow":                  "08637ef083ab7c1f58a02875f46b5c3e371a1266",
 	"asc-xcode-build":               "4aed4be32c22e07df6b1d09f21dcd7a0e66582bc",
 }
 
