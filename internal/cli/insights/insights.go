@@ -317,6 +317,10 @@ type reportWeekWindow struct {
 // value cannot be read.
 const InvalidUnitsReason = "a sales report row has no valid Units value"
 
+// InvalidAmountReason explains a money total that is unknown because a row's
+// Developer Proceeds or Customer Price cannot be read.
+const InvalidAmountReason = "a sales report row has no valid per-unit amount"
+
 // SalesMetrics holds aggregated metrics from a parsed sales report. A units
 // total is NaN when a row that belongs to it has no valid Units value.
 type SalesMetrics struct {
@@ -395,7 +399,7 @@ func (c *CurrencyAmounts) add(currency string, units, perUnit *big.Rat) {
 	case currency == "":
 		entry.Reason = "a sales report row is missing a currency code"
 	case perUnit == nil:
-		entry.Reason = "a sales report row has no valid per-unit amount"
+		entry.Reason = InvalidAmountReason
 	case units == nil:
 		entry.Reason = InvalidUnitsReason
 	case units.Sign() == 0:
@@ -871,6 +875,11 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 		return salesWeekMetrics{}, err
 	}
 	accumulator.scope = EnrichSalesScopeFromRows(scope, rows[1:], accumulator.appleIdentifierIdx, accumulator.skuIdx)
+	if strings.TrimSpace(accumulator.scope.AppSKU) == "" && slices.ContainsFunc(rows[1:], func(row []string) bool {
+		return strings.TrimSpace(valueAtIndex(row, accumulator.parentIdentifierIdx)) != ""
+	}) {
+		return salesWeekMetrics{}, errors.New("the app's SKU is unknown, so its in-app purchase sales cannot be told from those of other apps")
+	}
 	for _, row := range rows[1:] {
 		accumulator.add(row)
 	}
@@ -1008,10 +1017,13 @@ func (a *salesReportAccumulator) addMoney(currency, rawAmount string, units *big
 		}
 		return
 	}
-	if amount, ok := parseNumericValue(rawAmount); ok {
-		for _, total := range totals {
-			total.LegacyTotal += amount
-		}
+	amount, ok := parseNumericValue(rawAmount)
+	if !ok {
+		// Every total that this row belongs to is unknown, not smaller.
+		amount = math.NaN()
+	}
+	for _, total := range totals {
+		total.LegacyTotal += amount
 	}
 }
 
@@ -1093,13 +1105,9 @@ func RowMatchesSalesScope(scope salesScope, appleIdentifier, parentIdentifier st
 	parentIdentifier = strings.TrimSpace(parentIdentifier)
 
 	isAppRow = appID != "" && appleIdentifier == appID
-	// Parent Identifier holds the app's SKU. Another app's SKU can equal this
-	// app's ID, so the ID counts only while the SKU is unknown.
-	parent := appSKU
-	if parent == "" {
-		parent = appID
-	}
-	isMonetizedRow = parent != "" && parentIdentifier == parent
+	// Parent Identifier holds the app's SKU, never its ID, which can equal the
+	// SKU of another app.
+	isMonetizedRow = appSKU != "" && parentIdentifier == appSKU
 	return isAppRow, isMonetizedRow, isAppRow || isMonetizedRow
 }
 
@@ -1455,6 +1463,9 @@ func weeklyMoneyMetric(name, label string, available bool, thisWeek, lastWeek Sa
 		return unavailableMetric(name, "currency", reason)
 	}
 	if !byCurrency {
+		if math.IsNaN(thisWeek.LegacyTotal) || math.IsNaN(lastWeek.LegacyTotal) {
+			return unavailableMetric(name, "currency", InvalidAmountReason)
+		}
 		return comparableMetric(name, "currency", thisWeek.LegacyTotal, lastWeek.LegacyTotal)
 	}
 	comparisons := CompareCurrencyAmounts(thisWeek.ByCurrency, lastWeek.ByCurrency)
@@ -1496,6 +1507,9 @@ func dailyMoneyMetric(name, label string, available bool, thisDay, previousDay S
 		return unavailableDailyMetric(name, "currency", reason)
 	}
 	if !byCurrency {
+		if math.IsNaN(thisDay.LegacyTotal) || math.IsNaN(previousDay.LegacyTotal) {
+			return unavailableDailyMetric(name, "currency", InvalidAmountReason)
+		}
 		return comparableDailyMetric(name, "currency", thisDay.LegacyTotal, previousDay.LegacyTotal)
 	}
 	comparisons := CompareCurrencyAmounts(thisDay.ByCurrency, previousDay.ByCurrency)

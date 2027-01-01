@@ -29,6 +29,35 @@ func TestSalesParserPreservesScopeAndOrder(t *testing.T) {
 	}
 }
 
+// Parent Identifier holds a SKU. Without the app's own SKU, a row whose parent
+// equals the app ID belongs to another app with that SKU.
+func TestSalesParserDoesNotGuessLinkedSalesWithoutSKU(t *testing.T) {
+	report := salesParserHeader + "iap\t456\t123\tIAY\tRenewal\t2\t3\t4\n"
+	metrics, err := ParseSalesReportMetrics(bytes.NewReader(gzipText(t, report)), SalesScope{AppID: "123"}, false)
+	if err == nil || !strings.Contains(err.Error(), "SKU is unknown") {
+		t.Fatalf("metrics = %+v, error = %v; want the sales refused", metrics, err)
+	}
+}
+
+// An amount that cannot be read makes the total unknown, not smaller.
+func TestSalesAmountThatCannotBeReadMakesTotalsUnavailable(t *testing.T) {
+	report := salesParserHeader + "APP\t123\t\t1\t\t1\t2.50\t3\n" + "iap\t456\tAPP\tIAY\tRenewal\t1\tN/A\t3\n"
+	metrics, err := ParseSalesReportMetrics(bytes.NewReader(gzipText(t, report)), SalesScope{AppID: "123", AppSKU: "APP"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, wantStatus := range map[string]string{"developer_proceeds": "unavailable", "customer_price": "ok"} {
+		if got := findWeeklyMetric(t, collectSalesMetrics(metrics, nil, metrics, nil, false), name); got.Status != wantStatus {
+			t.Errorf("weekly %s = %+v, want status %s", name, got, wantStatus)
+		}
+	}
+	for _, got := range dailySalesMetrics(metrics, metrics, "", false) {
+		if got.Name == "renewal_developer_proceeds" && got.Status != "unavailable" {
+			t.Errorf("daily %s = %+v, want unavailable", got.Name, got)
+		}
+	}
+}
+
 func TestSalesParserReadsQuotationMarksAsText(t *testing.T) {
 	report := "SKU\tTitle\tApple Identifier\tParent Identifier\tUnits\n" +
 		"iap\t\"Pro\" Pack\t456\tAPP\t1\n" +
