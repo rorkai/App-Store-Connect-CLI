@@ -389,17 +389,20 @@ ready for testing, so a rerun is safe.
 
 Parameters are saved in the run file, except the values of secrets that asc
 itself reads, such as `ASC_BEARER_TOKEN:...`, `ASC_PRIVATE_KEY:...`, or a password.
-Only their names are saved. To resume such a run, export the variable or pass it
-in a file:
+Only their names are saved. To resume such a run, pass the parameter again, export
+the variable, or load it from a file:
 
 ```bash
+asc workflow run testflight_external --resume RUN_ID ASC_BEARER_TOKEN:"$TOKEN"
 asc workflow run testflight_external --env-file ./release.env --resume RUN_ID
 ```
 
 Without the value the resume stops before any step, because the remaining steps
-could run with another account. Key IDs, issuer IDs, and file paths are saved, so
-the key must belong to the saved key ID. A run file from an earlier version that
-still holds a secret resumes with it, unless the resume provides a new value.
+could run with another account. If the environment had another value for the
+variable when the run started, only the parameter is accepted. Key IDs, issuer IDs,
+and file paths are saved, so the key must belong to the saved key ID. A run file
+from an earlier version that still holds a secret resumes with it, unless the
+parameter is passed again.
 
 ## Bounded retry and timeout
 

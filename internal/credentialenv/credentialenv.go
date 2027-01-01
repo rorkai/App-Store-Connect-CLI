@@ -48,11 +48,16 @@ func IsSensitive(name string) bool {
 	return false
 }
 
-var secretSuffixes = []string{"_KEY", "_KEY_B64", "_TOKEN", "_PASSWORD", "_SECRET", "_PIN", "_SESSION", "_CSRF", "_WEBHOOK"}
+var (
+	secretSuffixes = []string{"_KEY", "_KEY_B64", "_TOKEN", "_PASSWORD", "_SECRET", "_PIN", "_SESSION", "_CSRF", "_WEBHOOK"}
+	// Secrets that asc reads and that child processes may need as well.
+	sharedSecrets = []string{"GITHUB_TOKEN", "GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
+)
 
-// IsSecret reports whether the value of the credential variable name is a
-// secret itself, unlike a key ID, a file path, a command, or a setting.
+// IsSecret reports whether the value of a variable that asc reads is a secret
+// itself, unlike a key ID, a file path, a command, or a setting.
 func IsSecret(name string) bool {
-	return IsSensitive(name) && name != "ASC_WEB_DONT_STORE_PASSWORD" &&
-		slices.ContainsFunc(secretSuffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
+	return slices.Contains(sharedSecrets, name) ||
+		IsSensitive(name) && name != "ASC_WEB_DONT_STORE_PASSWORD" &&
+			slices.ContainsFunc(secretSuffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 }

@@ -96,6 +96,26 @@ func TestWorkflowRun_EmptyResumeStartsNothing(t *testing.T) {
 	}
 }
 
+// TestWorkflowRun_ResumeTakesOnlySecretParams covers the parameters a resume
+// needs again. Every other one is saved, and a changed value would be lost.
+func TestWorkflowRun_ResumeTakesOnlySecretParams(t *testing.T) {
+	path := writeWorkflowJSON(t, t.TempDir(), `{"workflows": {"ship": {"steps": ["true", "test \"$ASC_BEARER_TOKEN\" = fresh"]}}}`)
+	stdout, stderr, _ := runWithDeps(t, nil, "workflow", "run", "--file", path, "ship", "ASC_BEARER_TOKEN:old")
+	var first struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &first); err != nil {
+		t.Fatalf("stdout %q, stderr %q: %v", stdout, stderr, err)
+	}
+	resume := []string{"workflow", "run", "--file", path, "--resume", first.RunID, "ship", "ASC_BEARER_TOKEN:fresh"}
+	if _, stderr, code := runWithDeps(t, nil, append(resume, "VERSION:2")...); code != rootcmd.ExitUsage || !strings.Contains(stderr, "do not accept additional") {
+		t.Errorf("exit %d, stderr %q; want the other parameter refused", code, stderr)
+	}
+	if _, stderr, code := runWithDeps(t, nil, resume...); code != rootcmd.ExitSuccess {
+		t.Errorf("exit %d, stderr %q; want the run resumed", code, stderr)
+	}
+}
+
 func TestWorkflowRunRefusesFlagsAfterTheTerminator(t *testing.T) {
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "ran")

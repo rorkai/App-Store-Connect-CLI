@@ -42,12 +42,15 @@ type persistedStepState struct {
 }
 
 type persistedRunState struct {
-	RunID          string                        `json:"run_id"`
-	Workflow       string                        `json:"workflow"`
-	WorkflowFile   string                        `json:"workflow_file,omitempty"`
-	DefinitionHash string                        `json:"definition_hash,omitempty"`
-	Params         map[string]string             `json:"params,omitempty"`
-	OmittedParams  []string                      `json:"omitted_params,omitempty"`
+	RunID          string            `json:"run_id"`
+	Workflow       string            `json:"workflow"`
+	WorkflowFile   string            `json:"workflow_file,omitempty"`
+	DefinitionHash string            `json:"definition_hash,omitempty"`
+	Params         map[string]string `json:"params,omitempty"`
+	OmittedParams  []string          `json:"omitted_params,omitempty"`
+	// ShadowedParams are the omitted parameters for which the environment had
+	// another value when the run started.
+	ShadowedParams []string                      `json:"shadowed_params,omitempty"`
 	Status         string                        `json:"status,omitempty"`
 	FailedStep     string                        `json:"failed_step,omitempty"`
 	TerminalReason string                        `json:"terminal_reason,omitempty"`
@@ -82,12 +85,16 @@ func newPersistedRunState(workflowName, workflowFile, definitionHash string, par
 	}, nil
 }
 
-// secretParams returns the names of the parameters whose values are secrets.
-// Their values are not written to the run file.
+// IsSecretParam reports whether the value of a parameter is kept out of the run
+// file, so that a resume may provide it again.
+func IsSecretParam(name string) bool {
+	return credentialenv.IsSecret(environmentKey(name))
+}
+
 func secretParams(params map[string]string) []string {
 	var names []string
 	for _, name := range slices.Sorted(maps.Keys(params)) {
-		if credentialenv.IsSecret(environmentKey(name)) && strings.TrimSpace(params[name]) != "" {
+		if IsSecretParam(name) && params[name] != "" {
 			names = append(names, name)
 		}
 	}
