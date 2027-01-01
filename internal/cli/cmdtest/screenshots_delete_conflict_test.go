@@ -158,3 +158,49 @@ func TestScreenshotsUploadStateErrorNamesOwningVersion(t *testing.T) {
 		t.Fatalf("stderr = %q, want it to contain %q", stderr, want)
 	}
 }
+
+func TestScreenshotsUploadSetConflictNamesOwningVersion(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		target   []string
+		setThere bool
+	}{
+		{"localization", []string{"--version-localization", "loc-116"}, false},
+		{"version and locale", []string{"--version-id", "ver-116", "--locale", "en-US"}, false},
+		{"screenshot refused in a set", []string{"--version-localization", "loc-116"}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			dir := t.TempDir()
+			t.Chdir(dir)
+			writeCmdtestScreenshotPNG(t, dir, "01-home.png")
+			reg := asctest.NewRegistry(t)
+			if test.target[0] == "--version-id" {
+				reg.Register(asctest.GET("/v1/appStoreVersions/ver-116", "include=app"),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"ver-116","attributes":{"platform":"IOS","versionString":"1.16"},"relationships":{"app":{"data":{"type":"apps","id":"100"}}}},"links":{"self":"x"}}`))
+				reg.Register(asctest.GET("/v1/appStoreVersions/ver-116/appStoreVersionLocalizations", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-116","attributes":{"locale":"en-US"}}],"links":{"self":"x"}}`))
+			}
+			sets, create := "", "/v1/appScreenshotSets"
+			if test.setThere {
+				sets, create = `{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}`, "/v1/appScreenshots"
+				reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/appScreenshots"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
+				reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/relationships/appScreenshots", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
+			}
+			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-116/appScreenshotSets"),
+				asctest.JSON(http.StatusOK, `{"data":[`+sets+`],"links":{"self":"x"}}`))
+			reg.Register(asctest.POST(create),
+				asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE","title":"An attribute value is not acceptable for the current resource state."}]}`))
+			registerLiveVersionLocalization(reg)
+
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"screenshots", "upload", "--path", dir, "--device-type", "IPHONE_65"}, test.target...)...)
+			if code == cmd.ExitSuccess {
+				t.Fatalf("screenshots upload exited 0, want the conflict; stderr: %s", stderr)
+			}
+			if want := "Localization loc-116 " + liveVersionFacts; !strings.Contains(stderr, want) {
+				t.Fatalf("stderr = %q, want it to contain %q", stderr, want)
+			}
+		})
+	}
+}

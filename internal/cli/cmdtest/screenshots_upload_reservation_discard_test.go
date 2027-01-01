@@ -52,6 +52,8 @@ func TestScreenshotsUploadDiscardsItsReservationBeforeCommit(t *testing.T) {
 						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
 					case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
 						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123":
+						return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"not found"}]}`)
 					case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
 						return screenshotsUploadJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"assetDeliveryState":{"state":"AWAITING_UPLOAD"}`+operations+`}}}`)
 					case req.Method == http.MethodPut && req.URL.Host == "upload.example":
