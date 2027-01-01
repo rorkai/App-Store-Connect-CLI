@@ -540,6 +540,7 @@ func (c *DatabaseClient) RecordChanges(ctx context.Context, scope Scope, changeT
 		body["resultsLimit"] = limit
 	}
 	var results []json.RawMessage
+	seen := map[string]bool{"": true, changeToken: true}
 	for {
 		if changeToken != "" {
 			body["changeToken"] = changeToken
@@ -560,17 +561,21 @@ func (c *DatabaseClient) RecordChanges(ctx context.Context, scope Scope, changeT
 			return nil, fmt.Errorf("decode CloudKit response: %w", err)
 		}
 		results = append(results, page.RecordResults...)
-		previous := changeToken
-		changeToken = page.ChangeToken
-		if !page.MoreComing || changeToken == "" || changeToken == previous {
-			if results == nil {
-				results = []json.RawMessage{}
+		if page.MoreComing {
+			if seen[page.ChangeToken] {
+				return nil, errChangesStuck
 			}
-			if changeToken == "" {
-				changeToken = previous
-			}
-			return json.Marshal(map[string]any{"recordResults": results, "moreComing": page.MoreComing, "changeToken": changeToken})
+			seen[page.ChangeToken] = true
+			changeToken = page.ChangeToken
+			continue
 		}
+		if results == nil {
+			results = []json.RawMessage{}
+		}
+		if page.ChangeToken != "" {
+			changeToken = page.ChangeToken
+		}
+		return json.Marshal(map[string]any{"recordResults": results, "moreComing": false, "changeToken": changeToken})
 	}
 }
 

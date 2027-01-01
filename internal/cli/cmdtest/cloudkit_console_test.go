@@ -813,19 +813,33 @@ func TestCloudKitLogsReportsTruncationAndSendsFilters(t *testing.T) {
 		Logs       []json.RawMessage `json:"logs"`
 		TotalCount int               `json:"totalCount"`
 		Truncated  bool              `json:"truncated"`
+		NextStart  string            `json:"nextStart"`
 		NextEnd    string            `json:"nextEnd"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
 		t.Fatalf("stdout = %q: %v", stdout, err)
 	}
-	if len(out.Logs) != 2 || out.TotalCount != 2 || !out.Truncated || out.NextEnd != "2026-12-05T15:53:14.808Z" {
-		t.Fatalf("output = %+v, want 2 logs, truncated, nextEnd 2026-12-05T15:53:14.808Z", out)
+	if len(out.Logs) != 2 || out.TotalCount != 2 || !out.Truncated || out.NextStart != "2026-12-05T15:00:00.000Z" || out.NextEnd != "2026-12-05T15:53:14.808Z" {
+		t.Fatalf("output = %+v, want 2 logs, truncated, nextStart 2026-12-05T15:00:00.000Z, nextEnd 2026-12-05T15:53:14.808Z", out)
 	}
 
 	transport, _ = consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
 	_, stderr, code = runCloudKit(t, transport, "", append(base, "--output", "table")...)
-	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "--end 2026-12-05T15:53:14.808Z") {
-		t.Fatalf("exit code = %d, stderr = %q, want a note naming the next --end", code, stderr)
+	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "--start 2026-12-05T15:00:00.000Z --end 2026-12-05T15:53:14.808Z for") {
+		t.Fatalf("exit code = %d, stderr = %q, want a note naming the next window", code, stderr)
+	}
+}
+
+// The next page must keep the start that --since stood for in this run.
+func TestCloudKitLogsNextPageKeepsTheStartOfSince(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	page := `{"logs":[` + consoleLogEntry("r1", "2026-12-05T15:30:00.000Z") + `],"totalCount":1}`
+	transport, _ := consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
+	_, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "production", "--since", "1h", "--end", "2026-12-05T16:00:00Z", "--limit", "1", "--output", "table")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "--start 2026-12-05T15:00:00.000Z --end 2026-12-05T15:30:00.001Z instead of --since") {
+		t.Fatalf("exit code = %d, stderr = %q, want a note that keeps the start of the window", code, stderr)
 	}
 }
 

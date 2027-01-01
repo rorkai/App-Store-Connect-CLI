@@ -3,11 +3,16 @@ package cloudkit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
+
+// errChangesStuck stops a paginated change feed that Apple says goes on
+// without a new token to follow, instead of passing its start off as all of it.
+var errChangesStuck = errors.New("CloudKit reports more changes but returned no new change token, so --paginate cannot read them all; rerun without --paginate to see one page")
 
 // ZoneChanges runs the database-wide change feed of a private or shared
 // database from changeToken (empty for the whole history): the zones created,
@@ -24,6 +29,7 @@ func (c *DatabaseClient) ZoneChanges(ctx context.Context, scope Scope, changeTok
 		body["resultsLimit"] = limit
 	}
 	var zones []json.RawMessage
+	seen := map[string]bool{"": true, changeToken: true}
 	for {
 		if changeToken != "" {
 			body["changeToken"] = changeToken
@@ -44,16 +50,20 @@ func (c *DatabaseClient) ZoneChanges(ctx context.Context, scope Scope, changeTok
 			return nil, fmt.Errorf("decode CloudKit response: %w", err)
 		}
 		zones = append(zones, page.Zones...)
-		previous := changeToken
-		changeToken = page.ChangeToken
-		if !page.MoreComing || changeToken == "" || changeToken == previous {
-			if zones == nil {
-				zones = []json.RawMessage{}
+		if page.MoreComing {
+			if seen[page.ChangeToken] {
+				return nil, errChangesStuck
 			}
-			if changeToken == "" {
-				changeToken = previous
-			}
-			return json.Marshal(map[string]any{"zones": zones, "moreComing": page.MoreComing, "changeToken": changeToken})
+			seen[page.ChangeToken] = true
+			changeToken = page.ChangeToken
+			continue
 		}
+		if zones == nil {
+			zones = []json.RawMessage{}
+		}
+		if page.ChangeToken != "" {
+			changeToken = page.ChangeToken
+		}
+		return json.Marshal(map[string]any{"zones": zones, "moreComing": false, "changeToken": changeToken})
 	}
 }

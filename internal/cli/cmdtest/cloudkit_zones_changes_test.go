@@ -9,6 +9,35 @@ import (
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 )
 
+// A feed that Apple says goes on, without a new token, must not pass as complete.
+func TestCloudKitChangesPaginateFailsWithoutANewToken(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		// tokens are the change tokens of the answers, in order.
+		tokens []string
+	}{
+		{name: "records repeat the sync token", args: []string{"cloudkit", "records", "changes", "--zone", "Notes"}, tokens: []string{"T1"}},
+		{name: "records without a token", args: []string{"cloudkit", "records", "changes", "--zone", "Notes"}, tokens: []string{""}},
+		{name: "zones cycle", args: []string{"cloudkit", "zones", "changes"}, tokens: []string{"T2", "T3", "T2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupCloudKitUserToken(t)
+			fake := &ckUserFake{respond: func(_ ckCall, n int) (int, string) {
+				if n >= len(tc.tokens) {
+					t.Errorf("unexpected request %d", n+1)
+					return http.StatusOK, `{"moreComing":false}`
+				}
+				return http.StatusOK, `{"changeToken":"` + tc.tokens[n] + `","moreComing":true}`
+			}}
+			stdout, stderr, code := runCloudKitRecords(t, fake, ckDevArgs(append(tc.args, "--sync-token", "T1", "--paginate")...)...)
+			if code != rootcmd.ExitError || stdout != "" || !strings.Contains(stderr, "more changes") {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want an error instead of a partial result", code, stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestCloudKitZonesChangesFollowsTheChangeToken(t *testing.T) {
 	setupCloudKitUserToken(t)
 	fake := &ckUserFake{respond: func(c ckCall, n int) (int, string) {
