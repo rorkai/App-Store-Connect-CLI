@@ -392,7 +392,7 @@ Examples:
 			if id == "" {
 				return d.RequiredFlag("--one-time-code-id")
 			}
-			resolvedAppID, err := offercodes.ResolveRedeemURLAppID(d, fs, *redeemURL, *appID)
+			appSelector, err := offercodes.ResolveRedeemURLApp(d, fs, *redeemURL, *appID)
 			if err != nil {
 				return err
 			}
@@ -405,7 +405,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			resolvedAppID, err := shared.ResolveScopedAppID(requestCtx, client, appSelector)
 			if err != nil {
 				return fmt.Errorf("iap offer-codes one-time-codes values: %w", err)
 			}
