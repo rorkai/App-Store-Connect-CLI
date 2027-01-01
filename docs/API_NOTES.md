@@ -376,6 +376,8 @@ Live-verified on 2026-12-28 on a test app:
 ## Introductory Offer End Dates
 
 - `subscriptionIntroductoryOffers` accepts only `null` or a future date as `endDate`; Apple refuses past dates and today (checked live 2026-12-23). How it answers a new end date on an offer that has already ended was not tested. Bulk `introductory update` skips those offers.
+- The end date itself is free: in one territory, an offer may start on the day another one ends, whichever of the two is created first. An offer that starts a day earlier, or ends a day later, gets a 409 `STATE_ERROR` (`overlaps with existing offer's DateRange`; checked live 2027-01-01). An existing offer whose end date is today was not tested.
+- A territory holds one future offer. A second one that starts after today gets a 409 `STATE_ERROR` (`There is an future intro offer with same country`), even when the dates are far apart or only share a day. With one running and one future offer, a third one between them gets a 409 too (`Create new introductory offer is not allowed for given territory USA.`; checked live 2027-01-01).
 
 ## Review screenshot transparency
 

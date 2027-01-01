@@ -474,27 +474,39 @@ func TestCatalogReapplySeesSupersededSubscriptionPrice(t *testing.T) {
 	}
 }
 
-// An undated offer that has ended is not the undated offer the manifest asks for.
-func TestCatalogPlanLeavesEndedOffer(t *testing.T) {
-	server := catalogServer(t, map[string]string{
-		"/v1/apps/app-1/subscriptionGroups":            `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}],"links":{}}`,
-		"/v1/apps/app-1/inAppPurchasesV2":              `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
-		"/v1/subscriptionGroups/group-1/subscriptions": `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`,
-		"/v1/subscriptions/sub-1/introductoryOffers":   `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-1","attributes":{"duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"startDate":null,"endDate":"2026-10-01"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`,
-	})
-	out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "plan", "--app", "app-1", "--file", catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","introductoryOffers":[{"territory":"USA","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1}]}]}`), "--output", "json")
-	var plan asc.CatalogResult
-	if decodeErr := json.Unmarshal([]byte(out), &plan); err != nil || decodeErr != nil || len(plan.Items) == 0 {
-		t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
-	}
-	actions := []string{}
-	for _, item := range plan.Items {
-		if item.Kind == "introductoryOffer" {
-			actions = append(actions, item.Action)
-		}
-	}
-	if !slices.Equal(actions, []string{"create"}) {
-		t.Fatalf("offer actions=%v stdout=%s", actions, out)
+// An undated offer that has ended is not the undated offer the manifest asks
+// for, and an offer may start on the day another one ends.
+func TestCatalogPlanKeepsOfferThatDoesNotOverlap(t *testing.T) {
+	const freeWeek = `"territory":"USA","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1`
+	for _, tc := range []struct {
+		name, endDate, offers string
+		want                  []string
+	}{
+		{name: "ended", endDate: "2026-10-01", offers: `{` + freeWeek + `}`, want: []string{"create"}},
+		{name: "next one starts on its last day", endDate: "2026-10-20", offers: `{` + freeWeek + `,"endDate":"2026-10-20"},{` + freeWeek + `,"startDate":"2026-10-20"}`, want: []string{"noop", "create"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := catalogServer(t, map[string]string{
+				"/v1/apps/app-1/subscriptionGroups":            `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}],"links":{}}`,
+				"/v1/apps/app-1/inAppPurchasesV2":              `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
+				"/v1/subscriptionGroups/group-1/subscriptions": `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`,
+				"/v1/subscriptions/sub-1/introductoryOffers":   `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-1","attributes":{"duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"startDate":null,"endDate":"` + tc.endDate + `"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`,
+			})
+			out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "plan", "--app", "app-1", "--file", catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","introductoryOffers":[`+tc.offers+`]}]}`), "--output", "json")
+			var plan asc.CatalogResult
+			if decodeErr := json.Unmarshal([]byte(out), &plan); err != nil || decodeErr != nil || len(plan.Items) == 0 {
+				t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
+			}
+			actions := []string{}
+			for _, item := range plan.Items {
+				if item.Kind == "introductoryOffer" {
+					actions = append(actions, item.Action)
+				}
+			}
+			if !slices.Equal(actions, tc.want) {
+				t.Fatalf("offer actions=%v stdout=%s", actions, out)
+			}
+		})
 	}
 }
 

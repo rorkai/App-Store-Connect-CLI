@@ -703,9 +703,9 @@ func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps,
 // fetchOverlappingIntroductoryOfferTerritories maps each territory to the
 // existing offers for the same plan that block the new offer. Apple allows one
 // current and one future introductory offer per storefront, so an offer that
-// ends before the new one starts does not block it unless both start after
-// today, the Pacific pricing date. Dates are inclusive; a missing start means
-// already started and a missing end means open-ended.
+// ends on or before the day the new one starts does not block it unless both
+// start after today, the Pacific pricing date. A missing start means already
+// started and a missing end means open-ended.
 func fetchOverlappingIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, attrs asc.SubscriptionIntroductoryOfferCreateAttributes) (map[string][]string, error) {
 	offers, err := fetchAllSubscriptionIntroductoryOffers(ctx, d, client, subscriptionID)
 	if err != nil {
@@ -725,10 +725,10 @@ func fetchOverlappingIntroductoryOfferTerritories(ctx context.Context, d *shared
 		}
 		start, end := offer.Attributes.StartDate, offer.Attributes.EndDate
 		bothFuture := start > today && newStart > today
-		if !bothFuture && end != "" && end < newStart {
+		if !bothFuture && end != "" && end <= newStart {
 			continue
 		}
-		if !bothFuture && start != "" && attrs.EndDate != "" && start > attrs.EndDate {
+		if !bothFuture && start != "" && attrs.EndDate != "" && start >= attrs.EndDate {
 			continue
 		}
 		territoryID := introductoryOfferTerritoryID(offer)
