@@ -17,6 +17,7 @@ func TestNoTelemetryFlagOptsOutBeforeAnyEvent(t *testing.T) {
 		{name: "after the command", args: []string{"apps", "list", "--no-telemetry", "--bogus"}, want: true},
 		{name: "explicit false", args: []string{"--no-telemetry=false", "apps", "list", "--bogus"}, want: false},
 		{name: "literal search text", args: []string{"--no-telemetry", "search", "logging", "--no-telemetry=false", "--output", "yaml"}, want: true},
+		{name: "after a value of --", args: []string{"--profile", "--", "--no-telemetry", "apps", "list", "--bogus"}, want: true},
 		{name: "after terminator", args: []string{"apps", "list", "--bogus", "--", "--no-telemetry"}, want: false},
 	}
 	for _, tt := range tests {

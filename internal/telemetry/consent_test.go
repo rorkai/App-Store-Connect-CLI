@@ -380,3 +380,68 @@ func TestSchemaV6SpoolRecordOmitsSchemaV8Fields(t *testing.T) {
 		}
 	}
 }
+
+// Regression: disable reported success while queued events stayed on disk, so
+// they were sent after telemetry was enabled again.
+func TestDisableReportsQueuedEventsItCouldNotDelete(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		enableTelemetryForTest(t)
+		captureNotice(t)
+		EmitWithContext("asc builds list", "1.2.3", time.Millisecond, 0, EventContext{InvocationShape: InvocationShapeLeaf})
+		store, err := defaultSpoolStore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		unlock, err := lockTelemetryFile(store.path, 0, "spool")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := SetEnabled(false); !errors.Is(err, errTelemetryLockBusy) {
+			t.Fatalf("SetEnabled(false) error = %v, want the held queue reported", err)
+		}
+		if st, err := loadCurrentState(); err != nil || !st.Disabled {
+			t.Fatalf("state = %+v, %v, want disabled", st, err)
+		}
+		if _, err := os.Stat(mustActivityPath(t)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("activity stat error = %v, want deleted", err)
+		}
+
+		unlock()
+		if err := SetEnabled(false); err != nil {
+			t.Fatalf("second SetEnabled(false) error = %v", err)
+		}
+		if _, err := os.Stat(store.path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("queue stat error = %v, want deleted", err)
+		}
+	})
+}
+
+// disableOnWrite turns telemetry off while a command prints the notice, which
+// is after that command read the state and before it writes anything.
+type disableOnWrite struct{ t *testing.T }
+
+func (w disableOnWrite) Write(p []byte) (int, error) {
+	if err := SetEnabled(false); err != nil {
+		w.t.Errorf("SetEnabled(false) error = %v", err)
+	}
+	return len(p), nil
+}
+
+// Regression: a command that had already read the enabled state wrote its
+// activity and event back after another process turned telemetry off.
+func TestEmitWritesNothingAfterAConcurrentDisable(t *testing.T) {
+	enableTelemetryForTest(t)
+	original := noticeOutput
+	noticeOutput = disableOnWrite{t}
+	t.Cleanup(func() { noticeOutput = original })
+
+	EmitWithContext("asc builds list", "1.2.3", time.Millisecond, 0, EventContext{InvocationShape: InvocationShapeLeaf})
+
+	if _, err := os.Stat(mustActivityPath(t)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("activity stat error = %v, want not exist", err)
+	}
+	if records := readDefaultSpool(t); len(records) != 0 {
+		t.Fatalf("spool records = %d, want none", len(records))
+	}
+}
