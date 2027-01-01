@@ -304,6 +304,7 @@ Examples:
 				options.Platform = platformValue
 				options.Client = client
 				if *stream {
+					defer shared.ReportClosedPipes()()
 					options.Stream = d.IO.Out
 				}
 				result, err := serveDeviceRegistration(ctx, d, options)

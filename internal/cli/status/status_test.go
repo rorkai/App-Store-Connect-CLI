@@ -3,6 +3,8 @@ package status
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -73,6 +75,22 @@ func TestBuildDashboardSnapshotSignatureChangesWhenVisibleDataChanges(t *testing
 
 	if firstSig == secondSig {
 		t.Fatalf("expected differing visible review state to change snapshot signature, got %q", firstSig)
+	}
+}
+
+var errBrokenStdout = errors.New("broken stdout")
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errBrokenStdout }
+
+// Without the error, --watch would keep polling for output nobody receives.
+func TestPrintWatchSnapshotReportsFailedWrite(t *testing.T) {
+	for _, format := range []string{"table", "markdown"} {
+		d := &shared.Deps{IO: &shared.IO{Out: failingWriter{}, ErrOut: io.Discard}}
+		if err := printWatchSnapshot(d, &dashboardResponse{}, format, false, false); !errors.Is(err, errBrokenStdout) {
+			t.Fatalf("%s snapshot error = %v, want the failed write", format, err)
+		}
 	}
 }
 

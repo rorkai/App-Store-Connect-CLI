@@ -61,8 +61,11 @@ type deviceURLServer struct {
 	// first valid callback, or empty while unbound.
 	callbackTokens map[string]string
 	// stream, when set, receives one JSON receipt line per device arrival.
-	stream    io.Writer
-	streamErr error
+	stream io.Writer
+	// streamErr is the first failed receipt write. It ends the session, and
+	// streamFailed is closed, because nobody reads the receipts any more.
+	streamErr    error
+	streamFailed chan struct{}
 	// warnings receives notes about devices already in App Store Connect.
 	warnings io.Writer
 	// maxDevices, when positive, ends the session once that many new devices
@@ -124,6 +127,8 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 		warnings:   d.IO.ErrOut,
 		maxDevices: options.MaxDevices,
 		limitDone:  make(chan struct{}),
+
+		streamFailed: make(chan struct{}),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/enroll", serverState.enroll)
@@ -140,12 +145,16 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 		errCh <- httpServer.Serve(listener)
 	}()
 	pageURL := publicURL + "/enroll?token=" + url.QueryEscape(token)
-	fmt.Fprintf(d.IO.OperatorStderr(), "Open this URL on the device, or scan the QR code. Unsigned profiles show as Not Verified on iOS.\n%s\n", pageURL)
+	if _, err := fmt.Fprintf(d.IO.OperatorStderr(), "Open this URL on the device, or scan the QR code. Unsigned profiles show as Not Verified on iOS.\n%s\n", pageURL); err != nil {
+		_ = httpServer.Close()
+		return nil, fmt.Errorf("print the registration URL: %w", err)
+	}
 	printDeviceRegistrationQR(d.IO.OperatorStderr(), pageURL)
 	var serveErr error
 	select {
 	case serveErr = <-errCh:
 	case <-waitCtx.Done():
+	case <-serverState.streamFailed:
 	case <-serverState.limitDone:
 		fmt.Fprintf(d.IO.ErrOut, "Reached --max-devices %d; ending the registration session.\n", options.MaxDevices)
 	}
@@ -296,7 +305,7 @@ func (server *deviceURLServer) callback(w http.ResponseWriter, r *http.Request) 
 	_ = json.NewEncoder(w).Encode(record)
 }
 
-// sessionEnded reports whether the session stopped or reached --max-devices.
+// sessionEnded reports whether the session accepts no more devices.
 func (server *deviceURLServer) sessionEnded() bool {
 	server.mu.Lock()
 	defer server.mu.Unlock()
@@ -304,9 +313,9 @@ func (server *deviceURLServer) sessionEnded() bool {
 }
 
 // sessionEndedLocked also counts a cancelled session as ended, since TTL
-// expiry and Ctrl-C cancel it before stop runs. The caller must hold server.mu.
+// expiry and Ctrl-C cancel it before stop runs, and a failed receipt write. The caller must hold server.mu.
 func (server *deviceURLServer) sessionEndedLocked() bool {
-	return server.stopped || server.limitReached || (server.session != nil && server.session.Err() != nil)
+	return server.stopped || server.limitReached || server.streamErr != nil || (server.session != nil && server.session.Err() != nil)
 }
 
 func (server *deviceURLServer) validToken(r *http.Request) bool {
@@ -583,7 +592,9 @@ func (server *deviceURLServer) streamArrival(record asc.DeviceURLRegistration) {
 	if server.stream == nil || server.streamErr != nil {
 		return
 	}
-	server.streamErr = json.NewEncoder(server.stream).Encode(record)
+	if server.streamErr = json.NewEncoder(server.stream).Encode(record); server.streamErr != nil && server.streamFailed != nil {
+		close(server.streamFailed)
+	}
 }
 
 func parseDeviceRegistrationCallback(body []byte) (string, string, error) {

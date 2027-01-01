@@ -493,18 +493,25 @@ func printWatchSnapshot(d *shared.Deps, resp *dashboardResponse, output string, 
 		}
 		_, err = fmt.Fprintln(d.IO.Out, string(data))
 		return err
-	case "table":
-		if separator {
-			fmt.Fprintln(d.IO.Out)
+	case "table", "markdown", "md":
+		// The renderers drop write errors, so render first and write once.
+		var rendered bytes.Buffer
+		streams, deps := *d.IO, *d
+		streams.Out = &rendered
+		deps.IO = &streams
+		if format == "table" {
+			if separator {
+				fmt.Fprintln(&rendered)
+			}
+			renderTable(&deps, resp)
+		} else {
+			if separator {
+				fmt.Fprintln(&rendered, "\n---")
+			}
+			renderMarkdown(&deps, resp)
 		}
-		renderTable(d, resp)
-		return nil
-	case "markdown", "md":
-		if separator {
-			fmt.Fprintln(d.IO.Out, "\n---")
-		}
-		renderMarkdown(d, resp)
-		return nil
+		_, err := rendered.WriteTo(d.IO.Out)
+		return err
 	default:
 		return d.PrintOutputWithRenderers(
 			resp,

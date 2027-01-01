@@ -836,17 +836,29 @@ func TestWebhooksServeHandlerRefusesBrowserRequests(t *testing.T) {
 	}
 }
 
-type failingWriter struct{}
+// failingWriter also cancels the command, so one that ignores the failed write
+// ends without an error instead of running on.
+type failingWriter struct{ cancel context.CancelFunc }
 
-func (failingWriter) Write([]byte) (int, error) {
+func (w failingWriter) Write([]byte) (int, error) {
+	w.cancel()
 	return 0, errors.New("broken stdout")
 }
 
-func TestWebhooksServeClosesServerOnJSONOutputError(t *testing.T) {
+func TestWebhooksServeClosesServerOnOutputError(t *testing.T) {
+	for _, format := range []string{"json", "text"} {
+		t.Run(format, func(t *testing.T) { testWebhooksServeClosesServerOnOutputError(t, format) })
+	}
+}
+
+func testWebhooksServeClosesServerOnOutputError(t *testing.T, format string) {
+	t.Helper()
 	port := freeLocalPort(t)
 	var stderr bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	d := &shared.Deps{
-		IO:        &shared.IO{Out: failingWriter{}, ErrOut: &stderr},
+		IO:        &shared.IO{Out: failingWriter{cancel: cancel}, ErrOut: &stderr},
 		Now:       time.Now,
 		LookupEnv: os.LookupEnv,
 		Getwd:     os.Getwd,
@@ -855,26 +867,26 @@ func TestWebhooksServeClosesServerOnJSONOutputError(t *testing.T) {
 	if err := cmd.Parse([]string{
 		"--host", "127.0.0.1",
 		"--port", fmt.Sprintf("%d", port),
-		"--output", "json",
+		"--output", format,
 	}); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
 
-	err := cmd.Run(context.Background())
+	err := cmd.Run(ctx)
 	if err == nil || !strings.Contains(err.Error(), "broken stdout") {
 		t.Fatalf("Run() error = %v, want broken stdout", err)
 	}
 
 	rebound, listenErr := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if listenErr != nil {
-		t.Fatalf("expected server on port %d to be closed after early JSON output error: %v", port, listenErr)
+		t.Fatalf("expected server on port %d to be closed after early output error: %v", port, listenErr)
 	}
 	_ = rebound.Close()
 
 	stackBuf := make([]byte, 1<<20)
 	stack := string(stackBuf[:runtime.Stack(stackBuf, true)])
 	if strings.Contains(stack, "(*webhookServeRuntime).startWorkers.func1") {
-		t.Fatalf("expected webhook worker goroutines to stop after early JSON output error")
+		t.Fatalf("expected webhook worker goroutines to stop after early output error")
 	}
 }
 
