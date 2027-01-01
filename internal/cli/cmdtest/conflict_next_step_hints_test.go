@@ -222,10 +222,10 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: nameTakenHint,
 		},
 		{
-			args:     []string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--name", "New Name"},
-			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name"}}}`),
+			args:     []string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--name", "New Name", "--subtitle", "New Subtitle"},
+			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name","subtitle":"New Subtitle"}}}`),
 			body:     nameTakenBody,
-			wantHint: nameTakenHint,
+			wantHint: "Hint: Another developer's app already uses the name \"New Name\", so App Store Connect changed nothing in app-info localization \"loc-1\". Retry with a different --name, or without --name to change only the other fields.",
 		},
 		{
 			args:                []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "build-1"},
@@ -397,8 +397,12 @@ func TestConflictNamesMetadataNextStep(t *testing.T) {
 					t.Fatalf("metadata %s hint must not suggest nonexistent --name flag: %q", command, stderr)
 				}
 				if mode == "text" {
-					if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, test.wantHint) {
-						t.Fatalf("text stderr = %q, want hint containing %q", stderr, test.wantHint)
+					wantHint := test.wantHint
+					if test.body == nameTakenBody {
+						wantHint = `already uses the name "Taken App Name" for en-US, so App Store Connect changed none of the app-info texts there; the actions on stdout show what else was changed. Change "name" in the language's own file in app-info/ under --dir and run the command again`
+					}
+					if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, wantHint) {
+						t.Fatalf("text stderr = %q, want hint containing %q", stderr, wantHint)
 					}
 					return
 				}

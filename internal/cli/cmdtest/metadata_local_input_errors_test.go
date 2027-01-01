@@ -47,6 +47,17 @@ func TestMetadataLocalInputErrorsAreTyped(t *testing.T) {
 	}
 }
 
+func TestMetadataPushWithoutVersionNamesTheVersionsInDir(t *testing.T) {
+	dir := t.TempDir()
+	for _, version := range []string{"1.2.3", "1.3.0"} {
+		writeMetadataScopeFile(t, filepath.Join(dir, "version", version, "en-US.json"), `{"description":"Text"}`)
+	}
+	_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "metadata", "push", "--app", "100000001", "--dir", dir)
+	if want := "--version is required. The files in --dir are for versions 1.2.3, 1.3.0;"; code != cmd.ExitUsage || !strings.Contains(stderr, want) {
+		t.Fatalf("exit=%d stderr=%q, want %q", code, stderr, want)
+	}
+}
+
 func TestMetadataPullExplainsPreviewWithoutVideo(t *testing.T) {
 	preview := `{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"demo.mp4","videoDeliveryState":{"state":"PROCESSING"}}}`
 	bodies := map[string]string{

@@ -470,13 +470,21 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 		if selector == "" {
 			selector = localizationID
 		}
-		return withAppInfoLocalizationConflictFacts(requestCtx, d, client, localizationID, appInfoID, resolvedAppID, p.locale, fmt.Errorf(
+		updateErr := fmt.Errorf(
 			"localizations update: update app-info localization %q via PATCH /v1/appInfoLocalizations/%s (fields: %s): %w",
 			selector,
 			localizationID,
 			formatAttemptedFields(appInfoAttemptedFields(p)),
 			err,
-		))
+		)
+		if p.name != "" && shared.IsAppNameTaken(err) {
+			hint := fmt.Sprintf("Another developer's app already uses the name %q, so App Store Connect changed nothing in app-info localization %q. Retry with a different --name", shared.SanitizeTerminal(p.name), selector)
+			if len(appInfoAttemptedFields(p)) > 1 {
+				hint += ", or without --name to change only the other fields"
+			}
+			return &shared.HintedError{Err: updateErr, Hint: hint + "."}
+		}
+		return withAppInfoLocalizationConflictFacts(requestCtx, d, client, localizationID, appInfoID, resolvedAppID, p.locale, updateErr)
 	}
 
 	return d.PrintOutput(resp, *p.output.Output, *p.output.Pretty)
