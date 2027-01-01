@@ -518,8 +518,9 @@ type buildNumberMatch struct {
 }
 
 // findOtherVersionOfBuildNumber returns the marketing version of the newest
-// build with selector's number and platform that could be attached to its own
-// version, or "" when there is none or one of them has selector's version.
+// build with selector's number and platform, or "" when there is none or one of
+// them has selector's version. A selector for App Store eligible builds skips a
+// build that could not be attached to its own version either.
 func findOtherVersionOfBuildNumber(ctx context.Context, client *asc.Client, selector appBuildWaitSelector) string {
 	other := ""
 	for _, match := range listBuildNumberMatches(ctx, client, selector.AppID, selector.BuildNumber, selector.Platform) {
@@ -533,7 +534,7 @@ func findOtherVersionOfBuildNumber(ctx context.Context, client *asc.Client, sele
 		state := strings.ToUpper(strings.TrimSpace(match.build.Attributes.ProcessingState))
 		attachable := state != asc.BuildProcessingStateFailed && state != asc.BuildProcessingStateInvalid && !match.build.Attributes.Expired &&
 			match.build.Attributes.BuildAudienceType != asc.BuildAudienceTypeInternalOnly
-		if other == "" && attachable {
+		if other == "" && (attachable || selector.BuildAudienceType != asc.BuildAudienceTypeAppStoreEligible) {
 			other = version
 		}
 	}

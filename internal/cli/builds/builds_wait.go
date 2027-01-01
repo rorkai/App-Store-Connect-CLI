@@ -292,8 +292,6 @@ type appBuildWaitSelector struct {
 	// ProcessingStates narrows the lookup; nil matches every processing state.
 	ProcessingStates []string
 	ExcludeExpired   bool
-	// OnMiss runs after every discovery poll without a match.
-	OnMiss func(context.Context)
 }
 
 // buildWaitObservation is the latest state a wait has seen, kept so a wait
@@ -302,6 +300,9 @@ type buildWaitObservation struct {
 	// upload is the newest build upload matching the selector, read while no
 	// build is visible yet. It is nil when none matched or none was read.
 	upload *asc.BuildUploadResponse
+	// otherVersion is the version that has the selected build number while
+	// neither a build nor an upload of the selected version does.
+	otherVersion string
 	// build is the last known build state: from the list that discovered the
 	// build, or from reading it by ID.
 	build *asc.BuildResponse
@@ -386,8 +387,8 @@ func reportMatchedBuild(stderr io.Writer, observed *buildWaitObservation, latest
 	fmt.Fprintln(stderr, shared.SanitizeTerminal(line))
 }
 
-// newerUploadLookupBudget bounds a read that only explains a finished wait.
-const newerUploadLookupBudget = 10 * time.Second
+// waitDiagnosticBudget bounds a read that only explains a wait.
+const waitDiagnosticBudget = 10 * time.Second
 
 // reportNewerProcessingUpload says when --latest picked a finished build while
 // App Store Connect still processes a later upload, which it lists only
@@ -397,7 +398,7 @@ func reportNewerProcessingUpload(ctx context.Context, d *shared.Deps, client *as
 	if err != nil {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(ctx, newerUploadLookupBudget)
+	ctx, cancel := context.WithTimeout(ctx, waitDiagnosticBudget)
 	defer cancel()
 	after := uploadedAt.Add(time.Nanosecond)
 	resp, err := shared.LatestBuildUploadForWait(ctx, client, shared.BuildUploadWaitSelector{
@@ -447,10 +448,12 @@ func (o *buildWaitObservation) uploadWarnings() []asc.StateDetail {
 	return o.upload.Data.Attributes.State.Warnings
 }
 
-// waitForBuildDiscovery polls until a build matches selector. When observed is
-// non-nil, every poll that finds no build also records the newest matching
-// build upload, best effort, so a timeout can report an upload that App Store
-// Connect accepted but has not exposed as a build yet.
+// waitForBuildDiscovery polls until a build matches selector. Every poll that
+// finds no build also records the newest matching build upload, best effort, so
+// a timeout can report an upload that App Store Connect accepted but has not
+// exposed as a build yet. Without such an upload it names the version that has
+// the build number instead. The wait goes on, because each version can have its
+// own build with this number and App Store Connect may list it later.
 func waitForBuildDiscovery(
 	ctx context.Context,
 	d *shared.Deps,
@@ -469,20 +472,20 @@ func waitForBuildDiscovery(
 			return buildResp, true, nil
 		}
 
-		if observed != nil {
-			observed.missed = true
-			upload, uploadErr := shared.LatestBuildUploadForWait(ctx, client, shared.BuildUploadWaitSelector{
-				AppID:       selector.AppID,
-				Version:     selector.Version,
-				BuildNumber: selector.BuildNumber,
-				Platform:    selector.Platform,
-				Since:       selector.Since,
-			})
-			// The upload only describes the wait; a failed read keeps the
-			// previous observation instead of failing discovery.
-			if uploadErr == nil {
-				observed.upload = upload
-			}
+		observed.missed = true
+		readCtx, cancel := context.WithTimeout(ctx, waitDiagnosticBudget)
+		defer cancel()
+		upload, uploadErr := shared.LatestBuildUploadForWait(readCtx, client, shared.BuildUploadWaitSelector{
+			AppID:       selector.AppID,
+			Version:     selector.Version,
+			BuildNumber: selector.BuildNumber,
+			Platform:    selector.Platform,
+			Since:       selector.Since,
+		})
+		// The upload only describes the wait; a failed read keeps the
+		// previous observation instead of failing discovery.
+		if uploadErr == nil {
+			observed.upload = upload
 		}
 
 		fmt.Fprintf(
@@ -491,8 +494,13 @@ func waitForBuildDiscovery(
 			observed.uploadProgress(),
 			d.Now().Sub(started).Round(time.Second),
 		)
-		if selector.OnMiss != nil {
-			selector.OnMiss(ctx)
+		if observed.upload != nil {
+			observed.otherVersion = ""
+		} else if uploadErr == nil && observed.otherVersion == "" && selector.Version != "" && selector.BuildNumber != "" && selector.Since == nil {
+			if observed.otherVersion = findOtherVersionOfBuildNumber(readCtx, client, selector); observed.otherVersion != "" {
+				fmt.Fprintf(d.IO.ErrOut, "Build %s exists as version %s, not %s; still waiting for one of version %s\n",
+					shared.SanitizeTerminal(selector.BuildNumber), shared.SanitizeTerminal(observed.otherVersion), selector.Version, selector.Version)
+			}
 		}
 		return nil, false, nil
 	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
