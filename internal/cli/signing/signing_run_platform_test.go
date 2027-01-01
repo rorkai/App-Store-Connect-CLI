@@ -407,7 +407,7 @@ func TestRecoverSigningRunJournalRemovesCodesignProbeCrashResidue(t *testing.T) 
 // An interrupted run of an older version with a relative TMPDIR left a journal
 // that stopped every later run.
 func TestRecoverSigningRunJournalWithRelativeTMPDIR(t *testing.T) {
-	stateDir, otherTMPDIR := t.TempDir(), t.TempDir()
+	stateDir, otherTMPDIR, otherFolder := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Chdir(t.TempDir())
 	folder, err := os.Getwd()
 	if err != nil {
@@ -445,13 +445,19 @@ func TestRecoverSigningRunJournalWithRelativeTMPDIR(t *testing.T) {
 	}
 	journalPath := filepath.Join(stateDir, "journal.json")
 
-	t.Setenv("TMPDIR", otherTMPDIR)
-	err = recoverSigningRunJournal(context.Background())
-	if !errors.Is(err, ErrEphemeralRecoveryJournalInvalid) || !strings.Contains(err.Error(), "journal.json") || !strings.Contains(err.Error(), relativeKeychain) || len(deleted) != 0 {
-		t.Fatalf("recovery with another TMPDIR: error = %v, deleted = %q; want a refusal that names the journal and the keychain", err, deleted)
+	for _, refused := range []struct{ folder, tmpdir string }{{folder, otherTMPDIR}, {otherFolder, "./tmp"}} {
+		t.Chdir(refused.folder)
+		t.Setenv("TMPDIR", refused.tmpdir)
+		err := recoverSigningRunJournal(context.Background())
+		if !errors.Is(err, ErrEphemeralRecoveryJournalInvalid) || !strings.Contains(err.Error(), "journal.json") || !strings.Contains(err.Error(), relativeKeychain) || len(deleted) != 0 {
+			t.Fatalf("recovery in %s with TMPDIR=%s: error = %v, deleted = %q; want a refusal that names the journal and the keychain", refused.folder, refused.tmpdir, err, deleted)
+		}
+		if _, err := os.Stat(journalPath); err != nil {
+			t.Fatalf("refused recovery did not keep the journal: %v", err)
+		}
 	}
 
-	t.Setenv("TMPDIR", "./tmp")
+	t.Chdir(folder)
 	if err := recoverSigningRunJournal(context.Background()); err != nil {
 		t.Fatalf("recover signing run: %v", err)
 	}
