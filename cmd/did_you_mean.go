@@ -430,7 +430,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		},
 		"set-price":      {"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices", "asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE"},
 		"price-schedule": {"asc iap pricing schedules view --iap-id IAP_ID --include manualPrices"},
-		"territories":    {"asc iap pricing availability view --iap-id IAP_ID", "asc iap pricing availabilities available-territories --id AVAILABILITY_ID"},
+		"territories":    {"asc iap pricing availability view --iap-id IAP_ID", "asc iap pricing availabilities available-territories --iap-id IAP_ID --paginate"},
 
 		"delete-localization": {"asc iap versions list --iap-id IAP_ID", "asc iap versions localizations list --version-id VERSION_ID", "asc iap versions localizations delete --localization-id LOCALIZATION_ID --confirm"},
 		"offers":              {"asc iap offer-codes list --iap-id IAP_ID"},
@@ -480,7 +480,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc iap pricing availability": {
 		"territories": {
 			"asc iap pricing availability view --iap-id IAP_ID",
-			"asc iap pricing availabilities available-territories --id AVAILABILITY_ID",
+			"asc iap pricing availabilities available-territories --iap-id IAP_ID --paginate",
 		},
 	},
 	"asc iap pricing schedules": {
