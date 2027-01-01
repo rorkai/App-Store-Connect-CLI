@@ -184,6 +184,7 @@ Examples:
 				return err
 			}
 			effectiveAt := d.Now()
+			plannedOn := PricingDate(effectiveAt)
 			start := strings.TrimSpace(*startDate)
 			if start != "" {
 				start, err = NormalizeDate(start, "--start-date")
@@ -194,7 +195,7 @@ Examples:
 				if err != nil {
 					return d.UsageErr(err)
 				}
-				if !parsed.After(PricingDate(effectiveAt)) {
+				if !parsed.After(plannedOn) {
 					return d.InvalidUsageError("--start-date must be a future date")
 				}
 				effectiveAt = time.Date(parsed.Year(), parsed.Month(), parsed.Day(), 12, 0, 0, 0, pricingLocation())
@@ -220,6 +221,7 @@ Examples:
 				rounding:      roundMode,
 				startDate:     start,
 				effectiveAt:   effectiveAt,
+				plannedOn:     plannedOn,
 				dryRun:        *dryRun,
 				workers:       *workers,
 				now:           d.Now,
@@ -246,6 +248,7 @@ type priceSchedulePPPRun struct {
 	rounding      PriceRounding
 	startDate     string
 	effectiveAt   time.Time
+	plannedOn     time.Time // pricing day when the command started
 	dryRun        bool
 	workers       int
 	now           func() time.Time
@@ -398,17 +401,27 @@ func runPriceSchedulePPP(ctx context.Context, d *Deps, surface PriceSchedulePPPS
 	if run.dryRun {
 		return priceSchedulePPPOutcome{output: result}, nil
 	}
+	var checkUnchanged func(context.Context) error
 	if len(run.selected) > 0 {
-		fresh, err := surface.ReadSchedule(ctx)
-		if err != nil {
-			return priceSchedulePPPOutcome{}, fmt.Errorf("pre-write schedule read: %w", err)
+		checkUnchanged = func(ctx context.Context) error {
+			fresh, err := surface.ReadSchedule(ctx)
+			if err != nil {
+				return fmt.Errorf("pre-write schedule read: %w", err)
+			}
+			if !samePPPSnapshot(snapshot, fresh, key, run.now) {
+				return WithDiagnostic(NewValidationError(fmt.Errorf("price schedule changed during planning; no changes were applied")), DiagnosticResourceConflict, "")
+			}
+			if !PricingDate(run.now()).Equal(run.plannedOn) {
+				return NewValidationError(fmt.Errorf("a new day began in US Pacific time since the command started; no changes were applied; run the command again"))
+			}
+			return nil
 		}
-		if !samePPPSnapshot(snapshot, fresh, key, run.now) {
-			return priceSchedulePPPOutcome{}, WithDiagnostic(NewValidationError(fmt.Errorf("price schedule changed during planning; no changes were applied")), DiagnosticResourceConflict, "")
+		if err := checkUnchanged(ctx); err != nil {
+			return priceSchedulePPPOutcome{}, err
 		}
 	}
 	fmt.Fprintf(stderr, "Replacing the price schedule with %d manual prices...\n", len(prices))
-	if err := replacePPPSchedule(ctx, d, surface, PPPScheduleSnapshot{BaseTerritory: base, Prices: scheduledPriceRows(prices, ladders)}, prices, key, run.now); err != nil {
+	if err := replacePPPSchedule(ctx, d, surface, PPPScheduleSnapshot{BaseTerritory: base, Prices: scheduledPriceRows(prices, ladders)}, prices, key, run.now, checkUnchanged); err != nil {
 		for index := range result.Rows {
 			if result.Rows[index].Status == "planned" {
 				result.Rows[index].Status = "failed"
@@ -439,17 +452,33 @@ func runPriceSchedulePPP(ctx context.Context, d *Deps, surface PriceSchedulePPPS
 	return priceSchedulePPPOutcome{output: result, err: verifyErr}, nil
 }
 
-// replacePPPSchedule sends the replacement once. When the reply is lost, the
-// replacement counts as applied only if the schedule holds exactly wanted.
-func replacePPPSchedule(ctx context.Context, d *Deps, surface PriceSchedulePPPSurface, wanted PPPScheduleSnapshot, prices []ScheduledPricePoint, key func(string) string, now func() time.Time) error {
+// replacePPPSchedule sends the replacement once. checkUnchanged, when set, must
+// pass before a replacement that the rate limit refused is sent again. When the
+// reply is lost, the replacement counts as applied only if the schedule holds
+// exactly wanted.
+func replacePPPSchedule(ctx context.Context, d *Deps, surface PriceSchedulePPPSurface, wanted PPPScheduleSnapshot, prices []ScheduledPricePoint, key func(string) string, now func() time.Time, checkUnchanged func(context.Context) error) error {
+	var replayErr error
 	_, _, err := RunReconciledMultiRequestMutationWith(ctx, d,
 		func(ctx context.Context) (struct{}, error) {
-			return struct{}{}, surface.ReplaceSchedule(ctx, wanted.BaseTerritory, prices)
+			if checkUnchanged == nil {
+				return struct{}{}, surface.ReplaceSchedule(ctx, wanted.BaseTerritory, prices)
+			}
+			return asc.RetryGuardedMutation(ctx, func(ctx context.Context, replay bool) (struct{}, error) {
+				if replay {
+					if replayErr = checkUnchanged(ctx); replayErr != nil {
+						return struct{}{}, replayErr
+					}
+				}
+				return struct{}{}, surface.ReplaceSchedule(ctx, wanted.BaseTerritory, prices)
+			})
 		},
 		func(ctx context.Context) (struct{}, bool, error) {
 			schedule, err := surface.ReadSchedule(ctx)
 			return struct{}{}, err == nil && samePPPManualPrices(wanted, schedule, key, now), err
 		}, false)
+	if replayErr != nil {
+		return replayErr // Every write so far was refused.
+	}
 	if unknown := UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
 		return unknown
 	}

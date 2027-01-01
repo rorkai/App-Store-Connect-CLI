@@ -92,7 +92,8 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("pricing schedule edit: %w", err)
 			}
-			planned, changed, err := planAppPriceInterval(baseline.prices, baseline.territory, pointID, startDate, endDate, shared.PricingDate(d.Now()).Format(appPriceDateLayout))
+			plannedOn := shared.PricingDate(d.Now()).Format(appPriceDateLayout)
+			planned, changed, err := planAppPriceInterval(baseline.prices, baseline.territory, pointID, startDate, endDate, plannedOn)
 			if err != nil {
 				return fmt.Errorf("pricing schedule edit: %w", err)
 			}
@@ -103,23 +104,45 @@ Examples:
 			if err := validateEditPricePoint(ctx, client, run, appID, baseline.territory, pointID); err != nil {
 				return fmt.Errorf("pricing schedule edit: %w", err)
 			}
-			fresh, err := readPriceScheduleState(ctx, client, run, appID)
-			if err != nil {
-				return fmt.Errorf("pricing schedule edit: verify schedule: %w", err)
+			// The write replaces the whole schedule, so each attempt first checks
+			// that nobody changed it, also after a wait for the rate limit.
+			checkUnchanged := func(checkCtx context.Context) error {
+				fresh, err := readPriceScheduleState(checkCtx, client, run, appID)
+				if err != nil {
+					return fmt.Errorf("verify schedule: %w", err)
+				}
+				if !samePriceScheduleState(baseline, fresh) {
+					return shared.WithDiagnostic(
+						shared.NewValidationError(fmt.Errorf("the schedule changed during the edit; read the schedule and retry")),
+						shared.DiagnosticResourceConflict,
+						"",
+					)
+				}
+				return nil
 			}
-			if !samePriceScheduleState(baseline, fresh) {
-				return shared.WithDiagnostic(
-					shared.NewValidationError(fmt.Errorf("pricing schedule edit: the schedule changed during the edit; read the schedule and retry")),
-					shared.DiagnosticResourceConflict,
-					"",
-				)
+			if err := checkUnchanged(ctx); err != nil {
+				return fmt.Errorf("pricing schedule edit: %w", err)
 			}
 			if startDate < shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
 				return d.InvalidUsageError("--start-date must be today or later in US Pacific time")
 			}
-			result, _, err := shared.RunReconciledMutationNoReplayWith(ctx, d,
+			var replayErr error // why a write refused with 429 was not repeated
+			result, _, err := shared.RunReconciledMultiRequestMutationWith(ctx, d,
 				func(callCtx context.Context) (*asc.AppPriceScheduleResponse, error) {
-					return client.CreateAppPriceSchedule(callCtx, appID, asc.AppPriceScheduleCreateAttributes{BaseTerritoryID: baseline.territory, Prices: planned})
+					return asc.RetryGuardedMutation(callCtx, func(attemptCtx context.Context, replay bool) (*asc.AppPriceScheduleResponse, error) {
+						if replay {
+							replayErr = checkUnchanged(attemptCtx)
+							if replayErr == nil && plannedOn != shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
+								replayErr = shared.NewValidationError(fmt.Errorf("a new day began in US Pacific time during the edit; run the command again"))
+							}
+							if replayErr != nil {
+								return nil, replayErr
+							}
+						}
+						writeCtx, cancel := d.Timeout(attemptCtx)
+						defer cancel()
+						return client.CreateAppPriceSchedule(writeCtx, appID, asc.AppPriceScheduleCreateAttributes{BaseTerritoryID: baseline.territory, Prices: planned})
+					})
 				},
 				func(readCtx context.Context) (*asc.AppPriceScheduleResponse, bool, error) {
 					saved, err := readPriceScheduleState(readCtx, client, run, appID)
@@ -129,7 +152,11 @@ Examples:
 					today := shared.PricingDate(d.Now()).Format(appPriceDateLayout)
 					return saved.schedule, saved.territory == baseline.territory && savedAppPricesMatch(saved.prices, planned, today), nil
 				},
+				false,
 			)
+			if replayErr != nil {
+				return fmt.Errorf("pricing schedule edit: the price was not saved: %w", replayErr)
+			}
 			if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
 				return fmt.Errorf("pricing schedule edit: %w", unknown)
 			}

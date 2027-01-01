@@ -242,31 +242,46 @@ func (g *phasedReleaseGuard) step(ctx context.Context, resp *asc.AppStoreVersion
 		action = "would-" + action
 		outcome = action
 	} else {
-		var retryAt time.Time
-		current, err := asc.PollUntilTolerant(ctx, asc.DefaultBaseDelay, func(ctx context.Context) (*asc.AppStoreVersionPhasedReleaseResponse, bool, error) {
-			if delay := retryAt.Sub(g.d.Now()); delay > 0 {
-				select {
-				case <-ctx.Done():
-					return nil, false, ctx.Err()
-				case <-g.d.After(delay):
+		// Each attempt rechecks the state, also after a rate limit rejection:
+		// somebody may have paused or replaced the release meanwhile.
+		stopped, checkedID := false, g.result.PhasedReleaseID
+		updated, err := asc.RetryGuardedMutation(ctx, func(ctx context.Context, _ bool) (*asc.AppStoreVersionPhasedReleaseResponse, error) {
+			var retryAt time.Time
+			current, err := asc.PollUntilTolerant(ctx, asc.DefaultBaseDelay, func(ctx context.Context) (*asc.AppStoreVersionPhasedReleaseResponse, bool, error) {
+				if delay := retryAt.Sub(g.d.Now()); delay > 0 {
+					select {
+					case <-ctx.Done():
+						return nil, false, ctx.Err()
+					case <-g.d.After(delay):
+					}
 				}
+				current, err := g.fetch(ctx)
+				retryAt = g.d.Now().Add(asc.GetRetryAfter(err))
+				return current, err == nil, err
+			}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: g.d.IO.ErrOut})
+			if err != nil {
+				return nil, fmt.Errorf("recheck phased release before %s: %w", action, err)
 			}
-			current, err := g.fetch(ctx)
-			retryAt = g.d.Now().Add(asc.GetRetryAfter(err))
-			return current, err == nil, err
-		}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: g.d.IO.ErrOut})
-		if err != nil {
-			return true, fmt.Errorf("recheck phased release before %s: %w", action, err)
-		}
-		if stop, err := g.stopUnlessActive(current); stop || err != nil {
+			if current.Data != nil && current.Data.ID != checkedID {
+				return nil, fmt.Errorf("phased release %s was replaced by %s during the check; nothing was changed", checkedID, current.Data.ID)
+			}
+			if stopped, err = g.stopUnlessActive(current); stopped || err != nil {
+				return nil, err
+			}
+			requestCtx, cancel := g.d.Timeout(ctx)
+			defer cancel()
+			updated, err := g.client.UpdateAppStoreVersionPhasedRelease(requestCtx, g.result.PhasedReleaseID, target)
+			if err != nil {
+				return nil, fmt.Errorf("set phased release %s: %w", target, err)
+			}
+			return updated, nil
+		})
+		if stopped {
 			g.result.Checks = append(g.result.Checks, check)
 			return true, err
 		}
-		requestCtx, cancel := g.d.Timeout(ctx)
-		updated, err := g.client.UpdateAppStoreVersionPhasedRelease(requestCtx, g.result.PhasedReleaseID, target)
-		cancel()
 		if err != nil {
-			return true, fmt.Errorf("set phased release %s: %w", target, err)
+			return true, err
 		}
 		g.observe(updated)
 	}
