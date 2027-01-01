@@ -483,6 +483,7 @@ func TestCatalogPlanKeepsOfferThatDoesNotOverlap(t *testing.T) {
 		want                  []string
 	}{
 		{name: "ended", endDate: "2026-10-01", offers: `{` + freeWeek + `}`, want: []string{"create"}},
+		{name: "ends today", endDate: "2026-10-02", offers: `{` + freeWeek + `}`, want: []string{"create"}},
 		{name: "next one starts on its last day", endDate: "2026-10-20", offers: `{` + freeWeek + `,"endDate":"2026-10-20"},{` + freeWeek + `,"startDate":"2026-10-20"}`, want: []string{"noop", "create"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
