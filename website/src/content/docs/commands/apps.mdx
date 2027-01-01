@@ -298,6 +298,8 @@ Update app metadata and App Store Server Notifications URLs.
 
 <ParamField path="--group-purchase-invitation-mode" type="string">
   Choose who hosts invitations for group purchases: `APPLE_HOSTED` or `DEVELOPER_HOSTED`.
+  With `DEVELOPER_HOSTED`, your app tracks who uses each seat. Read a
+  subscription's seats with `asc storekit groups seats view`.
 </ParamField>
 
 <ParamField path="--accessibility-url" type="string">
