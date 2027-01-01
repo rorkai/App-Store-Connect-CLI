@@ -67,7 +67,8 @@ type buildsWaitTimeout struct {
 	output        shared.OutputFlags
 	selector      appBuildWaitSelector
 	sinceValue    string
-	// typedAppID is the app of --app next to --build-id.
+	// typedAppID is the app of --app next to --build-id, or the --app of a
+	// selector whose app was not resolved before the wait ended.
 	typedAppID string
 	observed   buildWaitObservation
 	// tokenEnd is set when the token ended the wait before --timeout did.
@@ -117,7 +118,14 @@ func (t *buildsWaitTimeout) discoveryTimeout(ctx context.Context) error {
 		state = describeBuildWaitPendingUpload(result.Upload)
 	}
 
-	selectorFlags := []buildsWaitResumeFlag{{name: "app", value: t.selector.AppID}}
+	app := t.selector.AppID
+	if app == "" {
+		// An app from ASC_APP_ID or the config stays out of the resume command:
+		// --app looks up a bundle ID or a name by other rules.
+		app = t.typedAppID
+		state = "the app was not resolved yet, so no build was looked up"
+	}
+	selectorFlags := appendOptionalResumeFlag(nil, "app", app)
 	if t.selector.Latest {
 		selectorFlags = append(selectorFlags, buildsWaitResumeFlag{name: "latest", boolean: true})
 	} else {
