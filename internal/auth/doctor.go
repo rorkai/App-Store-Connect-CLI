@@ -950,8 +950,9 @@ const orphanedTempKeyAge = 24 * time.Hour
 var tempKeyFileNameRegex = &lazyregexp.Regexp{Expr: `^asc-key-[0-9]+\.p8$`}
 
 // configuredKeyFiles returns the private key files the config files and the
-// environment name. The error names the first config file that could not be
-// read, which leaves the list incomplete.
+// environment name. ASC_CONFIG_PATH hides the repo-local config from commands,
+// but its key files are still in use without that variable. The error names the
+// first config file that could not be read, which leaves the list incomplete.
 func configuredKeyFiles() ([]os.FileInfo, error) {
 	paths := []string{
 		os.Getenv("ASC_PRIVATE_KEY_PATH"),
@@ -960,7 +961,7 @@ func configuredKeyFiles() ([]os.FileInfo, error) {
 		os.Getenv("ASC_CLOUDKIT_PRIVATE_KEY_PATH"),
 	}
 	var unreadable error
-	for _, configPath := range []func() (string, error){config.Path, config.GlobalPath} {
+	for _, configPath := range []func() (string, error){config.Path, config.ActiveLocalPath, config.GlobalPath} {
 		path, err := configPath()
 		if errors.Is(err, config.ErrNoHomeDirectory) {
 			continue
