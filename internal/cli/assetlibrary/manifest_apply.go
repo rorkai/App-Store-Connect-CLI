@@ -370,6 +370,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 					if len(current) == 1 && current[0].AssetID == source.AssetID && (target.PlacementID == "" || target.PlacementID == current[0].ID) {
 						target.PlacementID, target.State = current[0].ID, current[0].State
 						if stateErr := creativeManifestPlacementState(target.State); stateErr != nil {
+							target.Phase = "assigning"
 							return errors.Join(stateErr, j.save())
 						}
 						target.Phase = "complete"
@@ -573,10 +574,11 @@ func assignCreativeManifestTarget(ctx context.Context, d *shared.Deps, client *a
 	return envelope.Data.ID, envelope.Data.Attributes.State, nil
 }
 
+// creativeManifestPlacementState accepts only finished placements: ACTIVE, and
+// the PARENT_ states, which describe the version that holds the placement.
 func creativeManifestPlacementState(state string) error {
-	switch state {
-	case "", "FAILED", "ASSET_PROCESSING":
-		return fmt.Errorf("placement state %s is not ready; receipt remains partial", state)
+	if state == "ACTIVE" || strings.HasPrefix(state, "PARENT_") {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("placement state %s is not ready; receipt remains partial", state)
 }
