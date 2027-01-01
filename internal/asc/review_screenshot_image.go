@@ -162,11 +162,12 @@ func ReviewScreenshotDecodeWarning(path string, source io.ReaderAt, size int64) 
 
 // ReviewScreenshotHasTranslucentPixels reports whether the image decodes with
 // at least one pixel that is not fully opaque. An alpha channel whose pixels
-// are all opaque reports false. Images larger than
+// are all opaque reports false. The color model of the header is not enough: it
+// omits the transparent color of a PNG without an alpha channel. Images larger than
 // reviewScreenshotMaxDecodePixels or that do not decode report false.
 func ReviewScreenshotHasTranslucentPixels(source io.ReaderAt, size int64) bool {
 	cfg, _, err := image.DecodeConfig(io.NewSectionReader(source, 0, size))
-	if err != nil || !colorModelHasAlpha(cfg.ColorModel) || int64(cfg.Width)*int64(cfg.Height) > reviewScreenshotMaxDecodePixels {
+	if err != nil || int64(cfg.Width)*int64(cfg.Height) > reviewScreenshotMaxDecodePixels {
 		return false
 	}
 	img, _, err := image.Decode(io.NewSectionReader(source, 0, size))
