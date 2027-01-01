@@ -288,7 +288,7 @@ func TestValidateIPARejectsUnreadableIPABeforeNetwork(t *testing.T) {
 		path    string
 		wantErr string
 	}{
-		{name: "missing file", path: filepath.Join(t.TempDir(), "missing.ipa"), wantErr: "validate: --ipa:"},
+		{name: "missing file", path: filepath.Join(t.TempDir(), "missing.ipa"), wantErr: "validate: --ipa file not found: "},
 		{name: "not a zip", path: notIPA, wantErr: "validate: --ipa:"},
 		{name: "no bundle identifier", path: writeValidateIPA(t, noBundleID), wantErr: "validate: --ipa: IPA app Info.plist has no CFBundleIdentifier"},
 		{name: "empty UIDeviceFamily", path: writeValidateIPA(t, emptyFamilies), wantErr: "UIDeviceFamily"},

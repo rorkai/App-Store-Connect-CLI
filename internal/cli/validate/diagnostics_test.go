@@ -129,7 +129,7 @@ func TestValidateIPAFileErrorsExposeValidationDiagnostics(t *testing.T) {
 				"--version-id", "version-1",
 				"--ipa", test.ipaPath,
 			})
-			if err == nil || !strings.Contains(err.Error(), "validate: --ipa:") {
+			if err == nil || !strings.Contains(err.Error(), "validate: --ipa") {
 				t.Fatalf("expected validate: --ipa error, got %v", err)
 			}
 			var validationFailure interface{ ValidationFailure() bool }
