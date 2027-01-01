@@ -80,6 +80,7 @@
 --app-store-state
 --app-store-version-fields
 --app-store-version-id
+--app-transaction-id
 --apple-id
 --approval-path
 --apps
@@ -411,6 +412,7 @@
 --fix-permissions
 --font
 --force
+--force-for-new-certificate
 --force-for-new-devices
 --forget-password
 --form
@@ -945,6 +947,7 @@
 --screenshot-set-fields
 --sdk
 --search-detail-id
+--seat-claim-id
 --secondary
 --secondary-subcategory-one
 --secondary-subcategory-two
