@@ -46,7 +46,7 @@ func (e *AmbiguousCachedSessionError) Error() string {
 // during the immediately following session lookup.
 func DefaultCachedAppleIDWithSource() (string, CachedSessionSource, error) {
 	selection := resolveBackendSelection()
-	sessions, source, err := listSessionsBySelectionWithSource(selection)
+	sessions, last, source, err := listSessionsBySelectionWithSource(selection)
 	if err != nil {
 		return "", CachedSessionSourceUnknown, err
 	}
@@ -55,10 +55,22 @@ func DefaultCachedAppleIDWithSource() (string, CachedSessionSource, error) {
 	case 0:
 		return "", source, ErrNoCachedSession
 	case 1:
+		// A last-used account whose cookies have expired is not in the list, but
+		// another account must not take its place unasked.
+		if last != "" && !strings.EqualFold(last, appleIDs[0]) {
+			return "", source, &AmbiguousCachedSessionError{AppleIDs: []string{last, appleIDs[0]}}
+		}
 		return appleIDs[0], source, nil
 	default:
 		return "", source, &AmbiguousCachedSessionError{AppleIDs: appleIDs}
 	}
+}
+
+// lastUsedFileAppleID returns the account the file cache used last, if that
+// cache still holds its entry. A save to the keychain clears this record.
+func lastUsedFileAppleID() string {
+	sess, _, _, _ := readLastSessionFromFileIgnoringErrorsWithKey()
+	return strings.TrimSpace(sess.UserEmail)
 }
 
 func cachedSessionAppleIDs(sessions []persistedSession) []string {
@@ -82,51 +94,58 @@ func cachedSessionAppleIDs(sessions []persistedSession) []string {
 	return appleIDs
 }
 
-func listSessionsBySelectionWithSource(selection backendSelection) ([]persistedSession, CachedSessionSource, error) {
+// listSessionsBySelectionWithSource returns the cached sessions, the account
+// used last when some sessions may have been left out, and the cache they come
+// from.
+func listSessionsBySelectionWithSource(selection backendSelection) ([]persistedSession, string, CachedSessionSource, error) {
 	switch selection.backend {
 	case sessionBackendOff:
-		return nil, CachedSessionSourceUnknown, nil
+		return nil, "", CachedSessionSourceUnknown, nil
 	case sessionBackendKeychain:
-		sessions, err := listSessionsFromKeychain()
+		sessions, _, err := listSessionsFromKeychain()
 		if err != nil {
 			if selection.fallbackFile && isKeyringUnavailable(err) {
 				fallback, fallbackErr := listSessionsFromFile()
-				return fallback, CachedSessionSourceFile, fallbackErr
+				return fallback, "", CachedSessionSourceFile, fallbackErr
 			}
-			return nil, CachedSessionSourceKeychain, err
+			return nil, "", CachedSessionSourceKeychain, err
 		}
 		if len(sessions) == 0 && selection.fallbackFile {
 			fallback, fallbackErr := listSessionsFromFile()
-			return fallback, CachedSessionSourceFile, fallbackErr
+			return fallback, "", CachedSessionSourceFile, fallbackErr
 		}
-		return sessions, CachedSessionSourceKeychain, nil
+		return sessions, "", CachedSessionSourceKeychain, nil
 	case sessionBackendFile:
 		sessions, err := listSessionsFromFile()
 		if err != nil {
 			if !selection.fallbackKeychain || !errors.Is(err, errUnsafeSessionCacheFile) {
-				return nil, CachedSessionSourceFile, err
+				return nil, "", CachedSessionSourceFile, err
 			}
 			sessions = nil
 		}
 		if selection.fallbackKeychain {
 			sessions = hydratableSessions(sessions)
 		}
+		last := lastUsedFileAppleID()
 		if len(cachedSessionAppleIDs(sessions)) > 0 || !selection.fallbackKeychain {
-			return sessions, CachedSessionSourceFile, nil
+			return sessions, last, CachedSessionSourceFile, nil
 		}
-		fallback, err := listSessionsFromKeychain()
+		fallback, lastInKeychain, err := listSessionsFromKeychain()
 		if err != nil {
 			// Sessions are saved in the keychain by default, so one that cannot
 			// be read may hold the caller's session; report it, not an empty cache.
 			// A malformed store holds no resumable session, like a malformed file entry.
 			if isKeyringUnavailable(err) || errors.Is(err, errMalformedSessionStore) {
-				return nil, CachedSessionSourceFile, nil
+				return nil, "", CachedSessionSourceFile, nil
 			}
-			return nil, CachedSessionSourceKeychain, auth.WrapKeychainAccessError(err, "asc web auth login", "")
+			return nil, "", CachedSessionSourceKeychain, auth.WrapKeychainAccessError(err, "asc web auth login", "")
 		}
-		return hydratableSessions(fallback), CachedSessionSourceKeychain, nil
+		if last == "" {
+			last = lastInKeychain
+		}
+		return hydratableSessions(fallback), last, CachedSessionSourceKeychain, nil
 	default:
-		return nil, CachedSessionSourceUnknown, nil
+		return nil, "", CachedSessionSourceUnknown, nil
 	}
 }
 
@@ -197,18 +216,19 @@ func listSessionsFromFile() ([]persistedSession, error) {
 	return sessions, nil
 }
 
-func listSessionsFromKeychain() ([]persistedSession, error) {
+func listSessionsFromKeychain() ([]persistedSession, string, error) {
 	kr, err := openSessionKeyring()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	store, ok, err := readSessionStoreFromKeyring(kr)
 	if err != nil || !ok {
-		return nil, err
+		return nil, "", err
 	}
 	sessions := make([]persistedSession, 0, len(store.Sessions))
 	for _, sess := range store.Sessions {
 		sessions = append(sessions, sess)
 	}
-	return sessions, nil
+	last, _ := resolvePersistedSessionStoreLastKey(store)
+	return sessions, strings.TrimSpace(store.Sessions[last].UserEmail), nil
 }
