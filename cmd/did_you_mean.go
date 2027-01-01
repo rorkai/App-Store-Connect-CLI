@@ -502,7 +502,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE",
 		},
 		"add":         {"asc localizations create --version VERSION_ID --locale LOCALE"},
-		"delete":      {"asc localizations list --version VERSION_ID", "asc build-localizations delete --id LOCALIZATION_ID --confirm"},
 		"remove":      {"asc localizations list --version VERSION_ID", "asc build-localizations delete --id LOCALIZATION_ID --confirm"},
 		"screenshots": {"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID", "asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
 		"version":     {"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},

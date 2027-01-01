@@ -19,6 +19,7 @@ func registerAllOutputRenderers() {
 	registerRows(assetLibraryMutationRows)
 	registerRows(creativePlacementCreateResultRows)
 	registerRows(deleteResultRows)
+	registerRows(localizationDeleteResultRows)
 	registerDirect(cloudKitRecordsUpsertTables)
 	registerDirect(cloudKitRecordsDeleteTables)
 	registerRows(cloudKitZoneDeleteRows)
