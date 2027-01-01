@@ -1025,8 +1025,9 @@ directory (scanned like --version-localization uploads, not as a tree of
 locale directories). The version must already have a localization for the
 locale; otherwise the command fails and lists the version's locales. --replace
 only affects that locale's screenshot set for --device-type. In a --path
-directory, the .png, .jpg, and .jpeg files are uploaded; other files, such as
-the HTML a mockup was rendered from, are skipped with a warning on stderr.
+directory, the .png, .jpg, and .jpeg files are uploaded; other files are skipped
+with a warning on stderr, except a source with the name of a screenshot, such as
+01-home.html beside 01-home.png.
 
 Without --locale, --app with --version/--version-id fans out one run across
 locale directories under --path. In fan-out mode, the immediate children of
