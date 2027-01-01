@@ -19,8 +19,8 @@ func (c *Client) UploadImage(ctx context.Context, identifier string, size ImageS
 	if err := validateUUID("image identifier", identifier); err != nil {
 		return err
 	}
-	if size != ImageSizeFull && size != ImageSizeBulletPoint {
-		return fmt.Errorf("image size must be one of: FULL_SIZE, BULLET_POINT")
+	if size != ImageSizeFull && size != ImageSizeUniversalAsset && size != ImageSizeBulletPoint {
+		return fmt.Errorf("image size must be one of: FULL_SIZE, UNIVERSAL_ASSET, BULLET_POINT")
 	}
 	if len(data) == 0 {
 		return fmt.Errorf("image data is %w", inputerror.ErrRequired)

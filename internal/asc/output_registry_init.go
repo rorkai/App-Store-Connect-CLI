@@ -19,6 +19,7 @@ func registerAllOutputRenderers() {
 	registerRows(assetLibraryMutationRows)
 	registerRows(creativePlacementCreateResultRows)
 	registerRows(deleteResultRows)
+	registerRows(localizationDeleteResultRows)
 	registerDirect(cloudKitRecordsUpsertTables)
 	registerDirect(cloudKitRecordsDeleteTables)
 	registerRows(cloudKitZoneDeleteRows)
@@ -298,6 +299,7 @@ func registerAllOutputRenderers() {
 	registerRows(appPricePointsRows)
 	registerRows(appPriceScheduleRows)
 	registerRows(appPriceScheduleNotConfiguredRows)
+	registerRows(availabilityNotConfiguredRows)
 	registerRows(appPricesRows)
 	registerRowsWithSingleResourceAdapter(buildsRows)
 	registerRows(buildsCountRows)
@@ -596,6 +598,7 @@ func registerAllOutputRenderers() {
 	registerRows(screenshotsDeleteResultRows)
 	registerRows(appClipAdvancedExperienceRemoveResultRows)
 	registerRows(testNotesSaveResultRows)
+	registerRows(testNotesCopyResultRows)
 	registerDirect(func(v *TestFlightPublishResult, render func([]string, [][]string)) error {
 		h, r := testFlightPublishResultRows(v)
 		render(h, r)

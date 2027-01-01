@@ -607,34 +607,26 @@ func matchScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[a
 			}
 			sort.Strings(ids)
 			quotedIDs := make([]string, 0, len(ids))
-			deleteCommands := make([]string, 0, len(ids))
 			for _, id := range ids {
 				quotedIDs = append(quotedIDs, fmt.Sprintf("%q", id))
-				if id != "<missing asset ID>" {
-					deleteCommands = append(deleteCommands, fmt.Sprintf("asc screenshots delete --id %q --confirm", id))
-				}
 			}
 			if strings.TrimSpace(inspectCommand) == "" {
 				inspectCommand = screenshotInspectionCommand("")
 			}
-			deleteGuidance := fmt.Sprintf("delete only the unwanted duplicate with asc screenshots delete --id %q --confirm", "SCREENSHOT_ID")
-			if len(deleteCommands) > 0 {
-				deleteGuidance = fmt.Sprintf("retain one matching screenshot and delete every other duplicate by running each applicable command except the retained ID: %s", strings.Join(deleteCommands, "; "))
-			}
 			err := fmt.Errorf(
-				"local screenshot %q matches multiple remote screenshots by checksum (asset IDs: %s); ASC cannot choose one safely, so no remote assets were changed for this screenshot set. Inspect them with %s, then %s, and rerun the same command",
+				"local screenshot %q matches multiple remote screenshots by checksum (asset IDs: %s); ASC cannot choose one safely, so no remote assets were changed for this screenshot set. List the set again with %s, because one picture may be listed under two IDs for a while. If several stay, delete one of them with asc screenshots delete --id %q --confirm and list the set again before you delete another, so that one stays. Then rerun the same command",
 				filepath.Base(filePath),
 				strings.Join(quotedIDs, ", "),
 				inspectCommand,
-				deleteGuidance,
+				"SCREENSHOT_ID",
 			)
 			err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 			if inspectJSONCommand != "" {
 				return nil, nil, shared.WithJSONRecoveryHint(err, screenshotOwnerInspectionRecovery(inspectJSONCommand)+
-					" Identify which matching screenshot to retain in this set. Remove only confirmed unwanted duplicates before retrying.")
+					" One picture may be listed under two IDs for a while, so identify which matching screenshot to retain in this set and list the set again after each deletion before retrying.")
 			}
 			return nil, nil, shared.WithJSONRecoveryHint(err, screenshotSetInspectionRecovery+
-				" Identify which matching screenshot to retain. Remove only confirmed unwanted duplicates before rerunning the same command.")
+				" One picture may be listed under two IDs for a while, so identify which matching screenshot to retain and list the set again after each deletion before rerunning the same command.")
 		}
 		if len(matches) == 1 {
 			existing := matches[0]

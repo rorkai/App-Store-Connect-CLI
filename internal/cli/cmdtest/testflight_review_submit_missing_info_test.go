@@ -2,10 +2,12 @@ package cmdtest
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -97,6 +99,21 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			wantJSONHint: "external testing. The app has no beta app localization in its primary locale. Create it with asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL. Then run asc testflight review submit --build-id BUILD_ID --confirm.",
 		},
 		{
+			name:          "beta app description only in a locale other than the app's primary locale",
+			submitBody:    `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION","title":"The request entity is not processable.","detail":"A beta app description is required."}]}`,
+			localizations: `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"Una beta","feedbackEmail":"beta@example.com","locale":"es-ES"}},{"type":"betaAppLocalizations","id":"loc-2","attributes":{"description":null,"feedbackEmail":null,"locale":"fr-FR"}},{"type":"betaAppLocalizations","id":"loc-3","attributes":{"description":null,"feedbackEmail":"beta@example.com","locale":"en-US"}}],"links":{}}`,
+			detail:        filledDetail,
+			externalState: "READY_FOR_BETA_SUBMISSION",
+			primaryLocale: "en-US",
+			wantAdded: []string{
+				"  - beta app description in en-US\n",
+				`  asc testflight app-localizations update --id "loc-3" --description "DESCRIPTION"`,
+				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
+			},
+			notAdded:     []string{"loc-2"},
+			wantJSONHint: "app-localizations update --id LOCALIZATION_ID --description DESCRIPTION. Take the localization of the app's primaryLocale (asc apps view --id APP_ID --output json) when its description is blank, and otherwise each localization with a blank one. Then run asc testflight review submit",
+		},
+		{
 			name:          "beta app localization in the primary locale on a later page",
 			submitBody:    betaReviewMissingDataBody,
 			localizations: `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"Una beta","feedbackEmail":"beta@example.com","locale":"es-ES"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaAppLocalizations?cursor=Mg&filter%5Bapp%5D=app-1&limit=200"}}`,
@@ -145,7 +162,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`Once it is reviewed, run again: asc testflight review submit --build-id "build-1" --confirm`,
 				`Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id "build-0" --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.`,
 			},
-			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm. Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.",
+			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm, or add --wait to let asc wait for that review. Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission.",
 		},
 		{
 			name:          "build rejected by TestFlight App Review",
@@ -155,9 +172,9 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			externalState: "BETA_REJECTED",
 			wantAdded: []string{
 				"\nTestFlight App Review rejected build build-1 (externalBuildState BETA_REJECTED), and a rejected build can no longer be used for external testing, so resubmitting it or editing TestFlight information does not help.",
-				"Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm",
+				"Read the rejection details in App Store Connect under App Review (they may also be in asc web review threads --app APP_ID, whose threads asc web review show --app APP_ID --thread-id THREAD_ID --plain-text prints), fix the cause, upload a new build with a higher build number, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm",
 			},
-			wantJSONHint: "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build with asc testflight review submit --build-id NEW_BUILD_ID --confirm.",
+			wantJSONHint: "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. Read the rejection details in App Store Connect under App Review (they may also be in asc web review threads --app APP_ID, whose threads asc web review show --app APP_ID --thread-id THREAD_ID --plain-text prints), fix the cause, upload a new build with a higher build number, and submit that build with asc testflight review submit --build-id NEW_BUILD_ID --confirm.",
 		},
 		{
 			name:       "version closed for beta review",
@@ -239,9 +256,38 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			if len(test.wantAdded) == 0 && strings.Contains(message, "\n") {
 				t.Errorf("expected Apple's error alone, got:\n%s", message)
 			}
+			if diagnostic, _ := shared.DiagnosticFromError(runErr); (diagnostic.Code == shared.DiagnosticStateNotReady) != (test.inReview != "") {
+				t.Errorf("diagnostic = %+v", diagnostic)
+			}
 			if stdout != "" || stderr != "" {
 				t.Fatalf("expected no output, got stdout=%q stderr=%q", stdout, stderr)
 			}
+		})
+	}
+}
+
+func TestTestFlightReviewSubmitWaitsForTheOtherBuild(t *testing.T) {
+	const blocked = `{"data":[{"type":"builds","id":"build-0","attributes":{"version":"41"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds"}}`
+	for _, freed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("freed=%t", freed), func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			registerAddGroupsVersionReviewReads(reg, blocked)
+			timeout := "30s"
+			if freed {
+				timeout = "2m"
+				registerAddGroupsVersionReviewReads(reg, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds"}}`)
+				reg.Register(asctest.POST("/v1/betaAppReviewSubmissions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"betaAppReviewSubmissions","id":"sub-1","attributes":{"betaReviewState":"WAITING_FOR_REVIEW"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaAppReviewSubmissions/sub-1"}}`))
+			}
+			client := stubClient(t, reg)
+			synctest.Test(t, func(t *testing.T) {
+				stdout, stderr, err := runRootWithDeps(t, client, "testflight", "review", "submit", "--build-id", "build-1", "--confirm", "--wait", "--poll-interval", "1m", "--timeout", timeout)
+				if !strings.Contains(stderr, "Waiting up to "+timeout) || strings.Contains(stdout, `"id":"sub-1"`) != freed || (err == nil) != freed {
+					t.Fatalf("stdout=%q stderr=%q err=%v", stdout, stderr, err)
+				}
+				if diagnostic, _ := shared.DiagnosticFromError(err); !freed && diagnostic.Code != shared.DiagnosticStateNotReady {
+					t.Fatalf("err=%v diagnostic=%+v", err, diagnostic)
+				}
+			})
 		})
 	}
 }

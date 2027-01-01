@@ -46,6 +46,9 @@ func newSigninUnavailableFixture(t *testing.T, d *shared.Deps, cached bool) *sig
 		deleteStaleWebSessionFn = origDeleteStaleWebSession
 	})
 	t.Setenv(webPasswordEnv, "env-secret")
+	t.Setenv(webNoAutoLoginEnv, "")
+	t.Setenv("ASC_WEB_BROKER_URL", "")
+	t.Setenv("ASC_WEB_BROKER_TOKEN", "")
 
 	fixture := &signinUnavailableFixture{cached: cached}
 	d.IO.ErrOut = &fixture.warnings
@@ -246,5 +249,29 @@ func TestResolveSessionKeepsCacheWhenCleanRetryFailsLocally(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "asc web auth logout") {
 		t.Fatalf("did not expect the 5xx hint for a non-5xx failure: %q", err.Error())
+	}
+}
+
+func TestResolveSessionExplainsFederatedAppleAccount(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	fixture := newSigninUnavailableFixture(t, d, true)
+	webLoginWithClientFn = func(context.Context, *http.Client, webcore.LoginCredentials) (*webcore.AuthSession, error) {
+		fixture.cachedAttempts++
+		return nil, &webcore.SigninServiceError{
+			Stage: "signin_complete", Status: http.StatusForbidden,
+			Codes: []string{"-22320"}, ServiceErrors: []string{`-22320: "Federated Authentication is required."`},
+		}
+	}
+	webLoginFn = func(context.Context, webcore.LoginCredentials) (*webcore.AuthSession, error) {
+		fixture.freshAttempts++
+		return nil, errors.New("second sign-in")
+	}
+	_, _, err := resolveSession(context.Background(), d, "user@example.com", "", "")
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if !ok || !strings.Contains(hinted.Hint, "identity provider of its organization") || !strings.Contains(err.Error(), "-22320") {
+		t.Fatalf("error = %v, want Apple's code and the reason", err)
+	}
+	if fixture.cachedAttempts != 1 || fixture.freshAttempts != 0 {
+		t.Fatalf("attempts: cached = %d, fresh = %d; want no second sign-in", fixture.cachedAttempts, fixture.freshAttempts)
 	}
 }

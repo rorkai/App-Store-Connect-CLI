@@ -35,7 +35,7 @@ func newPerformanceDiagnosticsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("diagnostics list", flag.ExitOnError)
 
 	selector := builds.BindBuildSelector(d, fs, "Build ID to list diagnostics for")
-	diagnosticType := fs.String("diagnostic-type", "", "Diagnostic type filter (comma-separated: "+strings.Join(diagnosticSignatureTypeList(), ", ")+")")
+	diagnosticType := fs.String("diagnostic-type", "", "Filter by one diagnostic type ("+strings.Join(diagnosticSignatureTypeList(), ", ")+")")
 	fields := fs.String("fields", "", "Fields to return (comma-separated: "+strings.Join(diagnosticSignatureFieldList(), ", ")+")")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
@@ -133,8 +133,8 @@ Examples:
 }
 
 // diagnosticsListNotFoundError carries which of Apple's two 404 causes a
-// build's diagnostics or metrics read hit, as found by reading the build
-// itself, and what data the read asked for.
+// build's diagnostics or metrics read hit, as found by reading the build's
+// app, and what data the read asked for.
 type diagnosticsListNotFoundError struct {
 	error
 	build        diagnosticsBuildLookup
@@ -161,7 +161,7 @@ func DiagnosticsListRecoveryHint(err error) string {
 	}
 	switch failure.build {
 	case diagnosticsBuildExists:
-		return "The build exists but has no " + failure.data + ". Apple reports " + failure.reports + " only for App Store builds after a few days of significant usage."
+		return "The build exists but has no " + failure.data + ". Apple reports " + failure.reports + " only for App Store builds after a few days of significant usage. Read the build's TestFlight crash reports with asc testflight crashes list --app APP_ID --build-id BUILD_ID, or the metrics of the app's App Store versions with asc performance metrics list --app APP_ID."
 	case diagnosticsBuildMissing:
 		return "--build-id takes the build's ID, not its build number. " + failure.missingBuild
 	}
@@ -170,7 +170,7 @@ func DiagnosticsListRecoveryHint(err error) string {
 
 // diagnosticsListFetchError answers Apple's 404 for a build's diagnostic
 // signatures, which Apple returns both for an unknown build and for a build
-// without diagnostic data, by reading the build to say which one it is.
+// without diagnostic data, by reading the build's app to say which one it is.
 func diagnosticsListFetchError(ctx context.Context, client *asc.Client, buildID string, err error) error {
 	return buildDataNotFoundError(ctx, client, "performance diagnostics list", "diagnostic data", "diagnostics", diagnosticsMissingBuildHint, buildID, err)
 }
@@ -181,7 +181,8 @@ const (
 )
 
 // buildDataNotFoundError answers Apple's 404 for data read under a build by
-// reading the build to say whether the build or only its data is missing. An
+// reading the build's app: it says whether the build or only its data is
+// missing, and names the app for the reads that may have data instead. An
 // empty command leaves the error unprefixed for a caller that prefixes it.
 func buildDataNotFoundError(ctx context.Context, client *asc.Client, command, data, reports, missingBuild, buildID string, err error) error {
 	if command != "" {
@@ -193,9 +194,9 @@ func buildDataNotFoundError(ctx context.Context, client *asc.Client, command, da
 	build := diagnosticsBuildUnknown
 	parameter := ""
 	hint := fmt.Sprintf("The build may exist without %s: Apple reports %s for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id %q`.", data, reports, buildID)
-	if _, lookupErr := client.GetBuild(ctx, buildID); lookupErr == nil {
+	if app, lookupErr := client.GetBuildApp(ctx, buildID); lookupErr == nil {
 		build = diagnosticsBuildExists
-		hint = fmt.Sprintf("Build %q exists, but App Store Connect has no %s for it: Apple reports %s only for App Store builds after a few days of significant usage, so retrying now will not help.", buildID, data, reports)
+		hint = fmt.Sprintf("Build %q exists, but App Store Connect has no %s for it: Apple reports %s only for App Store builds after a few days of significant usage, so retrying now will not help. Read the build's TestFlight crash reports with `asc testflight crashes list --app %q --build-id %q`, or the metrics of the app's App Store versions with `asc performance metrics list --app %q`.", buildID, data, reports, app.Data.ID, buildID, app.Data.ID)
 	} else if asc.IsNotFound(lookupErr) {
 		build = diagnosticsBuildMissing
 		parameter = "--build-id"
@@ -292,6 +293,9 @@ func diagnosticSignatureTypeList() []string {
 func normalizeDiagnosticSignatureTypes(values []string) ([]string, error) {
 	if len(values) == 0 {
 		return nil, nil
+	}
+	if len(values) > 1 {
+		return nil, errors.New("--diagnostic-type accepts one type; leave it out for every type, or run a separate request for each type")
 	}
 	for _, value := range values {
 		if _, ok := diagnosticSignatureTypes[value]; !ok {

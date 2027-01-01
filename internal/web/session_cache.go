@@ -678,10 +678,20 @@ func resumePersistedSessionWithKeychainFallback(
 	// Automatic discovery can select a locally hydratable file session whose
 	// cookie has since been rejected by Apple. Retry the same account from the
 	// keychain mirror before making the caller reauthenticate. The account key
-	// stays fixed, so this cannot silently switch to another cached identity.
+	// stays fixed. The mirror can have been saved on another provider or team, so
+	// it lends its cookies while the file entry keeps its provider and team.
 	fallback, fallbackOK, fallbackErr := readSessionFromKeychain(key)
 	if fallbackErr != nil || !fallbackOK {
 		return resumed, origin, ok, err
+	}
+	if sess.UserEmail == "" || fallback.UserEmail == "" || strings.EqualFold(sess.UserEmail, fallback.UserEmail) {
+		if sess.ProviderID != 0 || sess.DeveloperTeamID != "" {
+			fallback.DeveloperTeamID = sess.DeveloperTeamID
+		}
+		// An older file entry can name a team without its provider.
+		if sess.ProviderID != 0 {
+			fallback.ProviderID = sess.ProviderID
+		}
 	}
 	fallbackResumed, fallbackResumedOK, fallbackResumeErr := resumeFromPersistedSession(ctx, fallback)
 	if fallbackResumeErr != nil || !fallbackResumedOK || fallbackResumed == nil {

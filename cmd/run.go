@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -483,12 +484,22 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	if shouldRenderConciseUnknownChild(root, analysis, commandName) {
 		failureType = "unknown_command"
 		suggestFrom := analysis
-		suggestions := unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
-		if len(suggestions) == 0 {
+		catalog := sync.OnceValue(func() *ffcli.Command {
+			return &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
+		})
+		var suggestions []string
+		path, oneArgument := "", false
+		if len(strings.Fields(analysis.unknownToken)) > 1 {
+			path, oneArgument = oneArgumentCommand(catalog(), commandName, analysis.unknownToken)
+		}
+		if !oneArgument {
+			suggestions = unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
+		}
+		if len(suggestions) == 0 && !oneArgument {
 			// The root holds only top-level names, so naming a nested command
 			// (`asc diagnostics`) or an enclosing group's (`asc signing
 			// certificates`) needs every command built.
-			catalogRoot := &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
+			catalogRoot := catalog()
 			if analysis.command == root {
 				suggestFrom.command = catalogRoot
 				suggestions = unknownChildSuggestions(catalogRoot, commandName, analysis.unknownToken)
@@ -496,8 +507,14 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				suggestions = enclosingGroupSuggestions(catalogRoot, commandName, analysis.unknownToken)
 			}
 		}
-		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName, suggestions)
-		diagnosticErr = unknownCommandError(analysis, commandName)
+		if oneArgument {
+			diagnosticErr = fmt.Errorf("asc got `%s` as one argument, not as separate words", path)
+			diagnosticHint = oneArgumentAdvice + " Run " + path + " --help for its flags."
+			fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", diagnosticErr, oneArgumentAdvice, path)
+		} else {
+			diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName, suggestions)
+			diagnosticErr = unknownCommandError(analysis, commandName)
+		}
 		if err := writeUsageJUnitReport(commandName, diagnosticErr); err != nil {
 			diagnosticErr = err
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
@@ -778,30 +795,24 @@ func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) 
 	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
 		return err
 	}
-	hint, parameter := mismatch.OwnerAppHint(), "--app"
-	var jsonHint shared.JSONHint = appScopeMismatchJSONHint
-	configured := d.ConfiguredAppScopeHint(mismatch, appFlag)
-	switch {
-	case !appFlag && configured == "":
+	if !appFlag {
 		return err
-	case !appFlag:
-		hint, jsonHint, parameter = configured, configuredAppScopeMismatchWithoutAppFlagJSONHint, ""
-	case !explicit && configured != "":
+	}
+	hint := mismatch.OwnerAppHint()
+	var jsonHint shared.JSONHint = appScopeMismatchJSONHint
+	if configured := d.ConfiguredAppScopeHint(mismatch); !explicit && configured != "" {
 		hint, jsonHint = configured, configuredAppScopeMismatchJSONHint
 	}
 	err = shared.WithRecoveryHints(err, hint, jsonHint)
 	if _, typed := shared.DiagnosticFromError(err); typed {
 		return err
 	}
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--app")
 }
 
 const (
 	appScopeMismatchJSONHint           = "The resource belongs to a different app than the selected one. Pass --app OWNER_APP_ID for the app that owns it (the text error names it), or pass a resource ID from the selected app."
 	configuredAppScopeMismatchJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Pass --app OWNER_APP_ID for the app that owns it (the text error names it)."
-	// configuredAppScopeMismatchWithoutAppFlagJSONHint is for commands that
-	// take their app only from ASC_APP_ID or the config default app.
-	configuredAppScopeMismatchWithoutAppFlagJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Set ASC_APP_ID=OWNER_APP_ID for the app that owns it (the text error names it), or set ASC_APP_ID= (empty) to use the ID alone."
 )
 
 // withAPIOperation adds what `asc api` recorded while it ran to the
@@ -1535,7 +1546,7 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc localizations update", "release-notes"}:                                   "Pass --whats-new for release notes on version localizations (or --promotional-text for promotional copy).",
 	{"asc pricing territories list", "app"}:                                         "Territories are global in App Store Connect; omit --app for asc pricing territories list. For an app's available territories or prices, run asc pricing availability territory-availabilities --app APP_ID, asc pricing current --app APP_ID, or asc pricing price-points --app APP_ID.",
 	{"asc pricing availability territory-availabilities", "cursor"}:                 "Pass the full links.next URL from the previous page with --next URL, or pass --paginate to fetch all pages automatically.",
-	{"asc pricing price-points", "price"}:                                           "Omit --price: asc pricing price-points lists price points by --territory. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table.",
+	{"asc pricing price-points", "price"}:                                           "Omit --price: asc pricing price-points lists price points by --territory. To change the app's price, see the current one with asc pricing current --app APP_ID, then run asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm with an ID from this list. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table.",
 	{"asc metadata plan", "dry-run"}:                                                "Omit --dry-run: asc metadata plan never writes changes to App Store Connect.",
 	{"asc schema", "output"}:                                                        schema.OutputFlagHint,
 	{"asc screenshots upload", "set-id"}:                                            "Select the target by localization instead of --set-id: pass --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE, or --app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE.",

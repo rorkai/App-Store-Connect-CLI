@@ -43,9 +43,9 @@ Examples:
   asc subscriptions versions images upload --version-id "VERSION_ID" --file "./image.png"`,
 	},
 		newSubscriptionsVersionsCreateCommand(d),
-		newSubscriptionsVersionsListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionsListCommand(d)),
 		newSubscriptionsVersionsViewCommand(d),
-		newSubscriptionsVersionsLinksCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionsLinksCommand(d)),
 		newSubscriptionsVersionLocalizationsCommand(d),
 		newSubscriptionsVersionImagesCommand(d),
 	)
@@ -62,6 +62,9 @@ func newSubscriptionsVersionsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc subscriptions versions create --subscription-id \"SUBSCRIPTION_ID\"",
 		ShortHelp:  "Create a subscription version.",
 		LongHelp: `Create a subscription version.
+
+The version holds the localized name and description. Add them next:
+  asc subscriptions versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Monthly" --description "All features"
 
 Examples:
   asc subscriptions versions create --subscription-id "SUBSCRIPTION_ID"`,

@@ -15,6 +15,11 @@ type PriceFilter struct {
 	MaxPrice string
 }
 
+// priceMatchTolerance absorbs the rounding of a computed price such as
+// 4.989999999 only. A price of three decimals stays different, so 1.499, meant
+// as 1,499, never selects 1.50.
+const priceMatchTolerance = 0.0005
+
 var errNonFinitePrice = errors.New("non-finite price")
 
 func parseFinitePrice(raw string) (float64, error) {
@@ -94,14 +99,14 @@ func (pf PriceFilter) MatchesPrice(customerPrice string) bool {
 		if err != nil {
 			return false
 		}
-		return math.Abs(price-target) < 0.005
+		return math.Abs(price-target) < priceMatchTolerance
 	}
 	if pf.MinPrice != "" {
 		min, err := parseFinitePrice(pf.MinPrice)
 		if err != nil {
 			return false
 		}
-		if price < min-0.005 {
+		if price < min {
 			return false
 		}
 	}
@@ -110,7 +115,7 @@ func (pf PriceFilter) MatchesPrice(customerPrice string) bool {
 		if err != nil {
 			return false
 		}
-		if price > max+0.005 {
+		if price > max {
 			return false
 		}
 	}

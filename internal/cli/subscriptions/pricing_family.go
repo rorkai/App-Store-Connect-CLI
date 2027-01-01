@@ -19,7 +19,7 @@ Examples:
   asc subscriptions pricing prices list --subscription-id "SUB_ID"
   asc subscriptions pricing prices additional-price-tiers --price-id "PRICE_ID"
   asc subscriptions pricing prices additional-price-tiers-links --price-id "PRICE_ID"
-  asc subscriptions pricing prices set --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID"
+  asc subscriptions pricing prices set --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions pricing price-points list --subscription-id "SUB_ID" --territory "United States"
   asc subscriptions pricing price-tiers list --subscription-id "SUB_ID" --territory "USA"
   asc subscriptions pricing price-tiers equalize --subscription-id "SUB_ID" --base-price-point "POINT_ID" --additional-price-tiers "./tiers.json"
@@ -31,11 +31,11 @@ Examples:
   asc subscriptions pricing derive --source-subscription-id "MONTHLY_ID" --target-subscription-id "YEARLY_ID" --multiplier "10" --dry-run
   asc subscriptions pricing ppp --subscription-id "SUB_ID" --base-price "9.99" --dry-run`,
 	},
-		newSubscriptionsPricingSummaryCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPricingSummaryCommand(d)),
 		newSubscriptionsPricingPricesCommand(d),
 		newSubscriptionsPricingPricePointsCommand(d),
 		newSubscriptionsPricingPriceTiersCommand(d),
-		newSubscriptionsPriceChangePreviewCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPriceChangePreviewCommand(d)),
 		newSubscriptionsPricingAvailabilityCommand(d),
 		newSubscriptionsPricingPlanAvailabilityCommand(d),
 		newSubscriptionsPricingMonthlyCommitmentCommand(d),
@@ -58,7 +58,7 @@ Examples:
   asc subscriptions pricing prices list --subscription-id "SUB_ID"
   asc subscriptions pricing prices additional-price-tiers --price-id "PRICE_ID"
   asc subscriptions pricing prices additional-price-tiers-links --price-id "PRICE_ID"
-  asc subscriptions pricing prices set --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID"
+  asc subscriptions pricing prices set --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions pricing prices import --subscription-id "SUB_ID" --input "./prices.csv" --confirm
   asc subscriptions pricing prices delete --price-id "PRICE_ID" --confirm`,
 	},

@@ -127,6 +127,12 @@ func TestWebCapabilityRequestsSubmitStopsBeforeTheSession(t *testing.T) {
 	if err := run(); err == nil || !strings.Contains(err.Error(), `--answers: the answer to "platform[]"`) {
 		t.Errorf("null in a list: error = %v", err)
 	}
+	if err := os.WriteFile(answers, []byte(`{"app_type":"audio","app_type":"other"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err == nil || !strings.Contains(err.Error(), `--answers: "app_type" is answered twice`) {
+		t.Errorf("repeated question: error = %v", err)
+	}
 	if err := os.WriteFile(answers, []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

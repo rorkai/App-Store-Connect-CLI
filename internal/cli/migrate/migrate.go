@@ -1035,7 +1035,8 @@ func readMetadataFile(root rootfs.Root, name string) (string, error) {
 	if !found {
 		return "", nil
 	}
-	return metadataFileText(data), nil
+	value := metadataFileText(data)
+	return value, shared.RejectValueReference(name, value)
 }
 
 // metadataFileText is the text of a metadata file without surrounding

@@ -160,22 +160,16 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 		Platform:     selector.Platform,
 	}
 	if buildID == "" {
-		otherVersion := ""
-		if selector.BuildNumber != "" {
-			selector.OnMiss = func(ctx context.Context) {
-				if otherVersion != "" {
-					return
-				}
-				if otherVersion = findOtherVersionOfBuildNumber(ctx, client, selector); otherVersion != "" {
-					fmt.Fprintf(s.d.IO.ErrOut, "Build %s exists as version %s, not %s; still waiting for one of version %s\n",
-						shared.SanitizeTerminal(selector.BuildNumber), shared.SanitizeTerminal(otherVersion), selector.Version, selector.Version)
-				}
+		discovery := &buildWaitObservation{}
+		buildResp, err := waitForBuildDiscovery(waitCtx, s.d, client, selector, *s.pollInterval, discovery)
+		if err != nil && waitCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+			if uploadErr := shared.BuildUploadFailureError(discovery.upload); uploadErr != nil {
+				return "", fmt.Errorf("timed out after %s waiting for a matching build to appear; %w", *s.timeout, uploadErr)
 			}
-		}
-		buildResp, err := waitForBuildDiscovery(waitCtx, s.d, client, selector, *s.pollInterval, nil)
-		if err != nil && otherVersion != "" && waitCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-			return "", shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out after %s waiting for a build %s of version %s; build %s was uploaded as version %s: %s: %w",
-				*s.timeout, selector.BuildNumber, selector.Version, selector.BuildNumber, otherVersion, otherVersionRecovery(selector.Version, otherVersion), err))
+			if discovery.otherVersion != "" {
+				return "", shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out after %s waiting for a build %s of version %s; build %s was uploaded as version %s: %s: %w",
+					*s.timeout, selector.BuildNumber, selector.Version, selector.BuildNumber, discovery.otherVersion, otherVersionRecovery(selector.Version, discovery.otherVersion), err))
+			}
 		}
 		if err != nil {
 			return "", s.waitError(waitCtx, err, "a matching build to appear")

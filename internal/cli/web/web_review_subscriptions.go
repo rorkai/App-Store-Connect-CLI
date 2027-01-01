@@ -340,13 +340,21 @@ func findReviewSubscription(subscriptions []webcore.ReviewSubscription, selector
 	if err != nil {
 		return nil, err
 	}
-	for i := range subscriptions {
-		if strings.TrimSpace(subscriptions[i].ID) == strings.TrimSpace(selected.ID) {
-			match := subscriptions[i]
-			return &match, nil
-		}
+	if match := reviewSubscriptionByID(subscriptions, selected.ID); match != nil {
+		return match, nil
 	}
 	return nil, fmt.Errorf("subscription %q resolved to %q but was not present in review results", strings.TrimSpace(selector), selected.ID)
+}
+
+// reviewSubscriptionByID finds a subscription after a change. Unlike
+// findReviewSubscription, it never matches another one by product ID or name.
+func reviewSubscriptionByID(subscriptions []webcore.ReviewSubscription, id string) *webcore.ReviewSubscription {
+	for _, subscription := range subscriptions {
+		if strings.TrimSpace(subscription.ID) == strings.TrimSpace(id) {
+			return &subscription
+		}
+	}
+	return nil
 }
 
 func findReviewSubscriptionsByGroup(subscriptions []webcore.ReviewSubscription, groupID string) []webcore.ReviewSubscription {
@@ -446,8 +454,8 @@ func collectReviewSubscriptionGroupChanges(
 	changed := make([]webcore.ReviewSubscription, 0, len(subscriptionIDs))
 	skipped := make([]reviewSubscriptionMutationSkip, 0)
 	for _, subscriptionID := range subscriptionIDs {
-		refreshed, err := findReviewSubscription(refreshedGroup, subscriptionID)
-		if err != nil {
+		refreshed := reviewSubscriptionByID(refreshedGroup, subscriptionID)
+		if refreshed == nil {
 			skipped = append(skipped, reviewSubscriptionMutationSkip{
 				Subscription: webcore.ReviewSubscription{ID: strings.TrimSpace(subscriptionID)},
 				Reason:       "subscription was not found after refresh",
@@ -702,9 +710,9 @@ func newWebReviewSubscriptionsAttachCommand(d *shared.Deps) *ffcli.Command {
 				if err != nil {
 					return reviewSubscriptionProgressError(err, "web review subscriptions attach", 1)
 				}
-				refreshed, err := findReviewSubscription(refreshedSubscriptions, trimmedSubscriptionID)
-				if err != nil {
-					failure := fmt.Errorf("subscription %q was not found for app %q after attach: %w", trimmedSubscriptionID, trimmedAppID, err)
+				refreshed := reviewSubscriptionByID(refreshedSubscriptions, trimmedSubscriptionID)
+				if refreshed == nil {
+					failure := shared.WithDiagnostic(fmt.Errorf("subscription %q was not found for app %q after attach", trimmedSubscriptionID, trimmedAppID), shared.DiagnosticResourceNotFound, "")
 					return reviewSubscriptionProgressError(failure, "web review subscriptions attach", 1)
 				}
 				payload.SubmissionID = strings.TrimSpace(submission.ID)
@@ -926,9 +934,9 @@ func newWebReviewSubscriptionsRemoveCommand(d *shared.Deps) *ffcli.Command {
 				if err != nil {
 					return reviewSubscriptionProgressError(err, "web review subscriptions remove", 1)
 				}
-				refreshed, err := findReviewSubscription(refreshedSubscriptions, trimmedSubscriptionID)
-				if err != nil {
-					failure := fmt.Errorf("subscription %q was not found for app %q after remove: %w", trimmedSubscriptionID, trimmedAppID, err)
+				refreshed := reviewSubscriptionByID(refreshedSubscriptions, trimmedSubscriptionID)
+				if refreshed == nil {
+					failure := shared.WithDiagnostic(fmt.Errorf("subscription %q was not found for app %q after remove", trimmedSubscriptionID, trimmedAppID), shared.DiagnosticResourceNotFound, "")
 					return reviewSubscriptionProgressError(failure, "web review subscriptions remove", 1)
 				}
 				payload.Changed = reviewSubscriptionChangedAfterRefresh(*refreshed, false)

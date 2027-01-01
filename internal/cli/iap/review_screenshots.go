@@ -27,7 +27,7 @@ func newIAPReviewScreenshotsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc iap review-screenshots view --iap-id "IAP_ID"
   asc iap review-screenshots create --iap-id "IAP_ID" --file "./review.png"
-  asc iap review-screenshots update --screenshot-id "SHOT_ID" --file "./review.png"
+  asc iap review-screenshots create --iap-id "IAP_ID" --file "./review.png" --replace --confirm
   asc iap review-screenshots update --screenshot-id "SHOT_ID" --uploaded true --checksum "HASH"
   asc iap review-screenshots delete --screenshot-id "SHOT_ID" --confirm`,
 	},
@@ -110,10 +110,7 @@ is not the in-app purchase's current one.`,
 			}
 			if strings.TrimSpace(resp.Data.ID) == "" {
 				safeID := asc.SanitizeTerminalText(iapValue)
-				appArg := ""
-				if appValue := d.ResolveAppSelector(*appID).SuggestedWriteApp(typedID); appValue != "" {
-					appArg = "--app " + shared.ShellQuoteFlagValueOr(appValue, "APP_ID") + " "
-				}
+				appArg := iapAppArg(d.ResolveAppSelector(*appID).SuggestedWriteApp(typedID))
 				fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no review screenshot yet; upload one with: asc iap review-screenshots create %s--iap-id %s --file \"./screenshot.png\"\n", safeID, appArg, safeID)
 			}
 
@@ -129,6 +126,8 @@ func newIAPReviewScreenshotsCreateCommand(d *shared.Deps) *ffcli.Command {
 	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
 	appID := addIAPLookupAppFlag(fs)
 	filePath := fs.String("file", "", "Path to screenshot file")
+	replace := fs.Bool("replace", false, "Delete a different existing review screenshot first (requires --confirm)")
+	confirm := fs.Bool("confirm", false, "Confirm the deletion performed by --replace (required with --replace)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -136,6 +135,11 @@ func newIAPReviewScreenshotsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc iap review-screenshots create --iap-id \"IAP_ID\" --file \"./review.png\"",
 		ShortHelp:  "Upload an in-app purchase review screenshot.",
 		LongHelp: `Upload an in-app purchase review screenshot.
+
+The screenshot shows App Review what is being sold. It is used for review only
+and is not displayed on the App Store. The promotional image that customers can
+see is a different picture; upload that with
+asc iap versions images create.
 
 The file must be a PNG or JPEG named .png, .jpg, or .jpeg; any other file,
 and an image far below the App Store screenshot sizes of its shape, is
@@ -146,11 +150,16 @@ does not fully decode. App Store Connect may still reject such an image at
 delivery; if it does, delete the failed screenshot and upload a corrected file:
   asc iap review-screenshots delete --screenshot-id "SHOT_ID" --confirm
 
+An in-app purchase has one review screenshot. --replace --confirm checks the
+file, deletes an existing screenshot that differs from it, and uploads the file.
+Nothing changes when the same screenshot is already there.
+
 Examples:
-  asc iap review-screenshots create --iap-id "IAP_ID" --file "./review.png"`,
+  asc iap review-screenshots create --iap-id "IAP_ID" --file "./review.png"
+  asc iap review-screenshots create --iap-id "IAP_ID" --file "./review.png" --replace --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
+		Exec: func(ctx context.Context, args []string) (runErr error) {
 			iapValue := strings.TrimSpace(*iapID)
 			if iapValue == "" {
 				return d.RequiredFlag("--iap-id")
@@ -158,6 +167,9 @@ Examples:
 			pathValue := strings.TrimSpace(*filePath)
 			if pathValue == "" {
 				return d.RequiredFlag("--file")
+			}
+			if err := d.RequireReviewScreenshotReplaceConfirm(*replace, *confirm); err != nil {
+				return err
 			}
 
 			file, info, err := shared.OpenValidatedImageFile(pathValue)
@@ -187,6 +199,21 @@ Examples:
 			iapValue, err = resolveIAPLookupIDWithTimeout(ctx, d, client, *appID, iapValue)
 			if err != nil {
 				return err
+			}
+
+			if *replace {
+				current, deletedID, err := deleteOtherIAPReviewScreenshot(ctx, d, client, iapValue, checksum.Hash)
+				if err != nil {
+					return fmt.Errorf("iap review-screenshots create: %w", err)
+				}
+				if current != nil {
+					return d.PrintOutput(current, *output.Output, *output.Pretty)
+				}
+				defer func() {
+					if runErr != nil && deletedID != "" {
+						runErr = d.AfterDeletedReviewScreenshot(deletedID, runErr)
+					}
+				}()
 			}
 
 			requestCtx, cancel := contextWithAssetUploadTimeout(ctx, d)
@@ -230,6 +257,47 @@ Examples:
 	}
 }
 
+// deleteOtherIAPReviewScreenshot deletes the review screenshot of an in-app
+// purchase and returns its ID. An uploaded screenshot with the same checksum
+// stays and is returned once App Store Connect has processed it.
+func deleteOtherIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, checksum string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, string, error) {
+	ctx = asc.WithNoRedirectReads(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	current, err := client.GetInAppPurchaseAppStoreReviewScreenshotForIAP(requestCtx, iapID)
+	if asc.IsNotFound(err) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to read the current review screenshot: %w", err)
+	}
+	id := strings.TrimSpace(current.Data.ID)
+	if id == "" {
+		return nil, "", nil
+	}
+	attributes := current.Data.Attributes
+	state := ""
+	if delivery := attributes.AssetDeliveryState; delivery != nil && delivery.State != nil {
+		state = *delivery.State
+	}
+	if strings.EqualFold(attributes.SourceFileChecksum, checksum) && state != "FAILED" {
+		if state == "COMPLETE" {
+			return current, "", nil
+		}
+		waitCtx, waitCancel := contextWithAssetUploadTimeout(ctx, d)
+		defer waitCancel()
+		current, err = waitForIAPReviewScreenshotDelivery(waitCtx, d, client, id)
+		if err == nil && !strings.EqualFold(current.Data.Attributes.SourceFileChecksum, checksum) {
+			err = shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("review screenshot %q changed while App Store Connect processed it; run the same command again", id)), shared.DiagnosticResourceConflict, "")
+		}
+		return current, "", err
+	}
+	if err := deleteIAPReviewScreenshot(requestCtx, client, id); err != nil && !asc.IsNotFound(err) {
+		return nil, "", fmt.Errorf("failed to delete the current review screenshot %q: %w", id, err)
+	}
+	return nil, id, nil
+}
+
 // newIAPReviewScreenshotsUpdateCommand returns the review screenshots update subcommand.
 func newIAPReviewScreenshotsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("review-screenshots update", flag.ExitOnError)
@@ -247,6 +315,9 @@ func newIAPReviewScreenshotsUpdateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc iap review-screenshots update [flags]",
 		ShortHelp:  "Update an in-app purchase review screenshot.",
 		LongHelp: `Update an in-app purchase review screenshot.
+
+--file finishes an upload that was interrupted. To replace a finished
+screenshot, use asc iap review-screenshots create --replace --confirm.
 
 Examples:
   asc iap review-screenshots update --screenshot-id "SHOT_ID" --file "./review.png"
@@ -425,17 +496,19 @@ Examples:
 		IDFlag:  "screenshot-id",
 		IDUsage: "Review screenshot ID",
 		IDType:  "inAppPurchaseAppStoreReviewScreenshots",
-		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			err := client.DeleteInAppPurchaseAppStoreReviewScreenshot(ctx, id)
-			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.MEDIA_ASSET_DELETE_NOT_ALLOWED") {
-				return iapReviewScreenshotDeleteRefused(ctx, client, id, err)
-			}
-			return err
-		},
+		Delete:  deleteIAPReviewScreenshot,
 		Result: func(id string) any {
 			return &asc.AssetDeleteResult{ID: id, Deleted: true}
 		},
 	})
+}
+
+func deleteIAPReviewScreenshot(ctx context.Context, client *asc.Client, id string) error {
+	err := client.DeleteInAppPurchaseAppStoreReviewScreenshot(ctx, id)
+	if apiErr, ok := errors.AsType[*asc.APIError](err); ok && slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.MEDIA_ASSET_DELETE_NOT_ALLOWED") {
+		return iapReviewScreenshotDeleteRefused(ctx, client, id, err)
+	}
+	return err
 }
 
 const (

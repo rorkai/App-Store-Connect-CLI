@@ -721,8 +721,8 @@ type keychainLookup struct {
 }
 
 var (
-	waitsForKeychainApproval = keychainprompt.WaitsForApproval
-	suppressKeychainPrompts  = keychainprompt.Suppress
+	keychainApprovalWait    = keychainprompt.ApprovalWait
+	suppressKeychainPrompts = keychainprompt.Suppress
 	// approvalLookupMu keeps the prompts one lookup turns off from failing
 	// another lookup that needs its dialog.
 	approvalLookupMu sync.Mutex
@@ -732,11 +732,12 @@ var (
 // have nobody there to answer an approval dialog. It reads without a dialog
 // first. If that needs approval and the key file recorded for the credential
 // still holds the same key, it returns the credentials from that file; without
-// such a file it reads again and opens the dialog.
+// such a file it says so on stderr, reads again, and opens the dialog.
 func lookupKeychainCredentialForRun(profile string) (keychainLookup, *config.Config, error) {
 	approvalLookupMu.Lock()
 	defer approvalLookupMu.Unlock()
-	if !waitsForKeychainApproval() {
+	wait := keychainApprovalWait()
+	if wait == 0 {
 		lookup, err := lookupKeychainCredential(profile)
 		return lookup, nil, err
 	}
@@ -749,6 +750,11 @@ func lookupKeychainCredentialForRun(profile string) (keychainLookup, *config.Con
 	if cfg, ok := credentialsFromRecordedKeyFile(lookup.unreadable); ok {
 		return keychainLookup{}, cfg, nil
 	}
+	fmt.Fprintf(
+		diagnosticoutput.Writer(os.Stderr),
+		"macOS asks in a dialog whether asc may read its API key: enter the login keychain password and choose \"Always Allow\". asc waits up to %d seconds.\n",
+		int(wait.Seconds()),
+	)
 	lookup, err = lookupKeychainCredential(profile)
 	return lookup, nil, err
 }

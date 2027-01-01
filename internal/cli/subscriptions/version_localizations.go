@@ -1,6 +1,7 @@
 package subscriptions
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -33,7 +34,7 @@ Examples:
   asc subscriptions versions localizations list --version-id "VERSION_ID"
   asc subscriptions versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Premium"`,
 	},
-		newSubscriptionsVersionLocalizationsListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionLocalizationsListCommand(d)),
 		newSubscriptionsVersionLocalizationsLinksCommand(d),
 		newSubscriptionsVersionLocalizationsViewCommand(d),
 		newSubscriptionsVersionLocalizationsCreateCommand(d),
@@ -99,7 +100,7 @@ Examples:
 				return fmt.Errorf("subscriptions versions localizations list: %w", err)
 			}
 			if subscription != "" {
-				id, err = resolveNewestSubscriptionVersionID(ctx, d, client, *appID, subscription)
+				id, err = resolveNewestSubscriptionVersionID(ctx, d, client, *appID, d.TypedFlagValue(fs.Lookup("app")), subscription)
 				if err != nil {
 					return fmt.Errorf("subscriptions versions localizations list: %w", err)
 				}
@@ -238,7 +239,10 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 --if-exists controls what happens when App Store Connect answers 409 because
 the locale already exists on that version. fail (default) returns the error.
 skip reads the existing localization back, prints it unchanged, and exits 0.
-Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+Any other 409 keeps failing.
+
+Examples:
+  asc subscriptions versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Monthly" --description "All features"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			id, localeValue, nameValue := strings.TrimSpace(*versionID), strings.TrimSpace(*locale), strings.TrimSpace(*name)
 			if id == "" {
@@ -251,11 +255,14 @@ Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 				return d.RequiredFlag("--name")
 			}
 			description.value = strings.TrimSpace(description.value)
-			if err := shared.ValidateProductLocalizationDescription(d, description.value); err != nil {
-				return err
-			}
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
 			if err != nil {
+				if strings.EqualFold(strings.TrimSpace(*ifExists), string(shared.IfExistsUpdate)) {
+					fmt.Fprintln(d.IO.ErrOut, "To change an existing localization, use `asc subscriptions versions localizations update --id LOCALIZATION_ID` with --name or --description.")
+				}
+				return err
+			}
+			if err := shared.ValidateProductLocalizationDescription(d, description.value); err != nil {
 				return err
 			}
 			attrs := asc.SubscriptionLocalizationV2CreateAttributes{Name: nameValue, Locale: localeValue}
@@ -379,7 +386,7 @@ func newSubscriptionsVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Co
 // numbered version. App Store Connect opens a new version only after the
 // previous one is approved, so that version is the draft being edited when
 // one exists and the live version otherwise.
-func resolveNewestSubscriptionVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
+func resolveNewestSubscriptionVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, typedApp, selector string) (string, error) {
 	subscriptionID, err := resolveSubscriptionReadIDWithTimeout(ctx, d, client, appValue, selector)
 	if err != nil {
 		return "", err
@@ -403,7 +410,8 @@ func resolveNewestSubscriptionVersionID(ctx context.Context, d *shared.Deps, cli
 		}
 	}
 	if newestID == "" {
-		return "", shared.WithJSONRecoveryHint(shared.WithDiagnostic(fmt.Errorf("subscription %s has no versions; create one with: asc subscriptions versions create --subscription-id %q", subscriptionID, subscriptionID), shared.DiagnosticResourceNotFound, "--subscription-id"), "This subscription has no versions yet. Create one with asc subscriptions versions create --subscription-id SUBSCRIPTION_ID, then retry.")
+		suggestedApp := cmp.Or(typedApp, d.ResolveAppSelector(appValue).SuggestedWriteApp(selector))
+		return "", shared.WithJSONRecoveryHint(shared.WithDiagnostic(fmt.Errorf("subscription %s has no versions; create one with: asc subscriptions versions create %s--subscription-id %q", subscriptionID, subscriptionAppArg(suggestedApp), subscriptionID), shared.DiagnosticResourceNotFound, "--subscription-id"), "This subscription has no versions yet. Create one with asc subscriptions versions create --app APP_ID --subscription-id SUBSCRIPTION_ID, then retry.")
 	}
 	return newestID, nil
 }

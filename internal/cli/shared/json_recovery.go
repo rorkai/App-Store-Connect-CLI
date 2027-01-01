@@ -1,8 +1,11 @@
 package shared
 
 import (
+	"context"
 	"errors"
 	"strings"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -71,6 +74,21 @@ func WithNotFoundRecovery(err error, parameter string, hint JSONHint) error {
 		return err
 	}
 	return WithDiagnostic(WithRecoveryHints(err, string(hint), hint), DiagnosticResourceNotFound, parameter)
+}
+
+// WithParentIDRecovery makes cmd explain flagName with hint when App Store
+// Connect reports the resourceType it selects as missing. A missing child of an
+// existing parent, and a read that continues with --next, stay unexplained.
+func WithParentIDRecovery(cmd *ffcli.Command, resourceType, flagName string, hint JSONHint) *ffcli.Command {
+	exec := cmd.Exec
+	cmd.Exec = func(ctx context.Context, args []string) error {
+		err := exec(ctx, args)
+		if !asc.IsMissingResourceOfType(err, resourceType) || strings.TrimSpace(cmd.FlagSet.Lookup(flagName).Value.String()) == "" {
+			return err
+		}
+		return WithNotFoundRecovery(err, "--"+flagName, hint)
+	}
+	return cmd
 }
 
 // JSONRecoveryHint reads only guidance explicitly provided for JSON output.

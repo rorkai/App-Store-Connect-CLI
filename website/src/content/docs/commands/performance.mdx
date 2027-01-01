@@ -199,7 +199,7 @@ asc performance diagnostics list --build-id "BUILD_ID"
 
 **Optional Flags:**
 
-* `--diagnostic-type` - Comma-separated types:
+* `--diagnostic-type` - One type (leave it out for every type):
   * `DISK_WRITES` - Excessive disk write patterns
   * `HANGS` - UI hang signatures
   * `LAUNCHES` - Launch failure signatures
@@ -229,11 +229,6 @@ asc performance diagnostics list \
   --build-id "BUILD_ID" \
   --limit 50 \
   --paginate
-
-# Filter by multiple types
-asc performance diagnostics list \
-  --build-id "BUILD_ID" \
-  --diagnostic-type "HANGS,DISK_WRITES"
 ```
 
 ### Get Diagnostic Logs

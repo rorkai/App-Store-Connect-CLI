@@ -317,6 +317,9 @@ func readMetadataKeywordsPushEntries(d *shared.Deps, path string) ([]metadataKey
 		if trimmedKeywords == "" {
 			return nil, fmt.Errorf("invalid entry for locale %q: keywords must not be empty", canonicalLocale)
 		}
+		if err := shared.RejectValueReference("keywords", trimmedKeywords); err != nil {
+			return nil, fmt.Errorf("invalid entry for locale %q: %w", canonicalLocale, err)
+		}
 		if err := shared.ValidateVersionLocalizationAttributes(asc.AppStoreVersionLocalizationAttributes{Keywords: trimmedKeywords}); err != nil {
 			return nil, fmt.Errorf("invalid entry for locale %q: %w", canonicalLocale, err)
 		}

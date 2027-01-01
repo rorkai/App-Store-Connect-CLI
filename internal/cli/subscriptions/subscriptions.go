@@ -33,9 +33,30 @@ func NewSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Manage subscription groups and subscriptions.",
 		LongHelp: `Manage subscription groups and subscriptions.
 
-Submitting a subscription version for review runs through the review command
+asc subscriptions setup creates a subscription with its group, localizations,
+price, availability, and review screenshot in one step. One by one, for a new
 group:
+  1. asc subscriptions groups create --app "APP_ID" --reference-name "Premium"
+  2. asc subscriptions groups versions create --group-id "GROUP_ID"
+  3. asc subscriptions groups versions localizations create --version-id "GROUP_VERSION_ID" --locale "en-US" --name "Premium"
+  4. asc subscriptions create --group-id "GROUP_ID" --reference-name "Monthly" --product-id "com.example.sub.monthly" --subscription-period ONE_MONTH
+  5. asc subscriptions versions create --subscription-id "SUB_ID"
+  6. asc subscriptions versions localizations create --version-id "SUBSCRIPTION_VERSION_ID" --locale "en-US" --name "Monthly" --description "All features"
+  7. asc subscriptions pricing availability edit --subscription-id "SUB_ID" --all-territories
+  8. asc subscriptions pricing equalize --subscription-id "SUB_ID" --base-price "4.99" --dry-run (then --confirm)
+  9. optional: asc subscriptions offers introductory create
+  10. asc subscriptions review screenshots create --subscription-id "SUB_ID" --file "./review.png"
+  11. asc validate subscriptions --app "APP_ID"
+When a version already exists, use the one that versions list shows instead of
+creating it. Then submit. Until the app has an approved subscription, a
+subscription goes to review with a new app version. This also adds the version
+of a group that is not approved; check the preview, then pass --confirm:
+  asc review submit --app "APP_ID" --version "1.2.3" --build-id "BUILD_ID" --subscription-id "SUB_ID" --dry-run
+After that, a review submission without an app version works too. Add the
+subscription version, and the version of a group that was never approved as
+subscriptionGroupVersions, then submit:
   asc review items add --submission "SUBMISSION_ID" --item-type subscriptionVersions --item-id "SUBSCRIPTION_VERSION_ID"
+  asc review submissions-submit --id "SUBMISSION_ID" --confirm
 
 Examples:
   asc subscriptions groups list --app "APP_ID"
@@ -43,7 +64,7 @@ Examples:
   asc subscriptions create --group-id "GROUP_ID" --reference-name "Monthly" --product-id "com.example.sub.monthly"
   asc subscriptions setup --app "APP_ID" --group-reference-name "Pro" --reference-name "Pro Monthly" --product-id "com.example.pro.monthly" --subscription-period ONE_MONTH --price "3.99" --price-territory "United States" --territories "US,Canada"
   asc subscriptions pricing summary --app "APP_ID"
-  asc subscriptions pricing prices set --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID"
+  asc subscriptions pricing prices set --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
   asc subscriptions offers offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "YYYY-MM-DD" --environment SANDBOX
   asc subscriptions offers win-back list --subscription-id "SUB_ID"
@@ -177,6 +198,14 @@ func newSubscriptionsGroupsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc subscriptions groups create [flags]",
 		ShortHelp:  "Create a subscription group.",
 		LongHelp: `Create a subscription group.
+
+The group also needs a localized name before review. Create a group version and
+its localization next:
+  asc subscriptions groups versions create --group-id "GROUP_ID"
+  asc subscriptions groups versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Premium"
+
+To create the group, its localized name, and a subscription in one step, use
+asc subscriptions setup.
 
 Examples:
   asc subscriptions groups create --app "APP_ID" --reference-name "Premium"`,
@@ -402,8 +431,8 @@ Examples:
 			if err := validateRelationshipLimit(d, "--versions-limit", *versionsLimit); err != nil {
 				return err
 			}
-			if id != "" && appFlag != "" {
-				return d.InvalidUsageError("--group-id and --app are mutually exclusive")
+			if id != "" {
+				resolvedAppID = ""
 			}
 			fieldValues, err := normalizeSelectionFlag(d, fs, *fields, "--fields", subscriptionFieldsList())
 			if err != nil {
@@ -448,6 +477,12 @@ Examples:
 					return fmt.Errorf("subscriptions list: %w", err)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
+			}
+
+			if appFlag != "" {
+				if _, err := requireSubscriptionSetupGroupInApp(requestCtx, d, client, appFlag, id); err != nil {
+					return fmt.Errorf("subscriptions list: %w", err)
+				}
 			}
 
 			withGroupIDRecovery := func(err error) error {
@@ -824,7 +859,7 @@ func newSubscriptionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	familySharable := fs.Bool("family-sharable", false, "Enable Family Sharing (cannot be undone)")
 	marketSettings := shared.OnceCSVFlag(fs, "market-settings", "", "Markets (comma-separated): APP_STORE, APPLE_SCHOOL, APPLE_BUSINESS")
 	shared.ReplacingListFlags(fs, "market-settings")
-	multiSeatStatus := fs.String("multi-seat-status", "", "Multi-seat status: ENABLED, DISABLED (Apple default: ENABLED)")
+	multiSeatStatus := fs.String("multi-seat-status", "", "Multi-seat status: ENABLED, DISABLED (read the current value with asc subscriptions view --id SUB_ID --fields multiSeatStatus)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -1244,6 +1279,9 @@ Examples:
 				}
 				if err != nil {
 					return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to resolve: %w", err))
+				}
+				if resp.Scheduled > 0 {
+					fmt.Fprintf(d.IO.ErrOut, "Note: --resolved shows today's prices; %d scheduled price(s), the first from %s, are left out. To see them, pass --include subscriptionPricePoint --paginate instead of --resolved.\n", resp.Scheduled, resp.FirstScheduled)
 				}
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
@@ -1706,10 +1744,10 @@ func newSubscriptionsPricesAddCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Set a subscription price.
 
 Examples:
+  asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID"
   asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID" --territory "United States"
   asc subscriptions prices add --subscription-id "SUB_ID" --tier 5 --territory "US"
-  asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France"
   asc subscriptions prices add --subscription-id "SUB_ID" --price "4.99" --territory "France" --force
   asc subscriptions prices add --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID" --territory "Norway" --plan-type MONTHLY --start-date "2026-03-01"
 
@@ -1726,6 +1764,11 @@ Use --additional-price-tiers with a JSON array of {"minQuantity": 10,
 in ascending quantity order, starting at 2 or more seats. Tiers require UPFRONT
 prices. Use [] to select a single-tier price. Changing an existing volume price
 requires this file so its removal is explicit. This flag cannot combine with --force.
+
+While a subscription has additional tiers, App Store Connect on the web may not
+show or manage its prices, or un-preserve them. Removing every additional tier
+brings that back. App Store customers can hold at most 100 seats, so only Apple
+Business Manager and Apple School Manager purchases reach tiers above that.
 
 --plan-type MONTHLY sets a Monthly with 12-Month Commitment price. It cannot be
 combined with --force, USA, or Singapore, and it needs MONTHLY plan availability.`,
@@ -1809,6 +1852,10 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 				}
 			}
 
+			if *refresh && pricePoint != "" {
+				fmt.Fprintln(d.IO.ErrOut, "Note: --refresh has no effect with --price-point; it reloads the prices that --tier and --price are looked up in.")
+			}
+
 			ctx = asc.WithNoRedirectReads(ctx)
 			client, err := d.Client()
 			if err != nil {
@@ -1833,9 +1880,7 @@ combined with --force, USA, or Singapore, and it needs MONTHLY plan availability
 				} else {
 					pricePoint, err = shared.ResolvePricePointByPrice(tiers, priceValue)
 					if err != nil {
-						if hint := closestSubscriptionPriceHint(tiers, priceValue, "", id, territoryID); hint != "" {
-							err = &shared.HintedError{Err: err, Hint: hint}
-						}
+						err = &shared.HintedError{Err: err, Hint: subscriptionPriceListHint("", id, territoryID)}
 					}
 				}
 				if err != nil {
@@ -1999,40 +2044,10 @@ func isApprovedInitialPriceConflict(err error) bool {
 	return strings.Contains(strings.ToLower(apiErr.Detail+" "+apiErr.Title+" "+err.Error()), "initial price")
 }
 
-func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, appArg, subscriptionID, territoryID string) string {
-	target, err := strconv.ParseFloat(strings.TrimSpace(priceValue), 64)
-	if err != nil || len(tiers) == 0 {
-		return ""
-	}
-	var below, above string
-	bestBelow, bestAbove := -1.0, -1.0
-	for _, tier := range tiers {
-		cp, parseErr := strconv.ParseFloat(strings.TrimSpace(tier.CustomerPrice), 64)
-		if parseErr != nil {
-			continue
-		}
-		if cp < target {
-			if diff := target - cp; bestBelow < 0 || diff < bestBelow {
-				bestBelow, below = diff, strings.TrimSpace(tier.CustomerPrice)
-			}
-		} else if cp > target {
-			if diff := cp - target; bestAbove < 0 || diff < bestAbove {
-				bestAbove, above = diff, strings.TrimSpace(tier.CustomerPrice)
-			}
-		}
-	}
-	var nearby []string
-	if below != "" {
-		nearby = append(nearby, below)
-	}
-	if above != "" {
-		nearby = append(nearby, above)
-	}
-	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list %s--subscription-id %q --territory %s --paginate", appArg, subscriptionID, territoryID)
-	if len(nearby) > 0 {
-		return fmt.Sprintf("Closest available prices in %s: %s. List all with `%s`.", territoryID, strings.Join(nearby, ", "), listCmd)
-	}
-	return fmt.Sprintf("List available prices with `%s`.", listCmd)
+// subscriptionPriceListHint names the command that lists a subscription's
+// prices; appArg is empty or "--app APP_ID ".
+func subscriptionPriceListHint(appArg, subscriptionID, territoryID string) string {
+	return fmt.Sprintf("List available prices with `asc subscriptions pricing price-points list %s--subscription-id %q --territory %s --paginate`.", appArg, subscriptionID, territoryID)
 }
 
 // NewSubscriptionsAvailabilityCommand returns the subscriptions pricing availability command group.
@@ -2055,7 +2070,7 @@ Examples:
   asc subscriptions pricing availability available-territories --availability-id "AVAILABILITY_ID"`,
 	},
 		newSubscriptionsAvailabilityViewCommand(d),
-		newSubscriptionsAvailabilityAvailableTerritoriesCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsAvailabilityAvailableTerritoriesCommand(d)),
 		newSubscriptionsAvailabilityEditCommand(d),
 	)
 }
@@ -2157,7 +2172,7 @@ func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, ty
 	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no availability configured yet; create it with: asc subscriptions pricing availability edit %s--subscription-id %s --territories \"USA\"\n", safeID, subscriptionAppArg(typedApp), safeID)
 	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf("%s: subscription %q has no availability configured", commandName, subscriptionID),
-		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --subscription-id SUBSCRIPTION_ID --territories USA, and with the same --app if you passed one.",
+		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --app APP_ID --subscription-id SUBSCRIPTION_ID --territories USA.",
 	)
 }
 

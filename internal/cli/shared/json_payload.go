@@ -59,7 +59,7 @@ func readJSONFilePayloadKind(path string, kind JSONPayloadKind) (json.RawMessage
 
 func readJSONStdinPayloadKind(stdin io.Reader, stdinTTY bool, kind JSONPayloadKind) (json.RawMessage, error) {
 	if stdinTTY {
-		return nil, fmt.Errorf("stdin is a terminal; pipe JSON to --file - or pass a file path")
+		return nil, fmt.Errorf("stdin is a terminal; pipe the JSON to it or pass a file path")
 	}
 	data, err := io.ReadAll(stdin)
 	if err != nil {

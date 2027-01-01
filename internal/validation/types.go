@@ -141,6 +141,7 @@ type Report struct {
 	VersionString         string        `json:"versionString,omitempty"`
 	VersionState          string        `json:"-"`
 	Platform              string        `json:"platform,omitempty"`
+	Valid                 bool          `json:"valid"`
 	Summary               Summary       `json:"summary"`
 	Remediation           Remediation   `json:"remediation"`
 	Checks                []CheckResult `json:"checks"`

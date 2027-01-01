@@ -421,14 +421,14 @@ equivalent to --include appStoreVersionSubmission.`,
 				switch parsed.Name {
 				case "version-id":
 					directIDRequested = true
-				case "app", "version", "platform":
+				case "version", "platform":
 					lookupRequested = true
 				}
 			})
 			if directIDRequested && lookupRequested {
-				return shared.WithDiagnostic(d.InvalidUsageError("--version-id cannot be combined with --app, --version, or --platform"), shared.DiagnosticConflictingInput, "--version-id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--version-id cannot be combined with --version or --platform"), shared.DiagnosticConflictingInput, "--version-id")
 			}
-			if trimmedID == "" && !lookupRequested {
+			if trimmedID == "" && !lookupRequested && !shared.FlagProvided(fs, "app") {
 				return d.RequiredFlag("--version-id")
 			}
 
@@ -481,6 +481,14 @@ equivalent to --include appStoreVersionSubmission.`,
 				trimmedID, _, err = shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(requestCtx, client, resolvedAppID, trimmedVersion, resolvedPlatform, "--version-id", shared.VersionAndPlatformRetryCommand)
 				if err != nil {
 					return fmt.Errorf("versions view: resolve version: %w", err)
+				}
+			} else if app := strings.TrimSpace(*appID); app != "" {
+				typedAppID, err := shared.ResolveAppIDWithExactLookup(requestCtx, client, app)
+				if err != nil {
+					return fmt.Errorf("versions view: %w", err)
+				}
+				if _, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, typedAppID, trimmedID, ""); err != nil {
+					return fmt.Errorf("versions view: %w", shared.WithAppStoreVersionIDRecovery(err))
 				}
 			}
 
@@ -1124,10 +1132,12 @@ func newVersionsDeleteCommand(d *shared.Deps) *ffcli.Command {
 		FlagSetName: "versions delete",
 		Name:        "delete",
 		ShortUsage:  "asc versions delete [flags]",
-		ShortHelp:   "Delete an app store version (only versions in PREPARE_FOR_SUBMISSION state).",
+		ShortHelp:   "Delete an app store version.",
 		LongHelp: `Delete an app store version.
 
-Only versions in PREPARE_FOR_SUBMISSION state can be deleted.
+App Store Connect may delete only an editable version of a platform that never
+had a build. To use another version number instead, rename the version with
+asc versions update --version-id VERSION_ID --version VERSION.
 
 Examples:
   asc versions delete --version-id "VERSION_ID" --confirm`,

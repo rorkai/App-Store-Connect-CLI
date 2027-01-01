@@ -100,6 +100,7 @@ type ApplyAction struct {
 	SkippedFields       []string `json:"skippedFields,omitempty"`
 	reconciledDuplicate bool
 	convertedFromCreate bool
+	nameTaken           bool
 }
 
 // PushPlanResult is the push dry-run output artifact.
@@ -298,7 +299,11 @@ Notes:
 				}
 				reportedErr := errors.New(message)
 				if err != nil {
-					reportedErr = shared.NewErrorWithCause(reportedErr, representativeMetadataMutationError(err))
+					cause := representativeMetadataMutationError(err)
+					if hint := nameTakenHint(result.Actions, opts.ReviewDir != ""); hint != "" && shared.IsAppNameTaken(cause) {
+						cause = &shared.HintedError{Err: cause, Hint: hint}
+					}
+					reportedErr = shared.NewErrorWithCause(reportedErr, cause)
 				}
 				return shared.NewReportedError(reportedErr)
 			}
@@ -397,6 +402,35 @@ func firstFailedMetadataActionReason(actions []ApplyAction) string {
 		reason += fmt.Sprintf(" (and %d more)", failed-1)
 	}
 	return ": " + reason
+}
+
+// nameTakenHint names each language whose app name another developer's app
+// uses, what happened to its other texts, and how to go on. approved says that
+// the push applies an approved plan, which no longer fits a changed file.
+func nameTakenHint(actions []ApplyAction, approved bool) string {
+	var names []string
+	removable := true
+	for _, action := range actions {
+		if !action.nameTaken {
+			continue
+		}
+		names = append(names, fmt.Sprintf("%q for %s", shared.SanitizeTerminal(action.DesiredFields["name"]), action.Locale))
+		// A file without any field is refused, and a new language needs a name.
+		removable = removable && action.Action == "update" && len(action.DesiredFields) > 1
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	change := `Change "name"`
+	if removable {
+		change = `Change "name", or remove it to keep the current one,`
+	}
+	again := "run the command again; it sends only what still differs"
+	if approved {
+		again = "make and approve a new plan with `asc metadata plan` and `asc metadata approve` before you apply it"
+	}
+	return fmt.Sprintf("Another developer's app already uses the name %s, so App Store Connect changed none of the app-info texts there; the actions on stdout show what else was changed. %s in the language's own file in app-info/ under --dir and %s. A language that uses app-info/default.json needs its own file with all its texts.",
+		strings.Join(names, ", "), change, again)
 }
 
 func representativeMetadataMutationError(err error) error {
@@ -964,6 +998,9 @@ func decodeStringFieldPatch(field string, raw json.RawMessage) (string, bool, er
 	}
 	if trimmed == "" {
 		return "", false, fmt.Errorf("field %q cannot be empty; omit the key to leave the remote value unchanged", field)
+	}
+	if err := shared.RejectValueReference(field, trimmed); err != nil {
+		return "", false, err
 	}
 	return trimmed, false, nil
 }
@@ -2034,6 +2071,7 @@ func failedMetadataAction(scope, locale, version, action, id string, desired map
 		LocalizationID: id,
 		Error:          err.Error(),
 		DesiredFields:  cloneStringMap(desired),
+		nameTaken:      scope == appInfoDirName && desired["name"] != "" && shared.IsAppNameTaken(err),
 	}
 }
 

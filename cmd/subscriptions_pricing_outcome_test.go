@@ -49,14 +49,12 @@ func runSubscriptionPricingCommand(t *testing.T, handler http.HandlerFunc, args 
 
 const equalizeTestPricePointUSA = "pp-usa"
 
-func serveEqualizePreflight(w http.ResponseWriter, req *http.Request, availableTerritories string) bool {
+func serveEqualizePreflight(w http.ResponseWriter, req *http.Request) bool {
 	switch {
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/subscriptionAvailability":
 		fmt.Fprint(w, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`)
-	case req.Method == http.MethodGet && req.URL.Path == "/v1/territories":
-		fmt.Fprint(w, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"}],"links":{}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionAvailabilities/avail-1/availableTerritories":
-		fmt.Fprint(w, availableTerritories)
+		fmt.Fprint(w, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"}],"links":{}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/pricePoints":
 		fmt.Fprint(w, `{"data":[{"type":"subscriptionPricePoints","id":"`+equalizeTestPricePointUSA+`","attributes":{"customerPrice":"0.99"}}],"links":{}}`)
 	default:
@@ -65,13 +63,11 @@ func serveEqualizePreflight(w http.ResponseWriter, req *http.Request, availableT
 	return true
 }
 
-const equalizeAllTerritoriesAvailable = `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"}],"links":{}}`
-
 func TestRunSubscriptionsPricingEqualizePartialFailureKeepsConflictCause(t *testing.T) {
 	run := runSubscriptionPricingCommand(
 		t, func(w http.ResponseWriter, req *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			if serveEqualizePreflight(w, req, equalizeAllTerritoriesAvailable) {
+			if serveEqualizePreflight(w, req) {
 				return
 			}
 			switch {
@@ -126,7 +122,7 @@ func TestRunSubscriptionsPricingEqualizeReadOnlyRefusalIsNotSuccess(t *testing.T
 	run := runSubscriptionPricingCommand(
 		t, func(w http.ResponseWriter, req *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			if serveEqualizePreflight(w, req, equalizeAllTerritoriesAvailable) {
+			if serveEqualizePreflight(w, req) {
 				return
 			}
 			price := func(territory, pricePoint string) string {
@@ -159,41 +155,11 @@ func TestRunSubscriptionsPricingEqualizeReadOnlyRefusalIsNotSuccess(t *testing.T
 	}
 }
 
-func TestRunSubscriptionsPricingEqualizeMissingAvailabilityIsStateNotReady(t *testing.T) {
-	run := runSubscriptionPricingCommand(
-		t, func(w http.ResponseWriter, req *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			if serveEqualizePreflight(w, req, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`) {
-				return
-			}
-			t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
-			w.WriteHeader(http.StatusInternalServerError)
-		},
-		"subscriptions", "pricing", "equalize",
-		"--subscription-id", "8000000001",
-		"--base-price", "0.99",
-		"--dry-run",
-	)
-
-	if run.exitCode != ExitError {
-		t.Fatalf("exit code = %d, want %d; stderr=%q", run.exitCode, ExitError, run.stderr)
-	}
-	if !strings.Contains(run.stderr, "Error: equalize: subscription availability is missing 1 equalized territory (CAN)") ||
-		!strings.Contains(run.stderr, "asc subscriptions pricing availability edit") {
-		t.Fatalf("stderr = %q, want missing territory guidance", run.stderr)
-	}
-	if run.context.OutcomeKind != telemetry.OutcomeExpectedNegative ||
-		run.context.DiagnosticCode != string(shared.DiagnosticStateNotReady) ||
-		run.context.FailureParameter != "--subscription-id" {
-		t.Fatalf("telemetry context = %+v, want expected_negative state_not_ready on --subscription-id", run.context)
-	}
-}
-
 func TestRunSubscriptionsPricingEqualizeUnknownBasePriceIsInvalidInput(t *testing.T) {
 	run := runSubscriptionPricingCommand(
 		t, func(w http.ResponseWriter, req *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			if serveEqualizePreflight(w, req, equalizeAllTerritoriesAvailable) {
+			if serveEqualizePreflight(w, req) {
 				return
 			}
 			t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
@@ -441,7 +407,7 @@ func TestRunSubscriptionsPricingMonthlyCommitmentEnablePriceChecksAreExpectedNeg
 			territories:   "Norway",
 			upfront:       map[string]string{"NOR": "120.00"},
 			pricePoint:    "10.49",
-			wantError:     "Error: subscriptions pricing monthly-commitment enable: resolve monthly price for NOR: no price point found matching price 10.00 in this territory",
+			wantError:     "Error: subscriptions pricing monthly-commitment enable: resolve monthly price for NOR: no price point found matching price 10.00 in this territory; closest prices: 10.49",
 			wantHint:      "Hint: List the prices Apple offers in NOR with `asc subscriptions pricing price-points list --subscription-id \"8000000001\" --territory NOR --paginate --min-price 10.00 --max-price 15.00` and pass one of them as --price.",
 			wantCode:      shared.DiagnosticInvalidInput,
 			wantParameter: "--price",
@@ -469,7 +435,7 @@ func TestRunSubscriptionsPricingMonthlyCommitmentEnablePriceChecksAreExpectedNeg
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/planAvailabilities":
 					fmt.Fprint(w, `{"data":[]}`)
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/pricePoints":
-					fmt.Fprint(w, `{"data":[{"type":"subscriptionPricePoints","id":"pp-monthly","attributes":{"customerPrice":"`+test.pricePoint+`"}}],"links":{}}`)
+					fmt.Fprint(w, `{"data":[{"type":"subscriptionPricePoints","id":"pp-too-low","attributes":{"customerPrice":"9.99"}},{"type":"subscriptionPricePoints","id":"pp-monthly","attributes":{"customerPrice":"`+test.pricePoint+`"}}],"links":{}}`)
 				default:
 					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
 					w.WriteHeader(http.StatusInternalServerError)

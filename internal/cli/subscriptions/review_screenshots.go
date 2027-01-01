@@ -128,6 +128,8 @@ func newSubscriptionsReviewScreenshotsCreateCommand(d *shared.Deps) *ffcli.Comma
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
 	filePath := fs.String("file", "", "Path to review screenshot file")
+	replace := fs.Bool("replace", false, "Delete a different existing review screenshot first (requires --confirm)")
+	confirm := fs.Bool("confirm", false, "Confirm the deletion performed by --replace (required with --replace)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -135,6 +137,11 @@ func newSubscriptionsReviewScreenshotsCreateCommand(d *shared.Deps) *ffcli.Comma
 		ShortUsage: "asc subscriptions review-screenshots create [flags]",
 		ShortHelp:  "Upload a review screenshot for a subscription.",
 		LongHelp: `Upload a review screenshot for a subscription.
+
+The screenshot shows App Review what is being sold. It is used for review only
+and is not displayed on the App Store. The promotional image that customers can
+see is a different picture; upload that with
+asc subscriptions versions images upload.
 
 The file must be a PNG or JPEG named .png, .jpg, or .jpeg; any other file,
 and an image far below the App Store screenshot sizes of its shape, is
@@ -145,8 +152,13 @@ does not fully decode. App Store Connect may still reject such an image at
 delivery; if it does, delete the failed screenshot and upload a corrected file:
   asc subscriptions review-screenshots delete --screenshot-id "SHOT_ID" --confirm
 
+A subscription has one review screenshot. --replace --confirm checks the file,
+deletes an existing screenshot that differs from it, and uploads the file.
+Nothing changes when the same screenshot is already there.
+
 Examples:
-  asc subscriptions review-screenshots create --subscription-id "SUB_ID" --file "./screenshot.png"`,
+  asc subscriptions review-screenshots create --subscription-id "SUB_ID" --file "./screenshot.png"
+  asc subscriptions review-screenshots create --subscription-id "SUB_ID" --file "./screenshot.png" --replace --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -158,6 +170,9 @@ Examples:
 			pathValue := strings.TrimSpace(*filePath)
 			if pathValue == "" {
 				return d.RequiredFlag("--file")
+			}
+			if err := d.RequireReviewScreenshotReplaceConfirm(*replace, *confirm); err != nil {
+				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)
@@ -190,9 +205,21 @@ Examples:
 				return err
 			}
 
+			deletedID := ""
+			if *replace {
+				deletedID, err = deleteOtherSubscriptionReviewScreenshot(ctx, d, client, id, subscriptionReviewScreenshotTarget{FileName: info.Name(), FileSize: info.Size(), Checksum: checksum.Hash})
+				if err != nil {
+					return fmt.Errorf("subscriptions review-screenshots create: %w", err)
+				}
+			}
+
 			finalResp, err := createOrResumeSubscriptionReviewScreenshot(ctx, d, client, id, snapshot, info, checksum.Hash)
 			if err != nil {
-				return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("subscriptions review-screenshots create: %w", err), snapshot, info.Size())
+				err = shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("subscriptions review-screenshots create: %w", err), snapshot, info.Size())
+				if deletedID != "" {
+					err = d.AfterDeletedReviewScreenshot(deletedID, err)
+				}
+				return err
 			}
 
 			return d.PrintOutput(finalResp, *output.Output, *output.Pretty)
@@ -273,19 +300,21 @@ Examples:
 		IDFlag:  "screenshot-id",
 		IDUsage: "Review screenshot ID",
 		IDType:  "subscriptionAppStoreReviewScreenshots",
-		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			err := client.DeleteSubscriptionAppStoreReviewScreenshot(ctx, id)
-			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.MEDIA_ASSET_DELETE_NOT_ALLOWED") {
-				return subscriptionReviewScreenshotDeleteRefused(ctx, client, id, err)
-			}
-			return err
-		},
+		Delete:  deleteSubscriptionReviewScreenshot,
 		Result: func(id string) any {
 			return &asc.AssetDeleteResult{ID: id, Deleted: true}
 		},
 	})
 	shared.BindFlagAlias(command.FlagSet, "id", "screenshot-id")
 	return command
+}
+
+func deleteSubscriptionReviewScreenshot(ctx context.Context, client *asc.Client, id string) error {
+	err := client.DeleteSubscriptionAppStoreReviewScreenshot(ctx, id)
+	if apiErr, ok := errors.AsType[*asc.APIError](err); ok && slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.MEDIA_ASSET_DELETE_NOT_ALLOWED") {
+		return subscriptionReviewScreenshotDeleteRefused(ctx, client, id, err)
+	}
+	return err
 }
 
 const (
@@ -369,6 +398,6 @@ func reportSubscriptionReviewScreenshotNotConfigured(d *shared.Deps, commandName
 	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no App Store review screenshot yet; upload one with: asc subscriptions review screenshots create %s--subscription-id %s --file \"./screenshot.png\"\n", safeID, subscriptionAppArg(app), safeID)
 	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf("%s: subscription %q has no App Store review screenshot", commandName, subscriptionID),
-		"This subscription has no App Store review screenshot yet. Upload one with asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file SCREENSHOT_PATH.",
+		"This subscription has no App Store review screenshot yet. Upload one with asc subscriptions review screenshots create --app APP_ID --subscription-id SUBSCRIPTION_ID --file SCREENSHOT_PATH.",
 	)
 }

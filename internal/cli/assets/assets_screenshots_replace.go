@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -144,7 +145,7 @@ func verifiedReplacementSet[T any](ctx context.Context, cfg screenshotUploadConf
 	return findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
 }
 
-func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig[T], setID string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+func replacementMembership[T any](ctx context.Context, cfg screenshotUploadConfig[T], setID string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
 	set, err := verifiedReplacementSet(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
@@ -152,10 +153,56 @@ func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig
 	if set.ID != setID {
 		return nil, nil, screenshotStateConflict(errors.New("replacement screenshot set no longer belongs to the selected localization and device"))
 	}
-	return readScreenshotInventory(ctx, cfg.Client, setID, cfg.RequestContext)
+	return readScreenshotMembership(ctx, cfg.Client, setID, cfg.RequestContext)
+}
+
+// replacementInventory also reads the source checksums that the list left out.
+func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig[T], setID string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+	items, order, err := replacementMembership(ctx, cfg, setID)
+	if err != nil {
+		return items, order, err
+	}
+	return items, order, fillScreenshotChecksums(ctx, cfg.Client, items, cfg.RequestContext)
 }
 
 func readScreenshotInventory(ctx context.Context, client *asc.Client, setID string, requestContext asc.RequestContextFunc) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+	items, order, err := readScreenshotMembership(ctx, client, setID, requestContext)
+	if err != nil {
+		return items, order, err
+	}
+	return items, order, fillScreenshotChecksums(ctx, client, items, requestContext)
+}
+
+// fillScreenshotChecksums reads each finished screenshot that the list shows
+// without a source checksum, because the screenshot itself can have one.
+func fillScreenshotChecksums(ctx context.Context, client *asc.Client, items []asc.Resource[asc.AppScreenshotAttributes], requestContext asc.RequestContextFunc) error {
+	for index, item := range items {
+		if !screenshotHasNoChecksum(item) {
+			continue
+		}
+		requestCtx, cancel := requestContext(ctx)
+		screenshot, err := client.GetAppScreenshot(requestCtx, item.ID)
+		cancel()
+		if asc.IsNotFound(err) {
+			continue // a deleted screenshot can stay listed for a while
+		}
+		if err != nil {
+			return err
+		}
+		if state := screenshot.Data.Attributes.AssetDeliveryState; screenshot.Data.ID != item.ID || state == nil || state.State != "COMPLETE" {
+			return screenshotStateConflict(fmt.Errorf("screenshot %s is COMPLETE in the set but reads differently on its own; inspect it before retrying", item.ID))
+		}
+		items[index].Attributes.SourceFileChecksum = screenshot.Data.Attributes.SourceFileChecksum
+	}
+	return nil
+}
+
+func screenshotHasNoChecksum(item asc.Resource[asc.AppScreenshotAttributes]) bool {
+	state := item.Attributes.AssetDeliveryState
+	return state != nil && state.State == "COMPLETE" && strings.TrimSpace(item.Attributes.SourceFileChecksum) == ""
+}
+
+func readScreenshotMembership(ctx context.Context, client *asc.Client, setID string, requestContext asc.RequestContextFunc) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
 	response, err := getScopedAppScreenshots(ctx, client, setID, requestContext)
 	if err != nil {
 		return nil, nil, err
@@ -259,6 +306,17 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	var order []string
 	if set.ID != "" {
 		existing, order, err = readScreenshotInventory(ctx, cfg.Client, set.ID, cfg.RequestContext)
+		for range screenshotListedTwiceReads {
+			if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || previous != nil || !screenshotListedTwice(existing, plan.Checksums) {
+				break
+			}
+			if err = waitToReadScreenshotsAgain(ctx, cfg.Deps); err == nil {
+				existing, order, err = readScreenshotInventory(ctx, cfg.Client, set.ID, cfg.RequestContext)
+			}
+		}
+		if err == nil {
+			err = unclearScreenshotTwin(existing, plan.Checksums)
+		}
 		if err != nil {
 			return asc.AppScreenshotUploadResult{}, err
 		}
@@ -325,6 +383,12 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return previous.blockedResume(artifactPath, item.Attributes.FileName, err)
 		}
 		checksum, valid := replacementChecksum(item.Attributes.SourceFileChecksum)
+		if previous == nil && state == "COMPLETE" && checksum == "" {
+			// App Store Connect has no source checksum for some finished
+			// screenshots, so this one matches no local file and is replaced.
+			verified = append(verified, item)
+			continue
+		}
 		if !valid || state != "COMPLETE" {
 			return asc.AppScreenshotUploadResult{}, screenshotReplacementNotReady(fmt.Errorf("cannot verify screenshot %s: replacement requires COMPLETE assets with source checksums; finish or inspect the existing upload first", item.ID))
 		}
@@ -441,13 +505,16 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		if err != nil {
 			return finish(err)
 		}
+		if err := unclearScreenshotTwin(current, plan.Checksums); err != nil {
+			return finish(err)
+		}
 		if !sameReplacementInventory(existing, current) || !sameAssetIDOrder(order, currentOrder) {
 			return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement deletion; inspect it before retrying")))
 		}
 	}
 	for len(plan.Remove) > 0 {
 		item := plan.Remove[0]
-		if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.AssetID); err != nil {
+		if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.AssetID); err != nil && !asc.IsNotFound(err) {
 			removalFailure.FailedPhase = "delete"
 			removalFailure.FileName = item.FileName
 			return finish(err)
@@ -472,8 +539,19 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	desired := orderAssetIDsForLocalFiles(nil, cfg.Files, kept, progress.Results)
 	progress.OrderedIDs = desired
 	inventory, current, err := replacementInventory(uploadCtx, cfg, set.ID)
+	for range screenshotListedTwiceReads {
+		if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || err == nil && len(current) <= len(desired) || !screenshotListedTwice(inventory, plan.Checksums) {
+			break
+		}
+		if err = waitToReadScreenshotsAgain(uploadCtx, cfg.Deps); err == nil {
+			inventory, current, err = replacementInventory(uploadCtx, cfg, set.ID)
+		}
+	}
 	if err != nil {
 		return finish(err)
+	}
+	if extra := screenshotsListedTwice(inventory, desired); len(extra) > 0 {
+		return finish(screenshotStateConflict(fmt.Errorf("the set lists one picture under several IDs: %s", strings.Join(extra, "; "))))
 	}
 	if len(current) != len(desired) {
 		return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement ordering")))
@@ -505,6 +583,80 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		return finish(progress.failUndelivered(inventory))
 	}
 	return finish(nil)
+}
+
+// One picture may be listed under two IDs for a while, so a replacement reads
+// the set again before it reports copies.
+const (
+	screenshotListedTwiceReads = 3
+	screenshotListedTwiceDelay = 5 * time.Second
+)
+
+func waitToReadScreenshotsAgain(ctx context.Context, d *shared.Deps) error {
+	select {
+	case <-d.After(screenshotListedTwiceDelay):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// screenshotListedTwice reports whether two screenshots match one local file. A
+// second one without a source checksum is recognized by its file name.
+func screenshotListedTwice(inventory []asc.Resource[asc.AppScreenshotAttributes], localChecksums map[string]string) bool {
+	seen := make(map[string]bool, len(localChecksums))
+	for _, checksum := range localChecksums {
+		seen[strings.ToLower(checksum)] = false
+	}
+	for _, item := range inventory {
+		checksum := strings.ToLower(strings.TrimSpace(item.Attributes.SourceFileChecksum))
+		found, local := seen[checksum]
+		if found {
+			return true
+		}
+		if local {
+			seen[checksum] = true
+		}
+	}
+	return unclearScreenshotTwin(inventory, localChecksums) != nil
+}
+
+// unclearScreenshotTwin refuses a screenshot without a source checksum that has
+// the file name of one that matches a local file. Both IDs may stand for one
+// picture, so deleting the first could delete the one to keep.
+func unclearScreenshotTwin(inventory []asc.Resource[asc.AppScreenshotAttributes], localChecksums map[string]string) error {
+	matches := make(map[string]string)
+	for _, item := range inventory {
+		for _, checksum := range localChecksums {
+			if strings.EqualFold(checksum, strings.TrimSpace(item.Attributes.SourceFileChecksum)) {
+				matches[item.Attributes.FileName] = item.ID
+			}
+		}
+	}
+	for _, item := range inventory {
+		if own := matches[item.Attributes.FileName]; own != "" && screenshotHasNoChecksum(item) {
+			return screenshotStateConflict(fmt.Errorf("the set lists %q as %q and %q, and the second has no source checksum, so both may be one picture; list the set again later, and if both stay, delete %q by hand and check the set before retrying", item.Attributes.FileName, own, item.ID, item.ID))
+		}
+	}
+	return nil
+}
+
+// screenshotsListedTwice names each screenshot that is not in desired but has
+// the file name and checksum of one that is, together with that one.
+func screenshotsListedTwice(inventory []asc.Resource[asc.AppScreenshotAttributes], desired []string) []string {
+	var listed []string
+	for _, item := range inventory {
+		if slices.Contains(desired, item.ID) || strings.TrimSpace(item.Attributes.SourceFileChecksum) == "" {
+			continue
+		}
+		for _, own := range inventory {
+			if slices.Contains(desired, own.ID) && own.Attributes.FileName == item.Attributes.FileName && strings.EqualFold(own.Attributes.SourceFileChecksum, item.Attributes.SourceFileChecksum) {
+				listed = append(listed, fmt.Sprintf("%q as %q and %q", item.Attributes.FileName, own.ID, item.ID))
+				break
+			}
+		}
+	}
+	return listed
 }
 
 // failUndelivered moves uploaded screenshots that App Store Connect has since

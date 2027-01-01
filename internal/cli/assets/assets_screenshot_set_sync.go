@@ -66,12 +66,20 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 	var order []string
 	if set.ID != "" {
 		existing, order, err = replacementInventory(ctx, cfg, set.ID)
+		if err == nil {
+			err = unclearScreenshotTwin(existing, checksums)
+		}
 		if err != nil {
 			return zero, err
 		}
 	}
 	for i, item := range existing {
 		checksum, valid := replacementChecksum(item.Attributes.SourceFileChecksum)
+		if checksum == "" && item.Attributes.AssetDeliveryState != nil && item.Attributes.AssetDeliveryState.State == "COMPLETE" {
+			// Without a source checksum it matches no local file and is replaced.
+			existing[i].Attributes.SourceFileChecksum = ""
+			continue
+		}
 		if !valid || item.Attributes.AssetDeliveryState == nil || item.Attributes.AssetDeliveryState.State != "COMPLETE" {
 			return zero, syncRecovery(screenshotStateNotReady(fmt.Errorf("cannot verify screenshot %s: incremental sync requires COMPLETE assets with source checksums; inspect the set before retrying", item.ID)))
 		}
@@ -135,6 +143,9 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 		if err != nil {
 			return finish(err)
 		}
+		if err := unclearScreenshotTwin(current, checksums); err != nil {
+			return finish(syncRecovery(err))
+		}
 		if !sameReplacementInventory(existing, current) || !sameAssetIDOrder(order, currentOrder) {
 			return finish(syncRecovery(screenshotStateConflict(errors.New("screenshot set changed before incremental deletion; preview a fresh sync"))))
 		}
@@ -142,7 +153,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 	expected := append([]asc.Resource[asc.AppScreenshotAttributes]{}, existing...)
 	deleteAssets := func(items []asc.Resource[asc.AppScreenshotAttributes]) error {
 		for _, item := range items {
-			if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.ID); err != nil {
+			if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.ID); err != nil && !asc.IsNotFound(err) {
 				return err
 			}
 			results = append(results, asc.AssetUploadResultItem{AssetID: item.ID, FileName: item.Attributes.FileName, State: "deleted"})

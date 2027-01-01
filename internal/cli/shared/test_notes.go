@@ -20,6 +20,8 @@ import (
 // UpsertBetaBuildLocalizationOptions carries caller context for a What to Test
 // write.
 type UpsertBetaBuildLocalizationOptions struct {
+	// KeepExisting refuses to replace other notes that the language already has.
+	KeepExisting bool
 	// AppID identifies the build's app. When empty, the app is resolved from
 	// the build so the locale's TestFlight app localization can be ensured.
 	AppID string
@@ -249,6 +251,9 @@ func UpsertBetaBuildLocalization(ctx context.Context, client *asc.Client, buildI
 				return &asc.BetaBuildLocalizationResponse{Data: localization}, nil
 			}
 
+			if opts.KeepExisting && strings.TrimSpace(localization.Attributes.WhatsNew) != "" {
+				return nil, errors.New("the build got other notes in the meantime, and they were kept")
+			}
 			foundLocale = true
 			localizationID = strings.TrimSpace(localization.ID)
 			break

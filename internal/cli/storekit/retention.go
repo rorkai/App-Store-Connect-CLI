@@ -85,7 +85,7 @@ func imagesUploadCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("storekit retention-messaging images upload", flag.ExitOnError)
 	imageID := fs.String("image-id", "", "Client-generated image UUID")
 	file := fs.String("file", "", "Path to a PNG image")
-	size := fs.String("image-size", string(storekitapi.ImageSizeFull), "Image size: FULL_SIZE or BULLET_POINT")
+	size := fs.String("image-size", string(storekitapi.ImageSizeFull), "Image size: FULL_SIZE, UNIVERSAL_ASSET, or BULLET_POINT")
 	common := bindCommonFlags(fs)
 	output := d.BindOutputFlags(fs)
 	return leafCommand(d, "upload", "asc storekit retention-messaging images upload --image-id UUID --file IMAGE.png --environment ENV [flags]", "Upload a PNG retention image.", fs, func(ctx context.Context, args []string) error {
@@ -99,8 +99,8 @@ func imagesUploadCommand(d *shared.Deps) *ffcli.Command {
 			return err
 		}
 		imageSize := storekitapi.ImageSize(strings.ToUpper(strings.TrimSpace(*size)))
-		if imageSize != storekitapi.ImageSizeFull && imageSize != storekitapi.ImageSizeBulletPoint {
-			return d.InvalidUsageError("--image-size must be one of: FULL_SIZE, BULLET_POINT")
+		if imageSize != storekitapi.ImageSizeFull && imageSize != storekitapi.ImageSizeUniversalAsset && imageSize != storekitapi.ImageSizeBulletPoint {
+			return d.InvalidUsageError("--image-size must be one of: FULL_SIZE, UNIVERSAL_ASSET, BULLET_POINT")
 		}
 		data, err := readPNG(*file, imageSize)
 		if err != nil {
@@ -648,6 +648,10 @@ func validateImageDimensions(width, height int, size storekitapi.ImageSize) erro
 	case storekitapi.ImageSizeFull:
 		if width != 3840 || height < 160 || height > 2160 {
 			return fmt.Errorf("--file must be 3840 pixels wide and 160-2160 pixels high for FULL_SIZE (got %dx%d)", width, height)
+		}
+	case storekitapi.ImageSizeUniversalAsset:
+		if width != 5244 || height != 2950 {
+			return fmt.Errorf("--file must be 5244x2950 pixels for UNIVERSAL_ASSET (got %dx%d)", width, height)
 		}
 	case storekitapi.ImageSizeBulletPoint:
 		if width != 1024 || height != 1024 {

@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"bytes"
+	"crypto/md5"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -14,12 +15,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 var (
@@ -545,6 +548,77 @@ func TestSubscriptionsSetupRechecksReviewScreenshotReplacedAfterValidation(t *te
 	}
 	if want := fmt.Sprintf("review screenshot %q is JPEG data but has a .png extension", path); !strings.Contains(err.Error(), want) {
 		t.Fatalf("error %q does not contain %q", err.Error(), want)
+	}
+}
+
+func TestReviewScreenshotCreateReplace(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	path := filepath.Join(t.TempDir(), "review.png")
+	writeReviewScreenshotPNG(t, path)
+	checksum := fmt.Sprintf("%x", md5.Sum(reviewScreenshotPNG(t)))
+	products := []struct {
+		name     string
+		command  []string
+		flag     string
+		readPath string
+		resource string
+	}{
+		{"iap", []string{"iap", "review-screenshots"}, "--iap-id", "/v2/inAppPurchases/123/appStoreReviewScreenshot", "inAppPurchaseAppStoreReviewScreenshots"},
+		{"subscriptions", []string{"subscriptions", "review", "screenshots"}, "--subscription-id", "/v1/subscriptions/123/appStoreReviewScreenshot", "subscriptionAppStoreReviewScreenshots"},
+	}
+	for _, product := range products {
+		for _, test := range []struct {
+			name, remoteChecksum string
+			options              []string
+			wantWrites           []string
+			wantErr              bool
+			wantStderr           string
+		}{
+			{name: "different", remoteChecksum: strings.Repeat("a", 32), options: []string{"--replace", "--confirm"}, wantWrites: []string{"DELETE /v1/" + product.resource + "/old", "POST /v1/" + product.resource}, wantErr: true, wantStderr: `Note: the previous review screenshot "old" was deleted.`},
+			{name: "same", remoteChecksum: checksum, options: []string{"--replace", "--confirm"}},
+			{name: "unconfirmed", remoteChecksum: strings.Repeat("a", 32), options: []string{"--replace"}, wantErr: true, wantStderr: "--confirm is required"},
+		} {
+			t.Run(product.name+"/"+test.name, func(t *testing.T) {
+				var writes []string
+				deleted := false
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					switch {
+					case req.Method == http.MethodGet && !deleted && (req.URL.Path == product.readPath || req.URL.Path == "/v1/"+product.resource+"/old"):
+						_, _ = fmt.Fprintf(w, `{"data":{"type":%q,"id":"old","attributes":{"fileName":"old.png","fileSize":1,"sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}}`, product.resource, test.remoteChecksum)
+					case req.Method == http.MethodGet && req.URL.Path == product.readPath:
+						w.WriteHeader(http.StatusNotFound)
+						_, _ = io.WriteString(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`)
+					case req.Method == http.MethodDelete:
+						writes = append(writes, req.Method+" "+req.URL.Path)
+						deleted = true
+						w.WriteHeader(http.StatusNoContent)
+					case req.Method == http.MethodPost:
+						writes = append(writes, req.Method+" "+req.URL.Path)
+						w.WriteHeader(http.StatusUnprocessableEntity)
+						_, _ = io.WriteString(w, `{"errors":[{"status":"422","code":"REFUSED","title":"Refused"}]}`)
+					default:
+						t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+						w.WriteHeader(http.StatusNotFound)
+					}
+				}))
+				t.Cleanup(server.Close)
+				args := slices.Concat(product.command, []string{"create", product.flag, "123", "--file", path, "--output", "json"}, test.options)
+				_, stderr, err := runRootWithDeps(t, stubServerClient(t, server), args...)
+				if (err != nil) != test.wantErr {
+					t.Fatalf("error = %v, want error %t; stderr = %q", err, test.wantErr, stderr)
+				}
+				if hint := shared.JSONRecoveryHint(err); len(writes) > 0 && !strings.Contains(hint, "previous review screenshot was already deleted") {
+					t.Fatalf("JSON hint = %q, want the deletion", hint)
+				}
+				if !slices.Equal(writes, test.wantWrites) {
+					t.Fatalf("writes = %v, want %v", writes, test.wantWrites)
+				}
+				if !strings.Contains(stderr, test.wantStderr) {
+					t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+				}
+			})
+		}
 	}
 }
 

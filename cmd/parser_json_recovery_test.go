@@ -32,6 +32,7 @@ func TestRunParserJSONRecovery(t *testing.T) {
 		want       []string
 	}{
 		{"curated child", "unknown_command", []string{"apps", "find"}, []string{"asc apps list --name NAME"}},
+		{"note without a command", "unknown_command", []string{"vendor-number"}, []string{"Payments and Financial Reports", "asc --help"}},
 		{"unknown entitlement key", "invalid_input", []string{"bundle-ids", "capabilities", "reconcile", "plan", "--bundle", "BUNDLE_1", "--entitlements", entitlements}, []string{"--ignore-unknown"}},
 		{"raw API unknown operation", "invalid_input", []string{"api", "GET", "/v1/privateFixtureValues"}, []string{"asc schema QUERY", "--allow-unknown-path"}},
 		{"raw API undocumented query", "invalid_input", []string{"api", "GET", "/v1/apps", "--query", private + "=1"}, []string{`asc schema "METHOD PATH"`}},

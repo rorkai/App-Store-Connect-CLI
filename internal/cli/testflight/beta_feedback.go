@@ -183,6 +183,9 @@ func newTestFlightCrashesLogCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Fetch a crash log by submission ID or crash log ID.",
 		LongHelp: `Fetch a crash log by submission ID or crash log ID.
 
+Apple may remove the log of an old crash report while the report itself stays.
+Save the logs you want to keep.
+
 Examples:
   asc testflight crashes log --submission-id "SUBMISSION_ID"
   asc testflight crashes log --crash-log-id "CRASH_LOG_ID"`,

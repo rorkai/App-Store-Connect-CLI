@@ -31,7 +31,7 @@ func newSubscriptionsPricingPriceTiersCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:   "List and equalize subscription quantity price tiers.",
 	},
 		newSubscriptionsPriceTiersListCommand(d),
-		newSubscriptionsPriceTiersEqualizeCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPriceTiersEqualizeCommand(d)),
 	)
 }
 

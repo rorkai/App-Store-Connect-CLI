@@ -46,6 +46,12 @@ func withAttachBuildConflictHint(ctx context.Context, client *asc.Client, versio
 		state = strings.TrimSpace(attrs.AppStoreState)
 	}
 	if state != "" && !slices.Contains(attachBuildEditableStates, state) {
+		if state == "PENDING_DEVELOPER_RELEASE" {
+			return shared.WithRecoveryHints(attachErr, fmt.Sprintf(
+				"Version %s (%s) is approved and waiting for release, so its build cannot change. %s",
+				attrs.VersionString, attrs.Platform, shared.CancelApprovedReleaseAdvice,
+			), "The version is approved and waiting for release, so its build cannot change. "+shared.CancelApprovedReleaseAdvice)
+		}
 		return shared.WithRecoveryHints(attachErr, fmt.Sprintf(
 			"Version %s (%s) is %s, and App Store Connect changes a version's build only while it is %s. To change the build of a version in review, cancel its review submission first (find it with `asc review submissions-list --app APP_ID`, then `asc review submissions-cancel --id SUBMISSION_ID --confirm`).",
 			attrs.VersionString, attrs.Platform, state, strings.Join(attachBuildEditableStates, ", "),

@@ -34,6 +34,7 @@ func ValidateTestFlight(input TestFlightInput, strict bool) TestFlightReport {
 		AppID:        input.AppID,
 		BuildID:      input.BuildID,
 		BuildVersion: buildVersion,
+		Valid:        summary.Blocking == 0,
 		Summary:      summary,
 		Checks:       checks,
 		Strict:       strict,

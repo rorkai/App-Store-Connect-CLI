@@ -5,13 +5,20 @@ import (
 	"flag"
 	"strings"
 
+	"github.com/peterbourgon/ff/v3/ffcli"
+
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const subscriptionLookupAppUsage = "App Store Connect app ID (or ASC_APP_ID env; required when --subscription-id uses a product ID or name)"
 
-const subscriptionIDNotFoundHint = "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id."
+const subscriptionIDNotFoundHint = "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id. If it is a product ID of nine or more digits, add --app APP_ID: without it the number can be read as an ID."
+
+// withSubscriptionIDRecovery explains --subscription-id when a read answers that the ID does not exist.
+func withSubscriptionIDRecovery(cmd *ffcli.Command) *ffcli.Command {
+	return shared.WithParentIDRecovery(cmd, "subscriptions", "subscription-id", subscriptionIDNotFoundHint)
+}
 
 func addSubscriptionLookupAppFlag(fs *flag.FlagSet) *string {
 	return fs.String("app", "", subscriptionLookupAppUsage)

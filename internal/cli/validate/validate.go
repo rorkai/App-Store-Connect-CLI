@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -63,6 +64,7 @@ This is the canonical command for App Store submission readiness.
 Use it instead of ` + "`asc submit preflight`" + `.
 
 The default validate response includes an ordered remediation plan, so the first step is the next thing to fix.
+In JSON, valid is true when no check blocks and the command exits 0.
 
 Placeholder checks preserve shorter Lorem Ipsum product wording and ordinary
 localized TODO copy without marker punctuation; only template-like residue is
@@ -226,7 +228,11 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 			if !ok {
 				code = shared.DiagnosticInvalidInput
 			}
-			return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("validate: --ipa: %w", loadErr)), code, "--ipa")
+			err := fmt.Errorf("validate: --ipa: %w", loadErr)
+			if errors.Is(loadErr, os.ErrNotExist) {
+				err = shared.NewErrorWithCause(fmt.Errorf("validate: --ipa file not found: %q", opts.IPAPath), loadErr)
+			}
+			return shared.WithDiagnostic(shared.NewValidationError(err), code, "--ipa")
 		}
 		localIPA = loaded
 	}

@@ -478,6 +478,7 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 			}
 			report.Checks = append(report.Checks, urlChecks...)
 			report.Summary = validation.SummarizeChecks(report.Checks, opts.Strict)
+			report.Valid = report.Summary.Blocking == 0
 			report.Remediation = validation.BuildRemediation(report.Checks, opts.Strict)
 		}
 	}

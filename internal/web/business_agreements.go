@@ -198,6 +198,10 @@ func (c *Client) AcceptBusinessAgreement(ctx context.Context, configID string) (
 		if errors.Is(err, readonly.ErrRefused) || errors.Is(err, ErrRequestNotSent) {
 			return nil, err
 		}
+		// A session broker that refuses the acceptance never sends it to Apple.
+		if refusal, ok := errors.AsType[*BrokerError](err); ok && refusal.BrokerRefusedRequest() {
+			return nil, err
+		}
 		var apiErr *APIError
 		if errors.As(err, &apiErr) {
 			if apiErr.Status == http.StatusUnauthorized && slices.Contains(extractServiceErrorCodes(apiErr.rawResponseBody()), "NOT_AUTHORIZED.FRESH_2FA_REQUIRED") {

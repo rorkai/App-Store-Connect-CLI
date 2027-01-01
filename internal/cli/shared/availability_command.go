@@ -609,6 +609,45 @@ func refuseUnconfirmedRemovalFromSale(ctx context.Context, client *asc.Client, r
 		"See the live listings with asc pricing availability platforms --app APP_ID. To take the app off sale everywhere, use asc pricing availability remove-from-sale --app APP_ID --confirm, which asks for --all-platforms when more than one platform is live. To keep it on sale, leave at least one territory on sale.")
 }
 
+// RefuseTerritoryRemovalEndingSales applies the check of pricing availability
+// edit to a command that makes one territory availability unavailable by ID.
+func RefuseTerritoryRemovalEndingSales(ctx context.Context, client *asc.Client, territoryAvailabilityID, errorPrefix string) error {
+	appID, territoryID := asc.ParseTerritoryAvailabilityID(territoryAvailabilityID)
+	if appID == "" || territoryID == "" {
+		return availabilityPreflightError(
+			fmt.Errorf("%s: cannot tell which app and territory %q belongs to, so whether the app would still be on sale could not be checked; nothing was changed", errorPrefix, territoryAvailabilityID),
+			DiagnosticInvalidInput, "--territory-availability",
+			"Name the app and territory instead: asc pricing availability edit --app APP_ID --territory TERRITORY --available false")
+	}
+	availability, err := client.GetAppAvailabilityV2(ctx, appID)
+	if err != nil {
+		return fmt.Errorf("%s: read the availability of app %s: %w", errorPrefix, appID, err)
+	}
+	resp, err := FetchAllTerritoryAvailabilities(ctx, client, availability.Data.ID, 200)
+	if err != nil {
+		return fmt.Errorf("%s: read the territories of app %s: %w", errorPrefix, appID, err)
+	}
+	territories, err := mapTerritoryAvailabilities(resp)
+	if err != nil {
+		return fmt.Errorf("%s: %w", errorPrefix, err)
+	}
+	current, ok := territories[territoryID]
+	if !ok {
+		return availabilityPreflightError(
+			fmt.Errorf("%s: app %s has no territory availability for %s; nothing was changed", errorPrefix, appID, territoryID),
+			DiagnosticResourceNotFound, "--territory-availability",
+			"Check the ID against asc pricing availability territory-availabilities --app APP_ID --paginate.")
+	}
+	reported := current.Attributes.AvailabilityReported()
+	if reported && !current.Attributes.Available {
+		return nil
+	}
+	if !endsSales(territories, []availabilityEditTarget{{TerritoryID: territoryID, Unreported: !reported}}) {
+		return nil
+	}
+	return refuseUnconfirmedRemovalFromSale(ctx, client, availabilityUpdateRequest{AppID: appID, ErrorPrefix: errorPrefix})
+}
+
 // FetchAvailabilityPlatformListings returns one listing per platform: the
 // newest live version when one exists, otherwise the newest version overall.
 func FetchAvailabilityPlatformListings(ctx context.Context, client *asc.Client, appID string) ([]asc.AvailabilityPlatformListing, error) {

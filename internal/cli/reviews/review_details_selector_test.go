@@ -160,22 +160,19 @@ func TestReviewDetailsUpdateByVersionIDWithAppOwnership(t *testing.T) {
 
 func TestReviewDetailsUpdateByVersionIDRejectsMismatchedAppOwnership(t *testing.T) {
 	tests := []struct {
-		name           string
-		envAppID       string
-		args           []string
-		wantBypassHint bool
+		name     string
+		envAppID string
+		args     []string
 	}{
 		{
-			name:           "explicit --app mismatch",
-			envAppID:       "",
-			args:           []string{"--app", "123456789", "--version-id", "VER_ID", "--notes", "Scoped notes"},
-			wantBypassHint: false,
+			name:     "explicit --app mismatch",
+			envAppID: "",
+			args:     []string{"--app", "123456789", "--version-id", "VER_ID", "--notes", "Scoped notes"},
 		},
 		{
-			name:           "ASC_APP_ID mismatch",
-			envAppID:       "123456789",
-			args:           []string{"--version-id", "VER_ID", "--notes", "Scoped notes"},
-			wantBypassHint: true,
+			name:     "ASC_APP_ID mismatch",
+			envAppID: "123456789",
+			args:     []string{"--version-id", "VER_ID", "--notes", "Scoped notes"},
 		},
 	}
 
@@ -206,10 +203,6 @@ func TestReviewDetailsUpdateByVersionIDRejectsMismatchedAppOwnership(t *testing.
 			diagnostic, ok := shared.DiagnosticFromError(err)
 			if !ok || diagnostic.Parameter != "--version-id" {
 				t.Fatalf("diagnostic = %+v (ok=%v), want parameter --version-id", diagnostic, ok)
-			}
-			hasHint := strings.Contains(err.Error(), "For an intentional standalone ID, set ASC_APP_ID=")
-			if hasHint != tc.wantBypassHint {
-				t.Fatalf("error = %q, wantBypassHint = %v", err.Error(), tc.wantBypassHint)
 			}
 		})
 	}

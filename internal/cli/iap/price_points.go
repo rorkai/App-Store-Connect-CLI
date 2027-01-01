@@ -24,7 +24,7 @@ Examples:
   asc iap pricing price-points list --iap-id "IAP_ID"
   asc iap pricing price-points equalizations --id "PRICE_POINT_ID"`,
 	},
-		newIAPPricePointsListCommand(d),
+		withIAPIDRecovery(newIAPPricePointsListCommand(d)),
 		newIAPPricePointsEqualizationsCommand(d),
 	)
 }

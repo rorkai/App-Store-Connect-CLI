@@ -26,6 +26,7 @@ type TestFlightReport struct {
 	AppID        string        `json:"appId"`
 	BuildID      string        `json:"buildId"`
 	BuildVersion string        `json:"buildVersion,omitempty"`
+	Valid        bool          `json:"valid"`
 	Summary      Summary       `json:"summary"`
 	Checks       []CheckResult `json:"checks"`
 	Strict       bool          `json:"strict,omitempty"`
