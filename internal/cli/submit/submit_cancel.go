@@ -84,7 +84,7 @@ Examples:
 				_, err := client.CancelReviewSubmission(requestCtx, resolvedSubmissionID)
 				if err != nil {
 					if asc.IsNotFound(err) {
-						return fmt.Errorf("submit cancel: no review submission found for ID %q", resolvedSubmissionID)
+						return submissionNotFoundError(err, "--id", "submit cancel: no review submission found for ID %q", resolvedSubmissionID)
 					}
 					return cancelErrorOrCanceling(ctx, d, client, resolvedSubmissionID, err, output)
 				}
@@ -112,13 +112,18 @@ Examples:
 					resolvedAppID = d.ResolveAppID(*appID)
 				}
 
+				lookupErr := ownerErr
 				if resolvedAppID != "" {
 					submission, findErr := findReviewSubmissionForVersion(requestCtx, client, resolvedAppID, resolvedVersionID, platform)
 					if findErr != nil {
+						// A 404 may only mean that the default app is stale.
+						if ownerErr == nil || !asc.IsNotFound(findErr) {
+							lookupErr = findErr
+						}
 						fmt.Fprintf(d.IO.ErrOut, "Warning: modern review submission lookup failed: %v (falling back to legacy)\n", findErr)
 					} else if submission != nil {
 						// A version match in the app-scoped listing also proves ownership.
-						ownerErr = nil
+						ownerErr, lookupErr = nil, nil
 						if submission.Attributes.SubmissionState == asc.ReviewSubmissionStateCanceling {
 							resolvedSubmissionID = submission.ID
 							result := &asc.AppStoreVersionSubmissionCancelResult{
@@ -186,7 +191,10 @@ Examples:
 						if finished != nil {
 							return fmt.Errorf("submit cancel: version %q has no active submission to cancel: %w", resolvedVersionID, shared.NewReviewSubmissionFinishedError(finished.ID, finished.Attributes.SubmissionState))
 						}
-						return fmt.Errorf("submit cancel: no active submission found for version %q (tried modern and legacy APIs)", resolvedVersionID)
+						if lookupErr != nil && !asc.IsNotFound(lookupErr) {
+							return fmt.Errorf("submit cancel: could not tell whether version %q has an active submission: %w", resolvedVersionID, lookupErr)
+						}
+						return submissionNotFoundError(err, "--version-id", "submit cancel: no active submission found for version %q (tried modern and legacy APIs)", resolvedVersionID)
 					}
 					return fmt.Errorf("submit cancel: %w", err)
 				}
@@ -210,7 +218,7 @@ Examples:
 
 				if err := client.DeleteAppStoreVersionSubmission(requestCtx, resolvedSubmissionID); err != nil {
 					if asc.IsNotFound(err) {
-						return fmt.Errorf("submit cancel: no submission found for ID %q", resolvedSubmissionID)
+						return submissionNotFoundError(err, "--version-id", "submit cancel: no submission found for ID %q", resolvedSubmissionID)
 					}
 					return fmt.Errorf("submit cancel: %w", err)
 				}
@@ -226,6 +234,11 @@ Examples:
 	}
 }
 
+// submissionNotFoundError names what is missing and keeps Apple's 404.
+func submissionNotFoundError(cause error, parameter, format string, args ...any) error {
+	return shared.WithDiagnostic(shared.NewErrorWithCause(fmt.Errorf(format, args...), cause), shared.DiagnosticResourceNotFound, parameter)
+}
+
 // requireSubmissionOfApp reads a submission and refuses one that is not proven
 // to belong to the app the user named.
 func requireSubmissionOfApp(ctx context.Context, client *asc.Client, submissionID, appValue string) error {
@@ -235,7 +248,7 @@ func requireSubmissionOfApp(ctx context.Context, client *asc.Client, submissionI
 	}
 	submission, err := client.GetReviewSubmissionStrict(ctx, submissionID, asc.WithReviewSubmissionInclude([]string{"app"}))
 	if asc.IsNotFound(err) {
-		return shared.WithDiagnostic(shared.NewErrorWithCause(fmt.Errorf("no review submission found for ID %q", submissionID), err), shared.DiagnosticResourceNotFound, "--id")
+		return submissionNotFoundError(err, "--id", "no review submission found for ID %q", submissionID)
 	}
 	if err != nil {
 		return fmt.Errorf("could not verify the app of review submission %q: %w", submissionID, err)

@@ -95,6 +95,44 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 			wantStderrSub: `group "Missing" not found`,
 		},
 		{
+			// The missing name must be shown as it was typed.
+			name: "testflight testers invite to a missing group named Budget Team",
+			args: []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com", "--group", "Budget Team"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantParam:     "--group",
+			wantStderrSub: `testers invite: group "Budget Team" not found`,
+		},
+		{
+			name: "testflight testers remove missing tester",
+			args: []string{"testflight", "testers", "remove", "--app", "app-1", "--email", "absent@example.com", "--confirm"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeNotFound,
+			wantParam:     "--email",
+			wantStderrSub: `no tester found for "absent@example.com"`,
+		},
+		{
+			name: "submit cancel submission 404",
+			args: []string{"submit", "cancel", "--id", "missing-sub", "--confirm"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"missing reviewSubmissions"}]}`)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeNotFound,
+			wantParam:     "--id",
+			wantStderrSub: `no review submission found for ID "missing-sub"`,
+		},
+		{
 			name: "submit status submission 404",
 			args: []string{"submit", "status", "--id", "missing-sub"},
 			handler: func(w http.ResponseWriter, req *http.Request) {

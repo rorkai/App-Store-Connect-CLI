@@ -156,7 +156,7 @@ func planBetaTesterAddGroups(resolver *betaGroupResolver, raw string) ([]string,
 	for i := range requested {
 		requested[i] = strings.TrimSpace(requested[i])
 		if requested[i] == "" {
-			return nil, nil, fmt.Errorf("empty group name in --group value %q", raw)
+			return nil, nil, emptyGroupNameError(raw)
 		}
 	}
 	missing := make(map[string]string)
