@@ -272,7 +272,9 @@ func TestValidateSigningRunJournal(t *testing.T) {
 	}{
 		{name: "schema", mutate: func(journal *signingRunJournal) { journal.SchemaVersion = 2 }},
 		{name: "broad temp", mutate: func(journal *signingRunJournal) { journal.TempDir = os.TempDir() }},
-		{name: "outside temp", mutate: func(journal *signingRunJournal) { journal.TempDir = "/Users/me/asc-signing-run.bad" }},
+		{name: "relative temp", mutate: func(journal *signingRunJournal) {
+			journal.TempDir, journal.KeychainPath = "asc-signing-run.bad", "asc-signing-run.bad/signing.keychain-db"
+		}},
 		{name: "keychain mismatch", mutate: func(journal *signingRunJournal) { journal.KeychainPath = "/tmp/other" }},
 		{name: "additional profile outside the profile directory", mutate: func(journal *signingRunJournal) {
 			journal.AdditionalProfiles = []signingRunJournalProfile{{
@@ -293,7 +295,14 @@ func TestValidateSigningRunJournal(t *testing.T) {
 }
 
 func TestRemoveSigningRunTempDirRejectsBroadOrForeignPaths(t *testing.T) {
-	for _, path := range []string{os.TempDir(), filepath.Join(os.TempDir(), "other"), "/", "/Users/me/asc-signing-run.fake"} {
+	shared := filepath.Join(t.TempDir(), "asc-signing-run.shared")
+	if err := os.Mkdir(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{os.TempDir(), filepath.Join(os.TempDir(), "other"), "/", "asc-signing-run.relative", shared} {
 		if err := removeSigningRunTempDir(path); err == nil {
 			t.Fatalf("removeSigningRunTempDir(%q) unexpectedly succeeded", path)
 		}
@@ -382,6 +391,8 @@ func TestRecoverSigningRunJournalRemovesCodesignProbeCrashResidue(t *testing.T) 
 	if err := writeSigningRunJournal(journal, false); err != nil {
 		t.Fatalf("write recovery journal: %v", err)
 	}
+	// The next run can have another TMPDIR, such as in a new CI step.
+	t.Setenv("TMPDIR", t.TempDir())
 	if err := recoverSigningRunJournal(context.Background()); err != nil {
 		t.Fatalf("recover signing run: %v", err)
 	}

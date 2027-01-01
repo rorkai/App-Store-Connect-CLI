@@ -40,6 +40,7 @@ const (
 	signingRunChildWaitDelay      = 5 * time.Second
 	signingRunLockPollInterval    = 50 * time.Millisecond
 	signingRunXcodebuildPath      = "/usr/bin/xcodebuild"
+	signingRunTempDirPrefix       = "asc-signing-run."
 )
 
 var errSigningRunStagedProfileChanged = errors.New("staged provisioning profile changed")
@@ -91,7 +92,11 @@ func signingRunRandomBytes(size int) ([]byte, error) {
 }
 
 func createSigningRunTempDir() (string, error) {
-	path, err := os.MkdirTemp("", "asc-signing-run.")
+	parent, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return "", err
+	}
+	path, err := os.MkdirTemp(parent, signingRunTempDirPrefix)
 	if err != nil {
 		return "", err
 	}
@@ -102,22 +107,42 @@ func createSigningRunTempDir() (string, error) {
 	return path, nil
 }
 
-func removeSigningRunTempDir(path string) error {
-	cleanPath := filepath.Clean(path)
-	if filepath.Dir(cleanPath) != filepath.Clean(os.TempDir()) ||
-		!strings.HasPrefix(filepath.Base(cleanPath), "asc-signing-run.") {
-		return fmt.Errorf("refusing to remove unexpected signing directory %q", path)
+// isSigningRunTempDirPath reports whether path has the shape of a directory
+// createSigningRunTempDir makes. It does not compare the parent with TMPDIR,
+// because the run that recovers can have another TMPDIR than the one that was
+// interrupted.
+func isSigningRunTempDirPath(path string) bool {
+	return filepath.IsAbs(path) && strings.HasPrefix(filepath.Base(path), signingRunTempDirPrefix)
+}
+
+// checkSigningRunTempDir returns the directory at path, or nil when it is gone.
+// It refuses one that signing run did not create.
+func checkSigningRunTempDir(path string) (os.FileInfo, error) {
+	if !isSigningRunTempDirPath(filepath.Clean(path)) {
+		return nil, fmt.Errorf("refusing to remove unexpected signing directory %q", path)
 	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return fmt.Errorf("refusing to remove unsafe signing directory %q", path)
+		return nil, fmt.Errorf("refusing to remove unsafe signing directory %q", path)
 	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int(stat.Uid) != os.Geteuid() || info.Mode().Perm() != 0o700 {
+		return nil, fmt.Errorf("refusing to remove signing directory %q: it is not private to the current user", path)
+	}
+	return info, nil
+}
+
+func removeSigningRunTempDir(path string) error {
+	info, err := checkSigningRunTempDir(path)
+	if err != nil || info == nil {
+		return err
+	}
+	cleanPath := filepath.Clean(path)
 	directoryRoot, err := rootfs.New(cleanPath)
 	if err != nil {
 		return err
@@ -327,6 +352,9 @@ func recoverSigningRunJournal(ctx context.Context) error {
 	if err := validateSigningRunJournal(journal); err != nil {
 		return fmt.Errorf("%w: %w", ErrEphemeralRecoveryJournalInvalid, err)
 	}
+	if _, err := checkSigningRunTempDir(journal.TempDir); err != nil {
+		return err
+	}
 	var recoveryErr error
 	var preservedStagedProfileErr error
 	for _, profile := range append([]signingRunJournalProfile{journal.signingRunJournalProfile}, journal.AdditionalProfiles...) {
@@ -372,9 +400,8 @@ func validateSigningRunJournal(journal signingRunJournal) error {
 		return fmt.Errorf("unsupported schema version %d", journal.SchemaVersion)
 	}
 	tempDir := filepath.Clean(journal.TempDir)
-	if filepath.Dir(tempDir) != filepath.Clean(os.TempDir()) ||
-		!strings.HasPrefix(filepath.Base(tempDir), "asc-signing-run.") {
-		return fmt.Errorf("temporary directory is outside the signing runtime root")
+	if !isSigningRunTempDirPath(tempDir) {
+		return fmt.Errorf("temporary directory is not a signing run directory")
 	}
 	if filepath.Clean(journal.KeychainPath) != filepath.Join(tempDir, "signing.keychain-db") {
 		return fmt.Errorf("keychain path does not match the temporary directory")
