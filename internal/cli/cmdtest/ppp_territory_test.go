@@ -39,6 +39,7 @@ func TestPPPTerritorySchedulePreservation(t *testing.T) {
 			{name: "later page failure", selection: "IND", failure: "page unavailable"},
 			{name: "planning drift", selection: "IND", failure: "price schedule changed during planning"},
 			{name: "drift while a rate limited write waits", selection: "IND", failure: "price schedule changed during planning"},
+			{name: "day ends during planning", selection: "IND", failure: "a new day began in US Pacific time"},
 			{name: "readback loses future", selection: "IND", failure: "preservation verification failed"},
 			{name: "readback changes mode", selection: "IND", failure: "preservation verification failed"},
 			{name: "readback automatic amount drift", selection: "IND", failure: "observed automatic pricing readback drift"},
@@ -50,7 +51,8 @@ func TestPPPTerritorySchedulePreservation(t *testing.T) {
 			t.Run(surface.priceType+"/"+test.name, func(t *testing.T) {
 				setupAuth(t)
 				t.Setenv("ASC_APP_ID", "")
-				restore := setRootNow(func() time.Time { return time.Date(2026, 10, 29, 2, 0, 0, 0, time.UTC) })
+				now := time.Date(2026, 10, 29, 2, 0, 0, 0, time.UTC)
+				restore := setRootNow(func() time.Time { return now })
 				defer restore()
 				fixture := handlertest.New(t)
 				t.Setenv("ASC_MAX_RETRIES", "1")
@@ -189,6 +191,9 @@ func TestPPPTerritorySchedulePreservation(t *testing.T) {
 						}
 						return jsonResponse(http.StatusOK, pricePointsBody(surface, points))
 					case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/equalizations"):
+						if test.name == "day ends during planning" {
+							now = now.Add(12 * time.Hour)
+						}
 						equalized := []schedulePoint{{"IND", "ind-499", "499"}}
 						if test.name == "all selected base guard" {
 							equalized = append(equalized, schedulePoint{"FRA", "fra-current", "4.99"}, schedulePoint{"JPN", "jpn-auto", "700"})
