@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"hash/crc32"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +24,7 @@ import (
 
 	cmdpkg "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestMediaDownload_ByID_WritesFile(t *testing.T) {
@@ -146,6 +149,30 @@ func TestMediaDownload_ByID_WritesFile(t *testing.T) {
 			}
 			if string(data) != test.assetData {
 				t.Fatalf("unexpected file contents: %q", string(data))
+			}
+		})
+	}
+}
+
+func TestMediaDownloadDirectoryTakesAFormatInOutput(t *testing.T) {
+	for command, media := range map[string]string{"screenshots": "appScreenshot", "video-previews": "appPreview"} {
+		t.Run(command, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-1/"+media+"Sets", "include="+media+"s", "limit["+media+"s]=50"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"x"}}`))
+			args := []string{command, "download", "--version-localization", "loc-1", "--output-dir", t.TempDir(), "--output", "markdown"}
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if err != nil || !strings.HasPrefix(stdout, "|") {
+				t.Fatalf("error = %v, stdout = %q, stderr = %q, want a markdown summary", err, stdout, stderr)
+			}
+			for want, more := range map[string][]string{
+				"--output markdown and --format json choose different summary formats": {"--format", "json"},
+				"--pretty is only valid with JSON output":                              {"--pretty"},
+				"--output must be json, table, or markdown with --output-dir":          {"--output", "yaml"},
+			} {
+				if _, stderr, err = runRootWithDeps(t, nil, append(slices.Clone(args), more...)...); !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, want) {
+					t.Errorf("error = %v, stderr = %q, want the usage error %q", err, stderr, want)
+				}
 			}
 		})
 	}
