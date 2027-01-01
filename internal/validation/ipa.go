@@ -82,6 +82,7 @@ type IPAReport struct {
 	BuildNumber string        `json:"buildNumber"`
 	Platform    string        `json:"platform,omitempty"`
 	AppID       string        `json:"appId,omitempty"`
+	Valid       bool          `json:"valid"`
 	Summary     Summary       `json:"summary"`
 	Checks      []CheckResult `json:"checks"`
 	Strict      bool          `json:"strict,omitempty"`
@@ -114,13 +115,15 @@ func ValidateIPA(input IPAInput, strict bool) IPAReport {
 		}
 	}
 	checks = append(checks, input.AppStoreChecks...)
+	summary := summarize(checks, strict)
 	return IPAReport{
 		BundleID:    ShortIPAValue(input.BundleID),
 		Version:     ShortIPAValue(input.Version),
 		BuildNumber: ShortIPAValue(input.BuildNumber),
 		Platform:    input.Platform,
 		AppID:       input.AppID,
-		Summary:     summarize(checks, strict),
+		Valid:       summary.Blocking == 0,
+		Summary:     summary,
 		Checks:      checks,
 		Strict:      strict,
 	}

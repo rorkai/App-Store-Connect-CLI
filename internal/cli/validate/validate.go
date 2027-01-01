@@ -60,6 +60,7 @@ This is the canonical command for App Store submission readiness.
 Use it instead of ` + "`asc submit preflight`" + `.
 
 The default validate response includes an ordered remediation plan, so the first step is the next thing to fix.
+In JSON, valid is true when no check blocks and the command exits 0.
 
 Placeholder checks preserve shorter Lorem Ipsum product wording and ordinary
 localized TODO copy without marker punctuation; only template-like residue is
