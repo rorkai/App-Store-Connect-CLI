@@ -37,6 +37,7 @@ func newIAPAvailabilityGetCommand(d *shared.Deps) *ffcli.Command {
 	appID := addIAPLookupAppFlag(fs)
 	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
 	include := fs.String("include", "", "Include related resources in JSON: availableTerritories")
+	allowMissing := fs.Bool("allow-missing", false, "Return configured=false (exit 0) when the in-app purchase has no availability yet")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -51,7 +52,8 @@ asc iap pricing availabilities available-territories --iap-id "IAP_ID" --paginat
 
 Examples:
   asc iap pricing availability view --iap-id "IAP_ID"
-  asc iap pricing availability view --iap-id "IAP_ID" --include availableTerritories --output json`,
+  asc iap pricing availability view --iap-id "IAP_ID" --include availableTerritories --output json
+  asc iap pricing availability view --iap-id "IAP_ID" --allow-missing`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -81,6 +83,9 @@ Examples:
 				asc.WithIAPAvailabilityInclude(shared.SplitUniqueCSV(*include)),
 			)
 			if err != nil {
+				if *allowMissing && asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
+					return d.PrintOutput(&asc.AvailabilityNotConfiguredResult{IAPID: iapValue}, *output.Output, *output.Pretty)
+				}
 				return iapAvailabilityReadError(d, "iap pricing availability view", d.ResolveAppSelector(*appID).SuggestedWriteApp(typedID), iapValue, err)
 			}
 

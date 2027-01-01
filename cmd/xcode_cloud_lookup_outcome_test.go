@@ -22,6 +22,7 @@ func TestRunXcodeCloudLookupFailuresAreClassified(t *testing.T) {
 		twoWorkflows = `{"data":[{"type":"ciWorkflows","id":"wf-1","attributes":{"name":"CI"}},{"type":"ciWorkflows","id":"wf-2","attributes":{"name":"ci"}}],"links":{}}`
 		mainRef      = `{"data":[{"type":"scmGitReferences","id":"ref-1","attributes":{"name":"main","canonicalName":"refs/heads/main"}}],"links":{}}`
 		twoMainRefs  = `{"data":[{"type":"scmGitReferences","id":"ref-1","attributes":{"name":"main","canonicalName":"refs/heads/main"}},{"type":"scmGitReferences","id":"ref-2","attributes":{"name":"main","canonicalName":"refs/tags/main"}}],"links":{}}`
+		setUpHint    = "Hint: Check the app with asc apps view --id APP_ID. If it is the right one, it does not use Xcode Cloud yet: create its first workflow in Xcode, because asc and App Store Connect cannot create the first one.\n"
 	)
 	runArgs := func(workflow, branch string) []string {
 		return []string{"xcode-cloud", "run", "--app", "123456789", "--workflow", workflow, "--branch", branch, "--output", "json"}
@@ -41,7 +42,7 @@ func TestRunXcodeCloudLookupFailuresAreClassified(t *testing.T) {
 			name:           "workflows list without an Xcode Cloud product",
 			args:           []string{"xcode-cloud", "workflows", "list", "--app", "123456789", "--output", "json"},
 			products:       noProducts,
-			wantStderr:     "Error: xcode-cloud workflows: no Xcode Cloud product found for app \"123456789\" (ensure Xcode Cloud is enabled)\n",
+			wantStderr:     "Error: xcode-cloud workflows: no Xcode Cloud product found for app \"123456789\" (ensure Xcode Cloud is enabled)\n" + setUpHint,
 			wantDiagnostic: shared.DiagnosticStateNotReady,
 			wantParameter:  "--app",
 		},
@@ -49,7 +50,7 @@ func TestRunXcodeCloudLookupFailuresAreClassified(t *testing.T) {
 			name:           "workflows without an Xcode Cloud product",
 			args:           []string{"xcode-cloud", "workflows", "--app", "123456789", "--output", "json"},
 			products:       noProducts,
-			wantStderr:     "Error: xcode-cloud workflows: no Xcode Cloud product found for app \"123456789\" (ensure Xcode Cloud is enabled)\n",
+			wantStderr:     "Error: xcode-cloud workflows: no Xcode Cloud product found for app \"123456789\" (ensure Xcode Cloud is enabled)\n" + setUpHint,
 			wantDiagnostic: shared.DiagnosticStateNotReady,
 			wantParameter:  "--app",
 		},
@@ -57,7 +58,7 @@ func TestRunXcodeCloudLookupFailuresAreClassified(t *testing.T) {
 			name:           "run without an Xcode Cloud product",
 			args:           runArgs("CI", "main"),
 			products:       noProducts,
-			wantStderr:     "Error: xcode-cloud run: no Xcode Cloud product found for app \"123456789\" (ensure Xcode Cloud is enabled)\n",
+			wantStderr:     "Error: xcode-cloud run: no Xcode Cloud product found for app \"123456789\" (ensure Xcode Cloud is enabled)\n" + setUpHint,
 			wantDiagnostic: shared.DiagnosticStateNotReady,
 			wantParameter:  "--app",
 		},
