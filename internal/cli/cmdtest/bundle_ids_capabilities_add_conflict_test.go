@@ -42,10 +42,10 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			name:       "misspelling of a type the API accepts",
 			wantJSON:   "--capability HEALTHKIT",
 			bundle:     "BUNDLE1234",
-			capability: "HEALTH_KIT",
-			body:       fmt.Sprintf(notInEnum, "HEALTH_KIT"),
-			want: fmt.Sprintf(wrongType, "HEALTH_KIT") +
-				`Hint: HEALTH_KIT is not a capability type the App Store Connect API recognizes; the closest one it accepts is HEALTHKIT: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability HEALTHKIT` + "\n",
+			capability: "HEALTKIT",
+			body:       fmt.Sprintf(notInEnum, "HEALTKIT"),
+			want: fmt.Sprintf(wrongType, "HEALTKIT") +
+				`Hint: HEALTKIT is not a capability type the App Store Connect API recognizes; the closest one it accepts is HEALTHKIT: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability HEALTHKIT` + "\n",
 		},
 		{
 			name:       "longer name that starts with a type the API accepts",
@@ -78,10 +78,10 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			name:       "type rejection reported after another errors entry",
 			wantJSON:   "--capability GAME_CENTER",
 			bundle:     "BUNDLE1234",
-			capability: "GAMECENTER",
-			body:       `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"The request entity is invalid"},{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.TYPE","title":"An attribute in the provided entity has the wrong type","detail":"'GAMECENTER' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'"}]}`,
-			want: "Error: bundle-ids capabilities add: failed to create: There is a problem with the request entity: The request entity is invalid\n\nAdditional errors:\n  - 'GAMECENTER' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'\n" +
-				`Hint: GAMECENTER is not a capability type the App Store Connect API recognizes; the closest one it accepts is GAME_CENTER: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability GAME_CENTER` + "\n",
+			capability: "GAME_CENTR",
+			body:       `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"The request entity is invalid"},{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.TYPE","title":"An attribute in the provided entity has the wrong type","detail":"'GAME_CENTR' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'"}]}`,
+			want: "Error: bundle-ids capabilities add: failed to create: There is a problem with the request entity: The request entity is invalid\n\nAdditional errors:\n  - 'GAME_CENTR' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'\n" +
+				`Hint: GAME_CENTR is not a capability type the App Store Connect API recognizes; the closest one it accepts is GAME_CENTER: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability GAME_CENTER` + "\n",
 		},
 		{
 			name:       "Developer Portal-only type with a web command",
@@ -263,6 +263,32 @@ func TestBundleIDsCapabilitiesBundleIdentifier(t *testing.T) {
 			reg.Register(asctest.GET("/v1/bundleIds", "filter[identifier]=com.example.app", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.matches+`],"links":{}}`))
 			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, args...)...)
 			checkCatalogCommandHint(t, stdout, stderr, code, 0, test.wantJSON, []string{"com.example.app"})
+		})
+	}
+}
+
+// TestBundleIDsCapabilityNamesReachTheAPIType covers names that App Store
+// Connect answered with a 409 although they mean one of its types, and a type
+// that asc does not know, which must still be sent.
+func TestBundleIDsCapabilityNamesReachTheAPIType(t *testing.T) {
+	for given, sent := range map[string]string{
+		"push-notifications":                    "PUSH_NOTIFICATIONS",
+		"Associated Domains":                    "ASSOCIATED_DOMAINS",
+		"HOTSPOT":                               "HOT_SPOT",
+		"IAP":                                   "IN_APP_PURCHASE",
+		"com.apple.developer.healthkit":         "HEALTHKIT",
+		"com.apple.security.application-groups": "APP_GROUPS",
+		"new_type":                              "NEW_TYPE",
+	} {
+		t.Run(given, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.PATCH("/v1/bundleIdCapabilities/capability-1").JSONBody(`{"data":{"type":"bundleIdCapabilities","id":"capability-1","attributes":{"capabilityType":"`+sent+`"}}}`),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"bundleIdCapabilities","id":"capability-1"}}`))
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "bundle-ids", "capabilities", "update", "--id", "capability-1", "--capability", given, "--output", "json")
+			if code != cmd.ExitSuccess {
+				t.Fatalf("exit %d, stderr %q, want %s sent", code, stderr, sent)
+			}
 		})
 	}
 }

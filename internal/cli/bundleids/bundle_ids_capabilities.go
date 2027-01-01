@@ -160,9 +160,10 @@ func newBundleIDsCapabilitiesAddCommand(d *shared.Deps) *ffcli.Command {
 Settings require exact JSON field names and value types. Setting and option key
 strings are sent unchanged so values newer than Apple's published schema work.
 
-APPLICATION_GROUPS is sent as APP_GROUPS and SIGN_IN_WITH_APPLE as
-APPLE_ID_AUTH, the names the API accepts. SIGN_IN_WITH_APPLE without --settings
-enables it as a primary App ID.
+--capability also takes other common names and entitlement keys, such as
+APPLICATION_GROUPS, push-notifications, or com.apple.developer.healthkit, and
+sends the name the API accepts. SIGN_IN_WITH_APPLE is sent as APPLE_ID_AUTH and,
+without --settings, enables it as a primary App ID.
 
 Examples:
   asc bundle-ids capabilities add --bundle "BUNDLE_RESOURCE_ID" --capability ICLOUD
@@ -186,7 +187,7 @@ the API cannot create, even when that capability is already enabled.`,
 			if bundleValue == "" {
 				return d.RequiredFlag("--bundle")
 			}
-			capabilityValue := strings.ToUpper(strings.TrimSpace(*capability))
+			capabilityValue := capabilityTypeForAPI(d, *capability)
 			if capabilityValue == "" {
 				return d.RequiredFlag("--capability")
 			}
@@ -197,12 +198,8 @@ the API cannot create, even when that capability is already enabled.`,
 			}
 
 			createSettings := settingsValue
-			if apiName, ok := capabilityTypeAPINames[capabilityValue]; ok {
-				fmt.Fprintf(d.IO.ErrOut, "Note: App Store Connect calls %s %s.\n", capabilityValue, apiName)
-				capabilityValue = apiName
-				if apiName == "APPLE_ID_AUTH" && !shared.FlagProvided(fs, "settings") {
-					createSettings = primaryAppConsentSettings()
-				}
+			if capabilityValue == "APPLE_ID_AUTH" && !strings.EqualFold(strings.TrimSpace(*capability), capabilityValue) && !shared.FlagProvided(fs, "settings") {
+				createSettings = primaryAppConsentSettings()
 			}
 
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip, shared.IfExistsUpdate)
@@ -299,7 +296,7 @@ Examples:
 				return d.RequiredFlag("--id")
 			}
 
-			capabilityValue := strings.ToUpper(strings.TrimSpace(*capabilityType))
+			capabilityValue := capabilityTypeForAPI(d, *capabilityType)
 			settingsValue, err := parseCapabilitySettings(*settings)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("bundle-ids capabilities update: %w", err))
@@ -520,11 +517,44 @@ func validateCapabilitySettings(settings []asc.CapabilitySetting) error {
 // Apple.").
 const signInWithAppleSettings = `'[{"key":"APPLE_ID_AUTH_APP_CONSENT","options":[{"key":"PRIMARY_APP_CONSENT","enabled":true}]}]'`
 
-// capabilityTypeAPINames maps entitlement- and portal-style names agents use
-// for a capability to the type App Store Connect's API accepts.
+// capabilityTypeAPINames maps other common names of a capability to the type
+// App Store Connect's API accepts.
 var capabilityTypeAPINames = map[string]string{
-	"APPLICATION_GROUPS": "APP_GROUPS",
-	"SIGN_IN_WITH_APPLE": "APPLE_ID_AUTH",
+	"APNS":                  "PUSH_NOTIFICATIONS",
+	"APPLICATION_GROUPS":    "APP_GROUPS",
+	"HOTSPOT_CONFIGURATION": "HOT_SPOT",
+	"IAP":                   "IN_APP_PURCHASE",
+	"SIGN_IN_WITH_APPLE":    "APPLE_ID_AUTH",
+}
+
+// capabilityTypeForAPI returns the API type that value names by the type
+// itself, another common name, or an entitlement key, and notes a changed name
+// on stderr. A capability that only the Developer Portal offers gets its portal
+// name. Any other value is only upper-cased, because Apple can add types.
+func capabilityTypeForAPI(d *shared.Deps, value string) string {
+	value = strings.TrimSpace(value)
+	upper := strings.ToUpper(value)
+	name := upper
+	for _, entry := range entitlementCapabilityCatalog() {
+		if strings.EqualFold(entry.Key, value) {
+			name = shared.FirstNonEmpty(entry.Capability, entry.PortalCapability)
+		}
+	}
+	words := strings.NewReplacer("_", "", "-", "", " ", "")
+	for _, apiType := range apiCapabilityTypes {
+		if words.Replace(apiType) == words.Replace(upper) {
+			name = apiType
+		}
+	}
+	for alias, apiType := range capabilityTypeAPINames {
+		if words.Replace(alias) == words.Replace(upper) {
+			name = apiType
+		}
+	}
+	if name != upper {
+		fmt.Fprintf(d.IO.ErrOut, "Note: App Store Connect calls %s %s.\n", asc.SanitizeTerminalText(value), name)
+	}
+	return name
 }
 
 // apiCapabilityTypes is the CapabilityType enum in Apple's OpenAPI document
