@@ -116,7 +116,10 @@ Examples:
 				if resolvedAppID != "" {
 					submission, findErr := findReviewSubmissionForVersion(requestCtx, client, resolvedAppID, resolvedVersionID, platform)
 					if findErr != nil {
-						lookupErr = findErr
+						// A 404 may only mean that the default app is stale.
+						if ownerErr == nil || !asc.IsNotFound(findErr) {
+							lookupErr = findErr
+						}
 						fmt.Fprintf(d.IO.ErrOut, "Warning: modern review submission lookup failed: %v (falling back to legacy)\n", findErr)
 					} else if submission != nil {
 						// A version match in the app-scoped listing also proves ownership.

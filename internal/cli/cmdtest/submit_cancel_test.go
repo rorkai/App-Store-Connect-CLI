@@ -434,15 +434,23 @@ func TestSubmitCancelByVersionIDModernLookupErrorFallsBackToLegacy(t *testing.T)
 
 // A failed read of the version must not be reported as a missing submission.
 func TestSubmitCancelByVersionIDKeepsFailedLookup(t *testing.T) {
-	setupSubmitCancelAuth(t)
+	for _, defaultApp := range []string{"", "stale-app"} {
+		t.Run("default app "+defaultApp, func(t *testing.T) {
+			setupSubmitCancelAuth(t)
+			t.Setenv("ASC_APP_ID", defaultApp)
 
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"The API key in use does not allow this request"}]}`))
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"There is no submission for this version"}]}`))
+			reg := asctest.NewRegistry(t)
+			if defaultApp != "" {
+				reg.Register(asctest.GET("/v1/apps/stale-app/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"There is no resource of type 'apps' with id 'stale-app'"}]}`))
+			}
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"The API key in use does not allow this request"}]}`))
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"There is no submission for this version"}]}`))
 
-	_, stderr, code := runWithDeps(t, stubClient(t, reg), "submit", "cancel", "--version-id", "version-1", "--confirm")
-	if code != rootcmd.ExitAuth || !strings.Contains(stderr, "could not tell whether version") {
-		t.Fatalf("exit code = %d, stderr = %q, want the failed read", code, stderr)
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "submit", "cancel", "--version-id", "version-1", "--confirm")
+			if code != rootcmd.ExitAuth || !strings.Contains(stderr, "could not tell whether version") {
+				t.Fatalf("exit code = %d, stderr = %q, want the failed read", code, stderr)
+			}
+		})
 	}
 }
 
