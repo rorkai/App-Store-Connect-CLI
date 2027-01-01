@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -59,29 +60,32 @@ var privateKeyEnvNames = []string{"ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY_B64",
 // childEnv puts the workflow, step, and parameter values of one step or hook
 // over FileEnv and FlagEnv. With --profile and own credentials, ASC_PROFILE is
 // emptied, not left out, so that an exported one does not take their place. An
-// own key ID is marked, so that the config file does not take its place either
-// when the keychain is bypassed, and an own private key empties inherited ones.
+// own complete key is marked, so that the config file does not take its place
+// either when the keychain is bypassed, and empties inherited private keys.
 func (o RunOptions) childEnv(own map[string]string) map[string]string {
 	flagEnv := o.FlagEnv
-	marked := map[string]string{}
-	ownPrivateKey := false
+	set := map[string]string{}
 	for name, value := range own {
-		if environmentKey(name) == "ASC_KEY_ID" && strings.TrimSpace(value) != "" {
-			marked[auth.WorkflowKeyIDEnv] = value
+		if value = strings.TrimSpace(value); value != "" {
+			set[environmentKey(name)] = value
 		}
-		ownPrivateKey = ownPrivateKey || slices.Contains(privateKeyEnvNames, environmentKey(name)) && strings.TrimSpace(value) != ""
-		if flagEnv["ASC_PROFILE"] != "" && slices.Contains(credentialEnvNames, environmentKey(name)) && strings.TrimSpace(value) != "" {
+		if flagEnv["ASC_PROFILE"] != "" && slices.Contains(credentialEnvNames, environmentKey(name)) && value != "" {
 			flagEnv = maps.Clone(flagEnv)
 			flagEnv["ASC_PROFILE"] = ""
 		}
 	}
-	emptied := map[string]string{}
-	if ownPrivateKey && len(marked) > 0 {
+	env := mergeEnv(o.FileEnv, flagEnv, own)
+	hasPrivateKey := slices.ContainsFunc(privateKeyEnvNames, func(name string) bool { return set[name] != "" })
+	hasIssuer := set["ASC_ISSUER_ID"] != "" || config.IsIndividualCredentialKeyType(set["ASC_KEY_TYPE"])
+	if set["ASC_KEY_ID"] != "" && hasPrivateKey && hasIssuer {
+		env[auth.WorkflowKeyIDEnv] = set["ASC_KEY_ID"]
 		for _, name := range privateKeyEnvNames {
-			emptied[name] = ""
+			if set[name] == "" {
+				env[name] = ""
+			}
 		}
 	}
-	return mergeEnv(o.FileEnv, flagEnv, emptied, own, marked)
+	return env
 }
 
 // StepResult records one executed step.
