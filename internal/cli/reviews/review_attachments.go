@@ -59,6 +59,9 @@ Examples:
 				if err := target.validate(d); err != nil {
 					return err
 				}
+				if strings.TrimSpace(*target.version) == "" {
+					target.app = target.app.ForRead(*target.detailID, *target.versionID)
+				}
 			}
 
 			fieldsValue, err := normalizeReviewAttachmentFields(*fields)

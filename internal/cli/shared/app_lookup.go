@@ -232,3 +232,64 @@ func IsNumericAppID(value string) bool {
 	}
 	return true
 }
+
+// ForRead returns the app that a read checks its target against. The default
+// app from ASC_APP_ID or config only stands in for a missing --app, so it is
+// dropped when the call names a resource itself; an explicit --app is kept.
+func (s AppSelector) ForRead(resourceIDs ...string) AppSelector {
+	if s.Source == AppSelectorFromConfiguration && strings.TrimSpace(strings.Join(resourceIDs, "")) != "" {
+		return AppSelector{}
+	}
+	return s
+}
+
+// ResolveAppStoreVersionForRead reads the version a read command names by ID
+// and returns it with its app. An explicit app must own the version; a default
+// app gives way to the one that does.
+func ResolveAppStoreVersionForRead(ctx context.Context, client *asc.Client, appSelector AppSelector, versionID, platform string) (string, asc.Resource[asc.AppStoreVersionAttributes], error) {
+	var none asc.Resource[asc.AppStoreVersionAttributes]
+	if app := appSelector.ForRead(versionID); app.Value != "" {
+		appID, err := ResolveScopedAppID(ctx, client, app)
+		if err != nil {
+			return "", none, err
+		}
+		version, err := ResolveOwnedAppStoreVersionByID(ctx, client, appID, versionID, platform)
+		return appID, version, err
+	}
+	resp, err := client.GetAppStoreVersion(asc.WithNoRedirectReads(ctx), strings.TrimSpace(versionID), asc.WithAppStoreVersionInclude([]string{"app"}))
+	if err != nil {
+		return "", none, err
+	}
+	appID, err := asc.AppStoreVersionAppID(resp)
+	if err != nil {
+		return "", none, err
+	}
+	version, err := VerifyOwnedAppStoreVersionResponse(resp, appID, versionID, platform)
+	return appID, version, err
+}
+
+// ResolveBuildReadApp returns the app of a read that names builds: the one app
+// of the comma-separated buildIDs in place of a default one, otherwise
+// appSelector unchanged.
+func ResolveBuildReadApp(ctx context.Context, client *asc.Client, appSelector AppSelector, buildIDs string) (AppSelector, error) {
+	ids := SplitUniqueCSV(buildIDs)
+	if appSelector.ForRead(ids...) == appSelector {
+		return appSelector, nil
+	}
+	appID := ""
+	for _, buildID := range ids {
+		owner, err := client.GetBuildAppRelationship(ctx, buildID)
+		if err != nil {
+			return AppSelector{}, fmt.Errorf("read app for build %q: %w", buildID, err)
+		}
+		ownerID := strings.TrimSpace(owner.Data.ID)
+		if owner.Data.Type != asc.ResourceTypeApps || ownerID == "" {
+			return AppSelector{}, fmt.Errorf("build %q returned no owning app", buildID)
+		}
+		if appID != "" && ownerID != appID {
+			return AppSelector{}, UsageErrorf("--build-id names builds of apps %s and %s; pass builds of one app", appID, ownerID)
+		}
+		appID = ownerID
+	}
+	return AppSelector{Value: appID}, nil
+}

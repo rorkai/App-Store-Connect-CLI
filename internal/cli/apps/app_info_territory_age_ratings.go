@@ -66,7 +66,7 @@ Examples:
 			}
 			infoIDValue := strings.TrimSpace(*infoID)
 
-			appSelector := d.ResolveAppSelector(*appID)
+			appSelector := d.ResolveAppSelector(*appID).ForRead(infoIDValue, *next)
 			resolvedAppID := appSelector.Value
 			if resolvedAppID == "" && infoIDValue == "" && strings.TrimSpace(*next) == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app or --info-id is required (or set ASC_APP_ID)")
@@ -103,6 +103,8 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("apps info territory-age-ratings list: resolve app: %w", err)
 				}
+			}
+			if d.ResolveAppID(*appID) != "" {
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 			}
 

@@ -33,7 +33,7 @@ func TestRunAppSelectorLookupExitCodes(t *testing.T) {
 		},
 		{
 			name:           "configured bundle ID matches no app",
-			args:           []string{"review", "details-get", "--version-id", "version-1"},
+			args:           []string{"review", "status"},
 			envApp:         "com.example.missing",
 			responses:      map[string]string{"/v1/apps": noApps},
 			wantCode:       ExitNotFound,

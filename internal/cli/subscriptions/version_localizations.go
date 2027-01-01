@@ -380,7 +380,7 @@ func newSubscriptionsVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Co
 // previous one is approved, so that version is the draft being edited when
 // one exists and the live version otherwise.
 func resolveNewestSubscriptionVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	subscriptionID, err := resolveSubscriptionLookupIDWithTimeout(ctx, d, client, appValue, selector)
+	subscriptionID, err := resolveSubscriptionReadIDWithTimeout(ctx, d, client, appValue, selector)
 	if err != nil {
 		return "", err
 	}

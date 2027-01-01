@@ -338,7 +338,7 @@ Pass [] to propose no additional tiers.`,
 			if err != nil {
 				return fmt.Errorf("%s: %w", command, err)
 			}
-			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+			id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
 			}
@@ -451,7 +451,7 @@ The API returns each territory's change classification without applying prices.`
 			if err != nil {
 				return fmt.Errorf("%s: %w", command, err)
 			}
-			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+			id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
 			}

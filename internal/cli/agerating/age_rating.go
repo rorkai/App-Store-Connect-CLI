@@ -103,7 +103,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			appInfoValue := strings.TrimSpace(*appInfoID)
 			versionValue := strings.TrimSpace(*versionID)
-			appSelector := d.ResolveAppSelector(*appID)
+			appSelector := d.ResolveAppSelector(*appID).ForRead(appInfoValue, versionValue)
 			appValue := strings.TrimSpace(appSelector.Value)
 
 			if appInfoValue != "" && versionValue != "" {
@@ -137,6 +137,9 @@ Examples:
 				}
 			}
 
+			if d.ResolveAppID(*appID) != "" {
+				requestCtx = asc.WithNoRedirectReads(requestCtx)
+			}
 			resp, err := fetchAgeRatingDeclaration(requestCtx, d, client, appValue, appInfoValue, versionValue, fieldValues)
 			if err != nil {
 				return fmt.Errorf("age-rating view: %w", err)
