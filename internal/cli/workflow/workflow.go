@@ -161,7 +161,8 @@ func workflowRunCommand(d *shared.Deps) *ffcli.Command {
 
 Run state is persisted in a repo-local runs directory next to the workflow file.
 Use --resume with the emitted run ID to continue a partially completed run without
-rerunning already-persisted successful steps.
+rerunning already-persisted successful steps. A run that finished successfully
+cannot be resumed.
 Resume reuses saved params and persisted outputs. The workflow name is required
 and must match the original run. Use the original workflow file; if the run used
 --file, repeat that flag with the same path when resuming.

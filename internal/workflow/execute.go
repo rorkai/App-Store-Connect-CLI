@@ -383,6 +383,8 @@ func (r *runner) validateResumeState(state *persistedRunState) error {
 		return fmt.Errorf("workflow: resume run %q does not match the current workflow definition", state.RunID)
 	case !maps.Equal(state.Params, r.opts.Params):
 		return fmt.Errorf("workflow: resume run %q does not match the current workflow parameters", state.RunID)
+	case state.Status == "ok":
+		return fmt.Errorf("workflow: resume run %q cannot be resumed: it already finished successfully; without --resume, asc workflow run starts a new run from the first step", state.RunID)
 	case !stateHasResumeCheckpoint(state):
 		return fmt.Errorf("workflow: resume run %q cannot be resumed: no successful checkpoint or retry-enabled failed step", state.RunID)
 	default:
