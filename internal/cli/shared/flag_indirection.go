@@ -86,6 +86,20 @@ func (d *Deps) ResolveFlagValue(flagName, typed string) (string, error) {
 	return value, err
 }
 
+// RejectUnreadFlagReferences refuses a set flag that still holds a reference.
+// Nothing after `--` is resolved, but a group still runs the subcommand there.
+func (d *Deps) RejectUnreadFlagReferences(fs *flag.FlagSet) error {
+	var refused error
+	fs.Visit(func(f *flag.Flag) {
+		if refused != nil || !validation.IsValueReference(f.Value.String()) || strings.HasPrefix(d.TypedFlagValue(f), indirectEscapePrefix) {
+			return
+		}
+		parameter := "--" + f.Name
+		refused = WithDiagnostic(d.InvalidUsageErrorf("%s holds an @env: or @file: reference that was not read; remove the \"--\" before the command", parameter), DiagnosticInvalidInput, parameter)
+	})
+	return refused
+}
+
 // RecordTypedFlagValue remembers the text typed for f when it is indirect.
 func (d *Deps) RecordTypedFlagValue(f *flag.Flag, typed string) {
 	if !HasFlagValueIndirection(typed) {
