@@ -559,12 +559,15 @@ asc workflow run --file ./release-workflow.json beta --resume beta-20260312T1200
 ```
 
 Resume reuses saved parameters and persisted step outputs, so it rejects extra
-`KEY:VALUE` arguments and cannot be combined with `--dry-run`. A run ID belongs
+`KEY:VALUE` arguments, except credentials that were parameters of the run, and
+cannot be combined with `--dry-run`. A run ID belongs
 to exactly one workflow: passing it to a different
 name fails with `resume run "..." belongs to workflow "beta", not "release"`.
 Runs marked `terminal` and runs that finished successfully are refused rather than
-replayed. Credentials passed as parameters are not saved; export them or pass
-`--env-file` again.
+replayed. Credentials passed as parameters, such as `ASC_BEARER_TOKEN`, are not
+saved. To resume, pass the parameter again, export the variable, or use
+`--env-file`. If the environment had another value for the variable when the run
+started, only the parameter is accepted.
 
 ### workflow list
 
