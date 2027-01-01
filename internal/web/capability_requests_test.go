@@ -209,6 +209,16 @@ func TestCapabilityRequestFormCoversTheTextAroundIt(t *testing.T) {
 	}
 }
 
+func TestCapabilityRequestFormTextKeepsTheTeamName(t *testing.T) {
+	fake := newCapabilityRequestServer(t)
+	// The name of the team is a word of the terms; \xff is not valid UTF-8.
+	fake.page = strings.NewReplacer("Jane Doe - TEAM123456", "Example\xff - TEAM123456",
+		`<form class="legacy-form`, "<p>Example\xff may end these terms with Jane Doe of TEAM123456.</p><form class=\"legacy-form").Replace(fake.page)
+	if got, want := fake.view(t).Text[0], "Example\uFFFD may end these terms with [account] of [account]."; got != want {
+		t.Errorf("text = %q, want %q", got, want)
+	}
+}
+
 func TestSubmitCapabilityRequestSendsTheFormOnceLikeABrowser(t *testing.T) {
 	fake := newCapabilityRequestServer(t)
 	fake.post = func(w http.ResponseWriter, _ *http.Request) {
