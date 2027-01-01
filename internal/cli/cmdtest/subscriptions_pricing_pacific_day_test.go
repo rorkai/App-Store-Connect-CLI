@@ -199,7 +199,7 @@ func TestSubscriptionsPricingEqualize_ReconcilesAutoScheduledPriceOnItsStartDate
 }
 
 func TestSubscriptionsPricingEqualize_AutoScheduleMovesToTheEarliestStartDateAppleAccepts(t *testing.T) {
-	runEqualizeOnEarliestStartDateAppleAccepts(t, 0)
+	runEqualizeOnEarliestStartDateAppleAccepts(t, 0, "")
 }
 
 // When the base territory already has its price, the too-soon rejection must
@@ -208,14 +208,17 @@ func TestSubscriptionsPricingEqualize_AutoScheduleMovesToTheEarliestStartDateApp
 func TestSubscriptionsPricingEqualize_AutoScheduleMovesStartDateWhenBaseAlreadyHasItsPrice(t *testing.T) {
 	for _, firstStatus := range []int{http.StatusTooManyRequests, http.StatusInternalServerError} {
 		t.Run(http.StatusText(firstStatus), func(t *testing.T) {
-			runEqualizeOnEarliestStartDateAppleAccepts(t, firstStatus)
+			runEqualizeOnEarliestStartDateAppleAccepts(t, firstStatus, "")
 		})
 	}
+	t.Run("already scheduled on the rejected date", func(t *testing.T) {
+		runEqualizeOnEarliestStartDateAppleAccepts(t, http.StatusConflict, "2026-11-13")
+	})
 }
 
 // With a firstStatus, the base territory already has its price and the first
 // write is answered with that status.
-func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, firstStatus int) {
+func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, firstStatus int, baseStartDate string) {
 	t.Helper()
 	baseAlreadyPriced := firstStatus != 0
 	setupAuth(t)
@@ -230,7 +233,7 @@ func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, firstStatus int) {
 	canPricePointID := testSubscriptionPricePointID("CAN")
 	ledger := newSubscriptionPriceLedger()
 	if baseAlreadyPriced {
-		ledger.set("USA", basePricePointID, "")
+		ledger.set("USA", basePricePointID, baseStartDate)
 	}
 	var posts []string
 
@@ -279,8 +282,8 @@ func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, firstStatus int) {
 				t.Fatalf("parse body: %v", err)
 			}
 			posts = append(posts, payload.Data.Relationships.Territory.Data.ID+"@"+payload.Data.Attributes.StartDate)
-			if baseAlreadyPriced && len(posts) == 1 {
-				return jsonHTTPResponse(firstStatus, fmt.Sprintf(`{"errors":[{"code":"TEST_ERROR","status":"%d"}]}`, firstStatus)), nil
+			if baseAlreadyPriced && baseStartDate == "" && len(posts) == 1 {
+				return jsonHTTPResponse(firstStatus, fmt.Sprintf(`{"errors":[{"status":"%d","code":"TEST_ERROR","title":%q,"detail":"Try again later."}]}`, firstStatus, http.StatusText(firstStatus))), nil
 			}
 			if payload.Data.Attributes.StartDate < "2026-11-14" {
 				return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Invalid startDate=`+payload.Data.Attributes.StartDate+`, must be on or after 2026-11-14","source":{"pointer":"/data/attributes/startDate"}}]}`), nil
@@ -311,7 +314,7 @@ func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, firstStatus int) {
 	})
 
 	wantPosts := "USA@2026-11-13,USA@2026-11-14,CAN@2026-11-14"
-	if baseAlreadyPriced {
+	if baseAlreadyPriced && baseStartDate == "" {
 		wantPosts = "USA@2026-11-13," + wantPosts
 	}
 	if got := strings.Join(posts, ","); got != wantPosts {
