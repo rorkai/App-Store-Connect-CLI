@@ -253,6 +253,18 @@ printf '%s\n' FLAG_VALUE_MATCHES_SUBCOMMAND
 _asc_completion_candidates apps --app view
 printf '%s\n' ROOT_FLAG_VALUE_MATCHES_SUBCOMMAND
 _asc_completion_candidates --profile apps
+complete_line() {
+  printf '%s\n' "$1"
+  COMP_LINE="$1"; shift
+  COMP_WORDS=("$@")
+  COMP_CWORD=$(($# - 1))
+  _asc_completions
+  printf '%s\n' "${COMPREPLY[@]}" END
+}
+complete_line 'asc --profile=apps ' asc --profile = apps ''
+complete_line 'asc --profile team:apps ' asc --profile team : apps ''
+complete_line 'asc apps --app YQ== --' asc apps --app YQ == --
+complete_line 'asc --profile=ap' asc --profile = ap
 `
 	out, err := exec.Command(bash, "--noprofile", "--norc", "-c", command, "bash", scriptPath).CombinedOutput()
 	if err != nil {
@@ -264,6 +276,10 @@ _asc_completion_candidates --profile apps
 		"NESTED\n--id\n",
 		"FLAG_VALUE_MATCHES_SUBCOMMAND\nview\n--app\n",
 		"ROOT_FLAG_VALUE_MATCHES_SUBCOMMAND\napps\n--profile\n--version\n",
+		"asc --profile=apps \napps\n--profile\n--version\nEND\n",
+		"asc --profile team:apps \napps\n--profile\n--version\nEND\n",
+		"asc apps --app YQ== --\n--app\nEND\n",
+		"asc --profile=ap\nEND\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("bash resolver output missing %q:\n%s", want, got)
