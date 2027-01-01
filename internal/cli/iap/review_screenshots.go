@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -152,6 +153,7 @@ delivery; if it does, delete the failed screenshot and upload a corrected file:
 
 An in-app purchase has one review screenshot. --replace --confirm checks the
 file, deletes an existing screenshot that differs from it, and uploads the file.
+A file with transparent pixels is refused before the deletion.
 Nothing changes when the same screenshot is already there.
 
 Examples:
@@ -202,7 +204,7 @@ Examples:
 			}
 
 			if *replace {
-				current, deletedID, err := deleteOtherIAPReviewScreenshot(ctx, d, client, iapValue, checksum.Hash)
+				current, deletedID, err := deleteOtherIAPReviewScreenshot(ctx, d, client, iapValue, snapshot, info.Size(), checksum.Hash)
 				if err != nil {
 					return fmt.Errorf("iap review-screenshots create: %w", err)
 				}
@@ -260,7 +262,7 @@ Examples:
 // deleteOtherIAPReviewScreenshot deletes the review screenshot of an in-app
 // purchase and returns its ID. An uploaded screenshot with the same checksum
 // stays and is returned once App Store Connect has processed it.
-func deleteOtherIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, checksum string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, string, error) {
+func deleteOtherIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, file io.ReaderAt, size int64, checksum string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, string, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
@@ -291,6 +293,9 @@ func deleteOtherIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client 
 			err = shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("review screenshot %q changed while App Store Connect processed it; run the same command again", id)), shared.DiagnosticResourceConflict, "")
 		}
 		return current, "", err
+	}
+	if err := shared.CheckReviewScreenshotReplacement(file, size); err != nil {
+		return nil, "", err
 	}
 	if err := deleteIAPReviewScreenshot(requestCtx, client, id); err != nil && !asc.IsNotFound(err) {
 		return nil, "", fmt.Errorf("failed to delete the current review screenshot %q: %w", id, err)

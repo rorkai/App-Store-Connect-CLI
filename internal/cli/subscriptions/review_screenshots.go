@@ -153,7 +153,8 @@ delivery; if it does, delete the failed screenshot and upload a corrected file:
   asc subscriptions review-screenshots delete --screenshot-id "SHOT_ID" --confirm
 
 A subscription has one review screenshot. --replace --confirm checks the file,
-deletes an existing screenshot that differs from it, and uploads the file.
+deletes an existing screenshot that differs from it, and uploads the file. A
+file with transparent pixels is refused before the deletion.
 Nothing changes when the same screenshot is already there.
 
 Examples:
@@ -207,7 +208,7 @@ Examples:
 
 			deletedID := ""
 			if *replace {
-				deletedID, err = deleteOtherSubscriptionReviewScreenshot(ctx, d, client, id, subscriptionReviewScreenshotTarget{FileName: info.Name(), FileSize: info.Size(), Checksum: checksum.Hash})
+				deletedID, err = deleteOtherSubscriptionReviewScreenshot(ctx, d, client, id, snapshot, subscriptionReviewScreenshotTarget{FileName: info.Name(), FileSize: info.Size(), Checksum: checksum.Hash})
 				if err != nil {
 					return fmt.Errorf("subscriptions review-screenshots create: %w", err)
 				}
