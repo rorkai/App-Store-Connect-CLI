@@ -333,8 +333,8 @@ func TestDoctorEnvironmentAcceptsInlineKeyWithoutTempDir(t *testing.T) {
 }
 
 // TestDoctorJudgesTheCredentialsCommandsUse compares doctor with what API
-// commands do: strict authentication refuses an ignored ASC_KEY_ID, and a
-// bearer token comes before every key.
+// commands do: strict authentication refuses an ignored ASC_KEY_ID, a workflow
+// step's own key is never ignored, and a bearer token comes before every key.
 func TestDoctorJudgesTheCredentialsCommandsUse(t *testing.T) {
 	dir := t.TempDir()
 	storedKeyPath := filepath.Join(dir, "stored.p8")
@@ -359,6 +359,12 @@ func TestDoctorJudgesTheCredentialsCommandsUse(t *testing.T) {
 	t.Setenv("ASC_KEY_ID", "STOREDKEY")
 	if report := Doctor(DoctorOptions{StrictAuth: true}); report.Summary.Errors != 0 {
 		t.Errorf("same key ID: checks = %#v, want no error", findDoctorSection(t, report, "Environment").Checks)
+	}
+
+	t.Setenv(WorkflowKeyIDEnv, "STOREDKEY")
+	t.Setenv("ASC_PRIVATE_KEY_B64", "!")
+	if section := findDoctorSection(t, Doctor(DoctorOptions{}), "Environment"); !sectionHasStatus(section, DoctorFail, "ASC_PRIVATE_KEY_B64 is not valid base64") {
+		t.Errorf("workflow step key: checks = %#v, want an error for the key that commands refuse", section.Checks)
 	}
 
 	t.Setenv("ASC_BEARER_TOKEN", "token")

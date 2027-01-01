@@ -550,9 +550,12 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 	// selection (--profile/ASC_PROFILE) still resolves stored credentials,
 	// and ASC_BYPASS_KEYCHAIN keeps preferring config-file credentials over
 	// every key but the one a workflow step brings itself.
-	// Environment resolution errors are surfaced below, only when stored
-	// credentials leave gaps, matching the previous behavior.
+	// Environment resolution errors of other keys are surfaced below, only when
+	// stored credentials leave gaps, matching the previous behavior.
 	if profile == "" && auth.EnvironmentKeyFirst() {
+		if err := checkWorkflowStepKey(); err != nil {
+			return resolvedCredentials{}, err
+		}
 		if resolved, envErr := resolveEnvCredentials(); envErr == nil && resolved.complete {
 			issuerID := resolved.issuerID
 			if config.IsIndividualCredentialKeyType(resolved.keyType) {
@@ -653,6 +656,19 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 	}, nil
 }
 
+// checkWorkflowStepKey returns an error when a workflow step brings its own key
+// and asc cannot read it. Stored credentials must not take its place, because
+// they can belong to another account.
+func checkWorkflowStepKey() error {
+	if !auth.WorkflowStepHasOwnKey() {
+		return nil
+	}
+	if _, err := resolveEnvCredentials(); err != nil {
+		return unusableCredentialsError(fmt.Errorf("the API key of this workflow step cannot be used: %w", err), DiagnosticInvalidInput)
+	}
+	return nil
+}
+
 // incompleteEnvCredentialsError names the credential environment variables
 // still missing when some are set, or returns nil when none are.
 func incompleteEnvCredentialsError(keyID, issuerID, keyMaterial, keyType string) error {
@@ -712,6 +728,9 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 		profile = resolveProfileName()
 	}
 	if profile == "" && auth.EnvironmentKeyFirst() {
+		if err := checkWorkflowStepKey(); err != nil {
+			return ResolvedAuthCredentials{}, err
+		}
 		if envMetadata, ok := resolveCompleteEnvCredentialMetadata(); ok {
 			return envMetadata, nil
 		}
