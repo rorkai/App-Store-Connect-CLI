@@ -74,18 +74,18 @@ func (o RunOptions) childEnv(own map[string]string) map[string]string {
 			flagEnv["ASC_PROFILE"] = ""
 		}
 	}
-	env := mergeEnv(o.FileEnv, flagEnv, own)
+	generated := map[string]string{}
 	hasPrivateKey := slices.ContainsFunc(privateKeyEnvNames, func(name string) bool { return set[name] != "" })
 	hasIssuer := set["ASC_ISSUER_ID"] != "" || config.IsIndividualCredentialKeyType(set["ASC_KEY_TYPE"])
 	if set["ASC_KEY_ID"] != "" && hasPrivateKey && hasIssuer {
-		env[auth.WorkflowKeyIDEnv] = set["ASC_KEY_ID"]
+		generated[auth.WorkflowKeyIDEnv] = set["ASC_KEY_ID"]
 		for _, name := range privateKeyEnvNames {
 			if set[name] == "" {
-				env[name] = ""
+				generated[name] = ""
 			}
 		}
 	}
-	return env
+	return mergeEnv(o.FileEnv, flagEnv, own, generated)
 }
 
 // StepResult records one executed step.
