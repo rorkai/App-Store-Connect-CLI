@@ -459,17 +459,16 @@ func writeKeepingMode(root rootfs.Root, relPath string, data []byte) error {
 		return nil
 	}
 	// A hard-linked file, or one of another owner, cannot keep everything.
-	// Replace it all the same, with its mode.
-	opened, openErr := root.OpenRoot()
-	if openErr != nil {
-		return err
+	// Replace it all the same, with its mode or, when unreadable, as private.
+	mode := os.FileMode(0o600)
+	if file, openErr := root.OpenFile(relPath); openErr == nil {
+		info, statErr := file.Stat()
+		if closeErr := file.Close(); statErr != nil || closeErr != nil {
+			return err
+		}
+		mode = info.Mode().Perm()
 	}
-	defer opened.Close()
-	info, statErr := opened.Lstat(relPath)
-	if statErr != nil || !info.Mode().IsRegular() {
-		return err
-	}
-	return root.WriteFile(relPath, data, info.Mode().Perm())
+	return root.WriteFile(relPath, data, mode)
 }
 
 func writeFileInRoot(rootDir, relPath string, data []byte) error {
