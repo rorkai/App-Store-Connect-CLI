@@ -127,6 +127,7 @@ Examples:
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"limit"},
+		NotFoundHint:         "--plan-availability-id takes a plan availability ID, not a subscription ID. Find it with asc subscriptions pricing plan-availability show --subscription-id SUB_ID --output json and use a data[].id.",
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetSubscriptionPlanAvailabilityAvailableTerritories(ctx, id,
 				asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](limit),

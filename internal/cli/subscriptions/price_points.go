@@ -12,7 +12,6 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -43,7 +42,7 @@ func newSubscriptionsPricePointsListCommand(d *shared.Deps) *ffcli.Command {
 
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
-	territory := fs.String("territory", "", "Filter by territory (accepts alpha-2, alpha-3, or exact English country name) to reduce results")
+	territory := fs.String("territory", "", "Filter by territories (comma-separated; accepts alpha-2, alpha-3, or exact English country name) to reduce results")
 	price := fs.String("price", "", "Filter by exact customer price (e.g., 4.99)")
 	minPrice := fs.String("min-price", "", "Filter by minimum customer price")
 	maxPrice := fs.String("max-price", "", "Filter by maximum customer price")
@@ -64,9 +63,9 @@ func newSubscriptionsPricePointsListCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "List price points for a subscription.",
 		LongHelp: `List price points for a subscription.
 
-Use --territory to filter by a specific territory. Without it, all territories
+Use --territory to filter by one or more territories. Without it, all territories
 are returned (140K+ results for subscriptions). Filtering by territory reduces
-results to ~800 and completes in seconds instead of 20+ minutes.
+results to ~800 per territory and completes in seconds instead of 20+ minutes.
 
 Use --price to find a specific customer price, or --min-price/--max-price for
 a range. These filters are applied client-side after fetching. Combine with
@@ -88,7 +87,7 @@ Examples:
   asc subscriptions price-points list --subscription-id "SUB_ID" --territory "United States"
   asc subscriptions price-points list --subscription-id "SUB_ID" --territory "US" --paginate
   asc subscriptions price-points list --subscription-id "SUB_ID" --territory "France" --paginate --price "4.99"
-  asc subscriptions price-points list --subscription-id "SUB_ID" --territory "DE" --paginate --min-price "1.00" --max-price "9.99"
+  asc subscriptions price-points list --subscription-id "SUB_ID" --territory "DE,FR" --include territory --paginate --min-price "1.00" --max-price "9.99"
   asc subscriptions price-points list --subscription-id "SUB_ID" --paginate --stream`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -132,13 +131,9 @@ Examples:
 				return d.InvalidUsageError("price filtering is not supported with --stream")
 			}
 
-			territoryFilter := strings.TrimSpace(*territory)
-			if territoryFilter != "" {
-				var err error
-				territoryFilter, err = ascterritory.Normalize(territoryFilter)
-				if err != nil {
-					return d.UsageErr(shared.TerritoryFlagError("--territory", err))
-				}
+			territoryFilter, err := normalizeOptionalTerritoryFilter(fs, *territory)
+			if err != nil {
+				return d.UsageErr(err)
 			}
 			upfrontIDs, err := normalizeOptionalCSVFilter(fs, "upfront-price-point-id", *upfrontPricePointIDs, false)
 			if err != nil {
@@ -183,7 +178,7 @@ Examples:
 			defer cancel()
 
 			baseOpts := []asc.SubscriptionPricePointsOption{
-				asc.WithSubscriptionPricePointsTerritory(territoryFilter),
+				asc.WithSubscriptionPricePointsTerritory(strings.Join(territoryFilter, ",")),
 				asc.WithSubscriptionPricePointsUpfrontPricePointIDs(upfrontIDs),
 				asc.WithSubscriptionPricePointsPlanTypes(plans),
 				asc.WithSubscriptionPricePointsFields(selectedFields),
