@@ -143,6 +143,9 @@ func runReconciledMutation[T any](
 		if isRateLimitRejection(mutationErr) || !IsTransientMutationError(ctx, mutationErr) || retry >= retryOpts.MaxRetries {
 			return zero, "", mutationErr
 		}
+		if err := RetryAfterOverCap(mutationErr); err != nil {
+			return zero, "", err
+		}
 
 		if err := sleepForMutationRetry(ctx, after, mutationRetryDelay(retryOpts, retry, mutationErr)); err != nil {
 			return zero, "", err
@@ -203,6 +206,16 @@ func IsTransientMutationError(parent context.Context, err error) bool {
 		return true
 	}
 	return parent.Err() == nil && errors.Is(err, context.DeadlineExceeded)
+}
+
+// RetryAfterOverCap returns an error that explains why err is not retried when
+// App Store Connect asked to wait longer than ASC_MAX_DELAY, or nil.
+func RetryAfterOverCap(err error) error {
+	delay, limit := asc.GetRetryAfter(err), asc.ResolveRetryOptions().MaxDelay
+	if delay <= limit {
+		return nil
+	}
+	return fmt.Errorf("not retried: App Store Connect asked to wait %s, longer than the %s retry cap (raise ASC_MAX_DELAY to wait longer): %w", delay, limit, err)
 }
 
 func mutationRetryDelay(opts asc.RetryOptions, retry int, err error) time.Duration {

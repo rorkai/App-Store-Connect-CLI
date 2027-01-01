@@ -3,6 +3,7 @@ package subscriptions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -203,56 +204,60 @@ func TestApplyEqualizedPricesDoesNotSleepOnUnhonoredRetryAfter(t *testing.T) {
 	asc.ResetConfigCacheForTest()
 	t.Cleanup(asc.ResetConfigCacheForTest)
 
-	originalTransport := http.DefaultTransport
-	t.Cleanup(func() { http.DefaultTransport = originalTransport })
-	postAttempts := 0
-	readbacks := 0
-	http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch {
-		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
-			postAttempts++
-			return &http.Response{
-				StatusCode: http.StatusTooManyRequests,
-				Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`)),
-				Header:     http.Header{"Content-Type": []string{"application/json"}, "Retry-After": []string{"3600"}},
-			}, nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/prices":
-			readbacks++
-			return resolvedPricesJSONResponse(`{"data":[],"included":[],"links":{"next":""}}`), nil
-		default:
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
-			return nil, nil
-		}
-	})
-	client, err := asc.NewClientFromPEM("KEY123", "issuer", introImportTestPrivateKeyPEM(t))
-	if err != nil {
-		t.Fatalf("NewClientFromPEM() error: %v", err)
-	}
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			originalTransport := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = originalTransport })
+			postAttempts := 0
+			readbacks := 0
+			http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+					postAttempts++
+					return &http.Response{
+						StatusCode: status,
+						Body:       io.NopCloser(strings.NewReader(fmt.Sprintf(`{"errors":[{"status":"%d","code":"TEST_ERROR"}]}`, status))),
+						Header:     http.Header{"Content-Type": []string{"application/json"}, "Retry-After": []string{"3600"}},
+					}, nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/prices":
+					readbacks++
+					return resolvedPricesJSONResponse(`{"data":[],"included":[],"links":{"next":""}}`), nil
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+					return nil, nil
+				}
+			})
+			client, err := asc.NewClientFromPEM("KEY123", "issuer", introImportTestPrivateKeyPEM(t))
+			if err != nil {
+				t.Fatalf("NewClientFromPEM() error: %v", err)
+			}
 
-	var succeeded int
-	var failures []equalizeAttemptFailure
-	synctest.Test(t, func(*testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		defer cancel()
-		succeeded, failures = applyEqualizedPrices(
-			ctx,
-			shared.DefaultDeps(),
-			client,
-			"sub-1",
-			[]equalization{{Territory: "CAN", Price: "1.29", PricePointID: "price-point-can"}},
-			1,
-			asc.SubscriptionPriceCreateAttributes{},
-			time.Now().UTC(), false,
-		)
-	})
-	if succeeded != 0 || len(failures) != 1 {
-		t.Fatalf("unexpected equalize result: succeeded=%d failures=%d", succeeded, len(failures))
-	}
-	if postAttempts != 1 {
-		t.Fatalf("expected one POST when Retry-After exceeds cap, got %d", postAttempts)
-	}
-	if readbacks != 1 {
-		t.Fatalf("expected one final reconciliation readback, got %d", readbacks)
+			var succeeded int
+			var failures []equalizeAttemptFailure
+			synctest.Test(t, func(*testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
+				defer cancel()
+				succeeded, failures = applyEqualizedPrices(
+					ctx,
+					shared.DefaultDeps(),
+					client,
+					"sub-1",
+					[]equalization{{Territory: "CAN", Price: "1.29", PricePointID: "price-point-can"}},
+					1,
+					asc.SubscriptionPriceCreateAttributes{},
+					time.Now().UTC(), false,
+				)
+			})
+			if succeeded != 0 || len(failures) != 1 {
+				t.Fatalf("unexpected equalize result: succeeded=%d failures=%d", succeeded, len(failures))
+			}
+			if postAttempts != 1 {
+				t.Fatalf("expected one POST when Retry-After exceeds cap, got %d", postAttempts)
+			}
+			if readbacks != 1 {
+				t.Fatalf("expected one final reconciliation readback, got %d", readbacks)
+			}
+		})
 	}
 }
 

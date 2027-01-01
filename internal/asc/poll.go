@@ -79,7 +79,10 @@ func PollUntilTolerant[T any](ctx context.Context, interval time.Duration, check
 	}
 
 	consecutiveFailures := 0
+	// retryAfter is how long the last tolerated failure asked to wait.
+	var retryAfter time.Duration
 	runCheck := func() (T, bool, error) {
+		retryAfter = 0
 		value, done, err := check(ctx)
 		if err == nil {
 			consecutiveFailures = 0
@@ -105,6 +108,7 @@ func PollUntilTolerant[T any](ctx context.Context, interval time.Duration, check
 			)
 		}
 		onToleratedFailure(err, consecutiveFailures, maxFailures)
+		retryAfter = min(GetRetryAfter(err), ResolveRetryOptions().MaxDelay)
 		return zero, false, nil
 	}
 
@@ -127,7 +131,7 @@ func PollUntilTolerant[T any](ctx context.Context, interval time.Duration, check
 		nextInterval = func(int) time.Duration { return interval }
 	}
 
-	timer := time.NewTimer(pollWait(nextInterval(1), interval))
+	timer := time.NewTimer(max(retryAfter, pollWait(nextInterval(1), interval)))
 	defer timer.Stop()
 
 	for checks := 2; ; checks++ {
@@ -142,7 +146,7 @@ func PollUntilTolerant[T any](ctx context.Context, interval time.Duration, check
 			if done {
 				return value, nil
 			}
-			timer.Reset(pollWait(nextInterval(checks), interval))
+			timer.Reset(max(retryAfter, pollWait(nextInterval(checks), interval)))
 		}
 	}
 }
