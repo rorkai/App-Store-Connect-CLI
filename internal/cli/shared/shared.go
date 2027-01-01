@@ -900,6 +900,16 @@ func resolveStoredCredentialMetadata(profile string) (ResolvedAuthCredentials, e
 	if err != nil {
 		return ResolvedAuthCredentials{}, err
 	}
+	// Login records a keychain key in the global config, and that key comes
+	// before a repo-local config key of the same name.
+	if path, pathErr := config.DefaultWritePath(); pathErr == nil && !auth.ShouldBypassKeychain() {
+		if globalCfg, loadErr := config.LoadAt(path); loadErr == nil {
+			recorded := &config.Config{KeychainMetadata: globalCfg.KeychainMetadata}
+			if keychainKey, ok := findCredentialMetadataSummary(recorded, summary.name); ok {
+				summary = keychainKey
+			}
+		}
+	}
 	return ResolvedAuthCredentials{
 		KeyID:    summary.keyID,
 		IssuerID: summary.issuerID,
