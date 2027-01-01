@@ -128,7 +128,7 @@ func runReconciledMutation[T any](
 				return zero, "", &MutationOutcomeUnknownError{Err: mutationErr}
 			}
 			if err := sleepForMutationRetry(ctx, after, mutationReadbackDelay(retryOpts, retry, mutationErr)); err != nil {
-				return zero, "", err
+				return zero, "", &MutationOutcomeUnknownError{Err: errors.Join(err, mutationErr)}
 			}
 
 			value, matches, readErr = runMutationReadback(ctx, readback)

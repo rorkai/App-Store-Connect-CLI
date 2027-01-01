@@ -205,6 +205,21 @@ func TestRunReconciledMutationNoReplayDoesNotReadRateLimitRejection(t *testing.T
 	}
 }
 
+func TestRunReconciledMutationNoReplayStaysUnknownWhenCanceled(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d := DefaultDeps()
+	d.After = func(time.Duration) <-chan time.Time { cancel(); return nil }
+	sent := &asc.RetryableError{Err: errors.New("lost answer")}
+	_, _, err := RunReconciledMutationNoReplayWith(ctx, d,
+		func(context.Context) (string, error) { return "", sent },
+		func(context.Context) (string, bool, error) { return "", false, nil })
+	if _, unknown := errors.AsType[*MutationOutcomeUnknownError](err); !unknown || !errors.Is(err, context.Canceled) || !errors.Is(err, sent) {
+		t.Fatalf("error = %v, want an unknown outcome that keeps the cancellation and the lost answer", err)
+	}
+}
+
 func TestMutationReadbackDelayCapsRetryAfter(t *testing.T) {
 	opts := asc.RetryOptions{BaseDelay: time.Millisecond, MaxDelay: 5 * time.Millisecond}
 	err := &asc.RetryableError{

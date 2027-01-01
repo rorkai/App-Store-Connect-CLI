@@ -1129,7 +1129,7 @@ func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.
 				t.Errorf("failed rows = %d, want %d", summary.Failed, want)
 			}
 			for _, failure := range summary.Failures {
-				if !strings.Contains(failure.Error, "check asc subscriptions pricing prices list --subscription-id 8000000001 --territory USA --plan-type UPFRONT, and leave the row out") {
+				if !strings.Contains(failure.Error, "check asc subscriptions pricing prices list --subscription-id 8000000001 --territory USA --plan-type UPFRONT --price-point-id pp-usa") {
 					t.Errorf("row %d does not name the check: %s", failure.Row, failure.Error)
 				}
 			}

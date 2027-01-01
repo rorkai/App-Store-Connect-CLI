@@ -304,7 +304,7 @@ Examples:
 				return found
 			}
 			checkBeforeRerun := func(resolvedRow subscriptionPriceImportResolvedRow) string {
-				return fmt.Sprintf("check asc subscriptions pricing prices list --subscription-id %s --territory %s --plan-type %s, and leave the row out of the next import if the price is there", summary.SubscriptionID, resolvedRow.territoryID, resolvedRow.planType)
+				return fmt.Sprintf("check asc subscriptions pricing prices list --subscription-id %s --territory %s --plan-type %s --price-point-id %s --paginate, and leave the row out of the next import if the price is there with the right start date", summary.SubscriptionID, resolvedRow.territoryID, resolvedRow.planType, resolvedRow.pricePointID)
 			}
 
 			readBackRow := func(resolvedRow subscriptionPriceImportResolvedRow) func(context.Context) (bool, error) {
