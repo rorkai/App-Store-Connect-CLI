@@ -33,6 +33,10 @@ GOFMT := $(shell $(GO) env GOROOT)/bin/gofmt
 GOLANGCI_LINT_TIMEOUT ?= 15m
 LINT_PACKAGES ?= ./...
 INSTALL_PREFIX ?= /usr/local/bin
+# Escape spaces instead of quoting, so the shell still expands a leading ~.
+# The recipes also run set -f, so * or [ in the path matches no other directory.
+SPACE := $(subst ,, )
+INSTALL_DIR_ARG = $(subst $(SPACE),\$(SPACE),$(subst \$(SPACE),$(SPACE),$(INSTALL_PREFIX)))
 GOFUMPT_VERSION ?= v0.12.0
 GOLANGCI_LINT_VERSION ?= v2.14.0
 GOVULNCHECK_VERSION ?= v1.6.0
@@ -353,14 +357,15 @@ clean:
 .PHONY: install
 install: build
 	@echo "$(BLUE)Installing to $(INSTALL_PREFIX)...$(NC)"
-	install -d $(INSTALL_PREFIX)
-	install -m 755 $(BINARY_NAME) $(INSTALL_PREFIX)/$(BINARY_NAME)
+	@set -f; if [ -d $(INSTALL_DIR_ARG)/$(BINARY_NAME) ]; then echo "Error: $(INSTALL_PREFIX)/$(BINARY_NAME) is a directory. No binary was installed." >&2; exit 1; fi
+	set -f; install -d $(INSTALL_DIR_ARG)
+	set -f; install -m 755 $(BINARY_NAME) $(INSTALL_DIR_ARG)/$(BINARY_NAME)
 
 # Uninstall the binary
 .PHONY: uninstall
 uninstall:
 	@echo "$(BLUE)Uninstalling...$(NC)"
-	rm -f $(INSTALL_PREFIX)/$(BINARY_NAME)
+	set -f; rm -f $(INSTALL_DIR_ARG)/$(BINARY_NAME)
 
 # Run the CLI locally
 .PHONY: run

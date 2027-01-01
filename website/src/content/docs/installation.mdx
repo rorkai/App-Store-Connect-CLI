@@ -49,7 +49,7 @@ For automated setups or environments without Homebrew:
   ```
 
   ```bash title="Custom install directory"
-  INSTALL_DIR="$HOME/bin" curl -fsSL https://asccli.sh/install | bash
+  curl -fsSL https://asccli.sh/install | INSTALL_DIR="$HOME/bin" bash
   ```
 </CodeGroup>
 
@@ -65,7 +65,7 @@ For automated setups or environments without Homebrew:
   </Step>
 
   <Step title="Verify checksums">
-    Validates the downloaded binary against the release SHA-256 checksums. The script aborts if verification cannot run (missing `checksums.txt`, missing `shasum`/`sha256sum`, or an unlisted asset); set `ASC_INSTALL_INSECURE=1` to explicitly skip verification in emergencies. A checksum mismatch always aborts.
+    Validates the downloaded binary against the release SHA-256 checksums. The script aborts if verification cannot run (missing `checksums.txt`, missing `shasum`/`sha256sum`, or an unlisted asset); set `ASC_INSTALL_INSECURE=1` for `bash`, after the pipe, to explicitly skip verification in emergencies. A checksum mismatch always aborts.
   </Step>
 
   <Step title="Install to bin directory">

@@ -256,3 +256,55 @@ func TestInstallScriptMacOSReleaseCompatibility(t *testing.T) {
 		})
 	}
 }
+
+// Regression: installing over a directory named asc put the download inside it
+// under its release name and still reported success.
+func TestInstallScriptRefusesDirectoryNamedLikeBinary(t *testing.T) {
+	t.Parallel()
+	installDir := t.TempDir()
+	target := filepath.Join(installDir, "asc")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	output, _, err := runInstallScript(t, "valid", "INSTALL_DIR="+installDir)
+	if err == nil || !strings.Contains(output, target+" is a directory") {
+		t.Fatalf("expected directory error, err=%v\n%s", err, output)
+	}
+	if entries, readErr := os.ReadDir(target); readErr != nil || len(entries) != 0 {
+		t.Fatalf("directory changed: entries=%v err=%v", entries, readErr)
+	}
+}
+
+// Regression: an INSTALL_PREFIX with a space was split, so make uninstall
+// removed asc from an unrelated directory and left the installed one.
+func TestMakeUninstallKeepsPrefixWithSpaceWhole(t *testing.T) {
+	t.Parallel()
+	makePath, err := exec.LookPath("make")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("needs make and a unix shell")
+	}
+	repoRoot, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	workDir := t.TempDir()
+	installed := filepath.Join(workDir, "ASC Tools", "asc")
+	unrelated := filepath.Join(workDir, "Tools", "asc")
+	for _, path := range []string{installed, unrelated} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeExecutableStub(t, path, installStubBinaryContents)
+	}
+	cmd := exec.Command(makePath, "-f", filepath.Join(repoRoot, "Makefile"), "uninstall", "INSTALL_PREFIX="+filepath.Dir(installed))
+	cmd.Dir = workDir
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("make uninstall: %v\n%s", err, output)
+	}
+	if _, err := os.Stat(installed); !os.IsNotExist(err) {
+		t.Fatalf("installed binary was not removed: %v", err)
+	}
+	if _, err := os.Stat(unrelated); err != nil {
+		t.Fatalf("unrelated file was removed: %v", err)
+	}
+}

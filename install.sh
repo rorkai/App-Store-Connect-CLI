@@ -26,6 +26,13 @@ curl_with_retry() {
   done
 }
 
+# install(1) would put the download inside such a directory under another name.
+if [ -d "${INSTALL_DIR}/${BIN_NAME}" ]; then
+  echo "Error: ${INSTALL_DIR}/${BIN_NAME} is a directory. No binary was installed." >&2
+  echo "Rename that directory, or set INSTALL_DIR for bash to another directory." >&2
+  exit 1
+fi
+
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 
