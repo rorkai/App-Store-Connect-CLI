@@ -1136,7 +1136,7 @@ jobs:
 
           version = os.environ["VERSION"]
           path = Path("Formula/asc.rb")
-          current = re.search(r"^\s*version '(\d+\.\d+\.\d+)'", path.read_text(encoding="utf-8"), re.MULTILINE) if path.exists() else None
+          current = re.search(r"^\s*version ['\"](\d+\.\d+\.\d+)", path.read_text(encoding="utf-8"), re.MULTILINE) if path.exists() else None
           if current and [int(part) for part in current[1].split(".")] > [int(part) for part in version.split(".")]:
               print(f"::notice::The Homebrew formula is at {current[1]}; keeping it instead of {version}.")
               raise SystemExit

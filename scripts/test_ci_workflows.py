@@ -893,7 +893,12 @@ echo "ok $*"
 def assert_homebrew_tap_never_moves_back() -> None:
     """Run the real tap step against a local tap: repairing an old release must not downgrade it."""
     script = step_script(job_block(RELEASE_WORKFLOW.read_text(), "homebrew"), "Update Homebrew tap")
-    for incoming, want in (("7.25.0", "7.26.0"), ("7.26.0", "7.26.0"), ("7.100.0", "7.100.0")):
+    for incoming, quote, want in (
+        ("7.25.0", "'", "7.26.0"),
+        ("7.25.0", '"', "7.26.0"),
+        ("7.26.0", "'", "7.26.0"),
+        ("7.100.0", "'", "7.100.0"),
+    ):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             tap = root / "tap/homebrew-tap.git"
@@ -912,7 +917,7 @@ def assert_homebrew_tap_never_moves_back() -> None:
             git("init", "--quiet", str(seed))
             formula = seed / "Formula/asc.rb"
             formula.parent.mkdir()
-            formula.write_text("class Asc < Formula\n  version '7.26.0'\nend\n")
+            formula.write_text(f"class Asc < Formula\n  version {quote}7.26.0{quote}\nend\n")
             git("-C", str(seed), "add", "Formula/asc.rb")
             git("-C", str(seed), "commit", "--quiet", "-m", "seed")
             git("-C", str(seed), "push", "--quiet", str(tap), "HEAD:main")
@@ -931,7 +936,7 @@ def assert_homebrew_tap_never_moves_back() -> None:
             )
             assert result.returncode == 0, f"tap step failed for {incoming}: {result.stderr}"
             published = git("-C", str(tap), "show", "main:Formula/asc.rb")
-            assert f"version '{want}'" in published, f"tap 7.26.0 after {incoming}:\n{published}"
+            assert re.search(rf"version ['\"]{re.escape(want)}['\"]", published), f"tap 7.26.0 after {incoming}:\n{published}"
             # The same version is a repair: it must still refresh the hashes.
             assert ("sha256" in published) == (incoming != "7.25.0"), f"tap 7.26.0 after {incoming}:\n{published}"
 
