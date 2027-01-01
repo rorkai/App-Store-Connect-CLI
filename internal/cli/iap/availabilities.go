@@ -74,14 +74,15 @@ Examples:
 		ParentFlag:  "iap-id",
 		ParentUsage: "In-app purchase ID, product ID, or exact current name",
 		ParentType:  "inAppPurchases",
-		LookupParent: func(ctx context.Context, client *asc.Client, iapValue string) (string, error) {
-			iapValue, err := resolveIAPLookupID(ctx, d, client, *appID, iapValue)
+		LookupParent: func(ctx context.Context, client *asc.Client, typedID string) (string, error) {
+			appSelector := d.ResolveAppSelector(*appID)
+			iapValue, err := resolveIAPSelector(ctx, d, client, appSelector.ForProductRead(typedID), typedID)
 			if err != nil {
 				return "", err
 			}
 			availability, err := client.GetInAppPurchaseAvailability(ctx, iapValue)
 			if err != nil {
-				return "", iapAvailabilityReadError(d, errorPrefix, *appID, iapValue, err)
+				return "", iapAvailabilityReadError(d, errorPrefix, appSelector.SuggestedWriteApp(typedID), iapValue, err)
 			}
 			return availability.Data.ID, nil
 		},
@@ -103,7 +104,7 @@ Examples:
 					}
 					return nil
 				}
-				return d.RequireAppForStableSelector(d.ResolveAppID(*appID), iapValue, "--iap-id")
+				return d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).ForProductRead(iapValue).Value, iapValue, "--iap-id")
 			}
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {

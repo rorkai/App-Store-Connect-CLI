@@ -32,7 +32,10 @@ func addIAPLookupAppFlag(fs *flag.FlagSet) *string {
 }
 
 func resolveIAPLookupID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	appSelector := d.ResolveAppSelector(appValue)
+	return resolveIAPSelector(ctx, d, client, d.ResolveAppSelector(appValue), selector)
+}
+
+func resolveIAPSelector(ctx context.Context, d *shared.Deps, client *asc.Client, appSelector shared.AppSelector, selector string) (string, error) {
 	if err := d.RequireAppForStableSelector(appSelector.Value, selector, "--iap-id"); err != nil {
 		return "", err
 	}
@@ -44,4 +47,13 @@ func resolveIAPLookupIDWithTimeout(ctx context.Context, d *shared.Deps, client *
 	defer cancel()
 
 	return resolveIAPLookupID(lookupCtx, d, client, appValue, selector)
+}
+
+// resolveIAPReadIDWithTimeout is resolveIAPLookupIDWithTimeout for a read, which
+// the default app does not limit when selector is an in-app purchase ID.
+func resolveIAPReadIDWithTimeout(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
+	lookupCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+
+	return resolveIAPSelector(lookupCtx, d, client, d.ResolveAppSelector(appValue).ForProductRead(selector), selector)
 }

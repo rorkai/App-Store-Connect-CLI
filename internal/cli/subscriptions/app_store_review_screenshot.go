@@ -1,6 +1,7 @@
 package subscriptions
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -60,7 +61,8 @@ Examples:
 				return fmt.Errorf("subscriptions app-store-review-screenshot view: %w", err)
 			}
 
-			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+			suggestedApp := cmp.Or(d.TypedFlagValue(fs.Lookup("app")), d.ResolveAppSelector(*appID).SuggestedWriteApp(id))
+			id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
 			}
@@ -77,7 +79,7 @@ Examples:
 				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions app-store-review-screenshot view: failed to fetch: %w", err), "--subscription-id", subscriptionIDNotFoundHint)
 			}
 			if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
-				return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions app-store-review-screenshot view", id)
+				return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions app-store-review-screenshot view", suggestedApp, id)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

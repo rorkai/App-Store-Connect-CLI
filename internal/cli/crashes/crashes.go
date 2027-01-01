@@ -90,7 +90,8 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 		return err
 	}
 
-	resolvedAppID := d.ResolveAppID(*flags.appID)
+	appSelector := d.ResolveAppSelector(*flags.appID)
+	resolvedAppID := appSelector.Value
 	if resolvedAppID == "" && strings.TrimSpace(*flags.next) == "" {
 		fmt.Fprintf(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)\n\n")
 		return shared.MissingRequiredUsageError("--app")
@@ -120,7 +121,11 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 	defer cancel()
 
 	if resolvedAppID != "" && strings.TrimSpace(*flags.next) == "" {
-		resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+		appSelector, err = shared.ResolveBuildReadApp(requestCtx, client, appSelector, *flags.buildID)
+		if err != nil {
+			return fmt.Errorf("%s: %w", prefix, err)
+		}
+		resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, appSelector.Value)
 		if err != nil {
 			return fmt.Errorf("%s: %w", prefix, err)
 		}

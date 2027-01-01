@@ -43,13 +43,12 @@ func TestReviewDetailsSelectedReadsRefuseRedirects(t *testing.T) {
 			appEnv:       "100000001",
 			args:         []string{"review", "details-for-version", "--version-id", "version-1", "--output", "json"},
 			redirectPath: "/v1/appStoreVersions/version-1/appStoreReviewDetail",
-			wantRequests: []string{"GET /v1/appStoreVersions/version-1", "GET /v1/appStoreVersions/version-1/appStoreReviewDetail"},
+			wantRequests: []string{"GET /v1/appStoreVersions/version-1/appStoreReviewDetail"},
 		},
 		{
 			name:                "direct detail content",
 			wantCode:            cmd.ExitError,
-			appEnv:              "100000001",
-			args:                []string{"review", "details-get", "--id", "detail-1", "--output", "json"},
+			args:                []string{"review", "details-get", "--app", "100000001", "--id", "detail-1", "--output", "json"},
 			redirectPath:        "/v1/appStoreReviewDetails/detail-1",
 			redirectAfterSparse: true,
 			wantRequests: []string{
@@ -78,14 +77,6 @@ func TestReviewDetailsSelectedReadsRefuseRedirects(t *testing.T) {
 				"GET /v1/appStoreVersions/version-1",
 				"GET /v1/appStoreReviewDetails/detail-1",
 			},
-		},
-		{
-			name:         "configured read keeps initial app selection",
-			wantCode:     cmd.ExitError,
-			appEnv:       "100000001",
-			appChanges:   true,
-			args:         []string{"review", "details-for-version", "--version-id", "version-1", "--output", "json"},
-			wantRequests: []string{"GET /v1/appStoreVersions/version-1"},
 		},
 		{
 			name:       "configured create keeps initial app selection",
