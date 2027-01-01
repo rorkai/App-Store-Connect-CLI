@@ -149,8 +149,9 @@ func downloadAssets(ctx context.Context, d *shared.Deps, records []json.RawMessa
 	}
 	defer func() { _ = root.Close() }()
 	var errs []error
+	saved := map[string]os.FileInfo{}
 	for _, asset := range assets {
-		path, err := downloadAsset(ctx, d, root, asset, overwrite)
+		path, err := downloadAsset(ctx, d, root, asset, overwrite, saved)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("record %q field %q: %w", asset.RecordName, asset.Field, err))
 			continue
@@ -160,7 +161,10 @@ func downloadAssets(ctx context.Context, d *shared.Deps, records []json.RawMessa
 	return errors.Join(errs...)
 }
 
-func downloadAsset(ctx context.Context, d *shared.Deps, root rootfs.Root, asset cloudkitcore.RecordAsset, overwrite bool) (string, error) {
+// downloadAsset saves one asset and adds its file to saved, the files of this
+// run by path. On volumes that ignore case, records such as Note and note
+// share a file, and the second must not replace the first.
+func downloadAsset(ctx context.Context, d *shared.Deps, root rootfs.Root, asset cloudkitcore.RecordAsset, overwrite bool, saved map[string]os.FileInfo) (string, error) {
 	for _, part := range []string{asset.RecordName, asset.Field} {
 		if part == "" || part == "." || part == ".." || strings.ContainsAny(part, `/\`) || asc.HasInterpretedTerminalSequence(part) {
 			return "", fmt.Errorf("cannot save to a file named %q", part)
@@ -173,18 +177,43 @@ func downloadAsset(ctx context.Context, d *shared.Deps, root rootfs.Root, asset 
 	defer func() { _ = resp.Body.Close() }()
 	body := bufio.NewReader(resp.Body)
 	name := filepath.Join(asset.RecordName, asset.Field+assetExtension(resp.Header.Get("Content-Type"), body))
+	path := filepath.Join(root.Path(), name)
+	existing, err := statAsset(root, name)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if err == nil {
+		for other, info := range saved {
+			if other != path && os.SameFile(info, existing) {
+				return "", fmt.Errorf("on this volume %s is the same file as %s, which was just saved; download this record on its own into another folder", shared.SanitizeTerminal(path), shared.SanitizeTerminal(other))
+			}
+		}
+	}
 	if overwrite {
 		_, err = root.WriteFrom(name, body, 0o644)
 	} else {
 		_, err = root.CreateNewFrom(name, body, 0o644)
 		if errors.Is(err, os.ErrExist) {
-			return "", fmt.Errorf("%s already exists; pass --overwrite to replace it", shared.SanitizeTerminal(filepath.Join(root.Path(), name)))
+			return "", fmt.Errorf("%s already exists; pass --overwrite to replace it", shared.SanitizeTerminal(path))
 		}
 	}
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root.Path(), name), nil
+	if saved[path], err = statAsset(root, name); err != nil {
+		delete(saved, path)
+		return "", fmt.Errorf("check the saved file: %w", err)
+	}
+	return path, nil
+}
+
+func statAsset(root rootfs.Root, name string) (os.FileInfo, error) {
+	opened, err := root.OpenRoot()
+	if err != nil {
+		return nil, err
+	}
+	defer opened.Close()
+	return opened.Lstat(name)
 }
 
 // assetExtension picks a file extension from the Content-Type, or from the

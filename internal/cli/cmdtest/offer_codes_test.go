@@ -758,6 +758,34 @@ func TestOfferCodesGenerateUnwritableFolderFailsBeforeHTTP(t *testing.T) {
 	}
 }
 
+// TestOfferCodesGenerateFolderOutputFailsBeforeHTTP guards against creating a
+// batch when --output names a folder, where no codes can be written.
+func TestOfferCodesGenerateFolderOutputFailsBeforeHTTP(t *testing.T) {
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+
+	folder := filepath.Join(t.TempDir(), "new-codes")
+	for _, suffix := range []string{"/", "/."} {
+		_, stderr, err := runCommand(t, []string{
+			"subscriptions", "offers", "offer-codes", "generate",
+			"--offer-code-id", "offer-1",
+			"--quantity", "500",
+			"--expiration-date", "2026-12-31",
+			"--output", folder + suffix,
+		})
+		if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, "--output must be a file path, not a folder") {
+			t.Fatalf("%s: error = %v, stderr = %q; want a usage error", suffix, err, stderr)
+		}
+	}
+	if requests := len(reg.Requests()); requests != 0 {
+		t.Fatalf("expected no request, got %d", requests)
+	}
+}
+
 // TestOfferCodesGenerateFailedSaveNamesTheBatch guards against sending the user
 // back to generate, which would create a second batch, and against saving only
 // part of a batch as if it were complete.

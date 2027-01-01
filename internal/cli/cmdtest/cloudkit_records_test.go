@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1571,6 +1572,39 @@ func TestCloudKitRecordsViewDownloadsAssets(t *testing.T) {
 	_, stderr, code = runCloudKitRecords(t, transport, append(args, "--overwrite")...)
 	if got, _ := os.ReadFile(want); code != rootcmd.ExitSuccess || string(got) != png {
 		t.Fatalf("exit %d, stderr %q, file %q; want it replaced with --overwrite", code, stderr, got)
+	}
+}
+
+// Records whose names differ only in case share a file on most Mac volumes.
+// The second download must not replace the first and report both as saved.
+func TestCloudKitRecordsViewKeepsAssetsOfRecordsThatShareAFile(t *testing.T) {
+	setupCloudKitUserToken(t)
+	dir := t.TempDir()
+	record := func(name string) string {
+		return `{"type":"existing","recordName":"` + name + `","record":{"recordName":"` + name + `","recordType":"Note","recordChangeTag":"t1","fields":{"cover":{"type":"assetType","value":{"downloadUrl":"https://` + ckAssetHost + `/` + name + `/${f}","fileChecksum":"AQ","size":4}}}}}`
+	}
+	api := &ckUserFake{respond: func(ckCall, int) (int, string) {
+		return http.StatusOK, `{"recordResults":[` + record("Note") + `,` + record("note") + `]}`
+	}}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != ckAssetHost {
+			return api.RoundTrip(req)
+		}
+		if req.URL.Path == "/note/cover" {
+			// A hard link gives both names one file on a volume that tells case apart.
+			err := errors.Join(os.MkdirAll(filepath.Join(dir, "note"), 0o755), os.Link(filepath.Join(dir, "Note", "cover.png"), filepath.Join(dir, "note", "cover.png")))
+			if err != nil && !errors.Is(err, os.ErrExist) {
+				t.Error(err)
+			}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"image/png"}}, Body: io.NopCloser(strings.NewReader(req.URL.Path))}, nil
+	})
+	_, stderr, code := runCloudKitRecords(t, transport, ckDevArgs("cloudkit", "records", "view", "--database", "private", "--name", "Note", "--name", "note", "--download-assets", dir, "--overwrite")...)
+	if code == rootcmd.ExitSuccess || strings.Count(stderr, "Saved ") != 1 || !strings.Contains(stderr, "is the same file as") {
+		t.Fatalf("exit %d, stderr %q; want one saved file and the other refused", code, stderr)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "Note", "cover.png")); err != nil || string(got) != "/Note/cover" {
+		t.Fatalf("saved %q (%v), want the first record's asset", got, err)
 	}
 }
 
