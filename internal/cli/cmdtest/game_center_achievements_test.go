@@ -21,6 +21,8 @@ func TestGameCenterAchievementsValidationErrors(t *testing.T) {
 		{[]string{"game-center", "achievements", "create", "--app", "APP_ID", "--reference-name", "Test", "--vendor-id", "com.test"}, "--points must be between 1 and 100"},
 		{[]string{"game-center", "achievements", "submit", "--percentage", "100", "--bundle-id", "BUNDLE_ID", "--scoped-player-id", "PLAYER_ID"}, "--vendor-id is required"},
 		{[]string{"game-center", "achievements", "submit", "--vendor-id", "com.example.achievement", "--bundle-id", "BUNDLE_ID", "--scoped-player-id", "PLAYER_ID"}, "--percentage is required"},
+		{[]string{"game-center", "achievements", "submit", "--vendor-id", "com.example.achievement", "--percentage", "101", "--bundle-id", "BUNDLE_ID", "--scoped-player-id", "PLAYER_ID"}, "--percentage must be between 0 and 100"},
+		{[]string{"game-center", "achievements", "submit", "--vendor-id", "com.example.achievement", "--percentage", "-1", "--bundle-id", "BUNDLE_ID", "--scoped-player-id", "PLAYER_ID"}, "--percentage must be between 0 and 100"},
 		{[]string{"game-center", "achievements", "submit", "--vendor-id", "com.example.achievement", "--percentage", "100", "--scoped-player-id", "PLAYER_ID"}, "--bundle-id is required"},
 		{[]string{"game-center", "achievements", "submit", "--vendor-id", "com.example.achievement", "--percentage", "100", "--bundle-id", "BUNDLE_ID"}, "--scoped-player-id is required"},
 		{[]string{"game-center", "achievements", "update"}, "--id is required"},

@@ -895,10 +895,27 @@ func TestApplyJSONMergePatchRemovesFieldWithNull(t *testing.T) {
 	}
 }
 
+func TestApplyJSONMergePatchKeepsLargeIntegers(t *testing.T) {
+	content := json.RawMessage(`{"kept":9007199254740995,"changed":9007199254740992}`)
+	if _, changed, err := ApplyJSONMergePatch(content, json.RawMessage(`{"changed":9007199254740993.0}`)); err != nil || !changed {
+		t.Fatalf("integer written as a decimal: changed = %t, error = %v, want a change", changed, err)
+	}
+	result, changed, err := ApplyJSONMergePatch(content, json.RawMessage(`{"changed":9007199254740993}`))
+	if err != nil {
+		t.Fatalf("ApplyJSONMergePatch() error = %v", err)
+	}
+	if want := `{"changed":9007199254740993,"kept":9007199254740995}`; !changed || string(result) != want {
+		t.Fatalf("changed = %t, result = %s, want true and %s", changed, result, want)
+	}
+}
+
 func TestApplyJSONMergePatchNoChange(t *testing.T) {
 	content := json.RawMessage(`{"name":"Default","clean":true}`)
 	patch := json.RawMessage(`{"clean":true}`)
 
+	if _, changed, err := ApplyJSONMergePatch(json.RawMessage(`{"value":[1]}`), json.RawMessage(`{"value":[1.0]}`)); err != nil || changed {
+		t.Fatalf("1 and 1.0: changed = %t, error = %v, want no change", changed, err)
+	}
 	result, changed, err := ApplyJSONMergePatch(content, patch)
 	if err != nil {
 		t.Fatalf("ApplyJSONMergePatch() error = %v", err)

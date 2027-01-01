@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"math/big"
 	"net/url"
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -940,7 +942,7 @@ func SetWorkflowDisabled(content json.RawMessage, disabled bool) (json.RawMessag
 // Both the existing content and the patch must be JSON objects.
 func ApplyJSONMergePatch(content json.RawMessage, patch json.RawMessage) (json.RawMessage, bool, error) {
 	var contentValue any
-	if err := json.Unmarshal(content, &contentValue); err != nil {
+	if err := unmarshalExactNumbers(content, &contentValue); err != nil {
 		return nil, false, fmt.Errorf("failed to decode workflow content: %w", err)
 	}
 	if _, ok := contentValue.(map[string]any); !ok {
@@ -948,7 +950,7 @@ func ApplyJSONMergePatch(content json.RawMessage, patch json.RawMessage) (json.R
 	}
 
 	var patchValue any
-	if err := json.Unmarshal(patch, &patchValue); err != nil {
+	if err := unmarshalExactNumbers(patch, &patchValue); err != nil {
 		return nil, false, fmt.Errorf("failed to decode workflow patch: %w", err)
 	}
 	if _, ok := patchValue.(map[string]any); !ok {
@@ -966,8 +968,52 @@ func ApplyJSONMergePatch(content json.RawMessage, patch json.RawMessage) (json.R
 		return nil, false, fmt.Errorf("failed to compact merged workflow content: %w", err)
 	}
 
-	changed := !reflect.DeepEqual(contentValue, mergedValue)
+	changed := !sameJSONValue(contentValue, mergedValue)
 	return buf.Bytes(), changed, nil
+}
+
+// unmarshalExactNumbers decodes one JSON document and keeps its numbers as
+// written, because float64 rounds large integers.
+func unmarshalExactNumbers(data []byte, value any) error {
+	// A decoder stops after the first value, so check the whole document first.
+	if err := json.Unmarshal(data, new(json.RawMessage)); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	return decoder.Decode(value)
+}
+
+// sameJSONValue compares decoded JSON and its numbers by exact value, so 1 and
+// 1.0 are the same.
+func sameJSONValue(left, right any) bool {
+	switch left := left.(type) {
+	case map[string]any:
+		right, ok := right.(map[string]any)
+		return ok && maps.EqualFunc(left, right, sameJSONValue)
+	case []any:
+		right, ok := right.([]any)
+		return ok && slices.EqualFunc(left, right, sameJSONValue)
+	case json.Number:
+		right, ok := right.(json.Number)
+		if !ok || left == right {
+			return ok
+		}
+		// Equal floats rule out huge exponents before the exact comparison.
+		leftFloat, leftErr := left.Float64()
+		rightFloat, rightErr := right.Float64()
+		if leftErr != nil || rightErr != nil || leftFloat != rightFloat {
+			return false
+		}
+		if leftFloat == 0 {
+			return true
+		}
+		leftExact, leftOK := new(big.Rat).SetString(left.String())
+		rightExact, rightOK := new(big.Rat).SetString(right.String())
+		return leftOK && rightOK && leftExact.Cmp(rightExact) == 0
+	default:
+		return left == right
+	}
 }
 
 func applyJSONMergePatchValue(target, patch any) any {
