@@ -562,11 +562,11 @@ func TestUnknownInputJUnitErrorsAreTerminalSafe(t *testing.T) {
 }
 
 func TestRun_OneArgumentCommandNeverRepeatsOptionValues(t *testing.T) {
-	for _, test := range []struct{ name, argument, want string }{
-		{"alias", "review details update --id D1 --demo-account-password SECRET", "asc got `asc review details-update` as one argument"},
-		{"unknown command", "reviwe detials --demo-account-password SECRET", "unknown command `asc reviwe detials`"},
+	for _, test := range []struct{ name, argument, want, wantJSON string }{
+		{"alias", "review details update --id D1 --demo-account-password SECRET", "asc got `asc review details-update` as one argument", "Run asc review details-update --help"},
+		{"unknown command", "reviwe detials --demo-account-password SECRET", "unknown command `asc reviwe detials`", `"type":"unknown_command"`},
 	} {
-		for _, format := range []string{"text", "json"} {
+		for format, wantStderr := range map[string]string{"text": test.want, "json": test.wantJSON} {
 			t.Run(test.name+" "+format, func(t *testing.T) {
 				resetReportFlags(t)
 				reportPath := filepath.Join(t.TempDir(), "junit.xml")
@@ -580,10 +580,11 @@ func TestRun_OneArgumentCommandNeverRepeatsOptionValues(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for output, text := range map[string]string{"stderr": stderr, "JUnit report": string(report)} {
-					if !strings.Contains(text, test.want) || strings.Contains(text, "SECRET") {
-						t.Errorf("%s = %q, want %q and no option value", output, text, test.want)
-					}
+				if !strings.Contains(stderr, wantStderr) || strings.Contains(stderr, "SECRET") {
+					t.Errorf("stderr = %q, want %q and no option value", stderr, wantStderr)
+				}
+				if !strings.Contains(string(report), test.want) || strings.Contains(string(report), "SECRET") {
+					t.Errorf("JUnit report = %q, want %q and no option value", report, test.want)
 				}
 			})
 		}
