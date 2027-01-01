@@ -3,6 +3,7 @@ package profiles
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	xcodecore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
 
@@ -58,6 +60,10 @@ type localProfile struct {
 	CreatedAt time.Time `json:"createdAt,omitempty"`
 	Path      string    `json:"path"`
 	Expired   bool      `json:"expired"`
+
+	// info and digest are the file as the scan read it.
+	info   os.FileInfo
+	digest [sha256.Size]byte
 }
 
 type localInstallResult struct {
@@ -521,8 +527,10 @@ Examples:
 					result.SkippedItems = append(result.SkippedItems, localCleanItem{UUID: item.UUID, Name: item.Name, Path: item.Path, Reason: "not deleted because the command was canceled"})
 					continue
 				}
-				if err := deleteLocalProfileFile(item.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-					failed++
+				if err := deleteLocalProfileFile(item); err != nil && !errors.Is(err, os.ErrNotExist) {
+					if !errors.Is(err, errLocalProfileChanged) {
+						failed++
+					}
 					result.Skipped++
 					result.SkippedItems = append(result.SkippedItems, localCleanItem{UUID: item.UUID, Name: item.Name, Path: item.Path, Reason: err.Error()})
 					continue
@@ -722,6 +730,8 @@ func scanLocalProfiles(installDir string, now time.Time) ([]localProfile, []loca
 			CreatedAt: parsed.CreationDate,
 			Path:      fullPath,
 			Expired:   isExpired(parsed.ExpirationDate, now),
+			info:      openedInfo,
+			digest:    sha256.Sum256(data),
 		})
 	}
 
@@ -736,18 +746,26 @@ func isExpired(expiresAt time.Time, now time.Time) bool {
 	return !now.Before(expiresAt)
 }
 
-var deleteLocalProfileFile = func(path string) error {
-	info, err := os.Lstat(path)
+var errLocalProfileChanged = errors.New("not deleted because the file changed after it was read")
+
+// deleteLocalProfileFile deletes a scanned profile only while its path still
+// holds the file that was read. Xcode or another run can install a renewed
+// profile at the same path in between.
+var deleteLocalProfileFile = func(item localProfile) error {
+	root, err := rootfs.NewExisting(filepath.Dir(item.Path))
 	if err != nil {
 		return err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("refusing to delete symlink %q", path)
+	defer root.Close()
+	name := filepath.Base(item.Path)
+	data, err := root.ReadFile(name)
+	if err != nil {
+		return err
 	}
-	if info.IsDir() {
-		return fmt.Errorf("refusing to delete directory %q", path)
+	if sha256.Sum256(data) != item.digest {
+		return errLocalProfileChanged
 	}
-	return os.Remove(path)
+	return root.RemoveFileIfSame(name, item.info, data)
 }
 
 func renderLocalInstallResult(w io.Writer, result *localInstallResult, markdown bool) error {

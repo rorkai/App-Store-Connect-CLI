@@ -455,12 +455,14 @@ func TestProfilesLocalCleanRemovesExpiredMacOSProfile(t *testing.T) {
 		name            string
 		readOnlyDir     bool
 		vanishFirst     bool
+		renewFirst      bool
 		wantErr         string
 		wantProfileGone bool
 	}{
 		{name: "deletes expired profile", wantProfileGone: true},
 		{name: "fails when the profile cannot be deleted", readOnlyDir: true, wantErr: "1 expired profile could not be deleted"},
 		{name: "counts a profile removed after the scan as deleted", vanishFirst: true, wantProfileGone: true},
+		{name: "keeps a profile renewed at the same path after the scan", renewFirst: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -497,11 +499,22 @@ func TestProfilesLocalCleanRemovesExpiredMacOSProfile(t *testing.T) {
 
 			if tt.vanishFirst {
 				original := deleteLocalProfileFile
-				deleteLocalProfileFile = func(path string) error {
-					if err := os.Remove(path); err != nil {
+				deleteLocalProfileFile = func(item localProfile) error {
+					if err := os.Remove(item.Path); err != nil {
 						t.Fatalf("remove profile before delete: %v", err)
 					}
-					return original(path)
+					return original(item)
+				}
+				t.Cleanup(func() { deleteLocalProfileFile = original })
+			}
+
+			if tt.renewFirst {
+				original := deleteLocalProfileFile
+				deleteLocalProfileFile = func(item localProfile) error {
+					if err := os.WriteFile(item.Path, []byte("renewed profile"), 0o600); err != nil {
+						t.Fatalf("renew profile before delete: %v", err)
+					}
+					return original(item)
 				}
 				t.Cleanup(func() { deleteLocalProfileFile = original })
 			}
@@ -520,8 +533,12 @@ func TestProfilesLocalCleanRemovesExpiredMacOSProfile(t *testing.T) {
 				if err := json.Unmarshal(deps.IO.Out.(*bytes.Buffer).Bytes(), &result); err != nil {
 					t.Fatalf("decode clean output: %v", err)
 				}
-				if result.Deleted != 1 || result.Skipped != 0 {
-					t.Fatalf("deleted = %d, skipped = %d, want 1 and 0", result.Deleted, result.Skipped)
+				wantDeleted, wantSkipped := 1, 0
+				if tt.renewFirst {
+					wantDeleted, wantSkipped = 0, 1
+				}
+				if result.Deleted != wantDeleted || result.Skipped != wantSkipped {
+					t.Fatalf("deleted = %d, skipped = %d, want %d and %d", result.Deleted, result.Skipped, wantDeleted, wantSkipped)
 				}
 			}
 			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
@@ -548,9 +565,9 @@ func TestProfilesLocalCleanStopsWhenCanceled(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	original := deleteLocalProfileFile
-	deleteLocalProfileFile = func(path string) error {
+	deleteLocalProfileFile = func(item localProfile) error {
 		cancel()
-		return original(path)
+		return original(item)
 	}
 	t.Cleanup(func() { deleteLocalProfileFile = original })
 
