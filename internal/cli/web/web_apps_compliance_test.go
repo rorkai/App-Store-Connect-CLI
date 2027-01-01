@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -305,5 +307,35 @@ func TestWebAppsComplianceSetReadOnlyRefusesBeforeReadingEvidence(t *testing.T) 
 	err := cmd.Exec(context.Background(), nil)
 	if !errors.Is(err, readonly.ErrRefused) {
 		t.Fatalf("error = %v, want readonly.ErrRefused before the evidence files are opened", err)
+	}
+}
+
+func TestWebAppsComplianceSetReportsApplesRefusal(t *testing.T) {
+	original := resolveSessionFn
+	t.Cleanup(func() { resolveSessionFn = original })
+	for name, test := range map[string]struct {
+		readStatus int
+		hinted     bool
+	}{
+		"answer refused": {readStatus: http.StatusOK, hinted: true},
+		"read refused":   {readStatus: http.StatusConflict},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+				return &webcore.AuthSession{PublicProviderID: "account-123", Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method == http.MethodGet {
+						return webJSONResponse(req, test.readStatus, `{"data":[{"id":"req-1","formName":"SECURITYASF395E","status":"PENDING_COLLECT"}]}`), nil
+					}
+					return webJSONResponse(req, http.StatusConflict, ""), nil
+				})}}, "cache", nil
+			}
+			d, _, _ := newWebTestDeps()
+			err := newWebAppsComplianceSetCommand(d).ParseAndRun(context.Background(), []string{
+				"--app", "app-1", "--requirement", "SECURITY_ASSESSMENT", "--declared", "false", "--confirm",
+			})
+			if err == nil || strings.Contains(shared.JSONRecoveryHint(err), "nothing was saved") != test.hinted {
+				t.Fatalf("error = %v, hint = %q, want the refusal explained: %t", err, shared.JSONRecoveryHint(err), test.hinted)
+			}
+		})
 	}
 }

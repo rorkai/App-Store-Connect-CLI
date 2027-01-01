@@ -277,8 +277,8 @@ type APIError struct {
 	AppleRequestID string
 	CorrelationKey string
 	rawBody        []byte
-	// portalReason is populated only for review attachment mutations. Those
-	// endpoints return the actionable refusal reason in errors[].detail, while
+	// portalReason is populated only for review attachment mutations and App
+	// Compliance answers. Those endpoints return the actionable refusal reason in errors[].detail, while
 	// the general web API error contract intentionally keeps response details
 	// redacted.
 	portalReason  string
@@ -2368,7 +2368,7 @@ func (c *Client) sendRequest(client *http.Client, ctx context.Context, method, f
 			rawBody:        respBody,
 			requestMethod:  method,
 		}
-		if isReviewAttachmentMutation(method, path) {
+		if isReviewAttachmentMutation(method, path) || isAppComplianceAnswer(method, path) {
 			apiErr.portalReason = extractWebPortalErrorReason(respBody)
 		}
 		if asc.IsRetryableStatus(resp.StatusCode) {

@@ -314,10 +314,19 @@ Examples:
 }
 
 // classifyWebAppComplianceRefusal adds the reason and the next step to a
-// declaration that was refused before anything was saved. Other errors are
-// returned as they are.
+// declaration that asc or Apple refused, so that nothing was saved. Other
+// errors are returned as they are.
 func classifyWebAppComplianceRefusal(err error, appID string, declaration webcore.AppComplianceDeclaration) error {
 	refused, ok := errors.AsType[*webcore.AppComplianceRefusedError](err)
+	if apiErr, answered := errors.AsType[*webcore.APIError](err); !ok && answered {
+		if method, _ := apiErr.RejectedRequest(); method == http.MethodGet {
+			return err
+		}
+		switch apiErr.Status {
+		case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
+			return shared.WithRecoveryTemplate(err, `Apple refused the answer and nothing was saved. Read the requirement's current state with asc web apps compliance list --app "APP_ID" before you send an answer again. If Apple keeps refusing, use the app's App Compliance page in App Store Connect.`, "APP_ID", appID)
+		}
+	}
 	if !ok {
 		return err
 	}
