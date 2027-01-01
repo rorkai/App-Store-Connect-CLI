@@ -485,6 +485,26 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 			wantDeletes: []string{"DELETE /v1/reviewSubmissionItems/item-gv1"},
 		},
 		{
+			name: "subscription removed during the second wait for the build rolls back the rest",
+			register: func(reg *asctest.Registry) {
+				version := reviewSubmissionItemJSON("item-v", "appStoreVersion", "appStoreVersions", "version-1")
+				group := reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1")
+				subscription := reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1")
+				registerCommon(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, subscription))
+				reg.Register(reviewSubmissionItemCreateMatcher("draft-1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"), reviewSubmissionItemCreatedResponse("item-gv1"))
+				for range 2 {
+					registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, group, subscription))
+					reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-0"}}`))
+					registerReviewSubmitAttachedBuild(reg)
+				}
+				registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, group))
+				reg.Register(asctest.GET("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
+				reg.Register(asctest.DELETE("/v1/reviewSubmissionItems/item-gv1"), asctest.JSON(http.StatusNoContent, ""))
+			},
+			wantErr:     []string{"review submission draft-1 no longer holds subscriptionVersions/sv-1; nothing was submitted", "removed review item item-gv1"},
+			wantDeletes: []string{"DELETE /v1/reviewSubmissionItems/item-gv1"},
+		},
+		{
 			name: "submitted elsewhere during the wait is left alone",
 			register: func(reg *asctest.Registry) {
 				registerSubmittedDuringWait(reg, "WAITING_FOR_REVIEW", asctest.GET("/v1/reviewSubmissions/rs-new"), submitted)

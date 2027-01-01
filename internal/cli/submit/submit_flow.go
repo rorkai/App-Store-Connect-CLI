@@ -533,14 +533,15 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 			if err == nil {
 				err = requireStagedItems(items.stagedItems, subPlan.NamedKeys, submissionIDToSubmit)
 			}
-			if err != nil || !opts.EnsureBuildAttached {
+			if err != nil || !opts.EnsureBuildAttached || round > 2 {
 				return items, err
 			}
 			waited, err := requireAttachedBuild(ctx, d, client, versionID, opts.BuildID, opts.RequestTimeout)
-			if err != nil || !waited || round == 2 {
+			if err != nil || !waited {
 				return items, err
 			}
-			// The draft may have changed during the wait, so check it once more.
+			// The draft may have changed during the wait, so check it again. After
+			// the second wait, the build is not checked a third time.
 		}
 	}
 	finalItems, err := checkBeforeSubmit()
