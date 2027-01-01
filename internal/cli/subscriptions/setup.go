@@ -557,6 +557,15 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				return failSubscriptionsSetupStep(result, subscriptionsSetupStepEnsureGroup, err, "failed to verify the group")
 			}
 			opts.AppID, result.AppID = appID, appID
+		} else if opts.AppID != "" {
+			// The app comes from ASC_APP_ID or the configuration and may not own
+			// the group. App Store Connect reports no app on a group, so a wrong
+			// one is left out instead of replaced.
+			appID, err := requireSubscriptionSetupGroupInApp(ctx, d, client, opts.AppID, result.GroupID)
+			if err != nil {
+				fmt.Fprintf(d.IO.ErrOut, "Note: the result names no app, because the configured app was not confirmed as the owner of the group: %s\n", shared.SanitizeTerminal(err.Error()))
+			}
+			opts.AppID, result.AppID = appID, appID
 		}
 		result.Steps = append(result.Steps, subscriptionsSetupStepResult{
 			Name:    subscriptionsSetupStepEnsureGroup,
