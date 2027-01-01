@@ -34,7 +34,7 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			name:          "performance diagnostics list",
 			args:          []string{"performance", "diagnostics", "list", "--build-id", "build-1"},
 			path:          "/v1/builds/build-1/diagnosticSignatures",
-			lookupPath:    "/v1/builds/build-1",
+			lookupPath:    "/v1/builds/build-1/app",
 			missingType:   "/v1/builds/{id}/diagnosticSignatures",
 			wantHint:      "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with asc builds list --app APP_ID --paginate --output json and pass the matching build's data[].id, or select the build with --app APP_ID --build-number BUILD_NUMBER --platform PLATFORM.\n",
 			wantParameter: "--build-id",
@@ -361,7 +361,7 @@ func TestRunScreenshotsUploadLocalizationNotFoundRecovery(t *testing.T) {
 }
 
 func TestRunPerformanceDiagnosticsExistingBuildClearsBuildIDParameter(t *testing.T) {
-	const existingBuildHint = "The build exists but has no diagnostic data. Apple reports diagnostics only for App Store builds after a few days of significant usage."
+	const existingBuildHint = "The build exists but has no diagnostic data. Apple reports diagnostics only for App Store builds after a few days of significant usage. Read the build's TestFlight crash reports with asc testflight crashes list --app APP_ID --build-id BUILD_ID, or the metrics of the app's App Store versions with asc performance metrics list --app APP_ID."
 	for _, jsonMode := range []bool{false, true} {
 		modeName := "text"
 		if jsonMode {
@@ -377,9 +377,9 @@ func TestRunPerformanceDiagnosticsExistingBuildClearsBuildIDParameter(t *testing
 				case "/v1/builds/build-existing/diagnosticSignatures":
 					w.WriteHeader(http.StatusNotFound)
 					fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"No diagnostic signatures."}]}`)
-				case "/v1/builds/build-existing":
+				case "/v1/builds/build-existing/app":
 					w.WriteHeader(http.StatusOK)
-					fmt.Fprint(w, `{"data":{"type":"builds","id":"build-existing","attributes":{"version":"1"}}}`)
+					fmt.Fprint(w, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`)
 				default:
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
 					w.WriteHeader(http.StatusNotFound)
