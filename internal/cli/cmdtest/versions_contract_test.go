@@ -198,7 +198,7 @@ func TestVersionsViewSelectorValidationBeforeClient(t *testing.T) {
 		{
 			name:       "direct ID with lookup selectors",
 			args:       []string{"versions", "view", "--version-id", "version-1", "--app", "app-1", "--version", "1.2.3"},
-			wantStderr: "--version-id cannot be combined with --app, --version, or --platform",
+			wantStderr: "--version-id cannot be combined with --version or --platform",
 		},
 		{
 			name:       "app without version",

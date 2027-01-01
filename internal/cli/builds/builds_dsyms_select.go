@@ -171,7 +171,7 @@ func validateDSYMSelection(d *shared.Deps, selection dsymSelection, timeoutSet, 
 	buildID := selection.Resolve.BuildID
 	hasRange := selection.All || selection.MinVersion != "" || selection.After != nil
 	if buildID != "" && (selection.Resolve.Latest || selection.Live || hasRange || selection.Resolve.Version != "" || selection.Resolve.BuildNumber != "" || selection.Resolve.Platform != "" || selection.Resolve.ExcludeExpired) {
-		return d.InvalidUsageError("builds dsyms: --build-id cannot be combined with --app, --latest, --version, --build-number, --platform, --all, --min-version, --after-uploaded-date, --exclude-expired, or --not-expired")
+		return d.InvalidUsageError("builds dsyms: --build-id cannot be combined with --latest, --version, --build-number, --platform, --all, --min-version, --after-uploaded-date, --exclude-expired, or --not-expired")
 	}
 	if selection.Resolve.Latest && selection.Live {
 		return d.InvalidUsageError("builds dsyms: --version live cannot be combined with --latest")

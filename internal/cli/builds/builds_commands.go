@@ -1186,6 +1186,8 @@ Examples:
 						return fmt.Errorf("builds info: %w", err)
 					}
 					buildIDValue = resolved.Data.ID
+				} else if err := requireBuildOfApp(requestCtx, client, resolveOpts.AppID, buildIDValue); err != nil {
+					return withBuildInfoIDRecovery(requestCtx, client, buildIDValue, fmt.Errorf("builds info: %w", err))
 				}
 				build, err := client.GetBuild(requestCtx, buildIDValue, asc.WithBuildInclude(includeValues), asc.WithIncludedFields[asc.BuildOption](included))
 				if err != nil {

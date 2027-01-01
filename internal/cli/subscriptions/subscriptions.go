@@ -431,8 +431,8 @@ Examples:
 			if err := validateRelationshipLimit(d, "--versions-limit", *versionsLimit); err != nil {
 				return err
 			}
-			if id != "" && appFlag != "" {
-				return d.InvalidUsageError("--group-id and --app are mutually exclusive")
+			if id != "" {
+				resolvedAppID = ""
 			}
 			fieldValues, err := normalizeSelectionFlag(d, fs, *fields, "--fields", subscriptionFieldsList())
 			if err != nil {
@@ -477,6 +477,12 @@ Examples:
 					return fmt.Errorf("subscriptions list: %w", err)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
+			}
+
+			if appFlag != "" {
+				if _, err := requireSubscriptionSetupGroupInApp(requestCtx, d, client, appFlag, id); err != nil {
+					return fmt.Errorf("subscriptions list: %w", err)
+				}
 			}
 
 			withGroupIDRecovery := func(err error) error {
