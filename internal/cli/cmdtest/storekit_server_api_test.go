@@ -173,6 +173,7 @@ func TestStoreKitServerAPIUsageErrors(t *testing.T) {
 		{"ownership type", []string{"storekit", "transactions", "history", "--transaction-id", "1", "--ownership-type", "GIFTED", "--environment", "sandbox"}, "--ownership-type must be one of: FAMILY_SHARED, PURCHASED, ASSIGNED"},
 		{"ownership type list", []string{"storekit", "transactions", "history", "--transaction-id", "1", "--ownership-type", "PURCHASED,ASSIGNED", "--environment", "sandbox"}, "--ownership-type must be one of: FAMILY_SHARED, PURCHASED, ASSIGNED"},
 		{"history dates", []string{"storekit", "transactions", "history", "--transaction-id", "1", "--start", "2026-09-02", "--end", "2026-09-01", "--environment", "sandbox"}, "--start must be before --end"},
+		{"history zero end", []string{"storekit", "transactions", "history", "--transaction-id", "1", "--start", "2026-01-01", "--end", "0001-01-01", "--environment", "sandbox"}, "--end must be after 0001-01-01"},
 		{"status", []string{"storekit", "subscriptions", "status", "--transaction-id", "1", "--status", "6", "--environment", "sandbox"}, "--status values must be integers from 1 to 5"},
 		{"order sandbox", []string{"storekit", "orders", "lookup", "--order-id", "MQXYZ12345", "--environment", "sandbox"}, "orders lookup requires --environment production"},
 		{"history missing end", []string{"storekit", "notifications", "history", "--start", "2026-09-01", "--environment", "sandbox"}, "--end is required"},

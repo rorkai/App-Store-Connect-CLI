@@ -249,6 +249,16 @@ func TestStatusAllAppsReportsEachPlatformOfAMultiPlatformApp(t *testing.T) {
 	}
 }
 
+// A second run with the reported time must count the same reviews.
+func TestStatusAllAppsReportsTheExactReviewsSince(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps", "limit=200", "sort=name"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "status", "--all-apps", "--reviews-since", "2026-03-01T00:00:00.900Z", "--output", "json")
+	if err != nil || !strings.Contains(stdout, `"reviewsSince":"2026-03-01T00:00:00.9Z"`) {
+		t.Fatalf("stdout=%q stderr=%q err=%v, want the fraction of the second kept", stdout, stderr, err)
+	}
+}
+
 func TestStatusAllAppsTableShowsFacetErrorInRow(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_APP_ID", "")

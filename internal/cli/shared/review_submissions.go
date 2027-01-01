@@ -171,19 +171,22 @@ func CompareRFC3339DateStrings(current, best string) int {
 	}
 }
 
-// ParseRFC3339Date parses a timestamp in RFC3339 or RFC3339Nano form.
+// ParseRFC3339Date parses a timestamp in RFC3339 or RFC3339Nano form. It
+// refuses an offset of 24 hours, which RFC 3339 does not have but time.Parse
+// accepts, because it moves the moment by a whole day.
 func ParseRFC3339Date(value string) (time.Time, bool) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		return time.Time{}, false
 	}
-	if parsed, err := time.Parse(time.RFC3339, trimmed); err == nil {
-		return parsed, true
+	parsed, err := time.Parse(time.RFC3339Nano, trimmed)
+	if err != nil {
+		return time.Time{}, false
 	}
-	if parsed, err := time.Parse(time.RFC3339Nano, trimmed); err == nil {
-		return parsed, true
+	if _, offset := parsed.Zone(); max(offset, -offset) >= 24*60*60 {
+		return time.Time{}, false
 	}
-	return time.Time{}, false
+	return parsed, true
 }
 
 func reviewSubmissionStateList() []string {
