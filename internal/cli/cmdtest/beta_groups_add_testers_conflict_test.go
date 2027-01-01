@@ -158,6 +158,8 @@ func TestBetaGroupsAddTestersConflictWithoutMembershipStillFails(t *testing.T) {
 	}, http.StatusOK)
 	requests.Register(asctest.GET("/v1/betaGroups/group-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta","isInternalGroup":false}}}`))
+	requests.Register(asctest.GET("/v1/betaTesters/tester-1"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"state":"REVOKED"}}}`))
 
 	stdout, _, err := runAddTesters(
 		t,
@@ -173,8 +175,8 @@ func TestBetaGroupsAddTestersConflictWithoutMembershipStillFails(t *testing.T) {
 	if !strings.Contains(err.Error(), "Tester(s) cannot be assigned") {
 		t.Fatalf("expected Apple's conflict detail to survive, got %v", err)
 	}
-	if !strings.Contains(err.Error(), "not in group group-1: tester-1") {
-		t.Fatalf("expected the read-back result in the diagnostic, got %v", err)
+	if !strings.Contains(err.Error(), "not in group group-1: tester-1") || !strings.Contains(err.Error(), "(tester tester-1 has state REVOKED)") {
+		t.Fatalf("expected the read-back result and the tester's state in the diagnostic, got %v", err)
 	}
 	if strings.Contains(err.Error(), "internal group") {
 		t.Fatalf("an external group was explained as internal: %v", err)
@@ -182,8 +184,8 @@ func TestBetaGroupsAddTestersConflictWithoutMembershipStillFails(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("expected no receipt for a failed add, got %q", stdout)
 	}
-	if got := requests.Requests(); len(got) != 3 {
-		t.Fatalf("expected one POST, one read-back and one group read, got %v", got)
+	if got := requests.Requests(); len(got) != 4 {
+		t.Fatalf("expected one POST, one read-back, one group read and one tester read, got %v", got)
 	}
 }
 
@@ -196,6 +198,8 @@ func TestBetaGroupsAddTestersPartialMembershipStillFails(t *testing.T) {
 	}, http.StatusOK)
 	requests.Register(asctest.GET("/v1/betaGroups/group-1"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Staff","isInternalGroup":true}}}`))
+	requests.Register(asctest.GET("/v1/betaTesters/tester-2"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"betaTesters","id":"tester-2","attributes":{"firstName":"Anonymous"}}}`))
 
 	_, _, err := runAddTesters(
 		t,
@@ -217,8 +221,8 @@ func TestBetaGroupsAddTestersPartialMembershipStillFails(t *testing.T) {
 	}
 	// One read-back resolves the whole batch: the requested testers are
 	// filtered server-side rather than read one membership at a time.
-	if got := requests.Requests(); len(got) != 3 {
-		t.Fatalf("expected one POST, one batched read-back and one group read, got %v", got)
+	if got := requests.Requests(); len(got) != 4 {
+		t.Fatalf("expected one POST, one batched read-back, one group read and one read of the missing tester, got %v", got)
 	}
 }
 

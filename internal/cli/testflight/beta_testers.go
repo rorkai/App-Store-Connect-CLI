@@ -827,7 +827,7 @@ Examples:
 					return fmt.Errorf("beta-testers add-groups: failed to add groups: %w (failed to verify beta group membership: %w)", err, verificationErr)
 				}
 				if len(missing) > 0 {
-					return explainInternalGroupRefusal(ctx, d, client, refusal, "", missing)
+					return explainGroupRefusal(ctx, d, client, refusal, testerID, "", missing)
 				}
 				action = asc.BetaGroupTestersActionSkipped
 			}
@@ -1223,7 +1223,7 @@ Examples:
 						if !asc.IsNotFound(addErr) {
 							addErr = fmt.Errorf("beta-testers invite: failed to add removed tester to --group: %w", addErr)
 							if isHTTPConflict(addErr) {
-								return explainInternalGroupRefusal(ctx, d, client, addErr, emailValue, groupIDs)
+								return explainGroupRefusal(ctx, d, client, addErr, testerID, emailValue, groupIDs)
 							}
 							return addErr
 						}
@@ -1235,7 +1235,7 @@ Examples:
 					if createErr != nil {
 						createErr = fmt.Errorf("beta-testers invite: failed to create tester: %w", createErr)
 						if isHTTPConflict(createErr) {
-							return explainInternalGroupRefusal(ctx, d, client, createErr, emailValue, groupIDs)
+							return explainGroupRefusal(ctx, d, client, createErr, "", emailValue, groupIDs)
 						}
 						return createErr
 					}
