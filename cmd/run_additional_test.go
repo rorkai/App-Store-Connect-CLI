@@ -564,7 +564,7 @@ func TestUnknownInputJUnitErrorsAreTerminalSafe(t *testing.T) {
 func TestRun_OneArgumentCommandNeverRepeatsOptionValues(t *testing.T) {
 	for _, test := range []struct{ name, argument, want, wantJSON string }{
 		{"alias", "review details update --id D1 --demo-account-password SECRET", "asc got `asc review details-update` as one argument", "Run asc review details-update --help"},
-		{"unknown command", "reviwe detials --demo-account-password SECRET", "unknown command `asc reviwe detials`", `"type":"unknown_command"`},
+		{"unknown command", "frobnicate widgets --demo-account-password SECRET", "unknown command `asc frobnicate widgets`", `"type":"unknown_command"`},
 	} {
 		for format, wantStderr := range map[string]string{"text": test.want, "json": test.wantJSON} {
 			t.Run(test.name+" "+format, func(t *testing.T) {
