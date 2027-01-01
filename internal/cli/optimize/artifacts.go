@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -81,8 +82,9 @@ type searchPlanFile struct {
 
 // replaceSearchPlanFiles first writes every file under a temporary name. A
 // folder that has no space for the whole plan then keeps its previous plan,
-// not a mix of both.
-func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) error {
+// not a mix of both. If a file cannot be replaced after that, the files before
+// it are put back.
+func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) (resultErr error) {
 	if err := root.MkdirAll(".", 0o755); err != nil {
 		return err
 	}
@@ -105,7 +107,20 @@ func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) error {
 			return fmt.Errorf("%s: %w", file.name, err)
 		}
 	}
+	var undo []func() error
+	defer func() {
+		if resultErr == nil {
+			return
+		}
+		for _, restore := range undo {
+			resultErr = errors.Join(resultErr, restore())
+		}
+	}()
 	for i, file := range files {
+		old, existed, err := root.ReadFileOptional(file.name)
+		if err != nil {
+			return fmt.Errorf("%s: %w", file.name, err)
+		}
 		// Its space goes to the final file, which keeps the mode of the old one.
 		if err := opened.Remove(reserved[i]); err != nil {
 			return fmt.Errorf("%s: %w", file.name, err)
@@ -114,6 +129,12 @@ func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) error {
 		if err := root.WriteFilePreservingMode(file.name, file.data, 0o644); err != nil {
 			return fmt.Errorf("%s: %w", file.name, err)
 		}
+		undo = append(undo, func() error {
+			if existed {
+				return root.WriteFilePreservingMode(file.name, old, 0o644)
+			}
+			return opened.Remove(file.name)
+		})
 	}
 	return nil
 }

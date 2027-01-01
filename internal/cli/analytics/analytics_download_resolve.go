@@ -129,7 +129,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		return err
 	}
 	saved := output
-	published := make([]os.FileInfo, len(instances))
+	published := make([]map[string]os.FileInfo, len(instances))
 	if output.name != "" {
 		if err := output.dir.Mkdir(output.name, 0o700); err != nil {
 			if errors.Is(err, os.ErrExist) {
@@ -179,9 +179,19 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		result.Instances[i] = asc.AnalyticsReportInstanceDownload{
 			InstanceID: instance.ID, ProcessingDate: instance.Attributes.ProcessingDate, OutputDir: receipt.OutputDir, Segments: receipt.Segments,
 		}
-		if published[i], err = saved.dir.Lstat(name); err != nil {
-			return analyticsOutputDirError(fmt.Errorf("inspect instance directory: %w", err))
+		files := map[string]os.FileInfo{".": nil}
+		for _, segment := range receipt.Segments {
+			files[filepath.Base(segment.FilePath)] = nil
+			if segment.DecompressedPath != "" {
+				files[filepath.Base(segment.DecompressedPath)] = nil
+			}
 		}
+		for file := range files {
+			if files[file], err = saved.dir.Lstat(filepath.Join(name, file)); err != nil {
+				return analyticsOutputDirError(fmt.Errorf("inspect instance directory: %w", err))
+			}
+		}
+		published[i] = files
 		return nil
 	}); err != nil {
 		return err
@@ -267,16 +277,16 @@ func resolveAnalyticsDownloadReport(ctx context.Context, d *shared.Deps, client 
 }
 
 // removeAnalyticsInstances removes the segment files of finished instances and
-// their directories from parent. Files that this run did not write stay, and
-// so does a directory that is no longer the published one.
-func removeAnalyticsInstances(dir *os.Root, parent string, instances []asc.AnalyticsReportInstanceDownload, published []os.FileInfo) error {
+// their directories from parent. Files that this run did not write or that
+// changed since stay, and so does a directory that was replaced.
+func removeAnalyticsInstances(dir *os.Root, parent string, instances []asc.AnalyticsReportInstanceDownload, published []map[string]os.FileInfo) error {
 	var errs []error
 	for i, instance := range instances {
 		if published[i] == nil {
 			continue
 		}
 		name := filepath.Join(parent, filepath.Base(instance.OutputDir))
-		if err := removeAnalyticsSegments(dir, name, instance, published[i]); err != nil {
+		if err := removeAnalyticsSegments(dir, name, published[i]); err != nil {
 			errs = append(errs, fmt.Errorf("remove instance directory %q: %w", instance.OutputDir, err))
 			continue
 		}
@@ -285,23 +295,25 @@ func removeAnalyticsInstances(dir *os.Root, parent string, instances []asc.Analy
 	return errors.Join(errs...)
 }
 
-func removeAnalyticsSegments(dir *os.Root, name string, instance asc.AnalyticsReportInstanceDownload, published os.FileInfo) error {
+func removeAnalyticsSegments(dir *os.Root, name string, published map[string]os.FileInfo) error {
 	opened, err := dir.OpenRoot(name)
 	if err != nil {
 		return err
 	}
 	defer opened.Close()
-	if current, err := opened.Stat("."); err != nil || !os.SameFile(published, current) {
+	if current, err := opened.Stat("."); err != nil || !os.SameFile(published["."], current) {
 		return errors.Join(errors.New("it was replaced during the download"), err)
 	}
-	for _, segment := range instance.Segments {
-		for _, path := range []string{segment.FilePath, segment.DecompressedPath} {
-			if path == "" {
-				continue
-			}
-			if err := opened.Remove(filepath.Base(path)); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
+	for file, written := range published {
+		if file == "." {
+			continue
+		}
+		current, err := opened.Lstat(file)
+		if err == nil && os.SameFile(written, current) && written.Size() == current.Size() && written.ModTime().Equal(current.ModTime()) {
+			err = opened.Remove(file)
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
 		}
 	}
 	return nil
@@ -313,7 +325,7 @@ func removeEmptyAnalyticsDirectory(dir *os.Root, name, displayPath string) error
 		return nil
 	}
 	if entries, readErr := fs.ReadDir(dir.FS(), filepath.ToSlash(name)); readErr == nil && len(entries) > 0 {
-		return fmt.Errorf("kept %q: it holds %q, which this download did not write", displayPath, entries[0].Name())
+		return fmt.Errorf("kept %q: it holds %q, which is not from this download or changed since", displayPath, entries[0].Name())
 	}
 	return fmt.Errorf("remove directory %q: %w", displayPath, err)
 }
