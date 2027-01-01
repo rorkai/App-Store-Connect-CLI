@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -483,12 +484,22 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	if shouldRenderConciseUnknownChild(root, analysis, commandName) {
 		failureType = "unknown_command"
 		suggestFrom := analysis
-		suggestions := unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
-		if len(suggestions) == 0 {
+		catalog := sync.OnceValue(func() *ffcli.Command {
+			return &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
+		})
+		var suggestions []string
+		path, oneArgument := "", false
+		if len(strings.Fields(analysis.unknownToken)) > 1 {
+			path, oneArgument = oneArgumentCommand(catalog(), commandName, analysis.unknownToken)
+		}
+		if !oneArgument {
+			suggestions = unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
+		}
+		if len(suggestions) == 0 && !oneArgument {
 			// The root holds only top-level names, so naming a nested command
 			// (`asc diagnostics`) or an enclosing group's (`asc signing
 			// certificates`) needs every command built.
-			catalogRoot := &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
+			catalogRoot := catalog()
 			if analysis.command == root {
 				suggestFrom.command = catalogRoot
 				suggestions = unknownChildSuggestions(catalogRoot, commandName, analysis.unknownToken)
@@ -496,8 +507,14 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				suggestions = enclosingGroupSuggestions(catalogRoot, commandName, analysis.unknownToken)
 			}
 		}
-		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName, suggestions)
-		diagnosticErr = unknownCommandError(analysis, commandName)
+		if oneArgument {
+			diagnosticErr = fmt.Errorf("asc got `%s` as one argument, not as separate words", path)
+			diagnosticHint = oneArgumentAdvice + " Run " + path + " --help for its flags."
+			fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", diagnosticErr, oneArgumentAdvice, path)
+		} else {
+			diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName, suggestions)
+			diagnosticErr = unknownCommandError(analysis, commandName)
+		}
 		if err := writeUsageJUnitReport(commandName, diagnosticErr); err != nil {
 			diagnosticErr = err
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)

@@ -300,6 +300,22 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc --help\n",
 		},
 		{
+			name: "whole command as one argument",
+			args: []string{"apps list"},
+			wantStderr: "Error: asc got `asc apps list` as one argument, not as separate words\n" +
+				oneArgumentAdvice + "\n" +
+				"For help:\n" +
+				"  asc apps list --help\n",
+		},
+		{
+			name: "words and flags as one argument inside a group",
+			args: []string{"builds", "list --app 123456789", "--limit", "5"},
+			wantStderr: "Error: asc got `asc builds list` as one argument, not as separate words\n" +
+				oneArgumentAdvice + "\n" +
+				"For help:\n" +
+				"  asc builds list --help\n",
+		},
+		{
 			name: "fuzzy typo points to runnable command help",
 			args: []string{"builds", "lsit"},
 			wantStderr: "Error: unknown command `asc builds lsit`\n" +

@@ -1328,3 +1328,26 @@ func enclosingGroupSuggestions(root *ffcli.Command, commandName, token string) [
 	}
 	return nil
 }
+
+const oneArgumentAdvice = "Pass the words separately. In zsh, $VAR stays one argument: use an array, or ${=VAR} when no value has a space."
+
+// oneArgumentCommand recognizes a command and its words passed as one argument
+// (`asc "apps list"`, or `asc $CMD` in zsh, which does not split $CMD) and
+// returns the command's path. Flags and values are left out: they may be secret
+// or cut apart at their spaces.
+func oneArgumentCommand(root *ffcli.Command, commandName, token string) (string, bool) {
+	command := resolveCommandPath(root, strings.Fields(commandName)[1:])
+	path := commandName
+	for _, word := range strings.Fields(token) {
+		if command == nil {
+			return "", false
+		}
+		child := findDirectSubcommand(command, word)
+		if child == nil {
+			return path, path != commandName && (len(command.Subcommands) == 0 || strings.HasPrefix(word, "-"))
+		}
+		command = child
+		path += " " + child.Name
+	}
+	return path, true
+}
