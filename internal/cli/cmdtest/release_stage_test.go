@@ -336,3 +336,37 @@ func TestReleaseStage_ExplainsRefusedVersionCreate(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseStage_NotesCopiedWhatsNew(t *testing.T) {
+	setupAuth(t)
+	t.Chdir(t.TempDir())
+	version := func(id, versionString, state string) string {
+		return `{"data":[{"type":"appStoreVersions","id":"` + id + `","attributes":{"platform":"IOS","versionString":"` + versionString + `","appVersionState":"` + state + `"}}]}`
+	}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/builds/BUILD_123":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"APP_123"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":"APP_123"},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"1.2.3","platform":"IOS"}}]}`)
+		case "GET /v1/apps/APP_123/appStoreVersions":
+			if req.URL.Query().Get("filter[versionString]") == "1.2.2" {
+				return jsonResponse(http.StatusOK, version("VERSION_122", "1.2.2", "READY_FOR_DISTRIBUTION"))
+			}
+			return jsonResponse(http.StatusOK, version("VERSION_123", "1.2.3", "PREPARE_FOR_SUBMISSION"))
+		case "GET /v1/appStoreVersions/VERSION_122/appStoreVersionLocalizations":
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"src-en","attributes":{"locale":"en-US","whatsNew":"Old news"}}]}`)
+		case "GET /v1/appStoreVersions/VERSION_123/appStoreVersionLocalizations":
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"dst-en","attributes":{"locale":"en-US"}}]}`)
+		case "PATCH /v1/appStoreVersionLocalizations/dst-en":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"dst-en","attributes":{"locale":"en-US","whatsNew":"Old news"}}}`)
+		}
+		return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`)
+	})
+	stage := []string{"release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123", "--copy-metadata-from", "1.2.2"}
+	const note = `Note: What's New was copied from 1.2.2 (en-US); to write the text for 1.2.3 once this stage has finished, because a rerun copies the old text again: asc localizations update --app "APP_123" --version "VERSION_123" --locale LOCALE --whats-new TEXT` + "\n"
+	if stdout, stderr, _ := runWithDeps(t, stubClient(t, transport), append(slices.Clone(stage), "--dry-run")...); !strings.Contains(stdout, "computed metadata copy dry-run plan") || strings.Contains(stderr, "was copied") {
+		t.Fatalf("dry run stdout = %q, stderr = %q, want the plan without the note", stdout, stderr)
+	}
+	if _, stderr, _ := runWithDeps(t, stubClient(t, transport), append(slices.Clone(stage), "--confirm")...); !strings.Contains(stderr, note) {
+		t.Fatalf("stderr = %q, want %q", stderr, note)
+	}
+}

@@ -91,6 +91,8 @@ func attachFixCommands(appID, versionID string, checks []CheckResult) {
 					remediation += "; " + fix.note
 				}
 				remediation += ")"
+			} else if fix.note != "" {
+				remediation += " (" + fix.note + ")"
 			}
 			check.Remediation = remediation
 		}
@@ -104,7 +106,8 @@ func attachFixCommands(appID, versionID string, checks []CheckResult) {
 type fixCommand struct {
 	commands       []string
 	needsUserInput bool
-	// note lists the values a placeholder takes when its name alone does not.
+	// note lists the values a placeholder takes when its name alone does not,
+	// or names another form of a known command.
 	note string
 }
 
@@ -167,7 +170,9 @@ func publicAPIResolutionCommand(report Report, check CheckResult) fixCommand {
 	case "build.required.missing", "build.invalid.expired":
 		appID, versionID := strings.TrimSpace(report.AppID), strings.TrimSpace(report.VersionID)
 		if appID != "" && versionID != "" {
-			return knownFix(fmt.Sprintf("asc versions attach-build --app %q --version-id %q --latest", appID, versionID))
+			fix := knownFix(fmt.Sprintf("asc versions attach-build --app %q --version-id %q --latest", appID, versionID))
+			fix.note = "right after an upload, use --build-number BUILD_NUMBER --wait instead of --latest, which takes the newest build that App Store Connect already lists"
+			return fix
 		}
 	case "build.invalid.processing_state":
 		if resourceID != "" && check.buildProcessing {

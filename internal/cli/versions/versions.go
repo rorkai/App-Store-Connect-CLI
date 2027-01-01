@@ -835,9 +835,8 @@ is there with asc screenshots list --version-id "VERSION_ID"; an upload without
 					resp.Data.ID,
 					selectedCopyFields,
 				)
-				if copySummary != nil && len(copySummary.WhatsNewLocales) > 0 && !slices.Contains(copyFieldsValue, "whatsNew") {
-					fmt.Fprintf(d.IO.ErrOut, "Note: What's New was copied from %s (%s); to write the text for %s: asc localizations update --app %q --version %q --locale LOCALE --whats-new TEXT\n",
-						copyMetadataFromValue, strings.Join(copySummary.WhatsNewLocales, ", "), attrs.VersionString, resolvedAppID, resp.Data.ID)
+				if !slices.Contains(copyFieldsValue, "whatsNew") {
+					shared.PrintCopiedWhatsNewNote(d.IO.ErrOut, copySummary, resolvedAppID, attrs.VersionString, resp.Data.ID, "")
 				}
 				if err != nil {
 					err = fmt.Errorf("versions create: %w", err)

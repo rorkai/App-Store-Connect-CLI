@@ -50,6 +50,7 @@ type runOptions struct {
 	MetadataDir                 string
 	CopyMetadataFrom            string
 	SelectedCopyFields          []string
+	WhatsNewCopyRequested       bool
 	RoutingCoverageFile         string
 	PreparedRoutingCoverageFile *routingcoveragecli.PreparedRoutingCoverageFile
 	Platform                    string
@@ -657,6 +658,9 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			SelectedFields:       append([]string(nil), opts.SelectedCopyFields...),
 			DryRun:               opts.DryRun,
 		})
+		if !opts.DryRun && !opts.WhatsNewCopyRequested {
+			shared.PrintCopiedWhatsNewNote(d.IO.ErrOut, copySummary, opts.AppID, opts.Version, versionID, " once this stage has finished, because a rerun copies the old text again")
+		}
 		if copyErr != nil {
 			outcome := stepOutcome{Remediation: "Check the source version and the staged version in App Store Connect and rerun."}
 			if diagnostic, ok := shared.DiagnosticFromError(copyErr); ok && diagnostic.Parameter == "--copy-metadata-from" {

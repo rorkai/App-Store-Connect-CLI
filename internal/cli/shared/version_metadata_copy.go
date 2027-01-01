@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,6 +206,17 @@ func CopyVersionMetadataFromSource(
 		noteWhatsNew(item)
 	}
 	return summary, nil
+}
+
+// PrintCopiedWhatsNewNote names the locales whose What's New a copy carried over
+// from the source version, and the command that writes the text of version. when
+// says when to run it; empty means at any time.
+func PrintCopiedWhatsNewNote(stderr io.Writer, summary *asc.AppStoreVersionMetadataCopySummary, appID, version, versionID, when string) {
+	if summary == nil || len(summary.WhatsNewLocales) == 0 {
+		return
+	}
+	fmt.Fprintf(stderr, "Note: What's New was copied from %s (%s); to write the text for %s%s: %s localizations update --app %q --version %q --locale LOCALE --whats-new TEXT\n",
+		summary.SourceVersion, strings.Join(summary.WhatsNewLocales, ", "), version, when, NextCommandPrefix(), appID, versionID)
 }
 
 // RequireVersionMetadataCopySource refuses a --copy-metadata-from version that
