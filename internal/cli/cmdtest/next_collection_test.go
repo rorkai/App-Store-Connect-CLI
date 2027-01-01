@@ -21,6 +21,7 @@ func TestListsRefuseNextOfAnotherCollection(t *testing.T) {
 		{"iap list --legacy", "/v1/apps/123456789/inAppPurchasesV2", "/v1/apps/ID/inAppPurchases"},
 		{"subscriptions pricing prices list", "/v1/subscriptionOfferCodes/C1/prices", "/v1/subscriptions/ID/prices"},
 		{"iap pricing availabilities available-territories", "/v1/subscriptionAvailabilities/A1/availableTerritories", "/v1/inAppPurchaseAvailabilities/ID/availableTerritories"},
+		{"review attachments-list", "/v1/devices", "/v1/appStoreReviewDetails/ID/appStoreReviewAttachments"},
 		{"analytics reports list", "/v1/analyticsReportRequests//reports", "/v1/analyticsReportRequests/ID/reports"},
 		{"analytics segments list", "/v1/analyticsReports/R1/instances", "/v1/analyticsReportInstances/ID/segments"},
 		{"alternative-distribution packages versions list", "/v1/alternativeDistributionPackages", "/v1/alternativeDistributionPackages/ID/versions"},
@@ -31,10 +32,11 @@ func TestListsRefuseNextOfAnotherCollection(t *testing.T) {
 		{"asset-library placements list", "/v1/devices", "/v1/TYPE/ID/placements"},
 		{"localizations placements list", "/v1/appStoreVersionLocalizations/L1/appScreenshotSets", "/v1/appStoreVersionLocalizations/ID/placements"},
 	} {
+		name, _, _ := strings.Cut(test.command, " --")
 		for _, paginate := range []string{"", " --paginate"} {
 			args := append(strings.Fields(test.command+paginate), "--next", nextHost+test.next+"?cursor=AQ")
 			stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), args...)
-			if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, "--next must be a URL of "+test.collection+"\n") {
+			if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, name+": --next must be a URL of "+test.collection+"\n") {
 				t.Errorf("%s: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 			}
 		}
