@@ -346,7 +346,7 @@ func newRunner(def *Definition, opts RunOptions, result *RunResult) (*runner, er
 		return nil, err
 	}
 	for _, name := range state.OmittedParams {
-		if value := opts.inheritedValue(name); value != "" && value != opts.Params[name] {
+		if opts.shadowsInherited(name, opts.Params[name]) {
 			state.ShadowedParams = append(state.ShadowedParams, name)
 		}
 	}
@@ -395,22 +395,41 @@ func (o RunOptions) inheritedValue(name string) string {
 	return ""
 }
 
+// shadowsInherited reports whether value replaces another usable value that a
+// later resume would find in the environment.
+func (o RunOptions) shadowsInherited(name, value string) bool {
+	inherited := o.inheritedValue(name)
+	return hasSecret(name, inherited) && inherited != value
+}
+
 // restoreSecretParams completes the parameters of a resumed run. A secret given
 // on the resume wins. One that is not in the run file is otherwise taken from
 // the environment, unless the run started with another value there. Without a
 // value the resume stops, because its steps could run with another account.
 func (r *runner) restoreSecretParams(state *persistedRunState, given map[string]string) error {
 	params := mergeEnv(r.opts.Params)
+	recorded := append(secretParams(state.Params), state.OmittedParams...)
+	for givenName, value := range given {
+		i := slices.IndexFunc(recorded, func(name string) bool { return environmentKey(name) == environmentKey(givenName) })
+		if i < 0 {
+			return fmt.Errorf("workflow: resume run %q did not start with a value for the parameter %s, so a resume cannot add it", state.RunID, givenName)
+		}
+		name := recorded[i]
+		params[name] = value
+		if slices.Contains(state.OmittedParams, name) && !slices.Contains(state.ShadowedParams, name) && r.opts.shadowsInherited(name, value) {
+			state.ShadowedParams = append(state.ShadowedParams, name)
+		}
+	}
 	var inherited, missing []string
 	hint := "pass it again as KEY:VALUE, export it, or use --env-file"
 	for _, name := range state.OmittedParams {
 		value := r.opts.inheritedValue(name)
 		switch {
-		case given[name] != "":
+		case params[name] != "":
 		case slices.Contains(state.ShadowedParams, name):
 			missing = append(missing, name)
-			hint = "pass it again as KEY:VALUE, because the environment had another value when the run started"
-		case value == "":
+			hint = "pass it again as KEY:VALUE, because the environment had another value when it was given"
+		case !hasSecret(name, value):
 			missing = append(missing, name)
 		default:
 			params[name] = value
@@ -419,12 +438,6 @@ func (r *runner) restoreSecretParams(state *persistedRunState, given map[string]
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("workflow: resume run %q needs %s again: it was a parameter of the run, and asc no longer writes its value to the run file; %s", state.RunID, strings.Join(missing, ", "), hint)
-	}
-	for name, value := range given {
-		if state.Params[name] == "" && !slices.Contains(state.OmittedParams, name) {
-			return fmt.Errorf("workflow: resume run %q did not start with the parameter %s, so a resume cannot add it", state.RunID, name)
-		}
-		params[name] = value
 	}
 	r.opts.Params = params
 	if len(inherited) > 0 {

@@ -91,10 +91,19 @@ func IsSecretParam(name string) bool {
 	return credentialenv.IsSecret(environmentKey(name))
 }
 
+// hasSecret reports whether asc would use value. It trims credentials, but a
+// password may consist of spaces.
+func hasSecret(name, value string) bool {
+	if strings.HasSuffix(environmentKey(name), "_PASSWORD") {
+		return value != ""
+	}
+	return strings.TrimSpace(value) != ""
+}
+
 func secretParams(params map[string]string) []string {
 	var names []string
 	for _, name := range slices.Sorted(maps.Keys(params)) {
-		if IsSecretParam(name) && params[name] != "" {
+		if IsSecretParam(name) && hasSecret(name, params[name]) {
 			names = append(names, name)
 		}
 	}

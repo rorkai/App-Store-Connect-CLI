@@ -399,7 +399,7 @@ asc workflow run testflight_external --env-file ./release.env --resume RUN_ID
 
 Without the value the resume stops before any step, because the remaining steps
 could run with another account. If the environment had another value for the
-variable when the run started, only the parameter is accepted. Key IDs, issuer IDs,
+variable when the parameter was given, only the parameter is accepted. Key IDs, issuer IDs,
 and file paths are saved, so the key must belong to the saved key ID. A run file
 from an earlier version that still holds a secret resumes with it, unless the
 parameter is passed again.

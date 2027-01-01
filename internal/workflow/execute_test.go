@@ -845,6 +845,7 @@ func TestRun_ResumeNeedsSecretParamAgain(t *testing.T) {
 		stops                    bool
 	}{
 		"no value":                     {stops: true},
+		"blank value":                  {fileEnv: map[string]string{token: " "}, stops: true},
 		"env file":                     {fileEnv: fresh},
 		"parameter":                    {params: fresh},
 		"value the run had overridden": {atStart: fresh, fileEnv: fresh, stops: true},
@@ -878,6 +879,29 @@ func TestRun_ResumeNeedsSecretParamAgain(t *testing.T) {
 				t.Errorf("err = %v, result = %+v; want the resume stopped before a step", err, result)
 			}
 		})
+	}
+}
+
+// A parameter given on one resume must not give way to the environment's value,
+// which can belong to another account, on the next one.
+func TestRun_SecondResumeKeepsSecretOverEnvironment(t *testing.T) {
+	const token = "ASC_BEARER_TOKEN"
+	unsetBearerToken(t)
+	def, workflowPath := loadWorkflowForRetryTest(t, `{"workflows": {"ship": {"steps": ["true", "exit 7"]}}}`)
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(t.TempDir(), "runs")
+	opts.Params = map[string]string{token: "own"}
+	first, _ := Run(context.Background(), def, opts)
+
+	opts.ResumeRunID = first.RunID
+	opts.FileEnv = map[string]string{token: "other"}
+	if _, err := Run(context.Background(), def, opts); !errors.Is(err, ErrCommandFailed) {
+		t.Fatalf("err = %v, want the second step to run and fail", err)
+	}
+	opts.Params = nil
+	if _, err := Run(context.Background(), def, opts); !errors.Is(err, ErrResumeRejected) {
+		t.Errorf("err = %v, want the overridden value refused", err)
 	}
 }
 
