@@ -423,7 +423,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				File:     filePath,
 				Field:    field.name,
 				Severity: issueSeverityWarning,
-				Message:  fmt.Sprintf("%s cannot be combined with %s; push refuses to change either one while the file holds both, so keep only %s", field.name, field.replacedBy, field.replacedBy),
+				Message:  fmt.Sprintf("%s cannot be combined with %s; push refuses to change %s while the file holds both, so keep only %s", field.name, field.replacedBy, field.name, field.replacedBy),
 			})
 		}
 	}

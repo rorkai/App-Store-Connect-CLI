@@ -327,7 +327,8 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 					}
 				}
 			}
-			if err := rejectReplacedMetadataSetting(scope, localSettings[i], plan.changed); err != nil {
+			plan, err = dropReplacedMetadataSetting(d, plan)
+			if err != nil {
 				return PushPlanResult{}, warnings, d.InvalidUsageErrorf("%s: invalid %s: %v", errorPrefix, scope.fileName, err)
 			}
 			if scope.validate != nil {
