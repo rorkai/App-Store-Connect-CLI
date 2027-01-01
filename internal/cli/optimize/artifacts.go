@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -123,6 +124,9 @@ func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) (resultErr
 		// Nothing can fail after the last file, so its old content is not needed.
 		if i < len(files)-1 {
 			old, existed, readErr = root.ReadFileOptional(file.name)
+			if readErr != nil && !errors.Is(readErr, os.ErrPermission) {
+				return fmt.Errorf("%s: %w", file.name, readErr)
+			}
 		}
 		// Its space goes to the final file, which keeps the mode of the old one.
 		if err := opened.Remove(reserved[i]); err != nil {
