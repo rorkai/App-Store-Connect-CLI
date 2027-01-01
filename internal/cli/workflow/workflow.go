@@ -165,7 +165,8 @@ rerunning already-persisted successful steps.
 Resume reuses saved params and persisted outputs. The workflow name is required
 and must match the original run. Use the original workflow file; if the run used
 --file, repeat that flag with the same path when resuming.
-Do not pass extra KEY:VALUE params with --resume.
+Do not pass KEY:VALUE params with --resume, except secrets that were params of
+the run.
 The run file keeps only the name of a param that is a secret asc reads, such as
 ASC_BEARER_TOKEN or ASC_PRIVATE_KEY. To resume, pass it again, export it, or use
 --env-file.
