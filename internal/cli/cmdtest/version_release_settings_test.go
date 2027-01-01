@@ -327,6 +327,22 @@ func TestReleaseStageChecksTheMetadataSourceBeforeReleaseSettings(t *testing.T) 
 	}
 }
 
+// Catches a version that keeps a new release type although its metadata was
+// refused.
+func TestReleaseStageChecksTheMetadataURLsBeforeReleaseSettings(t *testing.T) {
+	setupAuth(t)
+	t.Chdir(t.TempDir())
+	server := newReleaseSettingsServer(true, map[string]string{"releaseType": "MANUAL"})
+	server.t = t
+	dir := t.TempDir()
+	writeMetadataScopeFile(t, dir+"/version/1.2.3/en-US.json", `{"supportUrl":"not a URL"}`)
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, server), "release", "stage", "--app", "app-1", "--version", "1.2.3", "--build-id", "BUILD_123", "--metadata-dir", dir, "--release-type", "AFTER_APPROVAL", "--confirm", "--output", "json")
+	if code == cmd.ExitSuccess || !strings.Contains(stderr, "supportUrl") || len(server.writes) != 0 {
+		t.Fatalf("exit = %d, writes = %q, want the URL refused before any write\nstdout=%s\nstderr=%s", code, server.writes, stdout, stderr)
+	}
+}
+
 func TestReleaseStageCreatesTheVersionWithReleaseSettings(t *testing.T) {
 	setupAuth(t)
 	t.Chdir(t.TempDir())

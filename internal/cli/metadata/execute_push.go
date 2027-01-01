@@ -26,7 +26,10 @@ type PushExecutionOptions struct {
 	DryRun       bool
 	AllowDeletes bool
 	Confirm      bool
-	ReviewDir    string
+	// CheckOnly stops a run that is not a dry run after its last check, before
+	// it writes anything.
+	CheckOnly bool
+	ReviewDir string
 	// IfExists selects what an apply does when App Store Connect rejects a
 	// localization create because the locale already exists. An empty value
 	// means fail, which is the historical behavior.
@@ -389,6 +392,10 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		if scope, locale, ok := firstPlannedCreateClear(localAppInfo, remoteAppInfo, localVersion, remoteVersion); ok {
 			return PushPlanResult{}, nil, d.MissingUsageError(fmt.Sprintf("--confirm is required when --if-exists update may apply field clear operations (%s localization %q is planned as a create and clears fields if it already exists)", scope, locale))
 		}
+	}
+
+	if opts.CheckOnly {
+		return result, warnings, nil
 	}
 
 	var actions []ApplyAction

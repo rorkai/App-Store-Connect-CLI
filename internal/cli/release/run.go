@@ -514,6 +514,22 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 		return result, err
 	}
 
+	const metadataRemediation = "Fix metadata files (try `asc metadata validate --dir <path>`) and rerun."
+	pushMetadata := func(checkOnly bool) (metadata.PushPlanResult, error) {
+		return metadataPushExecutor(requestCtx, d, metadata.PushExecutionOptions{
+			AppID:        opts.AppID,
+			Version:      opts.Version,
+			Platform:     opts.Platform,
+			Dir:          opts.MetadataDir,
+			DirFlag:      "--metadata-dir",
+			Include:      "localizations",
+			DryRun:       opts.DryRun,
+			CheckOnly:    checkOnly,
+			AllowDeletes: opts.AllowDeletes,
+			Confirm:      opts.Confirm,
+		})
+	}
+
 	if opts.ReleaseSettings.Requested() {
 		// The step is never recorded in the checkpoint, so a resumed run
 		// checks the settings in App Store Connect again.
@@ -529,6 +545,13 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			if opts.CopyMetadataFrom != "" && !versionCreated {
 				if sourceErr := shared.RequireVersionMetadataCopySource(requestCtx, client, opts.AppID, opts.Platform, opts.CopyMetadataFrom, versionID); sourceErr != nil {
 					return stepOutcome{Remediation: copySourceRemediation}, fmt.Errorf("apply release settings: %w", sourceErr)
+				}
+			}
+			// Refuse metadata that cannot be applied before the settings of a
+			// version that already exists change.
+			if opts.MetadataDir != "" && !opts.DryRun && !versionCreated && !checkpoint.Completed[stepApplyMetadata] {
+				if _, checkErr := pushMetadata(true); checkErr != nil {
+					return stepOutcome{Remediation: metadataRemediation}, fmt.Errorf("apply release settings: check the metadata first: %w", checkErr)
 				}
 			}
 			settings, settingsErr := shared.EnsureVersionReleaseSettings(requestCtx, d, client, versionID, ensuredVersion, versionCreated, opts.ReleaseSettings, opts.DryRun)
@@ -548,7 +571,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 		}
 	}
 
-	if err := runStep(stepApplyMetadata, "Fix metadata files (try `asc metadata validate --dir <path>`) and rerun.", func() (stepOutcome, error) {
+	if err := runStep(stepApplyMetadata, metadataRemediation, func() (stepOutcome, error) {
 		if opts.DryRun && versionPlannedCreate && strings.TrimSpace(versionID) == "" {
 			message := "metadata plan deferred until version exists"
 			if strings.TrimSpace(opts.CopyMetadataFrom) != "" {
@@ -563,17 +586,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 		}
 
 		if strings.TrimSpace(opts.MetadataDir) != "" {
-			pushResult, pushErr := metadataPushExecutor(requestCtx, d, metadata.PushExecutionOptions{
-				AppID:        opts.AppID,
-				Version:      opts.Version,
-				Platform:     opts.Platform,
-				Dir:          opts.MetadataDir,
-				DirFlag:      "--metadata-dir",
-				Include:      "localizations",
-				DryRun:       opts.DryRun,
-				AllowDeletes: opts.AllowDeletes,
-				Confirm:      opts.Confirm,
-			})
+			pushResult, pushErr := pushMetadata(false)
 			if pushErr != nil {
 				outcome := stepOutcome{}
 				if len(pushResult.Actions) > 0 {
