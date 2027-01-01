@@ -97,6 +97,21 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			wantJSONHint: "external testing. The app has no beta app localization in its primary locale. Create it with asc testflight app-localizations create --app APP_ID --locale PRIMARY_LOCALE --description DESCRIPTION --feedback-email EMAIL. Then run asc testflight review submit --build-id BUILD_ID --confirm.",
 		},
 		{
+			name:          "beta app description only in a locale other than the app's primary locale",
+			submitBody:    `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION","title":"The request entity is not processable.","detail":"A beta app description is required."}]}`,
+			localizations: `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"Una beta","feedbackEmail":"beta@example.com","locale":"es-ES"}},{"type":"betaAppLocalizations","id":"loc-2","attributes":{"description":null,"feedbackEmail":null,"locale":"fr-FR"}},{"type":"betaAppLocalizations","id":"loc-3","attributes":{"description":null,"feedbackEmail":"beta@example.com","locale":"en-US"}}],"links":{}}`,
+			detail:        filledDetail,
+			externalState: "READY_FOR_BETA_SUBMISSION",
+			primaryLocale: "en-US",
+			wantAdded: []string{
+				"  - beta app description in en-US\n",
+				`  asc testflight app-localizations update --id "loc-3" --description "DESCRIPTION"`,
+				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
+			},
+			notAdded:     []string{"loc-2"},
+			wantJSONHint: "app-localizations update --id LOCALIZATION_ID --description DESCRIPTION. Take the localization of the app's primaryLocale (asc apps view --id APP_ID --output json) when its description is blank, and otherwise each localization with a blank one. Then run asc testflight review submit",
+		},
+		{
 			name:          "beta app localization in the primary locale on a later page",
 			submitBody:    betaReviewMissingDataBody,
 			localizations: `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"Una beta","feedbackEmail":"beta@example.com","locale":"es-ES"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaAppLocalizations?cursor=Mg&filter%5Bapp%5D=app-1&limit=200"}}`,
