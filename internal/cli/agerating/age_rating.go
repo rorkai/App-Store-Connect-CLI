@@ -156,7 +156,7 @@ Examples:
 func newAgeRatingEditCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("age-rating edit", flag.ExitOnError)
 
-	id := shared.BindResourceIDFlag(fs, "id", "ageRatingDeclarations", "Age rating declaration ID (optional; cannot be combined with scope selectors)")
+	id := shared.BindResourceIDFlag(fs, "id", "ageRatingDeclarations", "Age rating declaration ID (optional; with an app, app info, or version selected, it must be the declaration of that selection)")
 	appID := fs.String("app", "", "App ID (required unless --id, --app-info-id, or --version-id is provided)")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info-id", "appInfos", "App info ID (optional)")
 	shared.BindFlagAlias(fs, "app-info", "app-info-id")
@@ -218,17 +218,17 @@ is true. It accepts --social-media-age-restricted true only when age assurance
 and social media are both true. Include the matching prerequisite flags when
 enabling these fields unless the declaration already stores them as true.
 
---id is an unscoped direct target. Do not combine it with --app, --app-info-id,
---version-id, ASC_APP_ID, or a stored app config; omit --id to edit a scoped target.
-For a scoped edit, omit --id. Use --app alone to select its current App Info,
-or add one of --app-info-id APP_INFO_ID or --version-id VERSION_ID to bind the
-target; those target flags may also be used without --app.
+Use --app alone to select its current App Info, or add one of --app-info-id
+APP_INFO_ID or --version-id VERSION_ID to bind the target; those target flags
+may also be used without --app. With an app selected by --app, ASC_APP_ID, or
+saved config, or with one of the target flags, --id must be the declaration
+they select. Otherwise --id is a direct target.
 
 Examples:
   asc age-rating edit --app APP_ID --all-none
   asc age-rating edit --app APP_ID --all-none --unrestricted-web-access true
   asc age-rating edit --id DECLARATION_ID --gambling false --kids-age-band FIVE_AND_UNDER
-  ASC_APP_ID= asc age-rating edit --id DECLARATION_ID --gambling false
+  asc age-rating edit --app APP_ID --id DECLARATION_ID --gambling false
   asc age-rating edit --app APP_ID --social-media true --user-generated-content true
   asc age-rating edit --app APP_ID --social-media-age-restricted true --age-assurance true --social-media true --user-generated-content true`,
 		FlagSet:   fs,
@@ -238,18 +238,9 @@ Examples:
 				return d.UsageErrorf("unexpected argument(s): %s", strings.Join(args, " "))
 			}
 
-			var idFlagProvided, appFlagProvided, appInfoFlagProvided, versionFlagProvided bool
 			var emptyBooleanFlag string
 			fs.Visit(func(f *flag.Flag) {
 				switch f.Name {
-				case "id":
-					idFlagProvided = true
-				case "app":
-					appFlagProvided = true
-				case "app-info-id", "app-info":
-					appInfoFlagProvided = true
-				case "version-id":
-					versionFlagProvided = true
 				case "dating-and-relationships", "shared-location":
 					if strings.TrimSpace(f.Value.String()) == "" {
 						emptyBooleanFlag = f.Name
@@ -263,29 +254,13 @@ Examples:
 			appSelector := d.ResolveAppSelector(*appID)
 			appValue := strings.TrimSpace(appSelector.Value)
 
-			if idFlagProvided || idValue != "" {
-				if appFlagProvided || appValue != "" {
-					err := d.InvalidUsageError("--id cannot be combined with --app, ASC_APP_ID, or a configured app; omit --id to edit the selected app scope. For direct mode, set ASC_APP_ID= and omit --app and other scope selectors.")
-					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app scope (or pass --app APP_ID), or clear ASC_APP_ID= and omit --app, --app-info-id, and --version-id for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
-				}
-				if appInfoFlagProvided || appInfoValue != "" {
-					err := d.InvalidUsageError("--id cannot be combined with --app-info-id; omit --id to edit the selected app-info scope. For direct mode, set ASC_APP_ID= and omit --app-info-id and other scope selectors.")
-					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app-info scope, or omit --app-info-id (and clear ASC_APP_ID=) for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
-				}
-				if versionFlagProvided || versionValue != "" {
-					err := d.InvalidUsageError("--id cannot be combined with --version-id; omit --id to edit the selected version scope. For direct mode, set ASC_APP_ID= and omit --version-id and other scope selectors.")
-					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected version scope, or omit --version-id (and clear ASC_APP_ID=) for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
-				}
+			if appInfoValue != "" && versionValue != "" {
+				return conflictingAppInfoVersionError(d)
 			}
-
-			if idValue == "" {
-				if appInfoValue != "" && versionValue != "" {
-					return conflictingAppInfoVersionError(d)
-				}
-				if appInfoValue == "" && versionValue == "" && appValue == "" {
-					fmt.Fprintln(d.IO.ErrOut, "Error: --id or --app is required (or set ASC_APP_ID)")
-					return shared.MissingRequiredUsageError("")
-				}
+			scoped := appInfoValue != "" || versionValue != "" || appValue != ""
+			if idValue == "" && !scoped {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --id or --app is required (or set ASC_APP_ID)")
+				return shared.MissingRequiredUsageError("")
 			}
 
 			if emptyBooleanFlag != "" {
@@ -376,11 +351,20 @@ Examples:
 			}
 
 			var stored *asc.AgeRatingDeclarationAttributes
-			if idValue == "" {
-				idValue, stored, err = resolveAgeRatingDeclaration(requestCtx, d, client, appValue, appInfoValue, versionValue)
+			if scoped {
+				selectedID, selected, err := resolveAgeRatingDeclaration(requestCtx, d, client, appValue, appInfoValue, versionValue)
 				if err != nil {
 					return fmt.Errorf("age-rating edit: %w", err)
 				}
+				if idValue != "" && idValue != selectedID {
+					err := fmt.Errorf("age-rating edit: --id %q is not the selected age rating declaration, which is %q", idValue, selectedID)
+					hint := "Pass --app APP_ID for the app that owns the declaration, with --app-info-id or --version-id when it is not the one of the app's current app info."
+					if appValue != "" && appSelector.Source == shared.AppSelectorFromConfiguration {
+						hint = fmt.Sprintf("App %s was selected from ASC_APP_ID or the default app in your asc config. %s", appValue, hint)
+					}
+					return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), hint, ageRatingOtherDeclarationHint), shared.DiagnosticInvalidInput, "--id")
+				}
+				idValue, stored = selectedID, selected
 			}
 
 			resp, err := client.UpdateAgeRatingDeclaration(requestCtx, idValue, attributes)
@@ -438,6 +422,8 @@ var ageRatingPrerequisiteFlags = map[string]string{
 }
 
 const ageRatingMissingAnswerHint = "This declaration has no answer for %[1]s yet, and App Store Connect needs one. Pass %[1]s in the same command, or add --all-none to it, which also resets every answer you leave out."
+
+const ageRatingOtherDeclarationHint shared.JSONHint = "--id names another declaration than the selected app uses. Pass --app APP_ID for the app that owns the declaration, with --app-info-id or --version-id when it is not the one of the app's current app info."
 
 const ageRatingMissingAnswersHint = "This declaration has no answer yet for %s. Pass them all in the same command, content levels as NONE, INFREQUENT, or FREQUENT and the others as true or false. Or add --all-none to it, which also resets every answer you leave out."
 

@@ -76,75 +76,35 @@ func TestAgeRatingEditSendsSocialMediaFields(t *testing.T) {
 	}
 }
 
-func TestAgeRatingEditRejectsDirectIDWithScopedSelectorsBeforeRequests(t *testing.T) {
-	tests := []struct {
-		name      string
-		args      []string
-		envApp    string
-		configApp bool
-		wantErr   string
+// Catches --id refused only because an app is configured, and a write to a
+// declaration that is not the one of the selected app.
+func TestAgeRatingEditChecksDirectIDAgainstTheSelectedApp(t *testing.T) {
+	for _, test := range []struct {
+		name, envApp string
+		args         []string
 	}{
-		{
-			name:    "app flag",
-			args:    []string{"age-rating", "edit", "--id", "age-441", "--app", "100000001", "--gambling", "true"},
-			wantErr: "--id cannot be combined with --app",
-		},
-		{
-			name:    "empty app flag",
-			args:    []string{"age-rating", "edit", "--id", "age-441", "--app", "", "--gambling", "true"},
-			wantErr: "--app must not be empty",
-		},
-		{
-			name:    "app info flag",
-			args:    []string{"age-rating", "edit", "--id", "age-441", "--app-info-id", "info-1", "--gambling", "true"},
-			wantErr: "--id cannot be combined with --app-info-id",
-		},
-		{
-			name:    "version flag",
-			args:    []string{"age-rating", "edit", "--id", "age-441", "--version-id", "version-1", "--gambling", "true"},
-			wantErr: "--id cannot be combined with --version-id",
-		},
-		{
-			name:    "configured app",
-			args:    []string{"age-rating", "edit", "--id", "age-441", "--gambling", "true"},
-			envApp:  "100000001",
-			wantErr: "--id cannot be combined with --app, ASC_APP_ID, or a configured app",
-		},
-		{
-			name:      "stored configured app",
-			args:      []string{"age-rating", "edit", "--id", "age-441", "--gambling", "true"},
-			configApp: true,
-			wantErr:   "--id cannot be combined with --app, ASC_APP_ID, or a configured app",
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			setupAuth(t)
-			if test.configApp {
-				if err := os.Unsetenv("ASC_APP_ID"); err != nil {
-					t.Fatalf("unset ASC_APP_ID: %v", err)
-				}
-				configPath := filepath.Join(t.TempDir(), "config.json")
-				if err := os.WriteFile(configPath, []byte(`{"app_id":"100000001"}`), 0o600); err != nil {
-					t.Fatalf("write config: %v", err)
-				}
-				t.Setenv("ASC_CONFIG_PATH", configPath)
-			} else {
+		{name: "default app", envApp: "100000001"},
+		{name: "app flag", args: []string{"--app", "100000001"}},
+	} {
+		for id, owned := range map[string]bool{"age-441": true, "age-other": false} {
+			t.Run(test.name+" "+id, func(t *testing.T) {
 				t.Setenv("ASC_APP_ID", test.envApp)
-				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-			}
-			reg := asctest.NewRegistry(t)
-			reg.Install()
+				reg := asctest.NewRegistry(t)
+				reg.Register(asctest.GET("/v1/apps/100000001/appInfos", "fields[appInfos]=state", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`))
+				reg.Register(asctest.GET("/v1/appInfos/info-1/ageRatingDeclaration"), asctest.JSON(http.StatusOK, `{"data":{"type":"ageRatingDeclarations","id":"age-441","attributes":{}}}`))
+				if owned {
+					reg.Register(asctest.PATCH("/v1/ageRatingDeclarations/age-441"), asctest.JSON(http.StatusOK, `{"data":{"type":"ageRatingDeclarations","id":"age-441","attributes":{"gambling":true}}}`))
+				}
 
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), test.args...)
-			if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, test.wantErr) {
-				t.Fatalf("exit=%d stdout=%q stderr=%q, want usage containing %q", code, stdout, stderr, test.wantErr)
-			}
-			if requests := reg.Requests(); len(requests) != 0 {
-				t.Fatalf("requests=%v, want zero requests for a preflight conflict", requests)
-			}
-		})
+				_, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"age-rating", "edit", "--id", id, "--gambling", "true"}, test.args...)...)
+				if owned && code != cmd.ExitSuccess {
+					t.Fatalf("exit=%d stderr=%q", code, stderr)
+				}
+				if !owned && (code == cmd.ExitSuccess || !strings.Contains(stderr, "Pass --app APP_ID for the app that owns the declaration")) {
+					t.Fatalf("exit=%d stderr=%q, want a refusal that names --app", code, stderr)
+				}
+			})
+		}
 	}
 }
 
