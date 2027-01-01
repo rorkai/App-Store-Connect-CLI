@@ -129,7 +129,7 @@ Examples:
 				)
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-				return versionRequiresVersionTypeError(d)
+				return versionRequiresVersionTypeError(d, fs)
 			}
 			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "list"); err != nil {
 				return err
@@ -739,7 +739,7 @@ Examples:
 				return d.UsageErr(fmt.Errorf("localizations download: %w", err))
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-				return versionRequiresVersionTypeError(d)
+				return versionRequiresVersionTypeError(d, fs)
 			}
 			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "download"); err != nil {
 				return err
@@ -1282,14 +1282,20 @@ func ValidateVersionIDForUpload(d *shared.Deps, version string) error {
 // refuses a target the type does not write to.
 func ResolveUploadType(d *shared.Deps, fs *flag.FlagSet, locType string) (string, error) {
 	if locType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-		return "", versionRequiresVersionTypeError(d)
+		return "", versionRequiresVersionTypeError(d, fs)
 	}
 	return typeImpliedByAppInfo(d, fs, locType, "upload")
 }
 
-func versionRequiresVersionTypeError(d *shared.Deps) error {
+const versionAndAppInfoHint shared.JSONHint = "--version selects version localizations and --app-info selects app-info localizations. For app-info, drop --version and pass --app APP_ID --app-info APP_INFO_ID --type app-info. For a version, drop --app-info and any --type app-info."
+
+func versionRequiresVersionTypeError(d *shared.Deps, fs *flag.FlagSet) error {
+	hint := shared.JSONHint("Pass --type version with --version, or use --app and optional --app-info with --type app-info.")
+	if shared.FlagProvided(fs, "app-info") {
+		hint = versionAndAppInfoHint
+	}
 	return shared.WithDiagnostic(
-		d.WithUsageHint(d.UsageError("--version requires --type version"), "Pass --type version with --version, or use --app and optional --app-info with --type app-info."),
+		d.WithUsageHint(d.UsageError("--version requires --type version"), hint),
 		shared.DiagnosticConflictingInput,
 		"--version",
 	)
@@ -1302,14 +1308,18 @@ func typeImpliedByAppInfo(d *shared.Deps, fs *flag.FlagSet, locType, action stri
 		return locType, nil
 	}
 	if shared.FlagProvided(fs, "type", "version") {
-		return "", appInfoRequiresAppInfoTypeError(d, action)
+		return "", appInfoRequiresAppInfoTypeError(d, fs, action)
 	}
 	return shared.LocalizationTypeAppInfo, d.RejectBlankFlags(fs, "app-info")
 }
 
-func appInfoRequiresAppInfoTypeError(d *shared.Deps, action string) error {
+func appInfoRequiresAppInfoTypeError(d *shared.Deps, fs *flag.FlagSet, action string) error {
+	hint := shared.JSONHint("Pass --type app-info (with --app APP_ID) to " + action + " app-info localizations, or omit --app-info to " + action + " version localizations.")
+	if shared.FlagProvided(fs, "version") {
+		hint = versionAndAppInfoHint
+	}
 	return shared.WithDiagnostic(
-		d.WithUsageHint(d.UsageError("--app-info requires --type app-info"), shared.JSONHint("Pass --type app-info (with --app APP_ID) to "+action+" app-info localizations, or omit --app-info to "+action+" version localizations.")),
+		d.WithUsageHint(d.UsageError("--app-info requires --type app-info"), hint),
 		shared.DiagnosticConflictingInput,
 		"--app-info",
 	)

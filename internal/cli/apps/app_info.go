@@ -202,7 +202,7 @@ Examples:
 			if appInfoMode {
 				appInfoIDValue, err := d.ResolveAppInfoIDWithFlag(readCtx, client, resolvedAppID, infoIDValue, "--info-id")
 				if err != nil {
-					return fmt.Errorf("apps info view: %w", err)
+					return fmt.Errorf("apps info view: %w", withInfoIDNotFoundHint(err, infoIDValue))
 				}
 
 				resp, err := client.GetAppInfo(
@@ -213,7 +213,7 @@ Examples:
 					asc.WithIncludedFields[asc.AppInfoOption](included),
 				)
 				if err != nil {
-					return fmt.Errorf("apps info view: %w", err)
+					return fmt.Errorf("apps info view: %w", withInfoIDNotFoundHint(err, infoIDValue))
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -1272,6 +1272,13 @@ func resolveAppStoreVersionForAppInfo(
 	}
 
 	return selectLatestAppStoreVersion(versions.Data), nil
+}
+
+func withInfoIDNotFoundHint(err error, infoID string) error {
+	if infoID == "" {
+		return err
+	}
+	return shared.WithNotFoundRecovery(err, "--info-id", "--info-id takes an app info ID, not an app ID or version ID. With an app ID, use --app APP_ID; list app infos with asc apps info list --app APP_ID.")
 }
 
 const appInfoWhatsNewHint = "App Store Connect takes no What's New on an app's first version; leave out --whats-new there. On a later version, check that it is still editable with `asc versions list --app APP_ID`."

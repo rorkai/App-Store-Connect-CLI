@@ -233,12 +233,12 @@ func TestLocalizationsUpdateRejectsClearFlagsForWrongType(t *testing.T) {
 	}{
 		{
 			name:    "subtitle on version localization",
-			args:    []string{"--id", "loc-1", "--clear-subtitle"},
+			args:    []string{"--type", "version", "--id", "loc-1", "--clear-subtitle"},
 			wantErr: "--clear-subtitle requires --type app-info",
 		},
 		{
 			name:    "privacy policy URL on version localization",
-			args:    []string{"--id", "loc-1", "--clear-privacy-policy-url"},
+			args:    []string{"--type", "version", "--id", "loc-1", "--clear-privacy-policy-url"},
 			wantErr: "--clear-privacy-policy-url requires --type app-info",
 		},
 		{

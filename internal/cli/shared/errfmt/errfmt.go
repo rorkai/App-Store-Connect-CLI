@@ -530,6 +530,8 @@ const (
 	duplicateValueCode                             = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"
 	nameTakenCode                                  = shared.AppNameTakenCode
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+	nameTakenBySameAccountCode                     = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT"
+	nameTakenBySameAccountNextStep                 = "Another app in your account already uses this name. Find it with `asc apps list --name NAME`, then retry with a different --name."
 	newLocaleNameTakenCode                         = "STATE_ERROR.DUPLICATE_NAME.DIFFERENT_ACCOUNT"
 	localeNotOfferedNextStep                       = "App Store Connect does not offer this locale. List the accepted codes with `asc localizations supported-locales`."
 	appInfoEditStateNextStep                       = "App Store Connect changes these fields only while the version is editable. Find an editable version with `asc versions list --app APP_ID`, or create the next one with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM`."
@@ -577,8 +579,8 @@ func versionUnmodifiableNextStep(product, versions, owner, item, removeItem stri
 var conflictCodeNextSteps = map[string]map[string]string{
 	"asc iap offer-codes create":                  {duplicateValueCode: "Another offer in the app already uses this name. Pass a different --name; `asc iap offer-codes list --iap-id IAP_ID` lists the names of one in-app purchase."},
 	"asc subscriptions offers offer-codes create": {duplicateValueCode: "Another offer already uses this name. Pass a different --name; `asc subscriptions offers offer-codes list --subscription-id SUB_ID` lists the names of one subscription."},
-	"asc apps rename":                             {nameTakenCode: nameTakenNextStep},
-	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep},
+	"asc apps rename":                             {nameTakenCode: nameTakenNextStep, nameTakenBySameAccountCode: nameTakenBySameAccountNextStep},
+	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep, nameTakenBySameAccountCode: nameTakenBySameAccountNextStep},
 	"asc apps info edit": {
 		newLocaleNameTakenCode: newLocaleNameTakenNextStep,
 		duplicateValueCode:     "The version got this locale in the meantime. Check it with `asc localizations list --version VERSION_ID`, then retry.",
@@ -595,7 +597,8 @@ var conflictCodeNextSteps = map[string]map[string]string{
 		duplicateValueCode:     "Check which locales the version already has with `asc localizations list --version VERSION_ID`, and change an existing one with `asc localizations update`.",
 	},
 	"asc localizations update": {
-		nameTakenCode: nameTakenNextStep,
+		nameTakenCode:              nameTakenNextStep,
+		nameTakenBySameAccountCode: nameTakenBySameAccountNextStep,
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field and retry.",
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_LONG":           "Shorten the rejected localization field before retrying. Check its character limit for the selected locale.",
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_SHORT":          "Expand the rejected localization field before retrying. To remove a value, check asc localizations update --help for a supported --clear-* flag.",

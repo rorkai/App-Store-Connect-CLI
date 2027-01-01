@@ -58,8 +58,8 @@ func TestLocalizationsUpdateValidationErrors(t *testing.T) {
 			wantErr: "at least one update flag is required (--description, --keywords, --whats-new, --promotional-text, --clear-promotional-text, --support-url, --marketing-url)",
 		},
 		{
-			name:    "app-info field requires app-info type",
-			args:    []string{"localizations", "update", "--id", "loc-1", "--name", "Updated"},
+			name:    "app-info field contradicts version type",
+			args:    []string{"localizations", "update", "--type", "version", "--id", "loc-1", "--name", "Updated"},
 			wantErr: "--type app-info is required for app-info update flags",
 		},
 		{
@@ -140,6 +140,10 @@ func TestLocalizationsUpdateByResourceIDSkipsDiscovery(t *testing.T) {
 			response: `{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Updated"}}}`,
 		},
 	}
+
+	appInfoWithoutType := tests[1]
+	appInfoWithoutType.name, appInfoWithoutType.args = "app-info fields imply the type", []string{"--name", "Updated"}
+	tests = append(tests, appInfoWithoutType)
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
