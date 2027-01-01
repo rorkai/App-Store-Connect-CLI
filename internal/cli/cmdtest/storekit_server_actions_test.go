@@ -508,7 +508,19 @@ func writeStoreKitTestFile(t *testing.T, name, content string) string {
 	return path
 }
 
-func TestStoreKitRefundRefusesOctalAmount(t *testing.T) {
-	assertUsageExitWithDeps(t, nil, []string{"storekit", "advanced-commerce", "refund", "--transaction-id", "1", "--sku", "GOLD", "--refund-type", "CUSTOM", "--refund-amount", "01250", "--currency", "USD", "--refund-reason", "OTHER", "--revoke", "false", "--request-reference-id", "11111111-2222-4333-8444-555555555555", "--environment", "sandbox", "--confirm"},
-		`invalid value "01250" for flag --refund-amount: must be a decimal number`)
+func TestStoreKitWritesRefuseFlagValues(t *testing.T) {
+	runUsageExitCases(t, []usageExitCase{
+		{
+			name:    "octal refund amount",
+			args:    []string{"storekit", "advanced-commerce", "refund", "--transaction-id", "1", "--sku", "GOLD", "--refund-type", "CUSTOM", "--refund-amount", "01250", "--currency", "USD", "--refund-reason", "OTHER", "--revoke", "false", "--request-reference-id", "11111111-2222-4333-8444-555555555555", "--environment", "sandbox", "--confirm"},
+			deps:    true,
+			wantErr: `invalid value "01250" for flag --refund-amount: must be a decimal number`,
+		},
+		{
+			name:    "second seat claim",
+			args:    []string{"storekit", "groups", "seats", "unclaim", "--original-transaction-id", "1", "--seat-claim-id", "11111111-2222-4333-8444-555555555555", "--seat-claim-id", "8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c", "--environment", "sandbox", "--confirm"},
+			deps:    true,
+			wantErr: "--seat-claim-id takes one seat claim ID, but it was given more than once",
+		},
+	})
 }

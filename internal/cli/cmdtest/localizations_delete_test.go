@@ -92,6 +92,12 @@ func TestLocalizationsDelete(t *testing.T) {
 			wantStderr: "--id takes one localization ID, but it was given more than once",
 		},
 		{
+			name:       "second version",
+			args:       []string{"--version", "ver-0", "--version", "ver-1", "--locale", "ja", "--confirm"},
+			wantCode:   cmd.ExitUsage,
+			wantStderr: "--version takes one version, but it was given more than once",
+		},
+		{
 			name:       "second locale",
 			args:       []string{"--version", "ver-1", "--locale", "de-DE", "--locale", "ja", "--confirm"},
 			wantCode:   cmd.ExitUsage,

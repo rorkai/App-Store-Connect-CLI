@@ -99,6 +99,8 @@ func groupsSeatsUnclaimCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("storekit groups seats unclaim", flag.ExitOnError)
 	id := fs.String("original-transaction-id", "", "Original transaction ID of the group purchaser's subscription")
 	seatClaimID := fs.String("seat-claim-id", "", "Seat claim UUID from seats claim or seats view")
+	shared.RefuseRepeatedFlag(fs, "original-transaction-id", "one original transaction ID")
+	shared.RefuseRepeatedFlag(fs, "seat-claim-id", "one seat claim ID")
 	flags := bindServerWriteFlags(d, fs)
 	return documentedLeafCommand(d, "unclaim", "asc storekit groups seats unclaim --original-transaction-id ID --seat-claim-id UUID --environment ENV --confirm [flags]",
 		"Release a claimed seat (Unclaim Seat).",
