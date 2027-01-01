@@ -429,9 +429,13 @@ func TestRunScreenshotsUploadListsSkippedFilesInFileOrder(t *testing.T) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
 			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
-		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
+		case req.Method == http.MethodGet && (req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" || req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots"):
 			items := []string{}
 			for _, name := range live {
+				if strings.Contains(req.URL.Path, "/relationships/") {
+					items = append(items, fmt.Sprintf(`{"type":"appScreenshots","id":%q}`, name))
+					continue
+				}
 				items = append(items, fmt.Sprintf(`{"type":"appScreenshots","id":%q,"attributes":{"fileName":%q,"sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}`, name, name, asctest.FileMD5(t, paths[name])))
 			}
 			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`)
