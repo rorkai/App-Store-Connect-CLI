@@ -13,27 +13,19 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
-// clearConfigCredentials clears credentials from the config files that
-// configCleanupPaths selects.
-func clearConfigCredentials(includeGlobal bool) error {
+// clearConfigCredentials clears credentials from all config files that
+// configCleanupPaths selects, or from none when ctx ends first.
+func clearConfigCredentials(ctx context.Context, includeGlobal bool) error {
 	paths, err := configCleanupPaths(includeGlobal)
 	if err != nil {
 		return err
 	}
-	for _, path := range paths {
-		if err := clearConfigCredentialsAt(path); err != nil && !errors.Is(err, config.ErrNotFound) {
-			return err
+	return config.UpdateAllAt(ctx, paths, func(cfgs []*config.Config, exists []bool) error {
+		for i, cfg := range cfgs {
+			if exists[i] {
+				removeCredentialFromConfig(cfg, "")
+			}
 		}
-	}
-	return nil
-}
-
-func clearConfigCredentialsAt(path string) error {
-	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, exists bool) error {
-		if !exists {
-			return config.ErrNotFound
-		}
-		removeCredentialFromConfig(cfg, "")
 		return nil
 	})
 }
@@ -41,14 +33,14 @@ func clearConfigCredentialsAt(path string) error {
 // removeFromConfigIfPresent removes a credential from the config files that
 // configCleanupPaths returns. keepDefault is for a credential that moved to the
 // keychain: each file it was the default of still names it as the default.
-func removeFromConfigIfPresent(name string, includeGlobal, keepDefault bool) error {
+func removeFromConfigIfPresent(ctx context.Context, name string, includeGlobal, keepDefault bool) error {
 	paths, err := configCleanupPaths(includeGlobal)
 	if err != nil {
 		return err
 	}
 
 	var removed, missingCredential bool
-	err = config.UpdateAllAt(context.Background(), paths, func(cfgs []*config.Config, exists []bool) error {
+	err = config.UpdateAllAt(ctx, paths, func(cfgs []*config.Config, exists []bool) error {
 		removed, missingCredential = false, false
 		for i, cfg := range cfgs {
 			isDefault := strings.TrimSpace(cfg.DefaultKeyName) == name

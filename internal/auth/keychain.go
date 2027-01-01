@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -401,6 +402,16 @@ type RemoveOptions struct {
 	// config (~/.asc/config.json) when ASC_CONFIG_PATH selects another file.
 	// Without ASC_CONFIG_PATH the global config is always included.
 	IncludeGlobalConfig bool
+	// Context, when set, stops the removal while it waits for another process
+	// to release a config file.
+	Context context.Context
+}
+
+func (opts RemoveOptions) context() context.Context {
+	if opts.Context == nil {
+		return context.Background()
+	}
+	return opts.Context
 }
 
 // RemoveCredentialsWithOptions removes a named credential from the keychain
@@ -425,13 +436,17 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 		if currentErr != nil && err == nil {
 			return WrapKeychainAccessError(currentErr, keychainApprovalCommand, "")
 		}
+		// Reading the keychain can wait for the user's approval.
+		if err := opts.context().Err(); err != nil {
+			return err
+		}
 		removed, err = removeKeychainItems(append(current, legacy...))
 		if err != nil {
 			return WrapKeychainAccessError(err, keychainApprovalCommand, "")
 		}
 	}
 
-	configErr := removeFromConfigIfPresent(name, opts.IncludeGlobalConfig, false)
+	configErr := removeFromConfigIfPresent(opts.context(), name, opts.IncludeGlobalConfig, false)
 	if configErr != nil &&
 		!errors.Is(configErr, config.ErrNotFound) &&
 		!errors.Is(configErr, keyring.ErrKeyNotFound) {
@@ -450,8 +465,12 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 // keychain and the config files that opts selects. ASC_BYPASS_KEYCHAIN leaves
 // the keychain untouched.
 func RemoveAllCredentialsWithOptions(opts RemoveOptions) error {
-	configErr := clearConfigCredentials(opts.IncludeGlobalConfig)
-	if shouldBypassKeychain() {
+	ctx := opts.context()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	configErr := clearConfigCredentials(ctx, opts.IncludeGlobalConfig)
+	if shouldBypassKeychain() || (configErr != nil && ctx.Err() != nil) {
 		return configErr
 	}
 

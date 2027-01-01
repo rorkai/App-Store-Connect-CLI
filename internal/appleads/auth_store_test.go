@@ -1,6 +1,7 @@
 package appleads
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -537,7 +538,7 @@ func TestBypassKeychainRemoveAllSkipsKeychain(t *testing.T) {
 	}
 	t.Cleanup(func() { openKeyring = original })
 
-	if err := RemoveAllCredentials(); err != nil {
+	if err := RemoveAllCredentials(context.Background()); err != nil {
 		t.Fatalf("RemoveAllCredentials() error: %v", err)
 	}
 	if called {

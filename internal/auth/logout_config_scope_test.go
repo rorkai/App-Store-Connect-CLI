@@ -2,10 +2,13 @@ package auth
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/99designs/keyring"
 
@@ -129,6 +132,38 @@ func TestRemoveAllCredentialsIncludeGlobalClearsOverrideAndGlobalConfigs(t *test
 	requireConfigKeyNames(t, fixture.overridePath)
 	requireConfigKeyNames(t, fixture.globalPath)
 	requireKeychainEmpty(t, fixture.keyring)
+}
+
+func TestRemoveAllCredentialsKeepsBothConfigsWhenInterruptedAtTheSecondLock(t *testing.T) {
+	fixture := newScopedLogoutFixture(t)
+	overrideBefore := readConfigBytes(t, fixture.overridePath)
+
+	// The fake clock ends the wait for the lock that the outer update holds.
+	synctest.Test(t, func(t *testing.T) {
+		calls, errStop := 0, errors.New("keep the global config")
+		err := config.UpdateAt(context.Background(), fixture.globalPath, func(cfg *config.Config, _ bool) error {
+			if calls++; calls == 1 {
+				cfg.AppID = "takes the lock"
+				return nil
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if err := RemoveAllCredentialsWithOptions(RemoveOptions{IncludeGlobalConfig: true, Context: ctx}); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("RemoveAllCredentialsWithOptions() error = %v, want context.DeadlineExceeded", err)
+			}
+			return errStop
+		})
+		if !errors.Is(err, errStop) {
+			t.Fatalf("UpdateAt() error = %v", err)
+		}
+	})
+
+	if after := readConfigBytes(t, fixture.overridePath); !bytes.Equal(after, overrideBefore) {
+		t.Fatalf("active config changed:\nbefore: %s\nafter: %s", overrideBefore, after)
+	}
+	if _, err := fixture.keyring.Get(keyringKey("shared")); err != nil {
+		t.Fatalf("keychain credential removed: %v", err)
+	}
 }
 
 func TestRemoveAllCredentialsWithBypassKeychainLeavesKeychainUntouched(t *testing.T) {

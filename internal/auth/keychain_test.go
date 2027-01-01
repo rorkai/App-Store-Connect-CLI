@@ -2,6 +2,7 @@ package auth
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -1832,6 +1833,34 @@ func TestRemoveAllCredentials(t *testing.T) {
 	}
 	if len(creds) != 0 {
 		t.Fatalf("expected no credentials after removal, got %d", len(creds))
+	}
+}
+
+func TestRemoveCredentialsKeepsKeychainWhenInterrupted(t *testing.T) {
+	withArrayKeyring(t)
+
+	if err := StoreCredentialsWithKeyType("my-key", "KEY123", "ISS456", "/tmp/AuthKey.p8", config.CredentialKeyTypeTeam); err != nil {
+		t.Fatal(err)
+	}
+	// Without a config to change, nothing waits for the config lock.
+	path, err := config.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := RemoveAllCredentialsWithOptions(RemoveOptions{Context: ctx}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("RemoveAllCredentialsWithOptions() error = %v, want context.Canceled", err)
+	}
+	if err := RemoveCredentialsWithOptions("my-key", RemoveOptions{Context: ctx}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("RemoveCredentialsWithOptions() error = %v, want context.Canceled", err)
+	}
+	creds, err := ListCredentials()
+	if err != nil || len(creds) != 1 {
+		t.Fatalf("credentials after an interrupted removal = %+v, %v, want the stored one", creds, err)
 	}
 }
 

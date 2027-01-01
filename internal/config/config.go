@@ -581,16 +581,22 @@ func parseOptionalDuration(field, raw string) (time.Duration, bool, error) {
 // SaveAt replaces the configuration at the provided path, holding the same
 // lock as UpdateAt. To change part of an existing config, use UpdateAt.
 func SaveAt(path string, cfg *Config) error {
-	return saveAt(path, cfg, false)
+	return SaveAtContext(context.Background(), path, cfg)
 }
 
-// CreateAt is SaveAt for a config that must not exist yet: it returns
+// SaveAtContext is SaveAt that writes nothing once ctx ends, for example while
+// it waits for the lock.
+func SaveAtContext(ctx context.Context, path string, cfg *Config) error {
+	return saveAt(ctx, path, cfg, false)
+}
+
+// CreateAt is SaveAtContext for a config that must not exist yet: it returns
 // os.ErrExist when the file is there once the lock is held.
-func CreateAt(path string, cfg *Config) error {
-	return saveAt(path, cfg, true)
+func CreateAt(ctx context.Context, path string, cfg *Config) error {
+	return saveAt(ctx, path, cfg, true)
 }
 
-func saveAt(path string, cfg *Config, mustCreate bool) error {
+func saveAt(ctx context.Context, path string, cfg *Config, mustCreate bool) error {
 	if err := checkWritablePath(path); err != nil {
 		return err
 	}
@@ -598,7 +604,7 @@ func saveAt(path string, cfg *Config, mustCreate bool) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := lockConfigs(context.Background(), []string{path})
+	unlock, err := lockConfigs(ctx, []string{path})
 	if err != nil {
 		return err
 	}

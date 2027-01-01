@@ -312,10 +312,16 @@ func lockConfig(ctx context.Context, path string) (func(), error) {
 			return nil, fmt.Errorf("failed to lock config: %w", err)
 		}
 		if locked {
-			return func() {
+			unlock := func() {
 				_ = unlockFile(file)
 				_ = file.Close()
-			}, nil
+			}
+			// The other process may release the lock just as ctx ends.
+			if ctx.Err() != nil {
+				unlock()
+				return nil, fmt.Errorf("failed to lock config: %w", context.Cause(ctx))
+			}
+			return unlock, nil
 		}
 		lockBusyHook()
 		select {
