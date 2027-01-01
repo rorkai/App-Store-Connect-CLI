@@ -24,9 +24,8 @@ Use these top-level workflows deliberately:
 
 In 1.0, the deprecated `asc release run` path was removed.
 
-`--ipa --platform MAC_OS` remains available for compatibility but is
-deprecated. Migrate macOS publishing to `--pkg` with explicit `--version` and
-`--build-number` values before the next major release.
+`--ipa` is not supported with `--platform MAC_OS`. Publish macOS apps with `--pkg`
+and explicit `--version` and `--build-number` values.
 
 ## Workflows
 

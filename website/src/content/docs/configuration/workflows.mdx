@@ -571,7 +571,8 @@ release:
 Every `asc workflow run` writes a run-state file next to the workflow file, in a
 `runs/` directory beside it (`.asc/runs/<run-id>.json` by default). The file is
 what `--resume` reads, and it stores the run parameters and every declared step
-output.
+output. Of a credential that `asc` reads itself, such as `ASC_PRIVATE_KEY`, it
+stores only the name.
 
 Nothing prunes those files, so add `.asc/runs/` to `.gitignore` and delete old
 runs when you no longer need to resume them:

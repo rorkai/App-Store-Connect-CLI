@@ -286,7 +286,7 @@ asc signing fetch \
   --create-missing
 ```
 
-`--dry-run` prints the plan and exits without deleting, creating, or writing anything. `--confirm` and `--dry-run` require `--delete-stale-profiles` or `--force-for-new-devices`, and `--delete-stale-profiles` requires one of them; each rule is a usage error (exit 2) checked before any request. Every page of profiles is read before the first deletion. The JSON receipt's `staleProfiles` lists `planned`, `deleted` (only profiles Apple confirmed deleted), and `failed` with each error. If any deletion fails, the command stops before fetching or creating anything. The receipt is printed even when a later step of the fetch fails, because deletions cannot be undone. With `--match-extensions`, every matched bundle ID is planned before any deletion, each entry in `results` (or `failures`) carries its own `staleProfiles`, and a failed deletion for any target stops the whole run before anything is fetched or created.
+`--dry-run` prints the plan and exits without deleting, creating, or writing anything. `--confirm` and `--dry-run` require `--delete-stale-profiles`, `--force-for-new-devices`, or `--force-for-new-certificate`, and `--delete-stale-profiles` requires one of them; each rule is a usage error (exit 2) checked before any request. Every page of profiles is read before the first deletion. The JSON receipt's `staleProfiles` lists `planned`, `deleted` (only profiles Apple confirmed deleted), and `failed` with each error. If any deletion fails, the command stops before fetching or creating anything. The receipt is printed even when a later step of the fetch fails, because deletions cannot be undone. With `--match-extensions`, every matched bundle ID is planned before any deletion, each entry in `results` (or `failures`) carries its own `staleProfiles`, and a failed deletion for any target stops the whole run before anything is fetched or created.
 
 ### Check files without changing anything
 
@@ -1311,7 +1311,7 @@ Profiles cannot be edited. When a device, capability, certificate, or validity r
 `signing sync` does not renew certificates. Expired or `INVALID` App Store Connect profiles can be removed with `asc signing fetch --delete-stale-profiles` ([Stale profiles](#stale-profiles)) and listed with `asc profiles list --stale-only`; synced profiles are renewed, refreshed, or removed with the options under [Renew, refresh, and remove synced profiles](#renew-refresh-and-remove-synced-profiles). Do certificate rotation in this order:
 
 1. Create the new certificate from a locally retained private key or a new generated CSR.
-2. Create or reconcile successor profiles that use the new certificate.
+2. Create or reconcile successor profiles that use the new certificate. `asc signing fetch` with `--force-for-new-certificate` replaces an existing profile with one of the same name; preview it with `--dry-run`, then run it with `--confirm`.
 3. Push the new identity and verified profiles to the encrypted repository. Push advances the authenticated identity-context record; Git history still contains the previous ciphertext.
 4. Pull and test on a clean worker.
 5. Keep the old certificate until every active build path has switched. Deactivate it (`asc certificates update --id CERT_ID --activated false`) when you only need to stop new profile creation. Revoke it when the private key is compromised or you must invalidate remaining profiles that still embed that certificate:

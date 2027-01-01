@@ -169,7 +169,7 @@ Workflows support environment variable expansion using `$VAR` or `${VAR}` syntax
     "example": {
       "steps": [
         "asc apps view --id $APP_ID",
-        "asc versions list --app ${APP_ID} --filter[versionString]=$VERSION"
+        "asc versions list --app ${APP_ID} --version $VERSION"
       ]
     }
   }
@@ -249,7 +249,7 @@ The variable is looked up in the workflow environment first (runtime parameters,
   "steps": [
     {
       "name": "upload_build",
-      "run": "asc builds upload --path app.ipa"
+      "run": "asc builds upload --app $APP_ID --ipa app.ipa"
     },
     {
       "name": "publish_app_store_release",
@@ -299,7 +299,7 @@ Workflows can call other workflows using the `workflow` field:
           "workflow": "preflight",
           "with": {"NOTE": "Running preflight checks"}
         },
-        "asc builds upload --path app.ipa"
+        "asc builds upload --app $APP_ID --ipa app.ipa"
       ]
     }
   }
@@ -562,7 +562,9 @@ Resume reuses saved parameters and persisted step outputs, so it rejects extra
 `KEY:VALUE` arguments and cannot be combined with `--dry-run`. A run ID belongs
 to exactly one workflow: passing it to a different
 name fails with `resume run "..." belongs to workflow "beta", not "release"`.
-Runs marked `terminal` are refused rather than replayed.
+Runs marked `terminal` and runs that finished successfully are refused rather than
+replayed. Credentials passed as parameters are not saved; export them or pass
+`--env-file` again.
 
 ### workflow list
 

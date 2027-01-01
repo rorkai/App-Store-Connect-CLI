@@ -247,8 +247,7 @@ VERSION_RESPONSE=$(asc versions create \
   --platform "$PLATFORM" \
   --output json 2>/dev/null || true)
 
-# Extract version ID (adjust based on actual JSON structure)
-VERSION_ID=$(echo "$VERSION_RESPONSE" | jq -r '.data.id')
+VERSION_ID=$(echo "$VERSION_RESPONSE" | jq -r '.id')
 
 if [ -z "$VERSION_ID" ]; then
   echo "Version already exists, fetching ID..."
@@ -408,14 +407,14 @@ asc publish appstore \
 
 ### macOS Apps
 
-For macOS apps, specify the `MAC_OS` platform:
+For macOS apps, upload a PKG with its version and build number:
 
 ```bash
 asc publish appstore \
   --app "YOUR_APP_ID" \
-  --ipa "./build/MyMacApp.ipa" \
+  --pkg "./build/MyMacApp.pkg" \
   --version "1.0.0" \
-  --platform MAC_OS \
+  --build-number "42" \
   --submit \
   --confirm
 ```
