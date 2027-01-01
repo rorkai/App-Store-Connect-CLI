@@ -2,9 +2,12 @@ package cmdtest
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/md5"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
@@ -556,6 +559,21 @@ func TestReviewScreenshotCreateReplace(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "review.png")
 	writeReviewScreenshotPNG(t, path)
 	checksum := fmt.Sprintf("%x", md5.Sum(reviewScreenshotPNG(t)))
+	transparentPath := filepath.Join(t.TempDir(), "transparent.png")
+	var transparent bytes.Buffer
+	if err := png.Encode(&transparent, image.NewNRGBA(image.Rect(0, 0, 640, 920))); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	if err := os.WriteFile(transparentPath, transparent.Bytes(), 0o600); err != nil {
+		t.Fatalf("write png: %v", err)
+	}
+	// A tRNS chunk after the header makes black transparent without an alpha channel.
+	transparentColorPath := filepath.Join(t.TempDir(), "transparent-color.png")
+	chunk := []byte("\x00\x00\x00\x02tRNS\x00\x00")
+	chunk = binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(chunk[4:]))
+	if err := os.WriteFile(transparentColorPath, slices.Insert(reviewScreenshotPNG(t), 33, chunk...), 0o600); err != nil {
+		t.Fatalf("write png: %v", err)
+	}
 	products := []struct {
 		name     string
 		command  []string
@@ -569,13 +587,17 @@ func TestReviewScreenshotCreateReplace(t *testing.T) {
 	for _, product := range products {
 		for _, test := range []struct {
 			name, remoteChecksum string
+			file                 string
 			options              []string
 			wantWrites           []string
 			wantErr              bool
 			wantStderr           string
+			wantError            string
 		}{
 			{name: "different", remoteChecksum: strings.Repeat("a", 32), options: []string{"--replace", "--confirm"}, wantWrites: []string{"DELETE /v1/" + product.resource + "/old", "POST /v1/" + product.resource}, wantErr: true, wantStderr: `Note: the previous review screenshot "old" was deleted.`},
 			{name: "same", remoteChecksum: checksum, options: []string{"--replace", "--confirm"}},
+			{name: "transparent", remoteChecksum: strings.Repeat("a", 32), file: transparentPath, options: []string{"--replace", "--confirm"}, wantErr: true, wantError: "--file has transparent pixels"},
+			{name: "transparent color", remoteChecksum: strings.Repeat("a", 32), file: transparentColorPath, options: []string{"--replace", "--confirm"}, wantErr: true, wantError: "--file has transparent pixels"},
 			{name: "unconfirmed", remoteChecksum: strings.Repeat("a", 32), options: []string{"--replace"}, wantErr: true, wantStderr: "--confirm is required"},
 		} {
 			t.Run(product.name+"/"+test.name, func(t *testing.T) {
@@ -603,10 +625,13 @@ func TestReviewScreenshotCreateReplace(t *testing.T) {
 					}
 				}))
 				t.Cleanup(server.Close)
-				args := slices.Concat(product.command, []string{"create", product.flag, "123", "--file", path, "--output", "json"}, test.options)
+				args := slices.Concat(product.command, []string{"create", product.flag, "123", "--file", cmp.Or(test.file, path), "--output", "json"}, test.options)
 				_, stderr, err := runRootWithDeps(t, stubServerClient(t, server), args...)
 				if (err != nil) != test.wantErr {
 					t.Fatalf("error = %v, want error %t; stderr = %q", err, test.wantErr, stderr)
+				}
+				if test.wantError != "" && !strings.Contains(err.Error(), test.wantError) {
+					t.Fatalf("error = %v, want %q", err, test.wantError)
 				}
 				if hint := shared.JSONRecoveryHint(err); len(writes) > 0 && !strings.Contains(hint, "previous review screenshot was already deleted") {
 					t.Fatalf("JSON hint = %q, want the deletion", hint)

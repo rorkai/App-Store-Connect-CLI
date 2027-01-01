@@ -78,6 +78,18 @@ func (d *Deps) RequireReviewScreenshotReplaceConfirm(replace, confirm bool) erro
 	return nil
 }
 
+// CheckReviewScreenshotReplacement refuses, before the existing review
+// screenshot is deleted, a file that App Store Connect would refuse after the
+// upload because of its transparent pixels.
+func CheckReviewScreenshotReplacement(file io.ReaderAt, size int64) error {
+	if !asc.ReviewScreenshotHasTranslucentPixels(file, size) {
+		return nil
+	}
+	err := NewValidationError(errors.New("--file has transparent pixels, and App Store Connect refuses such a review screenshot; the existing review screenshot was not deleted and nothing was changed"))
+	const hint = "Flatten the picture onto an opaque background, re-export it, and run the same command again."
+	return WithRecoveryHints(WithDiagnostic(err, DiagnosticInvalidInput, "--file"), hint, hint)
+}
+
 // AfterDeletedReviewScreenshot says, after a failed replacement, that the old
 // review screenshot is gone: on stderr and in the JSON recovery hint.
 func (d *Deps) AfterDeletedReviewScreenshot(screenshotID string, err error) error {
