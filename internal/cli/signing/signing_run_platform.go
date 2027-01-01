@@ -349,6 +349,15 @@ func recoverSigningRunJournal(ctx context.Context) error {
 	if err := ensureJSONEOF(decoder); err != nil {
 		return fmt.Errorf("%w: %w", ErrEphemeralRecoveryJournalInvalid, err)
 	}
+	relativeKeychainPath := ""
+	if !filepath.IsAbs(journal.TempDir) {
+		relativeKeychainPath = journal.KeychainPath
+		if journal, err = absoluteSigningRunJournal(journal); err != nil {
+			journalPath, pathErr := anchor.root.Resolve(anchor.relativePath("journal.json"))
+			return errors.Join(fmt.Errorf("%w: %w; rerun from the folder of the interrupted run with the same TMPDIR, or delete %q after checking that the temporary keychain %q (in that folder or ~/Library/Keychains) and the provisioning profiles it lists are gone",
+				ErrEphemeralRecoveryJournalInvalid, err, journalPath, relativeKeychainPath), pathErr)
+		}
+	}
 	if err := validateSigningRunJournal(journal); err != nil {
 		return fmt.Errorf("%w: %w", ErrEphemeralRecoveryJournalInvalid, err)
 	}
@@ -381,6 +390,11 @@ func recoverSigningRunJournal(ctx context.Context) error {
 			Device: profile.ProfileDevice, Inode: profile.ProfileInode,
 		}))
 	}
+	if relativeKeychainPath != "" {
+		// macOS can resolve a relative keychain name below ~/Library/Keychains,
+		// so also delete it by the name the interrupted run used.
+		recoveryErr = errors.Join(recoveryErr, signingRunRecoveryDeleteKeychainFn(ctx, relativeKeychainPath))
+	}
 	recoveryErr = errors.Join(recoveryErr, signingRunRecoveryRemoveSearchEntryFn(ctx, journal.KeychainPath))
 	recoveryErr = errors.Join(recoveryErr, signingRunRecoveryDeleteKeychainFn(ctx, journal.KeychainPath))
 	if recoveryErr != nil {
@@ -393,6 +407,29 @@ func recoverSigningRunJournal(ctx context.Context) error {
 		return err
 	}
 	return preservedStagedProfileErr
+}
+
+// absoluteSigningRunJournal resolves the paths of a journal that an older
+// version wrote with a relative TMPDIR. It accepts only a directory directly
+// below the same relative TMPDIR that exists: a missing one can mean another
+// current folder, where the keychain of the interrupted run would stay behind.
+func absoluteSigningRunJournal(journal signingRunJournal) (signingRunJournal, error) {
+	tempDir := filepath.Clean(journal.TempDir)
+	if filepath.Dir(tempDir) != filepath.Clean(os.TempDir()) || filepath.Clean(journal.KeychainPath) != filepath.Join(tempDir, "signing.keychain-db") {
+		return journal, fmt.Errorf("temporary directory %q is relative and does not match TMPDIR", journal.TempDir)
+	}
+	absolute, err := filepath.Abs(tempDir)
+	if err != nil {
+		return journal, err
+	}
+	if _, err := os.Lstat(absolute); errors.Is(err, os.ErrNotExist) {
+		return journal, fmt.Errorf("temporary directory %q does not exist below the current folder", journal.TempDir)
+	} else if err != nil {
+		return journal, err
+	}
+	journal.TempDir = absolute
+	journal.KeychainPath = filepath.Join(absolute, "signing.keychain-db")
+	return journal, nil
 }
 
 func validateSigningRunJournal(journal signingRunJournal) error {
