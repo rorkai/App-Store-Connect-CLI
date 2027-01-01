@@ -30,6 +30,8 @@ func newLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "app-info-id", "app-info")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
 	locale := fs.String("locale", "", "Locale to delete when resolving by parent (e.g., en-US, ja)")
+	shared.RefuseRepeatedFlag(fs, "id", "one localization ID")
+	shared.RefuseRepeatedFlag(fs, "locale", "one locale")
 	dryRun := fs.Bool("dry-run", false, "Show the localization that would be deleted, without deleting it")
 	confirm := fs.Bool("confirm", false, "Confirm deletion")
 	output := d.BindOutputFlags(fs)

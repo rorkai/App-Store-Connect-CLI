@@ -85,6 +85,18 @@ func TestLocalizationsDelete(t *testing.T) {
 			wantCode:   cmd.ExitUsage,
 			wantStderr: "drop --version",
 		},
+		{
+			name:       "second ID",
+			args:       []string{"--id", "loc-0", "--id", "loc-1", "--confirm"},
+			wantCode:   cmd.ExitUsage,
+			wantStderr: "--id takes one localization ID, but it was given more than once",
+		},
+		{
+			name:       "second locale",
+			args:       []string{"--version", "ver-1", "--locale", "de-DE", "--locale", "ja", "--confirm"},
+			wantCode:   cmd.ExitUsage,
+			wantStderr: "--locale takes one locale, but it was given more than once",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
