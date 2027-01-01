@@ -2168,8 +2168,8 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 		}, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --app app-1 --iap-id coins --base-territory TERRITORY --price PRICE"},
 		{name: "price point from another in-app purchase at another price", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-2","t":"USA","p":"10036"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --app app-1 --iap-id coins --base-territory TERRITORY --price PRICE"},
 		{name: "price from a future date", args: []string{"--start-date", "2099-01-01"}, failedStep: "create_price_schedule", wantViewPrices: true, wantError: `asc iap pricing schedules create --app app-1 --iap-id coins --base-territory TERRITORY --prices "CURRENT_PRICE_POINT_ID::2099-01-01,NEW_PRICE_POINT_ID:2099-01-01"`},
-		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --app app-1 --iap-id coins --territories TERRITORIES --available-in-new-territories`"},
-		{name: "availability in all territories", mutate: func(f *iapSetupCatalogFake) { f.catalog = []string{"USA", "CAN", "JPN"} }, args: []string{"--all-territories"}, failedStep: "set_availability", wantError: "asc iap pricing availability set --app app-1 --iap-id coins --all-territories --available-in-new-territories`"},
+		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --app app-1 --iap-id coins --territories TERRITORIES --available-in-new-territories=true`"},
+		{name: "availability in all territories", mutate: func(f *iapSetupCatalogFake) { f.catalog = []string{"USA", "CAN", "JPN"} }, args: []string{"--all-territories"}, failedStep: "set_availability", wantError: "asc iap pricing availability set --app app-1 --iap-id coins --all-territories --available-in-new-territories=true`"},
 		{name: "availability setting for new territories", args: []string{"--available-in-new-territories=false"}, failedStep: "set_availability", wantError: "asc iap pricing availability set --app app-1 --iap-id coins --territories TERRITORIES --available-in-new-territories=false`"},
 		{name: "review screenshot checksum", mutate: func(f *iapSetupCatalogFake) { f.screenshotChecksum = "other" }, failedStep: "upload_review_screenshot", wantError: "asc iap review-screenshots delete --screenshot-id shot-1 --confirm"},
 	} {
@@ -2214,15 +2214,16 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 
 // Setup compares only what the caller gave, before it writes and when it
 // verifies the result.
-func TestIAPSetupRerunKeepsADescriptionThatWasNotGiven(t *testing.T) {
+func TestIAPSetupRerunKeepsOptionsThatWereNotGiven(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	fake := newExistingIAPSetupCatalog(t)
+	fake.iap.FamilySharable = true
 	asctest.SwapDefaultTransport(t, fake)
 
 	stdout, stderr, err := runCommand(t, []string{
 		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
-		"--locale", "en-US", "--display-name", "Coins", "--output", "json",
+		"--locale", "en-US", "--display-name", "Coins", "--territories", "US", "--output", "json",
 	})
 	if err != nil {
 		t.Fatalf("run error: %v\nstdout=%s\nstderr=%s", err, stdout, stderr)
