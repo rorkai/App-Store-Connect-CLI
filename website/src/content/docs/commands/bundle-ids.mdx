@@ -34,13 +34,13 @@ asc bundle-ids list --output table
 
 ## Get Bundle ID Details
 
-Retrieve a specific bundle ID by resource ID:
+Retrieve a specific bundle ID by resource ID or identifier:
 
 ```bash
 asc bundle-ids view --id "BUNDLE_ID"
 ```
 
-**Note:** The `--id` parameter expects the App Store Connect resource ID, not the bundle identifier string (e.g., "com.example.app"). Use `list` to find the resource ID.
+The `--id` parameter accepts the App Store Connect resource ID or the bundle identifier (e.g., "com.example.app").
 
 ## Create Bundle ID
 

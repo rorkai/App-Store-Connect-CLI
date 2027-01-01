@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -2103,6 +2105,37 @@ func TestXcodeExportWaitPollsForUploadedBuild(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "Build build-123 discovered; waiting for processing...") {
 		t.Fatalf("expected processing wait message, got %q", stderr)
+	}
+}
+
+// A token that ended during the upload was reported as an expired token or as
+// a request timeout, depending on what noticed its end first.
+func TestXcodeExportWaitReportsTokenThatEndedDuringUpload(t *testing.T) {
+	restore := overrideXcodeCommandTestHooks(t)
+	defer restore()
+	isDirectUploadExportOptionsFn = func(string) bool { return true }
+	runExport = func(context.Context, localxcode.ExportOptions) (*localxcode.ExportResult, error) {
+		time.Sleep(20 * time.Minute)
+		return &localxcode.ExportResult{BundleID: "com.example.demo", Version: "1.2.3", BuildNumber: "42"}, nil
+	}
+	for _, lookupErr := range []error{context.DeadlineExceeded, asc.ErrBearerTokenExpired} {
+		resolveAppIDWithExactLookupFn = func(context.Context, *asc.Client, string) (string, error) {
+			return "", fmt.Errorf("resolve app by bundle ID: %w", lookupErr)
+		}
+		synctest.Test(t, func(t *testing.T) {
+			encode := base64.RawURLEncoding.EncodeToString
+			token := encode([]byte(`{"alg":"ES256","kid":"KEY123"}`)) + "." + encode(fmt.Appendf(nil, `{"exp":%d}`, time.Now().Add(10*time.Minute).Unix())) + "." + encode([]byte("signature"))
+			cmd := newXcodeExportCommand(newXcodeTestDeps(func() (*asc.Client, error) {
+				return asc.NewClientFromBearerToken(t.Context(), token, nil, 0)
+			}))
+			if err := cmd.FlagSet.Parse([]string{"--archive-path", "Demo.xcarchive", "--export-options", "ExportOptions.plist", "--wait"}); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Exec(t.Context(), nil)
+			if !errors.Is(err, asc.ErrBearerTokenExpired) || errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "set ASC_BEARER_TOKEN_COMMAND") {
+				t.Fatalf("lookup error %v: error = %v, want an expired token and the way to a new one", lookupErr, err)
+			}
+		})
 	}
 }
 

@@ -49,6 +49,17 @@ func WaitWithinToken(ctx context.Context, stderr io.Writer, client *asc.Client) 
 	return context.WithDeadlineCause(ctx, end, cause)
 }
 
+// WaitLookupError reports a lookup before the first check of a wait that the
+// end of its token stopped. Such a lookup fails as an expired token, whether
+// its context or the client noticed the end first.
+func WaitLookupError(ctx context.Context, err error) error {
+	end := WaitTokenEnd(ctx)
+	if end == nil || !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, asc.ErrBearerTokenExpired) {
+		return err
+	}
+	return NewErrorWithCause(errors.New(end.Error()), asc.ErrBearerTokenExpired)
+}
+
 // WaitTokenEnd returns the token end that ended ctx, or nil when ctx is still
 // open or ended for another reason.
 func WaitTokenEnd(ctx context.Context) *WaitTokenEndError {
