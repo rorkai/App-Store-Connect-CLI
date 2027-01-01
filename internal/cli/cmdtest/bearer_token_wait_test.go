@@ -21,9 +21,11 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 	const processing = `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds/build-1"}}`
 	const running = `{"data":{"type":"ciBuildRuns","id":"run-1","attributes":{"number":7,"executionProgress":"RUNNING"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/ciBuildRuns/run-1"}}`
 	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		body := processing
+		body := `{"data":[],"links":{"self":"` + req.URL.String() + `"}}`
 		if strings.Contains(req.URL.Path, "/ciBuildRuns/") {
 			body = running
+		} else if strings.HasSuffix(req.URL.Path, "/builds/build-1") {
+			body = processing
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
 	}))
@@ -38,6 +40,7 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 		{"builds wait", 20 * time.Minute, []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m"}, cmd.ExitError, `build "build-1" is PROCESSING; processing has not finished; resume with: asc builds wait --build-id build-1`},
 		{"report pending", 20 * time.Minute, []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --build-id build-1"},
 		{"token about to end", 3 * time.Second, []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --build-id build-1"},
+		{"nothing visible", 20 * time.Minute, []string{"builds", "wait", "--app", "123456789", "--build-number", "42", "--platform", "IOS", "--timeout", "30m", "--report-pending", "--output", "table"}, cmd.ExitPending, "resume with: asc builds wait --app 123456789"},
 		{"xcode cloud", 20 * time.Minute, []string{"xcode-cloud", "status", "--run-id", "run-1", "--wait", "--timeout", "30m"}, cmd.ExitError, "last status: RUNNING"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -51,8 +54,8 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 					t.Fatalf("exit code = %d, error = %v; want %d and %q", code, err, test.code, test.want)
 				}
 				reason := "the token in ASC_BEARER_TOKEN expires at " + end.UTC().Format(time.RFC3339)
-				if !strings.HasPrefix(stderr, "Note: this wait can end early: "+reason) || !strings.Contains(strings.SplitN(stderr, "\n", 2)[1]+err.Error(), reason) || !strings.Contains(stderr, "ASC_BEARER_TOKEN_COMMAND") {
-					t.Fatalf("stderr = %q, error = %v; want the token end named at the start and at the end", stderr, err)
+				if !strings.HasPrefix(stderr, "Note: this wait can end early: "+reason) || strings.Count(strings.ToLower(strings.SplitN(stderr, "\n", 2)[1]+err.Error()), strings.ToLower(reason)) != 1 || !strings.Contains(stderr, "ASC_BEARER_TOKEN_COMMAND") {
+					t.Fatalf("stderr = %q, error = %v; want the token end named once at the start and once at the end", stderr, err)
 				}
 				if hint := string(shared.JSONRecoveryHint(err)) + errfmt.JSONBearerTokenRecoveryHint(err); !strings.Contains(hint, "ASC_BEARER_TOKEN_COMMAND") {
 					t.Fatalf("JSON hint = %q, want the way to a new token", hint)

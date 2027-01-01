@@ -229,8 +229,7 @@ func (t *buildsWaitTimeout) finish(prefix, state string, result *asc.BuildWaitPe
 	if result.Phase == buildWaitPhaseDiscovery && result.Upload == nil {
 		// Table and markdown output leave out the summary.
 		fmt.Fprintln(t.d.IO.ErrOut, result.Summary)
-	}
-	if t.tokenEnd != nil {
+	} else if t.tokenEnd != nil {
 		fmt.Fprintf(t.d.IO.ErrOut, "The wait stopped early: %v.\n", t.tokenEnd)
 	}
 	fmt.Fprintln(t.d.IO.ErrOut, notice)
