@@ -231,6 +231,58 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 	return shared.WithJSONRecoveryHint(shared.NewStderrReportedError(err), hint)
 }
 
+// skipFinishedScreenshots leaves out files whose picture is already COMPLETE in
+// the set, so that repeating an upload adds no copies.
+func skipFinishedScreenshots(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult], existing []asc.Resource[asc.AppScreenshotAttributes]) ([]string, []asc.AssetUploadResultItem, error) {
+	finished := make(map[string]string)
+	for i, screenshot := range existing {
+		if strings.TrimSpace(screenshot.Attributes.SourceFileChecksum) == "" && !screenshotNotDelivered(screenshot) {
+			// The set can leave out a checksum that the screenshot itself has.
+			requestCtx, cancel := cfg.RequestContext(ctx)
+			remote, err := cfg.Client.GetAppScreenshot(requestCtx, screenshot.ID)
+			cancel()
+			if asc.IsNotFound(err) {
+				continue
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			screenshot = remote.Data
+			existing[i] = screenshot
+		}
+		if checksum := strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum)); checksum != "" && !screenshotNotDelivered(screenshot) && finished[checksum] == "" {
+			finished[checksum] = screenshot.ID
+		}
+	}
+	var skipped []asc.AssetUploadResultItem
+	var names []string
+	left := make([]string, 0, len(cfg.Files))
+	for _, file := range cfg.Files {
+		id := ""
+		if len(finished) > 0 {
+			path, err := filepath.Abs(file)
+			if err != nil {
+				return nil, nil, err
+			}
+			checksum, err := computeFileChecksumInRoot(cfg.RootPath, path)
+			if err != nil {
+				return nil, nil, err
+			}
+			id = finished[strings.ToLower(checksum)]
+		}
+		if id == "" {
+			left = append(left, file)
+			continue
+		}
+		names = append(names, filepath.Base(file))
+		skipped = append(skipped, asc.AssetUploadResultItem{FileName: filepath.Base(file), FilePath: file, AssetID: id, State: "skipped", Skipped: true})
+	}
+	if len(names) > 0 {
+		fmt.Fprintf(cfg.Deps.IO.ErrOut, "Note: skipped %d file(s) whose picture is already in the target screenshot set: %s. To upload another copy, add --skip-existing=false.\n", len(names), shared.SanitizeTerminal(strings.Join(names, ", ")))
+	}
+	return left, skipped, nil
+}
+
 func warnScreenshotFileNamesAlreadyInSet(d *shared.Deps, files []string, existing []asc.Resource[asc.AppScreenshotAttributes]) {
 	existingNames := make(map[string]struct{}, len(existing))
 	for _, screenshot := range existing {
@@ -381,8 +433,16 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 		}
 		existingScreenshots = existingResp.Data
 	}
+	skippedResults := make([]asc.AssetUploadResultItem, 0)
+	files := cfg.Files
 	if !cfg.SkipExisting {
-		warnScreenshotFileNamesAlreadyInSet(cfg.Deps, cfg.Files, existingScreenshots)
+		if cfg.SkipFinished {
+			files, skippedResults, err = skipFinishedScreenshots(ctx, cfg, existingScreenshots)
+			if err != nil {
+				return screenshotUploadPreparedState{}, err
+			}
+		}
+		warnScreenshotFileNamesAlreadyInSet(cfg.Deps, files, existingScreenshots)
 	}
 	if cfg.SkipExisting && len(existingScreenshots) > 0 {
 		// Settling polls until Apple finishes processing, so it waits on the
@@ -395,8 +455,6 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 		}
 	}
 
-	skippedResults := make([]asc.AssetUploadResultItem, 0)
-	files := cfg.Files
 	if cfg.SkipExisting {
 		var filterErr error
 		files, skippedResults, filterErr = filterExistingScreenshotFiles(cfg.Deps.IO.ErrOut, cfg.Files, existingScreenshots, cfg.InspectCommand)
@@ -420,8 +478,9 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	}
 
 	orderedIDs := make([]string, 0)
-	previewOrder := cfg.DryRun && len(skippedResults) > 0 && len(existingScreenshots)+len(files) > 1
-	if previewOrder || (!created && !cfg.DryRun && set.ID != "" && len(files) > 0) {
+	previewOrder := cfg.DryRun && cfg.SkipExisting && len(skippedResults) > 0 && len(existingScreenshots)+len(files) > 1
+	checkSkipped := !cfg.SkipExisting && !cfg.DryRun && len(skippedResults) > 0
+	if previewOrder || checkSkipped || (!created && !cfg.DryRun && set.ID != "" && len(files) > 0) {
 		orderCtx, orderCancel := cfg.UploadContext(ctx)
 		orderedIDs, err = GetOrderedAppScreenshotIDs(orderCtx, cfg.Client, set.ID)
 		orderCancel()
@@ -430,6 +489,13 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 		}
 	}
 
+	if checkSkipped {
+		for _, item := range skippedResults {
+			if !slices.Contains(orderedIDs, item.AssetID) {
+				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(screenshotStateConflict(fmt.Errorf("screenshot %q (%s) left the set during the upload; nothing was uploaded, run the command again", item.FileName, item.AssetID)), screenshotSetInspectionRecovery)
+			}
+		}
+	}
 	if previewOrder {
 		if err := markScreenshotReorders(cfg.Files, files, skippedResults, orderedIDs); err != nil {
 			return screenshotUploadPreparedState{}, err
@@ -530,6 +596,9 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 
 	if uploadErr == nil {
 		setCount := len(progress.OrderedIDs)
+		if len(prepared.Files) == 0 && !syncSkipped {
+			setCount = prepared.ExistingCount
+		}
 		result.SetCount = &setCount
 		return result, nil
 	}

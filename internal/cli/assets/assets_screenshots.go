@@ -102,6 +102,7 @@ type screenshotUploadConfig[T any] struct {
 	RootPath       string
 	Files          []string
 	SkipExisting   bool
+	SkipFinished   bool // skip files whose picture is already COMPLETE in the set
 	Replace        bool
 	DryRun         bool
 	MaxScreenshots int
@@ -127,6 +128,7 @@ type screenshotUploadCommandOptions struct {
 	Path                  string
 	DeviceType            string
 	SkipExisting          bool
+	UploadCopies          bool
 	Replace               bool
 	Confirm               bool
 	DryRun                bool
@@ -160,6 +162,7 @@ type screenshotUploadFanoutConfig struct {
 	SingleLocale   bool
 	DisplayType    string
 	SkipExisting   bool
+	SkipFinished   bool
 	Replace        bool
 	DryRun         bool
 	MaxScreenshots int
@@ -1038,6 +1041,12 @@ are uploaded only when every file passes. Without --no-wait the command exits
 zero only when every file is COMPLETE in App Store Connect or skipped; otherwise
 it exits non-zero, prints the receipt, and writes a failure artifact for --resume.
 
+A file whose picture is already COMPLETE in the target set is skipped and named
+on stderr; it keeps its place. To upload a second copy on purpose, add
+--skip-existing=false. --skip-existing also skips pictures still in processing,
+waits for a source checksum that is still missing, and puts the set into file
+order.
+
 Files are uploaded in name order. Numbers in names count as numbers, so 2.png
 comes before 10.png.
 
@@ -1208,6 +1217,7 @@ Examples:
 				Path:                  *path,
 				DeviceType:            *deviceType,
 				SkipExisting:          *skipExisting,
+				UploadCopies:          shared.FlagProvided(fs, "skip-existing") && !*skipExisting,
 				Replace:               *replace,
 				Confirm:               *confirm,
 				DryRun:                *dryRun,
@@ -1459,6 +1469,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			RootPath:       d.OSPath(pathValue),
 			Files:          files,
 			SkipExisting:   opts.SkipExisting,
+			SkipFinished:   !opts.UploadCopies,
 			Replace:        opts.Replace,
 			DryRun:         opts.DryRun,
 			MaxScreenshots: opts.MaxScreenshots,
@@ -1535,6 +1546,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		SingleLocale:          localeValue != "",
 		DisplayType:           apiDisplayType,
 		SkipExisting:          opts.SkipExisting,
+		SkipFinished:          !opts.UploadCopies,
 		Replace:               opts.Replace,
 		DryRun:                opts.DryRun,
 		MaxScreenshots:        opts.MaxScreenshots,
