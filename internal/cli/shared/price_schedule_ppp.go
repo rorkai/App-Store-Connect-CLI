@@ -402,15 +402,15 @@ func runPriceSchedulePPP(ctx context.Context, d *Deps, surface PriceSchedulePPPS
 	if len(run.selected) > 0 {
 		plannedOn := PricingDate(run.now())
 		checkUnchanged = func(ctx context.Context) error {
-			if !PricingDate(run.now()).Equal(plannedOn) {
-				return NewValidationError(fmt.Errorf("a new day began in US Pacific time after the prices were planned; no changes were applied; run the command again"))
-			}
 			fresh, err := surface.ReadSchedule(ctx)
 			if err != nil {
 				return fmt.Errorf("pre-write schedule read: %w", err)
 			}
 			if !samePPPSnapshot(snapshot, fresh, key, run.now) {
 				return WithDiagnostic(NewValidationError(fmt.Errorf("price schedule changed during planning; no changes were applied")), DiagnosticResourceConflict, "")
+			}
+			if !PricingDate(run.now()).Equal(plannedOn) {
+				return NewValidationError(fmt.Errorf("a new day began in US Pacific time after the prices were planned; no changes were applied; run the command again"))
 			}
 			return nil
 		}
