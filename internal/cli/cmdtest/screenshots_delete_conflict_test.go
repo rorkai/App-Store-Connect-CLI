@@ -145,7 +145,7 @@ func TestScreenshotsUploadStateErrorNamesOwningVersion(t *testing.T) {
 	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-116/appScreenshotSets"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{"self":"x"}}`))
 	reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/appScreenshots"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"live-shot","attributes":{"fileName":"old.png","assetDeliveryState":{"state":"COMPLETE"}}}],"links":{"self":"x"}}`))
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"live-shot","attributes":{"fileName":"old.png","assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}],"links":{"self":"x"}}`))
 	reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/relationships/appScreenshots", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"live-shot"}],"links":{"self":"x"}}`))
 	registerLiveVersionLocalization(reg)

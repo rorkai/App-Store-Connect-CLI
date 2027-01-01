@@ -125,7 +125,7 @@ func (scope *screenshotResumeScope) verifyLiveMembership(ctx context.Context) er
 	checks := 0
 	_, err := asc.PollUntil(ctx, min(2*time.Second, asc.MediaPollInterval(ctx, 1)), func(ctx context.Context) (bool, bool, error) {
 		checks++
-		items, order, err := replacementInventory(ctx, scope.config, scope.setID)
+		items, order, err := replacementMembership(ctx, scope.config, scope.setID)
 		if err != nil && ((scope.unobservedReservation == "" && len(scope.deletedReservations) == 0) || !errors.Is(err, errScreenshotInventoryChanged)) {
 			return false, false, err
 		}

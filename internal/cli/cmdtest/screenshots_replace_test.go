@@ -68,7 +68,7 @@ func TestRunScreenshotsReplaceRetainsVerifiedFiles(t *testing.T) {
 		{name: "inventory changed before delete", state: "COMPLETE", stale: true, wantCode: cmd.ExitError, wantError: "changed before replacement deletion"},
 		{name: "processing", state: "UPLOAD_COMPLETE", wantCode: cmd.ExitError},
 		{name: "awaiting reservation", state: "AWAITING_UPLOAD", checksum: "missing", wantCode: cmd.ExitError, wantError: "asc screenshots delete --id kept --confirm"},
-		{name: "checksum unavailable", state: "COMPLETE", checksum: "missing", wantCode: cmd.ExitError},
+		{name: "malformed checksum", state: "COMPLETE", checksum: "malformed", wantCode: cmd.ExitError},
 		{name: "unverified membership", state: "COMPLETE", foreignOrder: true, wantCode: cmd.ExitError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -85,6 +85,8 @@ func TestRunScreenshotsReplaceRetainsVerifiedFiles(t *testing.T) {
 			checksum := fmt.Sprintf("%x", md5.Sum(data))
 			if tc.checksum == "missing" {
 				checksum = ""
+			} else if tc.checksum != "" {
+				checksum = tc.checksum
 			}
 			originalTransport := http.DefaultTransport
 			t.Cleanup(func() { http.DefaultTransport = originalTransport })
