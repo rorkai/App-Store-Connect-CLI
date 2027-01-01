@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -51,18 +53,39 @@ type RunOptions struct {
 // profile would take their place in a child asc.
 var credentialEnvNames = []string{"ASC_KEY_ID", "ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND"}
 
+// privateKeyEnvNames are the sources of the private key for ASC_KEY_ID. asc
+// uses the first one that is set.
+var privateKeyEnvNames = []string{"ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY_B64", "ASC_PRIVATE_KEY"}
+
 // childEnv puts the workflow, step, and parameter values of one step or hook
 // over FileEnv and FlagEnv. With --profile and own credentials, ASC_PROFILE is
-// emptied, not left out, so that an exported one does not take their place.
+// emptied, not left out, so that an exported one does not take their place. An
+// own complete key is marked, so that the config file does not take its place
+// either when the keychain is bypassed, and empties inherited private keys.
 func (o RunOptions) childEnv(own map[string]string) map[string]string {
 	flagEnv := o.FlagEnv
+	set := map[string]string{}
 	for name, value := range own {
-		if flagEnv["ASC_PROFILE"] != "" && slices.Contains(credentialEnvNames, environmentKey(name)) && strings.TrimSpace(value) != "" {
+		if value = strings.TrimSpace(value); value != "" {
+			set[environmentKey(name)] = value
+		}
+		if flagEnv["ASC_PROFILE"] != "" && slices.Contains(credentialEnvNames, environmentKey(name)) && value != "" {
 			flagEnv = maps.Clone(flagEnv)
 			flagEnv["ASC_PROFILE"] = ""
 		}
 	}
-	return mergeEnv(o.FileEnv, flagEnv, own)
+	generated := map[string]string{}
+	hasPrivateKey := slices.ContainsFunc(privateKeyEnvNames, func(name string) bool { return set[name] != "" })
+	hasIssuer := set["ASC_ISSUER_ID"] != "" || config.IsIndividualCredentialKeyType(set["ASC_KEY_TYPE"])
+	if set["ASC_KEY_ID"] != "" && hasPrivateKey && hasIssuer {
+		generated[auth.WorkflowKeyIDEnv] = set["ASC_KEY_ID"]
+		for _, name := range privateKeyEnvNames {
+			if set[name] == "" {
+				generated[name] = ""
+			}
+		}
+	}
+	return mergeEnv(o.FileEnv, flagEnv, own, generated)
 }
 
 // StepResult records one executed step.

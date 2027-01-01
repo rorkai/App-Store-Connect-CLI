@@ -252,6 +252,22 @@ func ShouldBypassKeychain() bool {
 	return shouldBypassKeychain()
 }
 
+// WorkflowKeyIDEnv holds the ASC_KEY_ID that a workflow step or hook brings
+// itself. asc workflow run sets it for the commands of that step.
+const WorkflowKeyIDEnv = "ASC_WORKFLOW_KEY_ID"
+
+// EnvironmentKeyFirst reports whether a complete API key in the environment is
+// used before stored credentials when no profile is selected. With the
+// keychain bypassed the config file comes first, except for the key a workflow
+// step brings itself.
+func EnvironmentKeyFirst() bool {
+	if !shouldBypassKeychain() {
+		return true
+	}
+	stepKeyID := strings.TrimSpace(os.Getenv(WorkflowKeyIDEnv))
+	return stepKeyID != "" && stepKeyID == strings.TrimSpace(os.Getenv("ASC_KEY_ID"))
+}
+
 // KeychainAvailable reports whether a system keychain backend is available.
 func KeychainAvailable() (bool, error) {
 	if shouldBypassKeychain() {

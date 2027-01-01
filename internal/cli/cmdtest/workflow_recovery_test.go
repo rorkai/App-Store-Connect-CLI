@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -152,5 +153,54 @@ func TestWorkflowRun_StepsUseTheSelectedProfile(t *testing.T) {
 	stdout, _, _ = runWithDeps(t, nil, "--profile", "a\x1b[0mb", "workflow", "run", "--file", path, "ship")
 	if !strings.Contains(stdout, `"recoverable":true`) || strings.Contains(stdout, `"resume":`) {
 		t.Errorf("a profile that cannot be quoted needs no resume command: %s", stdout)
+	}
+}
+
+// TestWorkflowRun_StepUsesItsOwnKeyWhenKeychainIsBypassed runs asc in a step:
+// the default config profile must not replace the complete key the step sets.
+func TestWorkflowRun_StepUsesItsOwnKeyWhenKeychainIsBypassed(t *testing.T) {
+	if ledger := os.Getenv("WF_STEP_LEDGER"); ledger != "" {
+		t.Setenv("ASC_CONFIG_PATH", os.Getenv("WF_STEP_CONFIG"))
+		stdout, stderr, _ := runWithDeps(t, nil, "auth", "issuer-id")
+		stdout += " " + os.Getenv("ASC_PRIVATE_KEY_PATH")
+		file, err := os.OpenFile(ledger, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.WriteString(stdout + stderr + "\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	writeDefaultAuthConfig(t)
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "step.p8")
+	writeECDSAPEM(t, keyPath)
+	key, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ASC_KEY_TYPE", "")
+	ledger := filepath.Join(dir, "ledger")
+	path := writeWorkflowJSON(t, dir, `{"workflows": {"ship": {"steps": [
+		{"env": {"ASC_KEY_ID": "STEPKEY", "ASC_ISSUER_ID": "STEPISSUER", "ASC_PRIVATE_KEY_B64": "`+base64.StdEncoding.EncodeToString(key)+`"}, "run": "\"$WF_ASC\" -test.run='^`+t.Name()+`$' >&2"},
+		"\"$WF_ASC\" -test.run='^`+t.Name()+`$' >&2"
+	]}}}`)
+	t.Setenv("WF_ASC", os.Args[0])
+	t.Setenv("ASC_PRIVATE_KEY_PATH", "exported.p8")
+	t.Setenv("WF_STEP_CONFIG", os.Getenv("ASC_CONFIG_PATH"))
+	params := []string{"workflow", "run", "--file", path, "ship", "WF_STEP_LEDGER:" + ledger}
+	if _, stderr, code := runWithDeps(t, nil, params...); code != rootcmd.ExitSuccess {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	got, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "STEPISSUER \nISS456 exported.p8\n" {
+		t.Errorf("issuers = %q, want the step's own without the exported key file, and then the config file's", got)
 	}
 }

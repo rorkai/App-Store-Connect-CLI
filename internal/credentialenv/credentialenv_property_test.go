@@ -35,7 +35,7 @@ func TestIsSensitiveDistinguishesCredentialsFromOperatorEnv(t *testing.T) {
 		"ASC_KEY_ID", "asc_issuer_id", "ASC_PRIVATE_KEY_B64", "ASC_BEARER_TOKEN",
 		"ASC_WEB_SESSION", "ASC_STOREKIT_PRIVATE_KEY", "ASC_ADS_CLIENT_SECRET",
 		"ASC_S3_SECRET_ACCESS_KEY", "CLOUDKIT_MANAGEMENT_TOKEN", "ASC_SLACK_WEBHOOK",
-		"ASC_DEMO_ACCOUNT_PASSWORD", "ASC_NOTIFY_WEBHOOK",
+		"ASC_DEMO_ACCOUNT_PASSWORD", "ASC_NOTIFY_WEBHOOK", "ASC_WORKFLOW_KEY_ID",
 	}
 	for _, key := range sensitive {
 		if !IsSensitive(key) {

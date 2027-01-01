@@ -205,8 +205,9 @@ Authentication:
   run. ASC_PROFILE or ASC_STRICT_AUTH in workflow env, step env, or a KEY:VALUE
   param overrides the flag. With --profile, a step or hook whose env or params
   set ASC_KEY_ID, ASC_BEARER_TOKEN, or ASC_BEARER_TOKEN_COMMAND runs with those
-  credentials and no profile. Repeat the flags with --resume, as the printed
-  resume command does.
+  credentials and no profile. A complete key set there also comes before the
+  config file when ASC_BYPASS_KEYCHAIN is on. Repeat the flags with --resume,
+  as the printed resume command does.
 
 Security note:
   Workflows intentionally execute arbitrary shell commands.
