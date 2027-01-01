@@ -614,6 +614,7 @@ func newBetaTestersRemoveCommand(d *shared.Deps) *ffcli.Command {
 	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	email := fs.String("email", "", "Tester email address")
 	testerIDFlag := shared.BindResourceIDFlag(fs, "id", "betaTesters", "Beta tester ID, instead of --email; for testers without an email address")
+	shared.RefuseRepeatedFlag(fs, "id", "one tester ID")
 	confirm := fs.Bool("confirm", false, "Confirm removal")
 	wait := fs.Bool("wait", false, "Wait until the removal is visible (tester is gone or reports REVOKED)")
 	pollInterval := fs.Duration("poll-interval", betaTesterRemoveDefaultPollInterval, "Polling interval while waiting for removal visibility")

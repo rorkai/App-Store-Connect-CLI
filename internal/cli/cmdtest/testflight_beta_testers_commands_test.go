@@ -391,6 +391,12 @@ func TestTestFlightBetaTestersSelectorUsageErrors(t *testing.T) {
 			wantErr: "Error: --id takes one tester ID, not a comma-separated list",
 		},
 		{
+			name:    "RemoveRejectsSecondTesterID",
+			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--id", "tester-1", "--id", "tester-2", "--confirm"},
+			deps:    true,
+			wantErr: "--id takes one tester ID, but it was given more than once",
+		},
+		{
 			name:    "RemoveRejectsAppList",
 			args:    []string{"testflight", "testers", "remove", "--app", "1,2", "--id", "tester-1", "--confirm"},
 			deps:    true,
