@@ -21,6 +21,8 @@ func TestMain(m *testing.M) {
 
 	_ = os.Setenv("ASC_CONFIG_PATH", testConfigPath)
 	_ = os.Setenv("HOME", tempDir)
+	_ = os.Unsetenv("ASC_BEARER_TOKEN")
+	_ = os.Unsetenv("ASC_BEARER_TOKEN_COMMAND")
 
 	previousKeyringOpener := keyringOpener
 	previousLegacyKeyringOpener := legacyKeyringOpener

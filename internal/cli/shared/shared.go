@@ -1221,6 +1221,27 @@ func BearerTokenClient(timeout time.Duration) (client *asc.Client, ok bool, err 
 	return bearerTokenClient(timeout)
 }
 
+// BearerTokenOfflineError is the reason every command refuses the selected
+// bearer token, as far as it is known without running the token command.
+func BearerTokenOfflineError() error {
+	if err := BearerTokenSelectionError(); err != nil {
+		return err
+	}
+	token, command := BearerTokenEnv()
+	if token == "" {
+		return nil
+	}
+	if command != "" {
+		// The command replaces an expired token, but not a malformed one.
+		if _, err := asc.InspectBearerToken(token); err != nil {
+			return fmt.Errorf("%s: %w", bearerTokenEnvVar, err)
+		}
+		return nil
+	}
+	_, _, err := bearerTokenClient(0)
+	return err
+}
+
 func getASCClient() (*asc.Client, error) {
 	if client, ok, err := bearerTokenClient(0); ok {
 		return client, err

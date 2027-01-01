@@ -220,7 +220,7 @@ Examples:
 					Fix:            *fix && *confirm,
 					Profile:        shared.ResolveProfileName(),
 					StrictAuth:     shared.StrictAuthEnabled(),
-					SelectionError: bearerTokenSelectionError(),
+					SelectionError: shared.BearerTokenOfflineError(),
 				},
 				doctorMigrationSuggestionResolver(ctx, d),
 			)
@@ -238,27 +238,6 @@ Examples:
 			return nil
 		},
 	}
-}
-
-// bearerTokenSelectionError is the reason every command refuses the selected
-// bearer token, as far as it is known without running the token command.
-func bearerTokenSelectionError() error {
-	if err := shared.BearerTokenSelectionError(); err != nil {
-		return err
-	}
-	token, command := shared.BearerTokenEnv()
-	if token == "" {
-		return nil
-	}
-	if command != "" {
-		// The command replaces an expired token, but not a malformed one.
-		if _, err := asc.InspectBearerToken(token); err != nil {
-			return fmt.Errorf("ASC_BEARER_TOKEN: %w", err)
-		}
-		return nil
-	}
-	_, _, err := shared.BearerTokenClient(0)
-	return err
 }
 
 func printDoctorReport(d *shared.Deps, report authsvc.DoctorReport) {
