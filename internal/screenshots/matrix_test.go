@@ -1782,6 +1782,35 @@ func TestAcquireMatrixReviewLockHonorsCancellationWhileWaiting(t *testing.T) {
 	}
 }
 
+// After a cancel, a slow machine can use up the time for the review lock before
+// the first try. A free lock must still be taken, so that a completed matrix
+// gets its review page; a held one must not be waited for.
+func TestMatrixReviewLockTakesFreeLockAfterItsTimeRanOut(t *testing.T) {
+	root, err := openMatrixOutputRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx, expire := matrixReviewLockContext(canceled)
+	expire()
+
+	release, err := acquireMatrixReviewLock(ctx, root)
+	if err != nil {
+		t.Fatalf("free lock: %v", err)
+	}
+	if _, err := acquireMatrixReviewLock(ctx, root); !errors.Is(err, context.Canceled) {
+		t.Fatalf("held lock error = %v, want the ended context", err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := acquireMatrixReviewLock(canceled, root); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled caller error = %v, want no lock", err)
+	}
+}
+
 func TestLoadMatrixReviewManifestRejectsOversizedFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "manifest.json")
 	if err := os.WriteFile(path, []byte(strings.Repeat(" ", maxMatrixReviewBytes+1)), 0o644); err != nil {

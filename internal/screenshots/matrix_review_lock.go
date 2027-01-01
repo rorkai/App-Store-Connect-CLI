@@ -34,7 +34,10 @@ func lockMatrixFile(ctx context.Context, root rootfs.Root, name string, wait boo
 	if ctx == nil {
 		return nil, errors.New("matrix lock context is required")
 	}
-	if err := ctx.Err(); err != nil {
+	// Opening the files below can use up the whole time on a slow machine.
+	// Other callers start work under the lock, so a cancel stops them here.
+	checkFirst := ctx.Value(matrixLockFreeFirstTry{}) == nil
+	if err := ctx.Err(); err != nil && checkFirst {
 		return nil, err
 	}
 	rooted, err := root.OpenRoot()
@@ -61,8 +64,8 @@ func lockMatrixFile(ctx context.Context, root rootfs.Root, name string, wait boo
 		return nil, err
 	}
 
-	for {
-		if err := ctx.Err(); err != nil {
+	for first := true; ; first = false {
+		if err := ctx.Err(); err != nil && (checkFirst || !first) {
 			return nil, err
 		}
 		locked, lockErr := tryMatrixReviewFileLock(file)

@@ -103,16 +103,20 @@ func openMatrixReviewFile(root *os.Root, name string) (*os.File, error) {
 	return nil, err
 }
 
+// matrixLockFreeFirstTry marks a context that only limits how long a lock is
+// waited for: a free lock is taken even when the context has already ended.
+type matrixLockFreeFirstTry struct{}
+
 func matrixReviewLockContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if ctx.Err() == nil {
-		return ctx, func() {}
+		return context.WithValue(ctx, matrixLockFreeFirstTry{}, true), func() {}
 	}
 	// Report generation is intentionally detached from a canceled matrix run,
 	// but lock acquisition must not wait forever behind another process.
-	return context.WithTimeout(context.Background(), matrixReviewLockAfterCancelTimeout)
+	return context.WithTimeout(context.WithValue(context.Background(), matrixLockFreeFirstTry{}, true), matrixReviewLockAfterCancelTimeout)
 }
 
 type matrixReviewWriter func(rootfs.Root, string, []byte, os.FileMode) error
