@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -84,7 +85,7 @@ func TestExecuteScreenshotUploadCommandLocaleReplaceTouchesOnlySelectedLocaleSet
 			}
 		case req.Method == http.MethodDelete && req.URL.Path == "/v1/appScreenshots/existing-en-1":
 			deleted = append(deleted, "existing-en-1")
-			order = nil
+			order = slices.DeleteFunc(order, func(id string) bool { return id == "existing-en-1" })
 			w.WriteHeader(http.StatusNoContent)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
 			reservedSets = append(reservedSets, "set-en")

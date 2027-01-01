@@ -193,6 +193,9 @@ func fillScreenshotChecksums(ctx context.Context, client *asc.Client, items []as
 			return screenshotStateConflict(fmt.Errorf("screenshot %s is COMPLETE in the set but reads differently on its own; inspect it before retrying", item.ID))
 		}
 		items[index].Attributes.SourceFileChecksum = screenshot.Data.Attributes.SourceFileChecksum
+		if item.Attributes.FileName == "" {
+			items[index].Attributes.FileName = screenshot.Data.Attributes.FileName
+		}
 	}
 	return nil
 }
@@ -424,19 +427,31 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	if err := cfg.WriteTurn.beginAlone(ctx); err != nil {
 		return asc.AppScreenshotUploadResult{}, err
 	}
+	// The old screenshots stay until the new ones are in the set. Only a set
+	// without enough free places loses some of them first.
+	stay := 0
+	if len(files) > 0 {
+		stay = max(0, min(len(plan.Remove), appScreenshotSetMaxScreenshots-len(kept)-len(files)))
+	}
 	if cfg.DryRun {
 		results := append([]asc.AssetUploadResultItem{}, kept...)
 		if len(files) == 0 && len(plan.Remove) == 0 && !sameAssetIDOrder(order, orderAssetIDsForLocalFiles(nil, cfg.Files, kept, nil)) {
 			for index := range results {
 				results[index].State = "would-reorder"
 			}
+		} else if err := markScreenshotReorders(cfg.Files, files, results, order); err != nil {
+			return asc.AppScreenshotUploadResult{}, err
 		}
-		for _, item := range plan.Remove {
-			results = append(results, asc.AssetUploadResultItem{AssetID: item.AssetID, FileName: item.FileName, State: "would-delete"})
+		wouldDelete := func(items []screenshotPendingAsset) {
+			for _, item := range items {
+				results = append(results, asc.AssetUploadResultItem{AssetID: item.AssetID, FileName: item.FileName, State: "would-delete"})
+			}
 		}
+		wouldDelete(plan.Remove[:len(plan.Remove)-stay])
 		for _, path := range files {
 			results = append(results, asc.AssetUploadResultItem{FileName: filepath.Base(path), FilePath: path, State: "would-upload"})
 		}
+		wouldDelete(plan.Remove[len(plan.Remove)-stay:])
 		result := buildAppScreenshotUploadResult(cfg.LocalizationID, set, true, results)
 		existingCount := len(existing)
 		result.ExistingCount = &existingCount
@@ -481,7 +496,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return result, nil
 		}
 		result.Pending = len(progress.PendingFiles)
-		if len(plan.Remove) > 0 {
+		if len(plan.Remove) > 0 && progress.FailedFile == "" && len(progress.Refused) == 0 {
 			removalFailure.Error = cause.Error()
 			result.Failures = append(result.Failures, removalFailure)
 		} else if len(progress.Refused) > 0 {
@@ -512,22 +527,23 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement deletion; inspect it before retrying")))
 		}
 	}
-	for len(plan.Remove) > 0 {
-		item := plan.Remove[0]
-		if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.AssetID); err != nil && !asc.IsNotFound(err) {
-			removalFailure.FailedPhase = "delete"
-			removalFailure.FileName = item.FileName
-			return finish(err)
+	removeUntil := func(left int) error {
+		for len(plan.Remove) > left {
+			item := plan.Remove[0]
+			if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.AssetID); err != nil && !asc.IsNotFound(err) {
+				removalFailure.FailedPhase = "delete"
+				removalFailure.FileName = item.FileName
+				return err
+			}
+			deleted = append(deleted, asc.AssetUploadResultItem{AssetID: item.AssetID, FileName: item.FileName, State: "deleted"})
+			plan.Remove = plan.Remove[1:]
 		}
-		deleted = append(deleted, asc.AssetUploadResultItem{AssetID: item.AssetID, FileName: item.FileName, State: "deleted"})
-		plan.Remove = plan.Remove[1:]
+		return nil
 	}
-	retainedOrder := make([]string, 0, len(kept))
-	for _, id := range order {
-		if retained[id] {
-			retainedOrder = append(retainedOrder, id)
-		}
+	if err := removeUntil(stay); err != nil {
+		return finish(err)
 	}
+	retainedOrder := retainedScreenshotOrder(order, retained)
 	if previous != nil {
 		progress, err = resumeScreenshotsWithOrderStateWithOpenedFiles(uploadCtx, cfg.Deps.IO.ErrOut, cfg.RequestContext, cfg.Client, set.ID, retainedOrder, files, progress.PendingAssets, root, false, false, opened)
 	} else {
@@ -538,32 +554,63 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	}
 	desired := orderAssetIDsForLocalFiles(nil, cfg.Files, kept, progress.Results)
 	progress.OrderedIDs = desired
-	inventory, current, err := replacementInventory(uploadCtx, cfg, set.ID)
-	for range screenshotListedTwiceReads {
-		if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || err == nil && len(current) <= len(desired) || !screenshotListedTwice(inventory, plan.Checksums) {
-			break
+	readMembers := func(want []string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+		inventory, current, err := replacementInventory(uploadCtx, cfg, set.ID)
+		for range screenshotListedTwiceReads {
+			stillListed := slices.ContainsFunc(deleted, func(item asc.AssetUploadResultItem) bool {
+				return slices.Contains(current, item.AssetID) || slices.ContainsFunc(inventory, func(listed asc.Resource[asc.AppScreenshotAttributes]) bool { return listed.ID == item.AssetID })
+			})
+			if err != nil && !errors.Is(err, errScreenshotInventoryChanged) || !stillListed && (err == nil && len(current) <= len(want) || !screenshotListedTwice(inventory, plan.Checksums)) {
+				break
+			}
+			if err = waitToReadScreenshotsAgain(uploadCtx, cfg.Deps); err == nil {
+				inventory, current, err = replacementInventory(uploadCtx, cfg, set.ID)
+			}
 		}
-		if err = waitToReadScreenshotsAgain(uploadCtx, cfg.Deps); err == nil {
-			inventory, current, err = replacementInventory(uploadCtx, cfg, set.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if extra := screenshotsListedTwice(inventory, want); len(extra) > 0 {
+			return nil, nil, screenshotStateConflict(fmt.Errorf("the set lists one picture under several IDs: %s", strings.Join(extra, "; ")))
+		}
+		if len(current) != len(want) {
+			return nil, nil, screenshotStateConflict(errors.New("screenshot set changed before replacement ordering"))
+		}
+		for _, id := range current {
+			if !slices.Contains(want, id) {
+				return nil, nil, screenshotStateConflict(fmt.Errorf("screenshot %s appeared before replacement ordering", id))
+			}
+		}
+		return inventory, current, nil
+	}
+	if len(plan.Remove) > 0 {
+		want := slices.Clone(desired)
+		for _, item := range plan.Remove {
+			want = append(want, item.AssetID)
+		}
+		inventory, _, err := readMembers(want)
+		if err != nil {
+			return finish(err)
+		}
+		if err := progress.failUndelivered(inventory); err != nil {
+			return finish(err)
+		}
+		// The screenshots from before must still be the same pictures.
+		before := func(items []asc.Resource[asc.AppScreenshotAttributes]) []asc.Resource[asc.AppScreenshotAttributes] {
+			return slices.DeleteFunc(slices.Clone(items), func(listed asc.Resource[asc.AppScreenshotAttributes]) bool {
+				return !slices.Contains(want, listed.ID) || slices.ContainsFunc(progress.Results, func(item asc.AssetUploadResultItem) bool { return item.AssetID == listed.ID })
+			})
+		}
+		if !sameReplacementInventory(before(existing), before(inventory)) {
+			return finish(screenshotStateConflict(errors.New("a screenshot from before changed during the upload; inspect the set before retrying")))
+		}
+		if err := removeUntil(0); err != nil {
+			return finish(err)
 		}
 	}
+	inventory, current, err := readMembers(desired)
 	if err != nil {
 		return finish(err)
-	}
-	if extra := screenshotsListedTwice(inventory, desired); len(extra) > 0 {
-		return finish(screenshotStateConflict(fmt.Errorf("the set lists one picture under several IDs: %s", strings.Join(extra, "; "))))
-	}
-	if len(current) != len(desired) {
-		return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement ordering")))
-	}
-	want := make(map[string]bool, len(desired))
-	for _, id := range desired {
-		want[id] = true
-	}
-	for _, id := range current {
-		if !want[id] {
-			return finish(screenshotStateConflict(fmt.Errorf("screenshot %s appeared before replacement ordering", id)))
-		}
 	}
 	if err := progress.failUndelivered(inventory); err != nil {
 		return finish(err)
@@ -583,6 +630,16 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		return finish(progress.failUndelivered(inventory))
 	}
 	return finish(nil)
+}
+
+func retainedScreenshotOrder(order []string, retained map[string]bool) []string {
+	kept := make([]string, 0, len(retained))
+	for _, id := range order {
+		if retained[id] {
+			kept = append(kept, id)
+		}
+	}
+	return kept
 }
 
 // One picture may be listed under two IDs for a while, so a replacement reads

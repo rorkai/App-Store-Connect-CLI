@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,7 +165,7 @@ func TestScreenshotsUploadReplaceWithConfirmDeletesExistingScreenshots(t *testin
 			return statusJSONResponse(string(payload)), nil
 		case req.Method == http.MethodDelete && req.URL.Path == "/v1/appScreenshots/old-1":
 			deleted = append(deleted, "old-1")
-			order = nil
+			order = slices.DeleteFunc(order, func(id string) bool { return id == "old-1" })
 			return &http.Response{
 				StatusCode: http.StatusNoContent,
 				Body:       io.NopCloser(strings.NewReader("")),
