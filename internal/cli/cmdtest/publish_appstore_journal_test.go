@@ -405,12 +405,13 @@ func TestPublishAppStoreSubmitStopsAfterSubmitAndNamesNextCommand(t *testing.T) 
 	server := &publishJournalServer{versionBuild: "build-42", legacySubmission: "legacy-sub-1"}
 	_, args := setupPublishJournalTest(t, server)
 
+	args = append([]string{"--strict-auth"}, args...)
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, server), append(args, "--submit", "--confirm")...)
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
 	receipt := parsePublishJournalReceipt(t, stdout)
-	want := `asc status --app "app-1" --platform IOS --until review-done`
+	want := `asc --strict-auth status --app "app-1" --platform IOS --until review-done`
 	if receipt.Next != want || !strings.Contains(stderr, want) {
 		t.Fatalf("expected next command %q in receipt and stderr, got next=%q stderr=%q", want, receipt.Next, stderr)
 	}

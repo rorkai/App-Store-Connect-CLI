@@ -231,9 +231,10 @@ Examples:
 
 --until polls like --watch, then prints a final result after the snapshots
 ({"until","reached","outcome","state","polls"}) and exits:
-  review-done       latest App Store version is approved (ACCEPTED, PENDING_*_RELEASE,
+  review-done       latest App Store version is approved (PENDING_*_RELEASE,
                     PROCESSING_FOR_DISTRIBUTION, READY_FOR_DISTRIBUTION) -> exit 0,
-                    or REJECTED, METADATA_REJECTED, INVALID_BINARY, DEVELOPER_REJECTED -> exit 1
+                    or REJECTED, METADATA_REJECTED, INVALID_BINARY, DEVELOPER_REJECTED -> exit 1.
+                    ACCEPTED keeps waiting: the submission is not finished
   ready-for-sale    latest App Store version is READY_FOR_DISTRIBUTION -> exit 0,
                     or rejected as above -> exit 1
   processed         latest build processingState is VALID -> exit 0, FAILED or INVALID -> exit 1
@@ -1521,7 +1522,7 @@ func fillSubmissionAndReview(ctx context.Context, client *asc.Client, appID stri
 	if err != nil {
 		return err
 	}
-	latest := selectLatestReviewSubmission(submissions)
+	latest := shared.LatestReviewSubmission(submissions)
 	latestByPlatform := selectLatestReviewSubmissionsByPlatform(submissions)
 
 	if includes.submission {
@@ -1603,40 +1604,23 @@ func selectLatestAppStoreVersion(versions []asc.Resource[asc.AppStoreVersionAttr
 	return &best
 }
 
-func selectLatestReviewSubmission(submissions []asc.ReviewSubmissionResource) *asc.ReviewSubmissionResource {
-	if len(submissions) == 0 {
-		return nil
-	}
-
-	best := submissions[0]
-	for _, current := range submissions[1:] {
-		if shared.ShouldPreferLatestReviewSubmission(current, best) {
-			best = current
-		}
-	}
-	return &best
-}
-
 func selectLatestReviewSubmissionsByPlatform(submissions []asc.ReviewSubmissionResource) []asc.ReviewSubmissionResource {
 	if len(submissions) == 0 {
 		return nil
 	}
 
-	latest := make(map[string]asc.ReviewSubmissionResource)
+	byPlatform := make(map[string][]asc.ReviewSubmissionResource)
 	for _, current := range submissions {
 		platformKey := strings.ToUpper(strings.TrimSpace(string(current.Attributes.Platform)))
 		if platformKey == "" {
 			platformKey = "__UNKNOWN__"
 		}
-		best, ok := latest[platformKey]
-		if !ok || shared.ShouldPreferLatestReviewSubmission(current, best) {
-			latest[platformKey] = current
-		}
+		byPlatform[platformKey] = append(byPlatform[platformKey], current)
 	}
 
-	selected := make([]asc.ReviewSubmissionResource, 0, len(latest))
-	for _, submission := range latest {
-		selected = append(selected, submission)
+	selected := make([]asc.ReviewSubmissionResource, 0, len(byPlatform))
+	for _, submissions := range byPlatform {
+		selected = append(selected, *shared.LatestReviewSubmission(submissions))
 	}
 
 	sort.Slice(selected, func(i, j int) bool {
@@ -1747,7 +1731,8 @@ func isInFlightSubmissionState(state string) bool {
 	case string(asc.ReviewSubmissionStateWaitingForReview),
 		string(asc.ReviewSubmissionStateInReview),
 		string(asc.ReviewSubmissionStateUnresolvedIssues),
-		string(asc.ReviewSubmissionStateCanceling):
+		string(asc.ReviewSubmissionStateCanceling),
+		string(asc.ReviewSubmissionStateCompleting):
 		return true
 	default:
 		return false
@@ -1983,7 +1968,7 @@ func betaReviewBuildLabel(build *betaReviewBuildStatus) string {
 
 func isInProgressReviewState(state string) bool {
 	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case "WAITING_FOR_REVIEW", "IN_REVIEW":
+	case "WAITING_FOR_REVIEW", "IN_REVIEW", "COMPLETING":
 		return true
 	default:
 		return false

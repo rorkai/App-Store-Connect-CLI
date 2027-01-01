@@ -211,7 +211,7 @@ func TestSelectLatestReviewSubmission_DeterministicTieBreak(t *testing.T) {
 		},
 	}
 
-	selected := selectLatestReviewSubmission(submissions)
+	selected := shared.LatestReviewSubmission(submissions)
 	if selected == nil {
 		t.Fatal("expected selected submission, got nil")
 		return
@@ -237,7 +237,7 @@ func TestSelectLatestReviewSubmission_ParsesRFC3339Offsets(t *testing.T) {
 		},
 	}
 
-	selected := selectLatestReviewSubmission(submissions)
+	selected := shared.LatestReviewSubmission(submissions)
 	if selected == nil {
 		t.Fatal("expected selected submission, got nil")
 		return
@@ -265,7 +265,7 @@ func TestSelectLatestReviewSubmission_PrefersActiveSubmissionWithoutSubmittedDat
 		},
 	}
 
-	selected := selectLatestReviewSubmission(submissions)
+	selected := shared.LatestReviewSubmission(submissions)
 	if selected == nil {
 		t.Fatal("expected selected submission, got nil")
 		return

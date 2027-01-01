@@ -287,7 +287,7 @@ func unknownOrEqual(got, want string) bool {
 // publishAppStoreNextCommand names the command that waits for App Review
 // after a submission; publish appstore stops after submitting.
 func publishAppStoreNextCommand(d *shared.Deps, appID, platform string) string {
-	next := fmt.Sprintf("asc status --app %q --platform %s --until review-done", appID, platform)
+	next := fmt.Sprintf("%s status --app %q --platform %s --until review-done", shared.NextCommandPrefix(), appID, platform)
 	fmt.Fprintf(d.IO.ErrOut, "Submitted for review. To wait for App Review, run: %s\n", next)
 	return next
 }

@@ -64,6 +64,10 @@ func statusUntilVersionsBody(state string) string {
 	return fmt.Sprintf(`{"data":[{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":%q,"createdDate":"2026-03-15T00:00:00Z"}}],"links":{"next":""}}`, state)
 }
 
+func statusReviewSubmissionsBody(submissions ...string) string {
+	return `{"data":[` + strings.Join(submissions, ",") + `],"links":{"next":""}}`
+}
+
 func statusUntilBuildsBody(processingState, internalState string) string {
 	return fmt.Sprintf(`{
 		"data":[{
@@ -96,6 +100,11 @@ func statusUntilResult(t *testing.T, stdout string) asc.StatusUntilResult {
 
 func TestStatusUntilStopsAtConditionWithExitCode(t *testing.T) {
 	versionsPath := "/v1/apps/123456789/appStoreVersions"
+	const (
+		unresolved = `{"type":"reviewSubmissions","id":"sub-a","attributes":{"platform":"IOS","state":"UNRESOLVED_ISSUES","submittedDate":"2026-01-01T00:00:00Z"}}`
+		complete   = `{"type":"reviewSubmissions","id":"sub-b","attributes":{"platform":"IOS","state":"COMPLETE","submittedDate":"2026-01-02T00:00:00Z"}}`
+		draft      = `{"type":"reviewSubmissions","id":"sub-c","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}`
+	)
 	tests := []struct {
 		name      string
 		until     string
@@ -219,6 +228,29 @@ func TestStatusUntilStopsAtConditionWithExitCode(t *testing.T) {
 			want:      asc.StatusUntilResult{Until: "review-done", Reached: false, Outcome: "pending", State: "WAITING_FOR_REVIEW", Polls: 3},
 			wantNotes: "status: --until review-done not reached after 3 polls (state WAITING_FOR_REVIEW)",
 		},
+		{
+			name:      "review-done does not end while the submission is unfinished",
+			until:     "review-done",
+			include:   "appstore",
+			path:      versionsPath,
+			bodies:    []string{statusUntilVersionsBody("ACCEPTED")},
+			wantCode:  cmd.ExitPending,
+			want:      asc.StatusUntilResult{Until: "review-done", Reached: false, Outcome: "pending", State: "ACCEPTED", Polls: 3},
+			wantNotes: "status: --until review-done not reached after 3 polls (state ACCEPTED)",
+		},
+		{
+			name:    "change ignores the order of review submissions",
+			until:   "change",
+			include: "submission,review",
+			path:    "/v1/apps/123456789/reviewSubmissions",
+			bodies: []string{
+				statusReviewSubmissionsBody(unresolved, complete, draft),
+				statusReviewSubmissionsBody(complete, draft, unresolved),
+			},
+			wantCode:  cmd.ExitPending,
+			want:      asc.StatusUntilResult{Until: "change", Reached: false, Outcome: "pending", Polls: 3},
+			wantNotes: "status: --until change not reached after 3 polls",
+		},
 	}
 
 	for _, test := range tests {
@@ -243,6 +275,21 @@ func TestStatusUntilStopsAtConditionWithExitCode(t *testing.T) {
 				t.Fatalf("result = %+v, want %+v", result, test.want)
 			}
 		})
+	}
+}
+
+// Catches a submission that App Review is still finishing being reported as
+// done, with a green summary.
+func TestStatusReportsCompletingReviewAsInFlight(t *testing.T) {
+	setupStatusUntilTest(t)
+	client := statusUntilClient(t, map[string][]string{
+		"/v1/apps/123456789/reviewSubmissions": {statusReviewSubmissionsBody(`{"type":"reviewSubmissions","id":"sub-a","attributes":{"platform":"IOS","state":"COMPLETING","submittedDate":"2026-01-01T00:00:00Z"}}`)},
+	})
+	for _, include := range []string{"submission", "review"} {
+		stdout, stderr, code := runWithDeps(t, client, "status", "--app", "123456789", "--include", include, "--output", "json")
+		if code != cmd.ExitSuccess || !strings.Contains(stdout, `"health":"yellow"`) || (include == "submission" && !strings.Contains(stdout, `"inFlight":true`)) {
+			t.Fatalf("--include %s: exit = %d, stdout = %q, stderr = %q; want the review in flight", include, code, stdout, stderr)
+		}
 	}
 }
 
