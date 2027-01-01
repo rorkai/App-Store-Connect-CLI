@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -200,17 +201,31 @@ func TestSubscriptionsPricingEqualize_ReconcilesAutoScheduledPriceOnItsStartDate
 }
 
 func TestSubscriptionsPricingEqualize_AutoScheduleMovesToTheEarliestStartDateAppleAccepts(t *testing.T) {
-	runEqualizeOnEarliestStartDateAppleAccepts(t, false)
+	runEqualizeOnEarliestStartDateAppleAccepts(t, 0, "", 0)
 }
 
 // When the base territory already has its price, the too-soon rejection must
-// still move the start date instead of being reconciled away.
+// still move the start date instead of being reconciled away, also when it
+// answers a retry and the old price could pass for the first attempt's result.
 func TestSubscriptionsPricingEqualize_AutoScheduleMovesStartDateWhenBaseAlreadyHasItsPrice(t *testing.T) {
-	runEqualizeOnEarliestStartDateAppleAccepts(t, true)
+	for _, firstStatus := range []int{http.StatusTooManyRequests, http.StatusInternalServerError} {
+		t.Run(http.StatusText(firstStatus), func(t *testing.T) {
+			runEqualizeOnEarliestStartDateAppleAccepts(t, firstStatus, "", 1)
+		})
+	}
+	t.Run("already scheduled on the rejected date", func(t *testing.T) {
+		runEqualizeOnEarliestStartDateAppleAccepts(t, http.StatusConflict, "2026-11-13", 0)
+	})
+	t.Run("old price after repeated server errors", func(t *testing.T) {
+		runEqualizeOnEarliestStartDateAppleAccepts(t, http.StatusInternalServerError, "", 2)
+	})
 }
 
-func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, baseAlreadyPriced bool) {
+// With a firstStatus, the base territory already has its price and the first
+// write is answered with that status.
+func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, firstStatus int, baseStartDate string, failedPosts int) {
 	t.Helper()
+	baseAlreadyPriced := firstStatus != 0
 	setupAuth(t)
 	setPriceReplayRetryOptions(t)
 	// 11:01 PST on 2026-11-12: the Pacific next day is 2026-11-13, but App
@@ -223,7 +238,7 @@ func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, baseAlreadyPriced 
 	canPricePointID := testSubscriptionPricePointID("CAN")
 	ledger := newSubscriptionPriceLedger()
 	if baseAlreadyPriced {
-		ledger.set("USA", basePricePointID, "")
+		ledger.set("USA", basePricePointID, baseStartDate)
 	}
 	var posts []string
 
@@ -272,8 +287,8 @@ func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, baseAlreadyPriced 
 				t.Fatalf("parse body: %v", err)
 			}
 			posts = append(posts, payload.Data.Relationships.Territory.Data.ID+"@"+payload.Data.Attributes.StartDate)
-			if baseAlreadyPriced && len(posts) == 1 {
-				return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"code":"RATE_LIMIT_EXCEEDED","status":"429"}]}`), nil
+			if len(posts) <= failedPosts {
+				return jsonHTTPResponse(firstStatus, fmt.Sprintf(`{"errors":[{"status":"%d","code":"TEST_ERROR","title":%q,"detail":"Try again later."}]}`, firstStatus, http.StatusText(firstStatus))), nil
 			}
 			if payload.Data.Attributes.StartDate < "2026-11-14" {
 				return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Invalid startDate=`+payload.Data.Attributes.StartDate+`, must be on or after 2026-11-14","source":{"pointer":"/data/attributes/startDate"}}]}`), nil
@@ -298,13 +313,19 @@ func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, baseAlreadyPriced 
 		}); err != nil {
 			t.Fatalf("parse error: %v", err)
 		}
-		if err := root.Run(context.Background()); err != nil {
+		if err := root.Run(context.Background()); (err != nil) != (failedPosts > 1) {
 			t.Fatalf("run error: %v", err)
 		}
 	})
+	if failedPosts > 1 {
+		if got := strings.Join(posts, ","); got != "USA@2026-11-13,USA@2026-11-13" {
+			t.Fatalf("expected the run to stop after the failed base POSTs, got %s", got)
+		}
+		return
+	}
 
 	wantPosts := "USA@2026-11-13,USA@2026-11-14,CAN@2026-11-14"
-	if baseAlreadyPriced {
+	if failedPosts == 1 {
 		wantPosts = "USA@2026-11-13," + wantPosts
 	}
 	if got := strings.Join(posts, ","); got != wantPosts {

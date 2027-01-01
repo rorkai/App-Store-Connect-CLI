@@ -1,11 +1,13 @@
 package appleads
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 )
 
@@ -272,6 +274,9 @@ func (c *Client) paginatePlatformGET(ctx context.Context, spec EndpointSpec, pat
 		var page platformPaginatedEnvelope
 		if err := json.Unmarshal(raw, &page); err != nil {
 			return nil, fmt.Errorf("parse paginated response: %w", err)
+		}
+		if page.Pagination.Offset != offset && len(page.Result) > 0 && slices.ContainsFunc(aggregated, func(seen json.RawMessage) bool { return bytes.Equal(seen, page.Result[0]) }) {
+			return nil, fmt.Errorf("platform API v1 pagination is incomplete: the page at offset %d repeats results already read (reported offset %d); run the command again, or use --offset to read one page at a time", offset, page.Pagination.Offset)
 		}
 		aggregated = append(aggregated, page.Result...)
 		if page.Pagination.TotalCount != nil {

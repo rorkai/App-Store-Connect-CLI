@@ -523,13 +523,39 @@ func appleEarliestSubscriptionPriceStartDate(err error) (time.Time, bool) {
 // remaining territories, the probed territory's failure, if any, and whether
 // the date moved.
 func probeAutoScheduledStartDate(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, target equalization, attrs asc.SubscriptionPriceCreateAttributes, effectiveAt time.Time) (asc.SubscriptionPriceCreateAttributes, time.Time, []equalizeAttemptFailure, bool) {
-	probeErr := writeEqualizedPrice(ctx, d, client, subID, target, attrs, false, equalizedPriceMatcher(d, client, subID, target, attrs, effectiveAt, true))
+	sent := false
+	var tooSoon error // the first write's rejection of its start date
+	_, probeErr := runReconciledPriceMutation(ctx, d, equalizedPriceMatcher(d, client, subID, target, attrs, effectiveAt, true),
+		func(checkCtx context.Context) error {
+			return requireSingleTierBulkPriceWrite(checkCtx, d, client, subID, []string{target.Territory})
+		},
+		func(writeCtx context.Context) error {
+			_, err := client.CreateSubscriptionPrice(writeCtx, subID, target.PricePointID, target.Territory, attrs)
+			if _, ok := appleEarliestSubscriptionPriceStartDate(err); ok && !sent {
+				tooSoon = err
+			}
+			sent = true
+			return err
+		})
+	if tooSoon != nil {
+		// A price already scheduled on the rejected date must not hide it.
+		probeErr = tooSoon
+	}
 	if probeErr == nil {
 		return attrs, effectiveAt, nil, false
 	}
 	earliest, ok := appleEarliestSubscriptionPriceStartDate(probeErr)
 	if !ok || !earliest.After(effectiveAt) {
-		_, failures := recoverEqualizedPrices(ctx, d, client, subID, []equalizeAttemptFailure{{Target: target, Err: probeErr}}, attrs, effectiveAt)
+		failures := []equalizeAttemptFailure{{Target: target, Err: probeErr}}
+		if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](probeErr); unknown || shared.IsTransientMutationError(ctx, probeErr) || asc.IsRetryDelayExceeded(probeErr) || asc.IsRetryBudgetExhausted(probeErr) {
+			// The readbacks found no price on the requested date, so the price
+			// the territory already had must not pass for the write.
+			return attrs, effectiveAt, failures, false
+		}
+		_, failures, err := reconcileEqualizeFailures(ctx, d, client, subID, failures, effectiveAt, attrs.PlanType)
+		if err != nil {
+			fmt.Fprintf(d.IO.ErrOut, "Warning: could not verify the first territory update: %v\n", err)
+		}
 		return attrs, effectiveAt, failures, false
 	}
 	fmt.Fprintf(d.IO.ErrOut, "App Store Connect rejected %s as too soon; scheduling price changes for %s\n", attrs.StartDate, earliest.Format(equalizeDateLayout))
