@@ -1063,8 +1063,9 @@ func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
 	})
 }
 
-// App Store Connect accepted the first write, but its answer was unusable and
-// the readback did not show the price, so nothing may send that price again.
+// App Store Connect may have accepted the first write, but its answer was
+// unusable or a server error and the readback did not show the price, so
+// nothing may send that price again.
 func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.T) {
 	now := time.Date(2026, time.September, 30, 18, 0, 0, 0, time.UTC)
 	const row = "USA,9.99,pp-usa,"
@@ -1076,6 +1077,7 @@ func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.
 		args          []string
 		wantPosts     int
 	}{
+		{"equal row after a wait longer than the cap", row + "2026-10-05\n" + row + "2026-10-05\n", "wait", false, nil, 1},
 		{"cut off answer", row + "2026-10-05\n", "", false, nil, 1},
 		{"cut off answer to the first automatic date", row + "\n", "", false, nil, 1},
 		{"equal row after a failed readback", row + "2026-10-05\n" + row + "2026-10-05\n", `{"data":`, true, nil, 1},
@@ -1102,6 +1104,10 @@ func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.
 					if tc.answer == "" {
 						resp.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
 					}
+					if tc.answer == "wait" {
+						resp = pricesImportJSONResponse(http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE"}]}`)
+						resp.Header.Set("Retry-After", "60")
+					}
 					return resp, nil
 				default:
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
@@ -1113,6 +1119,7 @@ func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.
 				t.Fatal(err)
 			}
 			d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
+			t.Setenv("ASC_MAX_DELAY", "2s")
 			allowPricesImportRetry(t, d)
 			err := newSubscriptionsPricesImportCommand(d).ParseAndRun(context.Background(), append([]string{"--subscription-id", "8000000001", "--input", csvPath, "--output", "json", "--confirm"}, tc.args...))
 			if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); !unknown {
