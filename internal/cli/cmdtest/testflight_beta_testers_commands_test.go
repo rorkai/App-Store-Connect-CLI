@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -466,6 +467,36 @@ func TestTestFlightBetaTestersInviteOutput(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"testerId":"tester-9"`) {
 		t.Fatalf("expected tester id in output, got %q", stdout)
+	}
+}
+
+// Only an empty data array says that there is no such tester. A response without
+// one must not lead to a new tester.
+func TestTestFlightTestersNotCreatedAfterUnclearLookup(t *testing.T) {
+	csv := filepath.Join(t.TempDir(), "testers.csv")
+	if err := os.WriteFile(csv, []byte("email\ntester@example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string][]string{
+		"invite": {"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com", "--group", "Beta"},
+		"import": {"testflight", "testers", "import", "--app", "app-1", "--input", csv, "--confirm"},
+	} {
+		for _, body := range []string{`{}`, `{"data":null}`} {
+			t.Run(name+" "+body, func(t *testing.T) {
+				_, _, err := runRootWithDeps(t, stubClient(t, roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					if r.Method != http.MethodGet {
+						t.Errorf("sent %s %s after an unclear lookup", r.Method, r.URL.Path)
+					}
+					if r.URL.Path == "/v1/apps/app-1/betaGroups" {
+						return jsonResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-9","attributes":{"name":"Beta"}}]}`)
+					}
+					return jsonResponse(http.StatusOK, body)
+				})), args...)
+				if err == nil || !strings.Contains(err.Error(), "does not say which testers exist") {
+					t.Fatalf("error = %v, want the lookup refused", err)
+				}
+			})
+		}
 	}
 }
 
