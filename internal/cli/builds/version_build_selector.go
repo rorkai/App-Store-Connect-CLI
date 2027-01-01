@@ -167,7 +167,7 @@ func (s *VersionBuildSelector) Resolve(ctx context.Context, client *asc.Client, 
 		if err != nil && waitCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
 			if uploadErr := shared.BuildUploadFailureError(discovery.upload); uploadErr != nil {
 				if end := shared.WaitTokenEnd(waitCtx); end != nil {
-					return "", fmt.Errorf("stopped waiting for a matching build to appear: %v; %w", end, uploadErr)
+					return "", fmt.Errorf("stopped waiting for a matching build to appear: %s; %w", end.Error(), uploadErr)
 				}
 				return "", fmt.Errorf("timed out after %s waiting for a matching build to appear; %w", *s.timeout, uploadErr)
 			}
