@@ -443,11 +443,32 @@ func applyWritePlans(root rootfs.Root, rootDir string, plans []WritePlan) error 
 		relPaths[i] = relPath
 	}
 	for i, plan := range sortedPlans {
-		if err := root.WriteFile(relPaths[i], plan.Contents, 0o644); err != nil {
+		if err := writeKeepingMode(root, relPaths[i], plan.Contents); err != nil {
 			return fmt.Errorf("write %s: %w", plan.Path, err)
 		}
 	}
 	return nil
+}
+
+// writeKeepingMode writes a file beneath root. An existing file keeps its
+// permissions and the umask applies to a new one, because review information
+// can hold contact details that its owner made private.
+func writeKeepingMode(root rootfs.Root, relPath string, data []byte) error {
+	err := root.WriteFilePreservingMode(relPath, data, 0o644)
+	if err == nil {
+		return nil
+	}
+	// A hard-linked file, or one of another owner, cannot keep everything.
+	// Replace it all the same, with its mode or, when unreadable, as private.
+	mode := os.FileMode(0o600)
+	if file, openErr := root.OpenFile(relPath); openErr == nil {
+		info, statErr := file.Stat()
+		if closeErr := file.Close(); statErr != nil || closeErr != nil {
+			return err
+		}
+		mode = info.Mode().Perm()
+	}
+	return root.WriteFile(relPath, data, mode)
 }
 
 func writeFileInRoot(rootDir, relPath string, data []byte) error {
@@ -458,7 +479,7 @@ func writeFileInRoot(rootDir, relPath string, data []byte) error {
 	defer func() {
 		_ = root.Close()
 	}()
-	if err := root.AllowingInternalSymlinks().WriteFile(relPath, data, 0o644); err != nil {
+	if err := writeKeepingMode(root.AllowingInternalSymlinks(), relPath, data); err != nil {
 		return fmt.Errorf("write %s: %w", filepath.Join(rootDir, relPath), err)
 	}
 	return nil
