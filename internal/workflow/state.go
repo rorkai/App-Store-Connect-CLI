@@ -7,10 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/credentialenv"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -39,11 +42,15 @@ type persistedStepState struct {
 }
 
 type persistedRunState struct {
-	RunID          string                        `json:"run_id"`
-	Workflow       string                        `json:"workflow"`
-	WorkflowFile   string                        `json:"workflow_file,omitempty"`
-	DefinitionHash string                        `json:"definition_hash,omitempty"`
-	Params         map[string]string             `json:"params,omitempty"`
+	RunID          string            `json:"run_id"`
+	Workflow       string            `json:"workflow"`
+	WorkflowFile   string            `json:"workflow_file,omitempty"`
+	DefinitionHash string            `json:"definition_hash,omitempty"`
+	Params         map[string]string `json:"params,omitempty"`
+	OmittedParams  []string          `json:"omitted_params,omitempty"`
+	// ShadowedParams are the omitted parameters for which the environment had
+	// another value when the run started.
+	ShadowedParams []string                      `json:"shadowed_params,omitempty"`
 	Status         string                        `json:"status,omitempty"`
 	FailedStep     string                        `json:"failed_step,omitempty"`
 	TerminalReason string                        `json:"terminal_reason,omitempty"`
@@ -59,17 +66,48 @@ func newPersistedRunState(workflowName, workflowFile, definitionHash string, par
 		return persistedRunState{}, err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
+	params = cloneStringMap(params)
+	omitted := secretParams(params)
+	for _, name := range omitted {
+		delete(params, name)
+	}
 	return persistedRunState{
 		RunID:          runID,
 		Workflow:       workflowName,
 		WorkflowFile:   workflowFile,
 		DefinitionHash: definitionHash,
-		Params:         cloneStringMap(params),
+		Params:         params,
+		OmittedParams:  omitted,
 		Status:         "running",
 		Steps:          map[string]persistedStepState{},
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}, nil
+}
+
+// IsSecretParam reports whether the value of a parameter is kept out of the run
+// file, so that a resume may provide it again.
+func IsSecretParam(name string) bool {
+	return credentialenv.IsSecret(environmentKey(name))
+}
+
+// hasSecret reports whether asc would use value. It trims credentials, but a
+// password may consist of spaces.
+func hasSecret(name, value string) bool {
+	if strings.HasSuffix(environmentKey(name), "_PASSWORD") {
+		return value != ""
+	}
+	return strings.TrimSpace(value) != ""
+}
+
+func secretParams(params map[string]string) []string {
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(params)) {
+		if IsSecretParam(name) && hasSecret(name, params[name]) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func loadRunState(path string) (_ *persistedRunState, returnErr error) {

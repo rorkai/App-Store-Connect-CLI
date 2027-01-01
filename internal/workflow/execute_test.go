@@ -837,6 +837,115 @@ func TestRun_ResumeReusesOriginalParams(t *testing.T) {
 	}
 }
 
+func TestRun_ResumeNeedsSecretParamAgain(t *testing.T) {
+	const token = "ASC_BEARER_TOKEN"
+	fresh := map[string]string{token: "fresh"}
+	for name, tc := range map[string]struct {
+		atStart, fileEnv, params map[string]string
+		stops                    bool
+	}{
+		"no value":                     {stops: true},
+		"blank value":                  {fileEnv: map[string]string{token: " "}, stops: true},
+		"env file":                     {fileEnv: fresh},
+		"parameter":                    {params: fresh},
+		"value the run had overridden": {atStart: fresh, fileEnv: fresh, stops: true},
+		"parameter over that value":    {atStart: map[string]string{token: "other"}, fileEnv: map[string]string{token: "other"}, params: fresh},
+	} {
+		t.Run(name, func(t *testing.T) {
+			unsetBearerToken(t)
+			def, workflowPath := loadWorkflowForRetryTest(t, `{"env": {"ASC_BEARER_TOKEN": "declared"}, "workflows": {"ship": {"steps": [
+				"true",
+				"test \"$ASC_BEARER_TOKEN $ASC_KEY_ID\" = \"fresh ID\""
+			]}}}`)
+			opts := runOpts("ship")
+			opts.WorkflowFile = workflowPath
+			opts.StateDir = filepath.Join(t.TempDir(), "runs")
+			opts.FileEnv = tc.atStart
+			opts.Params = map[string]string{token: "old", "ASC_KEY_ID": "ID"}
+			first, err := Run(context.Background(), def, opts)
+			if err == nil || !first.Recoverable {
+				t.Fatalf("err = %v, result = %+v", err, first)
+			}
+			if saved := readFileOrEmpty(t, first.RunFile); strings.Contains(saved, `"old"`) || strings.Contains(saved, `"fresh"`) {
+				t.Errorf("run file holds a secret: %s", saved)
+			}
+
+			opts.FileEnv, opts.Params, opts.ResumeRunID = tc.fileEnv, tc.params, first.RunID
+			result, err := Run(context.Background(), def, opts)
+			if !tc.stops && err != nil {
+				t.Errorf("resume: %v", err)
+			}
+			if tc.stops && (!errors.Is(err, ErrResumeRejected) || !strings.Contains(err.Error(), token) || len(result.Steps) != 0) {
+				t.Errorf("err = %v, result = %+v; want the resume stopped before a step", err, result)
+			}
+		})
+	}
+}
+
+// A parameter given on one resume must not give way to the environment's value,
+// which can belong to another account, on the next one.
+func TestRun_SecondResumeKeepsSecretOverEnvironment(t *testing.T) {
+	const token = "ASC_BEARER_TOKEN"
+	unsetBearerToken(t)
+	def, workflowPath := loadWorkflowForRetryTest(t, `{"workflows": {"ship": {"steps": ["true", "exit 7"]}}}`)
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(t.TempDir(), "runs")
+	opts.Params = map[string]string{token: "own"}
+	first, _ := Run(context.Background(), def, opts)
+
+	opts.ResumeRunID = first.RunID
+	opts.FileEnv = map[string]string{token: "other"}
+	if _, err := Run(context.Background(), def, opts); !errors.Is(err, ErrCommandFailed) {
+		t.Fatalf("err = %v, want the second step to run and fail", err)
+	}
+	opts.Params = nil
+	if _, err := Run(context.Background(), def, opts); !errors.Is(err, ErrResumeRejected) {
+		t.Errorf("err = %v, want the overridden value refused", err)
+	}
+}
+
+func TestRun_ResumeOfOlderRunFileWithSecret(t *testing.T) {
+	const token = "ASC_BEARER_TOKEN"
+	unsetBearerToken(t)
+	def, workflowPath := loadWorkflowForRetryTest(t, `{"workflows": {"ship": {"steps": ["true", "case $ASC_BEARER_TOKEN in fresh) ;; old) exit 1 ;; *) exit 9 ;; esac"]}}}`)
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(t.TempDir(), "runs")
+	first, err := Run(context.Background(), def, opts)
+	if err == nil {
+		t.Fatal("expected the second step to fail")
+	}
+	state, err := loadRunState(first.RunFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Params = map[string]string{token: "old"}
+	if err := saveRunState(first.RunFile, *state); err != nil {
+		t.Fatal(err)
+	}
+
+	opts.ResumeRunID = first.RunID
+	for range 2 {
+		result, _ := Run(context.Background(), def, opts)
+		if len(result.Steps) != 2 || result.Steps[1].Error != "exit status 1" {
+			t.Fatalf("resume without a new value must use the saved one: %+v", result)
+		}
+	}
+	opts.Params = map[string]string{token: "fresh"}
+	if _, err := Run(context.Background(), def, opts); err != nil {
+		t.Errorf("a new value must win over the saved one: %v", err)
+	}
+}
+
+func unsetBearerToken(t *testing.T) {
+	t.Helper()
+	t.Setenv("ASC_BEARER_TOKEN", "")
+	if err := os.Unsetenv("ASC_BEARER_TOKEN"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRun_RuntimeParamAffectsOutput(t *testing.T) {
 	def := &Definition{
 		Workflows: map[string]Workflow{

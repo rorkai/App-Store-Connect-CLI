@@ -341,10 +341,19 @@ func newRunner(def *Definition, opts RunOptions, result *RunResult) (*runner, er
 		if state == nil {
 			return nil, markError(fmt.Errorf("workflow: resume run %q not found", opts.ResumeRunID), ErrResumeRunNotFound)
 		}
+		given := map[string]string{}
+		r.opts.Params = cloneStringMap(r.opts.Params)
+		for _, name := range secretParams(r.opts.Params) {
+			given[name] = r.opts.Params[name]
+			delete(r.opts.Params, name)
+		}
 		if len(r.opts.Params) == 0 && len(state.Params) > 0 {
 			r.opts.Params = cloneStringMap(state.Params)
 		}
 		if err := r.validateResumeState(state); err != nil {
+			return nil, markError(err, ErrResumeRejected)
+		}
+		if err := r.restoreSecretParams(state, given); err != nil {
 			return nil, markError(err, ErrResumeRejected)
 		}
 		r.state = state
@@ -358,6 +367,11 @@ func newRunner(def *Definition, opts RunOptions, result *RunResult) (*runner, er
 	state, err := newPersistedRunState(opts.WorkflowName, opts.WorkflowFile, hash, opts.Params)
 	if err != nil {
 		return nil, err
+	}
+	for _, name := range state.OmittedParams {
+		if opts.shadowsInherited(name, opts.Params[name]) {
+			state.ShadowedParams = append(state.ShadowedParams, name)
+		}
 	}
 	runFile := runStateFilePath(opts.StateDir, state.RunID)
 	if err := saveRunState(runFile, state); err != nil {
@@ -390,6 +404,71 @@ func (r *runner) validateResumeState(state *persistedRunState) error {
 	default:
 		return nil
 	}
+}
+
+// inheritedValue returns the value a step would see without workflow, step, and
+// parameter values.
+func (o RunOptions) inheritedValue(name string) string {
+	if value, set := os.LookupEnv(name); set {
+		return value
+	}
+	for key, value := range o.FileEnv {
+		if environmentKey(key) == environmentKey(name) {
+			return value
+		}
+	}
+	return ""
+}
+
+// shadowsInherited reports whether value replaces another usable value that a
+// later resume would find in the environment.
+func (o RunOptions) shadowsInherited(name, value string) bool {
+	inherited := o.inheritedValue(name)
+	return hasSecret(name, inherited) && inherited != value
+}
+
+// restoreSecretParams completes the parameters of a resumed run. A secret given
+// on the resume wins. One that is not in the run file is otherwise taken from
+// the environment, unless the run started with another value there. Without a
+// value the resume stops, because its steps could run with another account.
+func (r *runner) restoreSecretParams(state *persistedRunState, given map[string]string) error {
+	params := mergeEnv(r.opts.Params)
+	recorded := append(secretParams(state.Params), state.OmittedParams...)
+	for givenName, value := range given {
+		i := slices.IndexFunc(recorded, func(name string) bool { return environmentKey(name) == environmentKey(givenName) })
+		if i < 0 {
+			return fmt.Errorf("workflow: resume run %q did not start with a value for the parameter %s, so a resume cannot add it", state.RunID, givenName)
+		}
+		name := recorded[i]
+		params[name] = value
+		if slices.Contains(state.OmittedParams, name) && !slices.Contains(state.ShadowedParams, name) && r.opts.shadowsInherited(name, value) {
+			state.ShadowedParams = append(state.ShadowedParams, name)
+		}
+	}
+	var inherited, missing []string
+	hint := "pass it again as KEY:VALUE, export it, or use --env-file"
+	for _, name := range state.OmittedParams {
+		value := r.opts.inheritedValue(name)
+		switch {
+		case params[name] != "":
+		case slices.Contains(state.ShadowedParams, name):
+			missing = append(missing, name)
+			hint = "pass it again as KEY:VALUE, because the environment had another value when it was given"
+		case !hasSecret(name, value):
+			missing = append(missing, name)
+		default:
+			params[name] = value
+			inherited = append(inherited, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("workflow: resume run %q needs %s again: it was a parameter of the run, and asc no longer writes its value to the run file; %s", state.RunID, strings.Join(missing, ", "), hint)
+	}
+	r.opts.Params = params
+	if len(inherited) > 0 {
+		fmt.Fprintf(r.opts.Stderr, "Note: using %s from the environment, because the run file does not hold the value the run started with.\n", strings.Join(inherited, ", "))
+	}
+	return nil
 }
 
 // recordOutputs makes the outputs of a finished step available to later steps.

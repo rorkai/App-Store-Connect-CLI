@@ -166,7 +166,11 @@ cannot be resumed.
 Resume reuses saved params and persisted outputs. The workflow name is required
 and must match the original run. Use the original workflow file; if the run used
 --file, repeat that flag with the same path when resuming.
-Do not pass extra KEY:VALUE params with --resume.
+Do not pass KEY:VALUE params with --resume, except secrets that were params of
+the run.
+The run file keeps only the name of a param that is a secret asc reads, such as
+ASC_BEARER_TOKEN or ASC_PRIVATE_KEY. To resume, pass it again, export it, or use
+--env-file.
 If a step declares "outputs", the command must emit JSON on stdout; for asc commands,
 usually pass --output json.
 stdout stays machine-parseable JSON even on failure; step and hook output streams to stderr.
@@ -262,8 +266,12 @@ Examples:
 			if *dryRun && strings.TrimSpace(*resume) != "" {
 				return d.InvalidUsageError("--resume cannot be used with --dry-run")
 			}
-			if strings.TrimSpace(*resume) != "" && len(paramArgs) > 0 {
-				return d.UsageError("resume runs do not accept additional KEY:VALUE parameters")
+			if strings.TrimSpace(*resume) != "" {
+				for name := range params {
+					if !wf.IsSecretParam(name) {
+						return d.UsageError("resume runs do not accept additional KEY:VALUE parameters")
+					}
+				}
 			}
 
 			envFilePaths := make([]string, len(envFiles))
