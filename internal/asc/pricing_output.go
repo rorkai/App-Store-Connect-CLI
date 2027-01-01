@@ -1,7 +1,6 @@
 package asc
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -35,7 +34,7 @@ func appPricesRows(resp *AppPricesResponse) ([]string, [][]string) {
 			item.ID,
 			compactWhitespace(item.Attributes.StartDate),
 			compactWhitespace(item.Attributes.EndDate),
-			fmt.Sprintf("%t", item.Attributes.Manual),
+			attributeCell(item, "manual", item.Attributes.Manual),
 		})
 	}
 	return headers, rows
@@ -49,7 +48,7 @@ func appPriceScheduleRows(resp *AppPriceScheduleResponse) ([]string, [][]string)
 
 func appAvailabilityRows(resp *AppAvailabilityV2Response) ([]string, [][]string) {
 	headers := []string{"ID", "Available In New Territories"}
-	rows := [][]string{{resp.Data.ID, fmt.Sprintf("%t", resp.Data.Attributes.AvailableInNewTerritories)}}
+	rows := [][]string{{resp.Data.ID, attributeCell(resp.Data, "availableInNewTerritories", resp.Data.Attributes.AvailableInNewTerritories)}}
 	return headers, rows
 }
 
@@ -61,9 +60,9 @@ func territoryAvailabilitiesRows(resp *TerritoryAvailabilitiesResponse) ([]strin
 		rows = append(rows, []string{
 			item.ID,
 			territoryID,
-			fmt.Sprintf("%t", item.Attributes.Available),
+			attributeCell(item, "available", item.Attributes.Available),
 			compactWhitespace(item.Attributes.ReleaseDate),
-			fmt.Sprintf("%t", item.Attributes.PreOrderEnabled),
+			attributeCell(item, "preOrderEnabled", item.Attributes.PreOrderEnabled),
 			compactWhitespace(strings.Join(item.Attributes.ContentStatuses, ", ")),
 		})
 	}

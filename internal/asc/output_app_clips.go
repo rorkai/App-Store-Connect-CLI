@@ -46,7 +46,7 @@ func appClipAdvancedExperiencesRows(resp *AppClipAdvancedExperiencesResponse) ([
 			item.Attributes.Status,
 			string(item.Attributes.BusinessCategory),
 			string(item.Attributes.DefaultLanguage),
-			fmt.Sprintf("%t", item.Attributes.IsPoweredBy),
+			attributeCell(item, "isPoweredBy", item.Attributes.IsPoweredBy),
 			item.Attributes.Link,
 		})
 	}
@@ -88,7 +88,7 @@ func appClipAdvancedExperienceImageRows(resp *AppClipAdvancedExperienceImageResp
 	rows := [][]string{{
 		resp.Data.ID,
 		resp.Data.Attributes.FileName,
-		fmt.Sprintf("%d", resp.Data.Attributes.FileSize),
+		attributeCell(resp.Data, "fileSize", resp.Data.Attributes.FileSize),
 		state,
 	}}
 	return headers, rows
@@ -116,7 +116,7 @@ func appClipHeaderImageRows(resp *AppClipHeaderImageResponse) ([]string, [][]str
 	rows := [][]string{{
 		resp.Data.ID,
 		resp.Data.Attributes.FileName,
-		fmt.Sprintf("%d", resp.Data.Attributes.FileSize),
+		attributeCell(resp.Data, "fileSize", resp.Data.Attributes.FileSize),
 		state,
 	}}
 	return headers, rows

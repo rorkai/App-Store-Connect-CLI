@@ -374,7 +374,7 @@ func analyticsReportSegmentsRows(resp *AnalyticsReportSegmentsResponse) ([]strin
 			item.ID,
 			item.Attributes.URL,
 			item.Attributes.Checksum,
-			fmt.Sprintf("%d", item.Attributes.SizeInBytes),
+			attributeCell(item, "sizeInBytes", item.Attributes.SizeInBytes),
 			item.Attributes.URLExpirationDate,
 		})
 	}

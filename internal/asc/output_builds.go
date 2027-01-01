@@ -299,7 +299,7 @@ func buildIconsRows(resp *BuildIconsResponse) ([]string, [][]string) {
 			SanitizeTerminalText(item.ID),
 			compactWhitespace(item.Attributes.Name),
 			SanitizeTerminalText(string(item.Attributes.IconType)),
-			fmt.Sprintf("%t", item.Attributes.Masked),
+			attributeCell(item, "masked", item.Attributes.Masked),
 			SanitizeTerminalText(buildIconAssetURL(item.Attributes)),
 		})
 	}
@@ -372,7 +372,7 @@ func buildUploadFilesRows(resp *BuildUploadFilesResponse) ([]string, [][]string)
 		rows = append(rows, []string{
 			item.ID,
 			item.Attributes.FileName,
-			fmt.Sprintf("%d", item.Attributes.FileSize),
+			attributeCell(item, "fileSize", item.Attributes.FileSize),
 			string(item.Attributes.AssetType),
 			buildUploadFileState(item.Attributes),
 			uploaded,

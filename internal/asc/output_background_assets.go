@@ -13,7 +13,7 @@ func backgroundAssetsRows(resp *BackgroundAssetsResponse) ([]string, [][]string)
 		rows = append(rows, []string{
 			item.ID,
 			compactWhitespace(item.Attributes.AssetPackIdentifier),
-			fmt.Sprintf("%t", item.Attributes.Archived),
+			attributeCell(item, "archived", item.Attributes.Archived),
 			formatOptionalInt64(item.Attributes.UsedBytes),
 			item.Attributes.CreatedDate,
 		})
@@ -126,7 +126,7 @@ func backgroundAssetUploadFilesRows(resp *BackgroundAssetUploadFilesResponse) ([
 			item.ID,
 			compactWhitespace(item.Attributes.FileName),
 			string(item.Attributes.AssetType),
-			fmt.Sprintf("%d", item.Attributes.FileSize),
+			attributeCell(item, "fileSize", item.Attributes.FileSize),
 			state,
 		})
 	}

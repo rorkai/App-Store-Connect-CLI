@@ -25,7 +25,7 @@ func inAppPurchaseVersionsRows(resp *InAppPurchaseVersionsResponse) ([]string, [
 	headers := []string{"ID", "Version", "State"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
-		rows = append(rows, []string{item.ID, fmt.Sprintf("%d", item.Attributes.Version), item.Attributes.State})
+		rows = append(rows, []string{item.ID, attributeCell(item, "version", item.Attributes.Version), item.Attributes.State})
 	}
 	return headers, rows
 }
@@ -59,7 +59,7 @@ func inAppPurchaseImagesV2Rows(resp *InAppPurchaseImagesV2Response) ([]string, [
 		if item.Attributes.AssetDeliveryState != nil && item.Attributes.AssetDeliveryState.State != nil {
 			state = *item.Attributes.AssetDeliveryState.State
 		}
-		rows = append(rows, []string{item.ID, item.Attributes.FileName, fmt.Sprintf("%d", item.Attributes.FileSize), state})
+		rows = append(rows, []string{item.ID, item.Attributes.FileName, attributeCell(item, "fileSize", item.Attributes.FileSize), state})
 	}
 	return headers, rows
 }
@@ -91,7 +91,7 @@ func inAppPurchasePricesRows(resp *InAppPurchasePricesResponse) ([]string, [][]s
 			pricePointID,
 			item.Attributes.StartDate,
 			item.Attributes.EndDate,
-			fmt.Sprintf("%t", item.Attributes.Manual),
+			attributeCell(item, "manual", item.Attributes.Manual),
 		})
 	}
 	return headers, rows, nil
@@ -121,9 +121,9 @@ func inAppPurchaseOfferCodesRows(resp *InAppPurchaseOfferCodesResponse) ([]strin
 		rows = append(rows, []string{
 			item.ID,
 			compactWhitespace(item.Attributes.Name),
-			fmt.Sprintf("%t", item.Attributes.Active),
-			fmt.Sprintf("%d", item.Attributes.ProductionCodeCount),
-			fmt.Sprintf("%d", item.Attributes.SandboxCodeCount),
+			attributeCell(item, "active", item.Attributes.Active),
+			attributeCell(item, "productionCodeCount", item.Attributes.ProductionCodeCount),
+			attributeCell(item, "sandboxCodeCount", item.Attributes.SandboxCodeCount),
 		})
 	}
 	return headers, rows
@@ -151,7 +151,7 @@ func inAppPurchaseOfferCodeOneTimeUseCodesRows(resp *InAppPurchaseOfferCodeOneTi
 
 func inAppPurchaseAvailabilityRows(resp *InAppPurchaseAvailabilityResponse) ([]string, [][]string) {
 	headers := []string{"ID", "Available In New Territories"}
-	rows := [][]string{{resp.Data.ID, fmt.Sprintf("%t", resp.Data.Attributes.AvailableInNewTerritories)}}
+	rows := [][]string{{resp.Data.ID, attributeCell(resp.Data, "availableInNewTerritories", resp.Data.Attributes.AvailableInNewTerritories)}}
 	return headers, rows
 }
 
@@ -160,7 +160,7 @@ func inAppPurchaseContentRows(resp *InAppPurchaseContentResponse) ([]string, [][
 	rows := [][]string{{
 		resp.Data.ID,
 		resp.Data.Attributes.FileName,
-		fmt.Sprintf("%d", resp.Data.Attributes.FileSize),
+		attributeCell(resp.Data, "fileSize", resp.Data.Attributes.FileSize),
 		resp.Data.Attributes.LastModifiedDate,
 		resp.Data.Attributes.URL,
 	}}
@@ -218,7 +218,7 @@ func inAppPurchaseReviewScreenshotRows(resp *InAppPurchaseAppStoreReviewScreensh
 	rows := [][]string{{
 		resp.Data.ID,
 		resp.Data.Attributes.FileName,
-		fmt.Sprintf("%d", resp.Data.Attributes.FileSize),
+		attributeCell(resp.Data, "fileSize", resp.Data.Attributes.FileSize),
 		resp.Data.Attributes.AssetType,
 	}}
 	return headers, rows

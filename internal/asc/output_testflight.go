@@ -15,7 +15,7 @@ func betaAppReviewDetailsRows(resp *BetaAppReviewDetailsResponse) ([]string, [][
 			compactWhitespace(formatPersonName(item.Attributes.ContactFirstName, item.Attributes.ContactLastName)),
 			compactWhitespace(item.Attributes.ContactEmail),
 			compactWhitespace(item.Attributes.ContactPhone),
-			fmt.Sprintf("%t", item.Attributes.DemoAccountRequired),
+			attributeCell(item, "demoAccountRequired", item.Attributes.DemoAccountRequired),
 			compactWhitespace(item.Attributes.DemoAccountName),
 			compactWhitespace(item.Attributes.Notes),
 		})
@@ -42,7 +42,7 @@ func buildBetaDetailsRows(resp *BuildBetaDetailsResponse) ([]string, [][]string)
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			item.ID,
-			fmt.Sprintf("%t", item.Attributes.AutoNotifyEnabled),
+			attributeCell(item, "autoNotifyEnabled", item.Attributes.AutoNotifyEnabled),
 			compactWhitespace(item.Attributes.InternalBuildState),
 			compactWhitespace(item.Attributes.ExternalBuildState),
 		})
@@ -172,5 +172,5 @@ func formatBetaGroupMetricRatio(value *float64) string {
 }
 
 func betaRecruitmentCompatibleBuildCheckRows(resp *BetaRecruitmentCriterionCompatibleBuildCheckResponse) ([]string, [][]string) {
-	return []string{"ID", "Has Compatible Build"}, [][]string{{resp.Data.ID, fmt.Sprintf("%t", resp.Data.Attributes.HasCompatibleBuild)}}
+	return []string{"ID", "Has Compatible Build"}, [][]string{{resp.Data.ID, attributeCell(resp.Data, "hasCompatibleBuild", resp.Data.Attributes.HasCompatibleBuild)}}
 }

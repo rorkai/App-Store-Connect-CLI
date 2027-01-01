@@ -1,7 +1,5 @@
 package asc
 
-import "fmt"
-
 // AppEventSubmissionResult represents CLI output for app event submissions.
 type AppEventSubmissionResult struct {
 	SubmissionID  string  `json:"submissionId"`
@@ -53,7 +51,7 @@ func appEventScreenshotsRows(resp *AppEventScreenshotsResponse) ([]string, [][]s
 		rows = append(rows, []string{
 			SanitizeTerminalText(item.ID),
 			SanitizeTerminalText(attrs.FileName),
-			fmt.Sprintf("%d", attrs.FileSize),
+			attributeCell(item, "fileSize", attrs.FileSize),
 			SanitizeTerminalText(attrs.AppEventAssetType),
 			SanitizeTerminalText(formatAppMediaAssetState(attrs.AssetDeliveryState)),
 		})
@@ -69,7 +67,7 @@ func appEventVideoClipsRows(resp *AppEventVideoClipsResponse) ([]string, [][]str
 		rows = append(rows, []string{
 			SanitizeTerminalText(item.ID),
 			SanitizeTerminalText(attrs.FileName),
-			fmt.Sprintf("%d", attrs.FileSize),
+			attributeCell(item, "fileSize", attrs.FileSize),
 			SanitizeTerminalText(attrs.AppEventAssetType),
 			SanitizeTerminalText(formatAppMediaVideoState(attrs.VideoDeliveryState, attrs.AssetDeliveryState)),
 		})
