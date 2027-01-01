@@ -35,7 +35,7 @@ func newPerformanceDiagnosticsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("diagnostics list", flag.ExitOnError)
 
 	selector := builds.BindBuildSelector(d, fs, "Build ID to list diagnostics for")
-	diagnosticType := fs.String("diagnostic-type", "", "Diagnostic type filter (comma-separated: "+strings.Join(diagnosticSignatureTypeList(), ", ")+")")
+	diagnosticType := fs.String("diagnostic-type", "", "Filter by one diagnostic type ("+strings.Join(diagnosticSignatureTypeList(), ", ")+")")
 	fields := fs.String("fields", "", "Fields to return (comma-separated: "+strings.Join(diagnosticSignatureFieldList(), ", ")+")")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
@@ -293,6 +293,9 @@ func diagnosticSignatureTypeList() []string {
 func normalizeDiagnosticSignatureTypes(values []string) ([]string, error) {
 	if len(values) == 0 {
 		return nil, nil
+	}
+	if len(values) > 1 {
+		return nil, errors.New("--diagnostic-type accepts one type; leave it out for every type, or run a separate request for each type")
 	}
 	for _, value := range values {
 		if _, ok := diagnosticSignatureTypes[value]; !ok {
