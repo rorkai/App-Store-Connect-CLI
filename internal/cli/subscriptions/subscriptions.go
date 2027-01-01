@@ -823,7 +823,7 @@ func newSubscriptionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	familySharable := fs.Bool("family-sharable", false, "Enable Family Sharing (cannot be undone)")
 	marketSettings := shared.OnceCSVFlag(fs, "market-settings", "", "Markets (comma-separated): APP_STORE, APPLE_SCHOOL, APPLE_BUSINESS")
 	shared.ReplacingListFlags(fs, "market-settings")
-	multiSeatStatus := fs.String("multi-seat-status", "", "Multi-seat status: ENABLED, DISABLED (Apple default: ENABLED)")
+	multiSeatStatus := fs.String("multi-seat-status", "", "Multi-seat status: ENABLED, DISABLED (read the current value with asc subscriptions view --id SUB_ID --fields multiSeatStatus)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -1728,6 +1728,11 @@ Use --additional-price-tiers with a JSON array of {"minQuantity": 10,
 in ascending quantity order, starting at 2 or more seats. Tiers require UPFRONT
 prices. Use [] to select a single-tier price. Changing an existing volume price
 requires this file so its removal is explicit. This flag cannot combine with --force.
+
+While a subscription has additional tiers, App Store Connect on the web may not
+show or manage its prices, or un-preserve them. Removing every additional tier
+brings that back. App Store customers can hold at most 100 seats, so only Apple
+Business Manager and Apple School Manager purchases reach tiers above that.
 
 --plan-type MONTHLY sets a Monthly with 12-Month Commitment price. It cannot be
 combined with --force, USA, or Singapore, and it needs MONTHLY plan availability.`,
