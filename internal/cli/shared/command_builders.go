@@ -179,6 +179,13 @@ type PaginatedListCommandConfig struct {
 	// DirectIDWithNext keeps the direct ID allowed next to --next, for a flag
 	// that was the parent flag before the lookup existed.
 	DirectIDWithNext bool
+	// LookupFlag names a second flag, for callers without the parent ID.
+	// LookupParent then runs only for its value and returns the parent ID.
+	// LookupFlagUsage and LookupFlagType are its usage text and API resource
+	// type.
+	LookupFlag      string
+	LookupFlagUsage string
+	LookupFlagType  string
 
 	LimitMax int
 	// PaginateIgnoresLimit makes --paginate request LimitMax items per page
@@ -255,6 +262,11 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			nextConflicts = append(nextConflicts, config.DirectIDFlag)
 		}
 	}
+	lookupValue := new(string)
+	if config.LookupFlag != "" {
+		lookupValue = bindBuilderIDFlag(fs, config.LookupFlag, config.LookupFlagType, config.LookupFlagUsage)
+		nextConflicts = append(nextConflicts, config.LookupFlag)
+	}
 	limit := fs.Int("limit", 0, LimitFlagUsage(limitMax))
 	next := fs.String("next", "", NextFlagUsage)
 	paginate := fs.Bool("paginate", false, PaginateFlagUsage)
@@ -274,6 +286,9 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			parents := []string{"--" + parentFlagName}
 			if config.DirectIDFlag != "" {
 				parents = append(parents, "--"+config.DirectIDFlag)
+			}
+			if config.LookupFlag != "" {
+				parents = append(parents, "--"+config.LookupFlag)
 			}
 			constraints.Rules = append(constraints.Rules, ConstraintRule{Kind: "anyOf", Flags: append(parents, "--next")})
 		}
@@ -328,6 +343,11 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			}
 		}
 
+		lookupID := strings.TrimSpace(*lookupValue)
+		if lookupID != "" && FlagProvided(fs, parentFlagName) {
+			return WithDiagnostic(d.InvalidUsageErrorf("--%s and --%s are mutually exclusive", parentFlagName, config.LookupFlag), DiagnosticConflictingInput, "--"+config.LookupFlag)
+		}
+
 		resolvedParentID := ""
 		var parentSelector AppSelector
 		if config.LookupParentSelector != nil {
@@ -342,7 +362,11 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 		} else {
 			resolvedParentID = readBuilderFlag(d, *parentID, config.ResolveApp)
 		}
-		if !config.TopLevel && resolvedParentID == "" && directIDValue == "" && strings.TrimSpace(*next) == "" {
+		if !config.TopLevel && resolvedParentID == "" && directIDValue == "" && lookupID == "" && strings.TrimSpace(*next) == "" {
+			if config.LookupFlag != "" {
+				fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required (or pass --%s)\n", parentFlagName, config.LookupFlag)
+				return MissingRequiredUsageError("--" + parentFlagName)
+			}
 			if config.DirectIDFlag != "" && !config.ResolveApp {
 				return d.RequiredFlagError("--"+parentFlagName, fmt.Sprintf("--%s or --%s is required", parentFlagName, config.DirectIDFlag))
 			}
@@ -362,6 +386,12 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 
 		if directIDValue != "" {
 			resolvedParentID = directIDValue
+		} else if config.LookupFlag != "" {
+			if lookupID != "" {
+				if resolvedParentID, err = config.LookupParent(requestCtx, client, lookupID); err != nil {
+					return err
+				}
+			}
 		} else if config.LookupParentSelector != nil || config.LookupParent != nil {
 			lookedUpID := ""
 			if strings.TrimSpace(*next) == "" {
