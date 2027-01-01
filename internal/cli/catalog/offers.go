@@ -156,7 +156,8 @@ func matchingOffer(existing []existingOffer, want introductoryOffer, today strin
 		}
 		startMatches := want.StartDate != "" && a.StartDate == want.StartDate
 		if want.StartDate == "" {
-			startMatches = a.StartDate <= today && (a.EndDate == "" || a.EndDate > today)
+			// On its last day an offer only matches itself: a new one may start then.
+			startMatches = a.StartDate <= today && (a.EndDate == "" || a.EndDate > today || (a.EndDate == today && want.EndDate == today))
 		}
 		overlaps := (a.EndDate == "" || a.EndDate > start) && (want.EndDate == "" || a.StartDate == "" || want.EndDate > a.StartDate)
 		if !startMatches && !overlaps {
