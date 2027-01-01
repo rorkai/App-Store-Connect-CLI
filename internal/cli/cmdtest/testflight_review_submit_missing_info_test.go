@@ -170,9 +170,9 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			externalState: "BETA_REJECTED",
 			wantAdded: []string{
 				"\nTestFlight App Review rejected build build-1 (externalBuildState BETA_REJECTED), and a rejected build can no longer be used for external testing, so resubmitting it or editing TestFlight information does not help.",
-				"Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm",
+				"Read the rejection details in App Store Connect under App Review (they may also be in asc web review threads --app APP_ID, whose threads asc web review show --app APP_ID --thread-id THREAD_ID --plain-text prints), fix the cause, upload a new build with a higher build number, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm",
 			},
-			wantJSONHint: "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build with asc testflight review submit --build-id NEW_BUILD_ID --confirm.",
+			wantJSONHint: "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. Read the rejection details in App Store Connect under App Review (they may also be in asc web review threads --app APP_ID, whose threads asc web review show --app APP_ID --thread-id THREAD_ID --plain-text prints), fix the cause, upload a new build with a higher build number, and submit that build with asc testflight review submit --build-id NEW_BUILD_ID --confirm.",
 		},
 		{
 			name:       "version closed for beta review",

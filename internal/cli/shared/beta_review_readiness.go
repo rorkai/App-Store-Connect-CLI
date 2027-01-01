@@ -104,7 +104,7 @@ const (
 	betaReviewSubmissionLimitJSONHint JSONHint = betaReviewSubmissionLimit + " Wait until the oldest of those submissions is more than 24 hours old, then run asc testflight review submit --build-id BUILD_ID --confirm. See the submissions with asc testflight review submissions list --app APP_ID --paginate."
 
 	// RejectedBetaBuildNextStep says how to replace a build TestFlight App Review rejected.
-	RejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build"
+	RejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review (they may also be in asc web review threads --app APP_ID, whose threads asc web review show --app APP_ID --thread-id THREAD_ID --plain-text prints), fix the cause, upload a new build with a higher build number, and submit that build"
 
 	existingBetaReviewSubmissionJSONHint JSONHint = "The build already has a beta app review submission, so there is nothing to submit again. Check it with asc testflight review submissions list --build-id BUILD_ID."
 
