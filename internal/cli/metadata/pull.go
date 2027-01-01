@@ -668,9 +668,14 @@ func resolveVersionWithRetryCommand(ctx context.Context, d *shared.Deps, client 
 	if len(resp.Data) == 0 && !pageHasNext {
 		notFound := shared.NewErrorWithCause(fmt.Errorf("app store version not found for version %q", version), asc.ErrNotFound)
 		if retryCommand == nil {
-			return "", "", "", shared.WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, "", notFound)
+			notFound = shared.WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, "", notFound)
+		} else {
+			notFound = shared.WithAppStoreVersionNotFoundReadDiagnostics(ctx, client, appID, version, "", retryCommand, notFound)
 		}
-		return "", "", "", shared.WithAppStoreVersionNotFoundReadDiagnostics(ctx, client, appID, version, "", retryCommand, notFound)
+		if id, state, platform, ok := shared.ListedAppStoreVersion(notFound); ok {
+			return id, state, platform, nil
+		}
+		return "", "", "", notFound
 	}
 	if len(resp.Data) > 1 || pageHasNext {
 		ambiguous := shared.AmbiguousAppStoreVersionError(version, "", resp.Data, "--platform", versionIDFlag)

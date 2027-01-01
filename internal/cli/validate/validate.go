@@ -388,6 +388,9 @@ func resolveVersionID(ctx context.Context, client *asc.Client, appID, version, p
 			notFound = fmt.Errorf("app store version not found for version %q and platform %q", version, platform)
 		}
 		notFound = shared.WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, platform, notFound)
+		if id, _, _, ok := shared.ListedAppStoreVersion(notFound); ok {
+			return id, nil
+		}
 		return "", shared.WithDiagnostic(shared.NewValidationError(notFound), shared.DiagnosticResourceNotFound, "--version")
 	}
 	if len(resp.Data) > 1 || pageHasNext {

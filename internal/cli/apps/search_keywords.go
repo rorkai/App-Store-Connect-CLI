@@ -177,7 +177,11 @@ func resolveSearchKeywordsVersionID(ctx context.Context, client *asc.Client, app
 		if platform != "" {
 			notFound = fmt.Errorf("app store version not found for version %q and platform %q", version, platform)
 		}
-		return "", shared.WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, platform, notFound)
+		notFound = shared.WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, platform, notFound)
+		if id, _, _, ok := shared.ListedAppStoreVersion(notFound); ok {
+			return id, nil
+		}
+		return "", notFound
 	case 1:
 		return candidates[0].ID, nil
 	}

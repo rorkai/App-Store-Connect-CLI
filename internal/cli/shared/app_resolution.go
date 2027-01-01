@@ -90,10 +90,11 @@ func resolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, a
 			fmt.Errorf("app store version not found for version %q and platform %q", version, platform),
 			asc.ErrNotFound,
 		)
-		if retryCommand != nil {
-			return "", "", WithAppStoreVersionNotFoundReadDiagnostics(ctx, client, appID, version, platform, retryCommand, notFound)
+		notFound = withAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, platform, retryCommand, notFound)
+		if id, state, _, ok := ListedAppStoreVersion(notFound); ok {
+			return id, state, nil
 		}
-		return "", "", WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, platform, notFound)
+		return "", "", notFound
 	}
 	if len(resp.Data) > 1 {
 		return "", "", AmbiguousAppStoreVersionError(version, platform, resp.Data, "", versionIDFlag)

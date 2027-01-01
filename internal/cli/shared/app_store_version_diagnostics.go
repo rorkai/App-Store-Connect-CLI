@@ -135,7 +135,40 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 	} else {
 		lines = append(lines, fmt.Sprintf("Retry with one of the listed version strings, or create it: %s", versionsCreateCommand(safeAppID, safeVersion, safePlatform)))
 	}
-	return withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines))
+	result := withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines))
+	var exact []appStoreVersionDiagnosticRow
+	for _, row := range listing.Rows {
+		if row.exactReadTarget && row.ID != "" && row.VersionString == version && (platform == "" || row.Platform == platform) {
+			exact = append(exact, row)
+		}
+	}
+	if len(exact) == 1 {
+		// A list can lag behind a rename, so read the version itself.
+		if current, err := ResolveOwnedAppStoreVersionByID(ctx, client, appID, exact[0].ID, platform); err == nil && strings.TrimSpace(current.Attributes.VersionString) == version {
+			return &listedAppStoreVersionError{error: result, version: current}
+		}
+	}
+	return result
+}
+
+// listedAppStoreVersionError is a version that the filtered lookup did not
+// return although the app's version list has exactly one with that version
+// string and platform, as can happen right after it was created.
+type listedAppStoreVersionError struct {
+	error
+	version asc.Resource[asc.AppStoreVersionAttributes]
+}
+
+func (e *listedAppStoreVersionError) Unwrap() error { return e.error }
+
+// ListedAppStoreVersion returns the version that notFound's listing has under
+// the exact version string and platform the caller asked for.
+func ListedAppStoreVersion(notFound error) (id, state, platform string, ok bool) {
+	listed, ok := errors.AsType[*listedAppStoreVersionError](notFound)
+	if !ok {
+		return "", "", "", false
+	}
+	return listed.version.ID, asc.ResolveAppStoreVersionState(listed.version.Attributes), string(listed.version.Attributes.Platform), true
 }
 
 // appStoreVersionNotFoundJSONHint is the JSON error's fixed recovery for a
@@ -436,7 +469,7 @@ func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Clien
 	if err := ctx.Err(); err != nil {
 		return appStoreVersionDiagnosticListing{}, err
 	}
-	diagnosticCtx, cancel := context.WithTimeout(ctx, appStoreVersionDiagnosticBudget)
+	diagnosticCtx, cancel := context.WithTimeout(asc.WithNoRedirectReads(ctx), appStoreVersionDiagnosticBudget)
 	defer cancel()
 
 	opts := []asc.AppStoreVersionsOption{asc.Limit[asc.AppStoreVersionsOption](appStoreVersionDiagnosticPageLimit)}

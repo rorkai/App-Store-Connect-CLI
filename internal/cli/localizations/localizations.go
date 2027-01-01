@@ -616,10 +616,14 @@ func resolveLocalizationsVersionString(ctx context.Context, d *shared.Deps, clie
 		if platform != "" {
 			description += fmt.Sprintf(" and platform %q", platform)
 		}
-		return "", shared.WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, platform, shared.NewErrorWithCause(
+		notFound := shared.WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, platform, shared.NewErrorWithCause(
 			fmt.Errorf("app store version not found for %s", description),
 			asc.ErrNotFound,
 		))
+		if id, _, _, ok := shared.ListedAppStoreVersion(notFound); ok {
+			return id, nil
+		}
+		return "", notFound
 	}
 	if len(resp.Data) > 1 || pageHasNext {
 		ambiguous := shared.AmbiguousAppStoreVersionError(version, platform, resp.Data, "--platform", "--version")
