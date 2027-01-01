@@ -193,6 +193,7 @@ Examples:
 				if versionRequest, err = versionOptions.parse(d); err != nil {
 					return err
 				}
+				versionRequest.appSelector.ReplacesFiles = *overwrite
 				if outputFile != "" {
 					return d.InvalidUsageError("--output only applies to --id; pass a directory with --output-dir")
 				}

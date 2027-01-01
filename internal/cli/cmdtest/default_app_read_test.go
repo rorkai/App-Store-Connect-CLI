@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"cmp"
 	"net/http"
 	"strings"
 	"testing"
@@ -9,7 +10,8 @@ import (
 )
 
 // Catches a read of an explicitly named resource that the default app refuses,
-// redirects to another app, or filters, and an explicit --app that is not checked.
+// redirects to another app, or filters, an explicit --app that is not checked,
+// and a command that replaces the files of the default app with those of another.
 func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 	type stub struct {
 		matcher asctest.Matcher
@@ -20,10 +22,14 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 		asctest.GET("/v1/appStoreVersions/"+version, "include=app"),
 		`{"data":{"type":"appStoreVersions","id":"` + version + `","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"` + ownerApp + `"}}}}}`,
 	}
+	dir := t.TempDir()
 	for _, test := range []struct {
 		name string
 		args []string
-		// read answers the command with default app 100000001.
+		// defaultApp replaces 100000001 as the default app.
+		defaultApp string
+		// read answers the command with the default app; empty means that the
+		// command replaces local files and refuses another app's version.
 		read []stub
 		// refuse answers it with --app 100000001; empty skips that check.
 		refuse []stub
@@ -99,9 +105,40 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 			}},
 			want: "group-1",
 		},
+		{
+			name:       "review status of a default app name with a dot",
+			args:       []string{"review", "status"},
+			defaultApp: "Focus.app",
+			read: []stub{{
+				asctest.GET("/v1/apps", "filter[bundleId]=Focus.app", "limit=200"), `{"data":[]}`,
+			}, {
+				asctest.GET("/v1/apps", "filter[name]=Focus.app", "limit=200"),
+				`{"data":[{"type":"apps","id":"100000001","attributes":{"name":"Focus.app","bundleId":"com.example.focus"}}]}`,
+			}, {
+				asctest.GET("/v1/apps/100000001/appStoreVersions", "limit=200"), `{"data":[]}`,
+			}, {
+				asctest.GET("/v1/apps/100000001/reviewSubmissions", "limit=200"), `{"data":[]}`,
+			}},
+			want: `"appId":"100000001"`,
+		},
+		{
+			name:   "migrate export",
+			args:   []string{"migrate", "export", "--version-id", version, "--output-dir", dir},
+			refuse: []stub{versionOwner},
+		},
+		{
+			name:   "metadata pull with --force",
+			args:   []string{"metadata", "pull", "--version", version, "--dir", dir, "--force"},
+			refuse: []stub{versionOwner},
+		},
+		{
+			name:   "screenshots download with --overwrite",
+			args:   []string{"screenshots", "download", "--version-id", version, "--output-dir", dir, "--overwrite"},
+			refuse: []stub{versionOwner},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv("ASC_APP_ID", "100000001")
+			t.Setenv("ASC_APP_ID", cmp.Or(test.defaultApp, "100000001"))
 			run := func(stubs []stub, args ...string) (string, string, error) {
 				reg := asctest.NewRegistry(t)
 				for _, stub := range stubs {
@@ -109,8 +146,12 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 				}
 				return runRootWithDeps(t, stubClient(t, reg), append([]string{}, args...)...)
 			}
-			stdout, stderr, err := run(test.read, append(test.args, "--output", "json")...)
-			if err != nil || !strings.Contains(stdout, test.want) {
+			if len(test.read) == 0 {
+				want := `version "` + version + `" belongs to app "` + ownerApp + `", not "100000001"`
+				if _, _, err := run(test.refuse, test.args...); err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("default app: err=%v, want %s", err, want)
+				}
+			} else if stdout, stderr, err := run(test.read, append(test.args, "--output", "json")...); err != nil || !strings.Contains(stdout, test.want) {
 				t.Fatalf("default app: err=%v stdout=%q stderr=%q", err, stdout, stderr)
 			}
 			if len(test.refuse) == 0 {

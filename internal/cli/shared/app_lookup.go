@@ -235,17 +235,18 @@ func IsNumericAppID(value string) bool {
 
 // ForRead returns the app that a read checks its target against. The default
 // app from ASC_APP_ID or config only stands in for a missing --app, so it is
-// dropped when the call names a resource itself; an explicit --app is kept.
+// dropped when the call names a resource itself. An explicit --app is kept, and
+// so is the app of a command that can replace local files.
 func (s AppSelector) ForRead(resourceIDs ...string) AppSelector {
-	if s.Source == AppSelectorFromConfiguration && strings.TrimSpace(strings.Join(resourceIDs, "")) != "" {
+	if s.Source == AppSelectorFromConfiguration && !s.ReplacesFiles && strings.TrimSpace(strings.Join(resourceIDs, "")) != "" {
 		return AppSelector{}
 	}
 	return s
 }
 
 // ResolveAppStoreVersionForRead reads the version a read command names by ID
-// and returns it with its app. An explicit app must own the version; a default
-// app gives way to the one that does.
+// and returns it with its app. An app that ForRead keeps must own the version;
+// a default app otherwise gives way to the one that does.
 func ResolveAppStoreVersionForRead(ctx context.Context, client *asc.Client, appSelector AppSelector, versionID, platform string) (string, asc.Resource[asc.AppStoreVersionAttributes], error) {
 	var none asc.Resource[asc.AppStoreVersionAttributes]
 	if app := appSelector.ForRead(versionID); app.Value != "" {
