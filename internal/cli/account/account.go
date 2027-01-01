@@ -128,13 +128,13 @@ func authHealthCheck() accountCheck {
 		return accountCheck{
 			Name:    "authentication",
 			Status:  "fail",
-			Message: fmt.Sprintf("auth doctor found %d error(s)", report.Summary.Errors),
+			Message: fmt.Sprintf("auth doctor found %d error(s); run `%s auth doctor`", report.Summary.Errors, shared.NextCommandPrefix()),
 		}
 	case report.Summary.Warnings > 0:
 		return accountCheck{
 			Name:    "authentication",
 			Status:  "warn",
-			Message: fmt.Sprintf("auth doctor found %d warning(s)", report.Summary.Warnings),
+			Message: fmt.Sprintf("auth doctor found %d warning(s); run `%s auth doctor`", report.Summary.Warnings, shared.NextCommandPrefix()),
 		}
 	default:
 		return accountCheck{
@@ -282,13 +282,13 @@ func summarizeAccountChecks(checks []accountCheck) accountSummary {
 	}
 	if summary.WarningCount > 0 {
 		summary.Health = "yellow"
-		message := firstCheckMessageByStatus(checks, "warn")
-		if message == "" {
-			message = firstCheckMessageByStatus(checks, "unavailable")
+		var messages []string
+		for _, check := range checks {
+			if check.Status == "warn" || check.Status == "unavailable" {
+				messages = append(messages, check.Message)
+			}
 		}
-		if message != "" {
-			summary.NextAction = message
-		}
+		summary.NextAction = strings.Join(messages, "; also: ")
 	}
 
 	return summary

@@ -69,14 +69,17 @@ func TestSummarizeAccountChecks(t *testing.T) {
 	}
 
 	yellow := summarizeAccountChecks([]accountCheck{
-		{Name: "authentication", Status: "ok", Message: "ok"},
+		{Name: "authentication", Status: "warn", Message: "auth warning"},
 		{Name: "agreements", Status: "unavailable", Message: "not available"},
 	})
 	if yellow.Health != "yellow" {
 		t.Fatalf("expected yellow health, got %q", yellow.Health)
 	}
-	if yellow.WarningCount != 1 {
-		t.Fatalf("expected one warning, got %d", yellow.WarningCount)
+	if yellow.WarningCount != 2 {
+		t.Fatalf("expected two warnings, got %d", yellow.WarningCount)
+	}
+	if yellow.NextAction != "auth warning; also: not available" {
+		t.Fatalf("next action %q does not name every warning", yellow.NextAction)
 	}
 
 	green := summarizeAccountChecks([]accountCheck{
