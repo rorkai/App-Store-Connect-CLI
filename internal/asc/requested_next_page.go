@@ -32,7 +32,7 @@ func (e *OtherCollectionError) Error() string {
 // type, and commands read some of those through several paths, such as
 // /v1/builds and /v1/apps/ID/builds.
 var sharedCollectionNames = []string{
-	"automaticPrices", "betaTesterUsages", "customCodes", "equalizations", "images", "localizations",
+	"automaticPrices", "availableTerritories", "betaTesterUsages", "customCodes", "equalizations", "images", "localizations",
 	"manualPrices", "offerCodes", "oneTimeUseCodes", "pricePoints", "prices", "releases", "versions",
 }
 

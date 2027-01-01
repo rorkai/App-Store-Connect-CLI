@@ -20,6 +20,7 @@ func TestListsRefuseNextOfAnotherCollection(t *testing.T) {
 		{"builds list", "/v1/apps/123456789/betaGroups", "/v1/apps/ID/builds"},
 		{"iap list --legacy", "/v1/apps/123456789/inAppPurchasesV2", "/v1/apps/ID/inAppPurchases"},
 		{"subscriptions pricing prices list", "/v1/subscriptionOfferCodes/C1/prices", "/v1/subscriptions/ID/prices"},
+		{"iap pricing availabilities available-territories", "/v1/subscriptionAvailabilities/A1/availableTerritories", "/v1/inAppPurchaseAvailabilities/ID/availableTerritories"},
 		{"analytics reports list", "/v1/analyticsReportRequests//reports", "/v1/analyticsReportRequests/ID/reports"},
 		{"analytics segments list", "/v1/analyticsReports/R1/instances", "/v1/analyticsReportInstances/ID/segments"},
 		{"alternative-distribution packages versions list", "/v1/alternativeDistributionPackages", "/v1/alternativeDistributionPackages/ID/versions"},
@@ -60,7 +61,7 @@ func TestListsAcceptNextOfTheSameCollectionBelowAnotherPath(t *testing.T) {
 	}
 }
 
-func TestListComparesNextWithTheAppABundleIDNames(t *testing.T) {
+func TestListComparesNextWithTheSelectedAppOrBuild(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	app := `{"data":[{"type":"apps","id":"123456789","attributes":{"name":"One","bundleId":"com.example.one"}}]}`
 	for range 3 {
@@ -71,12 +72,13 @@ func TestListComparesNextWithTheAppABundleIDNames(t *testing.T) {
 	if _, stderr, code := runWithDeps(t, client, "accessibility", "list", "--app", "com.example.one", "--next", nextHost+"/v1/apps/123456789/accessibilityDeclarations?cursor=AQ"); code != cmd.ExitSuccess {
 		t.Fatalf("page of the same app: code=%d stderr=%q", code, stderr)
 	}
-	for _, test := range []struct{ command, next string }{
-		{"builds list", "/v1/builds?cursor=AQ&filter%5Bapp%5D=987654321"},
-		{"testflight testers list", "/v1/betaTesters?cursor=AQ&filter%5Bapps%5D=987654321"},
+	for _, test := range []struct{ command, next, want string }{
+		{"builds list --app com.example.one", "/v1/builds?cursor=AQ&filter%5Bapp%5D=987654321", `"987654321", not of --app "com.example.one"`},
+		{"testflight testers list --app com.example.one", "/v1/betaTesters?cursor=AQ&filter%5Bapps%5D=987654321", `"987654321", not of --app "com.example.one"`},
+		{"builds test-notes list --build-id B1", "/v1/betaBuildLocalizations?cursor=AQ&filter%5Bbuild%5D=B2", `"B2", not of --build-id "B1"`},
 	} {
-		stdout, stderr, code := runWithDeps(t, client, append(strings.Fields(test.command), "--app", "com.example.one", "--next", nextHost+test.next)...)
-		if want := `--next is a page of "987654321", not of --app "com.example.one"`; code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, want) {
+		stdout, stderr, code := runWithDeps(t, client, append(strings.Fields(test.command), "--next", nextHost+test.next)...)
+		if want := "--next is a page of " + test.want; code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, want) {
 			t.Fatalf("%s: code=%d stdout=%q stderr=%q, want %q", test.command, code, stdout, stderr, want)
 		}
 	}

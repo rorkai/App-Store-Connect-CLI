@@ -141,7 +141,8 @@ func nextOfAnotherCollection(ctx context.Context, d *Deps, cmd *ffcli.Command, e
 }
 
 // nextPageParentID returns the resource of resourceType that a links.next URL
-// lists, from /vN/<type>/<id>/... or, for an app, filter[app] or filter[apps].
+// lists, from /vN/<type>/<id>/... or from filter[app] or filter[apps] for an app
+// and filter[build] for a build. It returns "" when filter[build] names several.
 func nextPageParentID(next *url.URL, resourceType string) string {
 	if resourceType == "" {
 		return ""
@@ -158,6 +159,9 @@ func nextPageParentID(next *url.URL, resourceType string) string {
 	if resourceType == "apps" {
 		query := next.Query()
 		return strings.TrimSpace(cmp.Or(query.Get("filter[app]"), query.Get("filter[apps]")))
+	}
+	if builds := next.Query()["filter[build]"]; resourceType == "builds" && len(builds) == 1 && !strings.Contains(builds[0], ",") {
+		return strings.TrimSpace(builds[0])
 	}
 	return ""
 }
