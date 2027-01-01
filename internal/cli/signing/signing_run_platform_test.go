@@ -404,6 +404,67 @@ func TestRecoverSigningRunJournalRemovesCodesignProbeCrashResidue(t *testing.T) 
 	}
 }
 
+// An interrupted run of an older version with a relative TMPDIR left a journal
+// that stopped every later run.
+func TestRecoverSigningRunJournalWithRelativeTMPDIR(t *testing.T) {
+	stateDir, otherTMPDIR := t.TempDir(), t.TempDir()
+	t.Chdir(t.TempDir())
+	folder, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relativeDir := filepath.Join("tmp", "asc-signing-run.123")
+	if err := os.MkdirAll(relativeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	relativeKeychain := filepath.Join(relativeDir, "signing.keychain-db")
+
+	previousStateAnchor := signingRunStateAnchorFn
+	previousRemoveSearch := signingRunRecoveryRemoveSearchEntryFn
+	previousDeleteKeychain := signingRunRecoveryDeleteKeychainFn
+	t.Cleanup(func() {
+		signingRunStateAnchorFn = previousStateAnchor
+		signingRunRecoveryRemoveSearchEntryFn = previousRemoveSearch
+		signingRunRecoveryDeleteKeychainFn = previousDeleteKeychain
+	})
+	signingRunStateAnchorFn = func() (*signingRunStateAnchor, error) {
+		stateRoot, rootErr := rootfs.New(stateDir)
+		if rootErr != nil {
+			return nil, rootErr
+		}
+		return &signingRunStateAnchor{root: stateRoot, relative: "."}, nil
+	}
+	signingRunRecoveryRemoveSearchEntryFn = func(context.Context, string) error { return nil }
+	var deleted []string
+	signingRunRecoveryDeleteKeychainFn = func(_ context.Context, path string) error {
+		deleted = append(deleted, path)
+		return nil
+	}
+	if err := writeSigningRunJournal(signingRunJournal{SchemaVersion: 1, TempDir: "./" + relativeDir, KeychainPath: relativeKeychain}, false); err != nil {
+		t.Fatal(err)
+	}
+	journalPath := filepath.Join(stateDir, "journal.json")
+
+	t.Setenv("TMPDIR", otherTMPDIR)
+	err = recoverSigningRunJournal(context.Background())
+	if !errors.Is(err, ErrEphemeralRecoveryJournalInvalid) || !strings.Contains(err.Error(), "journal.json") || !strings.Contains(err.Error(), relativeKeychain) || len(deleted) != 0 {
+		t.Fatalf("recovery with another TMPDIR: error = %v, deleted = %q; want a refusal that names the journal and the keychain", err, deleted)
+	}
+
+	t.Setenv("TMPDIR", "./tmp")
+	if err := recoverSigningRunJournal(context.Background()); err != nil {
+		t.Fatalf("recover signing run: %v", err)
+	}
+	if want := []string{relativeKeychain, filepath.Join(folder, relativeKeychain)}; !slices.Equal(deleted, want) {
+		t.Fatalf("deleted keychains = %q, want %q", deleted, want)
+	}
+	for _, path := range []string{relativeDir, journalPath} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("stat %s: %v, want not exist", path, err)
+		}
+	}
+}
+
 func TestRecoverSigningRunJournalDistinguishesPartialWriteFromReplacement(t *testing.T) {
 	for _, test := range []struct {
 		name         string
