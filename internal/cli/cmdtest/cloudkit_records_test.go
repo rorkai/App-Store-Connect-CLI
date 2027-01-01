@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1559,12 +1560,6 @@ func TestCloudKitRecordsViewDownloadsAssets(t *testing.T) {
 func TestCloudKitRecordsViewKeepsAssetsOfRecordsThatShareAFile(t *testing.T) {
 	setupCloudKitUserToken(t)
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "Case"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "case")); err != nil {
-		t.Skip("this volume tells upper and lower case apart")
-	}
 	record := func(name string) string {
 		return `{"type":"existing","recordName":"` + name + `","record":{"recordName":"` + name + `","recordType":"Note","recordChangeTag":"t1","fields":{"cover":{"type":"assetType","value":{"downloadUrl":"https://` + ckAssetHost + `/` + name + `/${f}","fileChecksum":"AQ","size":4}}}}}`
 	}
@@ -1574,6 +1569,13 @@ func TestCloudKitRecordsViewKeepsAssetsOfRecordsThatShareAFile(t *testing.T) {
 	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Host != ckAssetHost {
 			return api.RoundTrip(req)
+		}
+		if req.URL.Path == "/note/cover" {
+			// A hard link gives both names one file on a volume that tells case apart.
+			err := errors.Join(os.MkdirAll(filepath.Join(dir, "note"), 0o755), os.Link(filepath.Join(dir, "Note", "cover.png"), filepath.Join(dir, "note", "cover.png")))
+			if err != nil && !errors.Is(err, os.ErrExist) {
+				t.Error(err)
+			}
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"image/png"}}, Body: io.NopCloser(strings.NewReader(req.URL.Path))}, nil
 	})
