@@ -404,8 +404,12 @@ func IsNetworkFailure(err error) bool {
 }
 
 // TimeoutHint names the setting that bounds the deadline err exceeded, or
-// returns "" when err is nil or already names its --timeout flag.
+// returns "" when err is nil or already names its --timeout flag. For a wait
+// that its token ended, it says how to get a new token instead.
 func TimeoutHint(err error) string {
+	if _, ok := errors.AsType[*shared.WaitTokenEndError](err); ok {
+		return bearerTokenHint
+	}
 	switch {
 	case err == nil, errors.Is(err, shared.ErrTimeoutFlagDeadline):
 		return ""
@@ -883,6 +887,9 @@ func conflictNextStep(path string, err error) string {
 }
 
 func JSONBearerTokenRecoveryHint(err error) string {
+	if _, ok := errors.AsType[*shared.WaitTokenEndError](err); ok {
+		return bearerTokenHint
+	}
 	if errors.Is(err, asc.ErrBearerTokenExpired) || errors.Is(err, asc.ErrInvalidBearerToken) || errors.Is(err, asc.ErrBearerTokenRenewal) {
 		return bearerTokenHint
 	}

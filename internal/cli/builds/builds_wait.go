@@ -137,8 +137,10 @@ Examples:
 				return fmt.Errorf("builds wait: %w", err)
 			}
 
-			requestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, *timeout)
+			timeoutCtx, cancel := shared.ContextWithTimeoutDuration(ctx, *timeout)
 			defer cancel()
+			requestCtx, cancelToken := shared.WaitWithinToken(timeoutCtx, d.IO.ErrOut, client)
+			defer cancelToken()
 
 			var buildResp *asc.BuildResponse
 			failureContext := shared.BuildProcessingFailureContext{
@@ -166,6 +168,10 @@ Examples:
 			if buildValue != "" {
 				timedOut.typedAppID, err = shared.ResolveAppIDWithExactLookup(requestCtx, client, *appID)
 				if err != nil {
+					if shared.WaitTokenEnd(requestCtx) != nil && errors.Is(err, context.DeadlineExceeded) {
+						timedOut.typedAppID = strings.TrimSpace(*appID)
+						return timedOut.processingTimeout(requestCtx, buildValue)
+					}
 					return fmt.Errorf("builds wait: %w", err)
 				}
 				err = timedOut.requireOwner(requestCtx, client, buildValue)
@@ -182,6 +188,10 @@ Examples:
 			} else {
 				lookupAppID, err := shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(*appID))
 				if err != nil {
+					if shared.WaitTokenEnd(requestCtx) != nil && errors.Is(err, context.DeadlineExceeded) {
+						timedOut.selector.AppID = resolvedAppID
+						return timedOut.discoveryTimeout(requestCtx)
+					}
 					return fmt.Errorf("builds wait: %w", err)
 				}
 				failureContext.AppID = lookupAppID
@@ -189,7 +199,7 @@ Examples:
 				if buildNumberValue != "" && normalizedPlatform == "" {
 					if normalizedPlatform, err = inferBuildPlatform(requestCtx, d, client, lookupAppID); err != nil {
 						if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-							return timedOut.discoveryTimeout()
+							return timedOut.discoveryTimeout(requestCtx)
 						}
 						return fmt.Errorf("builds wait: %w", err)
 					}
@@ -200,7 +210,7 @@ Examples:
 				buildResp, err = waitForBuildDiscovery(requestCtx, d, client, timedOut.selector, *pollInterval, &timedOut.observed)
 				if err != nil {
 					if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-						return timedOut.discoveryTimeout()
+						return timedOut.discoveryTimeout(requestCtx)
 					}
 					return fmt.Errorf("builds wait: %w", err)
 				}
@@ -217,7 +227,7 @@ Examples:
 				var uploaded *asc.BuildResponse
 				uploaded, err = waitForUploadedBuild(requestCtx, d, client, buildValue, *pollInterval, &timedOut.observed, err)
 				if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-					return timedOut.uploadTimeout(buildValue)
+					return timedOut.uploadTimeout(requestCtx, buildValue)
 				}
 				if err == nil {
 					waitBuildID = uploaded.Data.ID
@@ -235,7 +245,7 @@ Examples:
 			}
 			if err != nil {
 				if requestCtx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-					return timedOut.processingTimeout(waitBuildID)
+					return timedOut.processingTimeout(requestCtx, waitBuildID)
 				}
 				shared.PrintUploadWarnings(d.IO.ErrOut, timedOut.observed.uploadWarnings())
 				return fmt.Errorf("builds wait: %w", err)

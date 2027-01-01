@@ -23,6 +23,10 @@ const (
 
 const buildWaitTimeoutJSONHint = "The build was not ready when --timeout expired. Rerun the same asc builds wait command to keep waiting, selecting a build that was already found with --build-id BUILD_ID, or add --report-pending to print the pending state and its resumeCommand on stdout with exit code 7. If no build was found, it may still be uploading or processing, or be ruled out by --platform, --version or --since if you passed one: check asc builds uploads list --app APP_ID, and asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion --output json."
 
+const buildWaitTokenEndJSONHint = "The build was not ready when the token in ASC_BEARER_TOKEN ended. Set ASC_BEARER_TOKEN_COMMAND to a command that prints a new token, or set a new ASC_BEARER_TOKEN, and rerun the same asc builds wait command to keep waiting. Add --report-pending to print the pending state and its resumeCommand on stdout with exit code 7."
+
+const tokenEndJSONHint = "The token in ASC_BEARER_TOKEN ended before the wait did. Set ASC_BEARER_TOKEN_COMMAND to a command that prints a new token, or set a new ASC_BEARER_TOKEN, before you wait again."
+
 const buildWaitNothingVisibleState = "no build or build upload matching the selector is visible yet"
 
 // buildWaitNothingVisibleAdvice names what a wait that saw nothing cannot tell
@@ -66,13 +70,23 @@ type buildsWaitTimeout struct {
 	// typedAppID is the app of --app next to --build-id.
 	typedAppID string
 	observed   buildWaitObservation
+	// tokenEnd is set when the token ended the wait before --timeout did.
+	tokenEnd *shared.WaitTokenEndError
+}
+
+// stopped says that the wait on what ended, by its timeout or by its token.
+func (t *buildsWaitTimeout) stopped(ctx context.Context, what string) string {
+	if t.tokenEnd = shared.WaitTokenEnd(ctx); t.tokenEnd != nil {
+		return fmt.Sprintf("builds wait: stopped %s: %v", what, t.tokenEnd)
+	}
+	return fmt.Sprintf("builds wait: timed out %s after %s", what, t.timeout.Round(time.Second))
 }
 
 // requireOwner refuses a build outside the app of --app next to --build-id.
 func (t *buildsWaitTimeout) requireOwner(ctx context.Context, client *asc.Client, buildID string) error {
 	err := requireBuildOfApp(ctx, client, t.typedAppID, buildID)
 	if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-		return t.processingTimeout(buildID)
+		return t.processingTimeout(ctx, buildID)
 	}
 	if err != nil {
 		return fmt.Errorf("builds wait: %w", err)
@@ -81,8 +95,8 @@ func (t *buildsWaitTimeout) requireOwner(ctx context.Context, client *asc.Client
 }
 
 // discoveryTimeout reports a wait that never found a build for its selector.
-func (t *buildsWaitTimeout) discoveryTimeout() error {
-	prefix := fmt.Sprintf("builds wait: timed out resolving build selector after %s", t.timeout.Round(time.Second))
+func (t *buildsWaitTimeout) discoveryTimeout(ctx context.Context) error {
+	prefix := t.stopped(ctx, "resolving build selector")
 
 	upload := t.observed.upload
 	// A failed upload never becomes a build, so the wait cannot be resumed.
@@ -118,8 +132,8 @@ func (t *buildsWaitTimeout) discoveryTimeout() error {
 
 // uploadTimeout reports a wait on an ID that names no build, before a build
 // of the upload it may name was visible.
-func (t *buildsWaitTimeout) uploadTimeout(uploadID string) error {
-	prefix := fmt.Sprintf("builds wait: timed out waiting for the build of upload %s after %s", uploadID, t.timeout.Round(time.Second))
+func (t *buildsWaitTimeout) uploadTimeout(ctx context.Context, uploadID string) error {
+	prefix := t.stopped(ctx, "waiting for the build of upload "+uploadID)
 	upload := t.observed.upload
 	if failure := shared.BuildUploadFailureError(upload); failure != nil {
 		return fmt.Errorf("%s; %w", prefix, failure)
@@ -137,8 +151,8 @@ func (t *buildsWaitTimeout) uploadTimeout(uploadID string) error {
 // processingTimeout reports a wait whose build had not finished processing.
 // The resume command selects the build by ID so a newer upload cannot replace
 // it.
-func (t *buildsWaitTimeout) processingTimeout(buildID string) error {
-	prefix := fmt.Sprintf("builds wait: timed out waiting for build %s after %s", buildID, t.timeout.Round(time.Second))
+func (t *buildsWaitTimeout) processingTimeout(ctx context.Context, buildID string) error {
+	prefix := t.stopped(ctx, "waiting for build "+buildID)
 
 	result := t.newResult(buildWaitPhaseProcessing)
 	result.AppID = t.selector.AppID
@@ -176,6 +190,11 @@ func (t *buildsWaitTimeout) newResult(phase string) *asc.BuildWaitPendingResult 
 
 func (t *buildsWaitTimeout) finish(prefix, state string, result *asc.BuildWaitPendingResult, selectorFlags []buildsWaitResumeFlag) error {
 	result.Summary = buildWaitPendingSentence(state)
+	var jsonHint shared.JSONHint = buildWaitTimeoutJSONHint
+	if t.tokenEnd != nil {
+		result.Summary += " " + buildWaitPendingSentence(t.tokenEnd.Error())
+		jsonHint = buildWaitTokenEndJSONHint
+	}
 	result.UploadWarnings = t.observed.uploadWarnings()
 	shared.PrintUploadWarnings(t.d.IO.ErrOut, result.UploadWarnings)
 	resume, resumable := t.resumeCommand(selectorFlags)
@@ -189,7 +208,7 @@ func (t *buildsWaitTimeout) finish(prefix, state string, result *asc.BuildWaitPe
 			message += "; resume with: " + resume
 		}
 		return shared.WithDiagnostic(
-			shared.WithJSONRecoveryHint(shared.NewValidationError(errors.New(message+"; "+buildWaitReportPendingHint)), buildWaitTimeoutJSONHint),
+			shared.WithJSONRecoveryHint(shared.NewValidationError(errors.New(message+"; "+buildWaitReportPendingHint)), jsonHint),
 			shared.DiagnosticStateNotReady,
 			"",
 		)
@@ -210,9 +229,15 @@ func (t *buildsWaitTimeout) finish(prefix, state string, result *asc.BuildWaitPe
 	if result.Phase == buildWaitPhaseDiscovery && result.Upload == nil {
 		// Table and markdown output leave out the summary.
 		fmt.Fprintln(t.d.IO.ErrOut, result.Summary)
+	} else if t.tokenEnd != nil {
+		fmt.Fprintf(t.d.IO.ErrOut, "The wait stopped early: %v.\n", t.tokenEnd)
 	}
 	fmt.Fprintln(t.d.IO.ErrOut, notice)
-	return shared.NewPendingError("builds wait: " + notice)
+	pending := shared.NewPendingError("builds wait: " + notice)
+	if t.tokenEnd != nil {
+		return shared.WithJSONRecoveryHint(pending, tokenEndJSONHint)
+	}
+	return pending
 }
 
 // buildsWaitResumeFlag is one selector flag of a resume command.
