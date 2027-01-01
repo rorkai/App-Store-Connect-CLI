@@ -52,7 +52,7 @@ func IsSensitive(name string) bool {
 var (
 	secretSuffixes = []string{"_KEY", "_KEY_B64", "_TOKEN", "_PASSWORD", "_SECRET", "_PIN", "_SESSION", "_CSRF", "_WEBHOOK"}
 	// Secrets that asc reads and that child processes may need as well.
-	sharedSecrets = []string{"GITHUB_TOKEN", "GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
+	sharedSecrets = []string{"ASC_WEBHOOK_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
 )
 
 // IsSecret reports whether the value of a variable that asc reads is a secret

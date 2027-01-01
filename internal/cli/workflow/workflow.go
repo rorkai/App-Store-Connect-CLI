@@ -170,7 +170,8 @@ Do not pass KEY:VALUE params with --resume, except secrets that were params of
 the run.
 The run file keeps only the name of a param that is a secret asc reads, such as
 ASC_BEARER_TOKEN or ASC_PRIVATE_KEY. To resume, pass it again, export it, or use
---env-file.
+--env-file. A run file from an earlier version can still hold the value; passing
+the param again on a resume removes it.
 If a step declares "outputs", the command must emit JSON on stdout; for asc commands,
 usually pass --output json.
 stdout stays machine-parseable JSON even on failure; step and hook output streams to stderr.

@@ -411,7 +411,8 @@ could run with another account. If the environment had another value for the
 variable when the parameter was given, only the parameter is accepted. Key IDs, issuer IDs,
 and file paths are saved, so the key must belong to the saved key ID. A run file
 from an earlier version that still holds a secret resumes with it, unless the
-parameter is passed again.
+parameter is passed again. That removes the saved value, so the next resume needs the
+parameter as well.
 
 ## Bounded retry and timeout
 

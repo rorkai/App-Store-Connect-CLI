@@ -46,7 +46,7 @@ func TestIsSensitiveDistinguishesCredentialsFromOperatorEnv(t *testing.T) {
 	benign := []string{
 		"PATH", "HOME", "TMPDIR", "USER", "SHELL",
 		"ASC_OUTPUT", "ASC_PROFILE", "ASC_APP_ID", "ASC_TIMEOUT",
-		"ASC_RETRY_LOG", "ASC_DEBUG", "ASC_CONFIG_PATH",
+		"ASC_RETRY_LOG", "ASC_DEBUG", "ASC_CONFIG_PATH", "ASC_WEBHOOK_SECRET",
 	}
 	for _, key := range benign {
 		if IsSensitive(key) || IsSensitive(strings.ToLower(key)) {

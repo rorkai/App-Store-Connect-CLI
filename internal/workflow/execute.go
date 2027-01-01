@@ -356,6 +356,11 @@ func newRunner(def *Definition, opts RunOptions, result *RunResult) (*runner, er
 		if err := r.restoreSecretParams(state, given); err != nil {
 			return nil, markError(err, ErrResumeRejected)
 		}
+		if len(given) > 0 {
+			if err := saveRunState(runFile, *state); err != nil {
+				return nil, err
+			}
+		}
 		r.state = state
 		r.statePath = runFile
 		r.result.RunID = state.RunID
@@ -430,7 +435,9 @@ func (o RunOptions) shadowsInherited(name, value string) bool {
 // restoreSecretParams completes the parameters of a resumed run. A secret given
 // on the resume wins. One that is not in the run file is otherwise taken from
 // the environment, unless the run started with another value there. Without a
-// value the resume stops, because its steps could run with another account.
+// value the resume stops, because its steps could run with another account. A
+// given secret also takes the place of one that an earlier version saved, so
+// that the next resume does not go back to the saved one.
 func (r *runner) restoreSecretParams(state *persistedRunState, given map[string]string) error {
 	params := mergeEnv(r.opts.Params)
 	recorded := append(secretParams(state.Params), state.OmittedParams...)
@@ -441,7 +448,11 @@ func (r *runner) restoreSecretParams(state *persistedRunState, given map[string]
 		}
 		name := recorded[i]
 		params[name] = value
-		if slices.Contains(state.OmittedParams, name) && !slices.Contains(state.ShadowedParams, name) && r.opts.shadowsInherited(name, value) {
+		if _, saved := state.Params[name]; saved {
+			delete(state.Params, name)
+			state.OmittedParams = append(state.OmittedParams, name)
+		}
+		if !slices.Contains(state.ShadowedParams, name) && r.opts.shadowsInherited(name, value) {
 			state.ShadowedParams = append(state.ShadowedParams, name)
 		}
 	}

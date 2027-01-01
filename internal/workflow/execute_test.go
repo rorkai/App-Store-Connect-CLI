@@ -839,6 +839,7 @@ func TestRun_ResumeReusesOriginalParams(t *testing.T) {
 
 func TestRun_ResumeNeedsSecretParamAgain(t *testing.T) {
 	const token = "ASC_BEARER_TOKEN"
+	t.Setenv("ASC_WEBHOOK_SECRET", "hook")
 	fresh := map[string]string{token: "fresh"}
 	for name, tc := range map[string]struct {
 		atStart, fileEnv, params map[string]string
@@ -861,12 +862,12 @@ func TestRun_ResumeNeedsSecretParamAgain(t *testing.T) {
 			opts.WorkflowFile = workflowPath
 			opts.StateDir = filepath.Join(t.TempDir(), "runs")
 			opts.FileEnv = tc.atStart
-			opts.Params = map[string]string{token: "old", "ASC_KEY_ID": "ID"}
+			opts.Params = map[string]string{token: "old", "ASC_KEY_ID": "ID", "ASC_WEBHOOK_SECRET": "hook"}
 			first, err := Run(context.Background(), def, opts)
 			if err == nil || !first.Recoverable {
 				t.Fatalf("err = %v, result = %+v", err, first)
 			}
-			if saved := readFileOrEmpty(t, first.RunFile); strings.Contains(saved, `"old"`) || strings.Contains(saved, `"fresh"`) {
+			if saved := readFileOrEmpty(t, first.RunFile); strings.Contains(saved, `"old"`) || strings.Contains(saved, `"fresh"`) || strings.Contains(saved, `"hook"`) {
 				t.Errorf("run file holds a secret: %s", saved)
 			}
 
@@ -932,9 +933,20 @@ func TestRun_ResumeOfOlderRunFileWithSecret(t *testing.T) {
 			t.Fatalf("resume without a new value must use the saved one: %+v", result)
 		}
 	}
+	opts.Params = map[string]string{token: "newer"}
+	if result, _ := Run(context.Background(), def, opts); len(result.Steps) != 2 || result.Steps[1].Error != "exit status 9" {
+		t.Errorf("a new value must win over the saved one: %+v", result)
+	}
+	if saved := readFileOrEmpty(t, first.RunFile); strings.Contains(saved, `"old"`) {
+		t.Errorf("run file still holds the replaced secret: %s", saved)
+	}
+	opts.Params = nil
+	if _, err := Run(context.Background(), def, opts); !errors.Is(err, ErrResumeRejected) {
+		t.Errorf("err = %v, want the next resume to ask for the replaced secret", err)
+	}
 	opts.Params = map[string]string{token: "fresh"}
 	if _, err := Run(context.Background(), def, opts); err != nil {
-		t.Errorf("a new value must win over the saved one: %v", err)
+		t.Errorf("resume with the secret passed again: %v", err)
 	}
 }
 
