@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -421,20 +422,26 @@ func TestCatalogSubscriptionPricingPreservesAdditionalTiers(t *testing.T) {
 // about to end is not the open-ended price the manifest asks for.
 func TestCatalogReapplyKeepsInAppPurchasePriceInEffect(t *testing.T) {
 	for _, tc := range []struct {
-		name, startDate, endDate, other string
+		name, startDate, stored, endDate, other string
 	}{
 		{name: "starts today", startDate: "2026-10-02"},
 		{name: "started earlier", startDate: "2026-10-01"},
 		{name: "ends tomorrow", startDate: "2026-10-02", endDate: `,"endDate":"2026-10-03"`},
+		{name: "undated price ends tomorrow", endDate: `,"endDate":"2026-10-03"`},
+		{name: "scheduled price ends again", startDate: "2026-10-03", stored: "2026-10-03", endDate: `,"endDate":"2026-10-09"`},
 		{name: "another territory ends tomorrow", startDate: "2026-10-02", other: `,{"type":"inAppPurchasePrices","id":"price-2","attributes":{"startDate":null,"endDate":"2026-10-03"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"override"}}}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			stored := "null"
+			if tc.stored != "" {
+				stored = `"` + tc.stored + `"`
+			}
 			server := catalogServer(t, map[string]string{
 				"/v1/apps/app-1/subscriptionGroups":                       `{"data":[],"links":{}}`,
 				"/v1/apps/app-1/inAppPurchasesV2":                         `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"productId":"p","name":"Coins","inAppPurchaseType":"NON_CONSUMABLE"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
 				"/v2/inAppPurchases/iap-1/pricePoints":                    `{"data":[{"type":"inAppPurchasePricePoints","id":"price","attributes":{"customerPrice":"9.99"}}],"links":{}}`,
 				"/v2/inAppPurchases/iap-1/iapPriceSchedule":               `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}}}`,
-				"/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null` + tc.endDate + `},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"price"}}}}` + tc.other + `],"links":{}}`,
+				"/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":` + stored + tc.endDate + `},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"price"}}}}` + tc.other + `],"links":{}}`,
 			})
 			out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"inAppPurchases":[{"productId":"p","name":"Coins","type":"NON_CONSUMABLE","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"`+tc.startDate+`"}}]}`), "--output", "json")
 			if tc.endDate != "" || tc.other != "" {
@@ -464,6 +471,30 @@ func TestCatalogReapplySeesSupersededSubscriptionPrice(t *testing.T) {
 	out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "apply", "--app", "app-1", "--file", catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","pricing":{"baseTerritory":"USA","customerPrice":"9.99","startDate":"2026-10-02"}}]}`), "--output", "json")
 	if err == nil || out != "" || !strings.Contains(err.Error(), "multiple price periods") {
 		t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
+	}
+}
+
+// An undated offer that has ended is not the undated offer the manifest asks for.
+func TestCatalogPlanLeavesEndedOffer(t *testing.T) {
+	server := catalogServer(t, map[string]string{
+		"/v1/apps/app-1/subscriptionGroups":            `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Pro"}}],"links":{}}`,
+		"/v1/apps/app-1/inAppPurchasesV2":              `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`,
+		"/v1/subscriptionGroups/group-1/subscriptions": `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{}}`,
+		"/v1/subscriptions/sub-1/introductoryOffers":   `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-1","attributes":{"duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"startDate":null,"endDate":"2026-10-01"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`,
+	})
+	out, stderr, err := runPricingCurrentAt(t, server, catalogTestNow, "catalog", "plan", "--app", "app-1", "--file", catalogFile(t, `{"groups":[{"referenceName":"Pro"}],"subscriptions":[{"group":"Pro","productId":"p","name":"Monthly","subscriptionPeriod":"ONE_MONTH","introductoryOffers":[{"territory":"USA","offerMode":"FREE_TRIAL","duration":"ONE_WEEK","numberOfPeriods":1}]}]}`), "--output", "json")
+	var plan asc.CatalogResult
+	if decodeErr := json.Unmarshal([]byte(out), &plan); err != nil || decodeErr != nil || len(plan.Items) == 0 {
+		t.Fatalf("stdout=%s stderr=%s err=%v", out, stderr, err)
+	}
+	actions := []string{}
+	for _, item := range plan.Items {
+		if item.Kind == "introductoryOffer" {
+			actions = append(actions, item.Action)
+		}
+	}
+	if !slices.Equal(actions, []string{"create"}) {
+		t.Fatalf("offer actions=%v stdout=%s", actions, out)
 	}
 }
 
