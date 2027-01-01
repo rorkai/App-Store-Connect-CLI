@@ -43,9 +43,9 @@ Examples:
   asc subscriptions versions images upload --version-id "VERSION_ID" --file "./image.png"`,
 	},
 		newSubscriptionsVersionsCreateCommand(d),
-		newSubscriptionsVersionsListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionsListCommand(d)),
 		newSubscriptionsVersionsViewCommand(d),
-		newSubscriptionsVersionsLinksCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionsLinksCommand(d)),
 		newSubscriptionsVersionLocalizationsCommand(d),
 		newSubscriptionsVersionImagesCommand(d),
 	)
@@ -62,6 +62,9 @@ func newSubscriptionsVersionsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc subscriptions versions create --subscription-id \"SUBSCRIPTION_ID\"",
 		ShortHelp:  "Create a subscription version.",
 		LongHelp: `Create a subscription version.
+
+The version holds the localized name and description. Add them next:
+  asc subscriptions versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Monthly" --description "All features"
 
 Examples:
   asc subscriptions versions create --subscription-id "SUBSCRIPTION_ID"`,
@@ -161,7 +164,7 @@ Examples:
 				return fmt.Errorf("subscriptions versions list: %w", err)
 			}
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}
@@ -306,7 +309,7 @@ func newSubscriptionsVersionsLinksCommand(d *shared.Deps) *ffcli.Command {
 				return fmt.Errorf("subscriptions versions links: %w", err)
 			}
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}

@@ -336,7 +336,7 @@ func TestStoreKitInvalidValuesAreUsageErrors(t *testing.T) {
 		{
 			name:    "image size",
 			args:    []string{"storekit", "retention-messaging", "images", "upload", "--image-id", "11111111-1111-4111-8111-111111111111", "--file", "unused.png", "--image-size", "small", "--environment", "sandbox"},
-			wantErr: "--image-size must be one of: FULL_SIZE, BULLET_POINT",
+			wantErr: "--image-size must be one of: FULL_SIZE, UNIVERSAL_ASSET, BULLET_POINT",
 		},
 		{
 			name:    "endpoint URL",

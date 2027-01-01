@@ -55,8 +55,9 @@ before any App Store Connect mutation happens, including hidden images,
 unreadable assets, unsupported dimensions, images whose encoded format
 contradicts their file extension, PNG alpha channels or transparency,
 duplicate decoded pixels, and more than 10 screenshots for one set. In a directory, the .png, .jpg, and .jpeg files are
-the screenshots; other files, such as the HTML a mockup was rendered from or
-.DS_Store, are reported as skipped warnings.
+the screenshots; other files, such as .DS_Store, are reported as skipped
+warnings. A source with the name of a screenshot, such as 01-home.html beside
+01-home.png, is left out without a warning.
 
 --expect fails the check when the number of screenshots is different.
 

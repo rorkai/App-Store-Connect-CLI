@@ -107,6 +107,10 @@ Examples:
 			}
 			selectedIncludes = appendIncludeForFields(selectedIncludes, selectedSubscriptionFields, "subscription")
 			selectedIncludes = appendIncludeForFields(selectedIncludes, selectedPricePointFields, "subscriptionPricePoint")
+			if format := shared.NormalizeOutputFormat(*output.Output); (format == "table" || format == "markdown") && strings.TrimSpace(*next) == "" && !slices.Contains(selectedIncludes, "territory") {
+				// The table has a Territory column.
+				selectedIncludes = append(selectedIncludes, "territory")
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -114,7 +118,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}
@@ -209,7 +213,7 @@ Examples:
 				return fmt.Errorf("subscriptions introductory-offers view: %w", err)
 			}
 
-			subID, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, subID)
+			subID, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, subID)
 			if err != nil {
 				return err
 			}

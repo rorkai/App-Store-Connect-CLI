@@ -24,6 +24,7 @@ type IAPInput struct {
 type IAPReport struct {
 	AppID    string        `json:"appId"`
 	IAPCount int           `json:"iapCount,omitempty"`
+	Valid    bool          `json:"valid"`
 	Summary  Summary       `json:"summary"`
 	Checks   []CheckResult `json:"checks"`
 	Strict   bool          `json:"strict,omitempty"`
@@ -41,6 +42,7 @@ func ValidateIAP(input IAPInput, strict bool) IAPReport {
 	return IAPReport{
 		AppID:    strings.TrimSpace(input.AppID),
 		IAPCount: len(input.IAPs),
+		Valid:    summary.Blocking == 0,
 		Summary:  summary,
 		Checks:   checks,
 		Strict:   strict,

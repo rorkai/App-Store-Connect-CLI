@@ -58,6 +58,10 @@ type iapScheduledChange struct {
 	FromPricePoint string `json:"fromPricePoint,omitempty"`
 	ToPricePoint   string `json:"toPricePoint"`
 	EffectiveDate  string `json:"effectiveDate"`
+	// FromPrice and ToPrice are set where the territory's amounts were read for
+	// the current price.
+	FromPrice *iapMoney `json:"fromPrice,omitempty"`
+	ToPrice   *iapMoney `json:"toPrice,omitempty"`
 }
 
 type iapPriceEntry = shared.SchedulePriceEntry
@@ -112,7 +116,7 @@ Examples:
 
 			var iaps []asc.Resource[asc.InAppPurchaseV2Attributes]
 			if requestedIAPID != "" {
-				requestedIAPID, err = resolveIAPLookupIDWithTimeout(ctx, d, client, requestedAppID, requestedIAPID)
+				requestedIAPID, err = resolveIAPReadIDWithTimeout(ctx, d, client, requestedAppID, requestedIAPID)
 				if err != nil {
 					return err
 				}
@@ -320,21 +324,25 @@ func resolveIAPPriceSummary(
 	var priceErr error
 	currentPrice := (*iapMoney)(nil)
 	estimatedProceeds := (*iapMoney)(nil)
+	amounts := []map[string]iapPricePointValue{points.values}
+	currency := ""
 	if hasCurrent && targetTerritory != "" {
 		// The full schedule reads usually carry the price point already.
 		value := points.values[currentEntry.PricePointID]
-		currency := cmp.Or(points.currency, territoryCurrencies[targetTerritory])
+		currency = cmp.Or(points.currency, territoryCurrencies[targetTerritory])
 		if value.CustomerPrice == "" || value.Proceeds == "" || currency == "" {
 			catalogValues, catalogCurrency, err := fetchIAPPricePointValues(ctx, client, iap.ID, targetTerritory)
 			if err != nil {
 				return iapPriceSummary{}, err
 			}
+			amounts = append(amounts, catalogValues)
 			value = value.or(catalogValues[currentEntry.PricePointID])
 			currency = cmp.Or(currency, catalogCurrency)
 		}
 		var readErr error
 		if value.CustomerPrice == "" || value.Proceeds == "" {
 			fallbackValues, fallbackCurrency, fallbackErr := fetchManualSchedulePricePointValues(ctx, client, scheduleResp.Data.ID, targetTerritory)
+			amounts = append(amounts, fallbackValues)
 			value = value.or(fallbackValues[currentEntry.PricePointID])
 			currency = cmp.Or(currency, fallbackCurrency)
 			readErr = fallbackErr
@@ -358,6 +366,14 @@ func resolveIAPPriceSummary(
 		}
 	}
 
+	changes := buildScheduledChanges(entries, now, territoryFilter)
+	for i := range changes {
+		if changes[i].Territory == targetTerritory && currency != "" {
+			changes[i].FromPrice = knownIAPPrice(amounts, changes[i].FromPricePoint, currency)
+			changes[i].ToPrice = knownIAPPrice(amounts, changes[i].ToPricePoint, currency)
+		}
+	}
+
 	return iapPriceSummary{
 		ID:                iap.ID,
 		Name:              iap.Attributes.Name,
@@ -366,7 +382,7 @@ func resolveIAPPriceSummary(
 		BaseTerritory:     baseTerritoryID,
 		CurrentPrice:      currentPrice,
 		EstimatedProceeds: estimatedProceeds,
-		ScheduledChanges:  buildScheduledChanges(entries, now, territoryFilter),
+		ScheduledChanges:  changes,
 		priceErr:          priceErr,
 		unreadable:        unreadableIAPPricesError(unreadable),
 		incomplete:        unreadableIAPPricesError(pending),
@@ -850,6 +866,15 @@ func scheduleEntriesRequireFullFetch(entries []iapPriceEntry) bool {
 	}
 
 	return manualCount >= maxIncludedScheduleLimit || automaticCount >= maxIncludedScheduleLimit
+}
+
+func knownIAPPrice(amounts []map[string]iapPricePointValue, pricePointID, currency string) *iapMoney {
+	for _, values := range amounts {
+		if amount := values[pricePointID].CustomerPrice; amount != "" {
+			return &iapMoney{Amount: amount, Currency: currency}
+		}
+	}
+	return nil
 }
 
 func buildScheduledChanges(entries []iapPriceEntry, now time.Time, territoryFilter string) []iapScheduledChange {

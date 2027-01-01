@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"bufio"
 	"bytes"
 	"compress/flate"
 	"compress/gzip"
@@ -136,11 +137,30 @@ func (d *Deps) DownloadReport(ctx context.Context, fetch func(context.Context) (
 	}
 	defer download.Body.Close()
 
-	size, err := write(download.Body)
+	body, err := RequireReportBody(download.Body)
+	if err != nil {
+		return 0, WithDownloadTimeoutHint(ctx, requestCtx, fmt.Errorf("failed to download report: %w", err))
+	}
+	size, err := write(body)
 	if err != nil {
 		return 0, WithDownloadTimeoutHint(ctx, requestCtx, MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", err)))
 	}
 	return size, nil
+}
+
+// RequireReportBody returns a reader of the whole body, or an error when a
+// successful answer holds no report: an empty file would pass for one.
+func RequireReportBody(body io.Reader) (io.Reader, error) {
+	reader := bufio.NewReader(body)
+	if _, err := reader.Peek(1); err != nil {
+		if !errors.Is(err, io.EOF) {
+			return nil, MarkDownloadDeadline(err)
+		}
+		return nil, WithDiagnostic(NewValidationError(errors.New("empty report from App Store Connect; no file was saved")), DiagnosticFileInvalidFormat, "")
+	}
+	// Hide WriteTo: it reads on from body and drops an error that came with the
+	// first bytes, so a partial report would pass for a whole one.
+	return struct{ io.Reader }{reader}, nil
 }
 
 // WriteReportToFile is d.WriteStreamToFile for a downloaded report whose path

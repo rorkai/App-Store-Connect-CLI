@@ -254,7 +254,7 @@ func TestPreOrdersUpdateCommand_AvailableAlone(t *testing.T) {
 	d, stdout, stderr := newTestDeps(failingTransportClient(t))
 	cmd := newPreOrdersUpdateCommand(d)
 
-	if err := cmd.FlagSet.Parse([]string{"--territory-availability", "ta-1", "--available", "false"}); err != nil {
+	if err := cmd.FlagSet.Parse([]string{"--territory-availability", "ta-1", "--available", "true"}); err != nil {
 		t.Fatalf("failed to parse flags: %v", err)
 	}
 

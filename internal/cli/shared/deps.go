@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +66,9 @@ type Deps struct {
 	// typedFlagValues holds the @env:, @file: and @@ text typed for each flag
 	// whose value was resolved before parsing.
 	typedFlagValues map[*flag.Flag]string
+
+	// typedLimit is the --limit typed for the command that runs, or 0.
+	typedLimit int
 }
 
 // DefaultDeps returns the dependencies of a normal run: the shared client
@@ -280,6 +284,19 @@ func (d *Deps) BindOutputFlags(fs *flag.FlagSet) OutputFlags {
 	return output
 }
 
+// limitTypedIn returns the --limit typed for a command, or 0.
+func limitTypedIn(fs *flag.FlagSet) int {
+	limit := 0
+	if fs != nil {
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "limit" {
+				limit, _ = strconv.Atoi(f.Value.String())
+			}
+		})
+	}
+	return limit
+}
+
 // DefaultOutputFormat returns the default output format for CLI commands.
 // It checks ASC_DEFAULT_OUTPUT first and reports an invalid value to d's stderr.
 // When unset, an interactive stdout defaults to table output while CI and
@@ -292,20 +309,32 @@ func (d *Deps) DefaultOutputFormat() string {
 // PrintOutput writes data to d's stdout in the given format, and the notice
 // that more pages exist to d's stderr.
 func (d *Deps) PrintOutput(data any, format string, pretty bool) error {
-	return printOutputTo(d.IO.Out, d.IO.ErrOut, data, format, pretty)
+	if err := printOutputTo(d.IO.Out, d.IO.ErrOut, data, format, pretty); err != nil {
+		return err
+	}
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit)
+	return nil
 }
 
 // PrintOutputWithRenderers writes data as JSON to d's stdout, or calls the
 // table or markdown renderer for those formats, then writes the more-pages
 // notice to d's stderr. The renderers must write to d.IO.Out themselves.
 func (d *Deps) PrintOutputWithRenderers(data any, format string, pretty bool, tableRenderer, markdownRenderer func() error) error {
-	return printOutputWithRenderersTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, tableRenderer, markdownRenderer)
+	if err := printOutputWithRenderersTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, tableRenderer, markdownRenderer); err != nil {
+		return err
+	}
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit)
+	return nil
 }
 
 // PrintOutputRows prints data to d's stdout as JSON, or as one table of
 // headers and rows.
 func (d *Deps) PrintOutputRows(data any, format string, pretty bool, headers []string, rows [][]string) error {
-	return printOutputRowsTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, headers, rows)
+	if err := printOutputRowsTo(d.IO.Out, d.IO.ErrOut, data, format, pretty, headers, rows); err != nil {
+		return err
+	}
+	warnMorePages(d.IO.ErrOut, data, d.typedLimit)
+	return nil
 }
 
 // RenderSection renders a titled section as markdown or table output on d's
@@ -418,6 +447,15 @@ func (d *Deps) RequiredFlag(name string) error {
 // stderr.
 func (d *Deps) RequiredFlagError(name, message string) error {
 	return requiredFlagErrorTo(d.IO.ErrOut, name, message)
+}
+
+// ConfirmWithoutSubmitError reports --confirm on a command where it only
+// confirms --submit. next says how to go on; a dry run needs no --confirm.
+func (d *Deps) ConfirmWithoutSubmitError(dryRun bool, next JSONHint) error {
+	if dryRun {
+		next = "Leave out --confirm: a --dry-run needs none."
+	}
+	return WithDiagnostic(WithJSONRecoveryHint(d.InvalidUsageError("--confirm requires --submit. "+string(next)), next), DiagnosticInvalidInput, "--confirm")
 }
 
 // UpdateFlagRequired reports an update command run without any of its update

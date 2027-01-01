@@ -123,7 +123,7 @@ func TestRunVersionsCreateConflictJSONHintFollowsVersionState(t *testing.T) {
 			createBody:   versionsCreateBlocked409,
 			listStatus:   http.StatusOK,
 			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-live","attributes":{"versionString":"1.0.0","platform":"IOS","appStoreState":"READY_FOR_SALE"}}]}`,
-			wantJSONHint: "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID.",
+			wantJSONHint: "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID. An expired or unaccepted agreement may also cause this: asc web business agreements list.",
 		},
 		{
 			name:         "listing read fails",

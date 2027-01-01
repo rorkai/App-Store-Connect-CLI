@@ -183,6 +183,16 @@ func (c *Client) GetGroupMembers(ctx context.Context, groupID string, limit int,
 	return c.getJSON(ctx, path, values)
 }
 
+// GetSeatInfo calls Get Seat Info, which reads the seat counts and active seat
+// claims of a group subscription that uses developer-hosted invitations.
+func (c *Client) GetSeatInfo(ctx context.Context, originalTransactionID string) (json.RawMessage, error) {
+	path, err := pathWithID("groups/v1/transactions/", "original transaction ID", originalTransactionID)
+	if err != nil {
+		return nil, err
+	}
+	return c.getJSON(ctx, path+"/seats", nil)
+}
+
 func pathWithID(prefix, label, id string) (string, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {

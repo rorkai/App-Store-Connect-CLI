@@ -52,7 +52,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("%s: %w", introductoryOffersSummaryCommandName, err)
 			}
-			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+			id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
 			}

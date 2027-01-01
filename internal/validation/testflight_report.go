@@ -31,6 +31,7 @@ func ValidateTestFlight(input TestFlightInput, strict bool) TestFlightReport {
 		AppID:        input.AppID,
 		BuildID:      input.BuildID,
 		BuildVersion: buildVersion,
+		Valid:        summary.Blocking == 0,
 		Summary:      summary,
 		Checks:       checks,
 		Strict:       strict,
@@ -167,9 +168,8 @@ func missingBetaReviewDetailsField(field string, resourceID string) CheckResult 
 func betaWhatsNewChecks(build *Build, primaryLocale string, localizations []BetaBuildLocalization) []CheckResult {
 	primaryLocale = strings.TrimSpace(primaryLocale)
 
-	// Conservative requiredness: ensure at least one localization has "What to Test"
-	// populated. We avoid enforcing per-locale completeness, since some apps only
-	// ship TestFlight notes in a single language.
+	// App Store Connect accepts a build without "What to Test", so missing notes
+	// only warn. One language is enough, since some apps write notes in one only.
 	for _, loc := range localizations {
 		if strings.TrimSpace(loc.WhatsNew) != "" {
 			return nil
@@ -183,7 +183,7 @@ func betaWhatsNewChecks(build *Build, primaryLocale string, localizations []Beta
 
 	check := CheckResult{
 		ID:          "testflight.whats_new.missing",
-		Severity:    SeverityError,
+		Severity:    SeverityWarning,
 		Field:       "whatsNew",
 		Locale:      primaryLocale,
 		Message:     message,

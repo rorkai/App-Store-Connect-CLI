@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -192,13 +193,6 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 			wantCheck: "testflight.review_details.missing",
 		},
 		{
-			name: "whats new missing",
-			mutate: func(f *validateTestFlightFixture) {
-				f.buildLocs = `{"data":[{"type":"betaBuildLocalizations","id":"bbl-1","attributes":{"locale":"en-US","whatsNew":""}}]}`
-			},
-			wantCheck: "testflight.whats_new.missing",
-		},
-		{
 			name:      "build app mismatch",
 			mutate:    func(f *validateTestFlightFixture) { f.buildApp = `{"data":{"type":"apps","id":"app-2"}}` },
 			wantCheck: "testflight.build.app_mismatch",
@@ -229,6 +223,27 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 			}
 			if test.wantFix != "" && (check.Resolution == nil || !slices.Equal(check.Resolution.Commands, []string{test.wantFix}) || !strings.Contains(check.Remediation, test.wantFix)) {
 				t.Fatalf("check = %+v, want fix %s", check, test.wantFix)
+			}
+		})
+	}
+}
+
+func TestValidateTestFlightWarnsAboutMissingNotes(t *testing.T) {
+	for _, strict := range []bool{false, true} {
+		t.Run(fmt.Sprintf("strict=%t", strict), func(t *testing.T) {
+			fixture := validValidateTestFlightFixture()
+			fixture.buildLocs = `{"data":[{"type":"betaBuildLocalizations","id":"bbl-1","attributes":{"locale":"en-US","whatsNew":""}}]}`
+			client := newValidateTestFlightClient(t, fixture)
+			stdout, _, runErr := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "testflight", "--app", "app-1", "--build-id", "build-1", fmt.Sprintf("--strict=%t", strict))
+			if (runErr != nil) != strict {
+				t.Fatalf("strict=%t, err=%v", strict, runErr)
+			}
+			var report validation.TestFlightReport
+			if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+				t.Fatalf("failed to parse JSON output: %v", err)
+			}
+			if check, ok := findCheck(report.Checks, "testflight.whats_new.missing"); !ok || check.Severity != validation.SeverityWarning {
+				t.Fatalf("expected a missing notes warning, got %+v", report.Checks)
 			}
 		})
 	}
@@ -289,6 +304,9 @@ func TestValidateTestFlightMissingProcessingStateBlocksStrictOnly(t *testing.T) 
 		var report validation.TestFlightReport
 		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 			t.Fatalf("failed to parse JSON output: %v", err)
+		}
+		if report.Valid == strict {
+			t.Fatalf("strict %v: valid = %v", strict, report.Valid)
 		}
 		check, ok := findCheck(report.Checks, "testflight.build.processing_state_unverified")
 		if !ok || check.Severity != validation.SeverityWarning {

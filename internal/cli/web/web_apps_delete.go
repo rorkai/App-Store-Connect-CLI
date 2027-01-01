@@ -216,6 +216,22 @@ func webAppDeleteRefusal(err error, code shared.DiagnosticCode) error {
 	return shared.WithDiagnostic(shared.NewValidationError(err), code, "--app")
 }
 
+// webAppDeleteReviewStateRefusal refuses an app in a review state that blocks
+// its removal and names what can change that state, if anything asc does can.
+func webAppDeleteReviewStateRefusal(appID, subject, state string) error {
+	err := fmt.Errorf("web apps delete failed: app %q %s in %s; Apple does not allow removal while an app is Ready for Review, Waiting for Review, In Review, Metadata Rejected, or Rejected", appID, subject, state)
+	var hint shared.JSONHint
+	switch state {
+	case "READY_FOR_REVIEW":
+		hint = `The version is in a review submission that was not sent. Find it with asc review submissions-list --app "APP_ID" --state READY_FOR_REVIEW --paginate and its items with asc review items list --submission "SUBMISSION_ID" --include appStoreVersion --paginate --output json. Take out the item that holds the version, by its data[].id, with asc review items remove --id "ITEM_ID" --confirm. Then check again with --dry-run.`
+	case "WAITING_FOR_REVIEW", "IN_REVIEW":
+		hint = `Find the review submission of the version with asc review submissions-list --app "APP_ID" --state WAITING_FOR_REVIEW,IN_REVIEW --include appStoreVersionForReview --paginate --output json, and see what else it holds with asc review items list --submission "SUBMISSION_ID" --paginate --output table. asc review submissions-cancel --id "SUBMISSION_ID" --confirm --wait withdraws all of its items from review. Then check again with --dry-run.`
+	default:
+		hint = "Canceling or replacing the review submission does not change this state."
+	}
+	return webAppDeleteRefusal(shared.WithRecoveryTemplate(err, hint, "APP_ID", appID), shared.DiagnosticStateNotReady)
+}
+
 // webAppDeleteUnconfirmable marks an Apple response that omits or mistypes a
 // field the removal check reads as a failed request, not a CLI defect.
 func webAppDeleteUnconfirmable(err error) error {
@@ -270,12 +286,12 @@ func validateWebAppDeleteRemovalState(state *webcore.AppRemovalState) error {
 	}
 	status := strings.ToUpper(strings.TrimSpace(state.AppStoreLegacyStatus))
 	if _, blocked := appRemovalBlockedStates[status]; blocked {
-		return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q is in %s; Apple does not allow removal while an app is Ready for Review, Waiting for Review, In Review, Metadata Rejected, or Rejected", state.ID, status), shared.DiagnosticStateNotReady)
+		return webAppDeleteReviewStateRefusal(state.ID, "is", status)
 	}
 	for _, versionState := range state.VersionStates {
 		normalized := strings.ToUpper(strings.TrimSpace(versionState))
 		if _, blocked := appRemovalBlockedStates[normalized]; blocked {
-			return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q has a version in %s; Apple does not allow removal while an app is Ready for Review, Waiting for Review, In Review, Metadata Rejected, or Rejected", state.ID, normalized), shared.DiagnosticStateNotReady)
+			return webAppDeleteReviewStateRefusal(state.ID, "has a version", normalized)
 		}
 	}
 	if !state.DisplayableVersionsLoaded {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -193,6 +194,14 @@ func TestResolvePricePointByPrice_NotFound(t *testing.T) {
 	}
 
 	_, err := ResolvePricePointByPrice(tiers, "999.99")
+	assertUnmatchedPriceSelection(t, err, "--price")
+	if !strings.HasSuffix(err.Error(), "; closest prices: 0.99") {
+		t.Fatalf("error = %v, want the closest price", err)
+	}
+
+	// 1.499 can mean 1,499 and must not set 1.50.
+	tiers = append(tiers, TierEntry{Tier: 2, PricePointID: "pp-2", CustomerPrice: "1.50"})
+	_, err = ResolvePricePointByPrice(tiers, "1.499")
 	assertUnmatchedPriceSelection(t, err, "--price")
 }
 

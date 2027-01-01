@@ -291,7 +291,7 @@ Read the current value with `asc versions list --app "APP_ID" --paginate --outpu
 
 ### `asc versions delete`
 
-Delete an app store version (only versions in PREPARE\_FOR\_SUBMISSION state).
+Delete an app store version. App Store Connect may delete only an editable version of a platform that never had a build.
 
 <ParamField path="--version-id" type="string" required>
   App Store version ID

@@ -105,7 +105,7 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			name:     "wait build-id with since",
 			args:     []string{"builds", "wait", "--build-id", "build-1", "--since", "2026-03-02T18:00:00Z"},
 			wantExit: rootcmd.ExitUsage,
-			wantErr:  "Error: --build-id is mutually exclusive with app-scoped selectors (--app, --latest, --version, --build-number, --platform, --since)",
+			wantErr:  "Error: --build-id is mutually exclusive with app-scoped selectors (--latest, --version, --build-number, --platform, --since)",
 		},
 		{
 			name:     "list invalid platform",

@@ -442,6 +442,23 @@ func validateSigningRunJournalProfile(profile signingRunJournalProfile) error {
 	return fmt.Errorf("profile path is outside an Xcode provisioning profile directory")
 }
 
+// signingRunPIDVariable tells the child command of a signing run which process
+// holds the lock.
+const signingRunPIDVariable = "ASC_SIGNING_RUN_PID"
+
+var errNestedSigningRun = errors.New("this command runs inside another signing run, which holds the signing environment until its child command ends; run it outside that child command")
+
+// insideSigningRun reports whether an enclosing signing run is still alive. It
+// waits for its child, so waiting for its lock here would never end.
+func insideSigningRun() bool {
+	pid, err := strconv.Atoi(os.Getenv(signingRunPIDVariable))
+	if err != nil || pid <= 1 {
+		return false
+	}
+	err = syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
 func acquireSigningRunLock(ctx context.Context, after func(time.Duration) <-chan time.Time) (func() error, error) {
 	anchor, err := signingRunStateAnchorFn()
 	if err != nil {
@@ -489,6 +506,11 @@ func acquireSigningRunLock(ctx context.Context, after func(time.Duration) <-chan
 			_ = file.Close()
 			_ = anchor.root.Close()
 			return nil, err
+		}
+		if insideSigningRun() {
+			_ = file.Close()
+			_ = anchor.root.Close()
+			return nil, shared.NewValidationError(errNestedSigningRun)
 		}
 		select {
 		case <-ctx.Done():
@@ -1213,7 +1235,7 @@ func runSigningRunChild(ctx context.Context, after func(time.Duration) <-chan ti
 		return fmt.Errorf("run signing child: command is %w", inputerror.ErrRequired)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Env = SanitizedChildEnvironment(os.Environ())
+	cmd.Env = append(SanitizedChildEnvironment(os.Environ()), signingRunPIDVariable+"="+strconv.Itoa(os.Getpid()))
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

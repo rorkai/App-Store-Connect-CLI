@@ -829,6 +829,10 @@ func (r *betaGroupResolver) exportValueForID(groupID string) string {
 	if name == "" || !r.uniqueNameByID[groupID] {
 		return groupID
 	}
+	// A name can be the ID of another group, which wins on import.
+	if id, err := r.Resolve(name); err != nil || id != groupID {
+		return groupID
+	}
 	for _, other := range r.byID {
 		if strings.Contains(other, ";") && groupListContains(other, name, shared.NormalizeBetaGroupName) {
 			return groupID

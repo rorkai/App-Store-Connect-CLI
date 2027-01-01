@@ -248,6 +248,9 @@ func parseVersionLocalizationImport(data []byte, fields []string) ([]VersionLoca
 			if value == "" {
 				return nil, fmt.Errorf("locale %q: field %q must not be empty; omit it to leave it unchanged", key, name)
 			}
+			if err := RejectValueReference(name, value); err != nil {
+				return nil, fmt.Errorf("locale %q: %w", key, err)
+			}
 			values[name] = value
 		}
 		if len(values) == 0 {

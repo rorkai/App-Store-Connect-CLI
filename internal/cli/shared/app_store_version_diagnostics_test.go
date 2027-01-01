@@ -426,7 +426,7 @@ func TestAppStoreVersionCreateConflictDiagnosticsGuidanceByState(t *testing.T) {
 		hint  string
 	}{
 		{state: "WAITING_FOR_REVIEW", want: `Version 1.2.0 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id "ver-120"`, hint: "wait until review finishes or it is released, or inspect it with asc versions view --version-id VERSION_ID"},
-		{state: "PENDING_DEVELOPER_RELEASE", want: `Version 1.2.0 is approved and waiting for release; release it: asc versions release --version-id "ver-120" --confirm`, hint: "release it with asc versions release --version-id VERSION_ID --confirm"},
+		{state: "PENDING_DEVELOPER_RELEASE", want: `Version 1.2.0 is approved and waiting for release; release it: asc versions release --version-id "ver-120" --confirm. To change or drop it instead, you may be able to choose Cancel This Release on the version's page in App Store Connect.`, hint: "release it with asc versions release --version-id VERSION_ID --confirm"},
 		{state: "WAITING_FOR_EXPORT_COMPLIANCE", want: `Version 1.2.0 is waiting for its build's export compliance answer; find the build with asc versions view --version-id "ver-120" --include-build, then answer it: asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration)`, hint: "asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false"},
 		{state: "PENDING_CONTRACT", want: `Version 1.2.0 is waiting for an App Store Connect agreement; list the agreements to accept: asc web business agreements list`, hint: "asc web business agreements list"},
 		{state: "REJECTED", want: `To ship "2.0.0" from editable version 1.2.0, rename it: asc versions update --version-id "ver-120" --version "2.0.0"`, hint: "asc versions update --version-id VERSION_ID --version VERSION"},
@@ -494,7 +494,8 @@ func TestAppStoreVersionCreateConflictDiagnosticsWithoutInProgressVersion(t *tes
 	original := asc.ParseErrorWithStatus([]byte(diagnosticVersionsRelationship409), http.StatusConflict)
 
 	err := WithAppStoreVersionCreateConflictDiagnostics(context.Background(), client, "app-1", "2.0.0", "IOS", original)
-	want := original.Error() + "\n" + `No unreleased IOS version was found; review every version: asc versions list --app "app-1" --platform IOS`
+	want := original.Error() + "\n" + `No unreleased IOS version was found; review every version: asc versions list --app "app-1" --platform IOS
+An expired or unaccepted agreement may also cause this; list the agreements: asc web business agreements list`
 	if err.Error() != want {
 		t.Fatalf("error =\n%s\nwant\n%s", err.Error(), want)
 	}

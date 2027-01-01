@@ -42,6 +42,7 @@ const libraryUploadRefData = `{"data":[{"type":"appAssetLibraryRefData","id":"1"
 // libraryUploadFake answers the read chain and records every write. Assets are
 // numbered in reservation order so tests can assert ordering end to end.
 type libraryUploadFake struct {
+	versionState     string
 	t                *testing.T
 	existing         []string
 	failUploadOf     string
@@ -80,7 +81,13 @@ func (f *libraryUploadFake) roundTrip(req *http.Request) (*http.Response, error)
 	}
 	switch {
 	case key == "GET /v1/appStoreVersionLocalizations/LOC_1":
-		return jsonResponse(200, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"VER_1"}}}}}`)
+		return jsonResponse(200, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_1","attributes":{"locale":"en-US"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"VER_1"}}}}}`)
+	case key == "GET /v1/appStoreVersions/VER_1" && f.versionState != "":
+		return jsonResponse(200, fmt.Sprintf(`{"data":{"type":"appStoreVersions","id":"VER_1","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":%q},"relationships":{"app":{"data":{"type":"apps","id":"APP_1"}}}}}`, f.versionState))
+	case key == "GET /v1/apps/APP_1/appStoreVersions":
+		return jsonResponse(200, `{"data":[{"type":"appStoreVersions","id":"VER_2","attributes":{"versionString":"1.1","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`)
+	case key == "GET /v1/appStoreVersions/VER_2/appStoreVersionLocalizations":
+		return jsonResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_2","attributes":{"locale":"en-US"}}],"links":{}}`)
 	case key == "GET /v1/appStoreVersions/VER_1":
 		return jsonResponse(200, `{"data":{"type":"appStoreVersions","id":"VER_1","relationships":{"app":{"data":{"type":"apps","id":"APP_1"}}}}}`)
 	case key == "GET /v1/apps/APP_1/assetLibrary":
@@ -446,6 +453,24 @@ func TestScreenshotsUploadAssetLibraryRejectsBeforeAnyWrite(t *testing.T) {
 				t.Fatalf("writes %v, stdout %q", writes, stdout)
 			}
 		})
+	}
+}
+
+func TestScreenshotsUploadAssetLibraryExplainsAReleasedVersion(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_UPLOAD_TIMEOUT", "3s")
+	fake := &libraryUploadFake{t: t, versionState: "READY_FOR_DISTRIBUTION", failPlacementFor: "asset-1"}
+	fake.install()
+	_, stderr, err := runRootCommand(t, libraryScreenshotArgs(duoScreenshotFolder(t, "01.png")))
+	if len(fake.reservedNames) != 1 {
+		t.Fatalf("reserved %v, want App Store Connect to decide", fake.reservedNames)
+	}
+	const facts = `belongs to version 1.0, which is READY_FOR_DISTRIBUTION. Version 1.1 (PREPARE_FOR_SUBMISSION) is editable: use its localization "LOC_2".`
+	if !strings.Contains(stderr, "may refuse to place these files") || !strings.Contains(stderr, facts) {
+		t.Fatalf("stderr = %q, want a warning before the upload", stderr)
+	}
+	if err == nil || !strings.Contains(err.Error(), facts) {
+		t.Fatalf("err = %v, want the editable localization", err)
 	}
 }
 

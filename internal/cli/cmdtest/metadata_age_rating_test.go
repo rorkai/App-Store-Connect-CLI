@@ -307,13 +307,20 @@ func TestMetadataAgeRatingDeprecatedOverride(t *testing.T) {
 		t.Fatalf("PATCH attributes = %v, want only gambling", patches)
 	}
 
+	// Only the replacement changed, so the pair pulled earlier does not block it.
 	write(`{"ageRatingOverride":"SEVENTEEN_PLUS","ageRatingOverrideV2":"SIXTEEN_PLUS"}`)
-	stdout, _, runErr := runRootCommand(t, []string{"metadata", "validate", "--dir", dir, "--output", "json"})
+	stdout, stderr, runErr := runRootCommand(t, append([]string{"metadata", "push"}, common...))
+	if runErr != nil || !strings.Contains(stderr, "Note: remove ageRatingOverride from age-rating.json") || len(patches) != 2 || len(patches[1]) != 1 || patches[1]["ageRatingOverrideV2"] != "SIXTEEN_PLUS" {
+		t.Fatalf("push err=%v stdout=%q stderr=%q patches=%v, want only ageRatingOverrideV2", runErr, stdout, stderr, patches)
+	}
+
+	write(`{"ageRatingOverride":"NINE_PLUS","ageRatingOverrideV2":"THIRTEEN_PLUS"}`)
+	stdout, _, runErr = runRootCommand(t, []string{"metadata", "validate", "--dir", dir, "--output", "json"})
 	if runErr != nil || !strings.Contains(stdout, "ageRatingOverride cannot be combined with ageRatingOverrideV2") {
 		t.Fatalf("validate err=%v stdout=%s", runErr, stdout)
 	}
-	stdout, stderr, runErr := runRootCommand(t, append([]string{"metadata", "push"}, common...))
-	if !errors.Is(runErr, flag.ErrHelp) || stdout != "" || !strings.Contains(stderr, "ageRatingOverride cannot be combined with ageRatingOverrideV2; keep only ageRatingOverrideV2") || len(patches) != 1 {
+	stdout, stderr, runErr = runRootCommand(t, append([]string{"metadata", "push"}, common...))
+	if !errors.Is(runErr, flag.ErrHelp) || stdout != "" || !strings.Contains(stderr, "ageRatingOverride cannot be combined with ageRatingOverrideV2; keep only ageRatingOverrideV2") || len(patches) != 2 {
 		t.Fatalf("push err=%v stdout=%q stderr=%q patches=%v", runErr, stdout, stderr, patches)
 	}
 }

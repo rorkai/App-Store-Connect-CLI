@@ -51,6 +51,13 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 			wantStderr: "Hint: Version 1.0.1 (IOS) is WAITING_FOR_REVIEW, and App Store Connect changes a version's build only while it is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED, METADATA_REJECTED, INVALID_BINARY. To change the build of a version in review, cancel its review submission first",
 		},
 		{
+			name:       "version waiting for release",
+			wantJSON:   "choose Cancel This Release on the version's page",
+			body:       inReviewBody,
+			state:      "PENDING_DEVELOPER_RELEASE",
+			wantStderr: "Hint: Version 1.0.1 (IOS) is approved and waiting for release, so its build cannot change. To change or drop it instead, you may be able to choose Cancel This Release on the version's page in App Store Connect.\n",
+		},
+		{
 			name:       "build already ships with another version",
 			wantJSON:   "asc builds list --app APP_ID --version VERSION",
 			body:       usedBuildBody,

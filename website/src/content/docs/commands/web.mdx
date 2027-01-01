@@ -162,7 +162,9 @@ broker attaches the session, relays Apple's answer, and marks it with the
 `X-Asc-Web-Broker-Upstream` response header; `asc` drops any `Set-Cookie` the
 answer still carries. A response without that header is the broker's own
 refusal, reported with the `code` and `message` of its
-`{"error":{"code","message"}}` body. Requests for other hosts, such as
+`{"error":{"code","message"}}` body on stderr. When the broker refuses (403) a
+request the command cannot do without, `asc` exits with code `3`; neither a
+retry nor a new sign-in changes that answer. Requests for other hosts, such as
 presigned attachment downloads, go out directly, without the token. A request
 for a port other than 443, or with a `.` or `..` path segment, is not sent.
 

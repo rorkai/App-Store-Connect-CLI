@@ -56,6 +56,11 @@ func TestInsightsWeeklyValidationErrors(t *testing.T) {
 			args:    []string{"insights", "weekly", "--app", "app-1", "--source", "analytics", "--week", "2026-02-16", "--by-currency"},
 			wantErr: "--by-currency requires --source sales",
 		},
+		{
+			name:    "vendor requires sales",
+			args:    []string{"insights", "weekly", "--app", "app-1", "--source", "analytics", "--week", "2026-02-16", "--vendor", "12345678"},
+			wantErr: "--vendor requires --source sales",
+		},
 	}
 
 	for _, test := range tests {

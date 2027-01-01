@@ -226,6 +226,18 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 	localPatches := keywordLocalStateToPatches(localState)
 	filteredRemoteItems := filterKeywordRemoteItems(remoteVersionItems, localState)
 	remoteVersion := remoteVersionItemsToVersionMap(filteredRemoteItems)
+	// A new language is created with every text in its file, not only keywords.
+	for _, locale := range sortedKeys(localState) {
+		if _, exists := remoteVersion[locale]; exists {
+			continue
+		}
+		fields := versionFields(localState[locale].full)
+		for _, field := range sortedKeys(fields) {
+			if err := shared.RejectValueReference(field, fields[field]); err != nil {
+				return MetadataKeywordsPlanResult{}, localizationSchemaUsageError(d, versionDirName, localState[locale].file, err)
+			}
+		}
+	}
 	adds, updates, _, versionCalls := buildScopePlan(
 		versionDirName,
 		versionValue,
@@ -323,6 +335,9 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 		}
 		if strings.TrimSpace(localization.Keywords) == "" {
 			continue
+		}
+		if err := shared.RejectValueReference("keywords", localization.Keywords); err != nil {
+			return nil, localizationSchemaUsageError(d, versionDirName, path, err)
 		}
 		states[locale] = buildMetadataKeywordLocalState(locale, path, localization)
 	}

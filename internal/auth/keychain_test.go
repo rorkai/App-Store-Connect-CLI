@@ -2213,20 +2213,32 @@ func TestRunWithoutTerminalOpensApprovalDialogOnlyWithoutKeyFile(t *testing.T) {
 			keyringOpener = func() (keyring.Keyring, error) {
 				return approvalKeyring{Keyring: kr, promptsOff: &promptsOff, dialogs: &dialogs}, nil
 			}
-			previousWaits, previousSuppress := waitsForKeychainApproval, suppressKeychainPrompts
-			t.Cleanup(func() { waitsForKeychainApproval, suppressKeychainPrompts = previousWaits, previousSuppress })
-			waitsForKeychainApproval = func() bool { return !test.terminal }
+			previousWait, previousSuppress := keychainApprovalWait, suppressKeychainPrompts
+			t.Cleanup(func() { keychainApprovalWait, suppressKeychainPrompts = previousWait, previousSuppress })
+			keychainApprovalWait = func() time.Duration {
+				if test.terminal {
+					return 0
+				}
+				return 30 * time.Second
+			}
 			suppressKeychainPrompts = func() func() {
 				promptsOff = true
 				return func() { promptsOff = false }
 			}
 
-			got, source, err := GetCredentialsWithSource("")
+			var got *config.Config
+			var source string
+			stderr := captureStderr(t, func() { got, source, err = GetCredentialsWithSource("") })
 			if err != nil || source != test.wantSource || got.KeyID != wantKeyID || got.PrivateKeyPEM != string(keyPEM) {
 				t.Fatalf("GetCredentialsWithSource() = %+v, %q, %v; want %s from %s", got, source, err, wantKeyID, test.wantSource)
 			}
 			if dialogs != test.wantDialogs {
 				t.Fatalf("approval dialogs = %d, want %d", dialogs, test.wantDialogs)
+			}
+			wantNotice := dialogs > 0 && !test.terminal
+			announced := strings.Contains(stderr, `"Always Allow"`) && strings.Contains(stderr, "30 seconds")
+			if announced != wantNotice || !wantNotice && stderr != "" {
+				t.Fatalf("stderr = %q; want the dialog announced: %t", stderr, wantNotice)
 			}
 		})
 	}

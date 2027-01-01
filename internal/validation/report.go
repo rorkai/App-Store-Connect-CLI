@@ -72,6 +72,7 @@ func Validate(input Input, strict bool) Report {
 		VersionString:         input.VersionString,
 		VersionState:          input.VersionState,
 		Platform:              input.Platform,
+		Valid:                 summary.Blocking == 0,
 		Summary:               summary,
 		Remediation:           BuildRemediation(checks, strict),
 		Checks:                checks,

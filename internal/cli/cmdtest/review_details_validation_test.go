@@ -265,14 +265,12 @@ func TestReviewDetailsGetSelectsByVersionOrApp(t *testing.T) {
 		}
 	}
 	tests := []struct {
-		name         string
-		args         []string
-		envApp       string
-		stubs        []stub
-		wantStdout   string
-		wantStderr   string
-		wantErr      string
-		wantRequests int
+		name       string
+		args       []string
+		stubs      []stub
+		wantStdout string
+		wantStderr string
+		wantErr    string
 	}{
 		{
 			name:       "version ID",
@@ -334,21 +332,11 @@ func TestReviewDetailsGetSelectsByVersionOrApp(t *testing.T) {
 			stubs:   []stub{detailOwner},
 			wantErr: `review detail "detail-1" belongs to version "version-1", not "version-9"`,
 		},
-		{
-			name:   "configured bundle miss does not use app name",
-			envApp: "com.example.missing",
-			args:   []string{"--version-id", "version-1"},
-			stubs: []stub{
-				{matcher: asctest.GET("/v1/apps", "filter[bundleId]=com.example.missing", "limit=200"), body: `{"data":[{"type":"apps","id":"name-collision","attributes":{"bundleId":"com.other.app","name":"com.example.missing"}}]}`},
-			},
-			wantErr:      `no app found for bundle ID "com.example.missing" (exact match required)`,
-			wantRequests: 1,
-		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv("ASC_APP_ID", test.envApp)
+			t.Setenv("ASC_APP_ID", "")
 			reg := asctest.NewRegistry(t)
 			for _, stub := range test.stubs {
 				reg.Register(stub.matcher, asctest.JSON(http.StatusOK, stub.body))
@@ -363,9 +351,6 @@ func TestReviewDetailsGetSelectsByVersionOrApp(t *testing.T) {
 				}
 				if stdout != "" {
 					t.Fatalf("expected no output, got %q", stdout)
-				}
-				if test.wantRequests > 0 && len(reg.Requests()) != test.wantRequests {
-					t.Fatalf("requests = %d, want %d; got %+v", len(reg.Requests()), test.wantRequests, reg.Requests())
 				}
 				return
 			}
@@ -389,19 +374,13 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 		hint, jsonHint string
 	}{
 		{
-			name:     "for version",
-			args:     []string{"review", "details-for-version", "--version-id", "version-1"},
-			hint:     "Hint: App 100000001 was selected from ASC_APP_ID because --app was not passed; pass --app 200000002 to use the app that owns it.",
-			jsonHint: "Pass --app OWNER_APP_ID for the app that owns it",
-		},
-		{
 			name: "create",
 			args: []string{
 				"review", "details-create", "--version-id", "version-1",
 				"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100",
 			},
-			hint:     "Hint: App 100000001 was selected from ASC_APP_ID or the default app in your asc config; set ASC_APP_ID=200000002 to use the app that owns it, or set ASC_APP_ID= (empty) to use the ID alone.",
-			jsonHint: "Set ASC_APP_ID=OWNER_APP_ID for the app that owns it",
+			hint:     "Hint: App 100000001 was selected from ASC_APP_ID because --app was not passed; pass --app 200000002 to use the app that owns it.",
+			jsonHint: "Pass --app OWNER_APP_ID for the app that owns it",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -434,7 +413,7 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 }
 
 func TestReviewDetailsCreateSelectedAppWritesOnceAfterOwnershipCheck(t *testing.T) {
-	t.Setenv("ASC_APP_ID", "100000001")
+	t.Setenv("ASC_APP_ID", "200000002")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusOK,
@@ -443,7 +422,7 @@ func TestReviewDetailsCreateSelectedAppWritesOnceAfterOwnershipCheck(t *testing.
 		`{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"contactFirstName":"Dev","contactPhone":"+1 408 555 0100"}}}`))
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg),
-		"review", "details-create", "--version-id", "version-1",
+		"review", "details-create", "--app", "100000001", "--version-id", "version-1",
 		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
@@ -462,10 +441,6 @@ func TestReviewDetailsDirectIDsCheckSelectedAppBeforeReadOrWrite(t *testing.T) {
 		name string
 		args []string
 	}{
-		{
-			name: "get mismatch",
-			args: []string{"review", "details-get", "--id", "detail-1"},
-		},
 		{
 			name: "update mismatch",
 			args: []string{"review", "details-update", "--id", "detail-1", "--notes", "Updated"},
@@ -487,8 +462,8 @@ func TestReviewDetailsDirectIDsCheckSelectedAppBeforeReadOrWrite(t *testing.T) {
 			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Parameter != "--id" || diagnostic.Code != shared.DiagnosticInvalidInput {
 				t.Fatalf("unexpected diagnostic: %+v", diagnostic)
 			}
-			if !strings.Contains(err.Error()+stderr, `verify review detail "detail-1"`) || !strings.Contains(err.Error()+stderr, "ASC_APP_ID=") {
-				t.Fatalf("err=%v stderr=%q, want scoped recovery guidance", err, stderr)
+			if !strings.Contains(err.Error()+stderr, `verify review detail "detail-1"`) || strings.Contains(err.Error()+stderr, "ASC_APP_ID=") {
+				t.Fatalf("err=%v stderr=%q, want the detail named and no advice to clear ASC_APP_ID", err, stderr)
 			}
 			if stdout != "" {
 				t.Fatalf("expected no output, got %q", stdout)
@@ -507,7 +482,7 @@ func TestReviewDetailsDirectIDOwnershipRejectsMalformedRelationship(t *testing.T
 	reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1", "fields[appStoreReviewDetails]=appStoreVersion", "include=appStoreVersion"), asctest.JSON(http.StatusOK,
 		`{"data":{"type":"appStoreReviewDetails","id":"detail-1","relationships":{"appStoreVersion":{"data":{"type":"appInfos","id":"version-1"}}}}}`))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-get", "--id", "detail-1")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-get", "--app", "100000001", "--id", "detail-1")
 	if err == nil || !strings.Contains(err.Error()+stderr, `expected review detail appStoreVersion relationship type "appStoreVersions", got "appInfos"`) {
 		t.Fatalf("err=%v stderr=%q, want malformed relationship error", err, stderr)
 	}
@@ -526,7 +501,7 @@ func TestReviewDetailsDirectIDOwnershipRejectsWrongIdentity(t *testing.T) {
 	reg.Register(asctest.GET("/v1/appStoreReviewDetails/detail-1", "fields[appStoreReviewDetails]=appStoreVersion", "include=appStoreVersion"), asctest.JSON(http.StatusOK,
 		`{"data":{"type":"appStoreReviewDetails","id":"detail-other","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-get", "--id", "detail-1")
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-get", "--app", "100000001", "--id", "detail-1")
 	if err == nil || !strings.Contains(err.Error()+stderr, `expected review detail "detail-1", got "detail-other"`) {
 		t.Fatalf("err=%v stderr=%q, want wrong identity error", err, stderr)
 	}
@@ -545,7 +520,7 @@ func TestReviewDetailsDirectIDMatchingAppWritesAfterOwnershipCheck(t *testing.T)
 		name string
 		args []string
 	}{
-		{name: "get", args: []string{"review", "details-get", "--id", "detail-1"}},
+		{name: "get", args: []string{"review", "details-get", "--app", "100000001", "--id", "detail-1"}},
 		{name: "update", args: []string{"review", "details-update", "--id", "detail-1", "--notes", "Updated"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -613,24 +588,5 @@ func TestReviewDetailsDirectIDUpdateWithoutSelectedAppWritesOnce(t *testing.T) {
 	requests := reg.Requests()
 	if len(requests) != 1 || requests[0].Method != http.MethodPatch {
 		t.Fatalf("expected one unrestricted direct-ID PATCH, got %+v", requests)
-	}
-}
-
-func TestReviewDetailsGetConfiguredAppVersionMismatchStopsBeforeDetailRead(t *testing.T) {
-	t.Setenv("ASC_APP_ID", "100000001")
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusOK,
-		`{"data":{"type":"appStoreVersions","id":"version-1","relationships":{"app":{"data":{"type":"apps","id":"200000002"}}}}}`))
-
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-get", "--version-id", "version-1", "--output", "json")
-	if err == nil || !strings.Contains(err.Error()+stderr, `version "version-1" belongs to app "200000002", not "100000001"`) {
-		t.Fatalf("err=%v stderr=%q, want selected-app ownership failure", err, stderr)
-	}
-	if stdout != "" {
-		t.Fatalf("expected no output, got %q", stdout)
-	}
-	if requests := reg.Requests(); len(requests) != 1 {
-		t.Fatalf("expected one version ownership lookup and no detail read, got %d requests", len(requests))
 	}
 }

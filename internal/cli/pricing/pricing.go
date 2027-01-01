@@ -33,7 +33,7 @@ Examples:
   asc pricing ppp --app "123456789" --base-price "4.99" --dry-run
   asc pricing schedule view --app "123456789"
   asc pricing schedule view --id "SCHEDULE_ID"
-  asc pricing schedule create --app "123456789" --price-point "PRICE_POINT_ID" --base-territory "United States" --start-date "YYYY-MM-DD"
+  asc pricing schedule create --app "123456789" --price "4.99" --base-territory "United States" --start-date "YYYY-MM-DD"
   asc pricing schedule create --app "123456789" --free --base-territory "US" --start-date "YYYY-MM-DD"
   asc pricing schedule manual-prices --schedule "SCHEDULE_ID"
   asc pricing schedule automatic-prices --schedule "SCHEDULE_ID"
@@ -173,6 +173,9 @@ func newPricingPricePointsCommand(d *shared.Deps) *ffcli.Command {
 
 --territory accepts several territories. Use --include territory to return each
 price point's territory and currency.
+
+To set a price, no price point ID is needed:
+asc pricing schedule create --app "APP_ID" --price "4.99" --base-territory "United States".
 
 Examples:
   asc pricing price-points --app "123456789"
@@ -333,7 +336,7 @@ func newPricingScheduleCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc pricing schedule view --app "123456789"
   asc pricing schedule view --id "SCHEDULE_ID"
-  asc pricing schedule create --app "123456789" --price-point "PRICE_POINT_ID" --base-territory "United States" --start-date "YYYY-MM-DD"
+  asc pricing schedule create --app "123456789" --price "4.99" --base-territory "United States" --start-date "YYYY-MM-DD"
   asc pricing schedule create --app "123456789" --free --base-territory "US" --start-date "YYYY-MM-DD"
   asc pricing schedule manual-prices --schedule "SCHEDULE_ID"
   asc pricing schedule automatic-prices --schedule "SCHEDULE_ID"`,
@@ -372,7 +375,7 @@ func newPricingScheduleGetCommand(d *shared.Deps) *ffcli.Command {
 --include adds the related resources to the response's "included" array. Apple
 may include only some of the prices. For every price, run
 asc pricing schedule manual-prices or asc pricing schedule automatic-prices
-with --schedule SCHEDULE_ID and --paginate.
+with --app APP_ID and --paginate.
 
 Examples:
   asc pricing schedule view --app "123456789"
@@ -453,7 +456,7 @@ from asc pricing price-points. With a future --start-date, the return price also
 applies from today until the start date, so pass the current price to keep it.
 
 Examples:
-  asc pricing schedule create --app "123456789" --price-point "PRICE_POINT_ID" --base-territory "United States" --start-date "YYYY-MM-DD"
+  asc pricing schedule create --app "123456789" --price "4.99" --base-territory "United States" --start-date "YYYY-MM-DD"
   asc pricing schedule create --app "123456789" --price-point "PRICE_POINT_ID" --base-territory "United States"
   asc pricing schedule create --app "123456789" --free --base-territory "US" --start-date "YYYY-MM-DD"
   asc pricing schedule create --app "123456789" --price-point "SALE_PRICE_POINT_ID" --base-territory "US" --start-date "YYYY-MM-DD" --end-date "YYYY-MM-DD" --return-price-point "REGULAR_PRICE_POINT_ID" --confirm`,
@@ -481,6 +484,8 @@ func newPricingSchedulePricesCommand(d *shared.Deps, kind string, fetch func(*as
 	fs := d.NewFlagSet(cmdPath, flag.ExitOnError)
 
 	scheduleID := shared.BindResourceIDFlag(fs, "schedule", "appPriceSchedules", "App price schedule ID")
+	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID); lists the prices of its price schedule")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -489,18 +494,19 @@ func newPricingSchedulePricesCommand(d *shared.Deps, kind string, fetch func(*as
 
 	return &ffcli.Command{
 		Name:       name,
-		ShortUsage: "asc " + cmdPath + " --schedule SCHEDULE_ID",
+		ShortUsage: "asc " + cmdPath + " --app APP_ID | --schedule SCHEDULE_ID",
 		ShortHelp:  "List " + kind + " prices for a schedule.",
 		LongHelp: fmt.Sprintf(`List %[2]s prices for a schedule.
 
 Examples:
+  asc %[1]s --app "123456789"
   asc %[1]s --schedule "SCHEDULE_ID"
   asc %[1]s --schedule "SCHEDULE_ID" --paginate
   asc %[1]s --schedule "SCHEDULE_ID" --resolved`, cmdPath, kind),
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, cmdPath, 200); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, cmdPath, 200, "app"); err != nil {
 				return err
 			}
 			if *resolved && strings.TrimSpace(*next) != "" {
@@ -509,8 +515,14 @@ Examples:
 			}
 
 			trimmedScheduleID := strings.TrimSpace(*scheduleID)
+			if trimmedScheduleID != "" && strings.TrimSpace(*appID) != "" {
+				return shared.WithDiagnostic(d.InvalidUsageError("--app and --schedule are mutually exclusive"), shared.DiagnosticConflictingInput, "--app")
+			}
+			resolvedAppID := ""
 			if trimmedScheduleID == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--schedule")
+				if resolvedAppID = d.ResolveAppID(*appID); resolvedAppID == "" {
+					return d.RequiredFlagError("--schedule", "--app or --schedule is required (or set ASC_APP_ID)")
+				}
 			}
 
 			client, err := d.Client()
@@ -521,12 +533,29 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			if resolvedAppID != "" {
+				schedule, err := client.GetAppPriceSchedule(requestCtx, resolvedAppID)
+				if err != nil {
+					if isAppPriceScheduleNotConfigured(err) {
+						err = shared.WithNotFoundRecovery(err, "--app", appPriceScheduleMissingHint)
+					}
+					return fmt.Errorf("%s: %w", cmdPath, err)
+				}
+				if trimmedScheduleID = strings.TrimSpace(schedule.Data.ID); trimmedScheduleID == "" {
+					return fmt.Errorf("%s: price schedule response for app %q has no ID", cmdPath, resolvedAppID)
+				}
+			}
+
 			scheduleReadError := func(err error) error {
 				if strings.TrimSpace(*next) != "" {
 					return err
 				}
 				if isAppPriceScheduleNeverCreated(err) {
-					return shared.WithNotFoundRecovery(err, "--schedule", appPriceScheduleMissingHint)
+					selector := "--schedule"
+					if resolvedAppID != "" {
+						selector = "--app"
+					}
+					return shared.WithNotFoundRecovery(err, selector, appPriceScheduleMissingHint)
 				}
 				return shared.WithNotFoundRecovery(err, "--schedule", "Check the price schedule with asc pricing schedule view --app APP_ID --output json and pass its data.id to --schedule.")
 			}

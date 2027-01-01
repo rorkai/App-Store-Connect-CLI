@@ -613,6 +613,7 @@ func newBetaTestersRemoveCommand(d *shared.Deps) *ffcli.Command {
 
 	appID := fs.String("app", "", "App Store Connect app ID or bundle ID (or ASC_APP_ID env)")
 	email := fs.String("email", "", "Tester email address")
+	testerIDFlag := shared.BindResourceIDFlag(fs, "id", "betaTesters", "Beta tester ID, instead of --email; for testers without an email address")
 	confirm := fs.Bool("confirm", false, "Confirm removal")
 	wait := fs.Bool("wait", false, "Wait until the removal is visible (tester is gone or reports REVOKED)")
 	pollInterval := fs.Duration("poll-interval", betaTesterRemoveDefaultPollInterval, "Polling interval while waiting for removal visibility")
@@ -621,7 +622,7 @@ func newBetaTestersRemoveCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "remove",
-		ShortUsage: "asc testflight beta-testers remove --app APP_ID --email EMAIL --confirm [--wait]",
+		ShortUsage: "asc testflight beta-testers remove --app APP_ID (--email EMAIL | --id TESTER_ID) --confirm [--wait]",
 		ShortHelp:  "Remove a TestFlight beta tester.",
 		LongHelp: `Remove a TestFlight beta tester.
 
@@ -629,13 +630,17 @@ Removal deletes the beta tester record itself: every group membership and
 build assignment is removed across all apps the tester belongs to, not only
 the app used for the lookup. This cannot be undone, so --confirm is required.
 
+Testers who joined through a public link may have no email address. Find their
+IDs with testers list and pass --id; the tester must belong to --app.
+
 Removed testers can continue to appear in list output with state REVOKED;
 verify a removal with view --id, which reports the record as gone. Pass
 --wait to block until that signal is observed.
 
 Examples:
   asc testflight beta-testers remove --app "APP_ID" --email "tester@example.com" --confirm
-  asc testflight beta-testers remove --app "APP_ID" --email "tester@example.com" --confirm --wait`,
+  asc testflight beta-testers remove --app "APP_ID" --email "tester@example.com" --confirm --wait
+  asc testflight beta-testers remove --app "APP_ID" --id "TESTER_ID" --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -644,11 +649,22 @@ Examples:
 				fmt.Fprintf(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)\n\n")
 				return shared.MissingRequiredUsageError("--app")
 			}
-			if strings.TrimSpace(*email) == "" {
-				return d.RequiredFlag("--email")
+			switch {
+			case *testerIDFlag != "" && strings.TrimSpace(*email) != "":
+				return shared.WithDiagnostic(d.InvalidUsageError("--email and --id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
+			case strings.Contains(*testerIDFlag, ","):
+				return shared.WithDiagnostic(d.InvalidUsageError("--id takes one tester ID, not a comma-separated list"), shared.DiagnosticInvalidInput, "--id")
+			case *testerIDFlag != "":
+			case strings.TrimSpace(*email) == "":
+				return d.RequiredFlagError("--email", "--email or --id is required")
+			default:
+				if err := requireOneTesterEmail(d, *email); err != nil {
+					return err
+				}
 			}
-			if err := requireOneTesterEmail(d, *email); err != nil {
-				return err
+			// The app is the only thing that limits an ID lookup, so it has to be one app.
+			if *testerIDFlag != "" && (strings.TrimSpace(resolvedAppID) == "" || strings.Contains(resolvedAppID, ",")) {
+				return shared.WithDiagnostic(d.InvalidUsageError("--app must name one app"), shared.DiagnosticInvalidInput, "--app")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -687,8 +703,25 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			testerID, err := findBetaTesterIDByEmail(requestCtx, client, resolvedAppID, *email)
+			testerEmail := strings.TrimSpace(*email)
+			var testerID string
+			if *testerIDFlag != "" {
+				var tester asc.Resource[asc.BetaTesterAttributes]
+				tester, err = findBetaTesterByID(requestCtx, client, resolvedAppID, *testerIDFlag)
+				testerID, testerEmail = tester.ID, strings.TrimSpace(tester.Attributes.Email)
+			} else {
+				testerID, err = findBetaTesterIDByEmail(requestCtx, client, resolvedAppID, *email)
+				if ambiguous, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok {
+					ambiguous.Hint = "Inspect the duplicates with `asc testflight testers view --id TESTER_ID`, then pass --id instead of --email."
+				}
+			}
 			if err != nil {
+				if errors.Is(err, errBetaTesterNotFound) && *testerIDFlag != "" {
+					return shared.WithDiagnostic(&shared.HintedError{
+						Err:  fmt.Errorf("beta-testers remove: app %s has no tester with ID %q; nothing was removed", resolvedAppID, *testerIDFlag),
+						Hint: fmt.Sprintf("List the app's testers with `asc testflight testers list --app %q --paginate` and pass a data[].id to --id.", resolvedAppID),
+					}, shared.DiagnosticResourceNotFound, "--id")
+				}
 				if errors.Is(err, errBetaTesterNotFound) {
 					return fmt.Errorf("beta-testers remove: no tester found for %q", strings.TrimSpace(*email))
 				}
@@ -701,7 +734,7 @@ Examples:
 
 			result := &asc.BetaTesterDeleteResult{
 				ID:      testerID,
-				Email:   strings.TrimSpace(*email),
+				Email:   testerEmail,
 				Deleted: true,
 			}
 
@@ -793,7 +826,7 @@ Examples:
 					return fmt.Errorf("beta-testers add-groups: failed to add groups: %w (failed to verify beta group membership: %w)", err, verificationErr)
 				}
 				if len(missing) > 0 {
-					return explainInternalGroupRefusal(ctx, d, client, refusal, "", missing)
+					return explainGroupRefusal(ctx, d, client, refusal, testerID, "", missing)
 				}
 				action = asc.BetaGroupTestersActionSkipped
 			}
@@ -1189,7 +1222,7 @@ Examples:
 						if !asc.IsNotFound(addErr) {
 							addErr = fmt.Errorf("beta-testers invite: failed to add removed tester to --group: %w", addErr)
 							if isHTTPConflict(addErr) {
-								return explainInternalGroupRefusal(ctx, d, client, addErr, emailValue, groupIDs)
+								return explainGroupRefusal(ctx, d, client, addErr, testerID, emailValue, groupIDs)
 							}
 							return addErr
 						}
@@ -1201,7 +1234,7 @@ Examples:
 					if createErr != nil {
 						createErr = fmt.Errorf("beta-testers invite: failed to create tester: %w", createErr)
 						if isHTTPConflict(createErr) {
-							return explainInternalGroupRefusal(ctx, d, client, createErr, emailValue, groupIDs)
+							return explainGroupRefusal(ctx, d, client, createErr, "", emailValue, groupIDs)
 						}
 						return createErr
 					}
@@ -1268,7 +1301,7 @@ func betaTesterBuildOwner(ctx context.Context, d *shared.Deps, client *asc.Clien
 	ownerID := strings.TrimSpace(owner.Data.ID)
 	if appID != "" && ownerID != appID {
 		if !appFromFlag {
-			return "", d.InvalidUsageErrorf("--build-id %q does not belong to app %q from ASC_APP_ID or config", buildID, appID)
+			return "", d.InvalidUsageErrorf("--build-id %q belongs to app %q, not to app %q from ASC_APP_ID or config; pass --app %s to use the app that owns it", buildID, ownerID, appID, ownerID)
 		}
 		return "", d.InvalidUsageErrorf("--build-id %q does not belong to --app %q", buildID, appID)
 	}

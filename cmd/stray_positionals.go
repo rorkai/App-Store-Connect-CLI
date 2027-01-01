@@ -219,7 +219,9 @@ func commandsFamilyHint(commandName string, operands []string, flagSet *flag.Fla
 // belongs to when that flag is not a primary identifier, such as the log path
 // `asc snitch flush` reads.
 var strayOperandValueFlags = map[string]string{
-	"asc snitch flush": "file",
+	"asc snitch flush":                   "file",
+	"asc web capability-requests submit": "form",
+	"asc web capability-requests view":   "form",
 }
 
 // strayOperandFlagName picks the flag to suggest for a single stray operand.

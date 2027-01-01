@@ -94,8 +94,8 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			wantParam: "",
 		},
 		{
-			name:      "conflicting build-id and app",
-			args:      []string{"--build-id", "b1", "--app", "123456789"},
+			name:      "conflicting build-id and latest",
+			args:      []string{"--build-id", "b1", "--latest"},
 			wantCode:  shared.DiagnosticConflictingInput,
 			wantParam: "--build-id",
 		},
