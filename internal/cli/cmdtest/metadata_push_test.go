@@ -75,6 +75,9 @@ func TestMetadataPushApplyDeleteGuardrails(t *testing.T) {
 		if !strings.Contains(stderr, "Hint: To keep them, add a file for each listed localization") {
 			t.Fatalf("expected a hint to keep the localizations, got %q", stderr)
 		}
+		if !strings.Contains(stderr, "--allow-deletes --dry-run") {
+			t.Fatalf("a preview without --allow-deletes hides locales that default.json covers, got %q", stderr)
+		}
 	})
 
 	t.Run("requires confirm", func(t *testing.T) {
@@ -1530,6 +1533,26 @@ func TestMetadataPushRejectsAmbiguousAppInfoWithActionableRemediation(t *testing
 	checkSelectorRecovery(t, stdout, stderr, code, rootcmd.ExitUsage,
 		[]string{"asc apps info list --app APP_ID --output json", "--app-info APP_INFO_ID"},
 		[]string{"100000001", "appinfo-1", "appinfo-2", "1.2.3", dir})
+}
+
+// Without --app-info, the advised preview may read another app info and show no
+// deletions.
+func TestMetadataPushDeleteAdviceKeepsAppInfo(t *testing.T) {
+	setupAuth(t)
+	dir := t.TempDir()
+	writeMetadataFile(t, dir, []string{"app-info", "en-US.json"}, `{"name":"App Name"}`)
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}],"links":{"self":"/v1/apps/100000001/appStoreVersions"}}`))
+	reg.Register(asctest.GET("/v1/appInfos/appinfo-override", "include=app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appInfos","id":"appinfo-override","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}},"links":{"self":"/v1/appInfos/appinfo-override"}}`))
+	reg.Register(asctest.GET("/v1/appInfos/appinfo-override/appInfoLocalizations", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR","name":"Remote FR"}}],"links":{"self":"/v1/appInfos/appinfo-override/appInfoLocalizations"}}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "metadata", "push", "--app", "100000001", "--app-info", "appinfo-override", "--version", "1.2.3", "--platform", "IOS", "--dir", dir)
+	if code != rootcmd.ExitUsage || !strings.Contains(stderr, "Pass your --app-info to each of these commands") {
+		t.Fatalf("exit code = %d, stderr = %q, want advice that keeps --app-info", code, stderr)
+	}
 }
 
 func TestMetadataPushDryRunUsesExplicitAppInfoOverride(t *testing.T) {

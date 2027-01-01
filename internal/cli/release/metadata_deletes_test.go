@@ -160,8 +160,8 @@ func TestExecuteStageDryRunRejectsPlannedDeletesWithoutAllowDeletes(t *testing.T
 		t.Fatalf("expected three steps, got %#v", result.Steps)
 	}
 	metadataStep := result.Steps[2]
-	if !strings.Contains(metadataStep.Remediation, "--allow-deletes") {
-		t.Fatalf("expected an actionable remediation naming --allow-deletes, got %q", metadataStep.Remediation)
+	if !strings.Contains(metadataStep.Remediation, "--allow-deletes --dry-run") {
+		t.Fatalf("expected a remediation that previews the deletions first, got %q", metadataStep.Remediation)
 	}
 	details, ok := metadataStep.Details.(map[string]any)
 	if !ok {

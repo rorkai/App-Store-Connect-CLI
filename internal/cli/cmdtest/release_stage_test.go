@@ -184,6 +184,9 @@ func TestReleaseStage_ResumesWithAnotherMetadataSource(t *testing.T) {
 	if !strings.Contains(stdout, `"resumed":true`) || !strings.Contains(stdout, `"failedStep":"apply_metadata"`) {
 		t.Fatalf("stdout = %q, want the run resumed up to reading version 1.2.2\nstderr=%s", stdout, stderr)
 	}
+	if !strings.Contains(stdout, "Pass an existing version to --copy-metadata-from") {
+		t.Fatalf("stdout = %q, want advice about the source version, not about local files", stdout)
+	}
 }
 
 // A build of another app or platform, and a checkpoint of another run, name
