@@ -78,9 +78,29 @@ type transactionClaims struct {
 	RevocationDate        int64  `json:"revocationDate"`
 	InAppOwnershipType    string `json:"inAppOwnershipType"`
 	RevocationType        string `json:"revocationType"`
+	RevocationReason      *int   `json:"revocationReason"`
+	BundleProductID       string `json:"bundleProductId"`
 }
 
-var transactionHeaders = []string{"Transaction ID", "Original Transaction ID", "Product ID", "Type", "Purchase Date", "Expires Date", "Revocation Date", "Ownership", "Revocation Type"}
+// Apple's documented codes, with short names for the tables. Reason 2 and
+// intent 6 mean the customer moved between a bundle and a standalone
+// subscription, not that the customer left.
+var (
+	revocationReasonNames = map[int]string{0: "other", 1: "app issue", 2: "upgraded to a bundle"}
+	expirationIntentNames = map[int]string{1: "canceled", 2: "billing error", 3: "no consent to change", 4: "product unavailable", 5: "other", 6: "left the bundle"}
+)
+
+func namedCodeText(code *int, names map[int]string) string {
+	if code == nil {
+		return ""
+	}
+	if name, ok := names[*code]; ok {
+		return fmt.Sprintf("%d (%s)", *code, name)
+	}
+	return strconv.Itoa(*code)
+}
+
+var transactionHeaders = []string{"Transaction ID", "Original Transaction ID", "Product ID", "Type", "Purchase Date", "Expires Date", "Revocation Date", "Ownership", "Revocation Type", "Revocation Reason", "Bundle Product ID"}
 
 func transactionInfoTable(raw json.RawMessage) ([]string, [][]string, error) {
 	var response struct {
@@ -115,6 +135,7 @@ func transactionRows(tokens []string) ([][]string, error) {
 			claims.TransactionID, claims.OriginalTransactionID, claims.ProductID, claims.Type,
 			formatMillis(claims.PurchaseDate), formatMillis(claims.ExpiresDate), formatMillis(claims.RevocationDate),
 			claims.InAppOwnershipType, claims.RevocationType,
+			namedCodeText(claims.RevocationReason, revocationReasonNames), claims.BundleProductID,
 		})
 	}
 	return rows, nil
@@ -165,7 +186,8 @@ func subscriptionStatusTable(raw json.RawMessage) ([]string, [][]string, error) 
 				return nil, nil, err
 			}
 			var renewal struct {
-				AutoRenewStatus *int `json:"autoRenewStatus"`
+				AutoRenewStatus  *int `json:"autoRenewStatus"`
+				ExpirationIntent *int `json:"expirationIntent"`
 			}
 			if err := decodeClaims(item.SignedRenewalInfo, &renewal); err != nil {
 				return nil, nil, err
@@ -177,10 +199,12 @@ func subscriptionStatusTable(raw json.RawMessage) ([]string, [][]string, error) 
 			rows = append(rows, []string{
 				group.SubscriptionGroupIdentifier, item.OriginalTransactionID, subscriptionStatusName(item.Status),
 				transaction.ProductID, formatMillis(transaction.ExpiresDate), autoRenew,
+				namedCodeText(renewal.ExpirationIntent, expirationIntentNames),
+				namedCodeText(transaction.RevocationReason, revocationReasonNames), transaction.BundleProductID,
 			})
 		}
 	}
-	return []string{"Subscription Group", "Original Transaction ID", "Status", "Product ID", "Expires Date", "Auto Renew"}, rows, nil
+	return []string{"Subscription Group", "Original Transaction ID", "Status", "Product ID", "Expires Date", "Auto Renew", "Expiration Intent", "Revocation Reason", "Bundle Product ID"}, rows, nil
 }
 
 func subscriptionStatusName(status int) string {
