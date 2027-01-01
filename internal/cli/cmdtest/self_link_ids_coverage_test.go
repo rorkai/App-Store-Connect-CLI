@@ -710,14 +710,19 @@ func isCommaSeparatedIDFlag(f *flag.Flag) bool {
 }
 
 // selfLinkFlagResourceType reports the resource type bound to a flag created
-// by shared.BindResourceIDFlag or shared.BindRepeatableResourceIDFlag.
+// by shared.BindResourceIDFlag or shared.BindRepeatableResourceIDFlag, also
+// when shared.RefuseRepeatedFlag wraps it.
 func selfLinkFlagResourceType(f *flag.Flag) (string, bool) {
-	switch fmt.Sprintf("%T", f.Value) {
+	value := reflect.ValueOf(f.Value)
+	if value.Type().String() == "*shared.singleValue" {
+		value = value.Elem().FieldByName("Value").Elem()
+	}
+	switch value.Type().String() {
 	case "*shared.resourceIDValue", "*shared.repeatableResourceIDValue":
 	default:
 		return "", false
 	}
-	field := reflect.ValueOf(f.Value).Elem().FieldByName("resourceType")
+	field := value.Elem().FieldByName("resourceType")
 	if !field.IsValid() {
 		return "", false
 	}
