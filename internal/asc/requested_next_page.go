@@ -38,7 +38,8 @@ var sharedCollectionNames = []string{
 
 // ValidateNextPage checks that nextURL is safe to request and, when the caller
 // passed it in, that it is a page of the collection at path. The parent in path
-// may be empty or a name that is not escaped, because only its type is compared.
+// may be empty or a name that is not escaped and holds slashes, because only its
+// type is compared.
 func ValidateNextPage(ctx context.Context, nextURL, path string) error {
 	if err := validateNextURL(nextURL); err != nil {
 		return err
@@ -51,6 +52,13 @@ func ValidateNextPage(ctx context.Context, nextURL, path string) error {
 	got := strings.Split(collectionPath(nextURL), "/")
 	name, _, _ := strings.Cut(want[len(want)-1], "?")
 	want[len(want)-1] = name
+	if len(want) > 4 {
+		tail := want[len(want)-1:]
+		if parent := want[len(want)-2]; len(want) > 5 && (parent == "relationships" || parent == "metrics") {
+			tail = want[len(want)-2:]
+		}
+		want = append([]string{"", want[1], want[2], "ID"}, tail...)
+	}
 	// /v1/devices and /v1/apps/ID/builds list; /v1/apps/ID reads one resource.
 	same := len(got) != 4 && !slices.Contains(got[1:], "") &&
 		unversionedName(got[len(got)-1]) == unversionedName(name) &&
@@ -62,7 +70,7 @@ func ValidateNextPage(ctx context.Context, nextURL, path string) error {
 		return nil
 	}
 	if len(want) > 4 {
-		want[2], want[3] = cmp.Or(want[2], "TYPE"), "ID"
+		want[2] = cmp.Or(want[2], "TYPE")
 	}
 	return &OtherCollectionError{Collection: strings.Join(want, "/")}
 }
