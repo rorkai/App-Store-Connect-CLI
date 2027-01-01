@@ -1,8 +1,8 @@
 # StoreKit Retention Messaging Support
 
 Status: Implemented as stable
-Research date: June 18, 2026
-Target API: Retention Messaging API 1.5
+Research date: June 18, 2026 (changelog rechecked January 1, 2027)
+Target API: Retention Messaging API 1.7
 Target command root: `asc storekit`
 
 ## Design
@@ -102,7 +102,8 @@ per client but tokens are never cached.
   `ASC_STOREKIT_ENVIRONMENT`; there is no risky production default.
 - Image and message identifiers are caller-generated UUIDs.
 - Images must be PNG without transparency. `FULL_SIZE` requires width 3840 and
-  height 160–2160; `BULLET_POINT` requires 1024×1024.
+  height 160–2160; `UNIVERSAL_ASSET` requires 5244×2950; `BULLET_POINT` requires
+  1024×1024.
 - Message payloads use `--file` and reject unknown JSON fields. The CLI validates
   Apple's text limits and requires alternative text for every image.
 - Deletes and credential logout require `--confirm`.

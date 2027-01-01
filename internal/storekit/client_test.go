@@ -90,6 +90,9 @@ func TestRetentionMessagingEndpoints(t *testing.T) {
 		{name: "upload image", method: http.MethodPut, path: "/inApps/v1/messaging/image/11111111-1111-4111-8111-111111111111", query: "imageSize=FULL_SIZE", contentType: "image/png", call: func(ctx context.Context, c *Client) error {
 			return c.UploadImage(ctx, "11111111-1111-4111-8111-111111111111", ImageSizeFull, []byte("\x89PNG\r\n\x1a\nimage"))
 		}},
+		{name: "upload universal asset image", method: http.MethodPut, path: "/inApps/v1/messaging/image/11111111-1111-4111-8111-111111111111", query: "imageSize=UNIVERSAL_ASSET", contentType: "image/png", call: func(ctx context.Context, c *Client) error {
+			return c.UploadImage(ctx, "11111111-1111-4111-8111-111111111111", ImageSizeUniversalAsset, []byte("\x89PNG\r\n\x1a\nimage"))
+		}},
 		{name: "delete image", method: http.MethodDelete, path: "/inApps/v1/messaging/image/11111111-1111-4111-8111-111111111111", call: func(ctx context.Context, c *Client) error {
 			return c.DeleteImage(ctx, "11111111-1111-4111-8111-111111111111")
 		}},
