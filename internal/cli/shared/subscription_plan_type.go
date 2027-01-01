@@ -29,7 +29,7 @@ func (d *Deps) BindTargetSubscriptionPlanTypeFlag(fs *flag.FlagSet) func() (asc.
 }
 
 func bindTargetSubscriptionPlanTypeFlagTo(stderr io.Writer, fs *flag.FlagSet) func() (asc.SubscriptionPlanType, error) {
-	value := fs.String(targetSubscriptionPlanTypeFlagName, "", "Target subscription plan type: MONTHLY, UPFRONT")
+	value := fs.String(targetSubscriptionPlanTypeFlagName, "", "Target subscription plan type: UPFRONT for ordinary billing, whatever the subscription period; MONTHLY only for the monthly payments of a yearly plan with a 12-month commitment")
 	return func() (asc.SubscriptionPlanType, error) {
 		provided := false
 		fs.Visit(func(parsed *flag.Flag) {
