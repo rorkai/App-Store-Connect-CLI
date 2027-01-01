@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
 // ContainsPath reports whether path resolves within the directory identity
@@ -437,7 +435,7 @@ func (r Root) CheckDirectoryWritable(name string, perm os.FileMode) error {
 	}
 	defer directory.Close()
 
-	probe, probeName, err := secureopen.CreateTempNoFollowInRoot(directory, ".", ".asc-write-probe-*", perm)
+	probe, probeName, err := r.createStagingFile(directory, ".asc-write-probe-*", perm)
 	if err != nil {
 		return err
 	}

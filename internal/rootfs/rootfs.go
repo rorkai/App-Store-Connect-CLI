@@ -170,6 +170,9 @@ type Root struct {
 	// beforePublish runs once a new file is complete on disk and stops its
 	// publication when it returns an error.
 	beforePublish func() error
+	// privateNewFiles creates the files this root writes without the access
+	// list of their directory.
+	privateNewFiles bool
 	// closeStagingFileForTest injects a staging-descriptor close result without
 	// widening the production API. It is intentionally unset outside tests.
 	closeStagingFileForTest func(file *os.File) error

@@ -1417,7 +1417,7 @@ func sanitizeRepoURLForOutput(raw string) string {
 func writeDecryptedOutputFileInRoot(root rootfs.Root, relPath string, plaintext []byte, sensitive bool) error {
 	var err error
 	if sensitive {
-		err = root.CreateNewFile(relPath, plaintext, 0o600)
+		err = root.WithPrivateNewFiles().CreateNewFile(relPath, plaintext, 0o600)
 	} else {
 		err = root.WriteFilePreservingMode(relPath, plaintext, 0o600)
 	}
