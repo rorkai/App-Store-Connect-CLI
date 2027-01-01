@@ -1164,6 +1164,14 @@ func resolveExpectedIAPSetupVerificationPrice(ctx context.Context, d *shared.Dep
 		}
 	}
 
+	freeID, found, err := shared.FindFreeIAPPricePoint(ctx, client, iapID, opts.BaseTerritory)
+	if err != nil {
+		return "", fmt.Errorf("read price points for verification: %w", err)
+	}
+	if found && freeID == strings.TrimSpace(resolvedPricePointID) {
+		return "0", nil
+	}
+
 	return "", fmt.Errorf("price point %q not found in %s during verification", resolvedPricePointID, opts.BaseTerritory)
 }
 
@@ -1432,8 +1440,15 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 		return opts.PricePointID, nil
 	}
 	pricePointCtx, pricePointCancel := d.Timeout(ctx)
+	defer pricePointCancel()
+	if !isForeign && opts.Tier == 0 {
+		pricePointID, err := d.ResolveIAPPricePointByPrice(pricePointCtx, client, iapID, opts.BaseTerritory, opts.Price, opts.RefreshTierCache)
+		if shared.IsValidationError(err) {
+			err = withIAPSetupPricePointHint(err, opts.AppID, opts.ProductID, opts.BaseTerritory, opts.Price)
+		}
+		return pricePointID, err
+	}
 	tiers, err := d.ResolveIAPTiers(pricePointCtx, client, iapID, opts.BaseTerritory, opts.RefreshTierCache)
-	pricePointCancel()
 	if err != nil {
 		return "", err
 	}
@@ -1443,14 +1458,7 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 			"List this in-app purchase's price points with asc iap pricing price-points list --app APP_ID --iap-id PRODUCT_ID --territory TERRITORY.",
 		)
 	}
-	if opts.Tier > 0 {
-		return shared.ResolvePricePointByTier(tiers, opts.Tier)
-	}
-	pricePointID, err := shared.ResolvePricePointByPrice(tiers, opts.Price)
-	if err != nil {
-		return "", withIAPSetupPricePointHint(err, opts.AppID, opts.ProductID, opts.BaseTerritory, opts.Price)
-	}
-	return pricePointID, nil
+	return shared.ResolvePricePointByTier(tiers, opts.Tier)
 }
 
 func withIAPSetupPricePointHint(err error, appID, productID, territory, price string) error {

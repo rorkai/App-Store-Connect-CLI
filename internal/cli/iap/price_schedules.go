@@ -363,18 +363,19 @@ same command with --confirm to apply it.`,
 
 			if hasTierOrPrice {
 				tierCtx, tierCancel := d.Timeout(ctx)
-				tiers, err := d.ResolveIAPTiers(tierCtx, client, iapValue, baseTerritoryValue, *refresh)
-				tierCancel()
-				if err != nil {
-					return fmt.Errorf("iap pricing schedules create: resolve tiers: %w", err)
-				}
-
 				var resolvedID string
 				if tierValue > 0 {
-					resolvedID, err = shared.ResolvePricePointByTier(tiers, tierValue)
+					var tiers []shared.TierEntry
+					tiers, err = d.ResolveIAPTiers(tierCtx, client, iapValue, baseTerritoryValue, *refresh)
+					if err != nil {
+						err = fmt.Errorf("resolve tiers: %w", err)
+					} else {
+						resolvedID, err = shared.ResolvePricePointByTier(tiers, tierValue)
+					}
 				} else {
-					resolvedID, err = shared.ResolvePricePointByPrice(tiers, priceValue)
+					resolvedID, err = d.ResolveIAPPricePointByPrice(tierCtx, client, iapValue, baseTerritoryValue, priceValue, *refresh)
 				}
+				tierCancel()
 				if err != nil {
 					return fmt.Errorf("iap pricing schedules create: %w", err)
 				}

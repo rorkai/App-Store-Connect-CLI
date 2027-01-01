@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -1743,5 +1744,26 @@ func TestSubscriptionsPricingEqualize_FailsWhenAcceptedPriceDoesNotApply(t *test
 	}
 	if !strings.Contains(result.Failures[0].Error, "resolves to pp-can-old") {
 		t.Fatalf("expected the failure to name the price CAN kept, got %q", result.Failures[0].Error)
+	}
+}
+
+func TestSubscriptionsPricingEqualize_UnknownBasePriceNamesTheClosestPrices(t *testing.T) {
+	setupAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/subscriptionAvailability"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`))
+	reg.Register(asctest.GET("/v1/subscriptionAvailabilities/avail-1/availableTerritories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/territories", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "filter[territory]=USA", "limit=8000"),
+		asctest.JSON(http.StatusOK, `{"data":[
+			{"type":"subscriptionPricePoints","id":"pp-1","attributes":{"customerPrice":"900.00"}},
+			{"type":"subscriptionPricePoints","id":"pp-3","attributes":{"customerPrice":"959.99"}},
+			{"type":"subscriptionPricePoints","id":"pp-2","attributes":{"customerPrice":"949.99"}},
+			{"type":"subscriptionPricePoints","id":"pp-4","attributes":{"customerPrice":"999.99"}}
+		],"links":{}}`))
+
+	_, _, err := runCommand(t, []string{"subscriptions", "pricing", "equalize", "--subscription-id", "8000000001", "--base-price", "949.994", "--dry-run"})
+	if err == nil || !strings.Contains(err.Error(), "no price point found for USA 949.994; closest prices: 949.99, 959.99; list valid prices") {
+		t.Fatalf("error = %v, want the closest prices", err)
 	}
 }

@@ -790,6 +790,7 @@ func sleepWithContext(ctx context.Context, d *shared.Deps, delay time.Duration) 
 
 func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, subID, territory, targetPrice string) (id, customerPrice string, err error) {
 	// List price points filtered by the base territory, paginating to find the matching price
+	var prices []shared.TierEntry
 	priceFilter := shared.PriceFilter{Price: targetPrice}
 
 	firstCtx, firstCancel := d.Timeout(ctx)
@@ -832,6 +833,7 @@ func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, sub
 					id, customerPrice = pp.ID, pp.Attributes.CustomerPrice
 					return errEqualizePricePointFound
 				}
+				prices = append(prices, shared.TierEntry{CustomerPrice: pp.Attributes.CustomerPrice})
 			}
 			return nil
 		},
@@ -845,10 +847,14 @@ func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, sub
 		return "", "", err
 	}
 
+	closest := ""
+	if values := shared.ClosestPrices(prices, targetPrice); values != "" {
+		closest = "; closest prices: " + values
+	}
 	return "", "", shared.WithDiagnostic(
 		shared.NewValidationError(fmt.Errorf(
-			"no price point found for %s %s; list valid prices with `asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate`",
-			territory, targetPrice, subID, territory,
+			"no price point found for %s %s%s; list valid prices with `asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate`",
+			territory, targetPrice, closest, subID, territory,
 		)),
 		shared.DiagnosticInvalidInput,
 		"--base-price",
