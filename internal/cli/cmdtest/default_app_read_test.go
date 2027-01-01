@@ -11,7 +11,7 @@ import (
 
 // Catches a read of an explicitly named resource that the default app refuses,
 // redirects to another app, or filters, an explicit --app that is not checked,
-// and a command that replaces the files of the default app with those of another.
+// and a command that writes the files of another app next to those of the default app.
 func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 	type stub struct {
 		matcher asctest.Matcher
@@ -29,7 +29,7 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 		// defaultApp replaces 100000001 as the default app.
 		defaultApp string
 		// read answers the command with the default app; empty means that the
-		// command replaces local files and refuses another app's version.
+		// command writes local files and refuses what another app owns.
 		read []stub
 		// refuse answers it with --app 100000001; empty skips that check.
 		refuse []stub
@@ -127,14 +127,27 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 			refuse: []stub{versionOwner},
 		},
 		{
-			name:   "metadata pull with --force",
-			args:   []string{"metadata", "pull", "--version", version, "--dir", dir, "--force"},
+			name:   "metadata pull",
+			args:   []string{"metadata", "pull", "--version", version, "--dir", dir},
 			refuse: []stub{versionOwner},
 		},
 		{
-			name:   "screenshots download with --overwrite",
-			args:   []string{"screenshots", "download", "--version-id", version, "--output-dir", dir, "--overwrite"},
+			name:   "screenshots download",
+			args:   []string{"screenshots", "download", "--version-id", version, "--output-dir", dir},
 			refuse: []stub{versionOwner},
+		},
+		{
+			name:   "localizations download by version",
+			args:   []string{"localizations", "download", "--version", version, "--path", dir},
+			refuse: []stub{versionOwner},
+		},
+		{
+			name: "localizations download by app info",
+			args: []string{"localizations", "download", "--app-info", "info-1", "--path", dir},
+			refuse: []stub{{
+				asctest.GET("/v1/appInfos/info-1", "include=app"),
+				`{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"` + ownerApp + `"}}}}}`,
+			}},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -147,7 +160,7 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 				return runRootWithDeps(t, stubClient(t, reg), append([]string{}, args...)...)
 			}
 			if len(test.read) == 0 {
-				want := `version "` + version + `" belongs to app "` + ownerApp + `", not "100000001"`
+				want := `belongs to app "` + ownerApp + `", not "100000001"`
 				if _, _, err := run(test.refuse, test.args...); err == nil || !strings.Contains(err.Error(), want) {
 					t.Fatalf("default app: err=%v, want %s", err, want)
 				}

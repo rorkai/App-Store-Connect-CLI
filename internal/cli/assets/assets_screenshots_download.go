@@ -110,8 +110,8 @@ returned as data[].id by "asc localizations list --version VERSION_ID --output j
 It is not the locale code such as en-US.
 
 --app with --version or --version-id downloads every localization of the
-version. With a version ID, --app may be omitted. --locale and --device-type
-narrow the download. Files are saved as
+version. With a version ID, --app may be omitted; a default app must own the
+version. --locale and --device-type narrow the download. Files are saved as
   OUTPUT_DIR/DEVICE_TYPE/LOCALE/01_name.png
 where the number is the position in the screenshot set. Each device folder is a
 --path for asc screenshots upload --app, which reads the files back in the same
@@ -193,7 +193,7 @@ Examples:
 				if versionRequest, err = versionOptions.parse(d); err != nil {
 					return err
 				}
-				versionRequest.appSelector.ReplacesFiles = *overwrite
+				versionRequest.appSelector.WritesFiles = true
 				if outputFile != "" {
 					return d.InvalidUsageError("--output only applies to --id; pass a directory with --output-dir")
 				}
