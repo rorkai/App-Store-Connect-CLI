@@ -999,6 +999,9 @@ func decodeStringFieldPatch(field string, raw json.RawMessage) (string, bool, er
 	if trimmed == "" {
 		return "", false, fmt.Errorf("field %q cannot be empty; omit the key to leave the remote value unchanged", field)
 	}
+	if err := shared.RejectValueReference(field, trimmed); err != nil {
+		return "", false, err
+	}
 	return trimmed, false, nil
 }
 

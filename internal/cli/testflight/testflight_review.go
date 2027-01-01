@@ -158,7 +158,7 @@ Examples:
 				return d.UpdateFlagRequired(fs, contactFirstName, contactLastName, contactEmail, contactPhone, demoAccountName, demoAccountPassword, demoAccountRequired, notes)
 			}
 
-			if err := d.RejectValueReferences(fs, shared.ReviewDetailTextFlags...); err != nil {
+			if err := d.RejectUnreadFlagReferences(fs); err != nil {
 				return err
 			}
 

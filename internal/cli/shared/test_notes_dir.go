@@ -103,6 +103,9 @@ func parseTestNotesFile(data []byte) (TestNotesNormalization, error) {
 	if text == "" {
 		return TestNotesNormalization{}, errors.New("the file is empty")
 	}
+	if err := RejectValueReference("the file", text); err != nil {
+		return TestNotesNormalization{}, err
+	}
 	normalization, err := NormalizeTestNotes(text)
 	if err != nil {
 		return TestNotesNormalization{}, err

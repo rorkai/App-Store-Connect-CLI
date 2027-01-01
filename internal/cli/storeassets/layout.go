@@ -74,6 +74,9 @@ func ReadAppClip(metadataDir string) (layout AppClipLayout, present bool, err er
 			return layout, true, err
 		}
 		if exists {
+			if err := shared.RejectValueReference(filepath.Join(clipDir, "subtitle.txt"), subtitle); err != nil {
+				return layout, true, err
+			}
 			present = true
 			layout.Subtitles[locale] = subtitle
 		}

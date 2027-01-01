@@ -283,7 +283,7 @@ func TestReviewDetailsCreateIfExistsUpdateKeepsDemoAccountRequired(t *testing.T)
 }
 
 // Catches the text of a reference being saved as the value it stands for.
-func TestReviewDetailsRefuseReferenceText(t *testing.T) {
+func TestFlagsRefuseReferenceText(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "demo.txt")
 	if err := os.WriteFile(file, []byte("@env:ASC_DEMO_ACCOUNT_PASSWORD\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -291,10 +291,13 @@ func TestReviewDetailsRefuseReferenceText(t *testing.T) {
 	for _, args := range [][]string{
 		reviewDetailCreateArgs("--demo-account-password", "@file:"+file),
 		{"review", "details-update", "--id", "detail-1", "--demo-account-password", "@file:" + file},
-		{"testflight", "review", "edit", "--id", "detail-1", "--demo-account-password", "@file:" + file},
+		{"localizations", "update", "--id", "loc-1", "--description", "@file:" + file},
+		append([]string{"--"}, reviewDetailCreateArgs("--demo-account-password", "@env:ASC_DEMO_ACCOUNT_PASSWORD")...),
+		{"review", "--", "details-update", "--id", "detail-1", "--demo-account-password", "@env:ASC_DEMO_ACCOUNT_PASSWORD"},
+		{"testflight", "--", "review", "edit", "--id", "detail-1", "--demo-account-password", "@env:ASC_DEMO_ACCOUNT_PASSWORD"},
 	} {
 		stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), args...)
-		if code != 2 || stdout != "" || !strings.Contains(stderr, "--demo-account-password resolves to the text of an @env: or @file: reference") || strings.Contains(stderr, "ASC_DEMO_ACCOUNT_PASSWORD") {
+		if code != 2 || stdout != "" || !strings.Contains(stderr, " an @env: or @file: reference") || strings.Contains(stderr, "ASC_DEMO_ACCOUNT_PASSWORD") {
 			t.Fatalf("%v: exit %d stdout=%q stderr=%q", args[:3], code, stdout, stderr)
 		}
 	}
