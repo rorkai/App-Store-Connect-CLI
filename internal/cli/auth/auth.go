@@ -2019,11 +2019,16 @@ Examples:
 // issuer that a bearer token names when commands use the token instead.
 func issuerIDCredentials(name string) (shared.ResolvedAuthCredentials, error) {
 	if name == "" && shared.ResolveProfileName() == "" {
-		if client, ok, err := shared.BearerTokenClient(0); ok {
-			if err != nil {
-				return shared.ResolvedAuthCredentials{}, err
+		if token, command := shared.BearerTokenEnv(); token != "" || command != "" {
+			info, err := asc.InspectBearerToken(token)
+			// An issuer does not expire, so an expired token still names it.
+			if err != nil || command != "" || shared.BearerTokenSelectionError() != nil {
+				client, _, err := shared.BearerTokenClient(0)
+				if err != nil {
+					return shared.ResolvedAuthCredentials{}, err
+				}
+				info, _ = client.BearerTokenInfo()
 			}
-			info, _ := client.BearerTokenInfo()
 			if asc.HasInterpretedTerminalSequence(info.IssuerID) {
 				return shared.ResolvedAuthCredentials{}, errors.New("the issuer of the bearer token contains control characters")
 			}

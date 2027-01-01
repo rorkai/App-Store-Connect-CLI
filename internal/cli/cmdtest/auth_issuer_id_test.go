@@ -65,7 +65,12 @@ func TestAuthIssuerIDNamesTheIssuerOfTheBearerToken(t *testing.T) {
 	t.Setenv("ASC_KEY_TYPE", "")
 	token := signedTestToken(t, time.Now().Add(20*time.Minute))
 
-	for name, value := range map[string]string{"ASC_BEARER_TOKEN": token, "ASC_BEARER_TOKEN_COMMAND": "echo " + token} {
+	for _, env := range [][2]string{
+		{"ASC_BEARER_TOKEN", token},
+		{"ASC_BEARER_TOKEN", signedTestToken(t, time.Now().Add(-time.Minute))},
+		{"ASC_BEARER_TOKEN_COMMAND", "echo " + token},
+	} {
+		name, value := env[0], env[1]
 		t.Setenv("ASC_BEARER_TOKEN", "")
 		t.Setenv("ASC_BEARER_TOKEN_COMMAND", "")
 		t.Setenv(name, value)
