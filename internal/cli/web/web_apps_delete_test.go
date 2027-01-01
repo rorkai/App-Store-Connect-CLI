@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -102,6 +103,25 @@ func TestValidateWebAppDeleteRemovalStateBlocksReview(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "WAITING_FOR_REVIEW") {
 		t.Fatalf("expected review state named, got %v", err)
+	}
+}
+
+func TestWebAppsDeleteReviewStateNamesTheNextStep(t *testing.T) {
+	for state, want := range map[string][]string{
+		"READY_FOR_REVIEW":   {`asc review submissions-list --app "1234567890" --state READY_FOR_REVIEW`, `asc review items remove --id "ITEM_ID" --confirm`},
+		"WAITING_FOR_REVIEW": {`asc review items list --submission "SUBMISSION_ID"`, `asc review submissions-cancel --id "SUBMISSION_ID" --confirm --wait`},
+		"REJECTED":           {"does not change this state"},
+	} {
+		err := validateWebAppDeleteRemovalState(&webcore.AppRemovalState{ID: "1234567890", VersionStates: []string{state}})
+		hint := ""
+		if hinted, ok := errors.AsType[*shared.HintedError](err); ok {
+			hint = hinted.Hint
+		}
+		for _, part := range want {
+			if !strings.Contains(hint, part) {
+				t.Errorf("%s: hint = %q, want %q", state, hint, part)
+			}
+		}
 	}
 }
 
