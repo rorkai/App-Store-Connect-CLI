@@ -1,6 +1,9 @@
 package validation
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRequiredFieldChecks_MissingPrimaryLocale(t *testing.T) {
 	checks := requiredFieldChecks("en-US", "1.2.3", nil, "PREPARE_FOR_SUBMISSION", false, []VersionLocalization{
@@ -76,6 +79,18 @@ func TestRequiredFieldChecks_FailsForNonEditableVersionState(t *testing.T) {
 	if !hasCheckID(checks, "version.state.editable") {
 		t.Fatalf("expected version state check")
 	}
+}
+
+func TestRequiredFieldChecks_SubmittedVersionNamesReviewStatus(t *testing.T) {
+	for _, check := range requiredFieldChecks("", "1.2.3", nil, "IN_REVIEW", false, nil, nil) {
+		if check.ID == "version.state.editable" {
+			if check.Severity != SeverityError || !strings.Contains(check.Remediation, "asc review status --app APP_ID") {
+				t.Fatalf("check = %+v", check)
+			}
+			return
+		}
+	}
+	t.Fatal("no version state check")
 }
 
 func TestRequiredFieldChecks_AllowsReadyForReviewVersionState(t *testing.T) {

@@ -490,7 +490,7 @@ var conflictNextSteps = map[string]string{
 	"asc apps rename":                                          "Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
 	"asc metadata push":                                        metadataConflictNextStep,
 	"asc metadata apply":                                       metadataConflictNextStep,
-	"asc versions delete":                                      "App Store Connect does not delete a version in its current state. Check the state with `asc versions view --version-id VERSION_ID`.",
+	"asc versions delete":                                      "App Store Connect did not delete this version. It may delete only an editable version of a platform that never had a build. To use another version number instead, rename this one while it is editable: `asc versions update --version-id VERSION_ID --version VERSION`.",
 	"asc localizations update":                                 "Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
 	"asc testflight testers add":                               "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc testflight testers invite":                            "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",

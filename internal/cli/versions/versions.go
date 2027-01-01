@@ -1124,10 +1124,12 @@ func newVersionsDeleteCommand(d *shared.Deps) *ffcli.Command {
 		FlagSetName: "versions delete",
 		Name:        "delete",
 		ShortUsage:  "asc versions delete [flags]",
-		ShortHelp:   "Delete an app store version (only versions in PREPARE_FOR_SUBMISSION state).",
+		ShortHelp:   "Delete an app store version.",
 		LongHelp: `Delete an app store version.
 
-Only versions in PREPARE_FOR_SUBMISSION state can be deleted.
+App Store Connect may delete only an editable version of a platform that never
+had a build. To use another version number instead, rename the version with
+asc versions update --version-id VERSION_ID --version VERSION.
 
 Examples:
   asc versions delete --version-id "VERSION_ID" --confirm`,

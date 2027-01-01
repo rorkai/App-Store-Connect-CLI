@@ -919,8 +919,8 @@ func RequireVersionNotApproved(appID, versionID, versionString, platform, state 
 		hint = fmt.Sprintf("To ship another build, create the next version with `asc versions create --app %q --version NEXT_VERSION --platform %s` and submit that one.", appID, platform)
 		recovery = "This version was already released. To ship another build, create the next version with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM and submit that one."
 	case "PENDING_DEVELOPER_RELEASE":
-		hint = fmt.Sprintf("App Review approved this version with the build it carries. See that build with `asc versions view --version-id %q --include-build`. To release it, run `asc versions release --version-id %q --confirm`.", versionID, versionID)
-		recovery = "App Review approved this version with the build it carries. See that build with asc versions view --version-id VERSION_ID --include-build. To release it, run asc versions release --version-id VERSION_ID --confirm."
+		hint = fmt.Sprintf("App Review approved this version with the build it carries. See that build with `asc versions view --version-id %q --include-build`. To release it, run `asc versions release --version-id %q --confirm`. "+shared.CancelApprovedReleaseAdvice, versionID, versionID)
+		recovery = "App Review approved this version with the build it carries. See that build with asc versions view --version-id VERSION_ID --include-build. To release it, run asc versions release --version-id VERSION_ID --confirm. " + shared.CancelApprovedReleaseAdvice
 	case "PENDING_CONTRACT":
 		hint = "App Review approved this version, and it waits for an App Store Connect agreement. List the agreements to accept with `asc web business agreements list`."
 		recovery = "App Review approved this version, and it waits for an App Store Connect agreement. List the agreements to accept with asc web business agreements list."

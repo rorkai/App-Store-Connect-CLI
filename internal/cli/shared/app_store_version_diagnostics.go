@@ -365,7 +365,7 @@ func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allo
 	case conflict.unreleased:
 		return inFlightAppStoreVersionJSONHint(conflict.unreleasedState)
 	default:
-		return "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID."
+		return "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID. An expired or unaccepted agreement may also cause this: asc web business agreements list."
 	}
 }
 
@@ -415,7 +415,8 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 		lines = append(lines, formatAppStoreVersionDiagnosticRows(appStoreVersionDiagnosticListing{Rows: unreleased}, safeAppID, safePlatform)...)
 		lines = append(lines, unreleasedAppStoreVersionGuidance(unreleased[0], safeAppID, safeVersion))
 	} else if duplicateID == "" {
-		lines = append(lines, fmt.Sprintf("No unreleased %s version was found; review every version: asc versions list --app %q --platform %s", safePlatform, safeAppID, safePlatform))
+		lines = append(lines, fmt.Sprintf("No unreleased %s version was found; review every version: asc versions list --app %q --platform %s", safePlatform, safeAppID, safePlatform),
+			"An expired or unaccepted agreement may also cause this; list the agreements: asc web business agreements list")
 	}
 	return appStoreVersionCreateConflict{
 		version:         safeVersion,
@@ -583,10 +584,14 @@ func InFlightAppStoreVersionGuidance(appID, id, versionString, state string) (st
 	return inFlightAppStoreVersionGuidance(appStoreVersionDiagnosticRow{ID: id, VersionString: versionString, State: state}, appID), true
 }
 
+// CancelApprovedReleaseAdvice is the way back from PENDING_DEVELOPER_RELEASE.
+// The App Store Connect API can only request the release.
+const CancelApprovedReleaseAdvice = "To change or drop it instead, you may be able to choose Cancel This Release on the version's page in App Store Connect."
+
 func inFlightAppStoreVersionGuidance(row appStoreVersionDiagnosticRow, appID string) string {
 	switch row.State {
 	case "PENDING_DEVELOPER_RELEASE":
-		return fmt.Sprintf("Version %s is approved and waiting for release; release it: asc versions release --version-id %q --confirm", row.VersionString, row.ID)
+		return fmt.Sprintf("Version %s is approved and waiting for release; release it: asc versions release --version-id %q --confirm. "+CancelApprovedReleaseAdvice, row.VersionString, row.ID)
 	case "WAITING_FOR_EXPORT_COMPLIANCE":
 		return fmt.Sprintf("Version %s is waiting for its build's export compliance answer; find the build with asc versions view --version-id %q --include-build, then answer it: asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration)", row.VersionString, row.ID)
 	case "READY_FOR_REVIEW":
@@ -602,7 +607,7 @@ func inFlightAppStoreVersionGuidance(row appStoreVersionDiagnosticRow, appID str
 func inFlightAppStoreVersionJSONHint(state string) JSONHint {
 	switch state {
 	case "PENDING_DEVELOPER_RELEASE":
-		return "A version that is approved and waiting for release blocks creating another version. Find it with asc versions list --app APP_ID, then release it with asc versions release --version-id VERSION_ID --confirm."
+		return "A version that is approved and waiting for release blocks creating another version. Find it with asc versions list --app APP_ID, then release it with asc versions release --version-id VERSION_ID --confirm. " + CancelApprovedReleaseAdvice
 	case "WAITING_FOR_EXPORT_COMPLIANCE":
 		return "A version waiting for its build's export compliance answer blocks creating another version. Find the build with asc versions view --version-id VERSION_ID --include-build, then answer it with asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration)."
 	case "PENDING_CONTRACT":

@@ -179,22 +179,24 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: App Store Connect changes this attribute only while the version is editable, such as PREPARE_FOR_SUBMISSION. Check its state with `asc versions view --version-id VERSION_ID`.",
 		},
 		{
-			args:     []string{"apps", "info", "edit", "--version-id", "version-1", "--locale", "en-US", "--whats-new", "Fixes"},
-			request:  asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"),
-			lookups:  appInfoEditLookups,
-			wantHint: "Hint: App Store Connect changes these fields only while the version is editable. Find an editable version with `asc versions list --app APP_ID`, or create the next one with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM`.",
+			args:      []string{"apps", "info", "edit", "--version-id", "version-1", "--locale", "en-US", "--whats-new", "Fixes"},
+			request:   asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"),
+			lookups:   appInfoEditLookups,
+			readsBack: asctest.GET("/v1/appStoreVersions/version-1", "include=app"),
+			wantHint:  "Hint: App Store Connect changes these fields only while the version is editable. Find an editable version with `asc versions list --app APP_ID`, or create the next one with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM`.",
 		},
 		{
-			args:     []string{"apps", "info", "edit", "--version-id", "version-1", "--locale", "en-US", "--whats-new", "First release"},
-			request:  asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"),
-			lookups:  appInfoEditLookups,
-			body:     `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Attribute 'whatsNew' cannot be edited at this time. Apple conflict detail."}]}`,
-			wantHint: "Hint: App Store Connect takes no What's New on an app's first version; leave out --whats-new there. On a later version, check that it is still editable with `asc versions list --app APP_ID`.",
+			args:      []string{"apps", "info", "edit", "--version-id", "version-1", "--locale", "en-US", "--whats-new", "First release"},
+			request:   asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"),
+			lookups:   appInfoEditLookups,
+			readsBack: asctest.GET("/v1/appStoreVersions/version-1", "include=app"),
+			body:      `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Attribute 'whatsNew' cannot be edited at this time. Apple conflict detail."}]}`,
+			wantHint:  "Hint: App Store Connect takes no What's New on an app's first version; leave out --whats-new there. On a later version, check that it is still editable with `asc versions list --app APP_ID`.",
 		},
 		{
 			args:     []string{"versions", "delete", "--version-id", "version-1", "--confirm"},
 			request:  asctest.DELETE("/v1/appStoreVersions/version-1"),
-			wantHint: "Hint: App Store Connect does not delete a version in its current state. Check the state with `asc versions view --version-id VERSION_ID`.",
+			wantHint: "Hint: App Store Connect did not delete this version. It may delete only an editable version of a platform that never had a build. To use another version number instead, rename this one while it is editable: `asc versions update --version-id VERSION_ID --version VERSION`.",
 		},
 		{
 			args:      []string{"localizations", "update", "--id", "loc-1", "--description", "Description"},
@@ -325,11 +327,49 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 	}
 }
 
+// The version's state, not a first release, explains the refusal here, even
+// though App Store Connect names only whatsNew.
+func TestAppsInfoEditExplainsLockedVersion(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	const locked = `{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.0","appVersionState":"PENDING_DEVELOPER_RELEASE"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}`
+	for _, localeFlag := range []string{"--locale", "--locales"} {
+		t.Run(localeFlag, func(t *testing.T) {
+			_, stderr, _ := runWithDeps(t, stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appStoreVersions/version-1":
+					if req.URL.Query().Get("include") != "app" {
+						return jsonResponse(http.StatusOK, `{"data":`+strings.Replace(locked, "PENDING_DEVELOPER_RELEASE", "PREPARE_FOR_SUBMISSION", 1)+`}`)
+					}
+					return jsonResponse(http.StatusOK, `{"data":`+locked+`,"included":[{"type":"apps","id":"100000001"}]}`)
+				case "GET /v1/apps/100000001/appStoreVersions":
+					return jsonResponse(http.StatusOK, `{"data":[`+locked+`]}`)
+				case "GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+					return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`)
+				case "PATCH /v1/appStoreVersionLocalizations/loc-1":
+					return jsonResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Attribute 'whatsNew' cannot be edited at this time"}]}`)
+				}
+				return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
+			})), "apps", "info", "edit", "--version-id", "version-1", localeFlag, "en-US", "--whats-new", "Fixes")
+
+			for _, want := range []string{"Version 1.0 (IOS, id version-1) is PENDING_DEVELOPER_RELEASE.", `asc versions release --version-id "version-1" --confirm. To change or drop it instead, you may be able to choose Cancel This Release`} {
+				if strings.Count(stderr, want) != 1 {
+					t.Fatalf("stderr = %q, want %q once", stderr, want)
+				}
+			}
+			if strings.Contains(stderr, "first version") {
+				t.Fatalf("stderr = %q blames the first version", stderr)
+			}
+		})
+	}
+}
+
 func TestAppsInfoEditBatchExplainsWhatsNewOnFirstVersion(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}},{"type":"appStoreVersionLocalizations","id":"loc-2","attributes":{"locale":"ja"}}]}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
 	for _, id := range []string{"loc-1", "loc-2"} {
 		reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/"+id), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Attribute 'whatsNew' cannot be edited at this time"}]}`))
 	}

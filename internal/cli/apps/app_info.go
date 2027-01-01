@@ -534,7 +534,7 @@ Examples:
 						string(versionResource.Attributes.Platform),
 					)
 				}
-				return runAppInfoSetSingleLocale(d,
+				err := runAppInfoSetSingleLocale(d,
 					readCtx,
 					client,
 					versionResource.ID,
@@ -544,6 +544,10 @@ Examples:
 					submitOpts,
 					output,
 				)
+				if line, hint := appInfoEditRecovery(readCtx, client, resolvedAppID, versionResource, err); line != "" {
+					err = shared.WithRecoveryHints(err, line, hint)
+				}
+				return err
 			}
 
 			if fromDirValue == "" {
@@ -588,10 +592,11 @@ Examples:
 			if batchResult.Failed > 0 {
 				summaryErr := shared.NewBatchWriteError(fmt.Sprintf("apps info edit: %d locale(s) failed", batchResult.Failed), batchErr)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", summaryErr.Error())
-				if shared.IsWhatsNewOnlyStateError(batchErr) {
-					d.PrintHint(appInfoWhatsNewHint)
+				if line, hint := appInfoEditRecovery(readCtx, client, resolvedAppID, versionResource, batchErr); line != "" {
+					d.PrintHint(line)
+					summaryErr = shared.WithRecoveryHints(summaryErr, line, hint)
 				}
-				return shared.NewStderrReportedError(explainAppInfoEditError(summaryErr))
+				return shared.NewStderrReportedError(summaryErr)
 			}
 			return nil
 		},
@@ -742,7 +747,7 @@ func runAppInfoSetSingleLocale(
 	}
 	resp, updateErr := client.UpdateAppStoreVersionLocalization(ctx, localizationID, updateAttrs.UpdateAttributes())
 	if updateErr != nil {
-		return explainAppInfoEditError(fmt.Errorf("apps info edit: %w", updateErr))
+		return fmt.Errorf("apps info edit: %w", updateErr)
 	}
 	if err := d.PrintOutput(resp, *output.Output, *output.Pretty); err != nil {
 		return err
@@ -1271,13 +1276,39 @@ func resolveAppStoreVersionForAppInfo(
 
 const appInfoWhatsNewHint = "App Store Connect takes no What's New on an app's first version; leave out --whats-new there. On a later version, check that it is still editable with `asc versions list --app APP_ID`."
 
-// explainAppInfoEditError tells a refused What's New apart from a version that
-// can no longer be edited: App Store Connect answers both with STATE_ERROR.
-func explainAppInfoEditError(err error) error {
-	if !shared.IsWhatsNewOnlyStateError(err) {
-		return err
+// appInfoEditRecovery tells a version that can no longer be edited apart from a
+// refused What's New: App Store Connect answers both with STATE_ERROR. It
+// returns "" when neither explains err.
+func appInfoEditRecovery(ctx context.Context, client *asc.Client, appID string, version asc.Resource[asc.AppStoreVersionAttributes], err error) (string, shared.JSONHint) {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if ok && shared.IsLocalizationStateConflict(err) && !strings.HasPrefix(apiErr.Code, "STATE_ERROR.DUPLICATE_NAME") {
+		// The state may have changed since version was read.
+		if resp, readErr := client.GetAppStoreVersion(ctx, version.ID, asc.WithAppStoreVersionInclude([]string{"app"})); readErr == nil {
+			version = resp.Data
+			if ownerAppID, ownerErr := asc.AppStoreVersionAppID(resp); ownerErr == nil {
+				appID = ownerAppID
+			}
+		}
+		current := shared.LocalizationVersion{
+			ID:            version.ID,
+			VersionString: version.Attributes.VersionString,
+			Platform:      string(version.Attributes.Platform),
+			State:         shared.LocalizationVersionState(version.Attributes),
+		}
+		if appID != "" && current.State != "" && !slices.Contains(shared.LocalizationEditableVersionStates, current.State) {
+			if rows, readErr := shared.AppLocalizationVersions(ctx, client, appID, current.Platform); readErr == nil {
+				line, hint, _ := shared.NotEditableVersionLocalizationFacts(appID, current, rows, func(editable shared.LocalizationVersion) (string, shared.JSONHint) {
+					return fmt.Sprintf("Version %s (%s) is editable: retry with --version-id %q.", editable.VersionString, editable.State, editable.ID),
+						"Choose the editable version and retry with --version-id VERSION_ID."
+				})
+				return line, hint
+			}
+		}
 	}
-	return shared.WithRecoveryHints(err, appInfoWhatsNewHint, appInfoWhatsNewHint)
+	if shared.IsWhatsNewOnlyStateError(err) {
+		return appInfoWhatsNewHint, appInfoWhatsNewHint
+	}
+	return "", ""
 }
 
 // checkAppInfoVersionFilters refuses a version the caller named that --platform
