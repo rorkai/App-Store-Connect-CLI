@@ -277,7 +277,7 @@ func TestDoctorEnvironmentValidatesSelectedPrivateKey(t *testing.T) {
 	}
 }
 
-func TestDoctorEnvironmentRequiresWritablePrivateKeyTempDir(t *testing.T) {
+func TestDoctorEnvironmentAcceptsInlineKeyWithoutTempDir(t *testing.T) {
 	validKeyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
 	writeECDSAPEM(t, validKeyPath, 0o600, true)
 	validKey, err := os.ReadFile(validKeyPath)
@@ -294,12 +294,12 @@ func TestDoctorEnvironmentRequiresWritablePrivateKeyTempDir(t *testing.T) {
 		{
 			name:        "inline pem",
 			privateKey:  string(validKey),
-			wantMessage: "ASC_PRIVATE_KEY cannot be materialized as a temporary private key",
+			wantMessage: "ASC_PRIVATE_KEY contains a valid ECDSA private key",
 		},
 		{
 			name:          "base64 pem",
 			privateKeyB64: base64.StdEncoding.EncodeToString(validKey),
-			wantMessage:   "ASC_PRIVATE_KEY_B64 cannot be materialized as a temporary private key",
+			wantMessage:   "ASC_PRIVATE_KEY_B64 contains a valid ECDSA private key",
 		},
 	}
 
@@ -325,13 +325,47 @@ func TestDoctorEnvironmentRequiresWritablePrivateKeyTempDir(t *testing.T) {
 
 			report := Doctor(DoctorOptions{})
 			section := findDoctorSection(t, report, "Environment")
-			if !sectionHasStatus(section, DoctorFail, test.wantMessage) {
-				t.Fatalf("expected temp-key materialization failure, got %#v", section.Checks)
-			}
-			if report.Summary.Errors == 0 {
-				t.Fatalf("expected materialization failure in summary, got %#v", report.Summary)
+			if !sectionHasStatus(section, DoctorOK, test.wantMessage) || report.Summary.Errors != 0 {
+				t.Fatalf("commands sign with this key in memory, got %#v, %#v", section.Checks, report.Summary)
 			}
 		})
+	}
+}
+
+// TestDoctorJudgesTheCredentialsCommandsUse compares doctor with what API
+// commands do: strict authentication refuses an ignored ASC_KEY_ID, and a
+// bearer token comes before every key.
+func TestDoctorJudgesTheCredentialsCommandsUse(t *testing.T) {
+	dir := t.TempDir()
+	storedKeyPath := filepath.Join(dir, "stored.p8")
+	writeECDSAPEM(t, storedKeyPath, 0o600, true)
+	configPath := filepath.Join(dir, "config.json")
+	if err := config.SaveAt(configPath, &config.Config{
+		KeyID: "STOREDKEY ", IssuerID: "12345678-abcd-1234-abcd-123456789012", PrivateKeyPath: storedKeyPath,
+	}); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	for _, name := range []string{"ASC_PROFILE", "ASC_ISSUER_ID", "ASC_KEY_TYPE", "ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_B64", "ASC_PRIVATE_KEY_PATH", "ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("ASC_KEY_ID", "ENVKEY")
+
+	if section := findDoctorSection(t, Doctor(DoctorOptions{StrictAuth: true}), "Environment"); !sectionHasStatus(section, DoctorFail, "ASC_KEY_ID differs") {
+		t.Errorf("strict authentication: checks = %#v, want an error for the ignored ASC_KEY_ID", section.Checks)
+	}
+
+	t.Setenv("ASC_KEY_ID", "STOREDKEY")
+	if report := Doctor(DoctorOptions{StrictAuth: true}); report.Summary.Errors != 0 {
+		t.Errorf("same key ID: checks = %#v, want no error", findDoctorSection(t, report, "Environment").Checks)
+	}
+
+	t.Setenv("ASC_BEARER_TOKEN", "token")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(dir, "none.json"))
+	t.Setenv("ASC_PRIVATE_KEY_PATH", filepath.Join(dir, "missing.p8"))
+	if report := Doctor(DoctorOptions{StrictAuth: true}); report.Summary.Errors != 0 {
+		t.Errorf("bearer token: checks = %#v, want no error for the unused key file", findDoctorSection(t, report, "Environment").Checks)
 	}
 }
 
@@ -685,7 +719,7 @@ func TestDoctorEnvironmentSkipsIgnoredPrivateKeys(t *testing.T) {
 		}
 	})
 
-	t.Run("default strict auth checks failed environment materialization", func(t *testing.T) {
+	t.Run("default strict auth does not judge stored credentials beside a complete inline key", func(t *testing.T) {
 		tempDir := t.TempDir()
 		storedKeyPath := filepath.Join(tempDir, "stored.p8")
 		writeECDSAPEM(t, storedKeyPath, 0o600, true)
@@ -698,11 +732,11 @@ func TestDoctorEnvironmentSkipsIgnoredPrivateKeys(t *testing.T) {
 			t.Fatalf("WriteFile() error: %v", err)
 		}
 
-		if err := StoreCredentialsWithKeyType("doctor-default-materialization-strict", "STOREDKEY", "", storedKeyPath, config.CredentialKeyTypeTeam); err != nil {
+		if err := StoreCredentialsWithKeyType("doctor-default-unused-strict", "STOREDKEY", "", storedKeyPath, config.CredentialKeyTypeTeam); err != nil {
 			t.Fatalf("StoreCredentials() error: %v", err)
 		}
 		t.Cleanup(func() {
-			if err := RemoveCredentialsWithOptions("doctor-default-materialization-strict", RemoveOptions{}); err != nil {
+			if err := RemoveCredentialsWithOptions("doctor-default-unused-strict", RemoveOptions{}); err != nil {
 				t.Errorf("RemoveCredentials() error: %v", err)
 			}
 		})
@@ -720,8 +754,8 @@ func TestDoctorEnvironmentSkipsIgnoredPrivateKeys(t *testing.T) {
 
 		report := Doctor(DoctorOptions{StrictAuth: true})
 		section := findDoctorSection(t, report, "Environment")
-		if !sectionHasStatus(section, DoctorFail, "Default stored credentials require mixed stored and environment credential sources while strict authentication is enabled") {
-			t.Fatalf("expected strict fallback check after environment materialization failure, got %#v", section.Checks)
+		if sectionHasStatus(section, DoctorFail, "Default stored credentials") {
+			t.Fatalf("commands use the environment key here, got %#v", section.Checks)
 		}
 	})
 

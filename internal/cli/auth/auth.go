@@ -219,11 +219,10 @@ Examples:
 
 			report := authsvc.DoctorWithMigrationResolver(
 				authsvc.DoctorOptions{
-					Fix:        *fix && *confirm,
-					Profile:    shared.ResolveProfileName(),
-					StrictAuth: shared.StrictAuthEnabled(),
-					// Checking the selection does not run the token command.
-					SelectionError: shared.BearerTokenSelectionError(),
+					Fix:            *fix && *confirm,
+					Profile:        shared.ResolveProfileName(),
+					StrictAuth:     shared.StrictAuthEnabled(),
+					SelectionError: shared.BearerTokenOfflineError(),
 				},
 				doctorMigrationSuggestionResolver(ctx, d),
 			)

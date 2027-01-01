@@ -120,8 +120,9 @@ func collectAccountStatus(ctx context.Context, d *shared.Deps, appID string, exp
 
 func authHealthCheck() accountCheck {
 	report := authsvc.Doctor(authsvc.DoctorOptions{
-		Profile:    shared.ResolveProfileName(),
-		StrictAuth: shared.StrictAuthEnabled(),
+		Profile:        shared.ResolveProfileName(),
+		StrictAuth:     shared.StrictAuthEnabled(),
+		SelectionError: shared.BearerTokenOfflineError(),
 	})
 	switch {
 	case report.Summary.Errors > 0:
