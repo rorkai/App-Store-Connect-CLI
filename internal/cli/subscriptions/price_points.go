@@ -30,7 +30,7 @@ Examples:
   asc subscriptions price-points equalizations --price-point-id "PRICE_POINT_ID"
   asc subscriptions price-points adjusted-equalizations --price-point-id "PRICE_POINT_ID" --upfront-price-point-id "UPFRONT_PRICE_POINT_ID" --plan-type MONTHLY`,
 	},
-		newSubscriptionsPricePointsListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPricePointsListCommand(d)),
 		newSubscriptionsPricePointsGetCommand(d),
 		newSubscriptionsPricePointsEqualizationsCommand(d),
 		newSubscriptionsPricePointsAdjustedEqualizationsCommand(d),
@@ -173,7 +173,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}

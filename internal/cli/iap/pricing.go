@@ -23,7 +23,7 @@ Examples:
   asc iap pricing availability view --iap-id "IAP_ID"
   asc iap pricing availabilities view --id "AVAILABILITY_ID"`,
 	},
-		newIAPPricesCommand(d),
+		withIAPIDRecovery(newIAPPricesCommand(d)),
 		newIAPPricePointsCommand(d),
 		newIAPPriceSchedulesCommand(d),
 		newIAPPricingPPPCommand(d),

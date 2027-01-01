@@ -24,7 +24,7 @@ Examples:
   asc iap pricing price-points list --iap-id "IAP_ID"
   asc iap pricing price-points equalizations --id "PRICE_POINT_ID"`,
 	},
-		newIAPPricePointsListCommand(d),
+		withIAPIDRecovery(newIAPPricePointsListCommand(d)),
 		newIAPPricePointsEqualizationsCommand(d),
 	)
 }
@@ -108,7 +108,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				iapValue, err = resolveIAPLookupIDWithTimeout(ctx, d, client, *appID, iapValue)
+				iapValue, err = resolveIAPReadIDWithTimeout(ctx, d, client, *appID, iapValue)
 				if err != nil {
 					return err
 				}

@@ -62,7 +62,7 @@ func TestSubscriptionsPricingAvailabilityWithoutAvailabilityIsNotConfigured(t *t
 				}
 				return
 			}
-			assertNotConfiguredExpectedNegative(t, runErr, "This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --subscription-id SUBSCRIPTION_ID --territories USA, and with the same --app if you passed one.")
+			assertNotConfiguredExpectedNegative(t, runErr, "This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --app APP_ID --subscription-id SUBSCRIPTION_ID --territories USA.")
 			if stderr != wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 			}

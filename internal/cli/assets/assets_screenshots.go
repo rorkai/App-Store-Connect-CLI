@@ -636,14 +636,12 @@ func resolveMediaListTarget(ctx context.Context, opts screenshotListCommandOptio
 			target.noRedirects = true
 			ctx = asc.WithNoRedirectReads(ctx)
 			requestCtx, cancel := d.Timeout(ctx)
-			resolvedAppID, resolveErr := shared.ResolveScopedAppID(requestCtx, client, appSelector)
-			if resolveErr == nil {
-				resolvedVersionID, _, _, resolveErr = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, shared.VersionAndPlatformRetryCommand)
-			}
+			version, resolveErr := resolveMediaVersion(requestCtx, client, appSelector, "", versionValue, versionIDValue, normalizedPlatform, shared.VersionAndPlatformRetryCommand)
 			cancel()
 			if resolveErr != nil {
 				return nil, screenshotVersionSelectorError(resolveErr, opts.Version)
 			}
+			resolvedVersionID = version.ID
 		}
 
 		localizations, listErr := fetchAllScreenshotVersionLocalizations(ctx, client, resolvedVersionID, d.Timeout)
@@ -744,22 +742,6 @@ func screenshotMutationAppUsageError(d *shared.Deps, appValue string, err error)
 		return shared.WithJSONRecoveryHint(screenshotUsageError(d, err.Error(), shared.DiagnosticRequiredInputMissing, "--app"), screenshotMutationAppHint)
 	}
 	return d.WithUsageHint(screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--app"), screenshotMutationAppValueHint)
-}
-
-func screenshotVersionByID(ctx context.Context, client *asc.Client, versionID, platform string) (string, string, string, error) {
-	resp, err := client.GetAppStoreVersion(asc.WithNoRedirectReads(ctx), versionID, asc.WithAppStoreVersionInclude([]string{"app"}))
-	if err != nil {
-		return "", "", "", err
-	}
-	appID, err := asc.AppStoreVersionAppID(resp)
-	if err != nil {
-		return "", "", "", err
-	}
-	version, err := shared.VerifyOwnedAppStoreVersionResponse(resp, appID, versionID, platform)
-	if err != nil {
-		return "", "", "", err
-	}
-	return appID, strings.TrimSpace(version.Attributes.VersionString), strings.TrimSpace(string(version.Attributes.Platform)), nil
 }
 
 func screenshotVersionWithoutLocalizationsError(versionID string) error {

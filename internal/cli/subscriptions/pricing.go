@@ -115,9 +115,7 @@ func buildSubscriptionsPricingSummaryCommand(d *shared.Deps,
 			var subs []subWithGroup
 
 			if requestedSubID != "" {
-				resolveCtx, resolveCancel := d.Timeout(ctx)
-				requestedSubID, err = resolveSubscriptionLookupID(resolveCtx, d, client, requestedAppID, requestedSubID)
-				resolveCancel()
+				requestedSubID, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, requestedAppID, requestedSubID)
 				if err != nil {
 					return err
 				}

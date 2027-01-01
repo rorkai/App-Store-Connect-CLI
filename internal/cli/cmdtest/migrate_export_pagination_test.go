@@ -29,7 +29,7 @@ func TestMigrateExportMetadataPagination(t *testing.T) {
 				}
 				switch req.URL.Path {
 				case "/v1/appStoreVersions/VERSION_ID":
-					return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`), nil
 				case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
 					// Asset discovery already paginates independently. Limit distinguishes metadata discovery.
 					if req.URL.Query().Get("page") == "2" {
@@ -49,7 +49,7 @@ func TestMigrateExportMetadataPagination(t *testing.T) {
 					return cloudKitJSONResponse(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`), nil
 				case "/v1/appStoreVersionLocalizations/LOC_EN/appPreviewSets", "/v1/appStoreVersionLocalizations/LOC_FR/appPreviewSets":
 					return cloudKitJSONResponse(200, `{"data":[]}`), nil
-				case "/v1/apps/APP_ID/appInfos":
+				case "/v1/apps/100000001/appInfos":
 					if scenario == "optional app info absent" {
 						return cloudKitJSONResponse(200, `{"data":[]}`), nil
 					}
@@ -74,7 +74,7 @@ func TestMigrateExportMetadataPagination(t *testing.T) {
 			command.FlagSet.SetOutput(io.Discard)
 			var runErr error
 			stdout, _ := captureOutput(t, func() {
-				if err := command.Parse([]string{"migrate", "export", "--app", "APP_ID", "--version-id", "VERSION_ID", "--output-dir", outputDir, "--output", "json"}); err != nil {
+				if err := command.Parse([]string{"migrate", "export", "--app", "100000001", "--version-id", "VERSION_ID", "--output-dir", outputDir, "--output", "json"}); err != nil {
 					t.Fatal(err)
 				}
 				runErr = command.Run(context.Background())
@@ -136,10 +136,10 @@ func TestMigrateExportFailsOnAppInfosError(t *testing.T) {
 		}
 		switch req.URL.Path {
 		case "/v1/appStoreVersions/VERSION_ID":
-			return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`), nil
 		case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
 			return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_EN","attributes":{"locale":"en-US","description":"English description"}}]}`), nil
-		case "/v1/apps/APP_ID/appInfos":
+		case "/v1/apps/100000001/appInfos":
 			return cloudKitJSONResponse(503, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE","detail":"service unavailable"}]}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected request: %s", req.URL)
@@ -150,7 +150,7 @@ func TestMigrateExportFailsOnAppInfosError(t *testing.T) {
 	command.FlagSet.SetOutput(io.Discard)
 	var runErr error
 	stdout, _ := captureOutput(t, func() {
-		if err := command.Parse([]string{"migrate", "export", "--app", "APP_ID", "--version-id", "VERSION_ID", "--output-dir", outputDir, "--output", "json"}); err != nil {
+		if err := command.Parse([]string{"migrate", "export", "--app", "100000001", "--version-id", "VERSION_ID", "--output-dir", outputDir, "--output", "json"}); err != nil {
 			t.Fatal(err)
 		}
 		runErr = command.Run(context.Background())

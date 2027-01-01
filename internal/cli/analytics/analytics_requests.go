@@ -139,7 +139,7 @@ Examples:
 				return err
 			}
 			resolvedAppID := d.ResolveAppID(*appID)
-			if err := validateAnalyticsRequestsCursor(*next, resolvedAppID); err != nil {
+			if err := validateAnalyticsRequestsCursor(*next, d.ResolveAppSelector(*appID).ForRead(*next).Value); err != nil {
 				return d.UsageErr(fmt.Errorf("analytics requests: %w", err))
 			}
 			if strings.TrimSpace(*requestID) != "" {

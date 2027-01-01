@@ -20,7 +20,7 @@ func newIAPVersionLocalizationsCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage:  "asc iap versions localizations <subcommand> [flags]",
 		ShortHelp:   "Manage version-scoped IAP localizations.",
 		LongHelp:    "Manage version-scoped IAP localizations.",
-	}, newIAPVersionLocalizationsListCommand(d), newIAPVersionLocalizationsCreateCommand(d), newIAPVersionLocalizationsViewCommand(d), newIAPVersionLocalizationsUpdateCommand(d), newIAPVersionLocalizationsDeleteCommand(d), newIAPVersionLocalizationsImportCommand(d))
+	}, withIAPIDRecovery(newIAPVersionLocalizationsListCommand(d)), newIAPVersionLocalizationsCreateCommand(d), newIAPVersionLocalizationsViewCommand(d), newIAPVersionLocalizationsUpdateCommand(d), newIAPVersionLocalizationsDeleteCommand(d), newIAPVersionLocalizationsImportCommand(d))
 }
 
 func newIAPVersionLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
@@ -377,7 +377,7 @@ func findIAPVersionLocalization(ctx context.Context, client *asc.Client, version
 }
 
 func resolveNewestIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	iapID, err := resolveIAPLookupIDWithTimeout(ctx, d, client, appValue, selector)
+	iapID, err := resolveIAPReadIDWithTimeout(ctx, d, client, appValue, selector)
 	if err != nil {
 		return "", err
 	}
@@ -388,7 +388,7 @@ func resolveNewestIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.
 		return "", fmt.Errorf("failed to fetch versions: %w", err)
 	}
 	if newestID == "" {
-		return "", shared.WithDiagnostic(fmt.Errorf("in-app purchase %s has no versions; create one with: asc iap versions create --iap-id %q", iapID, iapID), shared.DiagnosticResourceNotFound, "--iap-id")
+		return "", shared.WithDiagnostic(fmt.Errorf("in-app purchase %s has no versions; create one with: asc iap versions create %s--iap-id %q", iapID, iapAppArg(d.ResolveAppSelector(appValue).SuggestedWriteApp(selector)), iapID), shared.DiagnosticResourceNotFound, "--iap-id")
 	}
 	return newestID, nil
 }

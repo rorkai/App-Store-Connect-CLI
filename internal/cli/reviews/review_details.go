@@ -54,9 +54,9 @@ func newReviewDetailsGetCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Get an App Store review detail by ID, by its App Store version, or for an
 app's editable version (its live version when none is editable).
 
-The app selected by --app, ASC_APP_ID, or saved config scopes review detail
-reads. For a standalone --id, set ASC_APP_ID= and omit --app. --id with
---version-id is accepted when the detail belongs to that version.
+With --app, the --id or --version-id must belong to that app; ASC_APP_ID and
+saved config do not limit them. --id with --version-id is accepted when the
+detail belongs to that version.
 
 Examples:
   asc review details-get --id "DETAIL_ID"
@@ -69,7 +69,7 @@ Examples:
 			detailValue := strings.TrimSpace(*detailID)
 			versionValue := strings.TrimSpace(*versionID)
 			explicitAppValue := strings.TrimSpace(*appID)
-			appSelector := d.ResolveAppSelector(explicitAppValue)
+			appSelector := d.ResolveAppSelector(explicitAppValue).ForRead(detailValue, versionValue)
 			appValue := appSelector.Value
 			platformValue := strings.TrimSpace(*platform)
 			if detailValue == "" && versionValue == "" && explicitAppValue == "" {
@@ -94,7 +94,7 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, detailValue, versionValue)
+			requestCtx = reviewDetailsReadContext(requestCtx, d.ResolveAppSelector(explicitAppValue), detailValue, versionValue)
 
 			if detailValue != "" {
 				if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, versionValue, "review details-get"); err != nil {
@@ -149,8 +149,8 @@ func newReviewDetailsForVersionCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Get the review detail for a version.",
 		LongHelp: `Get the review detail for a specific App Store version.
 
-When --app, ASC_APP_ID, or saved config selects an app, the version must belong
-to it.
+With --app, the version must belong to that app; ASC_APP_ID and saved config do
+not limit it.
 
 Examples:
   asc review details-for-version --version-id "VERSION_ID"
@@ -172,6 +172,7 @@ Examples:
 			defer cancel()
 			appSelector := d.ResolveAppSelector(*appID)
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector, "", versionValue)
+			appSelector = appSelector.ForRead(versionValue)
 
 			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-for-version"); err != nil {
 				return err

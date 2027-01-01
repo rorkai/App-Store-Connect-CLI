@@ -90,7 +90,8 @@ is not the in-app purchase's current one.`,
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			iapValue, err = resolveIAPLookupIDWithTimeout(ctx, d, client, *appID, iapValue)
+			typedID := iapValue
+			iapValue, err = resolveIAPReadIDWithTimeout(ctx, d, client, *appID, typedID)
 			if err != nil {
 				return err
 			}
@@ -109,7 +110,8 @@ is not the in-app purchase's current one.`,
 			}
 			if strings.TrimSpace(resp.Data.ID) == "" {
 				safeID := asc.SanitizeTerminalText(iapValue)
-				fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no review screenshot yet; upload one with: asc iap review-screenshots create --iap-id %s --file \"./screenshot.png\"\n", safeID, safeID)
+				appArg := iapAppArg(d.ResolveAppSelector(*appID).SuggestedWriteApp(typedID))
+				fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no review screenshot yet; upload one with: asc iap review-screenshots create %s--iap-id %s --file \"./screenshot.png\"\n", safeID, appArg, safeID)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

@@ -383,7 +383,8 @@ Examples:
 				}
 			})
 
-			resolvedAppID := d.ResolveAppID(*appID)
+			appSelector := d.ResolveAppSelector(*appID)
+			resolvedAppID := appSelector.Value
 			if !buildIDSet && !*global && resolvedAppID == "" && strings.TrimSpace(*next) == "" {
 				fmt.Fprintf(d.IO.ErrOut, "Error: --app or --global is required (or set ASC_APP_ID)\n\n")
 				return shared.MissingRequiredUsageError("")
@@ -553,7 +554,10 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			if strings.TrimSpace(*next) == "" && !*global {
-				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, resolvedAppID)
+				if nameValue == "" {
+					appSelector = appSelector.ForRead(idValues...)
+				}
+				resolvedAppID, err = shared.ResolveAppBundleIDSelector(requestCtx, client, appSelector.Value)
 				if err != nil {
 					return fmt.Errorf("beta-groups list: %w", err)
 				}

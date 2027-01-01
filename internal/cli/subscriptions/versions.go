@@ -43,9 +43,9 @@ Examples:
   asc subscriptions versions images upload --version-id "VERSION_ID" --file "./image.png"`,
 	},
 		newSubscriptionsVersionsCreateCommand(d),
-		newSubscriptionsVersionsListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionsListCommand(d)),
 		newSubscriptionsVersionsViewCommand(d),
-		newSubscriptionsVersionsLinksCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionsLinksCommand(d)),
 		newSubscriptionsVersionLocalizationsCommand(d),
 		newSubscriptionsVersionImagesCommand(d),
 	)
@@ -164,7 +164,7 @@ Examples:
 				return fmt.Errorf("subscriptions versions list: %w", err)
 			}
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}
@@ -309,7 +309,7 @@ func newSubscriptionsVersionsLinksCommand(d *shared.Deps) *ffcli.Command {
 				return fmt.Errorf("subscriptions versions links: %w", err)
 			}
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}

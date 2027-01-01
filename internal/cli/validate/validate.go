@@ -28,6 +28,9 @@ type validateOptions struct {
 	IPAPath   string
 	Output    string
 	Pretty    bool
+
+	// DefaultApp marks AppID as the app from ASC_APP_ID or config.
+	DefaultApp bool
 }
 
 var (
@@ -207,6 +210,8 @@ Subscriptions:
 				IPAPath:   strings.TrimSpace(*ipaPath),
 				Output:    *output.Output,
 				Pretty:    *output.Pretty,
+
+				DefaultApp: strings.TrimSpace(*appID) == "",
 			})
 		},
 	}
@@ -248,7 +253,7 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 		}
 	}
 	if err == nil {
-		report, err = buildReadinessReportFn(ctx, d, ReadinessOptions{
+		readiness := ReadinessOptions{
 			AppID:     opts.AppID,
 			Version:   opts.Version,
 			VersionID: opts.VersionID,
@@ -257,7 +262,14 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 			Deep:      opts.Deep,
 			CheckURLs: opts.CheckURLs,
 			IPA:       localIPA,
-		})
+		}
+		report, err = buildReadinessReportFn(ctx, d, readiness)
+		// The report checks the version's app first. A default app gives way to
+		// the app of a version named by ID.
+		if mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err); ok && opts.DefaultApp {
+			opts.AppID, readiness.AppID = mismatch.OwnerAppID, mismatch.OwnerAppID
+			report, err = buildReadinessReportFn(ctx, d, readiness)
+		}
 		if ambiguous, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok {
 			message := "validate: " + err.Error()
 			fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", message)

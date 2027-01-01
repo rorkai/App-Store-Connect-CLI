@@ -5,20 +5,30 @@ import (
 	"flag"
 	"strings"
 
+	"github.com/peterbourgon/ff/v3/ffcli"
+
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const subscriptionLookupAppUsage = "App Store Connect app ID (or ASC_APP_ID env; required when --subscription-id uses a product ID or name)"
 
-const subscriptionIDNotFoundHint = "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id."
+const subscriptionIDNotFoundHint = "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id. If it is a product ID of nine or more digits, add --app APP_ID: without it the number can be read as an ID."
+
+// withSubscriptionIDRecovery explains --subscription-id when a read answers that the ID does not exist.
+func withSubscriptionIDRecovery(cmd *ffcli.Command) *ffcli.Command {
+	return shared.WithParentIDRecovery(cmd, "subscriptions", "subscription-id", subscriptionIDNotFoundHint)
+}
 
 func addSubscriptionLookupAppFlag(fs *flag.FlagSet) *string {
 	return fs.String("app", "", subscriptionLookupAppUsage)
 }
 
 func resolveSubscriptionLookupID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	appSelector := d.ResolveAppSelector(appValue)
+	return resolveSubscriptionSelector(ctx, d, client, d.ResolveAppSelector(appValue), selector)
+}
+
+func resolveSubscriptionSelector(ctx context.Context, d *shared.Deps, client *asc.Client, appSelector shared.AppSelector, selector string) (string, error) {
 	if err := d.RequireAppForStableSelector(appSelector.Value, selector, "--subscription-id"); err != nil {
 		return "", err
 	}
@@ -31,6 +41,18 @@ func resolveSubscriptionLookupIDWithTimeout(ctx context.Context, d *shared.Deps,
 		defer cancel()
 
 		return resolveSubscriptionLookupID(lookupCtx, d, client, appValue, selector)
+	})
+}
+
+// resolveSubscriptionReadIDWithTimeout is resolveSubscriptionLookupIDWithTimeout
+// for a read, which the default app does not limit when selector is a
+// subscription ID.
+func resolveSubscriptionReadIDWithTimeout(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
+	return shared.WaitOutRateLimit(ctx, func() (string, error) {
+		lookupCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+
+		return resolveSubscriptionSelector(lookupCtx, d, client, d.ResolveAppSelector(appValue).ForProductRead(selector), selector)
 	})
 }
 

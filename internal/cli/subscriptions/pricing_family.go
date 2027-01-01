@@ -31,11 +31,11 @@ Examples:
   asc subscriptions pricing derive --source-subscription-id "MONTHLY_ID" --target-subscription-id "YEARLY_ID" --multiplier "10" --dry-run
   asc subscriptions pricing ppp --subscription-id "SUB_ID" --base-price "9.99" --dry-run`,
 	},
-		newSubscriptionsPricingSummaryCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPricingSummaryCommand(d)),
 		newSubscriptionsPricingPricesCommand(d),
 		newSubscriptionsPricingPricePointsCommand(d),
 		newSubscriptionsPricingPriceTiersCommand(d),
-		newSubscriptionsPriceChangePreviewCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPriceChangePreviewCommand(d)),
 		newSubscriptionsPricingAvailabilityCommand(d),
 		newSubscriptionsPricingPlanAvailabilityCommand(d),
 		newSubscriptionsPricingMonthlyCommitmentCommand(d),
