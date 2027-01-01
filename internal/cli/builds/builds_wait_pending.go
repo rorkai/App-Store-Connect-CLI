@@ -94,6 +94,10 @@ func (t *buildsWaitTimeout) discoveryTimeout(ctx context.Context) error {
 	result.AppID = t.selector.AppID
 	result.BuildNumber = t.selector.BuildNumber
 	state := buildWaitNothingVisibleState + "; " + buildWaitNothingVisibleAdvice(t.selector)
+	if other := shared.SanitizeTerminal(t.observed.otherVersion); other != "" {
+		state = fmt.Sprintf("no build %s of version %s is visible yet, but build %s exists as version %s; if you mean that one, rerun with --version %q; otherwise %s",
+			t.selector.BuildNumber, t.selector.Version, t.selector.BuildNumber, other, other, buildWaitNothingVisibleAdvice(t.selector))
+	}
 	if upload != nil {
 		result.Upload = buildWaitPendingUpload(upload)
 		state = describeBuildWaitPendingUpload(result.Upload)
