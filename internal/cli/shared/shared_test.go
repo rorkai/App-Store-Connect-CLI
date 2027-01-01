@@ -1321,6 +1321,33 @@ func TestResolveCredentials_BypassKeychainFallsBackToEnvWhenConfigMissing(t *tes
 	}
 }
 
+// Regression: with ASC_BYPASS_KEYCHAIN=1, a container without HOME failed on the
+// missing home directory although its environment held a complete key.
+func TestResolveCredentials_BypassKeychainWithoutHomeUsesOnlyCompleteEnv(t *testing.T) {
+	resetPrivateKeyTemp(t)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("ASC_PROFILE", "")
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	t.Chdir(t.TempDir())
+	t.Setenv("ASC_KEY_ID", "ENVKEY")
+	t.Setenv("ASC_ISSUER_ID", "ENVISS")
+	t.Setenv("ASC_PRIVATE_KEY_PATH", "/tmp/AuthKey.p8")
+
+	resolved, err := resolveCredentials()
+	if err != nil || resolved.keyID != "ENVKEY" || resolved.issuerID != "ENVISS" {
+		t.Fatalf("resolveCredentials() = %+v, %v; want the environment key", resolved, err)
+	}
+	if _, err := resolveCredentialsForProfile("client"); !errors.Is(err, config.ErrNoHomeDirectory) {
+		t.Fatalf("selected profile error = %v, want missing home directory", err)
+	}
+	t.Setenv("ASC_ISSUER_ID", "")
+	if _, err := resolveCredentials(); !errors.Is(err, config.ErrNoHomeDirectory) {
+		t.Fatalf("incomplete environment error = %v, want missing home directory", err)
+	}
+}
+
 func TestResolveCredentials_IndividualEnvIgnoresIssuerID(t *testing.T) {
 	resetPrivateKeyTemp(t)
 
