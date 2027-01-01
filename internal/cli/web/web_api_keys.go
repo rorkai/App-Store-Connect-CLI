@@ -547,7 +547,7 @@ Examples:
 						"If it is false, the P8 cannot be downloaded again: revoke the key with asc web api-keys revoke --key-id KEY_ID --type team --confirm and create a new one.",
 					"KEY_ID", strings.TrimSpace(created.KeyID),
 				)
-				if removeErr := removeReservedWebAPIKeyP8(outputRoot, fileName); removeErr != nil {
+				if removeErr := removeReservedWebAPIKeyP8(stage.root, fileName); removeErr != nil {
 					return errors.Join(
 						downloadFailure,
 						fmt.Errorf("remove empty reserved P8 file %q: %w", p8Path, removeErr),
@@ -696,7 +696,7 @@ func newPrivateAPIKeyStage(root rootfs.Root) (*privateAPIKeyStage, error) {
 	return stage, nil
 }
 
-// publish writes key and moves the file to name, replacing its reservation.
+// publish writes key and moves the file to name in place of its reservation.
 // If that fails, the staged file stays, because it can hold the only copy.
 func (s *privateAPIKeyStage) publish(key []byte, name string) error {
 	s.keep = true
@@ -704,6 +704,20 @@ func (s *privateAPIKeyStage) publish(key []byte, name string) error {
 	err = errors.Join(err, s.file.Sync(), verifySignInKeyStage(s.output, s.name, s.file), s.file.Close())
 	if err != nil {
 		return err
+	}
+	if err := removeReservedWebAPIKeyP8(s.root, name); err != nil {
+		return err
+	}
+	err = secureopen.RenameNoReplaceInRoot(s.root, s.name, name)
+	if !errors.Is(err, secureopen.ErrRenameNoReplaceUnsupported) {
+		return err
+	}
+	if err := s.root.Link(s.name, name); err == nil {
+		return s.root.Remove(s.name)
+	}
+	// Volumes such as exFAT have neither, so look once more.
+	if _, err := s.root.Lstat(name); !errors.Is(err, os.ErrNotExist) {
+		return errors.Join(fmt.Errorf("%s: %w", name, os.ErrExist), err)
 	}
 	return s.root.Rename(s.name, name)
 }
@@ -716,16 +730,20 @@ func (s *privateAPIKeyStage) discard() {
 	_ = s.root.Close()
 }
 
-func removeReservedWebAPIKeyP8(root rootfs.Root, fileName string) error {
-	opened, err := root.OpenRoot()
+// removeReservedWebAPIKeyP8 removes the empty file that reserves fileName. A
+// file with contents is not the reservation any more, so it stays.
+func removeReservedWebAPIKeyP8(root *os.Root, fileName string) error {
+	info, err := root.Lstat(fileName)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	defer opened.Close()
-	if err := opened.Remove(fileName); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	if !info.Mode().IsRegular() || info.Size() != 0 {
+		return errors.New("the file was replaced while the key was created and was left alone")
 	}
-	return nil
+	return root.Remove(fileName)
 }
 
 func downloadWebAPIKeyWithRetry(ctx context.Context, d *shared.Deps, client *webcore.Client, keyID string) ([]byte, error) {

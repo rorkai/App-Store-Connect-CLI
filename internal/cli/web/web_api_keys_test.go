@@ -426,6 +426,59 @@ func TestWebAPIKeysCreateRemovesReservationWhenDownloadFails(t *testing.T) {
 	}
 }
 
+// Another program can write AuthKey_<KEY_ID>.p8 while the P8 is downloaded.
+// That file must stay, and a downloaded P8 must stay in its private file.
+func TestWebAPIKeysCreateKeepsFileThatReplacedTheReservation(t *testing.T) {
+	for name, downloadErr := range map[string]error{"downloaded": nil, "download fails": &webcore.APIError{Status: 403}} {
+		t.Run(name, func(t *testing.T) {
+			t.Cleanup(installWebAPIKeyCreateFakes(t))
+			outputDir := t.TempDir()
+			path := filepath.Join(outputDir, "AuthKey_ABC123XYZ.p8")
+			downloadWebAPIKeyFn = func(context.Context, *webcore.Client, string) ([]byte, error) {
+				if err := errors.Join(os.Remove(path), os.WriteFile(path, []byte("other"), 0o600)); err != nil {
+					t.Fatal(err)
+				}
+				return apiKeyTestP8(t), downloadErr
+			}
+			d, _, _ := newWebTestDeps()
+			cmd := newWebAPIKeysCreateCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--name", "Release automation", "--output-dir", outputDir}); err != nil {
+				t.Fatal(err)
+			}
+
+			err := cmd.Exec(context.Background(), nil)
+			if err == nil || !strings.Contains(err.Error(), "was replaced while the key was created") {
+				t.Fatalf("error = %v, want the replaced file named", err)
+			}
+			if got, readErr := os.ReadFile(path); readErr != nil || string(got) != "other" {
+				t.Fatalf("other file = %q (%v), want it kept", got, readErr)
+			}
+			entries, readErr := os.ReadDir(outputDir)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			var staged []string
+			for _, entry := range entries {
+				if entry.Name() != filepath.Base(path) {
+					staged = append(staged, filepath.Join(outputDir, entry.Name()))
+				}
+			}
+			if downloadErr != nil {
+				if !errors.Is(err, downloadErr) || len(staged) != 0 {
+					t.Fatalf("error = %v, other files = %v; want the download error and none", err, staged)
+				}
+				return
+			}
+			if len(staged) != 1 || !strings.Contains(err.Error(), filepath.Base(staged[0])) {
+				t.Fatalf("other files = %v, want the one named in %v", staged, err)
+			}
+			if got, readErr := os.ReadFile(staged[0]); readErr != nil || string(got) != string(apiKeyTestP8(t)) {
+				t.Fatalf("private file does not hold the P8 (%v)", readErr)
+			}
+		})
+	}
+}
+
 func TestWebAPIKeysCreatePreservesP8WhenIssuerLookupFails(t *testing.T) {
 	restore := installWebAPIKeyCreateFakes(t)
 	t.Cleanup(restore)

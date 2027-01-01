@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -155,6 +156,75 @@ func TestCloudKitKeysCreateGeneratesThePrivateKey(t *testing.T) {
 	_, stderr, code = runCloudKit(t, transport, "", keysArgs("create", "--name", "CI", "--out", out)...)
 	if code != rootcmd.ExitUsage || !strings.Contains(stderr, "already exists; pass --overwrite") || len(*got) != 1 {
 		t.Fatalf("second create: exit %d, requests %d, stderr %q, want a usage error before any request", code, len(*got), stderr)
+	}
+}
+
+// The --out file can be removed or replaced while CloudKit creates the key. The
+// private key must still end up in a file, and another file must stay.
+func TestCloudKitKeysCreateKeepsTheKeyWhenOutChanges(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not remove a file that is still open")
+	}
+	for _, tc := range []struct {
+		name     string
+		replace  bool
+		status   int
+		wantCode int
+	}{
+		{name: "removed", status: http.StatusOK, wantCode: rootcmd.ExitSuccess},
+		{name: "replaced", replace: true, status: http.StatusOK, wantCode: rootcmd.ExitError},
+		{name: "replaced and refused", replace: true, status: http.StatusBadRequest, wantCode: rootcmd.ExitHTTPBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			seedConsoleSession(t)
+			dir := t.TempDir()
+			out := filepath.Join(dir, "ci-key.pem")
+			fake, _ := consoleFake(t, map[string][]string{
+				"POST " + consoleSecretsPath: {`{"secret":{"secretId":"key-2","type":"PUBLIC_KEY","name":"CI","value":"MFkw","active":true}}`},
+			}, map[string]int{"POST " + consoleSecretsPath: tc.status})
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodPost {
+					if err := os.Rename(out, out+".moved"); err != nil {
+						t.Error(err)
+					}
+					if tc.replace {
+						if err := os.WriteFile(out, []byte("other"), 0o600); err != nil {
+							t.Error(err)
+						}
+					}
+				}
+				return fake.RoundTrip(req)
+			})
+			swapConsoleDefaultTransport(t, transport)
+			_, stderr, code := runCloudKit(t, transport, "", keysArgs("create", "--name", "CI", "--out", out)...)
+			if code != tc.wantCode {
+				t.Fatalf("exit %d, stderr %q, want %d", code, stderr, tc.wantCode)
+			}
+			if got, err := os.ReadFile(out); tc.replace && (err != nil || string(got) != "other") {
+				t.Fatalf("other file = %q (%v), want it kept", got, err)
+			}
+			var keys []string
+			entries, _ := os.ReadDir(dir)
+			for _, entry := range entries {
+				path := filepath.Join(dir, entry.Name())
+				if data, _ := os.ReadFile(path); strings.Contains(string(data), "PRIVATE KEY") {
+					keys = append(keys, path)
+				}
+			}
+			switch {
+			case tc.status != http.StatusOK:
+				if len(keys) != 0 {
+					t.Fatalf("kept private keys %v of a refused create", keys)
+				}
+			case len(keys) != 1:
+				t.Fatalf("files with the private key = %v, want one", keys)
+			case tc.replace && !strings.Contains(stderr, "the private key is saved at "+keys[0]):
+				t.Fatalf("stderr %q does not name %s", stderr, keys[0])
+			case !tc.replace && keys[0] != out:
+				t.Fatalf("private key saved at %s, want %s", keys[0], out)
+			}
+		})
 	}
 }
 
