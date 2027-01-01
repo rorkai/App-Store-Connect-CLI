@@ -985,6 +985,26 @@ func TestCloudKitRecordsDeleteByQueryCountsEveryPage(t *testing.T) {
 	}
 }
 
+// An answer that does not count what it deleted leaves the outcome unknown. The
+// receipt keeps the pages that were confirmed.
+func TestCloudKitRecordsDeleteByQueryReportsUnknownOutcome(t *testing.T) {
+	for _, answer := range []string{"", "{}"} {
+		t.Run(answer, func(t *testing.T) {
+			setupCloudKitUserToken(t)
+			fake := &ckUserFake{respond: func(_ ckCall, n int) (int, string) {
+				if n == 0 {
+					return http.StatusOK, `{"continuationToken":"QW9F","deletedCount":2,"errors":[]}`
+				}
+				return http.StatusOK, answer
+			}}
+			stdout, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "delete", "--database", "private", "--type", "Note", "--confirm")...)
+			if code == rootcmd.ExitSuccess || !strings.Contains(stdout, `"matched":2,"deleted":2`) || !strings.Contains(stderr, "outcome is unknown") {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want two confirmed deletions and an unknown outcome", code, stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestCloudKitRecordsWritesRefusedBeforeAnyRequest(t *testing.T) {
 	path := ""
 	for _, tc := range []struct {
