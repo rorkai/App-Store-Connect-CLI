@@ -209,13 +209,19 @@ func IsTransientMutationError(parent context.Context, err error) bool {
 }
 
 // RetryAfterOverCap returns an error that explains why err is not retried when
-// App Store Connect asked to wait longer than ASC_MAX_DELAY, or nil.
+// App Store Connect asked to wait longer than ASC_MAX_DELAY, or nil. err is a
+// transient failure of a write. Unless the rate limit refused it, that write
+// may have been saved, so the result is a *MutationOutcomeUnknownError.
 func RetryAfterOverCap(err error) error {
 	delay, limit := asc.GetRetryAfter(err), asc.ResolveRetryOptions().MaxDelay
 	if delay <= limit {
 		return nil
 	}
-	return fmt.Errorf("not retried: App Store Connect asked to wait %s, longer than the %s retry cap (raise ASC_MAX_DELAY to wait longer): %w", delay, limit, err)
+	capped := fmt.Errorf("not retried: App Store Connect asked to wait %s, longer than the %s retry cap (raise ASC_MAX_DELAY to wait longer): %w", delay, limit, err)
+	if isRateLimitRejection(err) {
+		return capped
+	}
+	return &MutationOutcomeUnknownError{Err: capped}
 }
 
 func mutationRetryDelay(opts asc.RetryOptions, retry int, err error) time.Duration {
