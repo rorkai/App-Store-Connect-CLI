@@ -537,10 +537,11 @@ func readMetadataApprovalArtifact(d *shared.Deps, path string) (MetadataApproval
 }
 
 func metadataPlanItems(plan PushPlanResult) []PlanItem {
-	items := make([]PlanItem, 0, len(plan.Adds)+len(plan.Updates)+len(plan.Deletes))
+	items := make([]PlanItem, 0, len(plan.Adds)+len(plan.Updates)+len(plan.Deletes)+len(plan.ConditionalClears))
 	items = append(items, plan.Adds...)
 	items = append(items, plan.Updates...)
 	items = append(items, plan.Deletes...)
+	items = append(items, plan.ConditionalClears...)
 	sortPlanItems(items)
 	return items
 }

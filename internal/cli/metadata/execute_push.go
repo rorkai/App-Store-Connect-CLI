@@ -309,6 +309,9 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		Deletes:   deletes,
 		APICalls:  apiCalls,
 	}
+	if ifExistsMode == shared.IfExistsUpdate {
+		result.ConditionalClears = plannedCreateClears(versionValue, localAppInfo, remoteAppInfo, localVersion, remoteVersion)
+	}
 
 	assetPlan, err := storeassets.PrepareImport(ctx, d, client, resolvedAppID, versionIDValue, clip, previews, remoteVersionItems)
 	if err != nil {
@@ -399,10 +402,9 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 			}
 		}
 	}
-	if ifExistsMode == shared.IfExistsUpdate && !opts.Confirm {
-		if scope, locale, ok := firstPlannedCreateClear(localAppInfo, remoteAppInfo, localVersion, remoteVersion); ok {
-			return PushPlanResult{}, nil, d.MissingUsageError(fmt.Sprintf("--confirm is required when --if-exists update may apply field clear operations (%s localization %q is planned as a create and clears fields if it already exists)", scope, locale))
-		}
+	if len(result.ConditionalClears) > 0 && !opts.Confirm {
+		first := result.ConditionalClears[0]
+		return PushPlanResult{}, nil, d.MissingUsageError(fmt.Sprintf("--confirm is required when --if-exists update may apply field clear operations (%s localization %q is planned as a create and clears fields if it already exists)", first.Scope, first.Locale))
 	}
 
 	if opts.CheckOnly {
@@ -541,28 +543,41 @@ func localMetadataVersions(dir string) string {
 // being silently treated as a no-op when its version localization is missing.
 // Set fields can still create a localization; a null field on that new resource
 // is already empty and remains omitted from the create payload.
-// firstPlannedCreateClear reports the first locale planned as a create whose
-// file also clears fields. A create cannot carry those clears, so the plan
-// never lists them as "field cleared locally", but --if-exists update applies
-// them when the locale turns out to exist and must be confirmed like any other
-// clear.
-func firstPlannedCreateClear(
+// plannedCreateClears lists the fields that locales planned as creates clear.
+// A create cannot carry those clears, so the plan does not list them as
+// updates, but --if-exists update applies them when the locale turns out to
+// exist. They must be shown, approved, and confirmed like any other clear.
+func plannedCreateClears(
+	versionValue string,
 	localAppInfo map[string]appInfoLocalPatch,
 	remoteAppInfo map[string]AppInfoLocalization,
 	localVersion map[string]versionLocalPatch,
 	remoteVersion map[string]VersionLocalization,
-) (string, string, bool) {
+) []PlanItem {
+	var items []PlanItem
+	add := func(scope, version, locale string, clearFields map[string]struct{}) {
+		for _, field := range sortedKeys(clearFields) {
+			items = append(items, PlanItem{
+				Key:     buildPlanKey(scope, version, locale, field),
+				Scope:   scope,
+				Locale:  locale,
+				Version: version,
+				Field:   field,
+				Reason:  "field cleared if the localization already exists",
+			})
+		}
+	}
 	for _, locale := range sortedKeys(localAppInfo) {
-		if _, exists := remoteAppInfo[locale]; !exists && len(localAppInfo[locale].clearFields) > 0 {
-			return appInfoDirName, locale, true
+		if _, exists := remoteAppInfo[locale]; !exists {
+			add(appInfoDirName, "", locale, localAppInfo[locale].clearFields)
 		}
 	}
 	for _, locale := range sortedKeys(localVersion) {
-		if _, exists := remoteVersion[locale]; !exists && len(localVersion[locale].clearFields) > 0 {
-			return versionDirName, locale, true
+		if _, exists := remoteVersion[locale]; !exists {
+			add(versionDirName, versionValue, locale, localVersion[locale].clearFields)
 		}
 	}
-	return "", "", false
+	return items
 }
 
 func validateVersionClearOnlyLocales(
