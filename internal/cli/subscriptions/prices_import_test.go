@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -332,6 +333,18 @@ func newPricesImportTestDeps(t *testing.T, rt http.RoundTripper, now time.Time) 
 		d.Now = func() time.Time { return now }
 	}
 	return d, &stdout
+}
+
+// allowPricesImportRetry turns one retry on, without a wait before it.
+func allowPricesImportRetry(t *testing.T, d *shared.Deps) {
+	t.Helper()
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	asc.ResetConfigCacheForTest()
+	d.After = func(time.Duration) <-chan time.Time {
+		done := make(chan time.Time)
+		close(done)
+		return done
+	}
 }
 
 // withPricesImportPricePoints answers price point reads with the points the
@@ -938,6 +951,7 @@ func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
 		}
 
 		d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
+		allowPricesImportRetry(t, d)
 		cmd := newSubscriptionsPricesImportCommand(d)
 		if err := cmd.ParseAndRun(context.Background(), []string{
 			"--subscription-id", "8000000001",
@@ -1047,6 +1061,80 @@ func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
 			t.Fatalf("unexpected summary: %+v", summary)
 		}
 	})
+}
+
+// App Store Connect accepted the first write, but its answer was unusable and
+// the readback did not show the price, so nothing may send that price again.
+func TestSubscriptionsPricesImport_NeverResendsPossiblyAcceptedPrice(t *testing.T) {
+	now := time.Date(2026, time.September, 30, 18, 0, 0, 0, time.UTC)
+	const row = "USA,9.99,pp-usa,"
+	const otherRow = "USA,10.99,pp-usa-auto,"
+	for _, tc := range []struct {
+		name, rows    string
+		answer        string
+		readbackFails bool
+		args          []string
+		wantPosts     int
+	}{
+		{"cut off answer", row + "2026-10-05\n", "", false, nil, 1},
+		{"cut off answer to the first automatic date", row + "\n", "", false, nil, 1},
+		{"equal row after a failed readback", row + "2026-10-05\n" + row + "2026-10-05\n", `{"data":`, true, nil, 1},
+		{"equal automatic row after a failed readback", row + "\n" + row + "\n", `{"data":`, true, nil, 1},
+		{"equal immediate row after another price", otherRow + "\n" + row + "\n" + row + "\n", `{"data":`, false, []string{"--auto-start-date=false"}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			posts := 0
+			rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/subscriptions/8000000001/prices":
+					if tc.readbackFails && req.URL.Query().Get("filter[territory]") != "" {
+						return pricesImportJSONResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`), nil
+					}
+					return pricesImportJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2026-01-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}}],"links":{}}`), nil
+				case "GET /v1/subscriptions/8000000001":
+					return pricesImportJSONResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"state":"APPROVED"}}}`), nil
+				case "GET /v1/subscriptionPriceTiers":
+					return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				case "POST /v1/subscriptionPrices":
+					posts++
+					resp := pricesImportJSONResponse(http.StatusCreated, tc.answer)
+					if tc.answer == "" {
+						resp.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
+					}
+					return resp, nil
+				default:
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+					return pricesImportJSONResponse(http.StatusNotFound, `{}`), nil
+				}
+			})
+			csvPath := filepath.Join(t.TempDir(), "prices.csv")
+			if err := os.WriteFile(csvPath, []byte("territory,price,price_point_id,start_date\n"+tc.rows), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			d, stdout := newPricesImportTestDeps(t, withPricesImportPricePoints(rt), now)
+			allowPricesImportRetry(t, d)
+			err := newSubscriptionsPricesImportCommand(d).ParseAndRun(context.Background(), append([]string{"--subscription-id", "8000000001", "--input", csvPath, "--output", "json", "--confirm"}, tc.args...))
+			if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); !unknown {
+				t.Errorf("error = %v, want an unknown outcome", err)
+			}
+			if posts != tc.wantPosts {
+				t.Errorf("sent %d prices, want %d", posts, tc.wantPosts)
+			}
+			var summary subscriptionPriceImportSummary
+			if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+				t.Fatalf("unmarshal summary: %v", err)
+			}
+			if want := strings.Count(tc.rows, "\n"); summary.Failed != want {
+				t.Errorf("failed rows = %d, want %d", summary.Failed, want)
+			}
+			for _, failure := range summary.Failures {
+				if !strings.Contains(failure.Error, "check asc subscriptions pricing prices list --subscription-id 8000000001 --territory USA --plan-type UPFRONT --price-point-id pp-usa") {
+					t.Errorf("row %d does not name the check: %s", failure.Row, failure.Error)
+				}
+			}
+		})
+	}
 }
 
 func TestSubscriptionsPricesImport_AutoStartDateProbePreservesCSVOrderForTerritory(t *testing.T) {
@@ -1179,6 +1267,14 @@ func TestSubscriptionPriceImportFailurePreservesStateNotReadyDiagnostic(t *testi
 	})
 	if !errors.Is(mixed, apiCause) || shared.IsValidationError(mixed) {
 		t.Fatalf("mixed error = %v, want non-validation API cause preserved over earlier state_not_ready", mixed)
+	}
+
+	unconfirmed := subscriptionPriceImportFailure(&subscriptionPriceImportSummary{
+		Failed:        2,
+		failureCauses: []error{apiCause, &shared.MutationOutcomeUnknownError{Err: errors.New("lost answer")}},
+	})
+	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](unconfirmed); !unknown || !errors.Is(unconfirmed, apiCause) {
+		t.Fatalf("error = %v, want the first API cause marked as an unknown outcome", unconfirmed)
 	}
 
 	artifactErr := subscriptionPriceImportFailure(&subscriptionPriceImportSummary{

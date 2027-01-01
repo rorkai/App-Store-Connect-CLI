@@ -293,6 +293,20 @@ Examples:
 				return attrs
 			}
 
+			// unresolved holds rows whose write may have been accepted, so an
+			// identical later row is not sent again.
+			var unresolved sync.Map
+			writeIdentity := func(resolvedRow subscriptionPriceImportResolvedRow) [4]string {
+				return [4]string{resolvedRow.territoryID, string(resolvedRow.planType), resolvedRow.pricePointID, resolvedRow.startDate}
+			}
+			isUnresolved := func(resolvedRow subscriptionPriceImportResolvedRow) bool {
+				_, found := unresolved.Load(writeIdentity(resolvedRow))
+				return found
+			}
+			checkBeforeRerun := func(resolvedRow subscriptionPriceImportResolvedRow) string {
+				return fmt.Sprintf("check asc subscriptions pricing prices list --subscription-id %s --territory %s --plan-type %s --price-point-id %s --paginate, and leave the row out of the next import if the price is there with the right start date", summary.SubscriptionID, resolvedRow.territoryID, resolvedRow.planType, resolvedRow.pricePointID)
+			}
+
 			readBackRow := func(resolvedRow subscriptionPriceImportResolvedRow) func(context.Context) (bool, error) {
 				return func(readbackCtx context.Context) (bool, error) {
 					refreshed, err := fetchSubscriptionPriceImportStateForTerritory(readbackCtx, d, client, summary.SubscriptionID, statePlanFilter, resolvedRow.territoryID)
@@ -305,13 +319,18 @@ Examples:
 				}
 			}
 
-			writeRow := func(resolvedRow subscriptionPriceImportResolvedRow) (reconciledMutationStatus, error) {
+			// settleRow writes a row. sentErr is the ambiguous failure of a write
+			// already sent for it, or nil; readback then comes before any replay.
+			settleRow := func(resolvedRow subscriptionPriceImportResolvedRow, sentErr error) (reconciledMutationStatus, error) {
 				if stateIndex.matches(resolvedRow) {
 					return reconciledMutationSkipped, nil
 				}
+				if isUnresolved(resolvedRow) {
+					return "", fmt.Errorf("not sent: the outcome of an identical earlier row is unknown; %s", checkBeforeRerun(resolvedRow))
+				}
 				attrs := createAttrsForRow(resolvedRow)
 				checkTiers := checkTiersForRow(resolvedRow)
-				if hadExistingPrices {
+				if hadExistingPrices && sentErr == nil {
 					if err := checkTiers(ctx); err != nil {
 						return "", err
 					}
@@ -322,17 +341,27 @@ Examples:
 					readBackRow(resolvedRow),
 					checkTiers,
 					func(mutationCtx context.Context) error {
+						if err := sentErr; err != nil {
+							sentErr = nil
+							return err
+						}
 						_, err := client.CreateSubscriptionPrice(mutationCtx, summary.SubscriptionID, resolvedRow.pricePointID, resolvedRow.territoryID, attrs)
 						return err
 					},
 				)
+				if isUnknownMutationOutcome(err) {
+					unresolved.Store(writeIdentity(resolvedRow), true)
+					return "", fmt.Errorf("could not confirm whether App Store Connect created the price; %s: %w", checkBeforeRerun(resolvedRow), err)
+				}
 				if err != nil {
 					return "", err
 				}
-				if status != reconciledMutationSkipped {
-					stateIndex.add(resolvedRow)
-				}
+				stateIndex.add(resolvedRow)
 				return status, nil
+			}
+
+			writeRow := func(resolvedRow subscriptionPriceImportResolvedRow) (reconciledMutationStatus, error) {
+				return settleRow(resolvedRow, nil)
 			}
 
 			recordPlanned := func(resolvedRow subscriptionPriceImportResolvedRow) {
@@ -411,6 +440,10 @@ Examples:
 
 			writeAutoScheduledProbe := func(resolvedRow subscriptionPriceImportResolvedRow) (subscriptionPriceImportResolvedRow, reconciledMutationStatus, bool, error) {
 				resolvedRow.startDate = autoDate
+				if isUnresolved(resolvedRow) {
+					_, err := settleRow(resolvedRow, nil)
+					return resolvedRow, "", false, err
+				}
 				checkTiers := checkTiersForRow(resolvedRow)
 				if hadExistingPrices {
 					if err := checkTiers(ctx); err != nil {
@@ -440,18 +473,10 @@ Examples:
 					updatedRow, status, err := adoptEarliestDate(resolvedRow, earliest, probeErr)
 					return updatedRow, status, true, err
 				}
-				if isRowSpecificProbeError(probeErr) || !shared.IsTransientMutationError(ctx, probeErr) {
+				if isRowSpecificProbeError(probeErr) || (!shared.IsTransientMutationError(ctx, probeErr) && !asc.IsUnreadableWriteResponse(probeErr)) {
 					return resolvedRow, "", false, probeErr
 				}
-				refreshed, readErr := fetchSubscriptionPriceImportStateForTerritory(bulkWriteCtx, d, client, summary.SubscriptionID, statePlanFilter, resolvedRow.territoryID)
-				if readErr != nil {
-					return resolvedRow, "", false, fmt.Errorf("mutation and readback failed: %w", errors.Join(probeErr, readErr))
-				}
-				stateIndex.merge(refreshed)
-				if refreshed.matches(resolvedRow) {
-					return resolvedRow, reconciledMutationReconciled, true, nil
-				}
-				status, retryErr := writeRow(resolvedRow)
+				status, retryErr := settleRow(resolvedRow, probeErr)
 				if retryErr == nil {
 					return resolvedRow, status, true, nil
 				}
@@ -684,6 +709,11 @@ func withFirstPriceHint(ctx context.Context, d *shared.Deps, client *asc.Client,
 	return shared.WithRecoveryHints(err, hint, hint)
 }
 
+func isUnknownMutationOutcome(err error) bool {
+	_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
+	return unknown
+}
+
 // subscriptionPriceImportFailure keeps the first API failure as the cause so
 // its HTTP status sets the exit code. When every row failed on its own values,
 // the input file is what needs fixing.
@@ -695,6 +725,11 @@ func subscriptionPriceImportFailure(summary *subscriptionPriceImportSummary) err
 	var stateNotReady *shared.Diagnostic
 	for _, cause := range summary.failureCauses {
 		if !shared.IsValidationError(cause) {
+			// The first failure sets the exit code, but the error still says
+			// when any row may have been applied.
+			if !isUnknownMutationOutcome(cause) && slices.ContainsFunc(summary.failureCauses, isUnknownMutationOutcome) {
+				cause = &shared.MutationOutcomeUnknownError{Err: cause}
+			}
 			return shared.NewErrorWithCause(err, cause)
 		}
 		if stateNotReady == nil {

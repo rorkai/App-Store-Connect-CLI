@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -164,6 +165,34 @@ func TestApplyEqualizedPricesDoesNotReplayExhaustedClientRateLimit(t *testing.T)
 	}
 	if readbacks != postAttempts {
 		t.Fatalf("expected a readback before each replay and after exhaustion, got %d for %d POSTs", readbacks, postAttempts)
+	}
+}
+
+func TestApplyEqualizedPricesDoesNotResendAcceptedPrice(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	posts := 0
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+	http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "POST /v1/subscriptionPrices":
+			posts++
+			return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF)), Header: http.Header{}}, nil
+		case "GET /v1/subscriptions/sub-1/prices", "GET /v1/subscriptionPriceTiers":
+			return resolvedPricesJSONResponse(`{"data":[]}`), nil
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			return resolvedPricesJSONResponse(`{}`), nil
+		}
+	})
+	client, err := asc.NewClientFromPEM("KEY123", "issuer", introImportTestPrivateKeyPEM(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	succeeded, failures := applyEqualizedPrices(context.Background(), shared.DefaultDeps(), client, "sub-1",
+		[]equalization{{Territory: "CAN", PricePointID: "can-point"}}, 1, asc.SubscriptionPriceCreateAttributes{}, time.Now(), false)
+	if posts != 1 || succeeded != 0 || len(failures) != 1 {
+		t.Fatalf("sent the price %d times with %d successes and %d failures, want one send and one failure", posts, succeeded, len(failures))
 	}
 }
 
