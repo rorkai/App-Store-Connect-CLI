@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -128,6 +129,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		return err
 	}
 	saved := output
+	published := make([]map[string]os.FileInfo, len(instances))
 	if output.name != "" {
 		if err := output.dir.Mkdir(output.name, 0o700); err != nil {
 			if errors.Is(err, os.ErrExist) {
@@ -144,12 +146,12 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 				return
 			}
 			err := checkAnalyticsStagingDirectory(output.dir, output.name, info)
-			if err == nil {
-				err = output.dir.RemoveAll(output.name)
-			}
 			if err != nil {
-				resultErr = errors.Join(resultErr, fmt.Errorf("remove output directory %q: %w", outputDir, err))
+				err = fmt.Errorf("remove output directory %q: %w", outputDir, err)
+			} else if err = removeAnalyticsInstances(output.dir, output.name, result.Instances, published); err == nil {
+				err = removeEmptyAnalyticsDirectory(output.dir, output.name, outputDir)
 			}
+			resultErr = errors.Join(resultErr, err)
 		}()
 		if saved, err = output.enter(output.name); err != nil {
 			return err
@@ -160,14 +162,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 			if resultErr == nil {
 				return
 			}
-			for _, instance := range result.Instances {
-				if instance.OutputDir == "" {
-					continue
-				}
-				if err := output.dir.RemoveAll(filepath.Base(instance.OutputDir)); err != nil {
-					resultErr = errors.Join(resultErr, fmt.Errorf("remove instance directory %q: %w", instance.OutputDir, err))
-				}
-			}
+			resultErr = errors.Join(resultErr, removeAnalyticsInstances(output.dir, "", result.Instances, published))
 		}()
 	}
 	result.Instances = make([]asc.AnalyticsReportInstanceDownload, len(instances))
@@ -184,6 +179,19 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		result.Instances[i] = asc.AnalyticsReportInstanceDownload{
 			InstanceID: instance.ID, ProcessingDate: instance.Attributes.ProcessingDate, OutputDir: receipt.OutputDir, Segments: receipt.Segments,
 		}
+		files := map[string]os.FileInfo{".": nil}
+		for _, segment := range receipt.Segments {
+			files[filepath.Base(segment.FilePath)] = nil
+			if segment.DecompressedPath != "" {
+				files[filepath.Base(segment.DecompressedPath)] = nil
+			}
+		}
+		for file := range files {
+			if files[file], err = saved.dir.Lstat(filepath.Join(name, file)); err != nil {
+				return analyticsOutputDirError(fmt.Errorf("inspect instance directory: %w", err))
+			}
+		}
+		published[i] = files
 		return nil
 	}); err != nil {
 		return err
@@ -266,6 +274,60 @@ func resolveAnalyticsDownloadReport(ctx context.Context, d *shared.Deps, client 
 		Kind: "report", Description: strconv.Quote(report), Flag: "--report", Candidates: candidates,
 		Hint: "Pass the report ID to --report, or narrow the match with --category.",
 	}
+}
+
+// removeAnalyticsInstances removes the segment files of finished instances and
+// their directories from parent. Files that this run did not write or that
+// changed since stay, and so does a directory that was replaced.
+func removeAnalyticsInstances(dir *os.Root, parent string, instances []asc.AnalyticsReportInstanceDownload, published []map[string]os.FileInfo) error {
+	var errs []error
+	for i, instance := range instances {
+		if published[i] == nil {
+			continue
+		}
+		name := filepath.Join(parent, filepath.Base(instance.OutputDir))
+		if err := removeAnalyticsSegments(dir, name, published[i]); err != nil {
+			errs = append(errs, fmt.Errorf("remove instance directory %q: %w", instance.OutputDir, err))
+			continue
+		}
+		errs = append(errs, removeEmptyAnalyticsDirectory(dir, name, instance.OutputDir))
+	}
+	return errors.Join(errs...)
+}
+
+func removeAnalyticsSegments(dir *os.Root, name string, published map[string]os.FileInfo) error {
+	opened, err := dir.OpenRoot(name)
+	if err != nil {
+		return err
+	}
+	defer opened.Close()
+	if current, err := opened.Stat("."); err != nil || !os.SameFile(published["."], current) {
+		return errors.Join(errors.New("it was replaced during the download"), err)
+	}
+	for file, written := range published {
+		if file == "." {
+			continue
+		}
+		current, err := opened.Lstat(file)
+		if err == nil && os.SameFile(written, current) && written.Size() == current.Size() && written.ModTime().Equal(current.ModTime()) {
+			err = opened.Remove(file)
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func removeEmptyAnalyticsDirectory(dir *os.Root, name, displayPath string) error {
+	err := dir.Remove(name)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if entries, readErr := fs.ReadDir(dir.FS(), filepath.ToSlash(name)); readErr == nil && len(entries) > 0 {
+		return fmt.Errorf("kept %q: it holds %q, which is not from this download or changed since", displayPath, entries[0].Name())
+	}
+	return fmt.Errorf("remove directory %q: %w", displayPath, err)
 }
 
 // parseAnalyticsSince accepts a number of days before now, such as 30d, or a

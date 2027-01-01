@@ -184,6 +184,35 @@ func TestAppsRegistryPullWritesRegistryFile(t *testing.T) {
 	}
 }
 
+// The registry can be edited while the apps are fetched. The pull must not
+// write its older copy over that edit.
+func TestAppsRegistryPullKeepsEditMadeDuringTheFetch(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	registryPath := filepath.Join(t.TempDir(), "app-registry.json")
+	save := func(repoPath string) {
+		if err := os.WriteFile(registryPath, []byte(`{"apps":[{"key":"focus","asc_app_id":"app-1","repo_path":"`+repoPath+`"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("old/path")
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(appsRegistryListRequest(), func(req *http.Request) (*http.Response, error) {
+		save("new/path")
+		return asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"app-1","attributes":{"name":"Focus","bundleId":"com.example.focus","sku":"FOCUS","primaryLocale":"en-US"}}],"links":{"next":""}}`)(req)
+	})
+
+	if _, _, err := runCommand(t, []string{"apps", "registry", "pull", "--path", registryPath, "--output", "json"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(registryPath)
+	if err != nil || !strings.Contains(string(data), "new/path") || !strings.Contains(string(data), "com.example.focus") {
+		t.Fatalf("registry = %s (%v), want the edit and the fetched app", data, err)
+	}
+}
+
 func TestAppsRegistryPullWriteFailsWhenPathIsDirectory(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
