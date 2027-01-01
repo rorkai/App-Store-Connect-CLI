@@ -83,7 +83,7 @@ type searchPlanFile struct {
 // replaceSearchPlanFiles first writes every file under a temporary name. A
 // folder that has no space for the whole plan then keeps its previous plan,
 // not a mix of both. If a file cannot be replaced after that, the files before
-// it are put back.
+// it are put back, except an old file that could not be read.
 func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) (resultErr error) {
 	if err := root.MkdirAll(".", 0o755); err != nil {
 		return err
@@ -117,9 +117,12 @@ func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) (resultErr
 		}
 	}()
 	for i, file := range files {
-		old, existed, err := root.ReadFileOptional(file.name)
-		if err != nil {
-			return fmt.Errorf("%s: %w", file.name, err)
+		var old []byte
+		var existed bool
+		var readErr error
+		// Nothing can fail after the last file, so its old content is not needed.
+		if i < len(files)-1 {
+			old, existed, readErr = root.ReadFileOptional(file.name)
 		}
 		// Its space goes to the final file, which keeps the mode of the old one.
 		if err := opened.Remove(reserved[i]); err != nil {
@@ -130,6 +133,9 @@ func replaceSearchPlanFiles(root rootfs.Root, files []searchPlanFile) (resultErr
 			return fmt.Errorf("%s: %w", file.name, err)
 		}
 		undo = append(undo, func() error {
+			if readErr != nil {
+				return fmt.Errorf("%s was replaced and its old content is lost: %w", file.name, readErr)
+			}
 			if existed {
 				return root.WriteFilePreservingMode(file.name, old, 0o644)
 			}
