@@ -31,6 +31,7 @@ type signingSyncBatchOptions struct {
 	BundleIDs                []string
 	RenewExpired             bool
 	ForceForNewDevices       bool
+	ForceForNewCertificate   bool
 	IncludeMacDevices        bool
 	// MinimumCertificateValidity treats certificates that expire within this
 	// duration as expired.
@@ -209,7 +210,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	// Resolve and preflight every target without mutations first, so a later
 	// target that fails cannot leave an earlier target's profile replaced in
 	// App Store Connect while the repository still holds the deleted one.
-	if len(bundleIDs) > 1 && (options.RenewExpired || options.ForceForNewDevices) {
+	if len(bundleIDs) > 1 && (options.RenewExpired || options.ForceForNewDevices || options.ForceForNewCertificate) {
 		unchanged := make([]signingSyncBatchTarget, 0, len(bundleIDs))
 		for _, bundleID := range bundleIDs {
 			requestCtx, cancelRequest := d.Timeout(ctx)
@@ -235,7 +236,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				// The certificate the real pass would create changes how
 				// later targets resolve, so it cannot be preflighted here.
 				BeforeCertificateCreate: func(profileCreatePlan) error {
-					return errors.New("a multi-target --renew-expired or --force-for-new-devices push cannot create a certificate; create it with a single-target push first")
+					return errors.New("a multi-target --renew-expired, --force-for-new-devices, or --force-for-new-certificate push cannot create a certificate; create it with a single-target push first")
 				},
 				BeforeCreate: func(plan profileCreatePlan) error {
 					if err := beforeProfileCreate(bundleID)(plan); err != nil {
@@ -243,10 +244,11 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 					}
 					return errSigningSyncLifecyclePreflightOnly
 				},
-				CertificateFilter:  identityCertificateFilter(identity, d.Now),
-				RenewExpired:       options.RenewExpired,
-				ForceForNewDevices: options.ForceForNewDevices,
-				IncludeMacDevices:  options.IncludeMacDevices,
+				CertificateFilter:      identityCertificateFilter(identity, d.Now),
+				RenewExpired:           options.RenewExpired,
+				ForceForNewDevices:     options.ForceForNewDevices,
+				ForceForNewCertificate: options.ForceForNewCertificate,
+				IncludeMacDevices:      options.IncludeMacDevices,
 			})
 			cancelPlan()
 			switch {
@@ -349,10 +351,11 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				CreateContext: func() (context.Context, context.CancelFunc) {
 					return d.Timeout(ctx)
 				},
-				CertificateFilter:  identityCertificateFilter(identity, d.Now),
-				RenewExpired:       options.RenewExpired,
-				ForceForNewDevices: options.ForceForNewDevices,
-				IncludeMacDevices:  options.IncludeMacDevices,
+				CertificateFilter:      identityCertificateFilter(identity, d.Now),
+				RenewExpired:           options.RenewExpired,
+				ForceForNewDevices:     options.ForceForNewDevices,
+				ForceForNewCertificate: options.ForceForNewCertificate,
+				IncludeMacDevices:      options.IncludeMacDevices,
 			},
 		)
 		cancelAssets()

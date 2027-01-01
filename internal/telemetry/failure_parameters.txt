@@ -411,6 +411,7 @@
 --fix-permissions
 --font
 --force
+--force-for-new-certificate
 --force-for-new-devices
 --forget-password
 --form

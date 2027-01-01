@@ -140,6 +140,51 @@ func standbyMatches(ctx context.Context, client *asc.Client, standbyID string, c
 		slices.Equal(uniqueSortedSigningSyncStrings(extractIDs(embedded)), uniqueSortedSigningSyncStrings(extractIDs(certificates))), nil
 }
 
+// ownedLeftoverStandbys returns the standbys that an interrupted replacement of
+// profile left behind.
+func ownedLeftoverStandbys(ctx context.Context, client *asc.Client, options signingAssetsOptions, profile asc.Resource[asc.ProfileAttributes], standbys []asc.Resource[asc.ProfileAttributes]) []asc.Resource[asc.ProfileAttributes] {
+	var leftovers []asc.Resource[asc.ProfileAttributes]
+	for _, standby := range standbys {
+		if !isStandbyFor(standby, profile, options.ProfileType) {
+			continue
+		}
+		owned := standbyProfileName(profile.ID, options.ProfileType, profile.Attributes.Name) == standby.Attributes.Name
+		if !owned {
+			var err error
+			if owned, err = ownsReplacedProfile(ctx, client, options, standby); err != nil {
+				warnStandbyLeftAlone(options, standby, fmt.Sprintf("the first could not be checked: %v", err))
+			}
+		}
+		if owned {
+			leftovers = append(leftovers, standby)
+		}
+	}
+	return leftovers
+}
+
+// adoptStandbys reuses the copy that an interrupted replacement of the same
+// profile left, and marks the other leftovers for deletion.
+func (replacement *profileReplacement) adoptStandbys(ctx context.Context, client *asc.Client, options signingAssetsOptions, leftovers []asc.Resource[asc.ProfileAttributes], certificates []asc.Resource[asc.CertificateAttributes], deviceIDs []string) error {
+	profile := replacement.Profile
+	for _, leftover := range replacedByLeftovers(leftovers, profile, options.ProfileType) {
+		if replacedID, _, _ := parseStandbyProfileName(leftover.Attributes.Name, options.ProfileType); replacedID == profile.ID {
+			// The old profile is deleted next, so the copy has to be what this
+			// run would create.
+			current, err := standbyMatches(ctx, client, leftover.ID, certificates, deviceIDs)
+			if err != nil {
+				return err
+			}
+			if !current {
+				return fmt.Errorf("profile %s (%q) was not replaced: %w", profile.ID, profile.Attributes.Name, errStandbyInTheWay(leftover))
+			}
+			replacement.Standby = &leftover
+			continue
+		}
+		replacement.Leftovers = append(replacement.Leftovers, leftover)
+	}
+	return nil
+}
+
 // errStandbyInTheWay asks for the deletion of a standby that this run cannot
 // use and that keeps the name a new one needs.
 func errStandbyInTheWay(standby asc.Resource[asc.ProfileAttributes]) error {
@@ -358,6 +403,8 @@ func finishStandbyReplacement(ctx context.Context, client *asc.Client, options s
 	lifecycle := &asc.SigningSyncProfileLifecycle{Action: asc.SigningSyncLifecycleRenewed, ReplacedProfileID: replacedID, ReplacedProfileName: name}
 	if options.ForceForNewDevices {
 		lifecycle.Action = asc.SigningSyncLifecycleDevicesRefreshed
+	} else if options.ForceForNewCertificate {
+		lifecycle.Action = asc.SigningSyncLifecycleCertificateReplaced
 	}
 	var devices []string
 	if isDeviceProfileType(options.ProfileType) {
@@ -366,10 +413,13 @@ func finishStandbyReplacement(ctx context.Context, client *asc.Client, options s
 			return nil, nil, false, err
 		}
 		devices = deviceResourceIDs(current, true)
-		if options.ForceForNewDevices || len(options.DeviceIDs) > 0 {
+		if options.ForceForNewDevices || (len(options.DeviceIDs) > 0 && !options.ForceForNewCertificate) {
 			if devices, err = resolveDesiredDevices(); err != nil {
 				return nil, nil, false, err
 			}
+		}
+		if options.ForceForNewCertificate && len(devices) == 0 {
+			return nil, nil, false, fmt.Errorf("profile %s (%q) was not replaced: it has no enabled devices to keep", standby.ID, standby.Attributes.Name)
 		}
 		lifecycle.DevicesAdded, lifecycle.DevicesRemoved = diffDeviceIDs(deviceResourceIDs(current, false), devices)
 	}

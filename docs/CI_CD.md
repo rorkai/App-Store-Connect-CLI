@@ -101,8 +101,9 @@ target has no matching profile; check `ready` before applying.
 profiles, and `asc certificates` deactivates or revokes certificates. With Git
 storage only, `asc signing sync push --renew-expired` replaces an expired synced
 profile, `--force-for-new-devices` (optionally with `--include-mac-in-profiles`)
-recreates a development or ad hoc profile when its devices change, and
-`asc signing sync nuke` removes one profile type with its certificates and
+recreates a development or ad hoc profile when its devices change,
+`--force-for-new-certificate` replaces an active profile that lacks the new
+certificate under the same name, and `asc signing sync nuke` removes one profile type with its certificates and
 encrypted files.
 
 ### Signing assets in object storage with workload identity
