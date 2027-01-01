@@ -86,10 +86,22 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 	if explanation == "" {
 		explanation, hint = describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
 	}
-	if explanation == "" {
-		return submitErr
+	explained := submitErr
+	if explanation != "" {
+		explained = WithJSONRecoveryHint(betaReviewSubmissionExplainedError{err: submitErr, explanation: explanation}, hint)
 	}
-	return WithJSONRecoveryHint(betaReviewSubmissionExplainedError{err: submitErr, explanation: explanation}, hint)
+	if isAnotherBuildInBetaReview(apiErr) {
+		return WithDiagnostic(explained, DiagnosticStateNotReady, "")
+	}
+	return explained
+}
+
+// isAnotherBuildInBetaReview reports whether Apple refused a submission only
+// until the review of another build of the same version is finished.
+func isAnotherBuildInBetaReview(apiErr *asc.APIError) bool {
+	return slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
+		return strings.EqualFold(strings.TrimSpace(code), "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW")
+	})
 }
 
 const (
@@ -97,7 +109,7 @@ const (
 
 	expireOtherBuildInBetaReviewJSONHint JSONHint = "Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission."
 
-	anotherBuildInBetaReviewJSONHint JSONHint = "Another build of the same version is already waiting for or in beta app review. " + betaReviewNoWithdrawal + " Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm. " + expireOtherBuildInBetaReviewJSONHint
+	anotherBuildInBetaReviewJSONHint JSONHint = "Another build of the same version is already waiting for or in beta app review. " + betaReviewNoWithdrawal + " Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm, or add --wait to let asc wait for that review. " + expireOtherBuildInBetaReviewJSONHint
 
 	betaReviewSubmissionLimit = "Apple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached. Uploading again or editing TestFlight information does not help."
 
@@ -162,9 +174,7 @@ func describeExistingBetaReviewSubmission(ctx context.Context, client buildBetaR
 // Apple refused with ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW: another
 // build of the same version whose beta app review is still open.
 func describeAnotherBuildInBetaReview(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, apiErr *asc.APIError) (string, JSONHint) {
-	if !slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
-		return strings.EqualFold(strings.TrimSpace(code), "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW")
-	}) {
+	if !isAnotherBuildInBetaReview(apiErr) {
 		return "", ""
 	}
 	other, err := FindOtherBuildInBetaReview(ctx, client, buildID)
@@ -175,7 +185,7 @@ func describeAnotherBuildInBetaReview(ctx context.Context, client buildBetaRevie
 		"This submission is blocked: %s.\n"+
 			betaReviewNoWithdrawal+"\n"+
 			"Check its review state with: asc testflight review submissions list --build-id %q\n"+
-			"Once it is reviewed, run again: asc testflight review submit --build-id %q --confirm\n%s",
+			"Once it is reviewed, run again: asc testflight review submit --build-id %q --confirm (add --wait to let asc wait for that review)\n%s",
 		SanitizeTerminal(OtherBuildInBetaReviewSummary(*other)), strings.TrimSpace(other.ID), buildID, ExpireOtherBuildInBetaReviewAdvice(other.ID),
 	), anotherBuildInBetaReviewJSONHint
 }

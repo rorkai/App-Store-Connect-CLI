@@ -1671,6 +1671,11 @@ func TestTestFlightReviewValidationErrors(t *testing.T) {
 			args:    []string{"testflight", "review", "submit", "--build-id", "BUILD_ID"},
 			wantErr: "--confirm is required",
 		},
+		{
+			name:    "review submit timeout without wait",
+			args:    []string{"testflight", "review", "submit", "--build-id", "BUILD_ID", "--confirm", "--timeout", "1h"},
+			wantErr: "--timeout and --poll-interval require --wait",
+		},
 	}
 
 	for _, test := range tests {
