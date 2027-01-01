@@ -13,7 +13,7 @@ import (
 
 func TestTestFlightCrashesLogNotFoundPointsToCrashSubmissions(t *testing.T) {
 	const hint = "Hint: Crash logs are fetched by crash submission ID: list them with `asc testflight crashes list --app APP_ID` and pass one to --submission-id.\n"
-	const noLogHint = "Hint: This crash submission has no crash log; App Store Connect stores none for it, so retrying will not help. `asc testflight crashes view --submission-id missing` shows the rest of the report.\n"
+	const noLogHint = "Hint: App Store Connect has no crash log for this submission. Apple may have removed the log because the report is old, so retrying will not help. `asc testflight crashes view --submission-id missing` shows the rest of the report.\n"
 	tests := []struct {
 		name      string
 		args      []string
@@ -80,7 +80,7 @@ func TestTestFlightCrashesLogNotFoundPointsToCrashSubmissions(t *testing.T) {
 			}
 			want := "asc testflight crashes list --app APP_ID --output json"
 			if test.hint == noLogHint {
-				want = "asc testflight crashes view --submission-id SUBMISSION_ID"
+				want = "Apple may have removed the log because the report is old. Inspect the report with asc testflight crashes view --submission-id SUBMISSION_ID"
 			}
 			if !strings.Contains(envelope.Error.Hint, want) {
 				t.Fatalf("missing crash-log recovery guidance: %s", envelope.Error.Hint)
