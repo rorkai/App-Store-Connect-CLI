@@ -236,9 +236,9 @@ func IsNumericAppID(value string) bool {
 // ForRead returns the app that a read checks its target against. The default
 // app from ASC_APP_ID or config only stands in for a missing --app, so it is
 // dropped when the call names a resource itself. An explicit --app is kept, and
-// so is the app of a command that can replace local files.
+// so is the app of a command that writes local files.
 func (s AppSelector) ForRead(resourceIDs ...string) AppSelector {
-	if s.Source == AppSelectorFromConfiguration && !s.ReplacesFiles && strings.TrimSpace(strings.Join(resourceIDs, "")) != "" {
+	if s.Source == AppSelectorFromConfiguration && !s.WritesFiles && strings.TrimSpace(strings.Join(resourceIDs, "")) != "" {
 		return AppSelector{}
 	}
 	return s

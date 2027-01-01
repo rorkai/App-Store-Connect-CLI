@@ -773,6 +773,7 @@ Examples:
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 				appSelector := d.ResolveAppSelector(*appID)
+				appSelector.WritesFiles = true
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 				if appSelector.Value != "" {
 					_, ownedVersion, resolveErr := shared.ResolveAppStoreVersionForRead(requestCtx, client, appSelector, resolvedVersionID, "")
@@ -854,16 +855,13 @@ Examples:
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
-				appInfo := strings.TrimSpace(*appInfoID)
-				resolvedAppID = ""
-				if app := appSelector.ForRead(appInfo, nextValue); app.Value != "" {
-					resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, app)
-					if err != nil {
-						return fmt.Errorf("localizations: resolve app: %w", err)
-					}
+				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
+				if err != nil {
+					return fmt.Errorf("localizations: resolve app: %w", err)
 				}
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 
+				appInfo := strings.TrimSpace(*appInfoID)
 				nextURLValue := nextValue
 				if nextValue != "" {
 					scopedNextURL, nextInfoID, nextErr := appInfoLocalizationsScopedURL(nextValue)
@@ -881,11 +879,6 @@ Examples:
 				} else {
 					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, appInfo, "--app-info")
 					if err != nil {
-						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations download: %w", err), *appInfoID)
-					}
-				}
-				if resolvedAppID == "" {
-					if resolvedAppID, err = shared.ReadAppInfoAppID(requestCtx, client, appInfo); err != nil {
 						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations download: %w", err), *appInfoID)
 					}
 				}

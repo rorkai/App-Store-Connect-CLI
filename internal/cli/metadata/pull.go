@@ -93,7 +93,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			appSelector := d.ResolveAppSelector(*appID)
-			appSelector.ReplacesFiles = *force
+			appSelector.WritesFiles = true
 			resolvedAppID := appSelector.Value
 			if resolvedAppID == "" {
 				return metadataRequiredInputError(d, "--app", "--app is required (or set ASC_APP_ID)")
