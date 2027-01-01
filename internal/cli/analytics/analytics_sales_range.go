@@ -1,7 +1,6 @@
 package analytics
 
 import (
-	"bufio"
 	"compress/flate"
 	"compress/gzip"
 	"context"
@@ -266,23 +265,7 @@ func saveSalesRangeReport(ctx context.Context, d *shared.Deps, client *asc.Clien
 		params.ReportDate = report.ReportDate
 		size, err := shared.WaitOutRateLimit(ctx, func() (int64, error) {
 			return d.DownloadReport(ctx, func(requestCtx context.Context) (*asc.ReportDownload, error) {
-				download, err := client.GetSalesReport(requestCtx, params)
-				if err != nil {
-					return nil, err
-				}
-				body := bufio.NewReader(download.Body)
-				if _, err := body.Peek(1); err != nil {
-					_ = download.Body.Close()
-					if !errors.Is(err, io.EOF) {
-						return nil, shared.MarkDownloadDeadline(err)
-					}
-					return nil, shared.WithDiagnostic(shared.NewValidationError(errors.New("empty report from App Store Connect; no file was saved")), shared.DiagnosticFileInvalidFormat, "")
-				}
-				download.Body = struct {
-					io.Reader
-					io.Closer
-				}{body, download.Body}
-				return download, nil
+				return client.GetSalesReport(requestCtx, params)
 			}, func(reader io.Reader) (int64, error) {
 				size, err := root.CreateNewFrom(compressed, reader, 0o600)
 				return size, salesReportRangeDirError(err)
