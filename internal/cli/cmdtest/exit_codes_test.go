@@ -110,7 +110,7 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 	// its offer does. FRA row 6 conflicts with FRA row 5, which the import would
 	// create first and which keeps the one future slot whatever row 6's dates.
 	const wantError = "Error: subscriptions offers introductory import: 4 row(s) overlap or share the one future offer slot with an existing introductory offer or an earlier input row in the same territory: USA (row 2, offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date); GBR (row 3, offer offer-gbr: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); CAN (row 4, offer offer-can: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); FRA (row 6, input row 5: FREE_TRIAL, ONE_WEEK, 1 period(s), starts 2097-01-01, ends 2097-02-01)\n" +
-		"Hint: Apple allows only one future introductory offer per territory, even when the dates do not overlap. Delete each overlapping offer and rerun: `asc subscriptions offers introductory delete --id offer-usa --confirm`, `asc subscriptions offers introductory delete --id offer-gbr --confirm`, `asc subscriptions offers introductory delete --id offer-can --confirm`. Remove from the input each row that overlaps an earlier row. Or change these rows' start dates: GBR row 3 after 2099-01-01.\n"
+		"Hint: Apple allows only one future introductory offer per territory, even when the dates do not overlap. Delete each overlapping offer and rerun: `asc subscriptions offers introductory delete --id offer-usa --confirm`, `asc subscriptions offers introductory delete --id offer-gbr --confirm`, `asc subscriptions offers introductory delete --id offer-can --confirm`. Remove from the input each row that overlaps an earlier row. Or change these rows' start dates: GBR row 3 on or after 2099-01-01.\n"
 
 	for _, tc := range []struct {
 		name       string
@@ -207,7 +207,7 @@ func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testi
 			baseEndDate: "2099-01-01",
 			extraOffers: []string{introductoryOfferBetween("offer-usa-later", "USA", "UPFRONT", "2099-01-01", "")},
 			wantDetail:  "USA (row 1, offer offer-usa-later: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2099-01-01, no end date; offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); ",
-			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. Or change these rows' start dates: GBR row 2 after 2099-01-01, CAN row 3 after 2099-01-01, AUS row 4 after 2099-01-01, DEU row 5 after 2099-01-01, FRA row 6 after 2099-01-01. The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.\n",
+			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. Or change these rows' start dates: GBR row 2 on or after 2099-01-01, CAN row 3 on or after 2099-01-01, AUS row 4 on or after 2099-01-01, DEU row 5 on or after 2099-01-01, FRA row 6 on or after 2099-01-01. The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.\n",
 		},
 		{
 			// The later USA offer holds the one future slot, so no later start clears
@@ -216,7 +216,7 @@ func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testi
 			baseEndDate: "2099-01-01",
 			extraOffers: []string{introductoryOfferBetween("offer-usa-later", "USA", "UPFRONT", "2099-01-01", "2100-01-01")},
 			wantDetail:  "USA (row 1, offer offer-usa-later: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2099-01-01, ends 2100-01-01; offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); ",
-			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. Or change these rows' start dates: GBR row 2 after 2099-01-01, CAN row 3 after 2099-01-01, AUS row 4 after 2099-01-01, DEU row 5 after 2099-01-01, FRA row 6 after 2099-01-01. The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.\n",
+			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. Or change these rows' start dates: GBR row 2 on or after 2099-01-01, CAN row 3 on or after 2099-01-01, AUS row 4 on or after 2099-01-01, DEU row 5 on or after 2099-01-01, FRA row 6 on or after 2099-01-01. The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.\n",
 		},
 		{
 			name:        "another plan type's offer shares a territory",

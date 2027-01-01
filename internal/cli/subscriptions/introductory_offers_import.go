@@ -669,8 +669,8 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) unresolvedErr(target
 // overlapping returns the existing offers in the target's territory and plan
 // whose dates overlap the target's, which App Store Connect refuses to create
 // alongside it. An exact match is not an overlap, because the import skips it.
-// A missing end date runs indefinitely, and an offer still runs on its end date,
-// so it overlaps one that starts that day. Two offers that both start after
+// A missing end date runs indefinitely, and an end date on or before the other
+// offer's start date does not overlap it. Two offers that both start after
 // today always conflict, because Apple allows one future offer per storefront.
 func (index *subscriptionIntroductoryOfferImportStateIndex) overlapping(target subscriptionIntroductoryOfferImportResolvedRow) []subscriptionIntroductoryOfferImportResolvedRow {
 	if index == nil {
@@ -698,10 +698,10 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) overlapping(target s
 			overlapping = append(overlapping, offer)
 			continue
 		}
-		if offer.endDate != "" && offer.endDate < start {
+		if offer.endDate != "" && offer.endDate <= start {
 			continue
 		}
-		if target.endDate != "" && offer.startDate != "" && target.endDate < offer.startDate {
+		if target.endDate != "" && offer.startDate != "" && target.endDate <= offer.startDate {
 			continue
 		}
 		overlapping = append(overlapping, offer)
@@ -759,7 +759,7 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 		}
 		details = append(details, fmt.Sprintf("%s (row %d, %s)", row.territory, row.row, describeSubscriptionIntroductoryOfferImportOverlaps(existing)))
 		// A later start clears the row only when every offer it overlaps ends,
-		// only after the latest of those end dates, and only if the row still
+		// only from the latest of those end dates, and only if the row still
 		// ends after that date. It never clears a future offer, because the row
 		// would then need the same future slot.
 		var latest *subscriptionIntroductoryOfferImportResolvedRow
@@ -774,7 +774,7 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 			}
 		}
 		if latest != nil && (row.endDate == "" || row.endDate > latest.endDate) {
-			endings = append(endings, fmt.Sprintf("%s row %d after %s", row.territory, row.row, latest.endDate))
+			endings = append(endings, fmt.Sprintf("%s row %d on or after %s", row.territory, row.row, latest.endDate))
 		}
 		for _, offer := range existing {
 			if offer.offerID == "" {
@@ -848,7 +848,7 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 	if len(details) > subscriptionIntroductoryOfferImportMaxListedOverlaps && !pointsAtDryRunJSON {
 		hints = append(hints, "The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.")
 	}
-	const recovery = "Rows overlap existing introductory offers or earlier input rows in the same territory. Find the offer IDs with asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID --territory TERRITORY. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and remove each row that overlaps an earlier row, then rerun, or, when everything a row overlaps has already started and ends before the row does, start the row after the latest of those end dates. Apple allows only one future introductory offer per territory."
+	const recovery = "Rows overlap existing introductory offers or earlier input rows in the same territory. Find the offer IDs with asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID --territory TERRITORY. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and remove each row that overlaps an earlier row, then rerun, or, when everything a row overlaps has already started and ends before the row does, start the row on or after the latest of those end dates. Apple allows only one future introductory offer per territory."
 	return shared.WithRecoveryHints(shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--input"), strings.Join(hints, " "), recovery)
 }
 
