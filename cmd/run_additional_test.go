@@ -1608,6 +1608,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"Omit --app", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
 		},
 		{
+			name: "confirm on a command without one",
+			args: []string{"versions", "attach-build", "--version-id", "DO_NOT_PRINT", "--confirm"},
+			want: []string{"Omit --confirm: asc versions attach-build needs no confirmation."},
+		},
+		{
 			name: "several unknown flags",
 			args: []string{"versions", "list", "--foo", "DO_NOT_PRINT", "--limit", "5", "--bar=DO_NOT_PRINT", "--foo", "x", "--profile", "work"},
 			text: []string{"unknown flag `--foo` for `asc versions list`; also unknown: `--bar`\n"},

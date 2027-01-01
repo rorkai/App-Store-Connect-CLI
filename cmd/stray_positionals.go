@@ -185,6 +185,10 @@ func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []
 			}
 		}
 	}
+	if safeHint == "" && commandName == "asc screenshots validate" {
+		safeHint = "Pass one file or a directory of files with --path PATH, next to --device-type DEVICE_TYPE."
+		fmt.Fprintln(stderr, safeHint)
+	}
 	fmt.Fprintln(stderr, "For help:")
 	fmt.Fprintf(stderr, "  %s --help\n", commandName)
 	return safeHint

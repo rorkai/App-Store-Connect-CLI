@@ -169,9 +169,9 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 		},
 		{
 			name:     "list unknown include",
-			args:     []string{"builds", "list", "--app", "123456789", "--include", "app,buildBundle"},
+			args:     []string{"builds", "list", "--app", "123456789", "--include", "app,bogus"},
 			wantExit: rootcmd.ExitUsage,
-			wantErr:  includeErr + ` (unknown value "buildBundle")`,
+			wantErr:  includeErr + ` (unknown value "bogus")`,
 		},
 		{
 			name:     "list blank include",

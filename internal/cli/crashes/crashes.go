@@ -106,9 +106,9 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 	if *flags.buildID != "" && len(shared.SplitCSV(*flags.buildID)) != 1 {
 		return d.InvalidUsageErrorf("%s: --build-id accepts one build; run a separate request for each build", prefix)
 	}
-	if err := shared.ValidateInclude(*flags.include, "build", "tester"); err != nil {
+	if err := shared.ValidateInclude(flags.include, "build", "tester"); err != nil {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\n\n", err)
-		return flag.ErrHelp
+		return shared.HelpErrorFor(err)
 	}
 	included, err := flags.includedFields.ResolveWith(d, prefix, *flags.next, shared.SplitCSV(*flags.include))
 	if err != nil {

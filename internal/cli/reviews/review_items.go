@@ -131,7 +131,11 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("%s: %w", errorPrefix, err)
 			}
-			included, err := includedFields.ResolveWith(d, errorPrefix, *next, shared.SplitCSV(*include))
+			includeNames, err := shared.NormalizeSelection(*include, reviewSubmissionItemIncludes, "--include")
+			if err != nil {
+				return d.UsageErr(err)
+			}
+			included, err := includedFields.ResolveWith(d, errorPrefix, *next, includeNames)
 			if err != nil {
 				return err
 			}
@@ -173,7 +177,7 @@ Examples:
 							return fmt.Errorf("%s: %w", errorPrefix, err)
 						}
 					}
-					noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, items)
+					noteReviewItemsWithoutTarget(d, format, *fields, *next, includeNames, items)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -187,7 +191,7 @@ Examples:
 					return fmt.Errorf("%s: %w", errorPrefix, err)
 				}
 			}
-			noteReviewItemsWithoutTarget(d, format, *fields, *next, *include, resp)
+			noteReviewItemsWithoutTarget(d, format, *fields, *next, includeNames, resp)
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
@@ -196,11 +200,10 @@ Examples:
 
 // noteReviewItemsWithoutTarget names the --include values that were not asked
 // for when JSON items do not show what they are.
-func noteReviewItemsWithoutTarget(d *shared.Deps, format, fields, next, include string, resp *asc.ReviewSubmissionItemsResponse) {
+func noteReviewItemsWithoutTarget(d *shared.Deps, format, fields, next string, asked []string, resp *asc.ReviewSubmissionItemsResponse) {
 	if format != "json" || strings.TrimSpace(fields+next) != "" || resp == nil || !slices.ContainsFunc(resp.Data, reviewItemWithoutTarget) {
 		return
 	}
-	asked := shared.SplitCSV(include)
 	suggested := reviewSubmissionItemIncludesFor(asked)
 	if len(suggested) == len(asked) {
 		suggested = []string{"appStoreVersionExperimentV2"}
@@ -304,7 +307,7 @@ func reviewItemsListOptions(d *shared.Deps, limit int, next, fields, include, ia
 		for _, name := range shared.SplitCSV(include) {
 			switch name {
 			case "inAppPurchase", "subscription", "subscriptionGroup":
-				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(fmt.Errorf("%w. %s", err, reviewProductIncludeHint)), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
+				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(fmt.Errorf("--include must be one of: %s. %s", strings.Join(reviewSubmissionItemIncludes, ", "), reviewProductIncludeHint)), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
 			}
 		}
 		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--include")
