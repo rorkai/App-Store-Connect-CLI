@@ -384,7 +384,7 @@ func resolveReviewVersion(ctx context.Context, client *asc.Client, appSelector s
 		versionContext := mapReviewVersion(versionData)
 		return appID, &versionContext, nil
 	}
-	appID, err := shared.ResolveScopedAppID(ctx, client, appSelector)
+	appID, err := shared.ResolveAppIDWithLookup(ctx, client, appSelector.Value)
 	if err != nil {
 		return "", nil, err
 	}

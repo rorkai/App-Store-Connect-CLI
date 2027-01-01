@@ -2111,6 +2111,10 @@ const (
 type AppSelector struct {
 	Value  string
 	Source AppSelectorSource
+	// ReplacesFiles marks a command that can replace local files: even a
+	// default app must own what the command names, so the files of one app are
+	// not overwritten with those of another.
+	ReplacesFiles bool
 }
 
 func (d *Deps) ResolveAppSelector(appID string) AppSelector {

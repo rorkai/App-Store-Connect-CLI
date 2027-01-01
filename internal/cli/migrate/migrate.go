@@ -688,6 +688,7 @@ Examples:
 			}
 
 			appSelector := d.ResolveAppSelector(*appID)
+			appSelector.ReplacesFiles = true
 			if appSelector.Value == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 				return shared.MissingRequiredUsageError("--app")
