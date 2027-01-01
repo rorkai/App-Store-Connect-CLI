@@ -66,7 +66,8 @@ func validateOffers(offers []introductoryOffer, today string) error {
 			if prior.StartDate > today && o.StartDate > today {
 				return fmt.Errorf("only one future introductory offer is allowed in %s", territory)
 			}
-			if (prior.EndDate == "" || o.StartDate == "" || prior.EndDate >= o.StartDate) && (o.EndDate == "" || prior.StartDate == "" || o.EndDate >= prior.StartDate) {
+			// One offer may start on the day another one ends.
+			if (prior.EndDate == "" || o.StartDate == "" || prior.EndDate > o.StartDate) && (o.EndDate == "" || prior.StartDate == "" || o.EndDate > prior.StartDate) {
 				return fmt.Errorf("overlapping introductory offers in %s", territory)
 			}
 		}
@@ -155,9 +156,10 @@ func matchingOffer(existing []existingOffer, want introductoryOffer, today strin
 		}
 		startMatches := want.StartDate != "" && a.StartDate == want.StartDate
 		if want.StartDate == "" {
-			startMatches = a.StartDate <= today && (a.EndDate == "" || a.EndDate >= today)
+			// On its last day an offer only matches itself: a new one may start then.
+			startMatches = a.StartDate <= today && (a.EndDate == "" || a.EndDate > today || (a.EndDate == today && want.EndDate == today))
 		}
-		overlaps := (a.EndDate == "" || a.EndDate >= start) && (want.EndDate == "" || a.StartDate == "" || want.EndDate >= a.StartDate)
+		overlaps := (a.EndDate == "" || a.EndDate > start) && (want.EndDate == "" || a.StartDate == "" || want.EndDate > a.StartDate)
 		if !startMatches && !overlaps {
 			continue
 		}

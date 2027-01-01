@@ -1124,7 +1124,8 @@ func TestIntroductoryCreateAllTerritoriesSkipsOnlyOverlappingOffers(t *testing.T
 				{id: "USA", offerAttrs: `{"startDate":"2026-12-01","endDate":"2027-01-01"}`, wantCreated: true},
 				{id: "CAN", offerAttrs: `{"startDate":"2026-12-01","endDate":"2027-01-15"}`, wantCreated: false},
 				{id: "GBR", offerAttrs: `{"startDate":"2026-12-01"}`, wantCreated: false},
-				{id: "DEU", offerAttrs: `{"endDate":"2027-01-02"}`, wantCreated: false},
+				{id: "DEU", offerAttrs: `{"endDate":"2027-01-02"}`, wantCreated: true},
+				{id: "ESP", offerAttrs: `{"endDate":"2027-01-03"}`, wantCreated: false},
 				{id: "JPN", wantCreated: true},
 			},
 		},
@@ -1141,8 +1142,8 @@ func TestIntroductoryCreateAllTerritoriesSkipsOnlyOverlappingOffers(t *testing.T
 			name: "default start is the Pacific pricing date",
 			now:  time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC),
 			territories: []territoryCase{
-				{id: "ESP", offerAttrs: `{"startDate":"2026-12-01","endDate":"2026-12-21"}`, wantCreated: false},
-				{id: "NLD", offerAttrs: `{"startDate":"2026-12-01","endDate":"2026-12-20"}`, wantCreated: true},
+				{id: "ESP", offerAttrs: `{"startDate":"2026-12-01","endDate":"2026-12-22"}`, wantCreated: false},
+				{id: "NLD", offerAttrs: `{"startDate":"2026-12-01","endDate":"2026-12-21"}`, wantCreated: true},
 			},
 		},
 	}
