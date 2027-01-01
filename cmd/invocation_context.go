@@ -366,7 +366,11 @@ func flagLookupName(token string) (string, bool) {
 }
 
 func unknownCommandError(analysis invocationAnalysis, commandName string) error {
-	token := shared.SanitizeTerminal(analysis.unknownToken)
+	token := analysis.unknownToken
+	if len(strings.Fields(token)) > 1 {
+		token = strings.Join(commandWords(token), " ")
+	}
+	token = shared.SanitizeTerminal(token)
 	if analysis.afterEmpty {
 		return fmt.Errorf("unknown command `%s %s`; remove the empty argument \"\" before `%s`", commandName, token, token)
 	}
