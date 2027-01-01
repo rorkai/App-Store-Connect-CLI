@@ -287,24 +287,27 @@ func TestMakeUninstallKeepsPrefixWithSpaceWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workDir := t.TempDir()
-	installed := filepath.Join(workDir, "ASC Tools", "asc")
-	unrelated := filepath.Join(workDir, "Tools", "asc")
-	for _, path := range []string{installed, unrelated} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
+	// Quotes inside the value were the only way to keep a space before.
+	for _, quote := range []string{"", `"`} {
+		workDir := t.TempDir()
+		installed := filepath.Join(workDir, "ASC Tools", "asc")
+		unrelated := filepath.Join(workDir, "Tools", "asc")
+		for _, path := range []string{installed, unrelated} {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeExecutableStub(t, path, installStubBinaryContents)
 		}
-		writeExecutableStub(t, path, installStubBinaryContents)
-	}
-	cmd := exec.Command(makePath, "-f", filepath.Join(repoRoot, "Makefile"), "uninstall", "INSTALL_PREFIX="+filepath.Dir(installed))
-	cmd.Dir = workDir
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("make uninstall: %v\n%s", err, output)
-	}
-	if _, err := os.Stat(installed); !os.IsNotExist(err) {
-		t.Fatalf("installed binary was not removed: %v", err)
-	}
-	if _, err := os.Stat(unrelated); err != nil {
-		t.Fatalf("unrelated file was removed: %v", err)
+		cmd := exec.Command(makePath, "-f", filepath.Join(repoRoot, "Makefile"), "uninstall", "INSTALL_PREFIX="+quote+filepath.Dir(installed)+quote)
+		cmd.Dir = workDir
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("quote %q: make uninstall: %v\n%s", quote, err, output)
+		}
+		if _, err := os.Stat(installed); !os.IsNotExist(err) {
+			t.Fatalf("quote %q: installed binary was not removed: %v", quote, err)
+		}
+		if _, err := os.Stat(unrelated); err != nil {
+			t.Fatalf("quote %q: unrelated file was removed: %v", quote, err)
+		}
 	}
 }
