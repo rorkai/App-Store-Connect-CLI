@@ -102,10 +102,20 @@ func resolveImportInputs(opts importInputOptions) (importInputs, []SkippedItem, 
 	if err != nil {
 		return importInputs{}, nil, err
 	}
-	if opts.MetadataOnly && !config.SkipScreenshots {
+	if opts.MetadataOnly && !opts.SkipScreenshots && !config.SkipScreenshots {
 		resolved, err := resolveImportPath(workDir, opts.FastlaneDir, deliverfilePath, opts.ScreenshotsDir, config.ScreenshotsPath, "screenshots", "screenshots_path", false)
-		if err == nil && ensureDirExists(resolved.path) == nil {
+		if err != nil {
+			// A folder that import reads only with --allow-external-screenshots
+			// is not read here.
+			if _, externalErr := resolveImportPath(workDir, opts.FastlaneDir, deliverfilePath, opts.ScreenshotsDir, config.ScreenshotsPath, "screenshots", "screenshots_path", true); externalErr != nil {
+				return importInputs{}, nil, screenshotsFolderError(err)
+			}
+		} else {
 			screenshots = resolved
+			// A missing folder is only an error when the Deliverfile names it.
+			if screenshots.path, _, err = validateResolvedDir(resolved, nil); err != nil {
+				return importInputs{}, nil, screenshotsFolderError(err)
+			}
 		}
 	}
 	screenshotsDir := screenshots.path

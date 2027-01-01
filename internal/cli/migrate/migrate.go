@@ -1021,6 +1021,12 @@ func migrateExportLocaleDir(locale string) (string, error) {
 	return filepath.Join("metadata", trimmed), nil
 }
 
+// screenshotsFolderError adds how migrate validate can go on without the folder.
+func screenshotsFolderError(err error) error {
+	const hint = "Fix the screenshots folder, or rerun with --skip-screenshots to check only the metadata."
+	return shared.WithRecoveryHints(err, hint, hint)
+}
+
 func localInputError(command string, err error) error {
 	return storeassets.LocalInputError(fmt.Errorf("%s: %w", command, err), "--fastlane-dir")
 }
@@ -1579,6 +1585,7 @@ func newMigrateValidateCommand(d *shared.Deps) *ffcli.Command {
 
 	fastlaneDir := fs.String("fastlane-dir", "", "Path to fastlane directory (required)")
 	allowExternalMetadata := fs.Bool("allow-external-metadata", false, "Trust a metadata symlink outside the selected Fastlane directory")
+	skipScreenshots := fs.Bool("skip-screenshots", false, "Do not read the screenshots folder")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -1594,6 +1601,9 @@ Checks character limits for App Store Connect metadata:
   - Promotional Text: 170 characters
   - Name: 30 characters
   - Subtitle: 30 characters
+
+It also reads the locales of the screenshots folder, and fails when migrate
+import could not read that folder. --skip-screenshots leaves the folder out.
 
 Examples:
   asc migrate validate --fastlane-dir ./fastlane
@@ -1617,6 +1627,7 @@ Examples:
 				WorkDir:               workDir,
 				FastlaneDir:           d.OSPath(*fastlaneDir),
 				MetadataOnly:          true,
+				SkipScreenshots:       *skipScreenshots,
 				AllowExternalMetadata: *allowExternalMetadata,
 			})
 			if err != nil {
@@ -1692,7 +1703,10 @@ Examples:
 			// reports screenshot files it cannot use; this checks metadata.
 			var screenshotPlan []ScreenshotPlan
 			if inputs.ScreenshotsDir != "" {
-				screenshotPlan, _, _ = discoverScreenshotPlanWithOpenFiles(d, inputs.ScreenshotsDir, false)
+				screenshotPlan, _, err = discoverScreenshotPlanWithOpenFiles(d, inputs.ScreenshotsDir, false)
+				if err != nil {
+					return localInputError("migrate validate", screenshotsFolderError(err))
+				}
 			}
 			localizations, emptyLocales := splitEmptyLocalizations(metadataDir, localizations, collectLocales(nil, appInfoLocs, screenshotPlan), previews)
 			skipped = append(skipped, emptyLocales...)
