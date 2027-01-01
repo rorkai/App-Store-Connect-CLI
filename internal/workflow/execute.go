@@ -504,7 +504,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 		// is evaluated again: the condition may read differently on resume, and
 		// the steps after this one must stay unrun either way.
 		if r.state != nil {
-			if persisted, ok := r.state.Steps[stepKey]; ok && persisted.ContinuedOnError && !r.hasChildState(stepKey) {
+			if persisted, ok := r.state.Steps[stepKey]; ok && persisted.ContinuedOnError && !r.hasFailedChild(stepKey) {
 				sr.Status = "resumed"
 				sr.FailureReason = persisted.FailureReason
 				sr.Error = persisted.Error
@@ -537,6 +537,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 					sr.Status = "resumed"
 					sr.FailureReason = failure.FailureReason
 					sr.Error = failure.Error
+					sr.Attempts = cloneAttemptResults(failure.Attempts)
 					sr.ContinuedOnError = true
 				}
 				r.recordStep(stepKey, sr)
@@ -724,6 +725,17 @@ func (r *runner) failStep(name, stepKey string) {
 func (r *runner) hasChildState(stepKey string) bool {
 	for key := range r.state.Steps {
 		if strings.HasPrefix(key, stepKey+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// hasFailedChild reports whether a tolerated failure of this step came from
+// inside the sub-workflow it called, not from the step itself.
+func (r *runner) hasFailedChild(stepKey string) bool {
+	for key, child := range r.state.Steps {
+		if child.ContinuedOnError && strings.HasPrefix(key, stepKey+"/") {
 			return true
 		}
 	}

@@ -612,7 +612,7 @@ func TestRun_ResumeReplaysToleratedFailureBehindSkippedCall(t *testing.T) {
 	def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{"env": {"LEDGER": %q}, "workflows": {
 		"ship": {"steps": [{"workflow": "stage", "continue_on_error": true}, "test \"$WF_TEST_CHECK\" = 0"]},
 		"stage": {"steps": [{"workflow": "verify", "if": "WF_TEST_CHECK"}, "echo deployed >> \"$LEDGER\""]},
-		"verify": {"steps": [{"if": "WF_TEST_CHECK == 0", "run": "echo enabled >> \"$LEDGER\""}, "exit 4"]}
+		"verify": {"steps": [{"if": "WF_TEST_CHECK == 0", "run": "echo enabled >> \"$LEDGER\""}, {"run": "exit 4", "retry": {"max_attempts": 2, "delay": "1ms"}}]}
 	}}`, ledger))
 	opts := runOpts("ship")
 	opts.WorkflowFile = workflowPath
@@ -632,8 +632,8 @@ func TestRun_ResumeReplaysToleratedFailureBehindSkippedCall(t *testing.T) {
 	if got := readFileOrEmpty(t, ledger); got != "" {
 		t.Errorf("resume ran steps that the first run did not: %q", got)
 	}
-	if replayed := resumed.Steps[0]; replayed.Status != "resumed" || !replayed.ContinuedOnError {
-		t.Errorf("first step = %+v, want the recorded failure", replayed)
+	if replayed := resumed.Steps[0]; replayed.Status != "resumed" || !replayed.ContinuedOnError || len(replayed.Attempts) != 2 {
+		t.Errorf("first step = %+v, want the recorded failure and its attempts", replayed)
 	}
 }
 
