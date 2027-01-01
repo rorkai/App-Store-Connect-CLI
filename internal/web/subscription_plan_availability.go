@@ -148,7 +148,7 @@ func (c *Client) CreateSubscriptionPlanAvailability(ctx context.Context, subscri
 		Data jsonAPIResource `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse subscription plan availability create response: %w", err)
+		return nil, unreadableChangeError(fmt.Errorf("failed to parse subscription plan availability create response: %w", err))
 	}
 	availability := decodeSubscriptionPlanAvailabilityResource(payload.Data)
 	return &availability, nil
@@ -186,7 +186,7 @@ func (c *Client) RemoveSubscriptionPlanAvailabilityFromSale(ctx context.Context,
 		Data jsonAPIResource `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse subscription plan availability response: %w", err)
+		return nil, unreadableChangeError(fmt.Errorf("failed to parse subscription plan availability response: %w", err))
 	}
 
 	availability := decodeSubscriptionPlanAvailabilityResource(payload.Data)

@@ -406,7 +406,7 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 				"form":          map[string]any{"fields": fields},
 			})
 		if err != nil {
-			return nil, err
+			return nil, withoutChange(err)
 		}
 		var metadata struct {
 			Constraints map[string]appComplianceConstraint `json:"constraints"`

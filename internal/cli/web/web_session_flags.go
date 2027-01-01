@@ -169,6 +169,70 @@ func webForbiddenError(err error, operation, roleRequirement string) (error, boo
 }
 
 func withWebAuthHint(err error, operation string) error {
+	return withUnconfirmedWebChange(explainWebError(err, operation), operation)
+}
+
+// webChangeReads names the command that shows whether an unanswered change of
+// an operation was applied.
+var webChangeReads = map[string]shared.JSONHint{
+	"rating-reset create":                                    `asc versions rating-reset view --version-id "VERSION_ID"`,
+	"rating-reset delete":                                    `asc versions rating-reset view --version-id "VERSION_ID"`,
+	"web api-keys revoke":                                    "asc web api-keys list",
+	"web app-bundles apps set":                               `asc web app-bundles view --id "BUNDLE_ID"`,
+	"web app-bundles remove-from-review":                     `asc web app-bundles view --id "BUNDLE_ID"`,
+	"web app-bundles submit":                                 `asc web app-bundles view --id "BUNDLE_ID"`,
+	"web apps age-ratings edit":                              `asc web apps age-ratings list --app "APP_ID" --output json`,
+	"web apps availability create":                           `asc pricing availability view --app "APP_ID"`,
+	"web apps compatibility edit":                            `asc web apps compatibility view --app "APP_ID"`,
+	"web apps delete":                                        "asc web removed-apps list --paginate",
+	"web apps compliance set":                                `asc web apps compliance list --app "APP_ID"`,
+	"web apps medical-device region set":                     `asc web apps medical-device view --app "APP_ID" (registration numbers and support details only show in App Store Connect)`,
+	"web apps medical-device set":                            `asc web apps medical-device view --app "APP_ID"`,
+	"web apps motion set":                                    `asc web apps motion view --version-id "VERSION_ID"`,
+	"web apps tax-category set":                              `asc web apps tax-category view --app "APP_ID"`,
+	"web iap tax-category reset":                             `asc web iap tax-category view --iap "IAP_ID"`,
+	"web iap tax-category set":                               `asc web iap tax-category view --iap "IAP_ID"`,
+	"web api-keys create-individual":                         "asc web api-keys list",
+	"web privacy publish":                                    `asc web privacy pull --app "APP_ID"`,
+	"web subscriptions pricing monthly-commitment prices":    `asc subscriptions pricing prices list --subscription-id "SUBSCRIPTION_ID" --territory "TERRITORY" --include subscriptionPricePoint --paginate`,
+	"web review drafts create":                               `asc web review threads --app "APP_ID" --drafts`,
+	"web review drafts delete":                               `asc web review threads --app "APP_ID" --drafts`,
+	"web review drafts update":                               `asc web review threads --app "APP_ID" --drafts`,
+	"web review iaps attach":                                 `asc review items list --submission "SUBMISSION_ID" --include inAppPurchaseVersion --paginate`,
+	"web review sandbox-entitlements apply":                  `asc web review sandbox-entitlements list --version-id "VERSION_ID"`,
+	"web review sandbox-entitlements delete":                 `asc web review sandbox-entitlements list --version-id "VERSION_ID"`,
+	"web review sandbox-entitlements set":                    `asc web review sandbox-entitlements list --version-id "VERSION_ID"`,
+	"web review subscriptions attach":                        `asc web review subscriptions list --app "APP_ID"`,
+	"web review subscriptions attach-group":                  `asc web review subscriptions list --app "APP_ID"`,
+	"web review subscriptions remove":                        `asc web review subscriptions list --app "APP_ID"`,
+	"web review subscriptions remove-group":                  `asc web review subscriptions list --app "APP_ID"`,
+	"web subscriptions availability remove-from-sale":        `asc subscriptions pricing plan-availability show --subscription-id "SUBSCRIPTION_ID"`,
+	"web subscriptions pricing monthly-commitment bootstrap": `asc subscriptions pricing plan-availability show --subscription-id "SUBSCRIPTION_ID"`,
+	"xcode-cloud env-vars delete":                            `asc web xcode-cloud env-vars list --product-id "PRODUCT_ID" --workflow-id "WORKFLOW_ID"`,
+	"xcode-cloud env-vars set":                               `asc web xcode-cloud env-vars list --product-id "PRODUCT_ID" --workflow-id "WORKFLOW_ID" (the value of a secret stays hidden; setting it to the same value again is safe)`,
+	"xcode-cloud env-vars shared delete":                     `asc web xcode-cloud env-vars shared list --product-id "PRODUCT_ID"`,
+	"xcode-cloud env-vars shared set":                        `asc web xcode-cloud env-vars shared list --product-id "PRODUCT_ID" (the value of a secret stays hidden; setting it to the same value again is safe)`,
+	"xcode-cloud workflows disable":                          `asc web xcode-cloud workflows describe --product-id "PRODUCT_ID" --workflow-id "WORKFLOW_ID" --output json`,
+	"xcode-cloud workflows edit":                             `asc web xcode-cloud workflows describe --product-id "PRODUCT_ID" --workflow-id "WORKFLOW_ID" --output json`,
+	"xcode-cloud workflows enable":                           `asc web xcode-cloud workflows describe --product-id "PRODUCT_ID" --workflow-id "WORKFLOW_ID" --output json`,
+}
+
+// withUnconfirmedWebChange says that a change Apple did not answer may be
+// applied and names the read that settles it. An error that carries advice of
+// its own is returned as it is.
+func withUnconfirmedWebChange(err error, operation string) error {
+	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown || !webChangeOutcomeUnknown(err) || shared.JSONRecoveryHint(err) != "" {
+		return err
+	}
+	var check shared.JSONHint = "Check the current state"
+	if read := webChangeReads[operation]; read != "" {
+		check = "Check the current state with " + read
+	}
+	hint := "The change is unconfirmed: Apple may have applied it. " + check + " before you run this command again."
+	return shared.WithRecoveryHints(&shared.MutationOutcomeUnknownError{Err: err}, string(hint), hint)
+}
+
+func explainWebError(err error, operation string) error {
 	if err == nil {
 		return nil
 	}

@@ -149,7 +149,7 @@ func newWebRemovedAppsRestoreCommand(d *shared.Deps) *ffcli.Command {
 			}
 			client := newWebClientFn(session)
 			if err = restoreRemovedWebAppFn(requestCtx, client, id); err != nil {
-				return withWebAuthHint(fmt.Errorf("web removed-apps restore failed: app PATCH: %w", err), "web removed-apps restore")
+				return withUnconfirmedRestoreHint(fmt.Errorf("web removed-apps restore failed: app PATCH: %w", err), id, mode)
 			}
 			verified, err := waitForWebAppRemovalState(requestCtx, client, id, false)
 			if err != nil {
@@ -164,11 +164,22 @@ func newWebRemovedAppsRestoreCommand(d *shared.Deps) *ffcli.Command {
 				return webAppDeleteRefusal(err, shared.DiagnosticStateNotReady)
 			}
 			if err = setRemovedWebAppPermissionFn(requestCtx, client, id, mode); err != nil {
-				return withWebAuthHint(fmt.Errorf("web removed-apps restore failed: app was restored but access update failed: %w", err), "web removed-apps restore")
+				err = fmt.Errorf("web removed-apps restore failed: app was restored but access update failed: %w", err)
+				return withUnconfirmedRestoreHint(err, id, mode)
 			}
 			return d.PrintOutput(&asc.WebRemovedAppRestoreResult{AppID: id, Access: mode, Removed: false, PermissionWritten: true}, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// withUnconfirmedRestoreHint names the rerun that finishes a restore when Apple
+// did not answer one of its two changes.
+func withUnconfirmedRestoreHint(err error, appID, access string) error {
+	if !webChangeOutcomeUnknown(err) {
+		return withWebAuthHint(err, "web removed-apps restore")
+	}
+	return shared.WithRecoveryTemplate(&shared.MutationOutcomeUnknownError{Err: err},
+		`The change is unconfirmed: Apple may have applied it. asc web removed-apps list --paginate shows whether the app is still removed. Rerunning asc web removed-apps restore --app "APP_ID" --access ACCESS --confirm is safe and also sets the access.`, "APP_ID", appID, "ACCESS", access)
 }
 
 func validateRemovedAppsNextURL(next string) error {

@@ -84,7 +84,7 @@ func (c *Client) RestoreApp(ctx context.Context, appID string) (*AppResponse, er
 	}
 	var result AppResponse
 	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app response: %w", err)}
+		return nil, unreadableChangeError(fmt.Errorf("failed to parse app response: %w", err))
 	}
 	return &result, nil
 }
@@ -296,7 +296,7 @@ func (c *Client) DeleteApp(ctx context.Context, appID string) (*AppResponse, err
 
 	var result AppResponse
 	if err := json.Unmarshal(respBody, &result); err != nil {
-		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app response: %w", err)}
+		return nil, unreadableChangeError(fmt.Errorf("failed to parse app response: %w", err))
 	}
 	return &result, nil
 }
