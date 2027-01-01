@@ -171,6 +171,8 @@ func printMigrateImportResultMarkdown(d *shared.Deps, result *MigrateImportResul
 			})
 		}
 		asc.RenderMarkdownTo(d.IO.Out, headers, rows)
+		fmt.Fprintln(d.IO.Out)
+		printPendingScreenshots(d, result.ScreenshotResults)
 	}
 
 	return nil
@@ -316,6 +318,7 @@ func printMigrateImportResultTable(d *shared.Deps, result *MigrateImportResult) 
 			})
 		}
 		asc.RenderTableTo(d.IO.Out, headers, rows)
+		printPendingScreenshots(d, result.ScreenshotResults)
 	}
 
 	return nil
@@ -507,5 +510,13 @@ func renderMigrateStoreAssets(d *shared.Deps, result *MigrateImportResult, rende
 		render(d.IO.Out, []string{"Kind", "Locale", "File", "Action", "Status", "Details"}, rows)
 	} else if result.RemoteChecked {
 		fmt.Fprintln(d.IO.Out, "No remote store asset changes.")
+	}
+}
+
+func printPendingScreenshots(d *shared.Deps, results []ScreenshotUploadResult) {
+	for _, result := range results {
+		for _, item := range result.Pending {
+			fmt.Fprintf(d.IO.Out, "Not confirmed: %s (%s, %s) is screenshot %s, state %s\n", shared.SanitizeTerminal(item.FileName), result.Locale, result.DisplayType, item.AssetID, item.State)
+		}
 	}
 }

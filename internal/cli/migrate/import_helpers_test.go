@@ -354,6 +354,36 @@ func TestUploadScreenshots_FailedUploadDeletesLaterUploadsAndOmitsLaterSkips(t *
 	}
 }
 
+func TestUploadScreenshots_ReportsTheIDOfAnUnconfirmedUpload(t *testing.T) {
+	file := writeMigrateTestPNG(t, t.TempDir(), "01-a.png")
+	origTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = origTransport })
+	http.DefaultTransport = migrateUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/appStoreVersionLocalizations/loc-1/appScreenshotSets":
+			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`)
+		case "GET /v1/appScreenshotSets/set-1/appScreenshots", "GET /v1/appScreenshotSets/set-1/relationships/appScreenshots":
+			return migrateJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+		case "POST /v1/appScreenshots":
+			return migrateJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/shot","length":%d,"offset":0}]}}}`, migrateFileSize(t, file)))
+		case "PUT /shot":
+			return migrateJSONResponse(http.StatusOK, `{}`)
+		case "PATCH /v1/appScreenshots/shot-1":
+			return migrateJSONResponse(http.StatusOK, `{"data":`) // a lost answer
+		case "GET /v1/appScreenshots/shot-1":
+			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"IMAGE_INCORRECT_DIMENSIONS"}]}}}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			return migrateJSONResponse(http.StatusNotFound, `{}`)
+		}
+	})
+	results, err := uploadScreenshots(context.Background(), migrateTestDeps(), newMigrateUploadTestClient(t), "version-1",
+		map[string]string{"en-US": "loc-1"}, []ScreenshotPlan{{Locale: "en-US", DisplayType: "APP_IPHONE_65", Files: []string{file}}})
+	if err == nil || len(results) != 1 || len(results[0].Pending) != 1 || results[0].Pending[0].AssetID != "shot-1" || results[0].Pending[0].State != "FAILED" || !migrateScreenshotsApplied(results) {
+		t.Fatalf("results = %#v, err = %v, want the ID of the failed screenshot", results, err)
+	}
+}
+
 func TestPrepareVersionLocalizationsRejectsOverLimitKeywords(t *testing.T) {
 	_, err := prepareVersionLocalizations([]FastlaneLocalization{{
 		Locale:   "ja",

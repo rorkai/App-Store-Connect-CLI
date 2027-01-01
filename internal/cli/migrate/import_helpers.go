@@ -763,7 +763,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 			// Each asset reserves, transfers, and commits under its own
 			// upload budget; a shared request deadline would truncate the
 			// transfer of the first large screenshot.
-			uploaded, failedFile, err := assets.UploadScreenshotAssetsConcurrently(ctx, d, client, setID, uploadFiles, uploadContext, func(filePath string) (*os.File, error) {
+			uploaded, failedFile, pending, err := assets.UploadScreenshotAssetsConcurrently(ctx, d, client, setID, uploadFiles, uploadContext, func(filePath string) (*os.File, error) {
 				opened, _, err := plan.openedFile(filePath)
 				return opened, err
 			})
@@ -783,8 +783,9 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 						break
 					}
 				}
-				// Keep the assets that already uploaded for this set so the
-				// caller can report them.
+				// Keep the assets that already uploaded for this set, and those
+				// that may be in it, so the caller can report them.
+				result.Pending = pending
 				results = append(results, result)
 				return sortedScreenshotResults(results), fmt.Errorf("migrate import: failed to upload screenshot %s: %w", failedFile, err)
 			}
