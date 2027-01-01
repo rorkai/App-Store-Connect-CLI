@@ -400,7 +400,11 @@ func runPriceSchedulePPP(ctx context.Context, d *Deps, surface PriceSchedulePPPS
 	}
 	var checkUnchanged func(context.Context) error
 	if len(run.selected) > 0 {
+		plannedOn := PricingDate(run.now())
 		checkUnchanged = func(ctx context.Context) error {
+			if !PricingDate(run.now()).Equal(plannedOn) {
+				return NewValidationError(fmt.Errorf("a new day began in US Pacific time after the prices were planned; no changes were applied; run the command again"))
+			}
 			fresh, err := surface.ReadSchedule(ctx)
 			if err != nil {
 				return fmt.Errorf("pre-write schedule read: %w", err)
@@ -470,7 +474,7 @@ func replacePPPSchedule(ctx context.Context, d *Deps, surface PriceSchedulePPPSu
 			schedule, err := surface.ReadSchedule(ctx)
 			return struct{}{}, err == nil && samePPPManualPrices(wanted, schedule, key, now), err
 		}, false)
-	if err != nil && replayErr != nil {
+	if replayErr != nil {
 		return replayErr // Every write so far was refused.
 	}
 	if unknown := UnknownPriceScheduleOutcome(ctx, err); unknown != nil {

@@ -92,7 +92,8 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("pricing schedule edit: %w", err)
 			}
-			planned, changed, err := planAppPriceInterval(baseline.prices, baseline.territory, pointID, startDate, endDate, shared.PricingDate(d.Now()).Format(appPriceDateLayout))
+			plannedOn := shared.PricingDate(d.Now()).Format(appPriceDateLayout)
+			planned, changed, err := planAppPriceInterval(baseline.prices, baseline.territory, pointID, startDate, endDate, plannedOn)
 			if err != nil {
 				return fmt.Errorf("pricing schedule edit: %w", err)
 			}
@@ -131,8 +132,8 @@ Examples:
 					return asc.RetryGuardedMutation(callCtx, func(attemptCtx context.Context, replay bool) (*asc.AppPriceScheduleResponse, error) {
 						if replay {
 							replayErr = checkUnchanged(attemptCtx)
-							if replayErr == nil && startDate < shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
-								replayErr = shared.NewValidationError(fmt.Errorf("--start-date %s is no longer today or later in US Pacific time", startDate))
+							if replayErr == nil && plannedOn != shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
+								replayErr = shared.NewValidationError(fmt.Errorf("a new day began in US Pacific time during the edit; run the command again"))
 							}
 							if replayErr != nil {
 								return nil, replayErr
@@ -153,7 +154,7 @@ Examples:
 				},
 				false,
 			)
-			if err != nil && replayErr != nil {
+			if replayErr != nil {
 				return fmt.Errorf("pricing schedule edit: the price was not saved: %w", replayErr)
 			}
 			if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {

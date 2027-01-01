@@ -262,11 +262,11 @@ func (g *phasedReleaseGuard) step(ctx context.Context, resp *asc.AppStoreVersion
 			if err != nil {
 				return nil, fmt.Errorf("recheck phased release before %s: %w", action, err)
 			}
+			if current.Data != nil && current.Data.ID != checkedID {
+				return nil, fmt.Errorf("phased release %s was replaced by %s during the check; nothing was changed", checkedID, current.Data.ID)
+			}
 			if stopped, err = g.stopUnlessActive(current); stopped || err != nil {
 				return nil, err
-			}
-			if g.result.PhasedReleaseID != checkedID {
-				return nil, fmt.Errorf("phased release %s was replaced by %s during the check; nothing was changed", checkedID, g.result.PhasedReleaseID)
 			}
 			requestCtx, cancel := g.d.Timeout(ctx)
 			defer cancel()

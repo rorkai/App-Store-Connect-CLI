@@ -43,7 +43,7 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 		{name: "base territory changes during planning", point: "sale", fail: "base-drift", wantError: "schedule changed during the edit"},
 		{name: "price changes while a rate limited write waits", point: "sale", fail: "retry-drift", wantError: "schedule changed during the edit"},
 		{name: "recheck of a rate limited write fails", point: "sale", fail: "retry-read", wantError: "the price was not saved: verify schedule"},
-		{name: "start day ends while a rate limited write waits", point: "sale", start: "2027-01-01", fail: "retry-date", wantError: "--start-date 2027-01-01 is no longer today"},
+		{name: "day ends while a rate limited write waits", point: "sale", start: "2027-01-02", fail: "retry-date", wantError: "a new day began"},
 		{name: "ended history", point: "sale", fail: "history", wantError: "ended manual price"},
 		{name: "unknown price attribute", point: "sale", fail: "attribute", wantError: "unknown attribute"},
 		{name: "unknown price relationship", point: "sale", fail: "relationship", wantError: "unknown relationship"},
