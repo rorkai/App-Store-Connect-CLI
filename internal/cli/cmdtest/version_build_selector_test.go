@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -1017,44 +1019,78 @@ func TestVersionsAttachBuildWaitNamesBuildUploadedAsOtherVersion(t *testing.T) {
 }
 
 // Another version's build with the same number says nothing about an upload
-// that App Store Connect already shows for the wanted version.
+// that App Store Connect already shows for the wanted version. The read that
+// looks for it stays rare while it finds nothing, and keeps to a Retry-After.
 func TestBuildNumberWaitNamesUploadOrOtherVersion(t *testing.T) {
 	const upload = `{"data":[{"type":"buildUploads","id":"upload-46","attributes":{"cfBundleShortVersionString":"1.2.0","cfBundleVersion":"46","platform":"IOS","createdDate":"2026-10-01T10:00:00Z","state":{"state":"PROCESSING"}}}],"links":{}}`
+	t.Setenv("ASC_MAX_DELAY", "30s")
+	const noData = `{"data":[],"links":{}}`
+	const otherBuild = `{"data":[{"type":"builds","id":"build-46","attributes":{"version":"46","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-9"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-9","attributes":{"version":"1.1.0","platform":"IOS"}}]}`
 	for _, test := range []struct {
 		name, uploads string
+		builds        string
+		retryAfter    string
 		args          []string
 		want          string
 		otherVersion  int
+		lookups       string
 	}{
 		{
-			name: "attach-build with an upload", uploads: upload,
+			name: "attach-build with an upload", uploads: upload, builds: otherBuild,
 			args: []string{"versions", "attach-build", "--wait"},
 			want: "build upload of version 1.2.0 is PROCESSING, ",
 		},
 		{
-			name: "builds wait without an upload", uploads: `{"data":[],"links":{}}`,
+			name: "builds wait without an upload", uploads: noData, builds: otherBuild,
 			args:         []string{"builds", "wait", "--platform", "IOS"},
 			want:         `no build 46 of version 1.2.0 is visible yet, but build 46 exists as version 1.1.0; if you mean that one, rerun with --version "1.1.0"`,
 			otherVersion: 1,
+			lookups:      "[0s]",
+		},
+		{
+			name: "no other version", uploads: noData, builds: noData,
+			args:    []string{"builds", "wait", "--platform", "IOS"},
+			want:    "no build or build upload matching the selector is visible yet",
+			lookups: "[0s 1m0s]",
+		},
+		{
+			name: "rate limited", uploads: noData, retryAfter: "90",
+			args:    []string{"builds", "wait", "--platform", "IOS"},
+			want:    "no build or build upload matching the selector is visible yet",
+			lookups: "[0s 1m30s]",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			var started time.Time
+			lookups := []time.Duration{}
 			transport := &versionTrainTransport{t: t, platform: "IOS", builds: func(*http.Request) string { return `{"data":[],"links":{}}` }}
 			flow := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if started.IsZero() {
+					started = time.Now()
+				}
 				if strings.HasSuffix(req.URL.Path, "/buildUploads") {
 					return jsonResponse(http.StatusOK, test.uploads)
 				}
 				if req.URL.Path == "/v1/builds" && req.URL.Query().Get("include") == "preReleaseVersion" {
-					return jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-46","attributes":{"version":"46","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-9"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-9","attributes":{"version":"1.1.0","platform":"IOS"}}]}`)
+					lookups = append(lookups, time.Since(started))
+					if test.retryAfter != "" {
+						resp, err := jsonResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"The request rate limit has been reached."}]}`)
+						resp.Header.Set("Retry-After", test.retryAfter)
+						return resp, err
+					}
+					return jsonResponse(http.StatusOK, test.builds)
 				}
 				return transport.RoundTrip(req)
 			})
-			_, _, stderr := runVersionBuildSelector(t, flow, append(test.args, "--app", "123456789", "--version", "1.2.0", "--build-number", "46", "--timeout", "2m")...)
+			_, _, stderr := runVersionBuildSelector(t, flow, append(test.args, "--app", "123456789", "--version", "1.2.0", "--build-number", "46", "--timeout", "100s")...)
 			if !strings.Contains(stderr, test.want) {
 				t.Errorf("stderr misses %q, got %q", test.want, stderr)
 			}
 			if got := strings.Count(stderr, "Build 46 exists as version 1.1.0, not 1.2.0"); got != test.otherVersion {
 				t.Errorf("other version named %d times, got %q", got, stderr)
+			}
+			if got := fmt.Sprint(lookups); got != cmp.Or(test.lookups, "[]") {
+				t.Errorf("looked for another version at %s, want %s", got, test.lookups)
 			}
 		})
 	}

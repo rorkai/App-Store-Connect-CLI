@@ -169,7 +169,7 @@ Examples:
 				timedOut.typedAppID, err = shared.ResolveAppIDWithExactLookup(requestCtx, client, *appID)
 				if err != nil {
 					if shared.WaitTokenEnd(requestCtx) != nil && errors.Is(err, context.DeadlineExceeded) {
-						timedOut.typedAppID = strings.TrimSpace(*appID)
+						timedOut.typedAppID = strings.TrimSpace(d.TypedFlagValue(fs.Lookup("app")))
 						return timedOut.processingTimeout(requestCtx, buildValue)
 					}
 					return fmt.Errorf("builds wait: %w", err)
@@ -189,7 +189,7 @@ Examples:
 				lookupAppID, err := shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(*appID))
 				if err != nil {
 					if shared.WaitTokenEnd(requestCtx) != nil && errors.Is(err, context.DeadlineExceeded) {
-						timedOut.selector.AppID = resolvedAppID
+						timedOut.typedAppID = strings.TrimSpace(d.TypedFlagValue(fs.Lookup("app")))
 						return timedOut.discoveryTimeout(requestCtx)
 					}
 					return fmt.Errorf("builds wait: %w", err)
@@ -400,6 +400,10 @@ func reportMatchedBuild(stderr io.Writer, observed *buildWaitObservation, latest
 // waitDiagnosticBudget bounds a read that only explains a wait.
 const waitDiagnosticBudget = 10 * time.Second
 
+// otherVersionLookupInterval is the shortest time between two lookups of a
+// build number under other versions during one wait.
+const otherVersionLookupInterval = time.Minute
+
 // reportNewerProcessingUpload says when --latest picked a finished build while
 // App Store Connect still processes a later upload, which it lists only
 // afterwards. A failed read reports nothing.
@@ -463,7 +467,9 @@ func (o *buildWaitObservation) uploadWarnings() []asc.StateDetail {
 // a timeout can report an upload that App Store Connect accepted but has not
 // exposed as a build yet. Without such an upload it names the version that has
 // the build number instead. The wait goes on, because each version can have its
-// own build with this number and App Store Connect may list it later.
+// own build with this number and App Store Connect may list it later. A lookup
+// of that version that named none is repeated only after
+// otherVersionLookupInterval, or later when App Store Connect asked for it.
 func waitForBuildDiscovery(
 	ctx context.Context,
 	d *shared.Deps,
@@ -473,6 +479,7 @@ func waitForBuildDiscovery(
 	observed *buildWaitObservation,
 ) (*asc.BuildResponse, error) {
 	started := d.Now()
+	var nextOtherVersionLookup time.Time
 	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.BuildResponse, bool, error) {
 		buildResp, err := resolveBuildForAppWait(ctx, d, client, selector, true)
 		if err != nil {
@@ -506,8 +513,11 @@ func waitForBuildDiscovery(
 		)
 		if observed.upload != nil {
 			observed.otherVersion = ""
-		} else if uploadErr == nil && observed.otherVersion == "" && selector.Version != "" && selector.BuildNumber != "" && selector.Since == nil {
-			if observed.otherVersion = findOtherVersionOfBuildNumber(readCtx, client, selector); observed.otherVersion != "" {
+		} else if uploadErr == nil && observed.otherVersion == "" && selector.Version != "" && selector.BuildNumber != "" && selector.Since == nil && !d.Now().Before(nextOtherVersionLookup) {
+			var lookupErr error
+			observed.otherVersion, lookupErr = findOtherVersionOfBuildNumber(readCtx, client, selector)
+			nextOtherVersionLookup = d.Now().Add(max(otherVersionLookupInterval, asc.GetRetryAfter(lookupErr)))
+			if observed.otherVersion != "" {
 				fmt.Fprintf(d.IO.ErrOut, "Build %s exists as version %s, not %s; still waiting for one of version %s\n",
 					shared.SanitizeTerminal(selector.BuildNumber), shared.SanitizeTerminal(observed.otherVersion), selector.Version, selector.Version)
 			}

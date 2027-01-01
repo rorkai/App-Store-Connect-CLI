@@ -14,22 +14,32 @@ import (
 const buildIDLookupTimeout = 5 * time.Second
 
 // withBuildInfoIDRecovery says what a --build-id that names no build is, when
-// its shape or a read of another resource with that ID shows it.
-func withBuildInfoIDRecovery(ctx context.Context, client *asc.Client, buildID string, err error) error {
+// its shape or a read of another resource with that ID shows it. app is
+// --app as the caller typed it, or "" without one. An error that is
+// already classified, such as an app that was not found, stays as it is.
+func withBuildInfoIDRecovery(ctx context.Context, client *asc.Client, app, buildID string, err error) error {
 	if buildID == "" || !asc.IsNotFound(err) {
 		return err
 	}
-	hint, placeholder := describeWrongBuildID(ctx, client, buildID)
+	if _, ok := shared.DiagnosticFromError(err); ok {
+		return err
+	}
+	hint, placeholder := describeWrongBuildID(ctx, client, app, buildID)
 	quoted, ok := shared.ShellQuote(buildID)
 	if hint == "" || !ok {
 		return withBuildIDNotFoundRecovery(err)
 	}
-	return shared.WithDiagnostic(shared.WithRecoveryTemplate(err, hint, placeholder, quoted), shared.DiagnosticResourceNotFound, "--build-id")
+	replacements := []string{placeholder, quoted}
+	if quotedApp, ok := shared.ShellQuote(app); ok && app != "" {
+		replacements = append(replacements, "APP_ID", quotedApp)
+	}
+	return shared.WithDiagnostic(shared.WithRecoveryTemplate(err, hint, replacements...), shared.DiagnosticResourceNotFound, "--build-id")
 }
 
 // describeWrongBuildID returns the hint for buildID, or "" when nothing shows
 // what it is, and the placeholder that stands for buildID in the hint.
-func describeWrongBuildID(ctx context.Context, client *asc.Client, buildID string) (shared.JSONHint, string) {
+// A command that checks the app of what it selects keeps --app when app is set.
+func describeWrongBuildID(ctx context.Context, client *asc.Client, app, buildID string) (shared.JSONHint, string) {
 	if shared.IsAppStoreVersionString(buildID) {
 		return "This is a number, and --build-id takes the build's ID. If it is a build number, use asc builds info --app APP_ID --build-number BUILD_NUMBER --platform PLATFORM.", "BUILD_NUMBER"
 	}
@@ -57,6 +67,8 @@ func describeWrongBuildID(ctx context.Context, client *asc.Client, buildID strin
 	switch {
 	case shared.BuildUploadFailureError(upload) != nil:
 		return "This is the ID of a build upload that failed, so it has no build. Read the reason with asc builds uploads view --id UPLOAD_ID --output json.", "UPLOAD_ID"
+	case upload != nil && app != "":
+		return "This is the ID of a build upload. Get its build with asc builds wait --app APP_ID --build-id UPLOAD_ID, which also waits for a build that is not ready yet, or read the state of the upload with asc builds uploads view --id UPLOAD_ID.", "UPLOAD_ID"
 	case upload != nil:
 		return "This is the ID of a build upload. Get its build with asc builds wait --build-id UPLOAD_ID, which also waits for a build that is not ready yet, or read the state of the upload with asc builds uploads view --id UPLOAD_ID.", "UPLOAD_ID"
 	case preRelease:
