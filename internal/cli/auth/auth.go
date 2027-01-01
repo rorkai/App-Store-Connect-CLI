@@ -164,7 +164,9 @@ Examples:
 			if *open {
 				// The config is already written, so a machine without a
 				// browser gets the page's address instead of a failure.
-				if err := openURL(authsvc.APIKeysURL); err != nil {
+				if err := openURL(ctx, authsvc.APIKeysURL); ctx.Err() != nil {
+					return fmt.Errorf("auth init: created %s, then interrupted while opening %s: %w", path, authsvc.APIKeysURL, ctx.Err())
+				} else if err != nil {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: could not open a browser (%s); open %s yourself.\n", shared.SanitizeTerminal(err.Error()), authsvc.APIKeysURL)
 				}
 			}

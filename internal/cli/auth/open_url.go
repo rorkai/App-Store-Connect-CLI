@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os/exec"
@@ -8,7 +9,7 @@ import (
 	"strings"
 )
 
-func openURL(target string) error {
+func openURL(ctx context.Context, target string) error {
 	target = strings.TrimSpace(target)
 	if target == "" {
 		return fmt.Errorf("empty URL")
@@ -27,14 +28,17 @@ func openURL(target string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", target)
+		cmd = exec.CommandContext(ctx, "open", target)
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", target)
+		cmd = exec.CommandContext(ctx, "rundll32", "url.dll,FileProtocolHandler", target)
 	default:
-		cmd = exec.Command("xdg-open", target)
+		cmd = exec.CommandContext(ctx, "xdg-open", target)
 	}
 
 	if err := cmd.Run(); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			err = ctxErr
+		}
 		return fmt.Errorf("open URL: %w", err)
 	}
 	return nil

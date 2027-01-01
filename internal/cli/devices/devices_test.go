@@ -76,7 +76,7 @@ func TestLocalMacUDID_RejectsNonDarwin(t *testing.T) {
 		localUDIDGOOS = prevGOOS
 	})
 
-	_, err := localMacUDID()
+	_, err := localMacUDID(context.Background())
 	if err == nil {
 		t.Fatal("expected error on non-macOS")
 	}
@@ -117,7 +117,7 @@ func TestLocalMacUDID_PrefersProvisioningUDID(t *testing.T) {
 				runLocalUDIDCommand = prevRunner
 			})
 
-			got, err := localMacUDID()
+			got, err := localMacUDID(context.Background())
 			if err != nil {
 				t.Fatalf("localMacUDID() error = %v", err)
 			}
@@ -125,6 +125,24 @@ func TestLocalMacUDID_PrefersProvisioningUDID(t *testing.T) {
 				t.Fatalf("localMacUDID() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLocalMacUDID_StopsWithTheCommand(t *testing.T) {
+	prevGOOS, prevRunner := localUDIDGOOS, runLocalUDIDCommand
+	t.Cleanup(func() { localUDIDGOOS, runLocalUDIDCommand = prevGOOS, prevRunner })
+	localUDIDGOOS = "darwin"
+	runLocalUDIDCommand = func(ctx context.Context) ([]byte, error) {
+		if ctx.Err() != nil {
+			return nil, errors.New("signal: killed")
+		}
+		return []byte(`{"SPHardwareDataType":[{"platform_UUID":"A1B2"}]}`), nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	cmd := newDevicesLocalUDIDCommand(newTestDeps())
+	if err := cmd.Exec(ctx, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("local-udid error = %v, want context.Canceled", err)
 	}
 }
 
@@ -150,7 +168,7 @@ func TestLocalMacUDID_UsesContextTimeout(t *testing.T) {
 		localUDIDCommandTimeout = prevTimeout
 	})
 
-	_, err := localMacUDID()
+	_, err := localMacUDID(context.Background())
 	if err == nil {
 		t.Fatal("expected error when command fails")
 	}
