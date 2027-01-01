@@ -83,7 +83,7 @@ func WithParentIDRecovery(cmd *ffcli.Command, resourceType, flagName string, hin
 	exec := cmd.Exec
 	cmd.Exec = func(ctx context.Context, args []string) error {
 		err := exec(ctx, args)
-		if !asc.IsMissingResourceOfType(err, resourceType) || strings.TrimSpace(cmd.FlagSet.Lookup(flagName).Value.String()) == "" {
+		if requestedNextURL(cmd.FlagSet) != "" || !asc.IsMissingResourceOfType(err, resourceType) || strings.TrimSpace(cmd.FlagSet.Lookup(flagName).Value.String()) == "" {
 			return err
 		}
 		return WithNotFoundRecovery(err, "--"+flagName, hint)

@@ -53,6 +53,9 @@ func TestListsAcceptNextOfTheSameCollectionBelowAnotherPath(t *testing.T) {
 		{"testflight groups list", "/v1/apps/123456789/betaGroups"},
 		{"xcode-cloud build-runs list", "/v1/ciProducts/P1/buildRuns"},
 		{"game-center groups achievements list", "/v1/gameCenterGroups/G1/gameCenterAchievementsV2"},
+		// The typed name does not change which collection the command reads.
+		{"subscriptions pricing price-points list --app 123456789 --subscription-id Pro/Monthly", "/v1/subscriptions/8000000001/pricePoints"},
+		{"builds list --app relationships", "/v1/builds"},
 	} {
 		reg := asctest.NewRegistry(t)
 		reg.Register(asctest.GET(test.path, "cursor=AQ"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":""}}`))
@@ -60,6 +63,18 @@ func TestListsAcceptNextOfTheSameCollectionBelowAnotherPath(t *testing.T) {
 		if code != cmd.ExitSuccess {
 			t.Errorf("%s --next %s: code=%d stderr=%q", test.command, test.path, code, stderr)
 		}
+	}
+}
+
+// The --next URL decides which subscription is read, so a missing one is not
+// explained by --subscription-id.
+func TestMissingParentOfNextDoesNotBlameTheIDFlag(t *testing.T) {
+	const path = "/v1/subscriptions/8000000001/pricePoints"
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET(path, "cursor=AQ"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptions' with id '8000000001'"}]}`))
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "subscriptions", "pricing", "price-points", "list", "--app", "123456789", "--subscription-id", "Monthly", "--next", nextHost+path+"?cursor=AQ")
+	if code != cmd.ExitNotFound || !strings.Contains(stderr, "8000000001") || strings.Contains(stderr, "--subscription-id") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }
 
