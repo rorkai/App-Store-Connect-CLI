@@ -371,10 +371,14 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 				return PushPlanResult{}, nil, d.MissingUsageError("--allow-deletes is required to apply delete operations")
 			}
 			err := d.MissingUsageError("--allow-deletes is required to apply delete operations; these localizations exist in App Store Connect but have no file in " + dirFlag + ": " + strings.Join(missing, ", "))
-			if strings.TrimSpace(opts.ReviewDir) != "" {
-				return PushPlanResult{}, nil, d.WithUsageHint(err, "To keep them, add a file for each listed localization to the metadata directory. To delete them, create the plan again with asc metadata plan --allow-deletes, which turns off the default.json fallback, review and approve it, then apply it with --allow-deletes --confirm.")
+			var appInfoNote shared.JSONHint
+			if strings.TrimSpace(opts.AppInfoID) != "" {
+				appInfoNote = " Pass your --app-info to each of these commands; another app info can have other languages."
 			}
-			return PushPlanResult{}, nil, d.WithUsageHint(err, "To keep them, add a file for each listed localization to the metadata directory (pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir NEW_DIR) or add a default.json fallback. To delete them, "+DeletePreviewAdvice)
+			if strings.TrimSpace(opts.ReviewDir) != "" {
+				return PushPlanResult{}, nil, d.WithUsageHint(err, "To keep them, add a file for each listed localization to the metadata directory. To delete them, create the plan again with asc metadata plan --allow-deletes, which turns off the default.json fallback, review and approve it, then apply it with --allow-deletes --confirm."+appInfoNote)
+			}
+			return PushPlanResult{}, nil, d.WithUsageHint(err, "To keep them, add a file for each listed localization to the metadata directory (pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir NEW_DIR) or add a default.json fallback. To delete them, "+DeletePreviewAdvice+appInfoNote)
 		}
 		if !opts.Confirm {
 			return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying delete operations")
