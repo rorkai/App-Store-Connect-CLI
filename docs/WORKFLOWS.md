@@ -14,7 +14,7 @@ resumes:
 ```bash
 asc publish appstore --app "APP_ID" --ipa app.ipa --version "1.2.3" --release-type MANUAL --phased-release --submit --dry-run
 asc publish appstore --app "APP_ID" --ipa app.ipa --version "1.2.3" --release-type MANUAL --phased-release --submit --confirm
-asc release stage --app "APP_ID" --version "1.2.3" --build-id "BUILD_ID" --copy-metadata-from "1.2.2" --release-type SCHEDULED --earliest-release-date "2027-02-01T08:00:00+00:00" --confirm
+asc release stage --app "APP_ID" --version "1.2.3" --build-id "BUILD_ID" --copy-metadata-from "1.2.2" --release-type SCHEDULED --earliest-release-date "YYYY-MM-DDT08:00:00+00:00" --confirm
 ```
 
 If App Store Connect refuses a setting, the command stops before the review

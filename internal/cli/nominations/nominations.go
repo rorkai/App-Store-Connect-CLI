@@ -26,7 +26,7 @@ func NewNominationsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc nominations list --status DRAFT
   asc nominations view --id "NOMINATION_ID"
-  asc nominations create --app "APP_ID" --name "Launch" --type APP_LAUNCH --description "New launch" --submitted=false --publish-start-date "2026-02-01T08:00:00Z"
+  asc nominations create --app "APP_ID" --name "Launch" --type APP_LAUNCH --description "New launch" --submitted=false --publish-start-date "YYYY-02-01T08:00:00Z"
   asc nominations update --id "NOMINATION_ID" --submitted=false --notes "Updated notes"
   asc nominations delete --id "NOMINATION_ID" --confirm`,
 	},
@@ -316,8 +316,8 @@ func newNominationsCreateCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Create a featuring nomination.
 
 Examples:
-  asc nominations create --app "APP_ID" --name "Launch" --type APP_LAUNCH --description "New launch" --submitted=false --publish-start-date "2026-02-01T08:00:00Z"
-  asc nominations create --app "APP_ID" --name "Update" --type APP_ENHANCEMENTS --description "Major update" --submitted=true --publish-start-date "2026-03-01T08:00:00Z" --publish-end-date "2026-04-01T08:00:00Z"`,
+  asc nominations create --app "APP_ID" --name "Launch" --type APP_LAUNCH --description "New launch" --submitted=false --publish-start-date "YYYY-02-01T08:00:00Z"
+  asc nominations create --app "APP_ID" --name "Update" --type APP_ENHANCEMENTS --description "Major update" --submitted=true --publish-start-date "YYYY-03-01T08:00:00Z" --publish-end-date "YYYY-04-01T08:00:00Z"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -495,7 +495,7 @@ Apple's live API requires --submitted or --archived even though its OpenAPI sche
 
 Examples:
   asc nominations update --id "NOMINATION_ID" --submitted=false --notes "Updated notes"
-  asc nominations update --id "NOMINATION_ID" --submitted=false --type NEW_CONTENT --publish-start-date "2026-03-01T08:00:00Z"
+  asc nominations update --id "NOMINATION_ID" --submitted=false --type NEW_CONTENT --publish-start-date "YYYY-03-01T08:00:00Z"
   asc nominations update --id "NOMINATION_ID" --archived=true`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,

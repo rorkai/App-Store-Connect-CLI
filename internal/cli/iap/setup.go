@@ -222,7 +222,7 @@ confirmed final state.
 
 Examples:
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime"
-  asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime" --price "3.99" --base-territory "United States" --start-date "2026-03-01"
+  asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime" --price "3.99" --base-territory "United States" --start-date "YYYY-MM-DD"
   asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --price "0.99" --base-territory "United States" --territories "US,Canada" --available-in-new-territories --review-screenshot "./review.png"
   asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --all-territories --available-in-new-territories
   asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --all-territories --exclude-territories "CHN"

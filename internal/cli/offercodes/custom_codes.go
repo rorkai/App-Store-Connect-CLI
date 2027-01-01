@@ -104,7 +104,7 @@ func newOfferCodeCustomCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500
-  asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500 --expiration-date "2026-02-01"`,
+  asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500 --expiration-date "YYYY-MM-DD"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {

@@ -93,7 +93,7 @@ func TestDocsInitCreatesReferenceAndLinks(t *testing.T) {
 	if !strings.Contains(string(ascData), "Publish to App Store (canonical)") || !strings.Contains(string(ascData), "asc publish appstore") {
 		t.Fatalf("expected ASC.md to contain publish-appstore-first guidance, got %q", string(ascData))
 	}
-	if !strings.Contains(string(ascData), "Stage a release (pre-submit)") || !strings.Contains(string(ascData), "asc release stage") {
+	if !strings.Contains(string(ascData), "Preview staging a release") || !strings.Contains(string(ascData), "asc release stage") {
 		t.Fatalf("expected ASC.md to contain release staging guidance, got %q", string(ascData))
 	}
 	if !strings.Contains(string(ascData), `asc status --app "APP_ID"`) {
