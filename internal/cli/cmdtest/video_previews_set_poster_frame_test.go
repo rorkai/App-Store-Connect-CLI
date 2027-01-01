@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -39,6 +40,27 @@ func TestVideoPreviewsSetPosterFrameUsageErrors(t *testing.T) {
 	})
 }
 
+func TestVideoPreviewsSetPosterFrameWaitsForTheVideo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		preview := func(state string) asctest.Responder {
+			return asctest.JSON(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"previewFrameTimeCode":"00:00:05:00","videoDeliveryState":{"state":"`+state+`"}}},"links":{"self":"x"}}`)
+		}
+		reg := asctest.NewRegistry(t)
+		for _, state := range []string{"PROCESSING", "COMPLETE"} {
+			reg.Register(asctest.GET("/v1/appPreviews/preview-1"), preview(state))
+		}
+		reg.Register(asctest.PATCH("/v1/appPreviews/preview-1"), preview("COMPLETE"))
+		_, stderr, err := runRootWithDeps(t, stubClient(t, reg), "video-previews", "set-poster-frame", "--id", "preview-1", "--time-code", "00:00:05:00", "--wait")
+		if err != nil {
+			t.Fatalf("set-poster-frame --wait error = %v; stderr = %q", err, stderr)
+		}
+		requests := reg.Requests()
+		if len(requests) != 3 || requests[2].Method != http.MethodPatch {
+			t.Fatalf("made %d requests, want the change only after the second read", len(requests))
+		}
+	})
+}
+
 func TestVideoPreviewsSetPosterFrameConflictNamesTheBlockingState(t *testing.T) {
 	const versionSet = `"appStoreVersionLocalization":{"data":{"type":"appStoreVersionLocalizations","id":"loc-116"}},`
 	const pageSet = `"appCustomProductPageLocalization":{"data":{"type":"appCustomProductPageLocalizations","id":"page-loc-1"}},`
@@ -49,7 +71,7 @@ func TestVideoPreviewsSetPosterFrameConflictNamesTheBlockingState(t *testing.T) 
 		{
 			name:       "video still processing",
 			videoState: `{"state":"PROCESSING"}`,
-			want:       "Hint: Apple is still processing the video of preview preview-1 (videoDeliveryState PROCESSING) and accepts a poster frame only afterwards. Check it with `asc api GET /v1/appPreviews/preview-1` and retry once it is COMPLETE.\n",
+			want:       "Hint: Apple is still processing the video of preview preview-1 (videoDeliveryState PROCESSING) and accepts a poster frame only afterwards. Rerun the same command with --wait, or check it with `asc api GET /v1/appPreviews/preview-1` and retry once it is COMPLETE.\n",
 			wantJSON:   "asc api GET /v1/appPreviews/PREVIEW_ID",
 		},
 		{
