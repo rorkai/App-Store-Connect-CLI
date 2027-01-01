@@ -1543,7 +1543,7 @@ func TestResolveCredentials_PartialEnvIDsDifferingFromStoredWarn(t *testing.T) {
 		_, stderr := captureOutput(t, func() {
 			creds, err := resolveCredentials()
 			if tt.stepKeyID != "" {
-				if metadata, err := ResolveAuthCredentialsMetadata(""); !errors.Is(err, ErrMissingAuth) {
+				if metadata, err := ResolveAuthCredentialsMetadata(""); err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Errorf("metadata = %+v, %v; want the unreadable step key refused", metadata, err)
 				}
 			}

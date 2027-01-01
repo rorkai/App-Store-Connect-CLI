@@ -619,7 +619,7 @@ func ignoredEnvironmentPrivateKeyReason(options DoctorOptions, cache *doctorCred
 		}
 		return ""
 	}
-	if EnvironmentKeyFirst() && completeEnvironmentCredentialsPreemptStored() {
+	if WorkflowStepHasOwnKey() || EnvironmentKeyFirst() && completeEnvironmentCredentialsPreemptStored() {
 		return ""
 	}
 
