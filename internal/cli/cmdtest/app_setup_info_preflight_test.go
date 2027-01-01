@@ -121,6 +121,12 @@ func TestAppSetupInfoSetPlanningFailuresDoNotMutate(t *testing.T) {
 			}},
 			wantError: `2 app info localizations match locale "en-US":`,
 		},
+		{
+			name:      "app info of another app without localized text",
+			args:      []string{"--app", "100000002", "--app-info", "info-1", "--content-rights", "DOES_NOT_USE_THIRD_PARTY_CONTENT"},
+			steps:     []appSetupInfoHTTPStep{appSetupInfoOwnershipStep},
+			wantError: `app info "info-1" belongs to app "100000001", not "100000002"`,
+		},
 	}
 
 	for _, test := range tests {
@@ -281,6 +287,21 @@ func TestAppSetupInfoSetBundleIDAgainstCurrentApp(t *testing.T) {
 				t.Errorf("stdout = %q, want the app", stdout)
 			}
 		})
+	}
+}
+
+func TestAppSetupInfoSetNamesLocaleWithoutLocalizedText(t *testing.T) {
+	steps := []appSetupInfoHTTPStep{{
+		method:       http.MethodPatch,
+		uri:          "/v1/apps/100000001",
+		responseBody: `{"data":{"type":"apps","id":"100000001"}}`,
+	}}
+	_, stderr, _, runErr := runAppSetupInfoSetWithServer(t, steps, "--app", "100000001", "--locale", "fr-FR", "--content-rights", "DOES_NOT_USE_THIRD_PARTY_CONTENT")
+	if runErr != nil {
+		t.Fatalf("run error: %v", runErr)
+	}
+	if !strings.Contains(stderr, "--locale fr-FR has no effect") {
+		t.Fatalf("stderr = %q, want a note that --locale was not used", stderr)
 	}
 }
 

@@ -218,6 +218,15 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("app-setup info set: %w", err)
 				}
+			} else {
+				if appInfoValue := strings.TrimSpace(*appInfoID); appInfoValue != "" {
+					if _, err := d.ResolveOwnedAppInfoID(requestCtx, client, appIDValue, appInfoValue); err != nil {
+						return fmt.Errorf("app-setup info set: %w", err)
+					}
+				}
+				if strings.TrimSpace(*locale) != "" && !strings.EqualFold(localeValue, primaryLocaleValue) {
+					fmt.Fprintf(d.IO.ErrOut, "Note: --locale %s has no effect here, because no localized text such as --name or --subtitle is set; the other values apply to the whole app.\n", localeValue)
+				}
 			}
 
 			var appResp *asc.AppResponse
