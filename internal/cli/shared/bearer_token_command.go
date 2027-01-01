@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -23,6 +25,11 @@ func readBearerTokenFromCommand(ctx context.Context, command string) (string, er
 	commandCtx, cancel := ContextWithResolvedTimeout(ctx, bearerTokenCommandTimeout)
 	defer cancel()
 	cmd := ShellCommand(commandCtx, command)
+	// An asc inside the command must not run the command again, without end.
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return name == bearerTokenCommandEnv || runtime.GOOS == "windows" && strings.EqualFold(name, bearerTokenCommandEnv)
+	})
 	cmd.Stderr = os.Stderr
 	output, err := ShellCommandOutput(cmd)
 	if err != nil {
