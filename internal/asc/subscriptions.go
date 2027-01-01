@@ -232,6 +232,7 @@ type subscriptionGroupsQuery struct {
 	localizationFields []string
 	versionsLimit      int
 	localizationsLimit int
+	subscriptionsLimit int
 }
 
 // SubscriptionIncludedLimits sets maximum counts for included relationships on subscription list reads.
@@ -333,6 +334,15 @@ func WithSubscriptionGroupsLocalizationsLimit(limit int) SubscriptionGroupsOptio
 	return func(q *subscriptionGroupsQuery) {
 		if limit > 0 {
 			q.localizationsLimit = limit
+		}
+	}
+}
+
+// WithSubscriptionGroupsSubscriptionsLimit sets limit[subscriptions].
+func WithSubscriptionGroupsSubscriptionsLimit(limit int) SubscriptionGroupsOption {
+	return func(q *subscriptionGroupsQuery) {
+		if limit > 0 {
+			q.subscriptionsLimit = limit
 		}
 	}
 }
@@ -471,6 +481,9 @@ func buildSubscriptionGroupsQuery(query *subscriptionGroupsQuery) string {
 	}
 	if query.localizationsLimit > 0 {
 		values.Set("limit[subscriptionGroupLocalizations]", strconv.Itoa(query.localizationsLimit))
+	}
+	if query.subscriptionsLimit > 0 {
+		values.Set("limit[subscriptions]", strconv.Itoa(query.subscriptionsLimit))
 	}
 	return values.Encode()
 }

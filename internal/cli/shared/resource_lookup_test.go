@@ -371,9 +371,8 @@ func TestResolveSelectorRejectsIDOfAnotherPurchase(t *testing.T) {
 	}
 
 	subscriptions := &sequenceSubscriptionLookupStub{
-		groupResponses: []*asc.SubscriptionGroupsResponse{subscriptionGroupsResponse("group-1"), subscriptionGroupsResponse("group-1")},
+		groupResponses: []*asc.SubscriptionGroupsResponse{subscriptionGroupsResponse("group-1")},
 		subscriptionResponses: map[string][]*asc.SubscriptionsResponse{"group-1": {
-			subscriptionsResponse(subscriptionLookupFixture{id: "9000000002", productID: selector, name: "Second"}),
 			subscriptionsResponse(
 				subscriptionLookupFixture{id: selector, productID: "com.example.first", name: "First"},
 				subscriptionLookupFixture{id: "9000000002", productID: selector, name: "Second"},
@@ -528,7 +527,6 @@ func TestResolveSubscriptionID_WithAppContextResolvesNumericName(t *testing.T) {
 		},
 		subscriptionResponses: map[string][]*asc.SubscriptionsResponse{
 			"group-1": {
-				subscriptionsResponse(),
 				subscriptionsResponse(subscriptionLookupFixture{id: "sub-2024", productID: "com.example.annual", name: "2024"}),
 			},
 		},
@@ -575,8 +573,6 @@ func TestResolveSubscriptionID_WithAppContextRejectsNumericResourceOutsideSelect
 		subscriptionResponses: map[string][]*asc.SubscriptionsResponse{
 			"group-1": {
 				subscriptionsResponse(),
-				subscriptionsResponse(),
-				subscriptionsResponse(),
 			},
 		},
 	}
@@ -617,10 +613,9 @@ func TestResolveSubscriptionID_WithAppContextResolvesNumericResourceIDAfterPagin
 	firstPage.Links.Next = "/v1/subscriptionGroups/group-1/subscriptions?cursor=next"
 	secondGroupPage := subscriptionGroupsResponse("group-2")
 	stub := &sequenceSubscriptionLookupStub{
-		groupResponses: []*asc.SubscriptionGroupsResponse{firstGroupPage, secondGroupPage, firstGroupPage, secondGroupPage},
+		groupResponses: []*asc.SubscriptionGroupsResponse{firstGroupPage, secondGroupPage},
 		subscriptionResponses: map[string][]*asc.SubscriptionsResponse{
 			"group-1": {
-				subscriptionsResponse(),
 				firstPage,
 				subscriptionsResponse(subscriptionLookupFixture{id: "2024", productID: "com.example.pro", name: "Pro"}),
 			},
@@ -635,8 +630,8 @@ func TestResolveSubscriptionID_WithAppContextResolvesNumericResourceIDAfterPagin
 	if got != "2024" {
 		t.Fatalf("expected selected app resource ID, got %q", got)
 	}
-	if stub.groupCalls != 4 {
-		t.Fatalf("expected two same-app subscription group pages per membership scan, got %d calls", stub.groupCalls)
+	if stub.groupCalls != 2 {
+		t.Fatalf("expected two same-app subscription group pages, got %d calls", stub.groupCalls)
 	}
 	for _, appID := range stub.appIDs {
 		if appID != "app-1" {
@@ -652,7 +647,6 @@ func TestResolveSubscriptionID_WithAppContextDoesNotSuppressNumericAmbiguity(t *
 		},
 		subscriptionResponses: map[string][]*asc.SubscriptionsResponse{
 			"group-1": {
-				subscriptionsResponse(),
 				subscriptionsResponse(
 					subscriptionLookupFixture{id: "sub-1", productID: "com.example.one", name: "2024"},
 					subscriptionLookupFixture{id: "sub-2", productID: "com.example.two", name: "2024"},
