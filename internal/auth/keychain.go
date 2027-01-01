@@ -261,9 +261,12 @@ const WorkflowKeyIDEnv = "ASC_WORKFLOW_KEY_ID"
 // keychain bypassed the config file comes first, except for the key a workflow
 // step brings itself.
 func EnvironmentKeyFirst() bool {
-	if !shouldBypassKeychain() {
-		return true
-	}
+	return !shouldBypassKeychain() || WorkflowStepHasOwnKey()
+}
+
+// WorkflowStepHasOwnKey reports whether the API key in the environment is the
+// one that the running workflow step or hook brings itself.
+func WorkflowStepHasOwnKey() bool {
 	stepKeyID := strings.TrimSpace(os.Getenv(WorkflowKeyIDEnv))
 	return stepKeyID != "" && stepKeyID == strings.TrimSpace(os.Getenv("ASC_KEY_ID"))
 }

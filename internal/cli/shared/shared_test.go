@@ -1518,20 +1518,23 @@ func TestResolveCredentials_PartialEnvIDsDifferingFromStoredWarn(t *testing.T) {
 		envKeyPath string
 		envKeyB64  string
 		strict     bool
+		stepKeyID  string
 		wantStderr string
-		wantErr    bool
+		wantErr    string
 	}{
 		{envKeyID: "STOREDKEY"},
 		{envKeyID: "ENVKEY", wantStderr: warning},
 		{envKeyID: "ENVKEY", envKeyPath: "/tmp/env.p8", wantStderr: warning},
-		{envKeyID: "ENVKEY", strict: true, wantErr: true},
+		{envKeyID: "ENVKEY", strict: true, wantErr: "mixed authentication sources detected"},
 		{envKeyID: "ENVKEY", envKeyB64: "!", wantStderr: "Warning: ASC_KEY_ID and ASC_ISSUER_ID ignored because the environment credentials are invalid (ASC_PRIVATE_KEY_B64: illegal base64 data at input byte 0); using keychain credentials\n"},
-		{envKeyID: "ENVKEY", envKeyB64: "!", strict: true, wantErr: true},
+		{envKeyID: "ENVKEY", envKeyB64: "!", strict: true, wantErr: "mixed authentication sources detected"},
+		{envKeyID: "ENVKEY", envKeyB64: "!", stepKeyID: "ENVKEY", wantErr: "workflow step cannot be used: ASC_PRIVATE_KEY_B64:"},
 	}
 	for _, tt := range tests {
 		t.Setenv("ASC_KEY_ID", tt.envKeyID)
 		t.Setenv("ASC_PRIVATE_KEY_PATH", tt.envKeyPath)
 		t.Setenv("ASC_PRIVATE_KEY_B64", tt.envKeyB64)
+		t.Setenv(auth.WorkflowKeyIDEnv, tt.stepKeyID)
 		t.Setenv("ASC_ISSUER_ID", "")
 		if tt.envKeyB64 != "" {
 			t.Setenv("ASC_ISSUER_ID", "ENVISS")
@@ -1539,9 +1542,14 @@ func TestResolveCredentials_PartialEnvIDsDifferingFromStoredWarn(t *testing.T) {
 		strictAuth = tt.strict
 		_, stderr := captureOutput(t, func() {
 			creds, err := resolveCredentials()
-			if tt.wantErr {
-				if err == nil || !strings.Contains(err.Error(), "mixed authentication sources detected") {
-					t.Fatalf("expected strict-auth error, got %v", err)
+			if tt.stepKeyID != "" {
+				if metadata, err := ResolveAuthCredentialsMetadata(""); !errors.Is(err, ErrMissingAuth) {
+					t.Errorf("metadata = %+v, %v; want the unreadable step key refused", metadata, err)
+				}
+			}
+			if tt.wantErr != "" {
+				if !errors.Is(err, ErrMissingAuth) || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("resolveCredentials() = %+v, %v; want error %q", creds, err, tt.wantErr)
 				}
 				return
 			}
