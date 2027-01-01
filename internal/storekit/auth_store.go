@@ -544,22 +544,23 @@ func removeFromConfigAtIfPresent(name, path string, keepDefault bool) error {
 	})
 }
 
+// clearConfigCredentials clears the StoreKit credentials from the active and
+// the global config, or from neither when ctx ends first.
 func clearConfigCredentials(ctx context.Context) error {
 	paths, err := configStoragePaths()
 	if err != nil {
 		return err
 	}
-	var mutationErrors []error
-	for _, path := range paths {
-		err := config.UpdateAt(ctx, path, func(cfg *config.Config, _ bool) error {
+	err = config.UpdateAllAt(ctx, paths, func(cfgs []*config.Config, _ []bool) error {
+		for _, cfg := range cfgs {
 			cfg.StoreKit = config.StoreKitConfig{}
-			return nil
-		})
-		if err != nil {
-			mutationErrors = append(mutationErrors, fmt.Errorf("clear StoreKit config %q: %w", path, err))
 		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("clear StoreKit config: %w", err)
 	}
-	return errors.Join(mutationErrors...)
+	return nil
 }
 
 func saveDefaultName(name string) error {
@@ -610,7 +611,7 @@ func configStoragePaths() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if globalPath != activePath {
+	if !config.SamePath(activePath, globalPath) {
 		paths = append(paths, globalPath)
 	}
 	return paths, nil

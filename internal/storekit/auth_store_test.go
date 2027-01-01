@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/99designs/keyring"
 
@@ -490,6 +492,53 @@ func TestRemoveAllCredentialsClearsLocalAndGlobalConfigs(t *testing.T) {
 	}
 	if localConfig.AppID != "local-app" || len(localConfig.StoreKit.Keys) != 0 || localConfig.StoreKit.DefaultKeyName != "" {
 		t.Fatalf("local non-StoreKit config changed or StoreKit config remains: %#v", localConfig)
+	}
+}
+
+func TestRemoveAllCredentialsKeepsBothConfigsWhenInterruptedAtTheGlobalLock(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "1")
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectDir := t.TempDir()
+	localPath := filepath.Join(projectDir, ".asc", "config.json")
+	credentials := testCredentials(t)
+	credentials.PrivateKeyPath, credentials.PrivateKeyPEM = "/keys/SubscriptionKey.p8", ""
+	for _, path := range []string{localPath, globalPath} {
+		if err := StoreCredentialsConfigAt("key", credentials, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(projectDir)
+
+	// The fake clock ends the wait for the lock that the outer update holds.
+	synctest.Test(t, func(t *testing.T) {
+		calls, errStop := 0, errors.New("keep the global config")
+		err := config.UpdateAt(context.Background(), globalPath, func(cfg *config.Config, _ bool) error {
+			if calls++; calls == 1 {
+				cfg.AppID = "takes the lock"
+				return nil
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if err := RemoveAllCredentials(ctx); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("RemoveAllCredentials() error = %v, want context.DeadlineExceeded", err)
+			}
+			return errStop
+		})
+		if !errors.Is(err, errStop) {
+			t.Fatalf("UpdateAt() error = %v", err)
+		}
+	})
+
+	for _, path := range []string{localPath, globalPath} {
+		cfg, err := config.LoadAt(path)
+		if err != nil || len(cfg.StoreKit.Keys) != 1 {
+			t.Fatalf("%s lost its credentials: %+v, %v", path, cfg, err)
+		}
 	}
 }
 
