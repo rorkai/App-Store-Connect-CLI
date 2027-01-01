@@ -592,6 +592,27 @@ func TestBuildStatusSummary_BetaReviewCorrelation(t *testing.T) {
 	}
 }
 
+func TestBuildStatusSummaryBlocksOnTheLatestBuildsTestFlightState(t *testing.T) {
+	for state, wantHealth := range map[string]string{
+		"MISSING_EXPORT_COMPLIANCE": "red",
+		"PROCESSING_EXCEPTION":      "red",
+		"EXPIRED":                   "green",
+	} {
+		t.Run(state, func(t *testing.T) {
+			summary := buildStatusSummary(&dashboardResponse{TestFlight: &testFlightSection{
+				InternalBuildState: state,
+				latestBuild:        &betaReviewBuildStatus{ID: "build-326", BuildNumber: "326"},
+			}})
+			if summary.Health != wantHealth {
+				t.Fatalf("expected health=%s, got %+v", wantHealth, summary)
+			}
+			if wantHealth == "red" && (len(summary.Blockers) != 1 || !strings.Contains(summary.NextAction, "build 326") || !strings.Contains(summary.NextAction, state)) {
+				t.Fatalf("expected one blocker naming build 326 and %s, got %+v", state, summary)
+			}
+		})
+	}
+}
+
 func TestBuildStatusSummary_AppStoreBlockerPrecedesBetaReviewAction(t *testing.T) {
 	latest := &betaReviewBuildStatus{ID: "build-326", Version: "1.2.3", BuildNumber: "326", Platform: "IOS"}
 	resp := &dashboardResponse{

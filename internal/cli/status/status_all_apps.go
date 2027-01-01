@@ -254,18 +254,17 @@ func openPlatforms(versions []asc.Resource[asc.AppStoreVersionAttributes], submi
 }
 
 func fetchOpenAppVersions(ctx context.Context, client *asc.Client, appID, platform string) ([]asc.Resource[asc.AppStoreVersionAttributes], error) {
-	opts := []asc.AppStoreVersionsOption{
-		asc.WithAppStoreVersionsVersionStates(openVersionStates),
-		asc.Limit[asc.AppStoreVersionsOption](200),
-	}
-	if platform != "" {
-		opts = append(opts, asc.WithAppStoreVersionsPlatforms([]string{platform}))
-	}
-	resp, err := client.GetAppStoreVersions(ctx, appID, opts...)
+	// A live version may carry only the old appStoreState, which the
+	// appVersionState filter does not match.
+	filter := shared.LiveAppStoreVersionStateFilter()
+	filter.AppVersionStates = openVersionStates
+	versions, err := shared.ListAppStoreVersionsInStates(ctx, client, appID, platform, filter)
 	if err != nil {
 		return nil, err
 	}
-	return resp.Data, nil
+	return slices.DeleteFunc(versions, func(version asc.Resource[asc.AppStoreVersionAttributes]) bool {
+		return shared.ResolveAppStoreVersionState(version.Attributes) == "REPLACED_WITH_NEW_VERSION"
+	}), nil
 }
 
 func fillAppVersions(versions []asc.Resource[asc.AppStoreVersionAttributes], match string, row *asc.StatusAppRow) {
@@ -274,7 +273,7 @@ func fillAppVersions(versions []asc.Resource[asc.AppStoreVersionAttributes], mat
 		if match != "" && string(version.Attributes.Platform) != match {
 			continue
 		}
-		if shared.ResolveAppStoreVersionState(version.Attributes) == "READY_FOR_DISTRIBUTION" {
+		if shared.IsLiveAppStoreVersion(version.Attributes) {
 			live = append(live, version)
 		} else {
 			next = append(next, version)

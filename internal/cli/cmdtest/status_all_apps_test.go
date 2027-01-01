@@ -15,10 +15,13 @@ import (
 
 const statusAllAppsOpenVersionStates = "filter[appVersionState]=ACCEPTED,DEVELOPER_REJECTED,IN_REVIEW,INVALID_BINARY,METADATA_REJECTED,PENDING_APPLE_RELEASE,PENDING_DEVELOPER_RELEASE,PREPARE_FOR_SUBMISSION,PROCESSING_FOR_DISTRIBUTION,READY_FOR_DISTRIBUTION,READY_FOR_REVIEW,REJECTED,WAITING_FOR_EXPORT_COMPLIANCE,WAITING_FOR_REVIEW"
 
+const statusAllAppsOldLiveState = "filter[appStoreState]=READY_FOR_SALE"
+
 const statusAllAppsOpenSubmissionStates = "filter[state]=READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES,CANCELING,COMPLETING"
 
 func registerStatusAllAppsFacets(reg *asctest.Registry, appID, buildPlatform string, versions, builds, submissions, reviews asctest.Responder) {
 	reg.Register(asctest.GET("/v1/apps/"+appID+"/appStoreVersions", statusAllAppsOpenVersionStates, "limit=200"), versions)
+	reg.Register(asctest.GET("/v1/apps/"+appID+"/appStoreVersions", statusAllAppsOldLiveState, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(statusAllAppsBuildsRequest(appID, buildPlatform), builds)
 	reg.Register(asctest.GET("/v1/apps/"+appID+"/reviewSubmissions", statusAllAppsOpenSubmissionStates, "limit=50"), submissions)
 	if reviews != nil {
@@ -157,8 +160,8 @@ func TestStatusAllAppsReportsEveryAppAndKeepsRowsWhenOneFacetFails(t *testing.T)
 		t.Fatalf("unexpected Charlie row: %s", stdout)
 	}
 
-	if got := len(reg.Requests()); got != 2+3*4 {
-		t.Fatalf("expected 2 app pages plus 4 facet requests per app, got %d requests", got)
+	if got := len(reg.Requests()); got != 2+3*5 {
+		t.Fatalf("expected 2 app pages plus 5 facet requests per app, got %d requests", got)
 	}
 }
 
@@ -174,6 +177,10 @@ func TestStatusAllAppsReportsEachPlatformOfAMultiPlatformApp(t *testing.T) {
 		{"type":"appStoreVersions","id":"v-mac-next","attributes":{"versionString":"2.1","platform":"MAC_OS","appVersionState":"WAITING_FOR_REVIEW","createdDate":"2026-03-01T00:00:00Z"}},
 		{"type":"appStoreVersions","id":"v-ios-live","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"READY_FOR_DISTRIBUTION","createdDate":"2026-01-01T00:00:00Z"}},
 		{"type":"appStoreVersions","id":"v-ios-next","attributes":{"versionString":"1.1","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION","createdDate":"2026-02-01T00:00:00Z"}}
+	]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", statusAllAppsOldLiveState, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[
+		{"type":"appStoreVersions","id":"v-ios-live","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"READY_FOR_DISTRIBUTION","appStoreState":"READY_FOR_SALE","createdDate":"2026-01-01T00:00:00Z"}},
+		{"type":"appStoreVersions","id":"v-mac-live","attributes":{"versionString":"2.0","platform":"MAC_OS","appStoreState":"READY_FOR_SALE","createdDate":"2026-01-01T00:00:00Z"}}
 	]}`))
 	for _, platform := range []struct{ name, build, version string }{
 		{name: "IOS", build: "42", version: "1.1"},
@@ -226,7 +233,7 @@ func TestStatusAllAppsReportsEachPlatformOfAMultiPlatformApp(t *testing.T) {
 	}
 	if mac.ID != "app-1" || mac.Platform != "MAC_OS" ||
 		mac.NextVersion == nil || mac.NextVersion.ID != "v-mac-next" ||
-		mac.LiveVersion != nil ||
+		mac.LiveVersion == nil || mac.LiveVersion.ID != "v-mac-live" ||
 		mac.LatestBuild == nil || mac.LatestBuild.ID != "b-MAC_OS" ||
 		mac.ReviewSubmission == nil || mac.ReviewSubmission.ID != "rs-mac" {
 		t.Fatalf("unexpected MAC_OS row: %s", stdout)
@@ -237,8 +244,8 @@ func TestStatusAllAppsReportsEachPlatformOfAMultiPlatformApp(t *testing.T) {
 		tv.ReviewSubmission == nil || tv.ReviewSubmission.ID != "rs-tv" {
 		t.Fatalf("unexpected TV_OS row: %s", stdout)
 	}
-	if got := len(reg.Requests()); got != 6 {
-		t.Fatalf("expected apps, versions, one build request per platform, and submissions (6 requests), got %d", got)
+	if got := len(reg.Requests()); got != 7 {
+		t.Fatalf("expected apps, versions by new and by old state, one build request per platform, and submissions (7 requests), got %d", got)
 	}
 }
 
@@ -333,8 +340,8 @@ func TestStatusAllAppsBoundsConcurrentRequests(t *testing.T) {
 		if peak > workerLimit {
 			t.Fatalf("peak concurrent facet requests = %d, want at most %d", peak, workerLimit)
 		}
-		if requests != appCount*3 {
-			t.Fatalf("facet requests = %d, want %d", requests, appCount*3)
+		if requests != appCount*4 {
+			t.Fatalf("facet requests = %d, want %d", requests, appCount*4)
 		}
 	})
 }

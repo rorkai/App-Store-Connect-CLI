@@ -1810,6 +1810,9 @@ func collectBlockers(resp *dashboardResponse) []string {
 			blockers = append(blockers, fmt.Sprintf("Latest build %s failed processing (%s)", resp.Builds.Latest.BuildNumber, state))
 		}
 	}
+	if blocker := latestBuildTestFlightBlocker(resp); blocker != "" {
+		blockers = append(blockers, blocker)
+	}
 	if blocker := betaReviewBlocker(resp); blocker != "" {
 		blockers = append(blockers, blocker)
 	}
@@ -1909,6 +1912,23 @@ func resolveNextAction(resp *dashboardResponse, blockers []string) string {
 	}
 
 	return "Review release status."
+}
+
+// latestBuildTestFlightBlocker names what keeps the latest build out of
+// TestFlight. An expired build needs no action by itself, so it is left out.
+func latestBuildTestFlightBlocker(resp *dashboardResponse) string {
+	if resp.TestFlight == nil {
+		return ""
+	}
+	label := betaReviewBuildLabel(resp.TestFlight.latestBuild)
+	switch state := strings.ToUpper(strings.TrimSpace(resp.TestFlight.InternalBuildState)); state {
+	case "MISSING_EXPORT_COMPLIANCE":
+		return fmt.Sprintf("TestFlight holds back latest %s because of its export compliance (%s)", label, state)
+	case "PROCESSING_EXCEPTION":
+		return fmt.Sprintf("Latest %s failed TestFlight processing (%s)", label, state)
+	default:
+		return ""
+	}
 }
 
 func betaReviewBlocker(resp *dashboardResponse) string {
