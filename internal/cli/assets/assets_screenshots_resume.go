@@ -2,6 +2,7 @@ package assets
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -536,6 +537,13 @@ func markScreenshotReorders(selected, uploads []string, skippedResults []asc.Ass
 	return nil
 }
 
+// sortScreenshotResults puts results in the order of their files.
+func sortScreenshotResults(results []asc.AssetUploadResultItem, files []string) {
+	slices.SortStableFunc(results, func(left, right asc.AssetUploadResultItem) int {
+		return cmp.Compare(slices.Index(files, left.FilePath), slices.Index(files, right.FilePath))
+	})
+}
+
 func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult], artifactPath string) (asc.AppScreenshotUploadResult, error) {
 	if cfg.Replace {
 		return executeScreenshotReplacement(ctx, cfg, artifactPath, nil)
@@ -568,6 +576,9 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 			})
 		}
 		results = append(results, prepared.SkippedResults...)
+		if !cfg.SkipExisting {
+			sortScreenshotResults(results, cfg.Files)
+		}
 		result := buildAppScreenshotUploadResult(cfg.LocalizationID, prepared.Set, true, results)
 		result.ExistingCount = &prepared.ExistingCount
 		return result, nil
@@ -591,6 +602,9 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	}
 
 	results := append(append([]asc.AssetUploadResultItem{}, prepared.SkippedResults...), progress.Results...)
+	if !cfg.SkipExisting {
+		sortScreenshotResults(results, cfg.Files)
+	}
 	result := buildAppScreenshotUploadResult(cfg.LocalizationID, prepared.Set, false, results)
 	result.ExistingCount = &prepared.ExistingCount
 
@@ -773,6 +787,9 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	if uploadErr == nil {
 		uploadErr = settleRecordedScreenshots(uploadCtx, d.IO.ErrOut, client, len(artifact.Results), &result, &progress)
+	}
+	if !artifact.SkipExisting {
+		sortScreenshotResults(result.Results, artifact.Files)
 	}
 	if uploadErr == nil {
 		finalizeAppScreenshotUploadResult(&result)

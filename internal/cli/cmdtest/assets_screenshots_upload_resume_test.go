@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -405,6 +406,82 @@ func TestRunScreenshotsUploadSkipsFinishedPictures(t *testing.T) {
 			t.Fatalf("%s %v: result = %+v, stderr = %q, want %d skipped", test.state, test.args, result, stderr, test.want)
 		}
 	}
+}
+
+// Catches results that list skipped files first or last instead of in the
+// order of the files, in the dry run, the upload and its resume.
+func TestRunScreenshotsUploadListsSkippedFilesInFileOrder(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Chdir(t.TempDir())
+	const dir = "shots"
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"01-home.png", "02-settings.png", "03-profile.png", "04-search.png"}
+	paths := map[string]string{}
+	for _, name := range names {
+		paths[name] = writeCmdtestScreenshotPNG(t, dir, name)
+	}
+	live := []string{"02-settings.png", "04-search.png"} // the screenshot ID is the file name
+	refuse := "03-profile.png"
+	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
+			items := []string{}
+			for _, name := range live {
+				items = append(items, fmt.Sprintf(`{"type":"appScreenshots","id":%q,"attributes":{"fileName":%q,"sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}`, name, name, asctest.FileMD5(t, paths[name])))
+			}
+			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+			body, err := io.ReadAll(req.Body)
+			if err != nil {
+				return nil, err
+			}
+			name := names[slices.IndexFunc(names, func(name string) bool { return strings.Contains(string(body), name) })]
+			if name == refuse {
+				return screenshotsUploadJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","detail":"upload create failed"}]}`)
+			}
+			live = append(live, name)
+			return screenshotsUploadJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":%q,"attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/file","length":%d,"offset":0}]}}}`, name, cmdtestFileSize(t, paths[name])))
+		case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+			return screenshotsUploadJSONResponse(http.StatusOK, `{}`)
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+			return screenshotsUploadJSONResponse(http.StatusNoContent, "")
+		case (req.Method == http.MethodGet || req.Method == http.MethodPatch) && paths[id] != "":
+			return screenshotsUploadJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, id, paths[id]))
+		}
+		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL)
+	}))
+	installScreenshotReplacementOwnershipFixture(t)
+
+	run := func(wantFailed int, want []string, args ...string) asc.AppScreenshotUploadResult {
+		t.Helper()
+		args = append([]string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"}, args...)
+		stdout, _, err := runRootWithDeps(t, stubClient(t, http.DefaultTransport), args...)
+		if (err != nil) != (wantFailed > 0) {
+			t.Fatalf("%v: %v", args, err)
+		}
+		var result asc.AppScreenshotUploadResult
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, item := range result.Results {
+			got = append(got, item.FileName)
+		}
+		if !slices.Equal(got, want) || result.Skipped != 2 || result.Failed != wantFailed || result.Pending != wantFailed || result.Total != 4 {
+			t.Errorf("%v: files = %v, want %v; result = %+v", args, got, want, result)
+		}
+		return result
+	}
+
+	run(0, names, "--path", dir, "--dry-run")
+	failed := run(1, []string{"01-home.png", "02-settings.png", "04-search.png"}, "--path", dir)
+	refuse = ""
+	run(0, names, "--resume", failed.FailureArtifactPath, "--app", "100")
 }
 
 func TestRunScreenshotsUploadFanoutPrintsPartialResultsOnLocaleFailure(t *testing.T) {
