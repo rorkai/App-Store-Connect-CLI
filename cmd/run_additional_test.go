@@ -1870,16 +1870,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--available", "asc pricing availability edit --app APP_ID --territory TERRITORY --available true"},
 		},
 		{
-			name: "pricing schedule manual prices app",
-			args: []string{"pricing", "schedule", "manual-prices", "--app", "DO_NOT_PRINT"},
-			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule manual-prices --schedule SCHEDULE_ID"},
-		},
-		{
-			name: "pricing schedule automatic prices app",
-			args: []string{"pricing", "schedule", "automatic-prices", "--app", "DO_NOT_PRINT"},
-			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule automatic-prices --schedule SCHEDULE_ID"},
-		},
-		{
 			name: "subscriptions offer-codes custom-codes list subscription id",
 			args: []string{"subscriptions", "offers", "offer-codes", "custom-codes", "list", "--subscription-id", "DO_NOT_PRINT"},
 			want: []string{"--offer-code-id OFFER_CODE_ID", "asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID"},

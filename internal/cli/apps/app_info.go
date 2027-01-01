@@ -114,7 +114,7 @@ Examples:
 				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
-			appSelector := d.ResolveAppSelector(*appID)
+			appSelector := d.ResolveAppSelector(*appID).ForRead(infoIDValue, *versionID)
 			resolvedAppID := appSelector.Value
 			if strings.TrimSpace(*versionID) == "" && resolvedAppID == "" && infoIDValue == "" && strings.TrimSpace(*next) == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app or --info-id is required (or set ASC_APP_ID)")
@@ -188,11 +188,15 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			readCtx := requestCtx
-			if resolvedAppID != "" {
+			// A default app does not limit the version, but a selected app keeps
+			// redirects and foreign cursors refused.
+			scopedRead := d.ResolveAppID(*appID) != ""
+			if scopedRead {
 				readCtx = asc.WithNoRedirectReads(requestCtx)
 			}
+			cursorOnly := strings.TrimSpace(*next) != "" && strings.TrimSpace(*versionID) == "" && strings.TrimSpace(*version) == ""
 
-			if resolvedAppID != "" {
+			if resolvedAppID != "" && !cursorOnly {
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 				if err != nil {
 					return fmt.Errorf("apps info view: resolve app: %w", err)
@@ -221,7 +225,7 @@ Examples:
 
 			nextURLValue := strings.TrimSpace(*next)
 			versionResourceID := ""
-			if resolvedAppID != "" && nextURLValue != "" && strings.TrimSpace(*versionID) == "" && strings.TrimSpace(*version) == "" {
+			if resolvedAppID != "" && cursorOnly {
 				cursorVersionID, err := appStoreVersionLocalizationCursorID(nextURLValue)
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
@@ -231,7 +235,7 @@ Examples:
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
 				}
-				versionResource, err := shared.ResolveOwnedAppStoreVersionByID(readCtx, client, resolvedAppID, cursorVersionID, "")
+				_, versionResource, err := shared.ResolveAppStoreVersionForRead(readCtx, client, appSelector, cursorVersionID, "")
 				if err != nil {
 					return fmt.Errorf("apps info view: %w", err)
 				}
@@ -259,7 +263,7 @@ Examples:
 				versionResourceID = versionResource.ID
 			}
 
-			if resolvedAppID != "" && nextURLValue != "" {
+			if scopedRead && nextURLValue != "" {
 				expectedPath := fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", versionResourceID)
 				canonicalURL, err := client.ValidateNoRedirectReadContinuation(readCtx, nextURLValue, expectedPath)
 				if err != nil {

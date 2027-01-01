@@ -18,7 +18,10 @@ func addSubscriptionLookupAppFlag(fs *flag.FlagSet) *string {
 }
 
 func resolveSubscriptionLookupID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	appSelector := d.ResolveAppSelector(appValue)
+	return resolveSubscriptionSelector(ctx, d, client, d.ResolveAppSelector(appValue), selector)
+}
+
+func resolveSubscriptionSelector(ctx context.Context, d *shared.Deps, client *asc.Client, appSelector shared.AppSelector, selector string) (string, error) {
 	if err := d.RequireAppForStableSelector(appSelector.Value, selector, "--subscription-id"); err != nil {
 		return "", err
 	}
@@ -31,6 +34,18 @@ func resolveSubscriptionLookupIDWithTimeout(ctx context.Context, d *shared.Deps,
 		defer cancel()
 
 		return resolveSubscriptionLookupID(lookupCtx, d, client, appValue, selector)
+	})
+}
+
+// resolveSubscriptionReadIDWithTimeout is resolveSubscriptionLookupIDWithTimeout
+// for a read, which the default app does not limit when selector is a
+// subscription ID.
+func resolveSubscriptionReadIDWithTimeout(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
+	return shared.WaitOutRateLimit(ctx, func() (string, error) {
+		lookupCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+
+		return resolveSubscriptionSelector(lookupCtx, d, client, d.ResolveAppSelector(appValue).ForProductRead(selector), selector)
 	})
 }
 

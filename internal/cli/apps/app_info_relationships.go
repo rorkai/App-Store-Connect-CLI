@@ -97,7 +97,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			infoIDValue := strings.TrimSpace(*infoID)
-			appSelector := d.ResolveAppSelector(*appID)
+			appSelector := d.ResolveAppSelector(*appID).ForRead(infoIDValue)
 			resolvedAppID := appSelector.Value
 			if resolvedAppID == "" && infoIDValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app or --info-id is required (or set ASC_APP_ID)")
@@ -119,7 +119,7 @@ Examples:
 				}
 			}
 
-			if resolvedAppID != "" {
+			if d.ResolveAppID(*appID) != "" {
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 			}
 			resolvedInfoID, err := d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, infoIDValue, "--info-id")
@@ -174,7 +174,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			infoIDValue := strings.TrimSpace(*infoID)
-			appSelector := d.ResolveAppSelector(*appID)
+			appSelector := d.ResolveAppSelector(*appID).ForRead(infoIDValue)
 			resolvedAppID := appSelector.Value
 			if resolvedAppID == "" && infoIDValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app or --info-id is required (or set ASC_APP_ID)")
@@ -196,7 +196,7 @@ Examples:
 				}
 			}
 
-			if resolvedAppID != "" {
+			if d.ResolveAppID(*appID) != "" {
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 			}
 			resolvedInfoID, err := d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, infoIDValue, "--info-id")

@@ -374,7 +374,7 @@ func findIAPVersionLocalization(ctx context.Context, client *asc.Client, version
 }
 
 func resolveNewestIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	iapID, err := resolveIAPLookupIDWithTimeout(ctx, d, client, appValue, selector)
+	iapID, err := resolveIAPReadIDWithTimeout(ctx, d, client, appValue, selector)
 	if err != nil {
 		return "", err
 	}

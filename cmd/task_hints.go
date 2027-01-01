@@ -88,8 +88,8 @@ var unknownChildTaskHints = map[string][]taskHint{
 	"asc pricing schedule": {
 		{task: "view price schedule", command: "asc pricing schedule view --app APP_ID"},
 		{task: "create price schedule", command: "asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory US"},
-		{task: "list manual prices", command: "asc pricing schedule manual-prices --schedule SCHEDULE_ID --resolved"},
-		{task: "list automatic prices", command: "asc pricing schedule automatic-prices --schedule SCHEDULE_ID --resolved"},
+		{task: "list manual prices", command: "asc pricing schedule manual-prices --app APP_ID --resolved"},
+		{task: "list automatic prices", command: "asc pricing schedule automatic-prices --app APP_ID --resolved"},
 	},
 	"asc review": {
 		{task: "review status", command: "asc review status --app APP_ID"},

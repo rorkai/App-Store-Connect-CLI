@@ -157,12 +157,13 @@ func (v *placementVersion) resolve(ctx context.Context, d *Deps, client *asc.Cli
 	}
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
-	appID, err := ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(v.app))
-	if err != nil {
+	appSelector := d.ResolveAppSelector(v.app)
+	if v.versionID != "" {
+		_, _, err := ResolveAppStoreVersionForRead(requestCtx, client, appSelector, v.versionID, v.platform)
 		return err
 	}
-	if v.versionID != "" {
-		_, err = ResolveOwnedAppStoreVersionByID(requestCtx, client, appID, v.versionID, v.platform)
+	appID, err := ResolveScopedAppID(requestCtx, client, appSelector)
+	if err != nil {
 		return err
 	}
 	v.versionID, _, err = ResolveAppStoreVersionIDAndStateForReadWithFlag(requestCtx, client, appID, v.version, v.platform, "--version-id", VersionAndPlatformRetryCommand)
