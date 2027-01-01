@@ -37,7 +37,8 @@ func newValidateTestFlightCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Validate TestFlight readiness for a build.
 
 Checks:
-  - Build exists and has finished processing
+  - Build exists, has finished processing, and TestFlight offers it to testers
+    (for example, its export compliance is answered)
   - Beta app review details completeness
   - Beta app description and feedback email, and a beta app localization in the
     app's primary locale, which external testing needs
@@ -108,6 +109,8 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 			Version:         attrs.Version,
 			ProcessingState: attrs.ProcessingState,
 			Expired:         attrs.Expired,
+
+			UsesNonExemptEncryption: attrs.UsesNonExemptEncryption,
 		}
 	}
 
@@ -146,6 +149,24 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 		return fmt.Errorf("validate testflight: %w", err)
 	}
 
+	var internalBuildState *string
+	if build != nil && !build.Expired && strings.EqualFold(strings.TrimSpace(build.ProcessingState), "VALID") && (buildAppID == "" || strings.EqualFold(buildAppID, appID)) {
+		state := ""
+		detail, err := client.GetBuildBuildBetaDetail(requestCtx, build.ID)
+		if err != nil && !asc.IsNotFound(err) {
+			return fmt.Errorf("validate testflight: failed to fetch build beta detail: %w", err)
+		}
+		if err == nil {
+			state = detail.Data.Attributes.InternalBuildState
+		}
+		internalBuildState = &state
+		if strings.EqualFold(strings.TrimSpace(state), "MISSING_EXPORT_COMPLIANCE") {
+			if err := populateBuildEncryptionDeclaration(requestCtx, client, build); err != nil {
+				return fmt.Errorf("validate testflight: %w", err)
+			}
+		}
+	}
+
 	var betaBuildLocalizations []validation.BetaBuildLocalization
 	if build != nil && (buildAppID == "" || strings.EqualFold(buildAppID, appID)) {
 		locsResp, err := client.GetBetaBuildLocalizations(requestCtx, build.ID, asc.Limit[asc.BetaBuildLocalizationsOption](200))
@@ -182,6 +203,7 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 		BuildID:                opts.BuildID,
 		Build:                  build,
 		BuildAppID:             buildAppID,
+		InternalBuildState:     internalBuildState,
 		BetaReviewDetails:      betaReviewDetails,
 		MissingBetaAppInfo:     missingBetaAppInfo,
 		BetaAppInfoCommands:    betaAppInfoCommands,

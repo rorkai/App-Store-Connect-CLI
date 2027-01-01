@@ -19,6 +19,7 @@ type validateTestFlightFixture struct {
 	app              string
 	build            string
 	buildApp         string
+	betaDetail       string
 	betaReviewDetail string
 	appLocs          string
 	buildLocs        string
@@ -50,6 +51,10 @@ func newValidateTestFlightClient(t *testing.T, fixture validateTestFlightFixture
 			return jsonResponse(http.StatusNotFound, notFound)
 		case "/v1/builds/build-1/app":
 			return jsonResponse(http.StatusOK, fixture.buildApp)
+		case "/v1/builds/build-1/buildBetaDetail":
+			return jsonResponse(http.StatusOK, fixture.betaDetail)
+		case "/v1/builds/build-1/appEncryptionDeclaration":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"appEncryptionDeclarations","id":"declaration-1","attributes":{"appEncryptionDeclarationState":"APPROVED"}}}`)
 		case "/v1/apps/app-1/betaAppReviewDetail":
 			if fixture.betaReviewDetail != "" {
 				return jsonResponse(http.StatusOK, fixture.betaReviewDetail)
@@ -89,6 +94,7 @@ func validValidateTestFlightFixture() validateTestFlightFixture {
 		app:              `{"data":{"type":"apps","id":"app-1","attributes":{"primaryLocale":"en-US"}}}`,
 		build:            `{"data":{"type":"builds","id":"build-1","attributes":{"version":"1.0","processingState":"VALID","expired":false,"usesNonExemptEncryption":false}}}`,
 		buildApp:         `{"data":{"type":"apps","id":"app-1","attributes":{"primaryLocale":"en-US"}}}`,
+		betaDetail:       `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"internalBuildState":"READY_FOR_BETA_TESTING"}}}`,
 		betaReviewDetail: `{"data":{"type":"betaAppReviewDetails","id":"beta-detail-1","attributes":{"contactFirstName":"A","contactLastName":"B","contactEmail":"a@example.com","contactPhone":"123","demoAccountRequired":false}}}`,
 		appLocs:          `{"data":[{"type":"betaAppLocalizations","id":"bal-1","attributes":{"locale":"en-US","description":"An app","feedbackEmail":"a@example.com"}}]}`,
 		buildLocs:        `{"data":[{"type":"betaBuildLocalizations","id":"bbl-1","attributes":{"locale":"en-US","whatsNew":"Test this build"}}]}`,
@@ -191,6 +197,21 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 			name:      "beta review details missing",
 			mutate:    func(f *validateTestFlightFixture) { f.betaReviewDetail = "" },
 			wantCheck: "testflight.review_details.missing",
+		},
+		{
+			name: "export compliance unanswered",
+			mutate: func(f *validateTestFlightFixture) {
+				f.build = strings.Replace(f.build, `,"usesNonExemptEncryption":false`, "", 1)
+				f.betaDetail = strings.Replace(f.betaDetail, "READY_FOR_BETA_TESTING", "MISSING_EXPORT_COMPLIANCE", 1)
+			},
+			wantCheck: "build.encryption.missing",
+		},
+		{
+			name: "TestFlight processing failed",
+			mutate: func(f *validateTestFlightFixture) {
+				f.betaDetail = strings.Replace(f.betaDetail, "READY_FOR_BETA_TESTING", "PROCESSING_EXCEPTION", 1)
+			},
+			wantCheck: "testflight.build.internal_state",
 		},
 		{
 			name:      "build app mismatch",
@@ -312,6 +333,24 @@ func TestValidateTestFlightMissingProcessingStateBlocksStrictOnly(t *testing.T) 
 		if !ok || check.Severity != validation.SeverityWarning {
 			t.Fatalf("strict %v: checks = %+v, want an unverified processing state warning", strict, report.Checks)
 		}
+	}
+}
+
+func TestValidateTestFlightOnlyWarnsWhileAnApprovedDeclarationIsTakenOver(t *testing.T) {
+	fixture := validValidateTestFlightFixture()
+	fixture.build = strings.Replace(fixture.build, `"usesNonExemptEncryption":false`, `"usesNonExemptEncryption":true`, 1)
+	fixture.betaDetail = strings.Replace(fixture.betaDetail, "READY_FOR_BETA_TESTING", "MISSING_EXPORT_COMPLIANCE", 1)
+	client := newValidateTestFlightClient(t, fixture)
+	stdout, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "testflight", "--app", "app-1", "--build-id", "build-1")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	var report validation.TestFlightReport
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatalf("failed to parse JSON output: %v", err)
+	}
+	if len(report.Checks) != 1 || report.Checks[0].ID != "testflight.build.internal_state" || report.Checks[0].Severity != validation.SeverityWarning {
+		t.Fatalf("checks = %+v, want only a TestFlight state warning", report.Checks)
 	}
 }
 
