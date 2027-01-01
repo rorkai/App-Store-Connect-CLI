@@ -67,7 +67,9 @@ type buildsWaitTimeout struct {
 	output        shared.OutputFlags
 	selector      appBuildWaitSelector
 	sinceValue    string
-	observed      buildWaitObservation
+	// typedAppID is the app of --app next to --build-id.
+	typedAppID string
+	observed   buildWaitObservation
 	// tokenEnd is set when the token ended the wait before --timeout did.
 	tokenEnd *shared.WaitTokenEndError
 }
@@ -78,6 +80,18 @@ func (t *buildsWaitTimeout) stopped(ctx context.Context, what string) string {
 		return fmt.Sprintf("builds wait: stopped %s: %v", what, t.tokenEnd)
 	}
 	return fmt.Sprintf("builds wait: timed out %s after %s", what, t.timeout.Round(time.Second))
+}
+
+// requireOwner refuses a build outside the app of --app next to --build-id.
+func (t *buildsWaitTimeout) requireOwner(ctx context.Context, client *asc.Client, buildID string) error {
+	err := requireBuildOfApp(ctx, client, t.typedAppID, buildID)
+	if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+		return t.processingTimeout(ctx, buildID)
+	}
+	if err != nil {
+		return fmt.Errorf("builds wait: %w", err)
+	}
+	return nil
 }
 
 // discoveryTimeout reports a wait that never found a build for its selector.
@@ -131,7 +145,7 @@ func (t *buildsWaitTimeout) uploadTimeout(ctx context.Context, uploadID string) 
 		result.BuildNumber = result.Upload.BuildNumber
 		state = describeBuildWaitPendingUpload(result.Upload)
 	}
-	return t.finish(prefix, state, result, []buildsWaitResumeFlag{{name: "build-id", value: uploadID}})
+	return t.finish(prefix, state, result, appendOptionalResumeFlag([]buildsWaitResumeFlag{{name: "build-id", value: uploadID}}, "app", t.typedAppID))
 }
 
 // processingTimeout reports a wait whose build had not finished processing.
@@ -160,7 +174,7 @@ func (t *buildsWaitTimeout) processingTimeout(ctx context.Context, buildID strin
 		)
 	}
 
-	return t.finish(prefix, state, result, []buildsWaitResumeFlag{{name: "build-id", value: result.BuildID}})
+	return t.finish(prefix, state, result, appendOptionalResumeFlag([]buildsWaitResumeFlag{{name: "build-id", value: result.BuildID}}, "app", t.typedAppID))
 }
 
 func (t *buildsWaitTimeout) newResult(phase string) *asc.BuildWaitPendingResult {

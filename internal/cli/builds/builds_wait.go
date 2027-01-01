@@ -96,8 +96,8 @@ Examples:
 			}
 
 			if buildValue != "" {
-				if strings.TrimSpace(*appID) != "" || *latest || versionValue != "" || buildNumberValue != "" || platformValue != "" || sinceValue != "" {
-					return waitUsageError(d, "--build-id is mutually exclusive with app-scoped selectors (--app, --latest, --version, --build-number, --platform, --since)", shared.DiagnosticConflictingInput, "--build-id")
+				if *latest || versionValue != "" || buildNumberValue != "" || platformValue != "" || sinceValue != "" {
+					return waitUsageError(d, "--build-id is mutually exclusive with app-scoped selectors (--latest, --version, --build-number, --platform, --since)", shared.DiagnosticConflictingInput, "--build-id")
 				}
 			} else {
 				if resolvedAppID == "" {
@@ -164,7 +164,22 @@ Examples:
 				sinceValue: sinceValue,
 				observed:   buildWaitObservation{readVersion: true},
 			}
+			ownerChecked := buildValue == ""
 			if buildValue != "" {
+				timedOut.typedAppID, err = shared.ResolveAppIDWithExactLookup(requestCtx, client, *appID)
+				if err != nil {
+					if shared.WaitTokenEnd(requestCtx) != nil && errors.Is(err, context.DeadlineExceeded) {
+						timedOut.typedAppID = strings.TrimSpace(*appID)
+						return timedOut.processingTimeout(requestCtx, buildValue)
+					}
+					return fmt.Errorf("builds wait: %w", err)
+				}
+				err = timedOut.requireOwner(requestCtx, client, buildValue)
+				// An upload ID has no build to check until the wait finds it.
+				if err != nil && !asc.IsNotFound(err) {
+					return err
+				}
+				ownerChecked = err == nil
 				buildResp = &asc.BuildResponse{
 					Data: asc.Resource[asc.BuildAttributes]{
 						ID: buildValue,
@@ -216,6 +231,10 @@ Examples:
 				}
 				if err == nil {
 					waitBuildID = uploaded.Data.ID
+					if err := timedOut.requireOwner(requestCtx, client, waitBuildID); err != nil {
+						return err
+					}
+					ownerChecked = true
 					timedOut.observed.sawBuild(uploaded)
 					buildResp, err = waitForBuildProcessingState(requestCtx, d, client, waitBuildID, *pollInterval, *failOnInvalid, failureContext, &timedOut.observed)
 				}
@@ -230,6 +249,12 @@ Examples:
 				}
 				shared.PrintUploadWarnings(d.IO.ErrOut, timedOut.observed.uploadWarnings())
 				return fmt.Errorf("builds wait: %w", err)
+			}
+
+			if !ownerChecked {
+				if err := timedOut.requireOwner(requestCtx, client, waitBuildID); err != nil {
+					return err
+				}
 			}
 
 			warnings := timedOut.observed.uploadWarnings()

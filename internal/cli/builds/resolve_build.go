@@ -112,6 +112,9 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 
 	// Direct build ID.
 	if opts.BuildID != "" {
+		if err := requireBuildOfApp(ctx, client, opts.AppID, opts.BuildID); err != nil {
+			return nil, err
+		}
 		resp, err := client.GetBuild(ctx, opts.BuildID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to fetch build %s: %w", opts.BuildID, err)
@@ -155,19 +158,46 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 	}, false)
 }
 
+// requireBuildOfApp refuses a build outside the app typed with --app. An empty
+// app starts no check.
+func requireBuildOfApp(ctx context.Context, client *asc.Client, app, buildID string) error {
+	if app = strings.TrimSpace(app); app == "" {
+		return nil
+	}
+	appID, err := shared.ResolveAppIDWithExactLookup(ctx, client, app)
+	if err != nil {
+		return err
+	}
+	owner, err := client.GetBuildAppRelationship(asc.WithNoRedirectReads(ctx), buildID)
+	if err != nil {
+		return fmt.Errorf("read the app of build %s: %w", buildID, err)
+	}
+	ownerID := strings.TrimSpace(owner.Data.ID)
+	if owner.Data.Type != asc.ResourceTypeApps || ownerID == "" {
+		return fmt.Errorf("build %q returned no owning app", buildID)
+	}
+	if ownerID != appID {
+		return shared.WithDiagnostic(shared.NewValidationError(&shared.AppScopeMismatchError{
+			Err:        fmt.Errorf("build %q belongs to app %q, not %q", buildID, ownerID, appID),
+			OwnerAppID: ownerID, SelectedAppID: appID,
+		}), shared.DiagnosticInvalidInput, "--build-id")
+	}
+	return nil
+}
+
 func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error {
 	buildID := strings.TrimSpace(opts.BuildID)
 	buildNumber := strings.TrimSpace(opts.BuildNumber)
 	version := strings.TrimSpace(opts.Version)
 	platform := strings.TrimSpace(opts.Platform)
 	appInput := strings.TrimSpace(opts.AppID)
-	hasExplicitAppSelectors := appInput != "" || opts.Latest || buildNumber != "" || version != "" || platform != "" || len(opts.ProcessingStateValues) > 0 || opts.ExcludeExpired
+	hasOtherSelectors := opts.Latest || buildNumber != "" || version != "" || platform != "" || len(opts.ProcessingStateValues) > 0 || opts.ExcludeExpired
 
-	if buildID != "" && hasExplicitAppSelectors {
+	if buildID != "" && hasOtherSelectors {
 		return shared.WithDiagnostic(
 			shared.WithJSONRecoveryHint(
-				d.InvalidUsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
-				"Pass --build-id BUILD_ID without --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired, or omit --build-id to select a build with --app.",
+				d.InvalidUsageError("--build-id cannot be combined with --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
+				"Pass --build-id BUILD_ID without --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired, or omit --build-id to select a build with --app.",
 			),
 			shared.DiagnosticConflictingInput,
 			"--build-id",
