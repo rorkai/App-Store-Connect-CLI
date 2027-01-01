@@ -25,7 +25,7 @@ func (c *Client) getInAppPurchasesV2(ctx context.Context, appID string, strict b
 
 	path := fmt.Sprintf("/v1/apps/%s/inAppPurchasesV2", strings.TrimSpace(appID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("in-app-purchases: %w", err)
 		}
 		path = query.nextURL

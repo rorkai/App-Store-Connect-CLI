@@ -5,9 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/url"
-	"path"
-	"strings"
 )
 
 // NextFlagUsage and PaginateFlagUsage are the --next and --paginate help lines
@@ -32,7 +29,10 @@ func LimitFlagUsage(limitMax int) string {
 // command, the command path without "asc ", after the command-path rewrites
 // carried by ctx. Run it before the command's required-flag and filter checks.
 func (d *Deps) ValidatePaginationFlags(ctx context.Context, fs *flag.FlagSet, command string, limitMax int, nextConflicts ...string) error {
-	return validatePaginationFlags(ctx, d.IO.ErrOut, fs, command, limitMax, nextConflicts...)
+	if err := validatePaginationFlags(ctx, d.IO.ErrOut, fs, command, limitMax, nextConflicts...); err != nil {
+		return err
+	}
+	return d.rejectNextOfAnotherApp(ctx, fs, command)
 }
 
 func validatePaginationFlags(ctx context.Context, stderr io.Writer, fs *flag.FlagSet, command string, limitMax int, nextConflicts ...string) error {
@@ -48,22 +48,6 @@ func validatePaginationFlags(ctx context.Context, stderr io.Writer, fs *flag.Fla
 		return err
 	}
 	return rejectNextOfAnotherParent(stderr, fs, next, command)
-}
-
-// validateNextPath refuses a --next URL outside the collection pattern names.
-// The answer would otherwise be decoded as the wrong resource type.
-func validateNextPath(d *Deps, command, next, pattern string) error {
-	next = strings.TrimSpace(next)
-	if pattern == "" || next == "" {
-		return nil
-	}
-	parsed, err := url.Parse(next)
-	if err == nil {
-		if same, matchErr := path.Match(strings.ReplaceAll(pattern, "*", "?*"), parsed.Path); matchErr == nil && same {
-			return nil
-		}
-	}
-	return WithDiagnostic(d.InvalidUsageErrorf("%s: --next must be a URL of %s", command, strings.ReplaceAll(pattern, "*", "ID")), DiagnosticInvalidInput, "--next")
 }
 
 func flagValue(fs *flag.FlagSet, name string) any {

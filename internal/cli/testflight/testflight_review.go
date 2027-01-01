@@ -1051,7 +1051,6 @@ Examples:
 		ParentUsage:   "Beta group ID",
 		ParentType:    "betaGroups",
 		NextConflicts: []string{"period"},
-		NextPath:      "/v1/betaGroups/*/metrics/betaTesterUsages",
 		Flags: func(fs *flag.FlagSet) func() error {
 			period := fs.String("period", "", "Reporting period: "+strings.Join(betaTesterUsagePeriodList(), ", "))
 			return func() error {

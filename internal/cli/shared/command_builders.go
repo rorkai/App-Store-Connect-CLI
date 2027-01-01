@@ -198,9 +198,6 @@ type PaginatedListCommandConfig struct {
 
 	// NextConflicts names flags that cannot be combined with --next.
 	NextConflicts []string
-	// NextPath is the path of the listed collection, with * for an ID. When
-	// set, a --next URL of another collection is refused.
-	NextPath string
 	// NotFoundHint names the command that lists valid parent IDs. When set, a
 	// 404 for the first page names the parent flag and this command.
 	NotFoundHint JSONHint
@@ -328,9 +325,6 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 
 	cmd.Exec = func(ctx context.Context, args []string) error {
 		if err := d.ValidatePaginationFlags(ctx, fs, usageErrorPrefix(), limitMax, nextConflicts...); err != nil {
-			return err
-		}
-		if err := validateNextPath(d, usageErrorPrefix(), *next, config.NextPath); err != nil {
 			return err
 		}
 		directIDValue := strings.TrimSpace(*directID)

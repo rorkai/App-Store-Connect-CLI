@@ -73,7 +73,7 @@ func (c *Client) GetAnalyticsReportRequest(ctx context.Context, requestID string
 // GetAnalyticsReports sends GET /v1/analyticsReportRequests/{id}/reports (analyticsReportRequests_reports_getToManyRelated).
 func (c *Client) GetAnalyticsReports(ctx context.Context, requestID string, opts ...AnalyticsReportsOption) (*AnalyticsReportsResponse, error) {
 	query := applyOptions(opts)
-	var path string
+	path := "/v1/analyticsReportRequests/ID/reports"
 	if query.nextURL == "" {
 		var err error
 		path, err = resourcePath("/v1/analyticsReportRequests/%s/reports", requestID)

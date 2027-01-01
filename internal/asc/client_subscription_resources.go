@@ -18,7 +18,7 @@ func (c *Client) GetSubscriptionLocalizations(ctx context.Context, subscriptionI
 
 	path := fmt.Sprintf("/v1/subscriptions/%s/subscriptionLocalizations", strings.TrimSpace(subscriptionID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionLocalizations: %w", err)
 		}
 		if subscriptionLocalizationsQueryHasModifiers(query) {
@@ -53,7 +53,7 @@ func (c *Client) GetSubscriptionImages(ctx context.Context, subscriptionID strin
 
 	path := fmt.Sprintf("/v1/subscriptions/%s/images", strings.TrimSpace(subscriptionID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionImages: %w", err)
 		}
 		if subscriptionImagesQueryHasModifiers(query) {
@@ -85,7 +85,7 @@ func (c *Client) GetSubscriptionIntroductoryOffers(ctx context.Context, subscrip
 
 	path := fmt.Sprintf("/v1/subscriptions/%s/introductoryOffers", strings.TrimSpace(subscriptionID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionIntroductoryOffers: %w", err)
 		}
 		if subscriptionIntroductoryOffersQueryHasModifiers(query) {
@@ -117,7 +117,7 @@ func (c *Client) GetSubscriptionPromotionalOffers(ctx context.Context, subscript
 
 	path := fmt.Sprintf("/v1/subscriptions/%s/promotionalOffers", strings.TrimSpace(subscriptionID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionPromotionalOffers: %w", err)
 		}
 		if subscriptionPromotionalOffersQueryHasModifiers(query) {
@@ -281,7 +281,7 @@ func (c *Client) GetSubscriptionPromotionalOfferPrices(ctx context.Context, offe
 
 	path := fmt.Sprintf("/v1/subscriptionPromotionalOffers/%s/prices", strings.TrimSpace(offerID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionPromotionalOfferPrices: %w", err)
 		}
 		if subscriptionPromotionalOfferPricesQueryHasModifiers(query) {
@@ -313,7 +313,7 @@ func (c *Client) GetSubscriptionOfferCodes(ctx context.Context, subscriptionID s
 
 	path := fmt.Sprintf("/v1/subscriptions/%s/offerCodes", strings.TrimSpace(subscriptionID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionOfferCodes: %w", err)
 		}
 		if subscriptionOfferCodesQueryHasModifiers(query) {
@@ -433,7 +433,7 @@ func (c *Client) GetSubscriptionOfferCodePrices(ctx context.Context, offerCodeID
 
 	path := fmt.Sprintf("/v1/subscriptionOfferCodes/%s/prices", strings.TrimSpace(offerCodeID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionOfferCodePrices: %w", err)
 		}
 		if subscriptionOfferCodePricesQueryHasModifiers(query) {
@@ -470,7 +470,7 @@ func (c *Client) GetSubscriptionPricePoints(ctx context.Context, subscriptionID 
 
 	path := fmt.Sprintf("/v1/subscriptions/%s/pricePoints", subscriptionID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionPricePoints: %w", err)
 		}
 		if subscriptionPricePointsQueryHasModifiers(query) {
@@ -507,7 +507,7 @@ func (c *Client) GetSubscriptionPricePointEqualizations(ctx context.Context, pri
 
 	path := fmt.Sprintf("/v1/subscriptionPricePoints/%s/equalizations", pricePointID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionPricePointEqualizations: %w", err)
 		}
 		if subscriptionPricePointsQueryHasModifiers(query) {
@@ -544,7 +544,7 @@ func (c *Client) GetSubscriptionPricePointAdjustedEqualizations(ctx context.Cont
 
 	path := fmt.Sprintf("/v1/subscriptionPricePoints/%s/adjustedEqualizations", pricePointID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionPricePointAdjustedEqualizations: %w", err)
 		}
 		if subscriptionPricePointsQueryHasModifiers(query) {
@@ -614,7 +614,7 @@ func (c *Client) GetSubscriptionGroupLocalizations(ctx context.Context, groupID 
 
 	path := fmt.Sprintf("/v1/subscriptionGroups/%s/subscriptionGroupLocalizations", strings.TrimSpace(groupID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("subscriptionGroupLocalizations: %w", err)
 		}
 		if subscriptionGroupLocalizationsQueryHasModifiers(query) {

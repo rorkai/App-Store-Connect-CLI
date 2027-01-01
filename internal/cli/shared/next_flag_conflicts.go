@@ -1,12 +1,18 @@
 package shared
 
 import (
+	"cmp"
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/url"
 	"strings"
 
+	"github.com/peterbourgon/ff/v3/ffcli"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
@@ -63,11 +69,7 @@ func rejectNextOfAnotherParent(stderr io.Writer, fs *flag.FlagSet, next, command
 		if mismatch != nil || pageID == "" || value == "" || value == pageID || !comparableResourceIDs(resourceType, value, pageID) {
 			return
 		}
-		mismatch = WithDiagnostic(
-			invalidUsageErrorTo(stderr, fmt.Sprintf("%s: --next is a page of %q, not of --%s %q; use --%s %q for this page, or pass a links.next URL from the list of %q", command, pageID, f.Name, value, f.Name, pageID, value)),
-			DiagnosticConflictingInput,
-			"--"+f.Name,
-		)
+		mismatch = nextOfAnotherParentError(stderr, command, f.Name, value, pageID)
 	}
 	fs.Visit(func(f *flag.Flag) {
 		if alias, ok := f.Value.(*flagAlias); ok {
@@ -81,8 +83,66 @@ func rejectNextOfAnotherParent(stderr io.Writer, fs *flag.FlagSet, next, command
 	return mismatch
 }
 
+func nextOfAnotherParentError(stderr io.Writer, command, flagName, value, pageID string) error {
+	return WithDiagnostic(
+		invalidUsageErrorTo(stderr, fmt.Sprintf("%s: --next is a page of %q, not of --%s %q; use --%s %q for this page, or pass a links.next URL from the list of %q", command, pageID, flagName, value, flagName, pageID, value)),
+		DiagnosticConflictingInput,
+		"--"+flagName,
+	)
+}
+
+// rejectNextOfAnotherApp is rejectNextOfAnotherParent for an --app that names
+// the app by bundle ID or name, which is looked up to compare it.
+func (d *Deps) rejectNextOfAnotherApp(ctx context.Context, fs *flag.FlagSet, command string) error {
+	parsed, err := url.Parse(requestedNextURL(fs))
+	if err != nil || !FlagProvided(fs, "app") {
+		return nil
+	}
+	app := appSelfLinkID(strings.TrimSpace(fs.Lookup("app").Value.String()))
+	pageID := nextPageParentID(parsed, "apps")
+	if app == "" || strings.Contains(app, ",") || IsNumericAppID(app) || !looksLikeAppleID(pageID) {
+		return nil
+	}
+	command = RewriteUsageMessage(ctx, command)
+	client, err := d.Client()
+	if err != nil {
+		return fmt.Errorf("%s: %w", command, err)
+	}
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	appID, err := ResolveAppIDWithLookup(requestCtx, client, app)
+	if err != nil {
+		return fmt.Errorf("%s: %w", command, err)
+	}
+	if appID != pageID {
+		return nextOfAnotherParentError(d.IO.ErrOut, command, "app", app, pageID)
+	}
+	return nil
+}
+
+func requestedNextURL(fs *flag.FlagSet) string {
+	if fs == nil {
+		return ""
+	}
+	next, _ := flagValue(fs, "next").(string)
+	return strings.TrimSpace(next)
+}
+
+// nextOfAnotherCollection turns the client's refusal of a --next page of
+// another collection into a usage error of cmd. It returns other errors, and a
+// refusal the command has already reported, as they are.
+func nextOfAnotherCollection(ctx context.Context, d *Deps, cmd *ffcli.Command, err error) error {
+	other, ok := errors.AsType[*asc.OtherCollectionError](err)
+	if !ok || errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	command := RewriteUsageMessage(ctx, commandErrorPrefixFromUsage(cmd.ShortUsage))
+	return WithDiagnostic(d.InvalidUsageErrorf("%s: --next must be a URL of %s", command, other.Collection), DiagnosticInvalidInput, "--next")
+}
+
 // nextPageParentID returns the resource of resourceType that a links.next URL
-// lists, from /vN/<type>/<id>/... or, for an app, filter[app].
+// lists, from /vN/<type>/<id>/... or from filter[app] or filter[apps] for an app
+// and filter[build] for a build. It returns "" when filter[build] names several.
 func nextPageParentID(next *url.URL, resourceType string) string {
 	if resourceType == "" {
 		return ""
@@ -97,7 +157,11 @@ func nextPageParentID(next *url.URL, resourceType string) string {
 		return segments[2]
 	}
 	if resourceType == "apps" {
-		return strings.TrimSpace(next.Query().Get("filter[app]"))
+		query := next.Query()
+		return strings.TrimSpace(cmp.Or(query.Get("filter[app]"), query.Get("filter[apps]")))
+	}
+	if builds := next.Query()["filter[build]"]; resourceType == "builds" && len(builds) == 1 && !strings.Contains(builds[0], ",") {
+		return strings.TrimSpace(builds[0])
 	}
 	return ""
 }

@@ -356,9 +356,9 @@ func (c *Client) getReviewSubmissionItems(ctx context.Context, submissionID stri
 	}
 
 	submissionID = strings.TrimSpace(submissionID)
-	var path string
+	path := fmt.Sprintf("/v1/reviewSubmissions/%s/items", submissionID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("reviewSubmissionItems: %w", err)
 		}
 		cursorSubmissionID, err := ReviewSubmissionItemsCursorSubmissionID(query.nextURL)
@@ -373,7 +373,6 @@ func (c *Client) getReviewSubmissionItems(ctx context.Context, submissionID stri
 		if submissionID == "" {
 			return nil, fmt.Errorf("submissionID is required")
 		}
-		path = fmt.Sprintf("/v1/reviewSubmissions/%s/items", submissionID)
 		if queryString := buildReviewSubmissionItemsQuery(query); queryString != "" {
 			path += "?" + queryString
 		}

@@ -32,7 +32,7 @@ type GCBlockedPlayersQuery struct {
 func (c *Client) GetGameCenterBlockedPlayers(ctx context.Context, detailID string, query GCBlockedPlayersQuery) (*GameCenterDetailPlayersResponse, error) {
 	path := "/v1/gameCenterDetails/" + url.PathEscape(strings.TrimSpace(detailID)) + "/blockedPlayers"
 	if query.NextURL != "" {
-		if err := validateNextURL(query.NextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.NextURL, path); err != nil {
 			return nil, fmt.Errorf("game-center blocked players: %w", err)
 		}
 		path = query.NextURL

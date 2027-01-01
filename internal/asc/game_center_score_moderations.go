@@ -40,7 +40,7 @@ type GCScoreModerationsQuery struct {
 func (c *Client) GetGameCenterScoreModerations(ctx context.Context, leaderboardID string, query GCScoreModerationsQuery) (*GameCenterScoreModerationsResponse, error) {
 	path := "/v2/gameCenterLeaderboards/" + url.PathEscape(strings.TrimSpace(leaderboardID)) + "/gameCenterScoreModerations"
 	if query.NextURL != "" {
-		if err := validateNextURL(query.NextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.NextURL, path); err != nil {
 			return nil, fmt.Errorf("game-center score moderations: %w", err)
 		}
 		path = query.NextURL

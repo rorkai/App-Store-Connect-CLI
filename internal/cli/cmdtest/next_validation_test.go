@@ -605,7 +605,7 @@ func TestRemainingListsPaginateFromNext(t *testing.T) {
 		},
 		{
 			args:     []string{"pricing", "price-points"},
-			firstURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/pricePoints?cursor=AQ&limit=200",
+			firstURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?cursor=AQ&limit=200",
 			dataType: "appPricePoints",
 			deps:     true,
 		},

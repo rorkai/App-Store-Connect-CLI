@@ -138,6 +138,8 @@ func commandPathFromUsage(usage string) string {
 			return strings.Join(path, " ")
 		case strings.HasPrefix(token, "<"):
 			return strings.Join(path, " ")
+		case strings.HasPrefix(token, "("):
+			return strings.Join(path, " ")
 		default:
 			path = append(path, token)
 		}

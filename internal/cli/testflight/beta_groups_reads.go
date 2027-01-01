@@ -120,9 +120,13 @@ Examples:
 				return fmt.Errorf("%s: %w", errPrefix, err)
 			}
 
-			target := nextValue
-			if target == "" {
-				target = "/v1/betaGroups/" + url.PathEscape(groupValue) + "/" + config.apiResource
+			target := "/v1/betaGroups/" + url.PathEscape(groupValue) + "/" + config.apiResource
+			if nextValue != "" {
+				if err := asc.ValidateNextPage(ctx, nextValue, target); err != nil {
+					return fmt.Errorf("%s: %w", errPrefix, err)
+				}
+				target = nextValue
+			} else {
 				query := url.Values{}
 				if len(fieldValues) > 0 {
 					query.Set("fields["+config.apiResource+"]", strings.Join(fieldValues, ","))

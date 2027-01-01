@@ -184,7 +184,7 @@ func (c *Client) getRetentionOffers(ctx context.Context, path string, opts ...Re
 		opt(query)
 	}
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("retentionOffers: %w", err)
 		}
 		path = query.nextURL
@@ -232,7 +232,7 @@ func (c *Client) GetRetentionOfferPrices(ctx context.Context, offerID string, op
 	}
 	path := fmt.Sprintf("/v1/retentionOffers/%s/prices", strings.TrimSpace(offerID))
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("retentionOfferPrices: %w", err)
 		}
 		path = query.nextURL

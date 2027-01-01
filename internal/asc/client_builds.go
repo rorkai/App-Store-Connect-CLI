@@ -285,7 +285,7 @@ func (c *Client) GetBuilds(ctx context.Context, appID string, opts ...BuildsOpti
 	path := fmt.Sprintf("/v1/apps/%s/builds", appID)
 	if query.nextURL != "" {
 		// Validate nextURL to prevent credential exfiltration
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("builds: %w", err)
 		}
 		path = query.nextURL
@@ -608,7 +608,7 @@ func (c *Client) GetBuildUploads(ctx context.Context, appID string, opts ...Buil
 
 	path := fmt.Sprintf("/v1/apps/%s/buildUploads", appID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("buildUploads: %w", err)
 		}
 		path = query.nextURL

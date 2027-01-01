@@ -1172,7 +1172,7 @@ func (c *Client) GetYarn(ctx context.Context, yarnID string) (*WidgetResponse, e
 func (c *Client) GetYarnKnots(ctx context.Context, yarnID string, opts ...KnotsOption) (*GadgetListResponse, error) {
 	query := applyOptions(opts)
 
-	var path string
+	path := "/v1/yarns/ID/knots"
 	if query.nextURL == "" {
 		var err error
 		path, err = resourcePath("/v1/yarns/%s/knots", yarnID)

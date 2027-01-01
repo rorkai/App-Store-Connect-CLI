@@ -131,14 +131,18 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			if err := filters.Apply(q); err != nil {
 				return d.UsageErr(fmt.Errorf("%s placements list: %w", prefix, err))
 			}
-			target := *next
-			if target == "" {
+			target := "/v1/" + parent.resource + "/" + url.PathEscape(localizationID) + "/placements"
+			if parent.resource == "retentionMessageVersions" {
+				target = strings.TrimSuffix(target, "s")
+			}
+			if *next != "" {
+				if err := asc.ValidateNextPage(ctx, *next, target); err != nil {
+					return fmt.Errorf("%s placements list: %w", prefix, err)
+				}
+				target = *next
+			} else {
 				if !wholeVersion && !placementLocalizationID.MatchString(localizationID) {
 					return d.InvalidUsageError(prefix + " placements list: --" + parent.flag + " must be a resource ID")
-				}
-				target = "/v1/" + parent.resource + "/" + url.PathEscape(localizationID) + "/placements"
-				if parent.resource == "retentionMessageVersions" {
-					target = strings.TrimSuffix(target, "s")
 				}
 				for param, ids := range assetFilters {
 					q.Set(param, ids)

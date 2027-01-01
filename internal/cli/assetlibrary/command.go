@@ -237,6 +237,9 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 				target = fmt.Sprintf(path, url.PathEscape(resourceID))
 			}
 			if next != "" {
+				if err := asc.ValidateNextPage(ctx, next, fmt.Sprintf(path, "ID")); err != nil {
+					return fmt.Errorf("asset-library: %w", err)
+				}
 				target = next
 			} else {
 				pageLimit := limit

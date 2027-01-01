@@ -165,18 +165,17 @@ func (c *Client) getReviewSubmissions(ctx context.Context, appID string, strict 
 		opt(query)
 	}
 
-	var path string
+	appID = strings.TrimSpace(appID)
+	path := fmt.Sprintf("/v1/apps/%s/reviewSubmissions", appID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("reviewSubmissions: %w", err)
 		}
 		path = query.nextURL
 	} else {
-		appID = strings.TrimSpace(appID)
 		if appID == "" {
 			return nil, fmt.Errorf("appID is required")
 		}
-		path = fmt.Sprintf("/v1/apps/%s/reviewSubmissions", appID)
 		if queryString := buildReviewSubmissionsQuery(query); queryString != "" {
 			path += "?" + queryString
 		}
@@ -250,18 +249,17 @@ func (c *Client) GetReviewSubmissionItemsRelationships(ctx context.Context, subm
 		opt(query)
 	}
 
-	var path string
+	submissionID = strings.TrimSpace(submissionID)
+	path := fmt.Sprintf("/v1/reviewSubmissions/%s/relationships/items", submissionID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("reviewSubmissionItemsRelationships: %w", err)
 		}
 		path = query.nextURL
 	} else {
-		submissionID = strings.TrimSpace(submissionID)
 		if submissionID == "" {
 			return nil, fmt.Errorf("submissionID is required")
 		}
-		path = fmt.Sprintf("/v1/reviewSubmissions/%s/relationships/items", submissionID)
 		if queryString := buildLinkagesQuery(query); queryString != "" {
 			path += "?" + queryString
 		}

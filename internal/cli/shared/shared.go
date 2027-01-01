@@ -2094,6 +2094,9 @@ func wrapCommandOutputValidation(cmd *ffcli.Command, d *Deps, parents []*ffcli.C
 			return outputValidationUsageError(err)
 		}
 		d.typedLimit = limitTypedIn(cmd.FlagSet)
+		if next := requestedNextURL(cmd.FlagSet); next != "" {
+			return nextOfAnotherCollection(ctx, d, cmd, originalExec(asc.WithRequestedNextURL(ctx, next), args))
+		}
 		return originalExec(ctx, args)
 	}
 }

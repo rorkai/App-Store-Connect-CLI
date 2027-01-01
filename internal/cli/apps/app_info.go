@@ -156,6 +156,13 @@ Examples:
 			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
 				return err
 			}
+			if strings.TrimSpace(*next) != "" && resolvedAppID == "" && strings.TrimSpace(*versionID) == "" {
+				for _, name := range []string{"version", "platform", "state"} {
+					if strings.TrimSpace(fs.Lookup(name).Value.String()) != "" {
+						return shared.WithDiagnostic(d.InvalidUsageErrorf("apps info view: --%s cannot be checked against --next without --app; add --app, or leave --%s out", name, name), shared.DiagnosticConflictingInput, "--"+name)
+					}
+				}
+			}
 
 			if appInfoMode {
 				if strings.TrimSpace(*versionID) != "" ||

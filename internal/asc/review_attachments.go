@@ -35,7 +35,7 @@ func (c *Client) GetAppStoreReviewAttachmentsForReviewDetail(ctx context.Context
 	reviewDetailID = strings.TrimSpace(reviewDetailID)
 	path := fmt.Sprintf("/v1/appStoreReviewDetails/%s/appStoreReviewAttachments", reviewDetailID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("app-store-review-attachments: %w", err)
 		}
 		if reviewDetailID != "" || buildAppStoreReviewAttachmentsQuery(query) != "" {

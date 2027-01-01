@@ -50,7 +50,7 @@ func (c *Client) GetCustomerReviewSummarizations(ctx context.Context, appID stri
 
 	path := fmt.Sprintf("/v1/apps/%s/customerReviewSummarizations", appID)
 	if query.nextURL != "" {
-		if err := validateNextURL(query.nextURL); err != nil {
+		if err := ValidateNextPage(ctx, query.nextURL, path); err != nil {
 			return nil, fmt.Errorf("customerReviewSummarizations: %w", err)
 		}
 		if appID != "" || buildCustomerReviewSummarizationsQuery(query) != "" {

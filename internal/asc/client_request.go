@@ -51,7 +51,7 @@ func getJSON[T any](ctx context.Context, c *Client, r readRequest) (*T, error) {
 func getJSONInto(ctx context.Context, c *Client, r readRequest, dst any) error {
 	path := r.Path
 	if r.Next != "" {
-		if err := validateNextURL(r.Next); err != nil {
+		if err := ValidateNextPage(ctx, r.Next, path); err != nil {
 			return fmt.Errorf("%s: %w", r.NextContext, err)
 		}
 		path = r.Next
