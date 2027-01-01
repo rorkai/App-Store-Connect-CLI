@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -527,5 +528,53 @@ func TestPricingAvailabilityPlatformsPrefersLiveListingOverNewerNonLive(t *testi
 	mac := result.Platforms[1]
 	if mac.Platform != "MAC_OS" || mac.VersionString != "1.0" || mac.Live {
 		t.Fatalf("unexpected macOS listing: %+v", mac)
+	}
+}
+
+func TestPreOrdersUpdateStopsBeforeRemovingLiveAppFromSale(t *testing.T) {
+	usa := base64.RawStdEncoding.EncodeToString([]byte(`{"s":"app-1","t":"USA"}`))
+	deu := base64.RawStdEncoding.EncodeToString([]byte(`{"s":"app-1","t":"DEU"}`))
+	tests := []struct {
+		name         string
+		id           string
+		fraAvailable bool
+		wantErr      string
+	}{
+		{name: "territory missing from the availability", id: deu, wantErr: "has no territory availability for DEU"},
+		{name: "last selling territory of a live app", id: usa, wantErr: "on sale in no territory, and it has a live App Store listing"},
+		{name: "another territory stays available", id: usa, fraAvailable: true},
+		{name: "app cannot be read from the ID", id: "ta-usa", wantErr: "nothing was changed"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			if test.id != "ta-usa" {
+				reg.Register(asctest.GET("/v1/apps/app-1/appAvailabilityV2"), asctest.JSON(http.StatusOK, `{"data":{"type":"appAvailabilities","id":"availability-1","attributes":{"availableInNewTerritories":true}}}`))
+				registerTerritoryAvailabilitiesRead(reg, strings.ReplaceAll(territoryAvailabilityBody(true, test.fraAvailable), "ta-usa", usa))
+			}
+			wantPatches := 0
+			if test.wantErr == "" {
+				wantPatches = 1
+				registerRemoveFromSalePatch(reg, usa, http.StatusOK)
+			} else if test.id == usa {
+				reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "limit=200"), asctest.JSON(http.StatusOK, singlePlatformAppStoreVersions))
+			}
+
+			_, _, err := runCommand(t, []string{"pre-orders", "update", "--territory-availability", test.id, "--available", "false"})
+			if got := countPatches(reg); got != wantPatches {
+				t.Fatalf("PATCH count = %d, want %d", got, wantPatches)
+			}
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q", err, test.wantErr)
+			}
+		})
 	}
 }
