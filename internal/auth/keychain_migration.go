@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/99designs/keyring"
@@ -179,6 +180,12 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 	err = config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
 		for _, configCred := range migratedConfigCreds {
 			upsertConfigCredential(cfg, configCred)
+		}
+		// UpdateAt may call this function again, so the warning is not appended.
+		result.Warnings = nil
+		if name := nameDisplacedCredential(cfg, migratedConfigCreds); name != "" {
+			result.Warnings = []string{fmt.Sprintf(
+				"the unnamed credential in the config file is now profile %q, because the keychain has another credential named \"default\"", name)}
 		}
 		applyMigratedDefault(cfg, credentials, migratedConfigCreds)
 		return nil
@@ -358,6 +365,39 @@ func upsertConfigCredential(cfg *config.Config, cred config.Credential) {
 		}
 	}
 	cfg.Keys = append(cfg.Keys, cred)
+}
+
+// nameDisplacedCredential gives the complete credential that cfg holds only in
+// its top-level key fields a name of its own, its key ID, when migrated took
+// the name it is listed by, "default". It returns that name, or "" when no
+// credential would be lost. The migrated credentials must be in cfg already.
+func nameDisplacedCredential(cfg *config.Config, migrated []config.Credential) string {
+	if strings.TrimSpace(cfg.DefaultKeyName) != "" || !hasLegacyCredentials(cfg) ||
+		!slices.ContainsFunc(migrated, func(cred config.Credential) bool { return cred.Name == "default" }) {
+		return ""
+	}
+	unnamed := config.Credential{
+		KeyID:          strings.TrimSpace(cfg.KeyID),
+		IssuerID:       cfg.IssuerID,
+		PrivateKeyPath: cfg.PrivateKeyPath,
+		KeyType:        normalizedStoredKeyType(cfg.KeyType),
+	}
+	if slices.ContainsFunc(migrated, func(cred config.Credential) bool {
+		return cred.KeyID == unnamed.KeyID && isCompleteConfigCredential(cred)
+	}) ||
+		slices.ContainsFunc(cfg.Keys, func(cred config.Credential) bool {
+			named := strings.TrimSpace(cred.Name) != ""
+			cred.Name, cred.KeyType = "", normalizedStoredKeyType(cred.KeyType)
+			return named && cred == unnamed
+		}) {
+		return ""
+	}
+	unnamed.Name = unnamed.KeyID
+	for n := 2; slices.ContainsFunc(cfg.Keys, func(cred config.Credential) bool { return strings.TrimSpace(cred.Name) == unnamed.Name }); n++ {
+		unnamed.Name = fmt.Sprintf("%s-%d", unnamed.KeyID, n)
+	}
+	cfg.Keys = append(cfg.Keys, unnamed)
+	return unnamed.Name
 }
 
 func applyMigratedDefault(cfg *config.Config, sourceCreds []Credential, migratedCreds []config.Credential) {
