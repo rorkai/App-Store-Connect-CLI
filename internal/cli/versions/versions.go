@@ -575,7 +575,12 @@ attach-build, and reports "action":"updated";
 bad --build-id with a 409 that does not say the version exists, so update
 with --build-id also looks the version up after that 409 and, when it finds
 it, reports the attach error. Any other 409 keeps failing. --build-id cannot
-be combined with skip, which would leave the build unattached.`,
+be combined with skip, which would leave the build unattached.
+
+A new version usually starts with the screenshots of the previous one, and
+--copy-metadata-from copies only text. Before you upload screenshots, see what
+is there with asc screenshots list --version-id "VERSION_ID"; an upload without
+--replace adds to them.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
