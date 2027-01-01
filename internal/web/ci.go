@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math/big"
 	"net/url"
 	"slices"
 	"strconv"
@@ -983,8 +984,8 @@ func unmarshalExactNumbers(data []byte, value any) error {
 	return decoder.Decode(value)
 }
 
-// sameJSONValue compares decoded JSON. Integers must match exactly; 1 and 1.0
-// are the same number.
+// sameJSONValue compares decoded JSON and its numbers by exact value, so 1 and
+// 1.0 are the same.
 func sameJSONValue(left, right any) bool {
 	switch left := left.(type) {
 	case map[string]any:
@@ -998,12 +999,18 @@ func sameJSONValue(left, right any) bool {
 		if !ok || left == right {
 			return ok
 		}
-		if !strings.ContainsAny(left.String()+right.String(), ".eE") {
+		// Equal floats rule out huge exponents before the exact comparison.
+		leftFloat, leftErr := left.Float64()
+		rightFloat, rightErr := right.Float64()
+		if leftErr != nil || rightErr != nil || leftFloat != rightFloat {
 			return false
 		}
-		leftValue, leftErr := left.Float64()
-		rightValue, rightErr := right.Float64()
-		return leftErr == nil && rightErr == nil && leftValue == rightValue
+		if leftFloat == 0 {
+			return true
+		}
+		leftExact, leftOK := new(big.Rat).SetString(left.String())
+		rightExact, rightOK := new(big.Rat).SetString(right.String())
+		return leftOK && rightOK && leftExact.Cmp(rightExact) == 0
 	default:
 		return left == right
 	}

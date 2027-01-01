@@ -897,6 +897,9 @@ func TestApplyJSONMergePatchRemovesFieldWithNull(t *testing.T) {
 
 func TestApplyJSONMergePatchKeepsLargeIntegers(t *testing.T) {
 	content := json.RawMessage(`{"kept":9007199254740995,"changed":9007199254740992}`)
+	if _, changed, err := ApplyJSONMergePatch(content, json.RawMessage(`{"changed":9007199254740993.0}`)); err != nil || !changed {
+		t.Fatalf("integer written as a decimal: changed = %t, error = %v, want a change", changed, err)
+	}
 	result, changed, err := ApplyJSONMergePatch(content, json.RawMessage(`{"changed":9007199254740993}`))
 	if err != nil {
 		t.Fatalf("ApplyJSONMergePatch() error = %v", err)
