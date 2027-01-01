@@ -1331,23 +1331,29 @@ func enclosingGroupSuggestions(root *ffcli.Command, commandName, token string) [
 
 const oneArgumentAdvice = "Pass the words separately. In zsh, $VAR stays one argument: use an array, or ${=VAR} when no value has a space."
 
+// commandWords returns the words of token before its first flag. What follows
+// may be a secret, or cut apart at its spaces.
+func commandWords(token string) []string {
+	words := strings.Fields(token)
+	if first := slices.IndexFunc(words, func(word string) bool { return strings.HasPrefix(word, "-") }); first >= 0 {
+		return words[:first]
+	}
+	return words
+}
+
 // oneArgumentCommand recognizes a command and its words passed as one argument
 // (`asc "apps list"`, or `asc $CMD` in zsh, which does not split $CMD) and
-// returns the command's path. Flags and values are left out: they may be secret
-// or cut apart at their spaces.
+// returns the command's path. Flags and values are left out.
 func oneArgumentCommand(root *ffcli.Command, commandName, token string) (string, bool) {
-	command := resolveCommandPath(root, strings.Fields(commandName)[1:])
-	path := commandName
-	for _, word := range strings.Fields(token) {
-		if command == nil {
-			return "", false
-		}
+	words, _ := resolveCommandAliases(root, append(strings.Fields(commandName)[1:], commandWords(token)...), false)
+	command, path := root, root.Name
+	for _, word := range words {
 		child := findDirectSubcommand(command, word)
 		if child == nil {
-			return path, path != commandName && (len(command.Subcommands) == 0 || strings.HasPrefix(word, "-"))
+			return path, path != commandName && len(command.Subcommands) == 0
 		}
 		command = child
 		path += " " + child.Name
 	}
-	return path, true
+	return path, path != commandName
 }

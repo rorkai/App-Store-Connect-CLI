@@ -561,6 +561,36 @@ func TestUnknownInputJUnitErrorsAreTerminalSafe(t *testing.T) {
 	}
 }
 
+func TestRun_OneArgumentCommandNeverRepeatsOptionValues(t *testing.T) {
+	for _, test := range []struct{ name, argument, want, wantJSON string }{
+		{"alias", "review details update --id D1 --demo-account-password SECRET", "asc got `asc review details-update` as one argument", "Run asc review details-update --help"},
+		{"unknown command", "frobnicate widgets --demo-account-password SECRET", "unknown command `asc frobnicate widgets`", `"type":"unknown_command"`},
+	} {
+		for format, wantStderr := range map[string]string{"text": test.want, "json": test.wantJSON} {
+			t.Run(test.name+" "+format, func(t *testing.T) {
+				resetReportFlags(t)
+				reportPath := filepath.Join(t.TempDir(), "junit.xml")
+				_, stderr := captureCommandOutput(t, func() {
+					args := []string{"--error-format", format, "--report", "junit", "--report-file", reportPath, test.argument}
+					if code := Run(args, "1.0.0"); code != ExitUsage {
+						t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+					}
+				})
+				report, err := os.ReadFile(reportPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(stderr, wantStderr) || strings.Contains(stderr, "SECRET") {
+					t.Errorf("stderr = %q, want %q and no option value", stderr, wantStderr)
+				}
+				if !strings.Contains(string(report), test.want) || strings.Contains(string(report), "SECRET") {
+					t.Errorf("JUnit report = %q, want %q and no option value", report, test.want)
+				}
+			})
+		}
+	}
+}
+
 func TestRun_ValidateMissingRequiredFlagsReturnsUsage(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("ASC_APP_ID", "")
