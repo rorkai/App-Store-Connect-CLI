@@ -49,6 +49,14 @@ func resolveIAPLookupIDWithTimeout(ctx context.Context, d *shared.Deps, client *
 	return resolveIAPLookupID(lookupCtx, d, client, appValue, selector)
 }
 
+// iapAppArg is the --app part of a suggested command.
+func iapAppArg(app string) string {
+	if strings.TrimSpace(app) == "" {
+		return ""
+	}
+	return "--app " + shared.ShellQuoteFlagValueOr(strings.TrimSpace(app), "APP_ID") + " "
+}
+
 // resolveIAPReadIDWithTimeout is resolveIAPLookupIDWithTimeout for a read, which
 // the default app does not limit when selector is an in-app purchase ID.
 func resolveIAPReadIDWithTimeout(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {

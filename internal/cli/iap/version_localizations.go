@@ -385,7 +385,7 @@ func resolveNewestIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.
 		return "", fmt.Errorf("failed to fetch versions: %w", err)
 	}
 	if newestID == "" {
-		return "", shared.WithDiagnostic(fmt.Errorf("in-app purchase %s has no versions; create one with: asc iap versions create --iap-id %q", iapID, iapID), shared.DiagnosticResourceNotFound, "--iap-id")
+		return "", shared.WithDiagnostic(fmt.Errorf("in-app purchase %s has no versions; create one with: asc iap versions create %s--iap-id %q", iapID, iapAppArg(d.ResolveAppSelector(appValue).SuggestedWriteApp(selector)), iapID), shared.DiagnosticResourceNotFound, "--iap-id")
 	}
 	return newestID, nil
 }

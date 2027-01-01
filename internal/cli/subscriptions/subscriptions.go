@@ -2157,7 +2157,7 @@ func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, ty
 	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no availability configured yet; create it with: asc subscriptions pricing availability edit %s--subscription-id %s --territories \"USA\"\n", safeID, subscriptionAppArg(typedApp), safeID)
 	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf("%s: subscription %q has no availability configured", commandName, subscriptionID),
-		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --subscription-id SUBSCRIPTION_ID --territories USA, and with the same --app if you passed one.",
+		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --app APP_ID --subscription-id SUBSCRIPTION_ID --territories USA.",
 	)
 }
 

@@ -129,6 +129,7 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
+			suggestedApp := d.ResolveAppSelector(*appID).SuggestedWriteApp(iapValue)
 			iapValue, err = resolveIAPReadIDWithTimeout(ctx, d, client, *appID, iapValue)
 			if err != nil {
 				return err
@@ -141,7 +142,8 @@ Examples:
 			if asc.IsMissingResourceOfType(err, "inAppPurchasePriceSchedules") {
 				return shared.WithDiagnostic(shared.WithRecoveryTemplate(
 					fmt.Errorf("iap pricing schedules view: in-app purchase %q has no price schedule yet: %w", iapValue, err),
-					"Set its first price with asc iap pricing schedules create --iap-id IAP_ID --base-territory USA --price PRICE.",
+					"Set its first price with asc iap pricing schedules create --app APP_ID --iap-id IAP_ID --base-territory USA --price PRICE.",
+					"--app APP_ID ", iapAppArg(suggestedApp),
 					"IAP_ID", asc.SanitizeTerminalText(iapValue),
 				), shared.DiagnosticResourceNotFound, "--iap-id")
 			}

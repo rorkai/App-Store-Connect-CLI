@@ -110,10 +110,7 @@ is not the in-app purchase's current one.`,
 			}
 			if strings.TrimSpace(resp.Data.ID) == "" {
 				safeID := asc.SanitizeTerminalText(iapValue)
-				appArg := ""
-				if appValue := d.ResolveAppSelector(*appID).SuggestedWriteApp(typedID); appValue != "" {
-					appArg = "--app " + shared.ShellQuoteFlagValueOr(appValue, "APP_ID") + " "
-				}
+				appArg := iapAppArg(d.ResolveAppSelector(*appID).SuggestedWriteApp(typedID))
 				fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no review screenshot yet; upload one with: asc iap review-screenshots create %s--iap-id %s --file \"./screenshot.png\"\n", safeID, appArg, safeID)
 			}
 

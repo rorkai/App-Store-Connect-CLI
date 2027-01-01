@@ -82,6 +82,7 @@ func TestSubscriptionVersionsListJSON(t *testing.T) {
 func TestSubscriptionVersionLocalizationsListBySubscription(t *testing.T) {
 	tests := []struct {
 		name       string
+		envApp     string
 		versions   string
 		wantPath   string
 		wantStdout string
@@ -98,12 +99,18 @@ func TestSubscriptionVersionLocalizationsListBySubscription(t *testing.T) {
 			versions: `{"data":[],"links":{}}`,
 			wantErr:  `subscription 123456789 has no versions; create one with: asc subscriptions versions create --subscription-id "123456789"`,
 		},
+		{
+			name:     "no versions next to a default app that was not checked",
+			envApp:   "100000001",
+			versions: `{"data":[],"links":{}}`,
+			wantErr:  `subscription 123456789 has no versions; create one with: asc subscriptions versions create --app APP_ID --subscription-id "123456789"`,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
-			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_APP_ID", test.envApp)
 			useSubscriptionVersionServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				switch {
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/123456789/versions":
@@ -143,7 +150,7 @@ func TestSubscriptionVersionLocalizationsListBySubscription(t *testing.T) {
 				if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--subscription-id" {
 					t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found for --subscription-id", diagnostic, ok)
 				}
-				if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID") {
+				if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc subscriptions versions create --app APP_ID --subscription-id SUBSCRIPTION_ID") {
 					t.Fatalf("JSON hint = %q, want the version create command", hint)
 				}
 				if stdout != "" {
