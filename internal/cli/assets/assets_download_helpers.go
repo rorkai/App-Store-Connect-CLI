@@ -244,7 +244,8 @@ func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, r
 	defer resp.Body.Close()
 
 	contentType := strings.TrimSpace(resp.Header.Get("Content-Type"))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	// The request asks for the whole file, so 206 Partial Content is incomplete.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || resp.StatusCode == http.StatusPartialContent {
 		downloadErr := asc.DownloadResponseError(resp.StatusCode, resp.Header.Get("Retry-After"))
 		switch resp.StatusCode {
 		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
@@ -256,7 +257,15 @@ func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, r
 		return 0, contentType, false, downloadErr
 	}
 
-	body := downloadBody{resp.Body, rawURL}
+	var body io.Reader = downloadBody{resp.Body, rawURL}
+	first := make([]byte, 1)
+	if _, err := io.ReadFull(body, first); err != nil {
+		if errors.Is(err, io.EOF) {
+			err = errors.New("the download is empty; no file was written")
+		}
+		return 0, contentType, false, err
+	}
+	body = io.MultiReader(bytes.NewReader(first), body)
 	if root != nil {
 		relPath := strings.TrimSpace(resolveOutputPath(contentType))
 		if preserveEquivalentPNG && overwrite && isRegularFileInRoot(*root, relPath) {
