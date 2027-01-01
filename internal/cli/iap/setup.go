@@ -556,6 +556,9 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			Status: "completed",
 			ID:     result.LocalizationID,
 		})
+		if opts.Description == "" {
+			fmt.Fprintf(d.IO.ErrOut, "Warning: the %s localization has no description, so the in-app purchase is not ready for review. Add one with `asc iap versions localizations update --localization-id %s --description TEXT`.\n", shared.SanitizeTerminal(opts.Locale), shared.SanitizeTerminal(result.LocalizationID))
+		}
 	}
 
 	hasPricing := opts.hasPricing(opts.StartDate)

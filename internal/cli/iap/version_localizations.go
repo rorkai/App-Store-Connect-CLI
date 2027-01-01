@@ -146,11 +146,14 @@ Examples:
 			if localeValue == "" {
 				return d.RequiredFlag("--locale")
 			}
-			if err := shared.ValidateProductLocalizationDescription(d, *description); err != nil {
-				return err
-			}
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
 			if err != nil {
+				if strings.EqualFold(strings.TrimSpace(*ifExists), string(shared.IfExistsUpdate)) {
+					fmt.Fprintln(d.IO.ErrOut, "To change an existing localization, use `asc iap versions localizations update --localization-id LOCALIZATION_ID` with --name or --description.")
+				}
+				return err
+			}
+			if err := shared.ValidateProductLocalizationDescription(d, *description); err != nil {
 				return err
 			}
 			client, err := d.Client()

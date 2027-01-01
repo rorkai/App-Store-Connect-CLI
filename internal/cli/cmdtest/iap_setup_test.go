@@ -1636,6 +1636,7 @@ type iapSetupVersionFake struct {
 	versions      []string
 	localizations map[string][]string
 	createdLocale string
+	description   string
 }
 
 func (f *iapSetupVersionFake) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -1671,7 +1672,8 @@ func (f *iapSetupVersionFake) RoundTrip(req *http.Request) (*http.Response, erro
 		var payload struct {
 			Data struct {
 				Attributes struct {
-					Locale string `json:"locale"`
+					Locale      string `json:"locale"`
+					Description string `json:"description"`
 				} `json:"attributes"`
 				Relationships asc.InAppPurchaseLocalizationV2CreateRelationships `json:"relationships"`
 			} `json:"data"`
@@ -1685,12 +1687,13 @@ func (f *iapSetupVersionFake) RoundTrip(req *http.Request) (*http.Response, erro
 		}
 		f.localizations[versionID] = append(f.localizations[versionID], "loc-1")
 		f.createdLocale = payload.Data.Attributes.Locale
-		return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseLocalizations","id":"loc-1","attributes":{"name":"Pro","locale":"en-US","description":"Lifetime access"}}}`), nil
+		f.description = payload.Data.Attributes.Description
+		return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseLocalizations","id":"loc-1","attributes":{"name":"Pro","locale":"en-US","description":"`+f.description+`"}}}`), nil
 	case req.Method == http.MethodGet && strings.HasPrefix(path, "/v1/inAppPurchaseVersions/") && strings.HasSuffix(path, "/localizations"):
 		versionID := strings.TrimSuffix(strings.TrimPrefix(path, "/v1/inAppPurchaseVersions/"), "/localizations")
 		items := make([]string, 0)
 		for _, id := range f.localizations[versionID] {
-			items = append(items, `{"type":"inAppPurchaseLocalizations","id":"`+id+`","attributes":{"name":"Pro","locale":"en-US","description":"Lifetime access"}}`)
+			items = append(items, `{"type":"inAppPurchaseLocalizations","id":"`+id+`","attributes":{"name":"Pro","locale":"en-US","description":"`+f.description+`"}}`)
 		}
 		return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`), nil
 	}
@@ -1708,10 +1711,12 @@ func TestIAPSetupCreatesVersionAndVersionScopedLocalization(t *testing.T) {
 		args             []string
 		wantVersionID    string
 		wantLocalization bool
+		wantStderr       string
 	}{
 		{name: "creates version without localization flags", wantVersionID: "ver-created"},
 		{name: "localizes the created version", args: localizationArgs, wantVersionID: "ver-created", wantLocalization: true},
 		{name: "reuses provisioned version", provisioned: true, args: localizationArgs, wantVersionID: "ver-existing", wantLocalization: true},
+		{name: "warns about a missing description", args: localizationArgs[:4], wantVersionID: "ver-created", wantLocalization: true, wantStderr: "Warning: the en-US localization has no description, so the in-app purchase is not ready for review. Add one with `asc iap versions localizations update --localization-id loc-1 --description TEXT`.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupAuth(t)
@@ -1723,8 +1728,8 @@ func TestIAPSetupCreatesVersionAndVersionScopedLocalization(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run error: %v\nstderr=%s", err, stderr)
 			}
-			if stderr != "" {
-				t.Fatalf("expected empty stderr, got %q", stderr)
+			if stderr != tc.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, tc.wantStderr)
 			}
 			var result struct {
 				iapSetupOutput
