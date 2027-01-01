@@ -96,6 +96,8 @@ func TestBearerTokenCommandSuppliesTheToken(t *testing.T) {
 	}{
 		{name: "command alone", command: "printf '%s\\n' " + fresh, want: fresh},
 		{name: "expired ASC_BEARER_TOKEN is renewed", initial: signedTestToken(t, time.Now().Add(-time.Minute)), command: "printf '%s' " + fresh, want: fresh},
+		// An asc inside the command would otherwise run the command again, without end.
+		{name: "command does not see its own variable", initial: signedTestToken(t, time.Now().Add(-time.Minute)), command: `[ -z "${ASC_BEARER_TOKEN_COMMAND+set}" ] && [ -n "$ASC_BEARER_TOKEN" ] && printf '%s' ` + fresh, want: fresh},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
