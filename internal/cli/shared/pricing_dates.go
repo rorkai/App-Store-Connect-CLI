@@ -34,6 +34,10 @@ var pricingLocation = sync.OnceValue(func() *time.Location {
 	return location
 })
 
+// PacificLocation returns US Pacific Time, also on a host without a time zone
+// database.
+func PacificLocation() *time.Location { return pricingLocation() }
+
 // PricingDate returns the App Store Connect pricing date that contains now:
 // its US Pacific calendar day. The date is returned as midnight UTC so it
 // compares directly with schedule dates parsed from YYYY-MM-DD.
