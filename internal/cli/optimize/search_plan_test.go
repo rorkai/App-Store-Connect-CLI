@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -294,6 +295,27 @@ func TestWriteSearchPlanArtifactsKeepsOldPlanWhenOneFileCannotBeReplaced(t *test
 	}
 	if data, err := os.ReadFile(metadataPath); err != nil || string(data) != "old" {
 		t.Fatalf("metadata = %q (%v), want the old file", data, err)
+	}
+}
+
+func TestWriteSearchPlanArtifactsReplacesUnreadableFiles(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("macOS cannot keep the attributes of a file without read permission")
+	}
+	dir := t.TempDir()
+	names := []string{"metadata-candidates.csv", "report.json"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0o200); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := writeSearchPlanArtifacts(dir, SearchPlanReport{}); err != nil {
+		t.Fatalf("writeSearchPlanArtifacts() error = %v", err)
+	}
+	for _, name := range names {
+		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.Size() <= int64(len("old")) {
+			t.Fatalf("%s was not replaced: %v (%v)", name, info, err)
+		}
 	}
 }
 
