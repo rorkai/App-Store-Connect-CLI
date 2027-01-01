@@ -14,8 +14,8 @@ import (
 const buildIDLookupTimeout = 5 * time.Second
 
 // withBuildInfoIDRecovery says what a --build-id that names no build is, when
-// its shape or a read of another resource with that ID shows it. app is the
-// value of --app, or "" when the caller did not pass it. An error that is
+// its shape or a read of another resource with that ID shows it. app is
+// --app as the caller typed it, or "" without one. An error that is
 // already classified, such as an app that was not found, stays as it is.
 func withBuildInfoIDRecovery(ctx context.Context, client *asc.Client, app, buildID string, err error) error {
 	if buildID == "" || !asc.IsNotFound(err) {
@@ -30,11 +30,7 @@ func withBuildInfoIDRecovery(ctx context.Context, client *asc.Client, app, build
 		return withBuildIDNotFoundRecovery(err)
 	}
 	replacements := []string{placeholder, quoted}
-	if app != "" {
-		quotedApp, ok := shared.ShellQuote(app)
-		if !ok {
-			return withBuildIDNotFoundRecovery(err)
-		}
+	if quotedApp, ok := shared.ShellQuote(app); ok && app != "" {
 		replacements = append(replacements, "APP_ID", quotedApp)
 	}
 	return shared.WithDiagnostic(shared.WithRecoveryTemplate(err, hint, replacements...), shared.DiagnosticResourceNotFound, "--build-id")

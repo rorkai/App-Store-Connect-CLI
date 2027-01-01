@@ -169,7 +169,7 @@ Examples:
 				timedOut.typedAppID, err = shared.ResolveAppIDWithExactLookup(requestCtx, client, *appID)
 				if err != nil {
 					if shared.WaitTokenEnd(requestCtx) != nil && errors.Is(err, context.DeadlineExceeded) {
-						timedOut.typedAppID = strings.TrimSpace(*appID)
+						timedOut.typedAppID = strings.TrimSpace(d.TypedFlagValue(fs.Lookup("app")))
 						return timedOut.processingTimeout(requestCtx, buildValue)
 					}
 					return fmt.Errorf("builds wait: %w", err)
@@ -189,7 +189,7 @@ Examples:
 				lookupAppID, err := shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(*appID))
 				if err != nil {
 					if shared.WaitTokenEnd(requestCtx) != nil && errors.Is(err, context.DeadlineExceeded) {
-						timedOut.typedAppID = strings.TrimSpace(*appID)
+						timedOut.typedAppID = strings.TrimSpace(d.TypedFlagValue(fs.Lookup("app")))
 						return timedOut.discoveryTimeout(requestCtx)
 					}
 					return fmt.Errorf("builds wait: %w", err)

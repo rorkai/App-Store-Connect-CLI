@@ -7,18 +7,21 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // A --build-id that names something else ends with what it is and the command
 // that takes it.
 func TestBuildsInfoSaysWhatAWrongBuildIDIs(t *testing.T) {
 	const id = "0a1b2c3d-0000-4000-8000-000000000001"
+	t.Setenv("ASC_TEST_APP", "123456789")
+	typedApp, _ := shared.ShellQuote("@env:ASC_TEST_APP")
 	for _, test := range []struct {
 		name, id, path, body, want string
 		app                        string
 	}{
 		{"dotted build number", "1.2.3", "", "", "asc builds info --app APP_ID --build-number 1.2.3 --platform PLATFORM", ""},
-		{"dotted build number of an app", "1.2.3", "", "", "asc builds info --app 123456789 --build-number 1.2.3 --platform PLATFORM", "123456789"},
+		{"dotted build number of an app", "1.2.3", "", "", "asc builds info --app " + typedApp + " --build-number 1.2.3 --platform PLATFORM", "@env:ASC_TEST_APP"},
 		{"upload", id, "/v1/buildUploads/" + id, `{"data":{"type":"buildUploads","id":"` + id + `","attributes":{"state":{"state":"PROCESSING"}}},"links":{}}`, "asc builds wait --build-id " + id, ""},
 		{"upload with an app", id, "/v1/buildUploads/" + id, `{"data":{"type":"buildUploads","id":"` + id + `","attributes":{"state":{"state":"PROCESSING"}}},"links":{}}`, "asc builds wait --app 123456789 --build-id " + id, "123456789"},
 		{"app not found", id, "/v1/buildUploads/" + id, `{"data":{"type":"buildUploads","id":"` + id + `","attributes":{"state":{"state":"PROCESSING"}}},"links":{}}`, `app "com.example.none" not found`, "com.example.none"},

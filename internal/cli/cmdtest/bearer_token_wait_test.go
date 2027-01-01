@@ -21,6 +21,7 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 	const processing = `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"version-1"}}}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds/build-1"}}`
 	const running = `{"data":{"type":"ciBuildRuns","id":"run-1","attributes":{"number":7,"executionProgress":"RUNNING"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/ciBuildRuns/run-1"}}`
 	t.Setenv("ASC_APP_ID", "com.example.app")
+	typedApp, _ := shared.ShellQuote("@env:ASC_APP_ID")
 	const inReview = `{"data":[{"type":"builds","id":"build-0","attributes":{"version":"41"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds"}}`
 	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		body := `{"data":[],"links":{"self":"` + req.URL.String() + `"}}`
@@ -51,7 +52,7 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 		{"token about to end", 3 * time.Second, []string{"builds", "wait", "--build-id", "build-1", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --build-id build-1"},
 		{"nothing visible", 20 * time.Minute, []string{"builds", "wait", "--app", "123456789", "--build-number", "42", "--platform", "IOS", "--timeout", "30m", "--report-pending", "--output", "table"}, cmd.ExitPending, "resume with: asc builds wait --app 123456789"},
 		{"configured app not resolved", 3 * time.Second, []string{"builds", "wait", "--build-number", "42", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --build-number 42"},
-		{"typed app not resolved", 3 * time.Second, []string{"builds", "wait", "--app", "My App", "--latest", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --app 'My App' --latest"},
+		{"typed app not resolved", 3 * time.Second, []string{"builds", "wait", "--app", "@env:ASC_APP_ID", "--latest", "--timeout", "30m", "--report-pending"}, cmd.ExitPending, "resume with: asc builds wait --app " + typedApp + " --latest"},
 		{"xcode cloud", 20 * time.Minute, []string{"xcode-cloud", "status", "--run-id", "run-1", "--wait", "--timeout", "30m"}, cmd.ExitError, "last status: RUNNING"},
 		{"builds info app lookup", 20 * time.Second, []string{"builds", "info", "--app", "com.example.app", "--latest", "--wait", "--timeout", "30m"}, cmd.ExitAuth, "the token in ASC_BEARER_TOKEN expires at"},
 		{"beta review slot", 22 * time.Minute, []string{"testflight", "review", "submit", "--build-id", "build-1", "--confirm", "--wait", "--timeout", "30m"}, cmd.ExitError, "nothing was submitted: build build-0 (build number 41)"},
@@ -66,7 +67,7 @@ func TestWaitsEndWithUnrenewableToken(t *testing.T) {
 				if code := cmd.ExitCodeFromError(err); code != test.code || err == nil || !strings.Contains(err.Error(), test.want) {
 					t.Fatalf("exit code = %d, error = %v; want %d and %q", code, err, test.code, test.want)
 				}
-				if strings.Contains(stdout, `"appId":"com.`) || strings.Contains(stdout, `"appId":"My`) {
+				if strings.Contains(stdout, `"appId":"com.`) {
 					t.Fatalf("stdout = %s; want no appId for an app that was not resolved", stdout)
 				}
 				reason := "the token in ASC_BEARER_TOKEN expires at " + end.UTC().Format(time.RFC3339)

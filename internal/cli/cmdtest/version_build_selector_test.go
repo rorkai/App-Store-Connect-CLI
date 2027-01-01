@@ -1023,6 +1023,7 @@ func TestVersionsAttachBuildWaitNamesBuildUploadedAsOtherVersion(t *testing.T) {
 // looks for it stays rare while it finds nothing, and keeps to a Retry-After.
 func TestBuildNumberWaitNamesUploadOrOtherVersion(t *testing.T) {
 	const upload = `{"data":[{"type":"buildUploads","id":"upload-46","attributes":{"cfBundleShortVersionString":"1.2.0","cfBundleVersion":"46","platform":"IOS","createdDate":"2026-10-01T10:00:00Z","state":{"state":"PROCESSING"}}}],"links":{}}`
+	t.Setenv("ASC_MAX_DELAY", "30s")
 	const noData = `{"data":[],"links":{}}`
 	const otherBuild = `{"data":[{"type":"builds","id":"build-46","attributes":{"version":"46","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-9"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-9","attributes":{"version":"1.1.0","platform":"IOS"}}]}`
 	for _, test := range []struct {
