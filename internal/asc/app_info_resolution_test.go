@@ -144,6 +144,15 @@ func TestAutoResolveAppInfoIDByVersionState(t *testing.T) {
 			wantOK: false,
 		},
 		{
+			name:         "old version without an applicable state does not use the next app info",
+			versionState: "NOT_APPLICABLE",
+			candidates: []AppInfoCandidate{
+				{ID: "info-live", State: "READY_FOR_DISTRIBUTION"},
+				{ID: "info-next", State: "PREPARE_FOR_SUBMISSION"},
+			},
+			wantOK: false,
+		},
+		{
 			name:         "returns false when alias remains ambiguous",
 			versionState: "PENDING_DEVELOPER_RELEASE",
 			candidates: []AppInfoCandidate{
