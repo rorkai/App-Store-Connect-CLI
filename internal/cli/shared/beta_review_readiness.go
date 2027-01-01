@@ -472,8 +472,11 @@ func CheckBuildAppOwnership(ctx context.Context, client betaReviewReadinessClien
 	if err != nil {
 		return "", fmt.Errorf("read build app: %w", err)
 	}
-	if app == nil || app.Data.Type != "apps" || app.Data.ID != appID {
+	if app == nil || app.Data.Type != "apps" || app.Data.ID == "" {
 		return "", fmt.Errorf("build %s does not belong to app %s", buildID, appID)
+	}
+	if app.Data.ID != appID {
+		return "", fmt.Errorf("build %s does not belong to app %s; pass --app %s to use the app that owns it", buildID, appID, app.Data.ID)
 	}
 	return strings.TrimSpace(app.Data.Attributes.PrimaryLocale), nil
 }

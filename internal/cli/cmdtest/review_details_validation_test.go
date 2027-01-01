@@ -379,8 +379,8 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 				"review", "details-create", "--version-id", "version-1",
 				"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100",
 			},
-			hint:     "Hint: App 100000001 was selected from ASC_APP_ID or the default app in your asc config; set ASC_APP_ID=200000002 to use the app that owns it, or set ASC_APP_ID= (empty) to use the ID alone.",
-			jsonHint: "Set ASC_APP_ID=OWNER_APP_ID for the app that owns it",
+			hint:     "Hint: App 100000001 was selected from ASC_APP_ID because --app was not passed; pass --app 200000002 to use the app that owns it.",
+			jsonHint: "Pass --app OWNER_APP_ID for the app that owns it",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -413,7 +413,7 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 }
 
 func TestReviewDetailsCreateSelectedAppWritesOnceAfterOwnershipCheck(t *testing.T) {
-	t.Setenv("ASC_APP_ID", "100000001")
+	t.Setenv("ASC_APP_ID", "200000002")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusOK,
@@ -422,7 +422,7 @@ func TestReviewDetailsCreateSelectedAppWritesOnceAfterOwnershipCheck(t *testing.
 		`{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"contactFirstName":"Dev","contactPhone":"+1 408 555 0100"}}}`))
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg),
-		"review", "details-create", "--version-id", "version-1",
+		"review", "details-create", "--app", "100000001", "--version-id", "version-1",
 		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100")
 	if err != nil {
 		t.Fatalf("run error: %v", err)
@@ -462,8 +462,8 @@ func TestReviewDetailsDirectIDsCheckSelectedAppBeforeReadOrWrite(t *testing.T) {
 			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Parameter != "--id" || diagnostic.Code != shared.DiagnosticInvalidInput {
 				t.Fatalf("unexpected diagnostic: %+v", diagnostic)
 			}
-			if !strings.Contains(err.Error()+stderr, `verify review detail "detail-1"`) || !strings.Contains(err.Error()+stderr, "ASC_APP_ID=") {
-				t.Fatalf("err=%v stderr=%q, want scoped recovery guidance", err, stderr)
+			if !strings.Contains(err.Error()+stderr, `verify review detail "detail-1"`) || strings.Contains(err.Error()+stderr, "ASC_APP_ID=") {
+				t.Fatalf("err=%v stderr=%q, want the detail named and no advice to clear ASC_APP_ID", err, stderr)
 			}
 			if stdout != "" {
 				t.Fatalf("expected no output, got %q", stdout)
