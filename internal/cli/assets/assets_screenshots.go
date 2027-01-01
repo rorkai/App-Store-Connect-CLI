@@ -636,14 +636,12 @@ func resolveMediaListTarget(ctx context.Context, opts screenshotListCommandOptio
 			target.noRedirects = true
 			ctx = asc.WithNoRedirectReads(ctx)
 			requestCtx, cancel := d.Timeout(ctx)
-			resolvedAppID, resolveErr := shared.ResolveScopedAppID(requestCtx, client, appSelector)
-			if resolveErr == nil {
-				resolvedVersionID, _, _, resolveErr = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, shared.VersionAndPlatformRetryCommand)
-			}
+			version, resolveErr := resolveMediaVersion(requestCtx, client, appSelector, "", versionValue, versionIDValue, normalizedPlatform, shared.VersionAndPlatformRetryCommand)
 			cancel()
 			if resolveErr != nil {
 				return nil, screenshotVersionSelectorError(resolveErr, opts.Version)
 			}
+			resolvedVersionID = version.ID
 		}
 
 		localizations, listErr := fetchAllScreenshotVersionLocalizations(ctx, client, resolvedVersionID, d.Timeout)
@@ -744,22 +742,6 @@ func screenshotMutationAppUsageError(d *shared.Deps, appValue string, err error)
 		return shared.WithJSONRecoveryHint(screenshotUsageError(d, err.Error(), shared.DiagnosticRequiredInputMissing, "--app"), screenshotMutationAppHint)
 	}
 	return d.WithUsageHint(screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--app"), screenshotMutationAppValueHint)
-}
-
-func screenshotVersionByID(ctx context.Context, client *asc.Client, versionID, platform string) (string, string, string, error) {
-	resp, err := client.GetAppStoreVersion(asc.WithNoRedirectReads(ctx), versionID, asc.WithAppStoreVersionInclude([]string{"app"}))
-	if err != nil {
-		return "", "", "", err
-	}
-	appID, err := asc.AppStoreVersionAppID(resp)
-	if err != nil {
-		return "", "", "", err
-	}
-	version, err := shared.VerifyOwnedAppStoreVersionResponse(resp, appID, versionID, platform)
-	if err != nil {
-		return "", "", "", err
-	}
-	return appID, strings.TrimSpace(version.Attributes.VersionString), strings.TrimSpace(string(version.Attributes.Platform)), nil
 }
 
 func screenshotVersionWithoutLocalizationsError(versionID string) error {
@@ -1025,8 +1007,9 @@ directory (scanned like --version-localization uploads, not as a tree of
 locale directories). The version must already have a localization for the
 locale; otherwise the command fails and lists the version's locales. --replace
 only affects that locale's screenshot set for --device-type. In a --path
-directory, the .png, .jpg, and .jpeg files are uploaded; other files, such as
-the HTML a mockup was rendered from, are skipped with a warning on stderr.
+directory, the .png, .jpg, and .jpeg files are uploaded; other files are skipped
+with a warning on stderr, except a source with the name of a screenshot, such as
+01-home.html beside 01-home.png.
 
 Without --locale, --app with --version/--version-id fans out one run across
 locale directories under --path. In fan-out mode, the immediate children of
@@ -1061,7 +1044,8 @@ comes before 10.png.
 --replace makes each target set match the sorted local files. It retains COMPLETE
 screenshots with matching source checksums, deletes only unwanted screenshots,
 uploads missing files, and verifies their order. A repeated successful run makes
-no changes. It refuses remote assets whose state or checksum cannot be verified.
+no changes. A COMPLETE screenshot without a source checksum matches no local file
+and is deleted. Other unfinished or unverifiable remote assets are refused.
 Deletions require --confirm; --replace --dry-run previews the changes without it.
 asc screenshots download keeps a local copy of the current screenshots first.
 Replacement requires an independently selected canonical numeric app ID (--app,
@@ -1256,11 +1240,11 @@ Examples:
 				if errors.Is(err, flag.ErrHelp) {
 					return err
 				}
-				if locID := strings.TrimSpace(*localizationID); locID != "" && *replace && isScreenshotStateError(err) {
+				if locID := strings.TrimSpace(*localizationID); locID != "" && !*assetLibrary && isScreenshotStateError(err, *replace) {
 					if client, clientErr := d.Client(); clientErr == nil {
 						requestCtx, cancel := d.Timeout(ctx)
 						defer cancel()
-						err = withScreenshotVersionFacts(requestCtx, client, "Localization "+locID, locID, err)
+						err = explainScreenshotUploadVersion(requestCtx, d, client, locID, err)
 					}
 				}
 				return fmt.Errorf("screenshots upload: %w", err)
@@ -1270,15 +1254,34 @@ Examples:
 	}
 }
 
-// isScreenshotStateError reports an App Store Connect 409 or a screenshot
-// state a replacement could not work with, which a version that is not
-// editable can explain.
-func isScreenshotStateError(err error) bool {
+// isScreenshotStateError reports an App Store Connect 409 or, for a
+// replacement, a screenshot state it could not work with. A version that is not
+// editable can explain both.
+func isScreenshotStateError(err error, replace bool) bool {
 	if errors.Is(err, asc.ErrConflict) {
 		return true
 	}
+	if !replace {
+		return false
+	}
 	diagnostic, ok := shared.DiagnosticFromError(err)
 	return ok && (diagnostic.Code == shared.DiagnosticStateNotReady || diagnostic.Code == shared.DiagnosticResourceConflict)
+}
+
+// explainScreenshotUploadVersion adds the owning version to an upload error. An
+// upload that left a receipt has printed its error already, so the version then
+// gets a line of its own.
+func explainScreenshotUploadVersion(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID string, err error) error {
+	explained := withScreenshotVersionFacts(ctx, client, "Localization "+localizationID, localizationID, err)
+	_, hintedBefore := errors.AsType[*shared.HintedError](err)
+	if hinted, ok := errors.AsType[*shared.HintedError](explained); ok && !hintedBefore && shared.IsPrintedToStderr(err) {
+		lines := strings.Split(hinted.Hint, "\n")
+		for index := range lines {
+			lines[index] = shared.SanitizeTerminal(lines[index])
+		}
+		fmt.Fprintln(d.IO.ErrOut, "Hint: "+strings.Join(lines, "\n")+"\nA resume keeps this localization; for another one, start a new upload without --resume.")
+	}
+	return explained
 }
 
 func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts screenshotUploadCommandOptions, deps screenshotUploadDependencies) (any, error) {

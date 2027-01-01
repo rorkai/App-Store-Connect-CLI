@@ -184,26 +184,19 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 
 	ctx = asc.WithNoRedirectReads(ctx)
 	requestCtx, cancel := d.Timeout(ctx)
-	var resolvedAppID, resolvedVersion string
-	if appless {
-		resolvedAppID, resolvedVersion, platform, err = screenshotVersionByID(requestCtx, client, versionID, platform)
-	} else {
-		resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
-		if err == nil {
-			versionID, resolvedVersion, platform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionID, platform, shared.VersionAndPlatformRetryCommand)
-		}
-	}
+	target, err := resolveMediaVersion(requestCtx, client, appSelector, "", versionValue, versionID, platform, shared.VersionAndPlatformRetryCommand)
 	var app *asc.AppResponse
 	if err == nil {
-		app, err = client.GetApp(requestCtx, resolvedAppID)
+		app, err = client.GetApp(requestCtx, target.AppID)
 	}
 	cancel()
 	if err != nil {
 		return nil, err
 	}
+	versionID, resolvedVersion, platform := target.ID, target.Version, target.Platform
 
 	result := &asc.ScreenshotCoverageResult{
-		AppID:              resolvedAppID,
+		AppID:              target.AppID,
 		VersionID:          versionID,
 		VersionString:      resolvedVersion,
 		Platform:           platform,

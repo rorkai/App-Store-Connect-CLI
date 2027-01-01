@@ -337,6 +337,10 @@ View app availability.
   App availability ID
 </ParamField>
 
+<ParamField path="--allow-missing" type="boolean">
+  Return `"configured": false` with exit code 0 when the app has no availability yet; needs `--app`
+</ParamField>
+
 <Note>
   Either `--app` or `--id` must be provided, but not both.
 </Note>

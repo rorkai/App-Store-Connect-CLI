@@ -27,7 +27,7 @@ func newSubscriptionsPromotedPurchasesCommand(d *shared.Deps) *ffcli.Command {
 			OwnerIDUsage:       "Subscription ID, product ID, or exact current name",
 			OwnerIDPlaceholder: "SUBSCRIPTION_SELECTOR",
 			ResolveOwnerID: func(ctx context.Context, client *asc.Client, selector string) (string, error) {
-				return resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *lookupAppID, selector)
+				return resolveSubscriptionReadIDWithTimeout(ctx, d, client, *lookupAppID, selector)
 			},
 			FetchForOwner: func(ctx context.Context, client *asc.Client, subscriptionID string, opts ...asc.PromotedPurchaseGetOption) (*asc.PromotedPurchaseResponse, error) {
 				return client.GetSubscriptionPromotedPurchase(ctx, subscriptionID, opts...)
@@ -49,6 +49,11 @@ Examples:
   asc subscriptions promoted-purchases link --app "APP_ID" --promoted-purchase-id "PROMO_ID"`,
 		})
 		configureSubscriptionsPromotedPurchasesCreate(d, cmd)
+		for _, subcommand := range cmd.Subcommands {
+			if subcommand.Name == "view" {
+				withSubscriptionIDRecovery(subcommand)
+			}
+		}
 	}
 	return cmd
 }

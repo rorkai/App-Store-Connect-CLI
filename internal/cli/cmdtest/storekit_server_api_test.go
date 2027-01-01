@@ -180,6 +180,7 @@ func TestStoreKitServerAPIUsageErrors(t *testing.T) {
 		{"subtype without type", []string{"storekit", "notifications", "history", "--start", "2026-09-01", "--end", "2026-09-02", "--subtype", "INITIAL_BUY", "--environment", "sandbox"}, "--subtype requires --type"},
 		{"type and transaction", []string{"storekit", "notifications", "history", "--start", "2026-09-01", "--end", "2026-09-02", "--type", "REFUND", "--transaction-id", "1", "--environment", "sandbox"}, "--type and --transaction-id are mutually exclusive"},
 		{"test confirm", []string{"storekit", "notifications", "test", "--environment", "sandbox"}, "--confirm is required"},
+		{"seats transaction", []string{"storekit", "groups", "seats", "view", "--environment", "sandbox"}, "--original-transaction-id is required"},
 		{"members limit", []string{"storekit", "groups", "members", "--group-id", "900000000000000000", "--limit", "101", "--environment", "sandbox"}, "--limit must be between 1 and 100"},
 	}
 	for _, tt := range tests {

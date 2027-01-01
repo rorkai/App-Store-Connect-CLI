@@ -99,8 +99,9 @@ Examples:
 
 func groupsCommand(d *shared.Deps) *ffcli.Command {
 	return groupCommand(d, "groups",
-		"Read multiseat customer groups and their members.",
-		`Read multiseat customer groups and their members with the App Store Server API.
+		"Read multiseat customer groups, their members, and seats.",
+		`Read multiseat customer groups, their members, and seats with the App Store
+Server API.
 
 Production serves groups with a groupType of ORGANIZATION; sandbox also
 serves Apple's placeholder groups. Group membership is separate from
@@ -108,8 +109,9 @@ entitlement: read transactions to decide what a customer can access.
 
 Examples:
   asc storekit groups list --transaction-id 2000000000000001 --environment production
-  asc storekit groups members --group-id 900000000000000000 --environment sandbox --paginate`,
-		groupsListCommand(d), groupsMembersCommand(d))
+  asc storekit groups members --group-id 900000000000000000 --environment sandbox --paginate
+  asc storekit groups seats view --original-transaction-id 2000000000000001 --environment production`,
+		groupsListCommand(d), groupsMembersCommand(d), groupsSeatsCommand(d))
 }
 
 func transactionsViewCommand(d *shared.Deps) *ffcli.Command {
@@ -388,6 +390,50 @@ Examples:
 				return err
 			}
 			return printServerPage(d, raw, flags, groupMembersTable, *paginate, storekitapi.GroupMemberPages, "--pagination-token")
+		})
+}
+
+func groupsSeatsCommand(d *shared.Deps) *ffcli.Command {
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit groups seats",
+		Name:        "seats",
+		ShortUsage:  "asc storekit groups seats <subcommand> [flags]",
+		ShortHelp:   "Read the seats of a developer-hosted group subscription.",
+		LongHelp: `Read the seats of a group subscription whose invitations your app hosts.
+
+Examples:
+  asc storekit groups seats view --original-transaction-id 2000000000000001 --environment production`,
+	}, groupsSeatsViewCommand(d))
+}
+
+func groupsSeatsViewCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("storekit groups seats view", flag.ExitOnError)
+	id := fs.String("original-transaction-id", "", "Original transaction ID of the group purchaser's subscription")
+	flags := bindServerReadFlags(d, fs, false)
+	return documentedLeafCommand(d, "view", "asc storekit groups seats view --original-transaction-id ID --environment ENV [flags]",
+		"View seat counts and active seat claims (Get Seat Info).",
+		`View the total and available seats of a group subscription, and the IDs of its
+active seat claims, with Apple's Get Seat Info endpoint. Use it to find a seat
+claim ID that your records are missing.
+
+Apple answers only for an active subscription whose transaction has an
+invitationManagement value of DEVELOPER. The first seat belongs to the group
+purchaser and is never available. After a renewal with fewer seats, there can be
+more claims than seats, because Apple does not release claims at renewal.
+
+Examples:
+  asc storekit groups seats view --original-transaction-id 2000000000000001 --environment production`, fs,
+		func(ctx context.Context, args []string) error {
+			if err := validateServerRead(d, flags, requiredFlag{"--original-transaction-id", *id}); err != nil {
+				return err
+			}
+			raw, err := serverRequest(ctx, d, fs.Name(), flags.common, func(ctx context.Context, client *storekitapi.Client) (json.RawMessage, error) {
+				return client.GetSeatInfo(ctx, *id)
+			})
+			if err != nil {
+				return err
+			}
+			return printServerResponse(d, raw, flags, seatInfoTable)
 		})
 }
 

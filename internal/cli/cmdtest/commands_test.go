@@ -446,7 +446,7 @@ func TestBuildsGroupValidationErrors(t *testing.T) {
 		{
 			name:    "builds add-groups confirm requires submit",
 			args:    []string{"builds", "add-groups", "--build-id", "BUILD_123", "--group", "GROUP_123", "--confirm"},
-			wantErr: "Error: --confirm requires --submit",
+			wantErr: "Error: --confirm requires --submit. Leave out --confirm to only add the groups, or add --submit to also submit the build for beta app review, which only external groups need.",
 		},
 		{
 			name:    "builds remove-groups missing build id",
@@ -648,7 +648,7 @@ func TestBetaManagementValidationErrors(t *testing.T) {
 		{
 			name:    "beta-testers remove missing email",
 			args:    []string{"testflight", "testers", "remove", "--app", "APP_ID"},
-			wantErr: "--email is required",
+			wantErr: "--email or --id is required",
 		},
 		{
 			name:    "beta-testers add-groups missing id",
@@ -1665,6 +1665,11 @@ func TestTestFlightReviewValidationErrors(t *testing.T) {
 			name:    "review submit missing confirm",
 			args:    []string{"testflight", "review", "submit", "--build-id", "BUILD_ID"},
 			wantErr: "--confirm is required",
+		},
+		{
+			name:    "review submit timeout without wait",
+			args:    []string{"testflight", "review", "submit", "--build-id", "BUILD_ID", "--confirm", "--timeout", "1h"},
+			wantErr: "--timeout and --poll-interval require --wait",
 		},
 	}
 
@@ -2687,7 +2692,7 @@ func TestPublishValidationErrors(t *testing.T) {
 		{
 			name:    "publish testflight confirm requires submit",
 			args:    []string{"publish", "testflight", "--app", "APP_123", "--build-id", "BUILD_123", "--group", "GROUP_ID", "--confirm"},
-			wantErr: "Error: --confirm requires --submit",
+			wantErr: "Error: --confirm requires --submit. Leave out --confirm to only distribute the build, or add --submit to also submit it for beta app review, which only external groups need.",
 		},
 		{
 			name:    "publish testflight confirm invalid value",
@@ -2712,7 +2717,7 @@ func TestPublishValidationErrors(t *testing.T) {
 		{
 			name:    "publish appstore confirm requires submit",
 			args:    []string{"publish", "appstore", "--app", "APP_123", "--ipa", "app.ipa", "--version", "1.0.0", "--dry-run", "--confirm"},
-			wantErr: "Error: --confirm requires --submit",
+			wantErr: "Error: --confirm requires --submit. Leave out --confirm: a --dry-run needs none.",
 		},
 		{
 			name:    "publish testflight invalid poll interval",

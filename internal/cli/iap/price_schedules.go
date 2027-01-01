@@ -129,7 +129,8 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			iapValue, err = resolveIAPLookupIDWithTimeout(ctx, d, client, *appID, iapValue)
+			suggestedApp := d.ResolveAppSelector(*appID).SuggestedWriteApp(iapValue)
+			iapValue, err = resolveIAPReadIDWithTimeout(ctx, d, client, *appID, iapValue)
 			if err != nil {
 				return err
 			}
@@ -141,7 +142,8 @@ Examples:
 			if asc.IsMissingResourceOfType(err, "inAppPurchasePriceSchedules") {
 				return shared.WithDiagnostic(shared.WithRecoveryTemplate(
 					fmt.Errorf("iap pricing schedules view: in-app purchase %q has no price schedule yet: %w", iapValue, err),
-					"Set its first price with asc iap pricing schedules create --iap-id IAP_ID --base-territory USA --price PRICE.",
+					"Set its first price with asc iap pricing schedules create --app APP_ID --iap-id IAP_ID --base-territory USA --price PRICE.",
+					"--app APP_ID ", iapAppArg(suggestedApp),
 					"IAP_ID", asc.SanitizeTerminalText(iapValue),
 				), shared.DiagnosticResourceNotFound, "--iap-id")
 			}
@@ -363,18 +365,19 @@ same command with --confirm to apply it.`,
 
 			if hasTierOrPrice {
 				tierCtx, tierCancel := d.Timeout(ctx)
-				tiers, err := d.ResolveIAPTiers(tierCtx, client, iapValue, baseTerritoryValue, *refresh)
-				tierCancel()
-				if err != nil {
-					return fmt.Errorf("iap pricing schedules create: resolve tiers: %w", err)
-				}
-
 				var resolvedID string
 				if tierValue > 0 {
-					resolvedID, err = shared.ResolvePricePointByTier(tiers, tierValue)
+					var tiers []shared.TierEntry
+					tiers, err = d.ResolveIAPTiers(tierCtx, client, iapValue, baseTerritoryValue, *refresh)
+					if err != nil {
+						err = fmt.Errorf("resolve tiers: %w", err)
+					} else {
+						resolvedID, err = shared.ResolvePricePointByTier(tiers, tierValue)
+					}
 				} else {
-					resolvedID, err = shared.ResolvePricePointByPrice(tiers, priceValue)
+					resolvedID, err = d.ResolveIAPPricePointByPrice(tierCtx, client, iapValue, baseTerritoryValue, priceValue, *refresh)
 				}
+				tierCancel()
 				if err != nil {
 					return fmt.Errorf("iap pricing schedules create: %w", err)
 				}

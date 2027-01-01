@@ -687,8 +687,8 @@ Examples:
 				return d.RequiredFlag("--output-dir")
 			}
 
-			resolvedAppID := d.ResolveAppID(*appID)
-			if resolvedAppID == "" {
+			appSelector := d.ResolveAppSelector(*appID)
+			if appSelector.Value == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 				return shared.MissingRequiredUsageError("--app")
 			}
@@ -699,7 +699,7 @@ Examples:
 			}
 
 			requestCtx, cancel := migrateRequestContext(ctx, d)
-			_, err = shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, strings.TrimSpace(*versionID), "")
+			resolvedAppID, _, err := shared.ResolveAppStoreVersionForRead(requestCtx, client, appSelector, *versionID, "")
 			cancel()
 			if err != nil {
 				return fmt.Errorf("migrate export: %w", err)
@@ -1035,7 +1035,8 @@ func readMetadataFile(root rootfs.Root, name string) (string, error) {
 	if !found {
 		return "", nil
 	}
-	return metadataFileText(data), nil
+	value := metadataFileText(data)
+	return value, shared.RejectValueReference(name, value)
 }
 
 // metadataFileText is the text of a metadata file without surrounding

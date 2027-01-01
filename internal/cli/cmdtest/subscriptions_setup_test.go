@@ -729,7 +729,7 @@ func TestSubscriptionsSetupRejectsMismatchedExistingSubscription(t *testing.T) {
 	}
 }
 
-func TestSubscriptionsSetupRejectsMismatchedExistingSubscriptionFamilySharingDefault(t *testing.T) {
+func TestSubscriptionsSetupRejectsMismatchedExistingSubscriptionFamilySharing(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
@@ -756,6 +756,7 @@ func TestSubscriptionsSetupRejectsMismatchedExistingSubscriptionFamilySharingDef
 			"--reference-name", "Pro Monthly",
 			"--product-id", "com.example.pro.monthly",
 			"--subscription-period", "ONE_MONTH",
+			"--family-sharable=false",
 			"--no-verify",
 			"--output", "json",
 		}); err != nil {
@@ -774,7 +775,7 @@ func TestSubscriptionsSetupRejectsMismatchedExistingSubscriptionFamilySharingDef
 	if result.Status != "error" || result.FailedStep != "create_subscription" {
 		t.Fatalf("unexpected setup result: %+v", result)
 	}
-	if want := "Error: subscriptions setup: create_subscription: existing subscription \"sub-1\" has a different family sharing setting; update it or choose a different product ID\n"; stderr != want {
+	if want := "Error: subscriptions setup: create_subscription: existing subscription \"sub-1\" has a different family sharing setting: it is on, which cannot be undone; leave out --family-sharable=false or choose a different product ID\n"; stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 	if requestCount != 1 {
@@ -1044,12 +1045,12 @@ func TestSubscriptionsSetupReusesExistingPriceAndAvailability(t *testing.T) {
 	}
 }
 
-// Setup compares a description only when the caller gave one, before it writes
-// and when it verifies the result.
-func TestSubscriptionsSetupRerunKeepsADescriptionThatWasNotGiven(t *testing.T) {
+// Setup compares only what the caller gave, before it writes and when it
+// verifies the result.
+func TestSubscriptionsSetupRerunKeepsOptionsThatWereNotGiven(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	const subscription = `{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro","productId":"com.example.pro","subscriptionPeriod":"ONE_MONTH","state":"READY_TO_SUBMIT"}}`
+	const subscription = `{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro","productId":"com.example.pro","subscriptionPeriod":"ONE_MONTH","state":"READY_TO_SUBMIT","familySharable":true}}`
 	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.Method + " " + req.URL.Path {
 		case "GET /v1/subscriptionGroups/group-1":
@@ -1061,17 +1062,21 @@ func TestSubscriptionsSetupRerunKeepsADescriptionThatWasNotGiven(t *testing.T) {
 		case "GET /v1/subscriptions/sub-1/subscriptionLocalizations":
 			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Pro","description":"All features"}}],"links":{"next":""}}`), nil
 		case "GET /v1/subscriptions/sub-1/subscriptionAvailability":
-			return jsonHTTPResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`), nil
+			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"availability-1","attributes":{"availableInNewTerritories":true}}}`), nil
+		case "GET /v1/subscriptionAvailabilities/availability-1/availableTerritories":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{"next":""}}`), nil
+		case "GET /v1/subscriptions/sub-1/prices":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-1","attributes":{"planType":"UPFRONT"},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"point-1"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{"next":""}}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
 		}
 	}))
 	args := []string{
 		"subscriptions", "setup", "--group-id", "group-1", "--reference-name", "Pro", "--product-id", "com.example.pro",
-		"--subscription-period", "ONE_MONTH", "--locale", "en-US", "--display-name", "Pro", "--output", "json",
+		"--subscription-period", "ONE_MONTH", "--locale", "en-US", "--display-name", "Pro", "--territories", "US", "--output", "json",
 	}
 	stdout, stderr, code := runWithDeps(t, client, args...)
-	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `"localizationId":"loc-1"`) {
+	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `"localizationId":"loc-1"`) || !strings.Contains(stdout, `"availabilityId":"availability-1"`) {
 		t.Fatalf("exit=%d stdout=%s stderr=%q", code, stdout, stderr)
 	}
 }
@@ -1103,7 +1108,7 @@ func TestSubscriptionsSetupNamesTheNearestPricesAndTheMissingDescription(t *test
 	if code == rootcmd.ExitSuccess {
 		t.Fatalf("a price that does not exist must fail; stderr=%q", stderr)
 	}
-	for _, want := range []string{"Closest available prices in USA: 4.99, 5.99.", "run the same setup again with an available price", "the en-US localization has no description"} {
+	for _, want := range []string{"closest prices: 4.99, 5.99", "run the same setup again with an available price", "the en-US localization has no description"} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("stderr = %q, want %q", stderr, want)
 		}
@@ -1338,6 +1343,44 @@ func TestSubscriptionsSetupRejectsInitialPricePatchWhenExistingPricesMismatch(t 
 
 	if requestCount != 2 {
 		t.Fatalf("expected subscription and price lookup only, got %d requests", requestCount)
+	}
+}
+
+// The app can come from ASC_APP_ID and not own the group. The result must not
+// name it, and setup must still work with the group alone.
+func TestSubscriptionsSetupNamesOnlyTheAppThatOwnsTheGroup(t *testing.T) {
+	for _, tc := range []struct{ name, ownGroup, wantApp, wantStderr string }{
+		{name: "owner", ownGroup: "22222222", wantApp: "1111111111"},
+		{name: "another app", ownGroup: "33333333", wantStderr: `subscription group "22222222" does not belong to app "1111111111"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/apps/1111111111/subscriptionGroups":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"`+tc.ownGroup+`"}],"links":{}}`), nil
+				case "GET /v1/subscriptionGroups/22222222/subscriptions":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				case "POST /v1/subscriptions":
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"name":"Pro","productId":"com.example.pro"}}}`), nil
+				}
+				return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+			}))
+			t.Setenv("ASC_APP_ID", "1111111111")
+			stdout, stderr, code := runWithDeps(t, client,
+				"subscriptions", "setup", "--group-id", "22222222", "--reference-name", "Pro", "--product-id", "com.example.pro",
+				"--subscription-period", "ONE_MONTH", "--no-verify", "--output", "json",
+			)
+			var result struct {
+				AppID          string `json:"appId"`
+				SubscriptionID string `json:"subscriptionId"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("exit=%d stdout=%s stderr=%q: %v", code, stdout, stderr, err)
+			}
+			if code != rootcmd.ExitSuccess || result.AppID != tc.wantApp || result.SubscriptionID != "8000000001" || !strings.Contains(stderr, tc.wantStderr) || (tc.wantStderr == "") != (stderr == "") {
+				t.Fatalf("exit=%d stdout=%s stderr=%q", code, stdout, stderr)
+			}
+		})
 	}
 }
 

@@ -23,12 +23,13 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 	for _, tc := range []struct {
 		name                                                                    string
 		dryRun, noOp, changed, pending, failUpload, full, duplicate, failCommit bool
-		duplicateRemote                                                         bool
+		duplicateRemote, noChecksum                                             bool
 		wantError                                                               string
 		wantCode                                                                shared.DiagnosticCode
 	}{
 		{name: "preview", dryRun: true},
 		{name: "apply"},
+		{name: "apply over a finished screenshot without a checksum", noChecksum: true},
 		{name: "unchanged", noOp: true},
 		{name: "processing asset", pending: true, wantError: "incremental sync requires COMPLETE assets with source checksums", wantCode: shared.DiagnosticStateNotReady},
 		{name: "inventory changed", changed: true, wantError: "screenshot set changed before incremental deletion", wantCode: shared.DiagnosticResourceConflict},
@@ -89,6 +90,9 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 						if id == "new" {
 							hash = addedChecksum
 						}
+						if tc.noChecksum && id == "obsolete" {
+							hash = ""
+						}
 						if tc.changed && inventoryReads > 1 && id == "obsolete" {
 							hash = "11111111111111111111111111111111"
 						}
@@ -136,6 +140,8 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 						return customPageJSONResponse(422, `{"errors":[{"status":"422","code":"COMMIT_REJECTED","title":"commit rejected"}]}`)
 					}
 					return customPageJSONResponse(200, `{"data":{"type":"appScreenshots","id":"new","attributes":{"uploaded":true}}}`)
+				case req.Method == "GET" && path == "/v1/appScreenshots/obsolete":
+					return customPageJSONResponse(200, `{"data":{"type":"appScreenshots","id":"obsolete","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
 				case req.Method == "GET" && path == "/v1/appScreenshots/new":
 					return customPageJSONResponse(200, asctest.CompletedScreenshot(t, "new", added))
 				case req.Method == "PATCH" && path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":

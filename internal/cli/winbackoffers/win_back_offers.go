@@ -168,7 +168,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				appSelector := d.ResolveAppSelector(strings.TrimSpace(*appID))
+				appSelector := d.ResolveAppSelector(strings.TrimSpace(*appID)).ForProductRead(id)
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
@@ -907,7 +907,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				appSelector := d.ResolveAppSelector(strings.TrimSpace(*appID))
+				appSelector := d.ResolveAppSelector(strings.TrimSpace(*appID)).ForProductRead(id)
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}

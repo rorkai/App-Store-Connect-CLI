@@ -73,8 +73,14 @@ type capabilityRequestBlock struct {
 	used  bool
 }
 
+// parseCapabilityRequestHTML reads bytes that are not UTF-8 as U+FFFD, as a
+// browser does.
+func parseCapabilityRequestHTML(body []byte) (*html.Node, error) {
+	return html.Parse(bytes.NewReader(bytes.ToValidUTF8(body, []byte("\uFFFD"))))
+}
+
 func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityRequestPage, error) {
-	document, err := html.Parse(bytes.NewReader(body))
+	document, err := parseCapabilityRequestHTML(body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse Apple's request form: %w", err)
 	}
@@ -123,18 +129,16 @@ func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityR
 			fixed = append(fixed, []string{control.kind, control.name, control.value})
 		}
 	}
+	before, after := capabilityRequestSurroundings(document, form, base)
+	shown := slices.Concat(before, page.form.Text, after)
 	private := page.accountText()
 	for index, text := range page.form.Text {
 		page.form.Text[index] = private(text)
 	}
-	before, after := capabilityRequestSurroundings(document, form, base)
 	var stable []string
-	for _, texts := range [][]string{before, after} {
-		for index, text := range texts {
-			texts[index] = private(text)
-			if !capabilityRequestDate.MatchString(texts[index]) {
-				stable = append(stable, capabilityRequestPerLoad.ReplaceAllString(texts[index], ""))
-			}
+	for _, text := range slices.Concat(before, after) {
+		if text = private(text); !capabilityRequestDate.MatchString(text) {
+			stable = append(stable, capabilityRequestPerLoad.ReplaceAllString(text, ""))
 		}
 	}
 	encoded, err := json.Marshal([]any{page.form, fixed, stable})
@@ -143,7 +147,13 @@ func parseCapabilityRequestPage(slug, pageURL string, body []byte) (*capabilityR
 	}
 	sum := sha256.Sum256(encoded)
 	page.form.Version = hex.EncodeToString(sum[:])
-	page.form.Text = slices.Concat(before, page.form.Text, after)
+	// A team's name can be a common word or the party that agrees to the terms,
+	// so the terms keep it. The version above does not depend on it.
+	personal := page.personalText()
+	for index, text := range shown {
+		shown[index] = personal(text)
+	}
+	page.form.Text = shown
 	return page, nil
 }
 
@@ -175,8 +185,19 @@ func capabilityRequestSurroundings(document, form *html.Node, base *url.URL) (be
 	return before, after
 }
 
-// accountText returns a function that takes the account's details out of a text.
+// accountText returns a function that takes the account's details, the names of
+// its teams included, out of a text.
 func (page *capabilityRequestPage) accountText() func(string) string {
+	var names []string
+	for _, team := range page.teams {
+		names = append(names, team.Name)
+	}
+	return page.personalText(names...)
+}
+
+// personalText returns a function that takes the person's details, the team IDs
+// and the further values out of a text.
+func (page *capabilityRequestPage) personalText(further ...string) func(string) string {
 	var values []string
 	for _, control := range page.controls {
 		if slices.Contains(capabilityRequestAccount, control.name) && control.value != "" {
@@ -184,10 +205,11 @@ func (page *capabilityRequestPage) accountText() func(string) string {
 		}
 	}
 	for _, team := range page.teams {
-		for _, value := range []string{team.TeamID, team.Name} {
-			if value != "" {
-				values = append(values, regexp.QuoteMeta(value))
-			}
+		values = append(values, regexp.QuoteMeta(team.TeamID))
+	}
+	for _, value := range further {
+		if value != "" {
+			values = append(values, regexp.QuoteMeta(value))
 		}
 	}
 	if len(values) == 0 {

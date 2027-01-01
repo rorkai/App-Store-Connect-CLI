@@ -27,8 +27,8 @@ func TestRejectedReadSelectorHints(t *testing.T) {
 		status             int
 		path, detail, want string
 	}{
-		{400, "asc testflight crashes list", singleFilter, "--app-platform"},
-		{400, "asc testflight feedback list", singleFilter, "--device-platform"},
+		{400, "asc testflight crashes list", singleFilter, "--device-model and --os-version accept several"},
+		{400, "asc testflight feedback list", singleFilter, "--device-model and --os-version accept several"},
 		{400, "asc testflight crashes list", "Invalid value", ""},
 		{400, "asc builds list", singleFilter, ""},
 		{400, "asc apps view", rejectedAgeBand, "asc age-rating view --app APP_ID --app-info-id APP_INFO_ID"},
@@ -498,7 +498,7 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			name:        "subscriptions versions images upload unmodifiable",
 			commandPath: "asc subscriptions versions images upload",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
+			wantSubstr:  []string{"Hint:", "asc subscriptions versions list --subscription-id SUBSCRIPTION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
 		},
 		{
 			name:        "iap versions images create image exists",
@@ -643,17 +643,17 @@ func TestConflictNextSteps_UnmodifiableVersionPointsAtANewVersion(t *testing.T) 
 	}{
 		{
 			"STATE_ERROR.IAP_VERSION_UNMODIFIABLE", "asc iap versions",
-			[]string{"asc iap versions view --version-id VERSION_ID", "asc iap versions create --iap-id IAP_ID"},
+			[]string{"asc iap versions list --iap-id IAP_ID", "asc iap versions create --iap-id IAP_ID", "asc review items list --submission SUBMISSION_ID --include inAppPurchaseVersion", "asc review items remove --id ID --confirm"},
 			[]string{"localizations create", "localizations update", "localizations delete", "images create", "images update", "images delete"},
 		},
 		{
 			"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE", "asc subscriptions versions",
-			[]string{"asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
+			[]string{"asc subscriptions versions list --subscription-id SUBSCRIPTION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID", "asc review items list --submission SUBMISSION_ID --include subscriptionVersion"},
 			[]string{"localizations create", "localizations update", "localizations delete", "images update", "images delete"},
 		},
 		{
 			"STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE", "asc subscriptions groups versions",
-			[]string{"asc subscriptions groups versions view --version-id VERSION_ID", "asc subscriptions groups versions create --group-id GROUP_ID"},
+			[]string{"asc subscriptions groups versions list --group-id GROUP_ID", "asc subscriptions groups versions create --group-id GROUP_ID", "asc review items list --submission SUBMISSION_ID --include subscriptionGroupVersion"},
 			[]string{"localizations create", "localizations update", "localizations delete"},
 		},
 	}

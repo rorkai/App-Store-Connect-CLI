@@ -149,6 +149,13 @@ func TestServerAPIEndpoints(t *testing.T) {
 				return c.GetGroupMembers(ctx, "900000000000000000", 50, "token-1")
 			},
 		},
+		{
+			name: "seat info", method: http.MethodGet, path: "/groups/v1/transactions/2000000000000001/seats",
+			response: `{"availableSeatCount":2,"totalSeatCount":4,"assignedSeatClaimIds":["8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"]}`,
+			call: func(ctx context.Context, c *Client) (json.RawMessage, error) {
+				return c.GetSeatInfo(ctx, "2000000000000001")
+			},
+		},
 	}
 
 	for _, tt := range tests {

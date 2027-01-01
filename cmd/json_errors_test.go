@@ -670,7 +670,7 @@ func TestRunAnalyticsViewRateLimitAdvice(t *testing.T) {
 		wantRetryAfter int64
 	}{
 		{name: "hourly limit used up", header: [2]string{"X-Rate-Limit", "user-hour-lim:3500;user-hour-rem:0;"}, wantText: "hourly request limit of 3500 is used up", wantHint: "asc quota"},
-		{name: "Retry-After above the cap", header: [2]string{"Retry-After", "60"}, wantText: "asked to wait 1m0s, exceeding the 30s retry cap", avoidText: "ASC_BASE_DELAY", wantHint: "reported delay", wantRetryAfter: 60},
+		{name: "Retry-After above the cap", header: [2]string{"Retry-After", "90"}, wantText: "asked to wait 1m30s, exceeding the 30s retry cap", avoidText: "ASC_BASE_DELAY", wantHint: "reported delay", wantRetryAfter: 90},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "3")

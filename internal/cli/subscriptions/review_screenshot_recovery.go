@@ -141,6 +141,29 @@ func createOrResumeSubscriptionReviewScreenshot(ctx context.Context, d *shared.D
 	return pollSubscriptionReviewScreenshot(ctx, d, client, reservation.Data.ID, target.Checksum, target.FileSize)
 }
 
+// deleteOtherSubscriptionReviewScreenshot deletes the review screenshot of a
+// subscription unless target can continue or keep it, and returns its ID.
+func deleteOtherSubscriptionReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, target subscriptionReviewScreenshotTarget) (string, error) {
+	ctx = asc.WithNoRedirectReads(ctx)
+	current, found, err := readSubscriptionReviewScreenshot(ctx, d, client, subscriptionID)
+	if err != nil {
+		return "", fmt.Errorf("failed to read the current review screenshot: %w", err)
+	}
+	if !found {
+		return "", nil
+	}
+	if _, err := classifySubscriptionReviewScreenshot(current, target); err == nil {
+		return "", nil
+	}
+	id := strings.TrimSpace(current.Data.ID)
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	if err := deleteSubscriptionReviewScreenshot(requestCtx, client, id); err != nil && !asc.IsNotFound(err) {
+		return "", fmt.Errorf("failed to delete the current review screenshot %q: %w", id, err)
+	}
+	return id, nil
+}
+
 func readSubscriptionReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) (*asc.SubscriptionAppStoreReviewScreenshotResponse, bool, error) {
 	resp, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionAppStoreReviewScreenshotResponse, error) {
 		return client.GetSubscriptionAppStoreReviewScreenshotForSubscription(

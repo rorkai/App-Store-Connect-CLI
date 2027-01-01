@@ -127,7 +127,7 @@ func TestIAPPricesByIDSuccess(t *testing.T) {
 	if !strings.Contains(stdout, `"currentPrice":{"amount":"9.99","currency":"USD"}`) {
 		t.Fatalf("expected current price in output, got %q", stdout)
 	}
-	if !strings.Contains(stdout, `"scheduledChanges":[{"territory":"USA","fromPricePoint":"pp-1","toPricePoint":"pp-2","effectiveDate":"2030-01-01"}]`) {
+	if !strings.Contains(stdout, `"scheduledChanges":[{"territory":"USA","fromPricePoint":"pp-1","toPricePoint":"pp-2","effectiveDate":"2030-01-01","fromPrice":{"amount":"9.99","currency":"USD"},"toPrice":{"amount":"12.99","currency":"USD"}}]`) {
 		t.Fatalf("expected scheduled change in output, got %q", stdout)
 	}
 }

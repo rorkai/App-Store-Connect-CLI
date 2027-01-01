@@ -55,6 +55,12 @@ func TestStrayPositionalOperandsNameTheTokenAndFlag(t *testing.T) {
 			wantHint: "Did you mean: asc metadata validate --dir ./metadata",
 		},
 		{
+			name:     "web capability-requests view",
+			args:     []string{"web", "capability-requests", "view", "carplay"},
+			wantErr:  `Error: unexpected argument "carplay"`,
+			wantHint: "Did you mean: asc web capability-requests view --form carplay",
+		},
+		{
 			name:    "apps view with a path and no path flag",
 			args:    []string{"apps", "view", "./metadata"},
 			wantErr: `Error: unexpected argument "./metadata"`,

@@ -305,6 +305,30 @@ func TestBetaCreateRejectsEmptyRelationshipFlagsBeforeRequest(t *testing.T) {
 	}
 }
 
+func TestBetaTestersRemoveByIDChecksTheApp(t *testing.T) {
+	for _, tc := range []struct {
+		name, testers, wantOut string
+	}{
+		{name: "tester without an email", testers: `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"firstName":"Anonymous","inviteType":"PUBLIC_LINK"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`, wantOut: `{"id":"tester-1","deleted":true}`},
+		{name: "tester of another app", testers: `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaTesters"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[id]=tester-1"), asctest.JSON(http.StatusOK, tc.testers))
+			if tc.wantOut != "" {
+				reg.Register(asctest.DELETE("/v1/betaTesters/tester-1"), asctest.JSON(http.StatusNoContent, ""))
+			}
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "testers", "remove", "--app", "app-1", "--id", "tester-1", "--confirm")
+			if strings.TrimSpace(stdout) != tc.wantOut || (err == nil) != (tc.wantOut != "") {
+				t.Fatalf("stdout=%q err=%v", stdout, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "nothing was removed") {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
+}
+
 func TestTestFlightBetaTestersRemoveOutput(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -358,6 +382,18 @@ func TestTestFlightBetaTestersSelectorUsageErrors(t *testing.T) {
 			args:    []string{"testflight", "testers", "add", "--email", "one@example.com,two@example.com", "--build-id", "build-1"},
 			deps:    true,
 			wantErr: "Error: invalid email format",
+		},
+		{
+			name:    "RemoveRejectsTesterIDList",
+			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--id", "tester-1,tester-2", "--confirm"},
+			deps:    true,
+			wantErr: "Error: --id takes one tester ID, not a comma-separated list",
+		},
+		{
+			name:    "RemoveRejectsAppList",
+			args:    []string{"testflight", "testers", "remove", "--app", "1,2", "--id", "tester-1", "--confirm"},
+			deps:    true,
+			wantErr: "Error: --app must name one app",
 		},
 		{
 			name:    "RemoveRejectsEmailList",
@@ -587,7 +623,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 			refuseAdd:  `{"data":[{"type":"betaGroups","id":"group-2"}]}`,
 			groupRead:  `{"data":{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta","isInternalGroup":false}}}`,
 			wantCode:   cmd.ExitConflict,
-			wantStderr: "tester tester-1 exists; adding it to group(s) group-2 failed: The request cannot be fulfilled because of the state of another resource.: Tester(s) cannot be assigned)\nHint: Check the tester's current state",
+			wantStderr: "tester tester-1 exists; adding it to group(s) group-2 failed: The request cannot be fulfilled because of the state of another resource.: Tester(s) cannot be assigned (tester tester-1 has state REVOKED))\nHint: Check the tester's current state",
 			notStderr:  []string{"team invitation"},
 		},
 		{
@@ -619,6 +655,9 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 				}
 				if test.addGroups != "" {
 					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.addGroups), asctest.JSON(http.StatusNoContent, ""))
+				}
+				if test.refuseAdd != "" && test.group == "Beta" {
+					reg.Register(asctest.GET("/v1/betaTesters/tester-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"state":"REVOKED"}}}`))
 				}
 				if test.refuseAdd != "" {
 					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.refuseAdd), asctest.JSON(http.StatusConflict, testersAddCannotAssignBody))
@@ -688,7 +727,9 @@ func TestTestFlightTestersExplainInternalGroupRefusals(t *testing.T) {
 	const (
 		tester      = `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com","state":"%s"}}]}`
 		noTesters   = `{"data":[]}`
-		teamOnly    = `Hint: "Internal Testing" (group-1) is an internal group, and internal groups take only users of your App Store Connect team`
+		notOnTeam   = `Hint: "Internal Testing" (group-1) is an internal group, and internal groups take only users of your App Store Connect team. No team user has the email tester@example.com`
+		onTeam      = `Hint: "Internal Testing" (group-1) is an internal group. tester@example.com is a user of your App Store Connect team, but internal groups take only users who can see this app.`
+		unknown     = `who can see this app. Look the person up with asc users list --email`
 		noBuildFlag = `has access to all builds, so --build-id is not needed`
 	)
 	invite := []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com", "--group", "Internal Testing"}
@@ -699,10 +740,13 @@ func TestTestFlightTestersExplainInternalGroupRefusals(t *testing.T) {
 		args                []string
 		register            func(*asctest.Registry)
 	}{
-		{"invite creates the tester", noTesters, teamOnly, invite, func(reg *asctest.Registry) {
+		{"invite creates the tester", noTesters, notOnTeam, invite, func(reg *asctest.Registry) {
 			reg.Register(asctest.POST("/v1/betaTesters"), refused)
 		}},
-		{"invite adds a removed tester back", fmt.Sprintf(tester, "REVOKED"), teamOnly, invite, func(reg *asctest.Registry) {
+		{"invite with unreadable team invitations", noTesters, unknown, invite, func(reg *asctest.Registry) {
+			reg.Register(asctest.POST("/v1/betaTesters"), refused)
+		}},
+		{"invite adds a removed tester back", fmt.Sprintf(tester, "REVOKED"), onTeam, invite, func(reg *asctest.Registry) {
 			reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups"), refused)
 		}},
 		{"add a build to an existing tester", fmt.Sprintf(tester, "INSTALLED"), noBuildFlag, add, func(reg *asctest.Registry) {
@@ -722,13 +766,22 @@ func TestTestFlightTestersExplainInternalGroupRefusals(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+group+`]}`))
 			testerQuery := []string{"filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"}
-			if test.want == teamOnly {
+			if test.args[2] == "invite" {
 				testerQuery = []string{"filter[email]=tester@example.com", "filter[apps]=app-1"}
 			}
 			reg.Register(asctest.GET("/v1/betaTesters", testerQuery...), asctest.JSON(http.StatusOK, test.testers))
 			reg.Register(asctest.GET("/v1/betaGroups/group-1"), asctest.JSON(http.StatusOK, `{"data":`+group+`}`))
-			if test.want == teamOnly {
-				reg.Register(asctest.GET("/v1/userInvitations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			if test.args[2] == "invite" {
+				invitations := asctest.JSON(http.StatusOK, `{"data":[]}`)
+				if test.want == unknown {
+					invitations = asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+				}
+				reg.Register(asctest.GET("/v1/userInvitations", "limit=200"), invitations)
+				users := `{"data":[]}`
+				if test.want == onTeam {
+					users = `{"data":[{"type":"users","id":"user-1","attributes":{"username":"tester@example.com"}}]}`
+				}
+				reg.Register(asctest.GET("/v1/users", "filter[username]=tester@example.com"), asctest.JSON(http.StatusOK, users))
 			} else {
 				reg.Register(asctest.GET("/v1/builds/build-1/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
 			}
@@ -754,7 +807,7 @@ func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 		{"missing app", `{"data":null}`, "no verified owning app", "", 1, addArgs},
 		{"wrong resource", `{"data":{"type":"builds","id":"app-1"}}`, "no verified owning app", "", 1, addArgs},
 		{"list other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
-		{"add other app from ASC_APP_ID", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to app "app-1" from ASC_APP_ID or config`, "app-1", 2, []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "other-build"}},
+		{"add other app from ASC_APP_ID", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" belongs to app "other-app", not to app "app-1" from ASC_APP_ID or config; pass --app other-app`, "app-1", 2, []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "other-build"}},
 		{"list ignores app from ASC_APP_ID", "", "", "app-1", 0, listArgs},
 		{"list without any app", "", "", "", 0, listArgs},
 		{"export other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "export", "--app", "app-1", "--build-id", "other-build", "--output", "testers.csv"}},

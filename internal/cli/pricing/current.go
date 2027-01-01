@@ -68,6 +68,7 @@ func newPricingCurrentCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "app-id", "app")
 	allTerritories := fs.Bool("all-territories", false, "Show current prices for all territories")
 	territory := fs.String("territory", "", "Comma-separated territory filter(s); accepts alpha-2, alpha-3, or exact English country names (e.g., US,USA,France)")
+	allowMissing := fs.Bool("allow-missing", false, "Exit 0 with configured=false when the app has no current price")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -79,7 +80,8 @@ func newPricingCurrentCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc pricing current --app "123456789"
   asc pricing current --app "123456789" --territory "US,France"
-  asc pricing current --app "123456789" --all-territories --output table`,
+  asc pricing current --app "123456789" --all-territories --output table
+  asc pricing current --app "123456789" --allow-missing`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -111,7 +113,7 @@ Examples:
 			scheduleResp, err := getAppPriceScheduleWithTimeout(ctx, d, client, resolvedAppID)
 			if err != nil {
 				if isAppPriceScheduleNotConfigured(err) {
-					return reportAppPriceScheduleNotConfigured(d, resolvedAppID, *output.Output, *output.Pretty)
+					return reportAppPriceScheduleNotConfigured(d, resolvedAppID, *allowMissing, *output.Output, *output.Pretty)
 				}
 				return fmt.Errorf("pricing current: get app price schedule: %w", err)
 			}
@@ -124,7 +126,7 @@ Examples:
 			baseTerritoryResp, err := getAppPriceScheduleBaseTerritoryWithTimeout(ctx, d, client, scheduleID)
 			if err != nil {
 				if isAppPriceScheduleNotConfigured(err) {
-					return reportAppPriceScheduleNotConfigured(d, resolvedAppID, *output.Output, *output.Pretty)
+					return reportAppPriceScheduleNotConfigured(d, resolvedAppID, *allowMissing, *output.Output, *output.Pretty)
 				}
 				return fmt.Errorf("pricing current: get base territory: %w", err)
 			}
@@ -146,7 +148,7 @@ Examples:
 			entries, unreadable, values, currencies, err := fetchAppCurrentSchedulePrices(ctx, d, client, scheduleID, needAutomatic)
 			if err != nil {
 				if isAppPriceScheduleNotConfigured(err) {
-					return reportAppPriceScheduleNotConfigured(d, resolvedAppID, *output.Output, *output.Pretty)
+					return reportAppPriceScheduleNotConfigured(d, resolvedAppID, *allowMissing, *output.Output, *output.Pretty)
 				}
 				return fmt.Errorf("pricing current: %w", err)
 			}
@@ -167,7 +169,7 @@ Examples:
 			if err != nil {
 				var noBasePrice noCurrentBasePriceError
 				if errors.As(err, &noBasePrice) {
-					return reportNoCurrentBasePrice(d, resolvedAppID, noBasePrice, *output.Output, *output.Pretty)
+					return reportNoCurrentBasePrice(d, resolvedAppID, noBasePrice, *allowMissing, *output.Output, *output.Pretty)
 				}
 				return fmt.Errorf("pricing current: %w", err)
 			}
@@ -249,9 +251,13 @@ func isAppPriceScheduleNeverCreated(err error) bool {
 // reportAppPriceScheduleNotConfigured prints the configured=false receipt on
 // stdout and the remediation hint on stderr, then returns the expected-negative
 // error so callers can distinguish "not configured yet" from a failed request.
-func reportAppPriceScheduleNotConfigured(d *shared.Deps, appID, format string, pretty bool) error {
+// With allowMissing, the receipt is the whole answer.
+func reportAppPriceScheduleNotConfigured(d *shared.Deps, appID string, allowMissing bool, format string, pretty bool) error {
 	if err := d.PrintOutput(&asc.AppPriceScheduleNotConfiguredResult{AppID: appID, Configured: false}, format, pretty); err != nil {
 		return fmt.Errorf("pricing current: %w", err)
+	}
+	if allowMissing {
+		return nil
 	}
 	safeAppID := asc.SanitizeTerminalText(appID)
 	fmt.Fprintf(d.IO.ErrOut, "App %s has no price schedule configured yet; create it with: %s\n", safeAppID, appPriceScheduleCreateHint(safeAppID, "USA"))
@@ -290,7 +296,7 @@ func (e noCurrentBasePriceError) Error() string {
 // remediation as reportAppPriceScheduleNotConfigured for a schedule that
 // exists but has no current base territory price, so the app cannot be
 // submitted until a price is set.
-func reportNoCurrentBasePrice(d *shared.Deps, appID string, missing noCurrentBasePriceError, format string, pretty bool) error {
+func reportNoCurrentBasePrice(d *shared.Deps, appID string, missing noCurrentBasePriceError, allowMissing bool, format string, pretty bool) error {
 	result := &asc.AppPriceScheduleNotConfiguredResult{
 		AppID:         appID,
 		Configured:    false,
@@ -300,6 +306,9 @@ func reportNoCurrentBasePrice(d *shared.Deps, appID string, missing noCurrentBas
 	}
 	if err := d.PrintOutput(result, format, pretty); err != nil {
 		return fmt.Errorf("pricing current: %w", err)
+	}
+	if allowMissing {
+		return nil
 	}
 	safeAppID := asc.SanitizeTerminalText(appID)
 	safeTerritory := asc.SanitizeTerminalText(missing.BaseTerritory)

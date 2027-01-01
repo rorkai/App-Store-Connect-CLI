@@ -494,7 +494,7 @@ var conflictNextSteps = map[string]string{
 	"asc apps rename":                                          "Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
 	"asc metadata push":                                        metadataConflictNextStep,
 	"asc metadata apply":                                       metadataConflictNextStep,
-	"asc versions delete":                                      "App Store Connect does not delete a version in its current state. Check the state with `asc versions view --version-id VERSION_ID`.",
+	"asc versions delete":                                      "App Store Connect did not delete this version. It may delete only an editable version of a platform that never had a build. To use another version number instead, rename this one while it is editable: `asc versions update --version-id VERSION_ID --version VERSION`.",
 	"asc localizations update":                                 "Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
 	"asc testflight testers add":                               "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc testflight testers invite":                            "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
@@ -530,16 +530,17 @@ var conflictNextSteps = map[string]string{
 	"asc game-center achievements v2 images upload": gameCenterAchievementV2ImageExistsConflictHint,
 }
 
-// nameTakenCode is Apple's 409 code for an app name that an app on another
-// developer account already uses.
 const (
 	duplicateValueCode                             = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"
-	nameTakenCode                                  = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
+	nameTakenCode                                  = shared.AppNameTakenCode
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+	nameTakenBySameAccountCode                     = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT"
+	nameTakenBySameAccountNextStep                 = "Another app in your account already uses this name. Find it with `asc apps list --name NAME`, then retry with a different --name."
 	newLocaleNameTakenCode                         = "STATE_ERROR.DUPLICATE_NAME.DIFFERENT_ACCOUNT"
 	localeNotOfferedNextStep                       = "App Store Connect does not offer this locale. List the accepted codes with `asc localizations supported-locales`."
 	appInfoEditStateNextStep                       = "App Store Connect changes these fields only while the version is editable. Find an editable version with `asc versions list --app APP_ID`, or create the next one with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM`."
 	newLocaleNameTakenNextStep                     = "App Store Connect gives a new locale the app's primary name, and another developer's app already uses that name there. Add the locale with its own name first, using `asc apps rename --app APP_ID --locale LOCALE --name NAME`, then set its texts with `asc localizations update`."
+	metadataNewLocaleNameTakenNextStep             = "App Store Connect gives a new locale the app's primary name, and another developer's app already uses that name there. Add app-info/<locale>.json with a `name` for that locale under --dir and run this command again. If --dir has no app-info folder, add the locale with its name first, using `asc apps rename --app APP_ID --locale LOCALE --name NAME`."
 	metadataConflictNextStep                       = "The failed action's error on stdout names what App Store Connect rejected. Check the states of the app info and version this targets with `asc apps info list --app APP_ID --fields state` and `asc versions view --app APP_ID --version VERSION`, and pass --app-info APP_INFO_ID to target a different app info."
 	metadataNameTakenNextStep                      = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
 	metadataInvalidCharactersNextStep              = "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field in its localization file under --dir and retry."
@@ -554,21 +555,36 @@ const (
 // Apple's 409 codes for an in-app purchase or subscription version that has
 // left its editable state.
 const (
-	subscriptionVersionUnmodifiableCode          = "STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE"
-	subscriptionVersionUnmodifiableNextStep      = "This subscription version can no longer be edited. Check its state with `asc subscriptions versions view --id VERSION_ID` and create a new version with `asc subscriptions versions create --subscription-id SUBSCRIPTION_ID` if needed."
-	iapVersionUnmodifiableCode                   = "STATE_ERROR.IAP_VERSION_UNMODIFIABLE"
-	iapVersionUnmodifiableNextStep               = "This in-app purchase version can no longer be edited. Check its state with `asc iap versions view --version-id VERSION_ID` and create a new version with `asc iap versions create --iap-id IAP_ID` if needed."
-	subscriptionGroupVersionUnmodifiableCode     = "STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE"
-	subscriptionGroupVersionUnmodifiableNextStep = "This subscription group version can no longer be edited. Check its state with `asc subscriptions groups versions view --version-id VERSION_ID` and create a new version with `asc subscriptions groups versions create --group-id GROUP_ID` if needed."
+	subscriptionVersionUnmodifiableCode      = "STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE"
+	iapVersionUnmodifiableCode               = "STATE_ERROR.IAP_VERSION_UNMODIFIABLE"
+	subscriptionGroupVersionUnmodifiableCode = "STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE"
 )
+
+var (
+	subscriptionVersionUnmodifiableNextStep      = versionUnmodifiableNextStep("subscription", "asc subscriptions versions", "--subscription-id SUBSCRIPTION_ID", "subscriptionVersion", "It may become editable once that item is removed.")
+	iapVersionUnmodifiableNextStep               = versionUnmodifiableNextStep("in-app purchase", "asc iap versions", "--iap-id IAP_ID", "inAppPurchaseVersion", "Match the version by Item ID, remove that item by its own ID with `asc review items remove --id ID --confirm`, edit the version, then add it again.")
+	subscriptionGroupVersionUnmodifiableNextStep = versionUnmodifiableNextStep("subscription group", "asc subscriptions groups versions", "--group-id GROUP_ID", "subscriptionGroupVersion", "It may become editable once that item is removed.")
+)
+
+// versionUnmodifiableNextStep covers every state, because Apple's code does not
+// say which one the version is in. A product has one version in progress at a
+// time, so creating another is right only when none is. That removing the review
+// item unlocks the version is proven for in-app purchases only.
+func versionUnmodifiableNextStep(product, versions, owner, item, removeItem string) string {
+	return "This " + product + " version can no longer be edited. List all versions with `" + versions + " list " + owner + " --paginate` and go by their state. " +
+		"PREPARE_FOR_SUBMISSION: edit that version. " +
+		"READY_FOR_REVIEW: it is in a review submission; find it with `asc review submissions-list --app APP_ID --paginate` and `asc review items list --submission SUBMISSION_ID --include " + item + " --paginate`. " + removeItem + " " +
+		"WAITING_FOR_REVIEW or IN_REVIEW: wait for the review. " +
+		"If none is in progress, create the next version with `" + versions + " create " + owner + "`."
+}
 
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.
 var conflictCodeNextSteps = map[string]map[string]string{
 	"asc iap offer-codes create":                  {duplicateValueCode: "Another offer in the app already uses this name. Pass a different --name; `asc iap offer-codes list --iap-id IAP_ID` lists the names of one in-app purchase."},
 	"asc subscriptions offers offer-codes create": {duplicateValueCode: "Another offer already uses this name. Pass a different --name; `asc subscriptions offers offer-codes list --subscription-id SUB_ID` lists the names of one subscription."},
-	"asc apps rename":                             {nameTakenCode: nameTakenNextStep},
-	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep},
+	"asc apps rename":                             {nameTakenCode: nameTakenNextStep, nameTakenBySameAccountCode: nameTakenBySameAccountNextStep},
+	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep, nameTakenBySameAccountCode: nameTakenBySameAccountNextStep},
 	"asc apps info edit": {
 		newLocaleNameTakenCode: newLocaleNameTakenNextStep,
 		duplicateValueCode:     "The version got this locale in the meantime. Check it with `asc localizations list --version VERSION_ID`, then retry.",
@@ -585,7 +601,8 @@ var conflictCodeNextSteps = map[string]map[string]string{
 		duplicateValueCode:     "Check which locales the version already has with `asc localizations list --version VERSION_ID`, and change an existing one with `asc localizations update`.",
 	},
 	"asc localizations update": {
-		nameTakenCode: nameTakenNextStep,
+		nameTakenCode:              nameTakenNextStep,
+		nameTakenBySameAccountCode: nameTakenBySameAccountNextStep,
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field and retry.",
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_LONG":           "Shorten the rejected localization field before retrying. Check its character limit for the selected locale.",
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_SHORT":          "Expand the rejected localization field before retrying. To remove a value, check asc localizations update --help for a supported --clear-* flag.",
@@ -594,8 +611,8 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc signing fetch": {
 		"ENTITY_ERROR": certificateLimitNextStep + " To keep using a certificate whose private key you hold, rerun without --create-missing-certificate or with a smaller --minimum-validity-days.",
 	},
-	"asc metadata push":  {nameTakenCode: metadataNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
-	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
+	"asc metadata push":  {nameTakenCode: metadataNameTakenNextStep, newLocaleNameTakenCode: metadataNewLocaleNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
+	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep, newLocaleNameTakenCode: metadataNewLocaleNameTakenNextStep + " With --review-dir, make and approve a new plan before you apply it.", "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
 	"asc iap review-screenshots create": {
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},
@@ -897,7 +914,7 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 		switch path {
 		case "asc testflight crashes list", "asc testflight feedback list":
 			if strings.Contains(entry.Detail, "Too many filters for this type. Only 1 supported.") {
-				return "Use one value for the rejected filter. For --app-platform and --device-platform, pass one platform each and run separate requests for additional platforms."
+				return "Use one value for each filter, and run a separate request for each further value. --device-model and --os-version accept several."
 			}
 		case "asc analytics sales":
 			return "Verify --vendor, --type, --subtype, --frequency, and --date match an available App Store Connect sales report. If --type is INSTALLS, Apple stopped generating new INSTALLS reports on November 4, 2026."

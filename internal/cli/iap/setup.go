@@ -32,28 +32,30 @@ const (
 )
 
 type iapSetupOptions struct {
-	AppID            string
-	Type             string
-	ReferenceName    string
-	ProductID        string
-	FamilySharable   bool
-	ReviewNote       string
-	Locale           string
-	DisplayName      string
-	Description      string
-	DescriptionGiven bool
-	BaseTerritory    string
-	PricePointID     string
-	Tier             int
-	Price            string
-	StartDate        string
-	RefreshTierCache bool
-	NoVerify         bool
+	AppID               string
+	Type                string
+	ReferenceName       string
+	ProductID           string
+	FamilySharable      bool
+	FamilySharableGiven bool
+	ReviewNote          string
+	Locale              string
+	DisplayName         string
+	Description         string
+	DescriptionGiven    bool
+	BaseTerritory       string
+	PricePointID        string
+	Tier                int
+	Price               string
+	StartDate           string
+	RefreshTierCache    bool
+	NoVerify            bool
 
 	Territories               []string
 	AllTerritories            bool
 	ExcludedTerritories       []string
 	AvailableInNewTerritories bool
+	AvailableInNewGiven       bool
 	ReviewScreenshot          *iapSetupReviewScreenshot
 }
 
@@ -276,26 +278,28 @@ Examples:
 			}
 
 			opts := iapSetupOptions{
-				AppID:            d.ResolveAppID(*appID),
-				ReferenceName:    referenceNameValue,
-				ProductID:        strings.TrimSpace(*productID),
-				FamilySharable:   *familySharable,
-				ReviewNote:       strings.TrimSpace(*reviewNote),
-				Locale:           strings.TrimSpace(*locale),
-				DisplayName:      displayNameValue,
-				Description:      strings.TrimSpace(*description),
-				DescriptionGiven: shared.FlagProvided(fs, "description"),
-				BaseTerritory:    baseTerritoryValue,
-				PricePointID:     strings.TrimSpace(*pricePointID),
-				Tier:             *tier,
-				Price:            strings.TrimSpace(*price),
-				RefreshTierCache: *refresh,
-				NoVerify:         *noVerify,
+				AppID:               d.ResolveAppID(*appID),
+				ReferenceName:       referenceNameValue,
+				ProductID:           strings.TrimSpace(*productID),
+				FamilySharable:      *familySharable,
+				FamilySharableGiven: shared.FlagProvided(fs, "family-sharable"),
+				ReviewNote:          strings.TrimSpace(*reviewNote),
+				Locale:              strings.TrimSpace(*locale),
+				DisplayName:         displayNameValue,
+				Description:         strings.TrimSpace(*description),
+				DescriptionGiven:    shared.FlagProvided(fs, "description"),
+				BaseTerritory:       baseTerritoryValue,
+				PricePointID:        strings.TrimSpace(*pricePointID),
+				Tier:                *tier,
+				Price:               strings.TrimSpace(*price),
+				RefreshTierCache:    *refresh,
+				NoVerify:            *noVerify,
 
 				Territories:               territoryValues,
 				AllTerritories:            *allTerritories,
 				ExcludedTerritories:       excludedTerritories,
 				AvailableInNewTerritories: *availableInNewTerritories,
+				AvailableInNewGiven:       shared.FlagProvided(fs, "available-in-new-territories"),
 			}
 
 			if opts.AppID == "" {
@@ -552,6 +556,9 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			Status: "completed",
 			ID:     result.LocalizationID,
 		})
+		if opts.Description == "" {
+			fmt.Fprintf(d.IO.ErrOut, "Warning: the %s localization has no description, so the in-app purchase is not ready for review. Add one with `asc iap versions localizations update --localization-id %s --description TEXT`.\n", shared.SanitizeTerminal(opts.Locale), shared.SanitizeTerminal(result.LocalizationID))
+		}
 	}
 
 	hasPricing := opts.hasPricing(opts.StartDate)
@@ -668,6 +675,7 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			return failIAPSetupStep(result, iapSetupStepSetAvailability, err, "failed to set availability")
 		}
 		result.AvailabilityID = strings.TrimSpace(availabilityResp.Data.ID)
+		opts.AvailableInNewGiven = true // The create sent it, so the readback has to match.
 		result.Steps = append(result.Steps, iapSetupStepResult{
 			Name:   iapSetupStepSetAvailability,
 			Status: "completed",
@@ -933,7 +941,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 		if availabilityID == "" {
 			return failIAPSetupVerification(verification, fmt.Errorf("created availability readback returned empty id"))
 		}
-		if availabilityResp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
+		if opts.AvailableInNewGiven && availabilityResp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
 			return failIAPSetupVerification(verification, fmt.Errorf("available-in-new-territories mismatch"))
 		}
 		territoriesCtx, territoriesCancel := d.Timeout(ctx)
@@ -1164,6 +1172,14 @@ func resolveExpectedIAPSetupVerificationPrice(ctx context.Context, d *shared.Dep
 		}
 	}
 
+	freeID, found, err := shared.FindFreeIAPPricePoint(ctx, client, iapID, opts.BaseTerritory)
+	if err != nil {
+		return "", fmt.Errorf("read price points for verification: %w", err)
+	}
+	if found && freeID == strings.TrimSpace(resolvedPricePointID) {
+		return "0", nil
+	}
+
 	return "", fmt.Errorf("price point %q not found in %s during verification", resolvedPricePointID, opts.BaseTerritory)
 }
 
@@ -1307,8 +1323,8 @@ func validateExistingIAPSetupProduct(iap asc.Resource[asc.InAppPurchaseV2Attribu
 	if opts.ReviewNote != "" && strings.TrimSpace(attrs.ReviewNote) != opts.ReviewNote {
 		return newIAPSetupConflictError("existing in-app purchase %q has a different review note; update it with `asc iap update --id %s --review-note` or choose a different product ID", id, id)
 	}
-	if attrs.FamilySharable && !opts.FamilySharable {
-		return newIAPSetupConflictError("existing in-app purchase %q has Family Sharing enabled, which cannot be undone; pass --family-sharable or choose a different product ID", id)
+	if attrs.FamilySharable && opts.FamilySharableGiven && !opts.FamilySharable {
+		return newIAPSetupConflictError("existing in-app purchase %q has Family Sharing enabled, which cannot be undone; leave out --family-sharable=false or choose a different product ID", id)
 	}
 	if !attrs.FamilySharable && opts.FamilySharable {
 		return newIAPSetupConflictError("existing in-app purchase %q does not have Family Sharing enabled; enable it with `asc iap update --id %s --family-sharable` or choose a different product ID", id, id)
@@ -1378,10 +1394,8 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 					selection += " --exclude-territories " + strings.Join(opts.ExcludedTerritories, ",")
 				}
 			}
-			if opts.AvailableInNewTerritories {
-				selection += " --available-in-new-territories"
-			} else {
-				selection += " --available-in-new-territories=false"
+			if opts.AvailableInNewGiven {
+				selection += fmt.Sprintf(" --available-in-new-territories=%t", opts.AvailableInNewTerritories)
 			}
 			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set %s %s` or choose a different product ID", iapID, iapSetupSelectorArgs(opts.AppID, opts.ProductID), selection)
 		}
@@ -1432,8 +1446,15 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 		return opts.PricePointID, nil
 	}
 	pricePointCtx, pricePointCancel := d.Timeout(ctx)
+	defer pricePointCancel()
+	if !isForeign && opts.Tier == 0 {
+		pricePointID, err := d.ResolveIAPPricePointByPrice(pricePointCtx, client, iapID, opts.BaseTerritory, opts.Price, opts.RefreshTierCache)
+		if shared.IsValidationError(err) {
+			err = withIAPSetupPricePointHint(err, opts.AppID, opts.ProductID, opts.BaseTerritory, opts.Price)
+		}
+		return pricePointID, err
+	}
 	tiers, err := d.ResolveIAPTiers(pricePointCtx, client, iapID, opts.BaseTerritory, opts.RefreshTierCache)
-	pricePointCancel()
 	if err != nil {
 		return "", err
 	}
@@ -1443,14 +1464,7 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 			"List this in-app purchase's price points with asc iap pricing price-points list --app APP_ID --iap-id PRODUCT_ID --territory TERRITORY.",
 		)
 	}
-	if opts.Tier > 0 {
-		return shared.ResolvePricePointByTier(tiers, opts.Tier)
-	}
-	pricePointID, err := shared.ResolvePricePointByPrice(tiers, opts.Price)
-	if err != nil {
-		return "", withIAPSetupPricePointHint(err, opts.AppID, opts.ProductID, opts.BaseTerritory, opts.Price)
-	}
-	return pricePointID, nil
+	return shared.ResolvePricePointByTier(tiers, opts.Tier)
 }
 
 func withIAPSetupPricePointHint(err error, appID, productID, territory, price string) error {
@@ -1582,7 +1596,7 @@ func findExistingIAPSetupAvailability(ctx context.Context, client *asc.Client, i
 	if availabilityID == "" {
 		return "", false, nil
 	}
-	if resp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
+	if opts.AvailableInNewGiven && resp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
 		return availabilityID, false, nil
 	}
 	actual, _, err := fetchIAPSetupAvailabilityTerritories(ctx, client, availabilityID)

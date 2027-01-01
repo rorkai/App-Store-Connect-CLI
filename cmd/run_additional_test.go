@@ -1608,6 +1608,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"Omit --app", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
 		},
 		{
+			name: "several unknown flags",
+			args: []string{"versions", "list", "--foo", "DO_NOT_PRINT", "--limit", "5", "--bar=DO_NOT_PRINT", "--foo", "x", "--profile", "work"},
+			text: []string{"unknown flag `--foo` for `asc versions list`; also unknown: `--bar`\n"},
+		},
+		{
 			name: "screenshots validate version localization",
 			args: []string{"screenshots", "validate", "--version-localization", "DO_NOT_PRINT"},
 			want: []string{"Omit --version-localization", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE", "asc screenshots list --app APP_ID --version VERSION"},
@@ -1868,16 +1873,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "pricing availability create availability",
 			args: []string{"pricing", "availability", "create", "--app", "123456789", "--availability", "DO_NOT_PRINT"},
 			want: []string{"--available", "asc pricing availability edit --app APP_ID --territory TERRITORY --available true"},
-		},
-		{
-			name: "pricing schedule manual prices app",
-			args: []string{"pricing", "schedule", "manual-prices", "--app", "DO_NOT_PRINT"},
-			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule manual-prices --schedule SCHEDULE_ID"},
-		},
-		{
-			name: "pricing schedule automatic prices app",
-			args: []string{"pricing", "schedule", "automatic-prices", "--app", "DO_NOT_PRINT"},
-			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule automatic-prices --schedule SCHEDULE_ID"},
 		},
 		{
 			name: "subscriptions offer-codes custom-codes list subscription id",

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
@@ -697,6 +698,7 @@ func TestPrintOutputTruncationWarning(t *testing.T) {
 	const nextURL = "https://api.appstoreconnect.apple.com/v1/apps?cursor=abc"
 	for _, tt := range []struct {
 		name       string
+		args       []string
 		data       any
 		wantStderr string
 		wantStdout []string
@@ -717,6 +719,28 @@ func TestPrintOutputTruncationWarning(t *testing.T) {
 			data:       &rawOnlyPage{links: asc.Links{Next: nextURL}, data: json.RawMessage(`[{"id":"a"}]`)},
 			wantStderr: "Warning: more pages exist (use --paginate or --next where supported)\n",
 		},
+		{
+			name: "typed limit reached",
+			args: []string{"--limit", "2"},
+			data: makeTruncatedTestPage(2, nextURL, `{"paging":{"total":7,"limit":2}}`),
+		},
+		{
+			name:       "fewer rows than the typed limit",
+			args:       []string{"--limit", "5"},
+			data:       makeTruncatedTestPage(2, nextURL, `{"paging":{"total":7,"limit":5}}`),
+			wantStderr: "Warning: showing 2 of 7 results; more pages exist (use --paginate or --next where supported)\n",
+		},
+		{
+			name:       "empty filtered page without a limit",
+			data:       makeTruncatedTestPage(0, nextURL, ""),
+			wantStderr: "Warning: showing 0 results; more pages exist (use --paginate or --next where supported)\n",
+		},
+		{
+			name:       "typed maximum",
+			args:       []string{"--limit", "200"},
+			data:       makeTruncatedTestPage(200, nextURL, `{"paging":{"total":201,"limit":200}}`),
+			wantStderr: "Warning: showing 200 of 201 results; more pages exist (use --paginate or --next where supported)\n",
+		},
 		// PaginateAll erases links.next on aggregated results, so this models a
 		// fully paginated response.
 		{name: "no next link", data: makeTruncatedTestPage(4, "", `{"paging":{"total":4,"limit":200}}`)},
@@ -725,8 +749,15 @@ func TestPrintOutputTruncationWarning(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			stdout, stderr := captureOutput(t, func() {
-				if err := DefaultDeps().PrintOutput(tt.data, "json", false); err != nil {
-					t.Errorf("PrintOutput() error = %v", err)
+				d := DefaultDeps()
+				fs := flag.NewFlagSet("list", flag.ContinueOnError)
+				fs.Int("limit", 0, "")
+				command := &ffcli.Command{Name: "list", FlagSet: fs, Exec: func(context.Context, []string) error {
+					return d.PrintOutput(tt.data, "json", false)
+				}}
+				WrapCommandOutputValidation(command, d)
+				if err := command.ParseAndRun(context.Background(), tt.args); err != nil {
+					t.Errorf("list error = %v", err)
 				}
 			})
 

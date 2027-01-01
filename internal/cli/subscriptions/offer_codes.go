@@ -32,7 +32,7 @@ Examples:
   asc subscriptions offers offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --redeem-url --app "APP_ID"
   asc subscriptions offers offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --output "./offer-codes.csv" --format csv`,
 	},
-		newSubscriptionsOfferCodesListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsOfferCodesListCommand(d)),
 		newSubscriptionsOfferCodesGetCommand(d),
 		newSubscriptionsOfferCodesCreateCommand(d),
 		newSubscriptionsOfferCodesUpdateCommand(d),
@@ -89,7 +89,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}

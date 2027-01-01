@@ -243,8 +243,9 @@ Examples:
 }
 
 func preparePerformanceDownloadReader(reader io.Reader, decompress bool) (io.Reader, bool, error) {
-	if !decompress {
-		return reader, false, nil
+	reader, err := shared.RequireReportBody(reader)
+	if err != nil || !decompress {
+		return reader, false, err
 	}
 
 	buffered := bufio.NewReader(reader)

@@ -34,6 +34,49 @@ func testNotesSaveResultRows(result *TestNotesSaveResult) ([]string, [][]string)
 	}}
 }
 
+// Actions reported for each language of a What to Test notes copy.
+const (
+	TestNotesCopyActionWouldSave    = "would-save"
+	TestNotesCopyActionWouldReplace = "would-replace"
+	TestNotesCopyActionSaved        = "saved"
+	TestNotesCopyActionReplaced     = "replaced"
+	TestNotesCopyActionFailed       = "failed"
+	// TestNotesCopyActionUnconfirmed reports notes that were sent without a
+	// confirming answer.
+	TestNotesCopyActionUnconfirmed = "unconfirmed"
+	// TestNotesCopyActionKept reports that the build has other notes, which
+	// stay. TestNotesCopyActionUnchanged reports that it has the same ones.
+	TestNotesCopyActionKept      = "kept"
+	TestNotesCopyActionUnchanged = "unchanged"
+)
+
+// TestNotesCopyResult reports What to Test notes copied from one build to
+// another.
+type TestNotesCopyResult struct {
+	SourceBuildID string                `json:"sourceBuildId"`
+	BuildID       string                `json:"buildId"`
+	DryRun        bool                  `json:"dryRun"`
+	Locales       []TestNotesCopyLocale `json:"locales"`
+}
+
+// TestNotesCopyLocale is one language of a TestNotesCopyResult. WhatsNew is the
+// source build's text, and ExistingWhatsNew the different text that the target
+// build had.
+type TestNotesCopyLocale struct {
+	Locale           string `json:"locale"`
+	Action           string `json:"action"`
+	WhatsNew         string `json:"whatsNew"`
+	ExistingWhatsNew string `json:"existingWhatsNew,omitempty"`
+}
+
+func testNotesCopyResultRows(result *TestNotesCopyResult) ([]string, [][]string) {
+	rows := make([][]string, 0, len(result.Locales))
+	for _, item := range result.Locales {
+		rows = append(rows, []string{result.SourceBuildID, result.BuildID, item.Locale, item.Action, item.WhatsNew, item.ExistingWhatsNew})
+	}
+	return []string{"Source Build ID", "Build ID", "Locale", "Action", "Notes", "Existing Notes"}, rows
+}
+
 // TestFlightNotificationRecovery reports an unresolved notification outcome.
 type TestFlightNotificationRecovery struct {
 	BuildID string `json:"buildId"`

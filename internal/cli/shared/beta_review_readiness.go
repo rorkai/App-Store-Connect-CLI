@@ -86,10 +86,22 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 	if explanation == "" {
 		explanation, hint = describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
 	}
-	if explanation == "" {
-		return submitErr
+	explained := submitErr
+	if explanation != "" {
+		explained = WithJSONRecoveryHint(betaReviewSubmissionExplainedError{err: submitErr, explanation: explanation}, hint)
 	}
-	return WithJSONRecoveryHint(betaReviewSubmissionExplainedError{err: submitErr, explanation: explanation}, hint)
+	if isAnotherBuildInBetaReview(apiErr) {
+		return WithDiagnostic(explained, DiagnosticStateNotReady, "")
+	}
+	return explained
+}
+
+// isAnotherBuildInBetaReview reports whether Apple refused a submission only
+// until the review of another build of the same version is finished.
+func isAnotherBuildInBetaReview(apiErr *asc.APIError) bool {
+	return slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
+		return strings.EqualFold(strings.TrimSpace(code), "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW")
+	})
 }
 
 const (
@@ -97,14 +109,14 @@ const (
 
 	expireOtherBuildInBetaReviewJSONHint JSONHint = "Only if nobody needs the other build any more, you can expire it: asc builds expire --build-id OTHER_BUILD_ID --confirm. This is permanent, and testers of that build lose it. Apple does not document that this unblocks the submission."
 
-	anotherBuildInBetaReviewJSONHint JSONHint = "Another build of the same version is already waiting for or in beta app review. " + betaReviewNoWithdrawal + " Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm. " + expireOtherBuildInBetaReviewJSONHint
+	anotherBuildInBetaReviewJSONHint JSONHint = "Another build of the same version is already waiting for or in beta app review. " + betaReviewNoWithdrawal + " Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm, or add --wait to let asc wait for that review. " + expireOtherBuildInBetaReviewJSONHint
 
 	betaReviewSubmissionLimit = "Apple accepts at most six builds for TestFlight App Review within 24 hours, and this limit is reached. Uploading again or editing TestFlight information does not help."
 
 	betaReviewSubmissionLimitJSONHint JSONHint = betaReviewSubmissionLimit + " Wait until the oldest of those submissions is more than 24 hours old, then run asc testflight review submit --build-id BUILD_ID --confirm. See the submissions with asc testflight review submissions list --app APP_ID --paginate."
 
 	// RejectedBetaBuildNextStep says how to replace a build TestFlight App Review rejected.
-	RejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build"
+	RejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review (they may also be in asc web review threads --app APP_ID, whose threads asc web review show --app APP_ID --thread-id THREAD_ID --plain-text prints), fix the cause, upload a new build with a higher build number, and submit that build"
 
 	existingBetaReviewSubmissionJSONHint JSONHint = "The build already has a beta app review submission, so there is nothing to submit again. Check it with asc testflight review submissions list --build-id BUILD_ID."
 
@@ -162,9 +174,7 @@ func describeExistingBetaReviewSubmission(ctx context.Context, client buildBetaR
 // Apple refused with ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW: another
 // build of the same version whose beta app review is still open.
 func describeAnotherBuildInBetaReview(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, apiErr *asc.APIError) (string, JSONHint) {
-	if !slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
-		return strings.EqualFold(strings.TrimSpace(code), "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW")
-	}) {
+	if !isAnotherBuildInBetaReview(apiErr) {
 		return "", ""
 	}
 	other, err := FindOtherBuildInBetaReview(ctx, client, buildID)
@@ -175,7 +185,7 @@ func describeAnotherBuildInBetaReview(ctx context.Context, client buildBetaRevie
 		"This submission is blocked: %s.\n"+
 			betaReviewNoWithdrawal+"\n"+
 			"Check its review state with: asc testflight review submissions list --build-id %q\n"+
-			"Once it is reviewed, run again: asc testflight review submit --build-id %q --confirm\n%s",
+			"Once it is reviewed, run again: asc testflight review submit --build-id %q --confirm (add --wait to let asc wait for that review)\n%s",
 		SanitizeTerminal(OtherBuildInBetaReviewSummary(*other)), strings.TrimSpace(other.ID), buildID, ExpireOtherBuildInBetaReviewAdvice(other.ID),
 	), anotherBuildInBetaReviewJSONHint
 }
@@ -247,17 +257,23 @@ func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSu
 	var missing, fixes []string
 	var hint JSONHint = "App Store Connect needs more TestFlight information before external testing."
 	missing, fixes = appendMissingBetaLocalizationInfo(missing, fixes, appID, primaryLocale, localizations.Data)
+	if IsMissingBetaAppDescription(apiErr) && !slices.Contains(missing, "beta app description") {
+		missing, fixes = appendBlankBetaDescription(missing, fixes, primaryLocale, localizations.Data)
+	}
 	if len(localizations.Data) == 0 {
 		hint += betaLocalizationCreateJSONHint
 	} else if len(missing) > 0 {
 		hint += betaLocalizationUpdateJSONHint
-		if slices.Contains(missing, "beta app description") {
+		if slices.ContainsFunc(missing, func(item string) bool { return strings.HasPrefix(item, "beta app description") }) {
 			hint += " --description DESCRIPTION"
 		}
 		if slices.Contains(missing, "feedback email") {
 			hint += " --feedback-email EMAIL"
 		}
 		hint += "."
+	}
+	if slices.ContainsFunc(missing, func(item string) bool { return strings.HasPrefix(item, "beta app description in ") }) {
+		hint += " Take the localization of the app's primaryLocale (asc apps view --id APP_ID --output json) when its description is blank, and otherwise each localization with a blank one."
 	}
 	before := len(missing)
 	if missing, fixes = appendMissingPrimaryBetaLocalization(missing, fixes, appID, primaryLocale, localizations.Data); len(missing) > before {
@@ -356,6 +372,28 @@ func appendMissingBetaLocalizationInfo(missing, fixes []string, appID, locale st
 	return missing, fixes
 }
 
+// appendBlankBetaDescription names the localizations without a description for
+// Apple's refusal of an app that has one in another locale: the primary
+// locale's when it is blank, otherwise every blank one.
+func appendBlankBetaDescription(missing, fixes []string, primaryLocale string, localizations []asc.Resource[asc.BetaAppLocalizationAttributes]) ([]string, []string) {
+	var blank []asc.Resource[asc.BetaAppLocalizationAttributes]
+	for _, localization := range localizations {
+		if strings.TrimSpace(localization.Attributes.Description) != "" {
+			continue
+		}
+		if primaryLocale != "" && strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), primaryLocale) {
+			blank = []asc.Resource[asc.BetaAppLocalizationAttributes]{localization}
+			break
+		}
+		blank = append(blank, localization)
+	}
+	for _, localization := range blank {
+		missing = append(missing, "beta app description in "+SanitizeTerminal(localization.Attributes.Locale))
+		fixes = append(fixes, fmt.Sprintf(`asc testflight app-localizations update --id %q --description "DESCRIPTION"`, localization.ID))
+	}
+	return missing, fixes
+}
+
 // appendMissingPrimaryBetaLocalization names the beta app localization in the
 // app's primary locale when the app only has others, which Apple refuses.
 func appendMissingPrimaryBetaLocalization(missing, fixes []string, appID, primaryLocale string, localizations []asc.Resource[asc.BetaAppLocalizationAttributes]) ([]string, []string) {
@@ -434,8 +472,11 @@ func CheckBuildAppOwnership(ctx context.Context, client betaReviewReadinessClien
 	if err != nil {
 		return "", fmt.Errorf("read build app: %w", err)
 	}
-	if app == nil || app.Data.Type != "apps" || app.Data.ID != appID {
+	if app == nil || app.Data.Type != "apps" || app.Data.ID == "" {
 		return "", fmt.Errorf("build %s does not belong to app %s", buildID, appID)
+	}
+	if app.Data.ID != appID {
+		return "", fmt.Errorf("build %s does not belong to app %s; pass --app %s to use the app that owns it", buildID, appID, app.Data.ID)
 	}
 	return strings.TrimSpace(app.Data.Attributes.PrimaryLocale), nil
 }

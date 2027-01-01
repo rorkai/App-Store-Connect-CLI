@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -298,5 +299,15 @@ Set it with:
 Then run again: asc testflight review submit --build-id "build-1" --confirm`
 	if runErr == nil || runErr.Error() != want {
 		t.Fatalf("error =\n%v\nwant\n%s", runErr, want)
+	}
+}
+
+func TestBuildsAddGroupsConfirmWithoutSubmitSaysHowToGoOnInJSON(t *testing.T) {
+	for flag, want := range map[string]string{"--dry-run=false": "or add --submit", "--dry-run": "a --dry-run needs none"} {
+		_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "--error-format", "json",
+			"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--confirm", flag)
+		if code != cmd.ExitUsage || !strings.Contains(stderr, `"hint":"Leave out --confirm`) || !strings.Contains(stderr, want) {
+			t.Errorf("%s: exit=%d stderr=%s", flag, code, stderr)
+		}
 	}
 }

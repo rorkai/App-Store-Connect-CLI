@@ -413,14 +413,13 @@ asc iap review-screenshots update \
   --screenshot-id "SCREENSHOT_ID" \
   --file "./replacement.png"
 
-# A completed screenshot cannot be replaced by update. Delete it explicitly,
-# then create the replacement (the delete command requires --confirm).
-asc iap review-screenshots delete \
-  --screenshot-id "SCREENSHOT_ID" \
-  --confirm
+# A completed screenshot cannot be replaced by update. Create checks the file,
+# deletes the existing screenshot when it differs, and uploads the file.
 asc iap review-screenshots create \
   --iap-id "IAP_ID" \
-  --file "./replacement.png"
+  --file "./replacement.png" \
+  --replace \
+  --confirm
 
 # Finalize an upload reservation with the API-supported PATCH attributes
 asc iap review-screenshots update \
@@ -442,6 +441,9 @@ Control which territories can purchase your in-app purchases.
 
 ```bash
 asc iap pricing availability view --iap-id "IAP_ID"
+
+# Exit 0 with "configured": false when nothing is set yet
+asc iap pricing availability view --iap-id "IAP_ID" --allow-missing
 ```
 
 ### Set Availability

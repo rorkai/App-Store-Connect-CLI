@@ -32,7 +32,7 @@ Examples:
   asc subscriptions pricing plan-availability available-territories --plan-availability-id "PLAN_AVAILABILITY_ID" --paginate
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "United States,Canada" --confirm`,
 	},
-		newSubscriptionsPricingPlanAvailabilityShowCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPricingPlanAvailabilityShowCommand(d)),
 		newSubscriptionsPricingPlanAvailabilityAvailableTerritoriesCommand(d),
 		newSubscriptionsPricingPlanAvailabilitySetCommand(d),
 	)
@@ -75,7 +75,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing plan-availability show: %w", err)
 			}
-			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+			id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
 			}
@@ -127,6 +127,7 @@ Examples:
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"limit"},
+		NotFoundHint:         "--plan-availability-id takes a plan availability ID, not a subscription ID. Find it with asc subscriptions pricing plan-availability show --subscription-id SUB_ID --output json and use a data[].id.",
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetSubscriptionPlanAvailabilityAvailableTerritories(ctx, id,
 				asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](limit),

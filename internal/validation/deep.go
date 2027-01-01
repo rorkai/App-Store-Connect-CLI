@@ -56,6 +56,7 @@ func ApplyDeepValidation(report Report, deep DeepReport, findings []CheckResult)
 	deep.Summary = SummarizeDeepChecks(deep.Checks)
 	report.Checks = checks
 	report.Summary = summarize(checks, report.Strict)
+	report.Valid = report.Summary.Blocking == 0
 	report.Remediation = BuildRemediation(checks, report.Strict)
 	report.Deep = &deep
 	return report

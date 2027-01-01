@@ -150,6 +150,9 @@ func TestOfferListCommandsShowTargetSubscriptionPlanType(t *testing.T) {
 				if test.wantFields != "" {
 					query = append(query, "fields[winBackOffers]="+test.wantFields)
 				}
+				if test.name == "introductory" && format == "table" {
+					query = append(query, "include=territory")
+				}
 				reg := asctest.NewRegistry(t)
 				reg.Install()
 				reg.Register(asctest.GET(test.path, query...),

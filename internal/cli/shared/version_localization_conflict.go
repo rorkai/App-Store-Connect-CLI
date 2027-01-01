@@ -32,6 +32,17 @@ func IsLocalizationStateConflict(err error) bool {
 	return strings.HasPrefix(apiErr.Code, "STATE_ERROR") || strings.Contains(apiErr.Code, "INVALID_STATE")
 }
 
+// AppNameTakenCode is Apple's 409 code for an app name that an app on another
+// developer account already uses.
+const AppNameTakenCode = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
+
+// IsAppNameTaken reports whether App Store Connect refused an app info
+// localization write because another account's app uses the name.
+func IsAppNameTaken(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	return ok && apiErr != nil && slices.Contains(apiErr.AllCodes, AppNameTakenCode)
+}
+
 // LocalizationVersion is an App Store version as a version-localization
 // conflict explanation names it.
 type LocalizationVersion struct {

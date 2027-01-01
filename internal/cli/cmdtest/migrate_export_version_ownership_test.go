@@ -23,7 +23,7 @@ func TestMigrateExportRejectsVersionOwnedByAnotherAppBeforeOutput(t *testing.T) 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
 	reg.Register(asctest.GET("/v1/appStoreVersions/VERSION_B", "include=app"),
-		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_B","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_B"}}}}}`))
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_B","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"200000002"}}}}}`))
 
 	rootCmd := RootCommand("1.2.3")
 	rootCmd.FlagSet.SetOutput(io.Discard)
@@ -32,7 +32,7 @@ func TestMigrateExportRejectsVersionOwnedByAnotherAppBeforeOutput(t *testing.T) 
 	captureOutput(t, func() {
 		if err := rootCmd.Parse([]string{
 			"migrate", "export",
-			"--app", "APP_A",
+			"--app", "100000001",
 			"--version-id", "VERSION_B",
 			"--output-dir", outputDir,
 		}); err != nil {

@@ -57,7 +57,11 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 
 	versionValue := strings.TrimSpace(opts.Version)
 	if versionValue == "" {
-		return PushPlanResult{}, nil, metadataRequiredInputError(d, "--version", "--version is required. Pass the App Store version string, for example --version 1.2.3. If you have version localizations, match the folder under version/ in --dir.")
+		message := "--version is required. Pass the App Store version string, for example --version 1.2.3. If you have version localizations, match the folder under version/ in --dir."
+		if versions := localMetadataVersions(opts.Dir); versions != "" {
+			message = "--version is required. The files in --dir are for " + versions + "; pass the App Store version to change with --version."
+		}
+		return PushPlanResult{}, nil, metadataRequiredInputError(d, "--version", message)
 	}
 
 	dirValue := strings.TrimSpace(opts.Dir)
@@ -327,7 +331,8 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 					}
 				}
 			}
-			if err := rejectReplacedMetadataSetting(scope, localSettings[i], plan.changed); err != nil {
+			plan, err = dropReplacedMetadataSetting(d, plan)
+			if err != nil {
 				return PushPlanResult{}, warnings, d.InvalidUsageErrorf("%s: invalid %s: %v", errorPrefix, scope.fileName, err)
 			}
 			if scope.validate != nil {
@@ -491,6 +496,27 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		return result, warnings, fmt.Errorf("%s: %w", errorPrefix, applyErr)
 	}
 	return result, warnings, nil
+}
+
+// localMetadataVersions names the version folders below dir, or "".
+func localMetadataVersions(dir string) string {
+	if strings.TrimSpace(dir) == "" {
+		return ""
+	}
+	entries, _ := ReadMetadataDir(strings.TrimSpace(dir), versionDirName)
+	var versions []string
+	for _, entry := range entries {
+		if _, err := ReadMetadataDir(strings.TrimSpace(dir), versionDirName, entry.Name()); err == nil {
+			versions = append(versions, shared.SanitizeTerminal(entry.Name()))
+		}
+	}
+	switch len(versions) {
+	case 0:
+		return ""
+	case 1:
+		return "version " + versions[0]
+	}
+	return "versions " + strings.Join(versions, ", ")
 }
 
 // validateVersionClearOnlyLocales prevents a promotional-text clear from

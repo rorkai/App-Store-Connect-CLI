@@ -781,7 +781,8 @@ func TestWebReviewSubscriptionPartialStateRecovery(t *testing.T) {
 
 func TestCollectReviewSubscriptionGroupChangesMarksNotFoundAfterRefresh(t *testing.T) {
 	refreshedGroup := []webcore.ReviewSubscription{
-		{ID: "sub-1", SubmitWithNextAppStoreVersion: true, SubmitWithNextAppStoreVersionKnown: true},
+		// Its name is the ID of the missing one.
+		{ID: "sub-1", Name: "sub-missing", SubmitWithNextAppStoreVersion: true, SubmitWithNextAppStoreVersionKnown: true},
 	}
 
 	changed, skipped := collectReviewSubscriptionGroupChanges(

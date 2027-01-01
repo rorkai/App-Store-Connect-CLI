@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -98,7 +99,21 @@ func collectScreenshotPaths(path string) (files, skipped []string, hasSubdirs bo
 		}
 		skipped = append(skipped, name)
 	}
-	return files, skipped, hasSubdirs, nil
+	return files, withoutScreenshotSources(files, skipped), hasSubdirs, nil
+}
+
+// withoutScreenshotSources drops the files that share their base name with a
+// screenshot, such as the 01-home.html that 01-home.png was made from.
+func withoutScreenshotSources(files, skipped []string) []string {
+	base := func(path string) string {
+		name := strings.ToLower(filepath.Base(path))
+		return strings.TrimSuffix(name, filepath.Ext(name))
+	}
+	screenshots := make(map[string]bool, len(files))
+	for _, path := range files {
+		screenshots[base(path)] = true
+	}
+	return slices.DeleteFunc(skipped, func(name string) bool { return screenshots[base(name)] })
 }
 
 func noScreenshotFilesError(path string, skipped []string) error {
@@ -324,9 +339,20 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		}
 	}
 
+	explain := func(item screenshotLocaleAssetFiles, err error) error {
+		if !isScreenshotStateError(err, cfg.Replace) {
+			return err
+		}
+		requestCtx, cancel := cfg.RequestContext(ctx)
+		defer cancel()
+		localizationID := localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)]
+		return explainScreenshotUploadVersion(requestCtx, localeDeps, cfg.Client, localizationID, err)
+	}
+
 	if len(localeAssets) == 1 {
 		uploadResult, err := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[0], nil), "")
 		if err != nil {
+			err = explain(localeAssets[0], err)
 			if hasAppScreenshotUploadResultOutput(uploadResult) {
 				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(localeAssets[0].Locale, uploadResult))
 			}
@@ -395,6 +421,9 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 			}
 			// The first failure is the one a sequential run reports. A later
 			// locale is added only if it had started writing.
+			if len(failures) == 0 {
+				slot.err = explain(item, slot.err)
+			}
 			if len(failures) == 0 || turns[index].began.Load() {
 				failures = append(failures, fmt.Errorf("upload locale %s: %w", item.Locale, slot.err))
 			}
