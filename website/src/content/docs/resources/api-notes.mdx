@@ -187,7 +187,7 @@ export ASC_RETRY_LOG=true
 
 ### Retry-After Headers
 
-Retry-After headers are honored when present. The CLI respects server-specified delays.
+Retry-After headers are honored up to `ASC_MAX_DELAY`. If App Store Connect asks for a longer wait, the request is not repeated, and the error names both times.
 
 ### Permission Errors (403)
 
