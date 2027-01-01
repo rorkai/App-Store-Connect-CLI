@@ -117,7 +117,7 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			args:          []string{"builds", "info", "--build-id", "42"},
 			path:          "/v1/builds/42",
 			missingType:   "builds",
-			wantHint:      buildIDHint,
+			wantHint:      "Hint: This is a number, and --build-id takes the build's ID. If it is a build number, use asc builds info --app APP_ID --build-number 42 --platform PLATFORM.\n",
 			wantParameter: "--build-id",
 		},
 		{
