@@ -297,9 +297,12 @@ func TestIAPReviewScreenshotsUpdateGivesDeliveryItsOwnTimeLimit(t *testing.T) {
 	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.Method + " " + req.URL.Path {
 		case "GET /v1/inAppPurchaseAppStoreReviewScreenshots/shot-1":
-			state := "UPLOADING"
-			if !committed.IsZero() && time.Since(committed) >= 5*time.Second {
-				state = "COMPLETE"
+			state := "AWAITING_UPLOAD"
+			if !committed.IsZero() {
+				state = "UPLOAD_COMPLETE"
+				if time.Since(committed) >= 5*time.Second {
+					state = "COMPLETE"
+				}
 			}
 			return jsonResponse(http.StatusOK, iapReviewScreenshotResponse("shot-1", committed.IsZero(), state, info.Size()))
 		case "PUT /part":
@@ -307,7 +310,7 @@ func TestIAPReviewScreenshotsUpdateGivesDeliveryItsOwnTimeLimit(t *testing.T) {
 			return jsonResponse(http.StatusOK, "")
 		case "PATCH /v1/inAppPurchaseAppStoreReviewScreenshots/shot-1":
 			committed = time.Now()
-			return jsonResponse(http.StatusOK, iapReviewScreenshotResponse("shot-1", false, "UPLOADING", info.Size()))
+			return jsonResponse(http.StatusOK, iapReviewScreenshotResponse("shot-1", false, "UPLOAD_COMPLETE", info.Size()))
 		default:
 			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 			return jsonResponse(http.StatusNotFound, `{}`)
