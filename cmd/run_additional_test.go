@@ -1613,6 +1613,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"Omit --confirm: asc versions attach-build needs no confirmation."},
 		},
 		{
+			name: "several unknown flags",
+			args: []string{"versions", "list", "--foo", "DO_NOT_PRINT", "--limit", "5", "--bar=DO_NOT_PRINT", "--foo", "x", "--profile", "work"},
+			text: []string{"unknown flag `--foo` for `asc versions list`; also unknown: `--bar`\n"},
+		},
+		{
 			name: "screenshots validate version localization",
 			args: []string{"screenshots", "validate", "--version-localization", "DO_NOT_PRINT"},
 			want: []string{"Omit --version-localization", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE", "asc screenshots list --app APP_ID --version VERSION"},
