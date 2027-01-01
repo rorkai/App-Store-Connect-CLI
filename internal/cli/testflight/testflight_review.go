@@ -234,8 +234,10 @@ func waitForBetaReviewSlot(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if err := readonly.Check(ctx, http.MethodPost, "/v1/betaAppReviewSubmissions"); err != nil {
 		return err
 	}
-	waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
+	timeoutCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
 	defer cancel()
+	waitCtx, cancelToken := shared.WaitWithinToken(timeoutCtx, d.IO.ErrOut, client)
+	defer cancelToken()
 
 	var blocking *asc.Resource[asc.BuildAttributes]
 	var readErr error
@@ -262,6 +264,12 @@ func waitForBetaReviewSlot(ctx context.Context, d *shared.Deps, client *asc.Clie
 	// A free slot found after the deadline is not used.
 	if ctx.Err() != nil || !errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
 		return err
+	}
+	if end := shared.WaitTokenEnd(waitCtx); end != nil {
+		if blocking == nil || readErr != nil {
+			return fmt.Errorf("stopped waiting for beta app review of another build: %w", end)
+		}
+		return shared.WithDiagnostic(fmt.Errorf("%s; stopped waiting for that review: %w", shared.SanitizeTerminal(shared.OtherBuildInBetaReviewSummary(*blocking)), end), shared.DiagnosticStateNotReady, "")
 	}
 	if readErr != nil {
 		return fmt.Errorf("after %s, the last check for another build in beta app review failed: %w", timeout, readErr)
