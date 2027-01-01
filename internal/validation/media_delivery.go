@@ -39,15 +39,16 @@ func classifySetMediaState(state string) mediaDeliveryClass {
 
 // classifyPlacementState maps AppAssetLibraryPlacementState. The PARENT_ states
 // describe the owning version, which means the asset itself finished. Apple
-// also returns ACTIVE and INVALID, which the published schema omits: ACTIVE for
-// a finished placement, INVALID with ASSET_PREPROCESSING_INCOMPLETE for one
+// also returns ACTIVE, PENDING and INVALID, which the published schema omits:
+// ACTIVE for a finished placement, PENDING for one that is not finished yet,
+// INVALID with ASSET_PREPROCESSING_INCOMPLETE for one
 // whose asset never finished.
 func classifyPlacementState(state string) mediaDeliveryClass {
 	normalized := normalizeMediaState(state)
 	switch {
 	case normalized == "FAILED":
 		return mediaDeliveryFailed
-	case normalized == "ASSET_PROCESSING", normalized == "INVALID":
+	case normalized == "ASSET_PROCESSING", normalized == "PENDING", normalized == "INVALID":
 		return mediaDeliveryPending
 	case normalized == "ACTIVE", strings.HasPrefix(normalized, "PARENT_"):
 		return mediaDelivered

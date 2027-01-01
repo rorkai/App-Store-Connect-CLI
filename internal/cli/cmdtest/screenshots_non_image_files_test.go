@@ -21,8 +21,8 @@ func writeScreenshotSourceFile(t *testing.T, dir, name string) {
 }
 
 // A screenshot directory often holds the HTML each PNG was rendered from.
-// validate and upload select the .png/.jpg/.jpeg files, say which files they
-// skipped, and only fail when the directory holds no screenshot at all.
+// validate and upload select the .png/.jpg/.jpeg files, say which other files
+// they skipped, and only fail when the directory holds no screenshot at all.
 func TestScreenshotsDirectorySkipsNonImageFiles(t *testing.T) {
 	setupAuth(t)
 
@@ -30,6 +30,7 @@ func TestScreenshotsDirectorySkipsNonImageFiles(t *testing.T) {
 		dir := t.TempDir()
 		writePNG(t, filepath.Join(dir, "01-home.png"), 1242, 2688)
 		writeScreenshotSourceFile(t, dir, "01-home.html")
+		writeScreenshotSourceFile(t, dir, "02-list.html")
 
 		stdout, stderr, runErr := runRootWithDeps(t, nil, "screenshots", "validate", "--path", dir, "--device-type", "IPHONE_65", "--output", "json")
 		if runErr != nil {
@@ -42,8 +43,8 @@ func TestScreenshotsDirectorySkipsNonImageFiles(t *testing.T) {
 		if result.TotalFiles != 1 || result.ReadyFiles != 1 || result.ErrorCount != 0 || result.WarningCount != 1 {
 			t.Fatalf("counts = total %d ready %d errors %d warnings %d, want 1/1/0/1", result.TotalFiles, result.ReadyFiles, result.ErrorCount, result.WarningCount)
 		}
-		if !hasScreenshotValidateIssue(result.Issues, "skipped_file", "warning", "01-home.html") {
-			t.Fatalf("expected skipped_file warning for 01-home.html, got %+v", result.Issues)
+		if !hasScreenshotValidateIssue(result.Issues, "skipped_file", "warning", "02-list.html") {
+			t.Fatalf("expected skipped_file warning for 02-list.html, got %+v", result.Issues)
 		}
 	})
 
@@ -51,6 +52,7 @@ func TestScreenshotsDirectorySkipsNonImageFiles(t *testing.T) {
 		dir := t.TempDir()
 		writePNG(t, filepath.Join(dir, "01-home.png"), 1242, 2688)
 		writeScreenshotSourceFile(t, dir, "01-home.html")
+		writeScreenshotSourceFile(t, dir, "02-list.html")
 		// Finder leaves .DS_Store in every directory it opens.
 		writeScreenshotSourceFile(t, dir, ".DS_Store")
 
@@ -65,7 +67,7 @@ func TestScreenshotsDirectorySkipsNonImageFiles(t *testing.T) {
 		if !strings.Contains(stdout, `"fileName":"01-home.png"`) || strings.Contains(stdout, "01-home.html") || strings.Contains(stdout, ".DS_Store") {
 			t.Fatalf("expected only 01-home.png in the preview, got %s", stdout)
 		}
-		wantWarning := `Warning: screenshots upload: skipped 2 file(s) in ` + `"` + dir + `"` + ` that are not .png, .jpg, or .jpeg screenshots: .DS_Store, 01-home.html`
+		wantWarning := `Warning: screenshots upload: skipped 2 file(s) in ` + `"` + dir + `"` + ` that are not .png, .jpg, or .jpeg screenshots: .DS_Store, 02-list.html`
 		if !strings.Contains(stderr, wantWarning) {
 			t.Fatalf("expected skipped-file warning %q, got %q", wantWarning, stderr)
 		}

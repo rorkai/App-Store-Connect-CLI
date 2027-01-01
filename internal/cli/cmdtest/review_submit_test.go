@@ -205,6 +205,7 @@ func TestReviewSubmitSubscriptionPreflightUsesReviewSubmitGuidance(t *testing.T)
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=READY_FOR_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"), reviewSubmitReplacementBuild("app-1"))
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "submit",
 		"--app", "app-1",
@@ -263,6 +264,8 @@ func TestReviewSubmitDryRunPreviewsWithoutMutations(t *testing.T) {
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=READY_FOR_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"), reviewSubmitReplacementBuild("app-1"))
 
 	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), "review", "submit",
 		"--app", "app-1",
@@ -326,6 +329,27 @@ func TestReviewSubmitDryRunPreviewsWithoutMutations(t *testing.T) {
 	}
 }
 
+// Catches a preview that says a build can be attached and submitted although
+// it belongs to another app or failed processing.
+func TestReviewSubmitDryRunRefusesABuildThatCannotBeAttached(t *testing.T) {
+	for wantErr, build := range map[string]asctest.Responder{
+		`build "build-1" belongs to app "app-2", not "app-1"`: reviewSubmitReplacementBuild("app-2"),
+		"FAILED": asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"46","processingState":"FAILED"}}}`),
+	} {
+		reg := asctest.NewRegistry(t)
+		registerReviewSubmitUnsubmittedVersion(reg)
+		registerReviewSubmitOpenSubmissions(reg, "")
+		reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=READY_FOR_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`))
+		reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-0"}}`))
+		reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"), build)
+
+		stdout, _, err := runReviewSubmitWithClock(t, reg, 0, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--dry-run", "--output", "json")
+		if err == nil || !strings.Contains(err.Error(), wantErr) || stdout != "" {
+			t.Fatalf("err = %v, stdout = %q, want %q", err, stdout, wantErr)
+		}
+	}
+}
+
 // App Store Connect refuses the item of an approved version, so creating a
 // review submission first would leave an empty draft behind.
 func TestReviewSubmitRefusesApprovedVersionBeforeCreatingSubmission(t *testing.T) {
@@ -369,6 +393,15 @@ func TestReviewSubmitRefusesApprovedVersionBeforeCreatingSubmission(t *testing.T
 			mode:     "--dry-run",
 			wantErr:  "version 1.2.3 (version-1) is PREORDER_READY_FOR_SALE",
 			wantHint: `asc versions view --version-id "version-1"`,
+		},
+		{
+			name:     "taken off sale",
+			selector: []string{"--version-id", "version-1"},
+			read:     byID,
+			body:     `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appStoreState":"DEVELOPER_REMOVED_FROM_SALE"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`,
+			mode:     "--confirm",
+			wantErr:  "version 1.2.3 (version-1) is DEVELOPER_REMOVED_FROM_SALE",
+			wantHint: `asc versions create --app "app-1" --version NEXT_VERSION --platform IOS`,
 		},
 	}
 	for _, test := range tests {
@@ -481,6 +514,7 @@ func registerModernReviewSubmitFlow(reg *asctest.Registry) {
 	reg.Register(asctest.POST("/v1/reviewSubmissionItems").JSONBody(`{"data":{"type":"reviewSubmissionItems","relationships":{"reviewSubmission":{"data":{"type":"reviewSubmissions","id":"review-sub-1"}},"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`), asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissionItems","id":"item-1"}}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/reviewSubmissions/review-sub-1/items"}}`))
+	registerReviewSubmitAttachedBuild(reg)
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-04-08T00:00:00Z"}}}`))
 }
 
@@ -681,6 +715,7 @@ func TestReviewSubmitConflictAtFinalSubmitReportsCreatedSubmissionAndHints(t *te
 	reg.Register(asctest.POST("/v1/reviewSubmissionItems").JSONBody(`{"data":{"type":"reviewSubmissionItems","relationships":{"reviewSubmission":{"data":{"type":"reviewSubmissions","id":"review-sub-1"}},"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`), asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissionItems","id":"item-1"}}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/reviewSubmissions/review-sub-1/items"}}`))
+	registerReviewSubmitAttachedBuild(reg)
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Submission is not complete.","meta":{"associatedErrors":{"/v1/ageRatingDeclarations/age-1":[{"code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","detail":"An attribute value is required."}],"/v1/apps/app-1/contentRightsDeclaration":[{"code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","detail":"An attribute value is required."}]}}}]}`))
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "submit",

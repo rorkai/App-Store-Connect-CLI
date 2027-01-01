@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -63,9 +62,8 @@ command uses the earliest one it accepts. After applying, every territory is
 read back on the start date, and any territory that does not resolve to its
 equalized price counts as failed.
 
-Prerequisite: the subscription's availability must already include every
-pricing territory. Equalize only sets prices; configure territories first with
-` + "`asc subscriptions pricing availability edit --subscription-id \"SUB_ID\" --all-territories`" + `.
+Prices are set in every territory, including those where the subscription is
+not available. Equalize does not change where the subscription is on sale.
 
 Examples:
   asc subscriptions pricing equalize --subscription-id "SUB_ID" --base-price "3.49" --dry-run
@@ -120,15 +118,14 @@ Examples:
 				return err
 			}
 
-			// Step 0: Fail fast if sale availability does not already cover all pricing territories.
-			fmt.Fprintln(d.IO.ErrOut, "Checking subscription availability coverage...")
-			coveredTerritories, err := shared.WaitOutRateLimit(ctx, func() (int, error) {
-				return validateEqualizeAvailability(ctx, d, client, d.TypedFlagValue(fs.Lookup("app")), subID)
+			// Step 0: Read where the subscription is available, to report the territories that are not on sale.
+			fmt.Fprintln(d.IO.ErrOut, "Checking subscription availability...")
+			available, err := shared.WaitOutRateLimit(ctx, func() (map[string]struct{}, error) {
+				return fetchEqualizeAvailability(ctx, d, client, subID)
 			})
 			if err != nil {
 				return fmt.Errorf("equalize: %w", err)
 			}
-			fmt.Fprintf(d.IO.ErrOut, "Availability covers %d pricing territories\n", coveredTerritories)
 
 			// Step 1: Find the base price point
 			fmt.Fprintf(d.IO.ErrOut, "Finding %s price point for %s...\n", territory, price)
@@ -158,6 +155,16 @@ Examples:
 				PricePointID: pricePointID,
 			})
 			allTerritories = append(allTerritories, equalizations...)
+
+			notOnSale := 0
+			for _, target := range allTerritories {
+				if _, ok := available[strings.ToUpper(strings.TrimSpace(target.Territory))]; !ok {
+					notOnSale++
+				}
+			}
+			if notOnSale > 0 {
+				fmt.Fprintf(d.IO.ErrOut, "Note: the subscription is not available in %d of these %d territories; equalize includes their prices and does not change the sale availability\n", notOnSale, len(allTerritories))
+			}
 
 			priceAttrs := asc.SubscriptionPriceCreateAttributes{
 				StartDate: explicitStartDate,
@@ -790,6 +797,7 @@ func sleepWithContext(ctx context.Context, d *shared.Deps, delay time.Duration) 
 
 func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, subID, territory, targetPrice string) (id, customerPrice string, err error) {
 	// List price points filtered by the base territory, paginating to find the matching price
+	var prices []shared.TierEntry
 	priceFilter := shared.PriceFilter{Price: targetPrice}
 
 	firstCtx, firstCancel := d.Timeout(ctx)
@@ -832,6 +840,7 @@ func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, sub
 					id, customerPrice = pp.ID, pp.Attributes.CustomerPrice
 					return errEqualizePricePointFound
 				}
+				prices = append(prices, shared.TierEntry{CustomerPrice: pp.Attributes.CustomerPrice})
 			}
 			return nil
 		},
@@ -845,10 +854,14 @@ func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, sub
 		return "", "", err
 	}
 
+	closest := ""
+	if values := shared.ClosestPrices(prices, targetPrice); values != "" {
+		closest = "; closest prices: " + values
+	}
 	return "", "", shared.WithDiagnostic(
 		shared.NewValidationError(fmt.Errorf(
-			"no price point found for %s %s; list valid prices with `asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate`",
-			territory, targetPrice, subID, territory,
+			"no price point found for %s %s%s; list valid prices with `asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate`",
+			territory, targetPrice, closest, subID, territory,
 		)),
 		shared.DiagnosticInvalidInput,
 		"--base-price",
@@ -921,8 +934,9 @@ func fetchEqualizations(ctx context.Context, d *shared.Deps, client *asc.Client,
 	return result, nil
 }
 
-func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, typedApp, subID string) (int, error) {
-	appArg := subscriptionAppArg(typedApp)
+// fetchEqualizeAvailability returns the territories the subscription is
+// available in: none when its availability is not configured yet.
+func fetchEqualizeAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, subID string) (map[string]struct{}, error) {
 	getCtx, getCancel := d.Timeout(ctx)
 	availability, err := client.GetSubscriptionAvailabilityForSubscription(getCtx, subID)
 	getCancel()
@@ -930,54 +944,25 @@ func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *a
 		if errors.Is(err, asc.ErrNotFound) {
 			exists, verifyErr := subscriptionExists(ctx, d, client, subID)
 			if verifyErr != nil {
-				return 0, verifyErr
+				return nil, verifyErr
 			}
 			if !exists {
-				return 0, shared.WithDiagnostic(
+				return nil, shared.WithDiagnostic(
 					shared.NewErrorWithCause(fmt.Errorf("subscription %q was not found", subID), err),
 					shared.DiagnosticResourceNotFound,
 					"--subscription-id",
 				)
 			}
-			return 0, equalizeAvailabilityNotReady(fmt.Errorf("subscription availability is not configured; equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit %s--subscription-id %s --all-territories`", appArg, subID))
+			return nil, nil
 		}
-		return 0, fmt.Errorf("failed to fetch availability: %w", err)
+		return nil, fmt.Errorf("failed to fetch availability: %w", err)
 	}
 
 	availabilityID := strings.TrimSpace(availability.Data.ID)
 	if availabilityID == "" {
-		return 0, fmt.Errorf("availability readback returned empty id")
+		return nil, fmt.Errorf("availability readback returned empty id")
 	}
-
-	requiredTerritories, err := fetchPricingTerritories(ctx, d, client)
-	if err != nil {
-		return 0, err
-	}
-	if len(requiredTerritories) == 0 {
-		return 0, nil
-	}
-
-	available, err := fetchSubscriptionAvailabilityTerritories(ctx, d, client, availabilityID)
-	if err != nil {
-		return 0, err
-	}
-
-	missing := make([]string, 0)
-	for _, territoryID := range requiredTerritories {
-		if _, ok := available[territoryID]; !ok {
-			missing = append(missing, territoryID)
-		}
-	}
-	if len(missing) == 0 {
-		return len(requiredTerritories), nil
-	}
-
-	sort.Strings(missing)
-	return 0, equalizeAvailabilityNotReady(fmt.Errorf("subscription availability is missing %d equalized territor%s (%s); equalize only updates prices and will not change sale availability. Configure territories first with `asc subscriptions pricing availability edit %s--subscription-id %s --all-territories`", len(missing), pluralizeEqualizeTerritories(len(missing)), summarizeEqualizeTerritories(missing, 8), appArg, subID))
-}
-
-func equalizeAvailabilityNotReady(err error) error {
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(err), "Equalize only sets prices. Make the subscription available in every territory first with asc subscriptions pricing availability edit --subscription-id SUB_ID --all-territories, and with the same --app if you passed one, then rerun equalize."), shared.DiagnosticStateNotReady, "--subscription-id")
+	return fetchSubscriptionAvailabilityTerritories(ctx, d, client, availabilityID)
 }
 
 func subscriptionExists(ctx context.Context, d *shared.Deps, client *asc.Client, subID string) (bool, error) {
@@ -992,45 +977,6 @@ func subscriptionExists(ctx context.Context, d *shared.Deps, client *asc.Client,
 		return false, nil
 	}
 	return false, fmt.Errorf("failed to verify subscription: %w", err)
-}
-
-func fetchPricingTerritories(ctx context.Context, d *shared.Deps, client *asc.Client) ([]string, error) {
-	firstCtx, firstCancel := d.Timeout(ctx)
-	firstPage, err := client.GetTerritories(firstCtx, asc.Limit[asc.TerritoriesOption](200))
-	firstCancel()
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch pricing territories: %w", err)
-	}
-
-	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		pageCtx, pageCancel := d.Timeout(ctx)
-		defer pageCancel()
-		return client.GetTerritories(pageCtx, asc.NextURL[asc.TerritoriesOption](nextURL))
-	})
-	if err != nil {
-		return nil, fmt.Errorf("paginate pricing territories: %w", err)
-	}
-
-	typed, ok := allPages.(*asc.TerritoriesResponse)
-	if !ok {
-		return nil, fmt.Errorf("unexpected pricing territories response type %T", allPages)
-	}
-
-	territories := make([]string, 0, len(typed.Data))
-	seen := make(map[string]struct{}, len(typed.Data))
-	for _, territory := range typed.Data {
-		id := strings.ToUpper(strings.TrimSpace(territory.ID))
-		if id == "" {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		territories = append(territories, id)
-	}
-	sort.Strings(territories)
-	return territories, nil
 }
 
 func fetchSubscriptionAvailabilityTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, availabilityID string) (map[string]struct{}, error) {
@@ -1071,16 +1017,6 @@ func pluralizeEqualizeTerritories(n int) string {
 		return "y"
 	}
 	return "ies"
-}
-
-func summarizeEqualizeTerritories(territories []string, limit int) string {
-	if len(territories) == 0 {
-		return ""
-	}
-	if limit <= 0 || len(territories) <= limit {
-		return strings.Join(territories, ", ")
-	}
-	return fmt.Sprintf("%s, and %d more", strings.Join(territories[:limit], ", "), len(territories)-limit)
 }
 
 func equalizationTerritoryID(pricePoint asc.Resource[asc.SubscriptionPricePointAttributes]) (string, error) {

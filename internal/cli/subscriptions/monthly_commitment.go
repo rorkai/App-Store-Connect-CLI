@@ -51,7 +51,7 @@ Examples:
 	},
 		newSubscriptionsPricingMonthlyCommitmentEnableCommand(d),
 		newSubscriptionsPricingMonthlyCommitmentDisableCommand(d),
-		newSubscriptionsPricingMonthlyCommitmentListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPricingMonthlyCommitmentListCommand(d)),
 	)
 }
 
@@ -391,7 +391,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing monthly-commitment list: %w", err)
 			}
-			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+			id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
 			}
@@ -738,6 +738,9 @@ func prepareMonthlySubscriptionPrices(
 			minMonthly, maxMonthly := "", ""
 			if upfront, parseErr := parsePositiveMoneyRat(upfrontPrices[normalizedTerritoryID], "upfront price"); parseErr == nil {
 				minMonthly, maxMonthly = monthlyCommitmentPriceBounds(upfront)
+				// The closest prices must be prices the plan accepts.
+				allowed := shared.PriceFilter{MinPrice: minMonthly, MaxPrice: maxMonthly}
+				_, err = shared.ResolvePricePointByPrice(slices.DeleteFunc(slices.Clone(tiers), func(tier shared.TierEntry) bool { return !allowed.MatchesPrice(tier.CustomerPrice) }), monthlyPrice)
 			}
 			return nil, shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(fmt.Errorf("resolve monthly price for %s: %w", territoryID, err)), fmt.Sprintf("List the prices Apple offers in %s with %s and pass one of them as --price.",
 				normalizedTerritoryID, monthlyPricePointsCommand(subscriptionID, normalizedTerritoryID, minMonthly, maxMonthly)), monthlyPricePointsJSONHint+" Pass one of the supported amounts as --price."), shared.DiagnosticInvalidInput, "--price")

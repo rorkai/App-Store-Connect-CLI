@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -19,6 +20,7 @@ func TestMissingChildOfPurchaseIsNotReportedAsAWrongID(t *testing.T) {
 	}
 	for _, test := range []struct {
 		name, path, body, wantHint string
+		envApp, wantText           string
 		args                       []string
 	}{
 		{
@@ -26,7 +28,17 @@ func TestMissingChildOfPurchaseIsNotReportedAsAWrongID(t *testing.T) {
 			path:     "/v2/inAppPurchases/9000000001/iapPriceSchedule",
 			body:     missing("inAppPurchasePriceSchedules", "9000000001"),
 			args:     []string{"iap", "pricing", "schedules", "view", "--iap-id", "9000000001"},
-			wantHint: "asc iap pricing schedules create --iap-id IAP_ID",
+			wantHint: "asc iap pricing schedules create --app APP_ID --iap-id IAP_ID",
+			wantText: "asc iap pricing schedules create --iap-id 9000000001",
+		},
+		{
+			name:     "price schedule next to a default app that was not checked",
+			path:     "/v2/inAppPurchases/9000000001/iapPriceSchedule",
+			body:     missing("inAppPurchasePriceSchedules", "9000000001"),
+			args:     []string{"iap", "pricing", "schedules", "view", "--iap-id", "9000000001"},
+			envApp:   "100000001",
+			wantHint: "asc iap pricing schedules create --app APP_ID --iap-id IAP_ID",
+			wantText: "asc iap pricing schedules create --app APP_ID --iap-id 9000000001",
 		},
 		{
 			name:     "included purchase availability",
@@ -53,7 +65,7 @@ func TestMissingChildOfPurchaseIsNotReportedAsAWrongID(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_APP_ID", test.envApp)
 			useServerTransport(t, newNotFoundServer(t, test.path, test.body))
 
 			_, _, err := runRootCommand(t, test.args)
@@ -62,6 +74,9 @@ func TestMissingChildOfPurchaseIsNotReportedAsAWrongID(t *testing.T) {
 			}
 			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, test.wantHint) {
 				t.Fatalf("hint = %q, want %q", hint, test.wantHint)
+			}
+			if hinted, ok := errors.AsType[*shared.HintedError](err); test.wantText != "" && (!ok || !strings.Contains(hinted.Hint, test.wantText)) {
+				t.Fatalf("text hint of %v, want %q", hinted, test.wantText)
 			}
 		})
 	}

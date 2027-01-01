@@ -21,10 +21,10 @@ func Serialize(string, time.Duration) (restore func()) {
 // ClearUnanswered does nothing outside macOS cgo builds.
 func ClearUnanswered(string) {}
 
-// WaitsForApproval reports false outside macOS cgo builds, where nothing
-// limits how long a read waits.
-func WaitsForApproval() bool {
-	return false
+// ApprovalWait returns 0 outside macOS cgo builds, where nothing limits how
+// long a read waits.
+func ApprovalWait() time.Duration {
+	return 0
 }
 
 // CanPrompt reports true outside macOS cgo builds, where keychain prompts are

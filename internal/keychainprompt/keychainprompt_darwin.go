@@ -171,10 +171,15 @@ func serialize(dir string, timeout time.Duration, after func(time.Duration) <-ch
 	}
 }
 
-// WaitsForApproval reports whether a read that needs approval opens a dialog
-// this run waits on only for the time Serialize set.
-func WaitsForApproval() bool {
-	return serialized.Load() != nil && !suppressed.Load()
+// ApprovalWait returns the time Serialize set for a read that opens an
+// approval dialog. It is 0 when this run opens none or waits on it without a
+// limit.
+func ApprovalWait() time.Duration {
+	c := serialized.Load()
+	if c == nil || suppressed.Load() {
+		return 0
+	}
+	return c.timeout
 }
 
 // CanPrompt reports whether this process's security session can show a

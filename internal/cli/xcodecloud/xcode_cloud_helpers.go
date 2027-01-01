@@ -137,7 +137,8 @@ func classifyXcodeCloudLookupError(err error) error {
 	case errors.Is(err, asc.ErrCiProductNotFound):
 		// The app exists but has no Xcode Cloud product until Xcode Cloud is
 		// set up for it, which is a normal state rather than an asc defect.
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "--app")
+		const hint = "Check the app with asc apps view --id APP_ID. If it is the right one, it does not use Xcode Cloud yet: create its first workflow in Xcode, because asc and App Store Connect cannot create the first one."
+		return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(err, hint, hint)), shared.DiagnosticStateNotReady, "--app")
 	case errors.Is(err, asc.ErrCiWorkflowNotFound):
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceNotFound, "--workflow")
 	case errors.Is(err, asc.ErrCiWorkflowAmbiguous):

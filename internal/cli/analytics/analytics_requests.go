@@ -139,7 +139,7 @@ Examples:
 				return err
 			}
 			resolvedAppID := d.ResolveAppID(*appID)
-			if err := validateAnalyticsRequestsCursor(*next, resolvedAppID); err != nil {
+			if err := validateAnalyticsRequestsCursor(*next, d.ResolveAppSelector(*appID).ForRead(*next).Value); err != nil {
 				return d.UsageErr(fmt.Errorf("analytics requests: %w", err))
 			}
 			if strings.TrimSpace(*requestID) != "" {
@@ -528,6 +528,7 @@ Examples:
 				return fmt.Errorf("analytics view: %w", err)
 			}
 
+			ctx = shared.WithRateLimitWaits(ctx, d)
 			targetInstanceID := strings.TrimSpace(*instanceID)
 			paginateReports := *paginate || (strings.TrimSpace(*next) == "" && targetInstanceID != "")
 			result := &asc.AnalyticsReportGetResult{RequestID: reportRequestID}
@@ -666,6 +667,7 @@ Examples:
 			if _, err := asc.ValidateResourcePathSegment(*instanceID); err != nil {
 				return d.UsageErr(fmt.Errorf("analytics download: --instance-id: %w", err))
 			}
+			ctx = shared.WithRateLimitWaits(ctx, d)
 			destination := strings.TrimSpace(*outputDir)
 			if err := validateAnalyticsSegmentDownloadFlags(d, fs, *allSegments, destination); err != nil {
 				return err

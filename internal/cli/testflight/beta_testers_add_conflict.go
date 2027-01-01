@@ -56,7 +56,7 @@ func resolveBetaTesterAddConflict(
 		}
 		outcome := &betaTesterAddConflictOutcome{internalGroups: internal}
 		if len(internal) > 0 {
-			outcome.pendingInvitation = pendingTeamInvitation(ctx, d, client, email)
+			outcome.pendingInvitation, _ = pendingTeamInvitation(ctx, d, client, email)
 		}
 		return outcome, nil
 	}
@@ -92,7 +92,7 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 			if !isHTTPConflict(err) {
 				return nil, refusal
 			}
-			return nil, explainInternalGroupRefusal(ctx, d, client, refusal, tester.Data.Attributes.Email, missingGroups)
+			return nil, explainGroupRefusal(ctx, d, client, refusal, testerID, tester.Data.Attributes.Email, missingGroups)
 		}
 	}
 	if len(missingBuilds) > 0 {
@@ -122,19 +122,53 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 
 const internalGroupRefusalHint shared.JSONHint = "GROUP_ID is an internal group, and internal groups take only users of your App Store Connect team who can see this app. Look the person up with `asc users list --email EMAIL`. If they are not on the team, add them to an external group instead."
 
-// explainInternalGroupRefusal explains a refused group add when one of the
-// groups is internal: with the open team invitation of email when there is one,
-// else with who an internal group takes. email may be empty when more than one
-// tester or no address is known. It returns refusal unchanged when no group is
-// internal or the groups cannot be read.
-func explainInternalGroupRefusal(ctx context.Context, d *shared.Deps, client *asc.Client, refusal error, email string, groupIDs []string) error {
+const (
+	notOnTeamHint shared.JSONHint = "GROUP_ID is an internal group, and internal groups take only users of your App Store Connect team. No team user has this email address, so add the person to an external group instead."
+	onTeamHint    shared.JSONHint = "GROUP_ID is an internal group. The person is a user of your App Store Connect team, but internal groups take only users who can see this app. `asc users list --email EMAIL` shows whether they see all apps; if not, add --visible-app APP_ID to check this one."
+)
+
+// explainGroupRefusal explains a refused group add. For an internal group it
+// says who the group takes and, when the address is known, whether that person
+// is on the team or has an open team invitation. For external groups it adds
+// the tester's state. testerID and email may be empty when more than one tester
+// or none is known. It returns refusal unchanged when a read fails.
+func explainGroupRefusal(ctx context.Context, d *shared.Deps, client *asc.Client, refusal error, testerID, email string, groupIDs []string) error {
 	internal, err := internalBetaGroupNames(ctx, d, client, groupIDs)
-	if err != nil || len(internal) == 0 {
+	if err != nil {
 		return refusal
 	}
-	if email = strings.TrimSpace(email); email != "" {
-		if invitation := pendingTeamInvitation(ctx, d, client, email); invitation != nil {
+	email = strings.TrimSpace(email)
+	if testerID != "" && (len(internal) == 0 || email == "") {
+		requestCtx, cancel := d.Timeout(ctx)
+		tester, err := client.GetBetaTester(requestCtx, testerID)
+		cancel()
+		if err == nil && tester != nil {
+			if state := strings.TrimSpace(string(tester.Data.Attributes.State)); len(internal) == 0 && state != "" {
+				return fmt.Errorf("%w (tester %s has state %s)", refusal, testerID, shared.SanitizeTerminal(state))
+			}
+			email = strings.TrimSpace(tester.Data.Attributes.Email)
+		}
+	}
+	if len(internal) == 0 {
+		return refusal
+	}
+	if email != "" {
+		invitation, inviteErr := pendingTeamInvitation(ctx, d, client, email)
+		if invitation != nil {
 			return unacceptedTeamInvitationRefusal(refusal, email, internal, invitation)
+		}
+		// Without the invitations, someone who is not on the team may still have one to accept.
+		if onTeam, err := isTeamUser(ctx, d, client, email); err == nil && (onTeam || inviteErr == nil) {
+			if !onTeam {
+				return shared.WithRecoveryHints(refusal,
+					fmt.Sprintf("%s is an internal group, and internal groups take only users of your App Store Connect team. No team user has the email %s, so add the person to an external group instead.",
+						strings.Join(internal, ", "), email),
+					notOnTeamHint)
+			}
+			return shared.WithRecoveryHints(refusal,
+				fmt.Sprintf("%s is an internal group. %s is a user of your App Store Connect team, but internal groups take only users who can see this app. asc users list --email %s shows whether they see all apps; if not, add --visible-app APP_ID to check this one.",
+					strings.Join(internal, ", "), email, shared.ShellQuoteFlagValueOr(email, "EMAIL")),
+				onTeamHint)
 		}
 	}
 	lookupEmail := "EMAIL"
@@ -272,14 +306,13 @@ func internalBetaGroupNames(ctx context.Context, d *shared.Deps, client *asc.Cli
 
 // pendingTeamInvitation returns the open team invitation for email, which
 // keeps the person out of internal groups until they accept it. It returns
-// nil when there is none or the invitations cannot be read, so the caller
-// keeps its general explanation.
-func pendingTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Client, email string) *asc.Resource[asc.UserInvitationAttributes] {
+// nil when there is none, and an error when the invitations cannot be read.
+func pendingTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Client, email string) (*asc.Resource[asc.UserInvitationAttributes], error) {
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	first, err := client.GetUserInvitations(requestCtx, asc.Limit[asc.UserInvitationsOption](200))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	all, err := asc.PaginateAll(requestCtx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
 		boundNext, err := shared.BindCollectionNextURL(ctx, client, next, "/v1/userInvitations", nil)
@@ -288,16 +321,35 @@ func pendingTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Clie
 		}
 		return client.GetUserInvitations(ctx, asc.NextURL[asc.UserInvitationsOption](boundNext))
 	})
+	if err != nil {
+		return nil, err
+	}
 	invitations, ok := all.(*asc.UserInvitationsResponse)
-	if err != nil || !ok || invitations == nil {
-		return nil
+	if !ok || invitations == nil {
+		return nil, errors.New("the user invitations response was empty")
 	}
 	for i := range invitations.Data {
 		if strings.EqualFold(strings.TrimSpace(invitations.Data[i].Attributes.Email), email) {
-			return &invitations.Data[i]
+			return &invitations.Data[i], nil
 		}
 	}
-	return nil
+	return nil, nil
+}
+
+// isTeamUser reports whether email belongs to a user of the App Store Connect team.
+func isTeamUser(ctx context.Context, d *shared.Deps, client *asc.Client, email string) (bool, error) {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	users, err := client.GetUsers(requestCtx, asc.WithUsersEmail(email))
+	if err != nil {
+		return false, err
+	}
+	for _, user := range users.Data {
+		if strings.EqualFold(strings.TrimSpace(user.Attributes.Username), email) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // newTesterInternalGroupRefusal explains why App Store Connect will refuse to
@@ -318,19 +370,15 @@ func newTesterInternalGroupRefusal(ctx context.Context, d *shared.Deps, client *
 	if len(internal) == 0 {
 		return "", nil
 	}
-	requestCtx, cancel := d.Timeout(ctx)
-	users, err := client.GetUsers(requestCtx, asc.WithUsersEmail(email))
-	cancel()
+	onTeam, err := isTeamUser(ctx, d, client, email)
 	if errors.Is(err, asc.ErrForbidden) {
 		return "", nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("look up team user %q: %w", email, err)
 	}
-	for _, user := range users.Data {
-		if strings.EqualFold(strings.TrimSpace(user.Attributes.Username), email) {
-			return "", nil
-		}
+	if onTeam {
+		return "", nil
 	}
 	return fmt.Sprintf("%s is not a tester of app %s or a user of your App Store Connect team, and %s is an internal group: internal groups take only App Store Connect users. Put the person in an external group instead; inviting them to the team (asc users invite) gives them a team role, which the Account Holder or an Admin decides.",
 		email, appID, strings.Join(internal, ", ")), nil

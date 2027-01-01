@@ -752,6 +752,13 @@ asc subscriptions pricing prices set --subscription-id "SUB_ID" \
   --territory USA --price-point "BASE_POINT_ID" --additional-price-tiers tiers.json
 ```
 
+Once a subscription has additional tiers, App Store Connect on the web
+[can't show or manage its prices](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-pricing-for-auto-renewable-subscriptions),
+or un-preserve prices for existing subscribers, until Apple adds volume pricing
+there. To do either on the web before then, first remove the additional tiers
+from every territory. App Store customers can hold at most 100 seats, so only Apple
+Business Manager and Apple School Manager purchases reach tiers above that.
+
 Supply `[]` to schedule a single-tier price. Use the price-change preview to
 check the subscriber impact before scheduling. The `--force` matrix repair
 cannot be combined with `--additional-price-tiers`.
@@ -1814,12 +1821,18 @@ retain. Its values are `APP_STORE`, `APPLE_SCHOOL`, and `APPLE_BUSINESS`.
 its own; omitted settings remain unchanged. Both reject empty or unsupported
 values before authentication.
 
-Every auto-renewable subscription defaults to `multiSeatStatus` `ENABLED`, so
-set `--multi-seat-status` only to change it. `DISABLED` stops new multi-seat
-purchases and removes the SKU from Apple Business Manager and Apple School
-Manager. Existing multi-seat subscribers keep renewing at their current seat
-count but can't add seats. `--market-settings` only has an effect while the
-status is `ENABLED`.
+Don't assume that `multiSeatStatus` is `ENABLED`. Apple's
+[API guide](https://developer.apple.com/documentation/appstoreconnectapi/configuring-multi-seat-subscriptions-for-organizations)
+calls that the default for every auto-renewable subscription, but its
+[App Store Connect help](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-purchase-options-for-auto-renewable-subscriptions)
+says existing subscriptions start opted out when the app doesn't use StoreKit 2
+or has Family Sharing on. Read the value with the `view` command above before
+you change it.
+
+`DISABLED` stops new multi-seat purchases and removes the SKU from Apple
+Business Manager and Apple School Manager. Existing multi-seat subscribers keep
+renewing at their current seat count but can't add seats. `--market-settings`
+only has an effect while the status is `ENABLED`.
 
 Turning on Family Sharing (`--family-sharable`) automatically sets
 `multiSeatStatus` to `DISABLED`.

@@ -103,6 +103,9 @@ Examples:
 			if *byCurrency && sourceName != sourceSales {
 				return d.UsageError("--by-currency requires --source sales")
 			}
+			if *vendor != "" && sourceName != sourceSales {
+				return d.UsageError("--vendor requires --source sales")
+			}
 
 			weekStart, err := normalizeWeekStart(*week)
 			if err != nil {

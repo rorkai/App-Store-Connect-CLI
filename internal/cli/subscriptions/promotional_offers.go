@@ -24,7 +24,7 @@ Examples:
   asc subscriptions promotional-offers list --subscription-id "SUB_ID"
   asc subscriptions promotional-offers create --subscription-id "SUB_ID" --offer-code "SPRING" --name "Spring" --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1 --prices "US"`,
 	},
-		newSubscriptionsPromotionalOffersListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPromotionalOffersListCommand(d)),
 		newSubscriptionsPromotionalOffersGetCommand(d),
 		newSubscriptionsPromotionalOffersCreateCommand(d),
 		newSubscriptionsPromotionalOffersUpdateCommand(d),
@@ -77,7 +77,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}

@@ -97,10 +97,10 @@ func TestMigrateExportReviewInformationRoundTrip(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Install()
 			reg.Register(asctest.GET("/v1/appStoreVersions/VERSION_ID", "include=app"),
-				asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`))
+				asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`))
 			reg.Register(asctest.GET("/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
-			reg.Register(asctest.GET("/v1/apps/APP_ID/appInfos"),
+			reg.Register(asctest.GET("/v1/apps/100000001/appInfos"),
 				asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
 			reg.Register(asctest.GET("/v1/appStoreVersions/VERSION_ID/appClipDefaultExperience"),
 				asctest.JSON(http.StatusOK, `{"data":null}`))
@@ -109,7 +109,7 @@ func TestMigrateExportReviewInformationRoundTrip(t *testing.T) {
 
 			stdout, stderr := captureOutput(t, func() {
 				if err := RootCommand("1.2.3").ParseAndRun(context.Background(), []string{
-					"migrate", "export", "--app", "APP_ID", "--version-id", "VERSION_ID", "--output-dir", outputDir, "--output", "json",
+					"migrate", "export", "--app", "100000001", "--version-id", "VERSION_ID", "--output-dir", outputDir, "--output", "json",
 				}); err != nil {
 					t.Errorf("migrate export error: %v", err)
 				}
@@ -156,7 +156,7 @@ func TestMigrateExportReviewInformationRoundTrip(t *testing.T) {
 				rootCmd := RootCommand("1.2.3")
 				rootCmd.FlagSet.SetOutput(io.Discard)
 				if err := rootCmd.ParseAndRun(context.Background(), []string{
-					"migrate", "import", "--app", "APP_ID", "--version-id", "VERSION_ID", "--fastlane-dir", outputDir, "--dry-run", "--skip-screenshots", "--output", "json",
+					"migrate", "import", "--app", "100000001", "--version-id", "VERSION_ID", "--fastlane-dir", outputDir, "--dry-run", "--skip-screenshots", "--output", "json",
 				}); err != nil {
 					t.Errorf("migrate import --dry-run error: %v", err)
 				}

@@ -9,9 +9,15 @@ import (
 
 // newSubscriptionsWinBackOffersCommand returns the canonical nested win-back offers tree.
 func newSubscriptionsWinBackOffersCommand(d *shared.Deps) *ffcli.Command {
-	return shared.RewriteCommandTreePath(
+	cmd := shared.RewriteCommandTreePath(
 		winbackoffers.NewWinBackOffersCommand(d),
 		"asc win-back-offers",
 		"asc subscriptions win-back-offers",
 	)
+	for _, subcommand := range cmd.Subcommands {
+		if subcommand.Name == "list" || subcommand.Name == "links" {
+			withSubscriptionIDRecovery(subcommand)
+		}
+	}
+	return cmd
 }

@@ -58,6 +58,12 @@ func reviewSubmitReplacementBuild(appID string) asctest.Responder {
 	return asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"46","processingState":"VALID","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"`+appID+`"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"train-1"}}}},"included":[{"type":"preReleaseVersions","id":"train-1","attributes":{"version":"1.2.3","platform":"IOS"}}]}`)
 }
 
+// registerReviewSubmitAttachedBuild stubs the read right before the submit,
+// which still shows build-1 on the version.
+func registerReviewSubmitAttachedBuild(reg *asctest.Registry) {
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1"}}`))
+}
+
 // registerReviewSubmitReplaceHolder stubs review-sub-1 holding the version
 // while WAITING_FOR_REVIEW, with the version item plus items, each another item.
 // Without other items, the build and the preflight are read before the cancel.
@@ -240,6 +246,7 @@ func TestReviewSubmitReplaceInReviewCancelsWaitsAndSubmits(t *testing.T) {
 	reg.Register(asctest.POST("/v1/reviewSubmissionItems").JSONBody(`{"data":{"type":"reviewSubmissionItems","relationships":{"reviewSubmission":{"data":{"type":"reviewSubmissions","id":"review-sub-2"}},"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`), asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissionItems","id":"item-1"}}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/reviewSubmissions/review-sub-2/items"}}`))
+	registerReviewSubmitAttachedBuild(reg)
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2").JSONBody(`{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-12-01T00:00:00Z"}}}`))
 
 	var stdout, stderr string
@@ -452,12 +459,17 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 		step  time.Duration
 		moves bool
 		// build is the build on the version after the wait.
-		build      string
-		wantStderr string
-		wantErr    string
-		wantHint   string
+		build string
+		// beforeSubmit is what each read of the build shows right before the
+		// first submit, build-1 when empty.
+		beforeSubmit []string
+		wantStderr   string
+		wantErr      string
+		wantHint     string
 	}{
-		{name: "ready after a wait", step: 10 * time.Second, moves: true, build: "build-1", wantStderr: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION; waiting up to 3m0s until it is READY_FOR_REVIEW, then submitting again."},
+		{name: "another build attached before the submit", beforeSubmit: []string{"build-0", "build-0", "build-0"}, wantErr: `version version-1 carries build "build-0" now, not "build-1"; nothing was submitted`, wantHint: "run this command again"},
+		{name: "no build on the version before the submit", beforeSubmit: []string{"", "", ""}, wantErr: `version version-1 carries no build now, not "build-1"; nothing was submitted`, wantHint: "run this command again"},
+		{name: "ready after a wait", step: 10 * time.Second, moves: true, build: "build-1", beforeSubmit: []string{"build-0", "build-1", "build-1"}, wantStderr: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION; waiting up to 3m0s until it is READY_FOR_REVIEW, then submitting again."},
 		{name: "another build attached during the wait", step: 10 * time.Second, moves: true, build: "build-0", wantErr: `version version-1 carries build "build-0" now, not "build-1"; nothing was submitted`, wantHint: "run this command again"},
 		{name: "never ready", step: 3 * time.Minute, wantErr: "appStoreVersions with id 'version-1' is not in valid state.", wantHint: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION after it was added to review submission review-sub-2. Wait a few minutes, then run this command again."},
 	}
@@ -473,23 +485,44 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 			if test.moves {
 				reads = 2
 			}
+			if test.name == "ready after a wait" {
+				reads = 3 // the draft is checked again after the late build read
+			}
 			for range reads + 1 {
 				reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, strings.Replace(items, "%s", versionItem, 1)))
 			}
 			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1"}}`))
+			attached := func(build string) {
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), func(*http.Request) (*http.Response, error) {
+					return versionBuildResponse(build)
+				})
+			}
+			if test.beforeSubmit == nil {
+				attached("build-1")
+			}
+			for _, build := range test.beforeSubmit {
+				attached(build)
+			}
 			for range reads {
 				reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
 			}
-			reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
-			reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("PREPARE_FOR_SUBMISSION"))
+			submits := test.beforeSubmit == nil || slices.Contains(test.beforeSubmit, "build-1")
+			if submits {
+				reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("PREPARE_FOR_SUBMISSION"))
+			}
 			if test.moves {
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("READY_FOR_REVIEW"))
-				reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"`+test.build+`"}}`))
+				attached(test.build)
+				if test.build != "build-1" {
+					attached(test.build)
+					attached(test.build)
+				}
 			}
 			if test.moves && test.wantErr == "" {
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2").JSONBody(`{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-12-01T00:00:00Z"}}}`))
 			}
-			if !test.moves {
+			if !test.moves && submits {
 				reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"}}}`))
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("PREPARE_FOR_SUBMISSION"))
 			}

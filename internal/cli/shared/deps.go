@@ -449,6 +449,15 @@ func (d *Deps) RequiredFlagError(name, message string) error {
 	return requiredFlagErrorTo(d.IO.ErrOut, name, message)
 }
 
+// ConfirmWithoutSubmitError reports --confirm on a command where it only
+// confirms --submit. next says how to go on; a dry run needs no --confirm.
+func (d *Deps) ConfirmWithoutSubmitError(dryRun bool, next JSONHint) error {
+	if dryRun {
+		next = "Leave out --confirm: a --dry-run needs none."
+	}
+	return WithDiagnostic(WithJSONRecoveryHint(d.InvalidUsageError("--confirm requires --submit. "+string(next)), next), DiagnosticInvalidInput, "--confirm")
+}
+
 // UpdateFlagRequired reports an update command run without any of its update
 // flags. It prints "Error: at least one update flag is required (--a, --b)" to
 // d's stderr and returns MissingRequiredUsageError.

@@ -34,6 +34,9 @@ func TestReadPNGValidatesDocumentedImageRequirements(t *testing.T) {
 	if _, err := readPNG(wrongSize, storekitapi.ImageSizeFull); err == nil || !strings.Contains(err.Error(), "3840 pixels wide") {
 		t.Fatalf("readPNG(wrong size) error = %v", err)
 	}
+	if _, err := readPNG(wrongSize, storekitapi.ImageSizeUniversalAsset); err == nil || !strings.Contains(err.Error(), "5244x2950") {
+		t.Fatalf("readPNG(wrong universal asset size) error = %v", err)
+	}
 
 	transparent := writeTestPNG(t, image.Rect(0, 0, 1024, 1024), color.NRGBA{R: 20, A: 100})
 	if _, err := readPNG(transparent, storekitapi.ImageSizeBulletPoint); err == nil || !strings.Contains(err.Error(), "must not contain transparency") {

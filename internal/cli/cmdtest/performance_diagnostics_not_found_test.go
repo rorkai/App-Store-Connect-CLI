@@ -14,7 +14,7 @@ func TestPerformanceDiagnosticsListNotFoundJSONHint(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/builds/private-build/diagnosticSignatures", "limit=200"),
 		asctest.JSON(http.StatusNotFound, `{"errors":[{"code":"NOT_FOUND","detail":"private-provider-detail"}]}`))
-	reg.Register(asctest.GET("/v1/builds/private-build"),
+	reg.Register(asctest.GET("/v1/builds/private-build/app"),
 		asctest.JSON(http.StatusNotFound, `{"errors":[{"code":"NOT_FOUND","detail":"private-provider-detail"}]}`))
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "performance", "diagnostics", "list", "--build-id", "private-build", "--paginate")
@@ -45,7 +45,7 @@ func TestPerformanceDiagnosticsListNotFoundJSONHint(t *testing.T) {
 
 func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 	const detail = "There is no resource of type '/v1/builds/{id}/diagnosticSignatures' with id 'build-1'"
-	const existsHint = "Hint: Build \"build-1\" exists, but App Store Connect has no diagnostic data for it: Apple reports diagnostics only for App Store builds after a few days of significant usage, so retrying now will not help.\n"
+	const existsHint = "Hint: Build \"build-1\" exists, but App Store Connect has no diagnostic data for it: Apple reports diagnostics only for App Store builds after a few days of significant usage, so retrying now will not help. Read the build's TestFlight crash reports with `asc testflight crashes list --app \"app-1\" --build-id \"build-1\"`, or the metrics of the app's App Store versions with `asc performance metrics list --app \"app-1\"`.\n"
 	const missingHint = "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with asc builds list --app APP_ID --paginate --output json and pass the matching build's data[].id, or select the build with --app APP_ID --build-number BUILD_NUMBER --platform PLATFORM.\n"
 	const metricsMissingHint = "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with asc builds list --app APP_ID --output json and pass the matching build's data[].id.\n"
 	const unknownHint = "Hint: The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id \"build-1\"`.\n"
@@ -59,8 +59,8 @@ func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 		buildBody   string
 		hint        string
 	}{
-		{name: "build exists", buildStatus: http.StatusOK, buildBody: `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}}}`, hint: existsHint},
-		{name: "build exists paginate", extra: []string{"--paginate"}, query: []string{"limit=200"}, buildStatus: http.StatusOK, buildBody: `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}}}`, hint: existsHint},
+		{name: "build exists", buildStatus: http.StatusOK, buildBody: `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`, hint: existsHint},
+		{name: "build exists paginate", extra: []string{"--paginate"}, query: []string{"limit=200"}, buildStatus: http.StatusOK, buildBody: `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`, hint: existsHint},
 		{name: "build missing", buildStatus: http.StatusNotFound, buildBody: `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`, hint: missingHint},
 		{name: "build lookup forbidden", buildStatus: http.StatusForbidden, buildBody: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`, hint: unknownHint},
 		{name: "metrics view build missing", command: []string{"performance", "metrics", "view"}, path: "/v1/builds/build-1/perfPowerMetrics", buildStatus: http.StatusNotFound, buildBody: `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`, hint: metricsMissingHint},
@@ -72,7 +72,7 @@ func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET(test.path, test.query...),
 				asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"`+detail+`"}]}`))
-			reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(test.buildStatus, test.buildBody))
+			reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(test.buildStatus, test.buildBody))
 
 			args := append(append(test.command, "--build-id", "build-1"), test.extra...)
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)

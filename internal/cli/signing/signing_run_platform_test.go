@@ -148,6 +148,45 @@ func TestRunSigningRunChildDoesNotInheritSigningSecrets(t *testing.T) {
 	}
 }
 
+// A signing run inside the child command of another one waited forever for the
+// lock that the outer run holds until its child ends.
+func TestAcquireSigningRunLockRefusesNestedRun(t *testing.T) {
+	stateDir := t.TempDir()
+	previousStateAnchor := signingRunStateAnchorFn
+	signingRunStateAnchorFn = func() (*signingRunStateAnchor, error) {
+		stateRoot, err := rootfs.New(stateDir)
+		if err != nil {
+			return nil, err
+		}
+		return &signingRunStateAnchor{root: stateRoot, relative: "."}, nil
+	}
+	t.Cleanup(func() { signingRunStateAnchorFn = previousStateAnchor })
+	unlock, err := acquireSigningRunLock(context.Background(), time.After)
+	if err != nil {
+		t.Fatalf("acquire outer lock: %v", err)
+	}
+	defer func() { _ = unlock() }()
+
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	if err := runSigningRunChild(context.Background(), time.After, []string{"/bin/sh", "-c", `printf %s "$ASC_SIGNING_RUN_PID" > "$0"`, pidFile}); err != nil {
+		t.Fatalf("run child: %v", err)
+	}
+	pid, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ASC_SIGNING_RUN_PID", string(pid))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, err = acquireSigningRunLock(ctx, func(time.Duration) <-chan time.Time {
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, errNestedSigningRun) {
+		t.Fatalf("nested lock error = %v, want a refusal", err)
+	}
+}
+
 func TestInstallSigningRunProfileRejectsCanceledContextBeforeDiscovery(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

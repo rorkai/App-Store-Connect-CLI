@@ -94,6 +94,7 @@ type SubscriptionsInput struct {
 type SubscriptionsReport struct {
 	AppID             string                    `json:"appId"`
 	SubscriptionCount int                       `json:"subscriptionCount,omitempty"`
+	Valid             bool                      `json:"valid"`
 	Summary           Summary                   `json:"summary"`
 	Checks            []CheckResult             `json:"checks"`
 	Diagnostics       []SubscriptionDiagnostics `json:"diagnostics,omitempty"`
@@ -128,6 +129,7 @@ func ValidateSubscriptions(input SubscriptionsInput, strict bool) SubscriptionsR
 	return SubscriptionsReport{
 		AppID:             strings.TrimSpace(input.AppID),
 		SubscriptionCount: len(input.Subscriptions),
+		Valid:             summary.Blocking == 0,
 		Summary:           summary,
 		Checks:            checks,
 		Diagnostics:       diagnostics,

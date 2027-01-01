@@ -40,7 +40,7 @@ Examples:
   asc subscriptions offers retention create --subscription-id "SUB_ID" --reference-name "winter" --offer-id "winter_one_month" --duration ONE_MONTH --offer-mode PAY_UP_FRONT --period-count 1 --eligibility-paid-months 3 --price "SUBSCRIPTION_PRICE_POINT_ID"
   asc subscriptions offers retention presented add --subscription-id "SUB_ID" --retention-offer-id "OFFER_ID"`,
 	},
-		retentionOffersListCommand(d, "list", "List retention offers for a subscription.", (*asc.Client).GetSubscriptionRetentionOffers),
+		withSubscriptionIDRecovery(retentionOffersListCommand(d, "list", "List retention offers for a subscription.", (*asc.Client).GetSubscriptionRetentionOffers)),
 		retentionOffersLinksCommand(d, "links", "List retention offer relationships for a subscription.", (*asc.Client).GetSubscriptionRetentionOffersRelationships),
 		newSubscriptionsRetentionOffersViewCommand(d),
 		newSubscriptionsRetentionOffersCreateCommand(d),
@@ -70,7 +70,7 @@ Examples:
   asc subscriptions offers retention presented add --subscription-id "SUB_ID" --retention-offer-id "OFFER_ID,OFFER_ID_2"
   asc subscriptions offers retention presented remove --subscription-id "SUB_ID" --retention-offer-id "OFFER_ID" --confirm`,
 	},
-		retentionOffersListCommand(d, "presented list", "List the retention offers presented with a subscription's retention message.", (*asc.Client).GetSubscriptionRetentionMessageOffers),
+		withSubscriptionIDRecovery(retentionOffersListCommand(d, "presented list", "List the retention offers presented with a subscription's retention message.", (*asc.Client).GetSubscriptionRetentionMessageOffers)),
 		retentionOffersLinksCommand(d, "presented links", "List the relationships of the retention offers presented with a subscription's retention message.", (*asc.Client).GetSubscriptionRetentionMessageOffersRelationships),
 		retentionMessageOffersChangeCommand(d, "add"),
 		retentionMessageOffersChangeCommand(d, "remove"),
@@ -125,7 +125,7 @@ Examples:
 				return fmt.Errorf("%s: %w", command, err)
 			}
 			if strings.TrimSpace(*next) == "" {
-				if id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id); err != nil {
+				if id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id); err != nil {
 					return err
 				}
 			}

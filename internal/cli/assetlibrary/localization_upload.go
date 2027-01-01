@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/localizations"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
@@ -152,8 +153,15 @@ func placeLibraryFiles(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		placementID, state, err := d.CreateLibraryPlacement(ctx, client, localizationResource, upload.LocalizationID, relationship, item.AssetID, upload.PlacementType, result.PlacementGroup)
 		if err != nil {
 			item.State, item.Error = "placement-failed", err.Error()
+			var hint shared.JSONHint = "The assets were uploaded. Inspect the existing placements with asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Using the receipt, create only missing placements with asc asset-library placements create --version-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type TYPE --placement-group GROUP. For a video use --video-id VIDEO_ID instead of --image-id."
+			if errors.Is(err, asc.ErrConflict) {
+				if line := lockedVersionLine(ctx, d, client, upload.LocalizationID); line != "" {
+					err = fmt.Errorf("%w. %s", err, line)
+					hint += " The version of this localization is not editable, so take LOCALIZATION_ID from an editable version."
+				}
+			}
 			failure := fmt.Errorf("place %s: %w (%d of %d file(s) uploaded, %d placed; the receipt lists every asset. Inspect with %s before retrying, then place the rest with asc asset-library placements create)", item.FileName, err, len(result.Items), len(result.Items), i, placementInspection(result))
-			return shared.WithJSONRecoveryHint(failure, "The assets were uploaded. Inspect the existing placements with asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Using the receipt, create only missing placements with asc asset-library placements create --version-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type TYPE --placement-group GROUP. For a video use --video-id VIDEO_ID instead of --image-id.")
+			return shared.WithJSONRecoveryHint(failure, hint)
 		}
 		item.PlacementID, item.PlacementState, item.State = placementID, state, "placed"
 		if strings.EqualFold(strings.TrimSpace(state), "FAILED") {
@@ -355,11 +363,55 @@ func localizationLibraryID(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if err != nil {
 		return "", fmt.Errorf("find version of localization %s: %w", localizationID, err)
 	}
-	appID, err := relatedResourceID(ctx, d, client, "/v1/appStoreVersions/"+url.PathEscape(versionID)+"?include=app", "app")
+	raw, err := getLibraryResource(ctx, d, client, "/v1/appStoreVersions/"+url.PathEscape(versionID)+"?include=app")
 	if err != nil {
 		return "", fmt.Errorf("find app of version %s: %w", versionID, err)
 	}
+	appID, err := relatedID(raw, "app")
+	if err != nil {
+		return "", fmt.Errorf("find app of version %s: %w", versionID, err)
+	}
+	noteReleasedVersion(ctx, d, client, localizationID, raw)
 	return libraryIDOfApp(ctx, d, client, appID)
+}
+
+// noteReleasedVersion warns before an upload to a version that is on the App
+// Store or was replaced there. Apple's help says that screenshots and app
+// previews then need a new version, but App Store Connect decides.
+func noteReleasedVersion(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID string, version []byte) {
+	var response asc.AppStoreVersionResponse
+	if json.Unmarshal(version, &response) != nil {
+		return
+	}
+	switch shared.LocalizationVersionState(response.Data.Attributes) {
+	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION":
+		line := lockedVersionLine(ctx, d, client, localizationID)
+		if line == "" {
+			line = fmt.Sprintf("Localization %s belongs to version %s, which is %s.", localizationID, response.Data.Attributes.VersionString, shared.LocalizationVersionState(response.Data.Attributes))
+		}
+		fmt.Fprintln(d.IO.ErrOut, "Warning: App Store Connect may refuse to place these files, and they would then stay in the Asset Library. "+shared.SanitizeTerminal(line))
+	}
+}
+
+// lockedVersionLine names the version that owns a localization and what to use
+// instead, or returns "" when that version is editable or cannot be read.
+func lockedVersionLine(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID string) string {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	owner, ok := localizations.NotEditableVersionLocalizationOwner(requestCtx, client, localizationID)
+	if !ok {
+		return ""
+	}
+	next := owner.InFlight
+	switch {
+	case owner.EditableLocalizationID != "":
+		next = fmt.Sprintf("Version %s (%s) is editable: use its localization %q.", owner.EditableVersionString, owner.EditableState, owner.EditableLocalizationID)
+	case owner.EditableVersionID != "":
+		next = fmt.Sprintf("Version %s (%s) is editable: find its localizations with asc localizations list --version %q.", owner.EditableVersionString, owner.EditableState, owner.EditableVersionID)
+	case next == "":
+		next = fmt.Sprintf("No %s version is editable: create the next one with asc versions create --app %q --version NEXT_VERSION --platform %s.", owner.Platform, owner.AppID, owner.Platform)
+	}
+	return fmt.Sprintf("Localization %s belongs to version %s, which is %s. %s", localizationID, owner.VersionString, owner.State, next)
 }
 
 func libraryIDOfApp(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (string, error) {
@@ -384,6 +436,10 @@ func relatedResourceID(ctx context.Context, d *shared.Deps, client *asc.Client, 
 	if err != nil {
 		return "", err
 	}
+	return relatedID(raw, relationship)
+}
+
+func relatedID(raw []byte, relationship string) (string, error) {
 	var resource struct {
 		Data struct {
 			Relationships map[string]struct {

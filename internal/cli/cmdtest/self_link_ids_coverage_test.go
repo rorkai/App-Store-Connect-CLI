@@ -602,6 +602,7 @@ func TestSelfLinkCoverageRejectsWrongType(t *testing.T) {
 // carries the same exclusions for readers.
 var selfLinkIDFlagExclusions = map[string]string{
 	// Type depends on another flag.
+	"asc localizations delete --id":  "appStoreVersionLocalizations or appInfoLocalizations, chosen by --type",
 	"asc localizations update --id":  "appStoreVersionLocalizations or appInfoLocalizations, chosen by --type",
 	"asc localizations view --id":    "appStoreVersionLocalizations or appInfoLocalizations, chosen by --type",
 	"asc review items add --item-id": "one of five collections, chosen by --item-type",

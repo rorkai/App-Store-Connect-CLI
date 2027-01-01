@@ -26,7 +26,6 @@ func TestAnalyticsInputValidationReturnsUsageExitCode(t *testing.T) {
 		name    string
 		args    []string
 		wantErr string
-		appEnv  string
 	}{
 		{
 			name:    "requests limit above maximum",
@@ -57,12 +56,6 @@ func TestAnalyticsInputValidationReturnsUsageExitCode(t *testing.T) {
 			name:    "requests app differs from cursor",
 			args:    []string{"analytics", "requests", "--app", "123456789", "--next", "https://api.appstoreconnect.apple.com/v1/apps/6759231657/analyticsReportRequests?limit=1"},
 			wantErr: `analytics requests: --next is a page of "6759231657", not of --app "123456789"; use --app "6759231657" for this page, or pass a links.next URL from the list of "123456789"`,
-		},
-		{
-			name:    "requests environment app differs from cursor",
-			args:    []string{"analytics", "requests", "--next", "https://api.appstoreconnect.apple.com/v1/apps/6759231657/analyticsReportRequests?limit=1"},
-			wantErr: "analytics requests: the selected app must match the app in --next",
-			appEnv:  "123456789",
 		},
 		{
 			name:    "requests request id with next",
@@ -228,9 +221,6 @@ func TestAnalyticsInputValidationReturnsUsageExitCode(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if test.appEnv != "" {
-				t.Setenv("ASC_APP_ID", test.appEnv)
-			}
 			clientFactoryCalls := 0
 			client := func() (*asc.Client, error) {
 				clientFactoryCalls++

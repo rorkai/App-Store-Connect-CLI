@@ -118,7 +118,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}
@@ -213,7 +213,7 @@ Examples:
 				return fmt.Errorf("subscriptions introductory-offers view: %w", err)
 			}
 
-			subID, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, subID)
+			subID, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, subID)
 			if err != nil {
 				return err
 			}

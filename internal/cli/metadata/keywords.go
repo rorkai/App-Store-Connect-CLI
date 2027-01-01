@@ -190,6 +190,9 @@ func buildMetadataKeywordWriteResults(d *shared.Deps, dir, version string, value
 			}
 			plans = append(plans, WritePlan{Path: path, Contents: data})
 		}
+		if err := shared.RejectValueReference("keywords", states[locale].full.Keywords); err != nil {
+			return nil, nil, nil, nil, d.UsageErr(fmt.Errorf("locale %q: %w", locale, err))
+		}
 		results = append(results, result)
 	}
 	return states, results, plans, issues, nil

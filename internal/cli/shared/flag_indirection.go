@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 const (
@@ -71,6 +73,31 @@ func (d *Deps) ResolveFlagValueIndirection(flagName, value string) (string, erro
 	default:
 		return value, nil
 	}
+}
+
+// ResolveFlagValue resolves the text typed for a flag. It refuses a variable or
+// file that itself holds only a reference, which would be sent as that text;
+// `@@` passes such text on purpose.
+func (d *Deps) ResolveFlagValue(flagName, typed string) (string, error) {
+	value, err := d.ResolveFlagValueIndirection(flagName, typed)
+	if err == nil && validation.IsValueReference(value) && !strings.HasPrefix(typed, indirectEscapePrefix) {
+		return "", indirectValueUsageError(flagName, "resolves to the text of an @env: or @file: reference, not to the value it stands for; pass that reference to the flag directly")
+	}
+	return value, err
+}
+
+// RejectUnreadFlagReferences refuses a set flag that still holds a reference.
+// Nothing after `--` is resolved, but a group still runs the subcommand there.
+func (d *Deps) RejectUnreadFlagReferences(fs *flag.FlagSet) error {
+	var refused error
+	fs.Visit(func(f *flag.Flag) {
+		if refused != nil || !validation.IsValueReference(f.Value.String()) || strings.HasPrefix(d.TypedFlagValue(f), indirectEscapePrefix) {
+			return
+		}
+		parameter := "--" + f.Name
+		refused = WithDiagnostic(d.InvalidUsageErrorf("%s holds an @env: or @file: reference that was not read; remove the \"--\" before the command", parameter), DiagnosticInvalidInput, parameter)
+	})
+	return refused
 }
 
 // RecordTypedFlagValue remembers the text typed for f when it is indirect.

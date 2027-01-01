@@ -423,7 +423,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				File:     filePath,
 				Field:    field.name,
 				Severity: issueSeverityWarning,
-				Message:  fmt.Sprintf("%s cannot be combined with %s; push refuses to change either one while the file holds both, so keep only %s", field.name, field.replacedBy, field.replacedBy),
+				Message:  fmt.Sprintf("%s cannot be combined with %s; push refuses to change %s while the file holds both, so keep only %s", field.name, field.replacedBy, field.name, field.replacedBy),
 			})
 		}
 	}
@@ -583,6 +583,9 @@ func metadataFieldIntentIssues(data []byte, allowed []string, allowClear bool) (
 				Message: fmt.Sprintf("field %q uses unsupported clear token __ASC_DELETE__; omit the key to keep the remote value", canonicalKey),
 			})
 			continue
+		}
+		if err := shared.RejectValueReference(canonicalKey, trimmed); err != nil {
+			issues = append(issues, metadataFieldIntentIssue{Field: canonicalKey, Message: err.Error()})
 		}
 		if trimmed == "" {
 			issues = append(issues, metadataFieldIntentIssue{

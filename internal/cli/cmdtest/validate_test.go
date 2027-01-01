@@ -939,7 +939,7 @@ func TestValidateDeepStrictBlocksUnverifiedSessionAfterPrintingReport(t *testing
 	if got := rootcmd.ExitCodeFromError(runErr); got != rootcmd.ExitError {
 		t.Fatalf("exit code = %d, want validation exit %d", got, rootcmd.ExitError)
 	}
-	if stderr != "" || !strings.Contains(stdout, `"deep"`) {
+	if stderr != "" || !strings.Contains(stdout, `"deep"`) || !strings.Contains(stdout, `"valid":false`) {
 		t.Fatalf("expected report on stdout before strict failure; stdout=%q stderr=%q", stdout, stderr)
 	}
 }
@@ -1335,17 +1335,23 @@ func TestValidateStrictExitBehavior(t *testing.T) {
 	fixture.subscriptionsByGroup = nil
 
 	client := newValidateTestClient(t, fixture)
-	_, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "--app", "app-1", "--version-id", "ver-1")
+	stdout, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "--app", "app-1", "--version-id", "ver-1")
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
+	if !strings.Contains(stdout, `"valid":true`) {
+		t.Fatalf("expected valid=true, got %s", stdout)
+	}
 
-	_, _, err = runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "--app", "app-1", "--version-id", "ver-1", "--strict")
+	stdout, _, err = runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "--app", "app-1", "--version-id", "ver-1", "--strict")
 	if err == nil {
 		t.Fatalf("expected error with --strict")
 	}
 	if _, ok := errors.AsType[ReportedError](err); !ok {
 		t.Fatalf("expected ReportedError, got %v", err)
+	}
+	if !strings.Contains(stdout, `"valid":false`) {
+		t.Fatalf("expected valid=false with --strict, got %s", stdout)
 	}
 }
 

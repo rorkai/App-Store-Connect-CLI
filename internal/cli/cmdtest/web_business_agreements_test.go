@@ -316,6 +316,27 @@ func TestWebBusinessAgreementsAcceptRetainsCancellation(t *testing.T) {
 	}
 }
 
+func TestWebBusinessAgreementsAcceptKeepsABrokerRefusal(t *testing.T) {
+	setCmdtestHome(t)
+	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
+	client := webcore.NewClient(&webcore.AuthSession{
+		PublicProviderID: "provider-public",
+		Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodPost {
+				return nil, &webcore.BrokerError{Status: http.StatusForbidden, Code: "NOT_LENT", Message: "Accept it in App Store Connect."}
+			}
+			if strings.HasSuffix(req.URL.Path, "/agreements") {
+				return cloudKitJSONResponse(http.StatusOK, businessAgreementsFixture), nil
+			}
+			return cloudKitJSONResponse(http.StatusOK, businessTermsFixture), nil
+		})},
+	})
+	_, err := client.AcceptBusinessAgreement(context.Background(), "config-new")
+	if err == nil || strings.Contains(err.Error(), "outcome is unknown") || !strings.Contains(err.Error(), "(NOT_LENT): Accept it in App Store Connect.") || cmd.ExitCodeFromError(err) != cmd.ExitAuth {
+		t.Fatalf("error = %v, want the broker's refusal", err)
+	}
+}
+
 func TestWebBusinessAgreementsListNamesNextStepForNewAgreement(t *testing.T) {
 	response := `{"data":{"agreements":[{"contractId":"","contractDisplayName":"Paid Applications","status":"ITC.ATB.Agmnt.Status.New","isInEffect":false,"availableNewContractConfigId":"config-new","applicableActions":{"view":[]}}]}}`
 	installBusinessAgreementsSession(t, "provider-public", func(w http.ResponseWriter, _ *http.Request) {

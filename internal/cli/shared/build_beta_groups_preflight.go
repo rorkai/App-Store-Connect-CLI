@@ -342,7 +342,7 @@ func FindOtherBuildInBetaReview(ctx context.Context, client buildTrainReviewClie
 	if err != nil {
 		return nil, err
 	}
-	if builds == nil {
+	if builds == nil || builds.Data == nil {
 		return nil, errors.New("the builds response was empty")
 	}
 	for i := range builds.Data {

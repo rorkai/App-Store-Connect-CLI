@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -181,5 +182,43 @@ func TestResumeIgnoresKeychainSessionWhenFileSessionExpired(t *testing.T) {
 	session, ok, err := TryResumeSession(context.Background(), email)
 	if err != nil || ok || session == nil || session.ProviderID != 111 {
 		t.Fatalf("TryResumeSession() = %+v, %t, %v, want no session but the saved provider 111", session, ok, err)
+	}
+}
+
+func TestResumeKeepsTheProviderAndTeamOfARejectedFileSession(t *testing.T) {
+	const email = "ci@example.com"
+	withArraySessionKeyring(t)
+	withStubbedSessionSharedLockRoot(t, t.TempDir())
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv(webSessionCacheEnabledEnv, "1")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, t.TempDir())
+	now := time.Now().UTC()
+	key := webSessionCacheKey(email)
+	mirror := newTestPersistedSession(email, "gen-1", now.Add(-time.Hour), pCookie{Name: "myacinfo", Value: "accepted", Path: "/", Expires: now.Add(time.Hour)})
+	mirror.ProviderID, mirror.DeveloperTeamID = 222, "TEAM222222"
+	if err := writeSessionToKeychainUnlocked(key, mirror, keychainSessionWrite{}); err != nil {
+		t.Fatal(err)
+	}
+	rejected := newTestPersistedSession(email, "gen-2", now, pCookie{Name: "myacinfo", Value: "rejected", Path: "/", Expires: now.Add(time.Hour)})
+	rejected.ProviderID, rejected.DeveloperTeamID = 111, "TEAM111111"
+	if err := writeSessionToFile(key, rejected); err != nil {
+		t.Fatal(err)
+	}
+	previous := sessionInfoFetcher
+	sessionInfoFetcher = func(_ context.Context, client *http.Client) (*sessionInfo, error) {
+		target, _ := url.Parse(olympusSessionURL)
+		if cookies := client.Jar.Cookies(target); len(cookies) != 1 || cookies[0].Value != "accepted" {
+			return nil, &sessionInfoStatusError{Status: http.StatusUnauthorized}
+		}
+		info := &sessionInfo{Provider: sessionProviderInfo{ProviderID: 222}}
+		info.User.EmailAddress = email
+		return info, nil
+	}
+	t.Cleanup(func() { sessionInfoFetcher = previous })
+
+	session, ok, err := TryResumeSession(context.Background(), email)
+	if err != nil || !ok || session.ProviderID != 222 || session.CachedProviderID() != 111 || session.DeveloperTeamID != "TEAM111111" {
+		t.Fatalf("TryResumeSession() = %+v, %t, %v, want a session to be switched to the saved provider 111", session, ok, err)
 	}
 }

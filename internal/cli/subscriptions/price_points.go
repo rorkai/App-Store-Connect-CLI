@@ -1,6 +1,7 @@
 package subscriptions
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -28,7 +29,7 @@ Examples:
   asc subscriptions price-points equalizations --price-point-id "PRICE_POINT_ID"
   asc subscriptions price-points adjusted-equalizations --price-point-id "PRICE_POINT_ID" --upfront-price-point-id "UPFRONT_PRICE_POINT_ID" --plan-type MONTHLY`,
 	},
-		newSubscriptionsPricePointsListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPricePointsListCommand(d)),
 		newSubscriptionsPricePointsGetCommand(d),
 		newSubscriptionsPricePointsEqualizationsCommand(d),
 		newSubscriptionsPricePointsAdjustedEqualizationsCommand(d),
@@ -70,6 +71,9 @@ Use --price to find a specific customer price, or --min-price/--max-price for
 a range. These filters are applied client-side after fetching. Combine with
 --territory and --paginate for best results. When --fields is also set, the CLI
 automatically requests customerPrice so the client-side filter remains correct.
+
+--paginate reads the largest pages Apple allows whatever --limit says. With
+--stream, --limit sets how many price points each line holds.
 When --territory-fields is set, the CLI automatically includes the territory
 relationship so the requested fields are present in the response.
 
@@ -164,7 +168,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}
@@ -187,7 +191,7 @@ Examples:
 				// Streaming mode: emit each page as a separate JSON line
 				paginateOpts := []asc.SubscriptionPricePointsOption{asc.WithSubscriptionPricePointsNextURL(*next)}
 				if strings.TrimSpace(*next) == "" {
-					paginateOpts = append(baseOpts, asc.WithSubscriptionPricePointsLimit(8000))
+					paginateOpts = append(baseOpts, asc.WithSubscriptionPricePointsLimit(cmp.Or(*limit, 8000)))
 				}
 				firstPageCtx, firstPageCancel := d.Timeout(ctx)
 				page, err := client.GetSubscriptionPricePoints(firstPageCtx, id, paginateOpts...)

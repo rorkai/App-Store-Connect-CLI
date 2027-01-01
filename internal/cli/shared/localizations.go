@@ -246,7 +246,8 @@ func ValidateVersionLocalizationValueSet(valuesByLocale map[string]map[string]st
 	return nil
 }
 
-// ValidateVersionLocalizationAttributesByLocale validates attribute values for all locales.
+// ValidateVersionLocalizationAttributesByLocale validates attribute values read
+// from files for all locales.
 func ValidateVersionLocalizationAttributesByLocale(valuesByLocale map[string]asc.AppStoreVersionLocalizationAttributes) error {
 	locales := make([]string, 0, len(valuesByLocale))
 	for locale := range valuesByLocale {
@@ -255,7 +256,11 @@ func ValidateVersionLocalizationAttributesByLocale(valuesByLocale map[string]asc
 	sort.Strings(locales)
 
 	for _, locale := range locales {
-		if err := ValidateVersionLocalizationAttributes(valuesByLocale[locale]); err != nil {
+		attrs := valuesByLocale[locale]
+		if err := rejectValueReferences(locale, mapVersionLocalizationStrings(attrs)); err != nil {
+			return err
+		}
+		if err := ValidateVersionLocalizationAttributes(attrs); err != nil {
 			return fmt.Errorf("locale %q: %w", locale, err)
 		}
 	}
@@ -1060,6 +1065,15 @@ func localizationUploadMutationAction(existingID string) string {
 func validateLocalizationValuesForBatch(locale string, values map[string]string) error {
 	if len(values) == 0 {
 		return fmt.Errorf("no localization values for locale %q", locale)
+	}
+	return rejectValueReferences(locale, values)
+}
+
+func rejectValueReferences(locale string, values map[string]string) error {
+	for _, field := range slices.Sorted(maps.Keys(values)) {
+		if err := RejectValueReference(field, values[field]); err != nil {
+			return fmt.Errorf("locale %q: %w", locale, err)
+		}
 	}
 	return nil
 }

@@ -762,8 +762,8 @@ func TestValidateSubscriptionsWarnsAndStrictFails(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatalf("failed to parse JSON output: %v", err)
 	}
-	if report.Summary.Warnings == 0 {
-		t.Fatalf("expected warnings, got %+v", report.Summary)
+	if report.Summary.Warnings == 0 || !report.Valid {
+		t.Fatalf("expected warnings and valid=true, got %+v", report)
 	}
 
 	stdout, _, runErr := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "validate", "subscriptions", "--app", "app-1", "--strict")
@@ -777,6 +777,9 @@ func TestValidateSubscriptionsWarnsAndStrictFails(t *testing.T) {
 	var strictReport validation.SubscriptionsReport
 	if err := json.Unmarshal([]byte(stdout), &strictReport); err != nil {
 		t.Fatalf("failed to parse JSON output: %v", err)
+	}
+	if strictReport.Valid {
+		t.Fatal("expected valid=false with --strict")
 	}
 	found := false
 	for _, check := range strictReport.Checks {

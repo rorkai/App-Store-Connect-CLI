@@ -267,20 +267,7 @@ func resolveOwnedAppInfoIDTo(ctx context.Context, stderr io.Writer, client *asc.
 		return resolvedAppInfoID, nil
 	}
 
-	resp, err := client.GetAppInfo(ctx, resolvedAppInfoID, asc.WithAppInfoInclude([]string{"app"}))
-	if err != nil {
-		return "", err
-	}
-	if resp == nil {
-		return "", fmt.Errorf("empty app info response for app info %q", resolvedAppInfoID)
-	}
-	if resp.Data.Type != asc.ResourceTypeAppInfos {
-		return "", fmt.Errorf("expected resource type %q, got %q when reading app info %q", asc.ResourceTypeAppInfos, resp.Data.Type, resolvedAppInfoID)
-	}
-	if resp.Data.ID != resolvedAppInfoID {
-		return "", fmt.Errorf("expected app info %q, got %q", resolvedAppInfoID, resp.Data.ID)
-	}
-	ownerAppID, err := asc.AppInfoAppID(resp)
+	ownerAppID, err := ReadAppInfoAppID(ctx, client, resolvedAppInfoID)
 	if err != nil {
 		return "", err
 	}
@@ -288,4 +275,22 @@ func resolveOwnedAppInfoIDTo(ctx context.Context, stderr io.Writer, client *asc.
 		return "", &AppScopeMismatchError{Err: fmt.Errorf("app info %q belongs to app %q, not %q", resolvedAppInfoID, ownerAppID, resolvedAppID), OwnerAppID: ownerAppID, SelectedAppID: resolvedAppID}
 	}
 	return resolvedAppInfoID, nil
+}
+
+// ReadAppInfoAppID returns the ID of the app that owns appInfoID.
+func ReadAppInfoAppID(ctx context.Context, client *asc.Client, appInfoID string) (string, error) {
+	resp, err := client.GetAppInfo(ctx, appInfoID, asc.WithAppInfoInclude([]string{"app"}))
+	if err != nil {
+		return "", err
+	}
+	if resp == nil {
+		return "", fmt.Errorf("empty app info response for app info %q", appInfoID)
+	}
+	if resp.Data.Type != asc.ResourceTypeAppInfos {
+		return "", fmt.Errorf("expected resource type %q, got %q when reading app info %q", asc.ResourceTypeAppInfos, resp.Data.Type, appInfoID)
+	}
+	if resp.Data.ID != appInfoID {
+		return "", fmt.Errorf("expected app info %q, got %q", appInfoID, resp.Data.ID)
+	}
+	return asc.AppInfoAppID(resp)
 }

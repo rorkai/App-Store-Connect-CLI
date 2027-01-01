@@ -27,6 +27,7 @@ Examples:
   asc localizations list --version "VERSION_ID"
   asc localizations view --id "LOCALIZATION_ID"
   asc localizations create --version "VERSION_ID" --locale "ja"
+  asc localizations delete --app "APP_ID" --version "1.2.3" --locale "ja" --dry-run
   asc localizations supported-locales --version "VERSION_ID"
   asc localizations search-keywords list --localization-id "LOCALIZATION_ID"
   asc localizations preview-sets list --localization-id "LOCALIZATION_ID"
@@ -39,6 +40,7 @@ Examples:
 		newLocalizationsViewCommand(d),
 		newLocalizationsCreateCommand(d),
 		newLocalizationsUpdateCommand(d),
+		newLocalizationsDeleteCommand(d),
 		newLocalizationsSupportedLocalesCommand(d),
 		newLocalizationsSearchKeywordsCommand(d),
 		newLocalizationsPlacementsCommand(d),
@@ -127,7 +129,7 @@ Examples:
 				)
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-				return versionRequiresVersionTypeError(d)
+				return versionRequiresVersionTypeError(d, fs)
 			}
 			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "list"); err != nil {
 				return err
@@ -260,7 +262,8 @@ Examples:
 				if resolvedAppID != "" || nextValue != "" {
 					requestCtx = asc.WithNoRedirectReads(requestCtx)
 				}
-				if resolvedAppID != "" {
+				namesVersion := nextValue != "" || (resolvedVersionID != "" && !versionIsString)
+				if resolvedAppID != "" && !namesVersion {
 					resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 					if err != nil {
 						return fmt.Errorf("localizations list: resolve app: %w", err)
@@ -280,22 +283,20 @@ Examples:
 					}
 					resolvedVersionID = cursorVersionID
 				}
-				if nextValue != "" && resolvedAppID != "" {
-					ownedVersion, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, resolvedVersionID, "")
+				if resolvedAppID != "" && namesVersion {
+					_, ownedVersion, err := shared.ResolveAppStoreVersionForRead(requestCtx, client, appSelector, resolvedVersionID, "")
 					if err != nil {
-						return fmt.Errorf("localizations list: verify version ownership: %w", err)
+						err = fmt.Errorf("localizations list: verify version ownership: %w", err)
+						if nextValue == "" {
+							err = withVersionIDNotFoundRecovery(err, resolvedVersionID)
+						}
+						return err
 					}
 					if versionIsString {
 						returnedVersion := strings.TrimSpace(ownedVersion.Attributes.VersionString)
 						if returnedVersion != versionValue {
 							return d.InvalidUsageErrorf("localizations list: --version %q does not match the cursor version %q", versionValue, returnedVersion)
 						}
-					}
-					resolvedVersionID = ownedVersion.ID
-				} else if nextValue == "" && resolvedAppID != "" && resolvedVersionID != "" && !versionIsString {
-					ownedVersion, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, resolvedVersionID, "")
-					if err != nil {
-						return withVersionIDNotFoundRecovery(fmt.Errorf("localizations list: verify version ownership: %w", err), resolvedVersionID)
 					}
 					resolvedVersionID = ownedVersion.ID
 				}
@@ -380,13 +381,16 @@ Examples:
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
-				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
-				if err != nil {
-					return fmt.Errorf("localizations: resolve app: %w", err)
+				appInfo := strings.TrimSpace(*appInfoID)
+				resolvedAppID = ""
+				if app := appSelector.ForRead(appInfo, nextValue); app.Value != "" {
+					resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, app)
+					if err != nil {
+						return fmt.Errorf("localizations: resolve app: %w", err)
+					}
 				}
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 
-				appInfo := strings.TrimSpace(*appInfoID)
 				nextURLValue := nextValue
 				outputFormat := strings.ToLower(strings.TrimSpace(*output.Output))
 				nonJSONOutput := outputFormat != "" && outputFormat != "json"
@@ -439,7 +443,7 @@ Examples:
 					paginateOpts := append(opts, asc.Limit[asc.AppInfoLocalizationsOption](200))
 					firstPage, err := client.GetAppInfoLocalizations(requestCtx, appInfo, paginateOpts...)
 					if err != nil {
-						return fmt.Errorf("localizations list: failed to fetch: %w", err)
+						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations list: failed to fetch: %w", err), *appInfoID)
 					}
 
 					// Fetch all remaining pages
@@ -461,7 +465,7 @@ Examples:
 
 				resp, err := client.GetAppInfoLocalizations(requestCtx, appInfo, opts...)
 				if err != nil {
-					return fmt.Errorf("localizations list: failed to fetch: %w", err)
+					return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations list: failed to fetch: %w", err), *appInfoID)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			default:
@@ -737,7 +741,7 @@ Examples:
 				return d.UsageErr(fmt.Errorf("localizations download: %w", err))
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-				return versionRequiresVersionTypeError(d)
+				return versionRequiresVersionTypeError(d, fs)
 			}
 			if normalizedType, err = typeImpliedByAppInfo(d, fs, normalizedType, "download"); err != nil {
 				return err
@@ -767,11 +771,7 @@ Examples:
 				appSelector := d.ResolveAppSelector(*appID)
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 				if appSelector.Value != "" {
-					resolvedAppID, resolveErr := shared.ResolveScopedAppID(requestCtx, client, appSelector)
-					if resolveErr != nil {
-						return fmt.Errorf("localizations download: resolve app: %w", resolveErr)
-					}
-					ownedVersion, resolveErr := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, resolvedVersionID, "")
+					_, ownedVersion, resolveErr := shared.ResolveAppStoreVersionForRead(requestCtx, client, appSelector, resolvedVersionID, "")
 					if resolveErr != nil {
 						if diagnostic, ok := shared.DiagnosticFromError(resolveErr); ok && diagnostic.Parameter == "--version-id" {
 							resolveErr = shared.WithDiagnostic(resolveErr, diagnostic.Code, "--version")
@@ -850,13 +850,16 @@ Examples:
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
-				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
-				if err != nil {
-					return fmt.Errorf("localizations: resolve app: %w", err)
+				appInfo := strings.TrimSpace(*appInfoID)
+				resolvedAppID = ""
+				if app := appSelector.ForRead(appInfo, nextValue); app.Value != "" {
+					resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, app)
+					if err != nil {
+						return fmt.Errorf("localizations: resolve app: %w", err)
+					}
 				}
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
 
-				appInfo := strings.TrimSpace(*appInfoID)
 				nextURLValue := nextValue
 				if nextValue != "" {
 					scopedNextURL, nextInfoID, nextErr := appInfoLocalizationsScopedURL(nextValue)
@@ -874,6 +877,11 @@ Examples:
 				} else {
 					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, appInfo, "--app-info")
 					if err != nil {
+						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations download: %w", err), *appInfoID)
+					}
+				}
+				if resolvedAppID == "" {
+					if resolvedAppID, err = shared.ReadAppInfoAppID(requestCtx, client, appInfo); err != nil {
 						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations download: %w", err), *appInfoID)
 					}
 				}
@@ -1280,14 +1288,20 @@ func ValidateVersionIDForUpload(d *shared.Deps, version string) error {
 // refuses a target the type does not write to.
 func ResolveUploadType(d *shared.Deps, fs *flag.FlagSet, locType string) (string, error) {
 	if locType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-		return "", versionRequiresVersionTypeError(d)
+		return "", versionRequiresVersionTypeError(d, fs)
 	}
 	return typeImpliedByAppInfo(d, fs, locType, "upload")
 }
 
-func versionRequiresVersionTypeError(d *shared.Deps) error {
+const versionAndAppInfoHint shared.JSONHint = "--version selects version localizations and --app-info selects app-info localizations. For app-info, drop --version and pass --app APP_ID --app-info APP_INFO_ID --type app-info. For a version, drop --app-info and any --type app-info."
+
+func versionRequiresVersionTypeError(d *shared.Deps, fs *flag.FlagSet) error {
+	hint := shared.JSONHint("Pass --type version with --version, or use --app and optional --app-info with --type app-info.")
+	if shared.FlagProvided(fs, "app-info") {
+		hint = versionAndAppInfoHint
+	}
 	return shared.WithDiagnostic(
-		d.WithUsageHint(d.UsageError("--version requires --type version"), "Pass --type version with --version, or use --app and optional --app-info with --type app-info."),
+		d.WithUsageHint(d.UsageError("--version requires --type version"), hint),
 		shared.DiagnosticConflictingInput,
 		"--version",
 	)
@@ -1300,14 +1314,18 @@ func typeImpliedByAppInfo(d *shared.Deps, fs *flag.FlagSet, locType, action stri
 		return locType, nil
 	}
 	if shared.FlagProvided(fs, "type", "version") {
-		return "", appInfoRequiresAppInfoTypeError(d, action)
+		return "", appInfoRequiresAppInfoTypeError(d, fs, action)
 	}
 	return shared.LocalizationTypeAppInfo, d.RejectBlankFlags(fs, "app-info")
 }
 
-func appInfoRequiresAppInfoTypeError(d *shared.Deps, action string) error {
+func appInfoRequiresAppInfoTypeError(d *shared.Deps, fs *flag.FlagSet, action string) error {
+	hint := shared.JSONHint("Pass --type app-info (with --app APP_ID) to " + action + " app-info localizations, or omit --app-info to " + action + " version localizations.")
+	if shared.FlagProvided(fs, "version") {
+		hint = versionAndAppInfoHint
+	}
 	return shared.WithDiagnostic(
-		d.WithUsageHint(d.UsageError("--app-info requires --type app-info"), shared.JSONHint("Pass --type app-info (with --app APP_ID) to "+action+" app-info localizations, or omit --app-info to "+action+" version localizations.")),
+		d.WithUsageHint(d.UsageError("--app-info requires --type app-info"), hint),
 		shared.DiagnosticConflictingInput,
 		"--app-info",
 	)

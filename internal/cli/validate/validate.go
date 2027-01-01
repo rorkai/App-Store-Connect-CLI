@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -28,6 +29,9 @@ type validateOptions struct {
 	IPAPath   string
 	Output    string
 	Pretty    bool
+
+	// DefaultApp marks AppID as the app from ASC_APP_ID or config.
+	DefaultApp bool
 }
 
 var (
@@ -60,6 +64,7 @@ This is the canonical command for App Store submission readiness.
 Use it instead of ` + "`asc submit preflight`" + `.
 
 The default validate response includes an ordered remediation plan, so the first step is the next thing to fix.
+In JSON, valid is true when no check blocks and the command exits 0.
 
 Placeholder checks preserve shorter Lorem Ipsum product wording and ordinary
 localized TODO copy without marker punctuation; only template-like residue is
@@ -206,6 +211,8 @@ Subscriptions:
 				IPAPath:   strings.TrimSpace(*ipaPath),
 				Output:    *output.Output,
 				Pretty:    *output.Pretty,
+
+				DefaultApp: strings.TrimSpace(*appID) == "",
 			})
 		},
 	}
@@ -221,7 +228,11 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 			if !ok {
 				code = shared.DiagnosticInvalidInput
 			}
-			return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("validate: --ipa: %w", loadErr)), code, "--ipa")
+			err := fmt.Errorf("validate: --ipa: %w", loadErr)
+			if errors.Is(loadErr, os.ErrNotExist) {
+				err = shared.NewErrorWithCause(fmt.Errorf("validate: --ipa file not found: %q", opts.IPAPath), loadErr)
+			}
+			return shared.WithDiagnostic(shared.NewValidationError(err), code, "--ipa")
 		}
 		localIPA = loaded
 	}
@@ -247,7 +258,7 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 		}
 	}
 	if err == nil {
-		report, err = buildReadinessReportFn(ctx, d, ReadinessOptions{
+		readiness := ReadinessOptions{
 			AppID:     opts.AppID,
 			Version:   opts.Version,
 			VersionID: opts.VersionID,
@@ -256,7 +267,14 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 			Deep:      opts.Deep,
 			CheckURLs: opts.CheckURLs,
 			IPA:       localIPA,
-		})
+		}
+		report, err = buildReadinessReportFn(ctx, d, readiness)
+		// The report checks the version's app first. A default app gives way to
+		// the app of a version named by ID.
+		if mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err); ok && opts.DefaultApp {
+			opts.AppID, readiness.AppID = mismatch.OwnerAppID, mismatch.OwnerAppID
+			report, err = buildReadinessReportFn(ctx, d, readiness)
+		}
 		if ambiguous, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok {
 			message := "validate: " + err.Error()
 			fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", message)

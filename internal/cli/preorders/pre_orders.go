@@ -354,6 +354,9 @@ At least one of --release-date, --pre-order-enabled, or --available is required.
 App Store Connect refuses --pre-order-enabled true for a territory without a
 release date, so pass --release-date with it.
 
+--available false is refused for the last territory where a live app is on sale.
+Use asc pricing availability remove-from-sale to take the app off sale everywhere.
+
 Examples:
   asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --pre-order-enabled true --release-date "2026-03-01"
   asc pre-orders update --territory-availability "TERRITORY_AVAILABILITY_ID" --pre-order-enabled false
@@ -400,6 +403,15 @@ Examples:
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("pre-orders update: %w", err)
+			}
+
+			if attrs.Available != nil && !*attrs.Available {
+				checkCtx, cancelCheck := d.Timeout(ctx)
+				err := shared.RefuseTerritoryRemovalEndingSales(checkCtx, client, trimmedID, "pre-orders update")
+				cancelCheck()
+				if err != nil {
+					return err
+				}
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
