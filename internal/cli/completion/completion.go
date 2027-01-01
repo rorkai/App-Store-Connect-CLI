@@ -200,11 +200,6 @@ _asc_completion_candidates() {
   local -a _asc_subcommands _asc_flags _asc_value_flags
 
   for token in "$@"; do
-    # Bash splits --flag=value and a:b into words of their own at = and :.
-    if [[ -n "$token" && -z "${token//[=:]/}" ]]; then
-      expect_value=1
-      continue
-    fi
     if [[ $expect_value -eq 1 ]]; then
       expect_value=0
       continue
@@ -248,10 +243,26 @@ _asc_completion_candidates() {
 }
 
 _asc_completions() {
-  local cur candidates
+  local cur candidates word rest line="$COMP_LINE"
+  local -a words
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
-  candidates="$(_asc_completion_candidates "${COMP_WORDS[@]:1:COMP_CWORD-1}")"
+  # Bash splits --flag=value and a:b at = and :. Join what has no space between.
+  words=()
+  for word in "${COMP_WORDS[@]:0:COMP_CWORD}"; do
+    rest="${line#"${line%%[![:space:]]*}"}"
+    if [[ "$rest" == "$line" && ${#words[@]} -gt 0 ]]; then
+      words[${#words[@]}-1]+="$word"
+    else
+      words+=("$word")
+    fi
+    line="${rest#"$word"}"
+  done
+  # The cursor is inside such a value.
+  if [[ "$line" == [![:space:]]* ]]; then
+    return 0
+  fi
+  candidates="$(_asc_completion_candidates "${words[@]:1}")"
   COMPREPLY=( $(compgen -W "$candidates" -- "$cur") )
 }
 
