@@ -567,7 +567,7 @@ func renderCIWorkflowDetailTable(d *shared.Deps, wf *webcore.CIWorkflowUsage) er
 	minutes, builds := normalizeWorkflowUsage(*wf)
 	maxDayMinutes := maxDayUsageMinutes(wf.Usage)
 
-	fmt.Fprintf(d.IO.Out, "Workflow: %s (%s)\n", shared.OrNA(wf.WorkflowName), wf.WorkflowID)
+	fmt.Fprintf(d.IO.Out, "Workflow: %s (%s)\n", asc.SanitizeTerminalText(shared.OrNA(wf.WorkflowName)), asc.SanitizeTerminalText(wf.WorkflowID))
 	fmt.Fprintf(d.IO.Out, "Current: %d minutes, %d builds\n", minutes, builds)
 	fmt.Fprintf(d.IO.Out, "Previous: %d minutes, %d builds\n\n", wf.PreviousUsageInMinutes, wf.PreviousNumberOfBuilds)
 
@@ -590,7 +590,7 @@ func renderCIWorkflowDetailMarkdown(d *shared.Deps, wf *webcore.CIWorkflowUsage)
 	minutes, builds := normalizeWorkflowUsage(*wf)
 	maxDayMinutes := maxDayUsageMinutes(wf.Usage)
 
-	fmt.Fprintf(d.IO.Out, "**Workflow:** %s (%s)\n\n", shared.OrNA(wf.WorkflowName), wf.WorkflowID)
+	fmt.Fprintf(d.IO.Out, "**Workflow:** %s (%s)\n\n", asc.SanitizeTerminalText(shared.OrNA(wf.WorkflowName)), asc.SanitizeTerminalText(wf.WorkflowID))
 	fmt.Fprintf(d.IO.Out, "**Current:** %d minutes, %d builds\n\n", minutes, builds)
 	fmt.Fprintf(d.IO.Out, "**Previous:** %d minutes, %d builds\n\n", wf.PreviousUsageInMinutes, wf.PreviousNumberOfBuilds)
 

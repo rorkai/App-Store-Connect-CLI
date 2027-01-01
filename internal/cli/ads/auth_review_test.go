@@ -1,10 +1,13 @@
 package ads
 
 import (
+	"bytes"
+	"io"
 	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestAuthPlatformEndpointSpecReportsMissingCommand(t *testing.T) {
@@ -80,5 +83,17 @@ func TestRawPlatformRequestEndpointSpecPreservesOnlyReadOnlyQueryRetrySafety(t *
 		if spec.RetrySafe {
 			t.Fatalf("mutation %s %s unexpectedly marked retry-safe", testCase.method, testCase.path)
 		}
+	}
+}
+
+func TestPrintDiscoveryTableRemovesControlCharacters(t *testing.T) {
+	var stdout bytes.Buffer
+	d := &shared.Deps{IO: &shared.IO{Out: &stdout, ErrOut: io.Discard}}
+	printDiscoveryTable(d, adsAuthDiscoveryOutput{
+		Me:       []byte(`{"name":"Ada\u001b[2J","userId":1}`),
+		Accounts: []adsAuthAccountSummary{{AdAccountID: "111", Name: "Main\rFake", Roles: []string{"Admin\x1b[2J"}}},
+	})
+	if strings.ContainsAny(stdout.String(), "\x1b\r") {
+		t.Fatalf("stdout contains control characters: %q", stdout.String())
 	}
 }

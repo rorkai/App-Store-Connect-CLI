@@ -1822,9 +1822,14 @@ func hasFailedTestCase(cases []TestCase) bool {
 	return false
 }
 
+// boundTestMessage limits a failure message and marks one that it shortened.
 func boundTestMessage(value string) string {
+	const marker = " [truncated]"
 	value = strings.TrimSpace(value)
-	return truncateUTF8Prefix(value, maxTestFailureMessage)
+	if len(value) <= maxTestFailureMessage {
+		return value
+	}
+	return truncateUTF8Prefix(value, maxTestFailureMessage-len(marker)) + marker
 }
 
 func containsTestFailure(failures []TestFailure, identifier string) bool {

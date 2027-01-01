@@ -755,7 +755,7 @@ func renderSubscriptionPriceImportSummaryTables(d *shared.Deps, summary *subscri
 
 	render := asc.RenderTableTo
 	if markdown {
-		render = asc.RenderMarkdownTo
+		render = asc.MarkdownTables()
 	}
 
 	render(d.IO.Out,

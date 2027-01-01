@@ -139,7 +139,7 @@ func renderProfileInspectResult(w io.Writer, result *profileInspectResult, showE
 
 	renderTo := asc.RenderTableTo
 	if markdown {
-		renderTo = asc.RenderMarkdownTo
+		renderTo = asc.MarkdownTables()
 	}
 	render := func(headers []string, rows [][]string) { renderTo(w, headers, rows) }
 

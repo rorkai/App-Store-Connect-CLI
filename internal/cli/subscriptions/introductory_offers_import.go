@@ -462,7 +462,7 @@ func renderSubscriptionIntroductoryOfferImportSummary(d *shared.Deps, summary *s
 
 	render := asc.RenderTableTo
 	if markdown {
-		render = asc.RenderMarkdownTo
+		render = asc.MarkdownTables()
 	}
 
 	render(

@@ -13,6 +13,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	authsvc "github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
@@ -574,7 +575,7 @@ func printDiscoveryTable(d *shared.Deps, result adsAuthDiscoveryOutput) {
 		fmt.Fprintf(d.IO.Out, "Profile: %s\n", result.Profile)
 	}
 	if user := discoveryUserSummary(result.Me); user != "" {
-		fmt.Fprintf(d.IO.Out, "User: %s\n", user)
+		fmt.Fprintf(d.IO.Out, "User: %s\n", asc.SanitizeTerminalText(user))
 	}
 	if result.OrgID != "" {
 		if result.OrgIDSource != "" {
@@ -611,9 +612,9 @@ func printDiscoveryTable(d *shared.Deps, result adsAuthDiscoveryOutput) {
 		if account.Name != "" {
 			label += " - " + account.Name
 		}
-		fmt.Fprintf(d.IO.Out, "  %s%s\n", label, marker)
+		fmt.Fprintf(d.IO.Out, "  %s%s\n", asc.SanitizeTerminalText(label), marker)
 		if len(account.Roles) > 0 {
-			fmt.Fprintf(d.IO.Out, "    Roles: %s\n", strings.Join(account.Roles, ", "))
+			fmt.Fprintf(d.IO.Out, "    Roles: %s\n", asc.SanitizeTerminalText(strings.Join(account.Roles, ", ")))
 		}
 	}
 }
