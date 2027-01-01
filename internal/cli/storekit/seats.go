@@ -44,6 +44,8 @@ Examples:
 				return err
 			}
 			typedRequestID := d.TypedFlagValue(fs.Lookup("request-id"))
+			// A closed stdout must not end asc before it says how to retry.
+			defer shared.ReportClosedPipes()()
 			raw, err := flags.request(ctx, d, fs.Name(), func(ctx context.Context, c *storekitapi.Client) (json.RawMessage, error) {
 				// A key problem stops the request before anything is claimed.
 				if err := c.Validate(); err != nil {
