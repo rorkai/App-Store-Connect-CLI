@@ -397,6 +397,18 @@ func TestTestFlightBetaTestersSelectorUsageErrors(t *testing.T) {
 			wantErr: "--id takes one tester ID, but it was given more than once",
 		},
 		{
+			name:    "RemoveRejectsSecondAppWithTesterID",
+			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--app", "app-2", "--id", "tester-1", "--confirm"},
+			deps:    true,
+			wantErr: "--app takes one app, but it was given more than once",
+		},
+		{
+			name:    "RemoveRejectsSecondEmail",
+			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--email", "a@example.com", "--email", "b@example.com", "--confirm"},
+			deps:    true,
+			wantErr: "--email takes one address, but it was given more than once",
+		},
+		{
 			name:    "RemoveRejectsAppList",
 			args:    []string{"testflight", "testers", "remove", "--app", "1,2", "--id", "tester-1", "--confirm"},
 			deps:    true,
