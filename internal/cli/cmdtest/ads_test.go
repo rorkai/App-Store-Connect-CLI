@@ -85,6 +85,11 @@ func TestAdsRejectsInvalidInputBeforeNetwork(t *testing.T) {
 			wantErr: riskConfirmErr,
 		},
 		{
+			name:    "auth discover invalid org",
+			args:    []string{"ads", "auth", "discover", "--org", "123;456"},
+			wantErr: "Error: ads auth discover: --org: invalid organization ID: semicolons are not allowed",
+		},
+		{
 			name:    "auth discover invalid output",
 			args:    []string{"ads", "auth", "discover", "--output", "invalid"},
 			wantErr: `Error: --output must be one of: table, json (got "invalid")`,

@@ -449,7 +449,10 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("ads auth discover: %w", err)
 			}
-			orgID, orgSource := discoverOrgIDWithSource(common, credentials)
+			orgID, orgSource, err := discoverOrgIDWithSource(common, credentials)
+			if err != nil {
+				return d.UsageErr(fmt.Errorf("ads auth discover: %w", err))
+			}
 			adAccountID, adAccountSource, err := discoverAdAccountIDWithSource(common, credentials)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("ads auth discover: %w", err))
@@ -536,12 +539,14 @@ func authPlatformEndpointSpec(path ...string) (appleads.EndpointSpec, error) {
 	return spec, nil
 }
 
-func discoverOrgIDWithSource(flags commonFlags, credentials appleads.Credentials) (string, string) {
+// discoverOrgIDWithSource tolerates and refuses the same as
+// discoverAdAccountIDWithSource.
+func discoverOrgIDWithSource(flags commonFlags, credentials appleads.Credentials) (string, string, error) {
 	orgID, orgSource, err := resolveOrgIDWithSource(flags, credentials)
-	if err != nil {
-		return "", ""
+	if err != nil && value(flags.Org) == "" && os.Getenv("ASC_ADS_ORG_ID") == "" && credentials.OrgID == "" {
+		return "", "", nil
 	}
-	return orgID, orgSource
+	return orgID, orgSource, err
 }
 
 type adsAuthDiscoveryOutput struct {
