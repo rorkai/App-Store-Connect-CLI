@@ -34,7 +34,7 @@ Examples:
   asc subscriptions versions localizations list --version-id "VERSION_ID"
   asc subscriptions versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Premium"`,
 	},
-		newSubscriptionsVersionLocalizationsListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionLocalizationsListCommand(d)),
 		newSubscriptionsVersionLocalizationsLinksCommand(d),
 		newSubscriptionsVersionLocalizationsViewCommand(d),
 		newSubscriptionsVersionLocalizationsCreateCommand(d),

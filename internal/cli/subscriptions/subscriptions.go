@@ -2055,7 +2055,7 @@ Examples:
   asc subscriptions pricing availability available-territories --availability-id "AVAILABILITY_ID"`,
 	},
 		newSubscriptionsAvailabilityViewCommand(d),
-		newSubscriptionsAvailabilityAvailableTerritoriesCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsAvailabilityAvailableTerritoriesCommand(d)),
 		newSubscriptionsAvailabilityEditCommand(d),
 	)
 }

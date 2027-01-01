@@ -43,9 +43,9 @@ Examples:
   asc subscriptions versions images upload --version-id "VERSION_ID" --file "./image.png"`,
 	},
 		newSubscriptionsVersionsCreateCommand(d),
-		newSubscriptionsVersionsListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionsListCommand(d)),
 		newSubscriptionsVersionsViewCommand(d),
-		newSubscriptionsVersionsLinksCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsVersionsLinksCommand(d)),
 		newSubscriptionsVersionLocalizationsCommand(d),
 		newSubscriptionsVersionImagesCommand(d),
 	)

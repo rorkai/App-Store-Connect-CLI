@@ -32,7 +32,7 @@ Examples:
   asc subscriptions pricing plan-availability available-territories --plan-availability-id "PLAN_AVAILABILITY_ID" --paginate
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "United States,Canada" --confirm`,
 	},
-		newSubscriptionsPricingPlanAvailabilityShowCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPricingPlanAvailabilityShowCommand(d)),
 		newSubscriptionsPricingPlanAvailabilityAvailableTerritoriesCommand(d),
 		newSubscriptionsPricingPlanAvailabilitySetCommand(d),
 	)

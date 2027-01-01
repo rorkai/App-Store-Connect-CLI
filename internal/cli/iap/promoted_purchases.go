@@ -48,6 +48,11 @@ Examples:
   asc iap promoted-purchases link --app "APP_ID" --promoted-purchase-id "PROMO_ID"`,
 		})
 		configureIAPPromotedPurchasesCreate(d, cmd)
+		for _, subcommand := range cmd.Subcommands {
+			if subcommand.Name == "view" {
+				withIAPIDRecovery(subcommand)
+			}
+		}
 	}
 	return cmd
 }

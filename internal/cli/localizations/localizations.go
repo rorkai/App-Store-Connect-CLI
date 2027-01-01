@@ -441,7 +441,7 @@ Examples:
 					paginateOpts := append(opts, asc.Limit[asc.AppInfoLocalizationsOption](200))
 					firstPage, err := client.GetAppInfoLocalizations(requestCtx, appInfo, paginateOpts...)
 					if err != nil {
-						return fmt.Errorf("localizations list: failed to fetch: %w", err)
+						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations list: failed to fetch: %w", err), *appInfoID)
 					}
 
 					// Fetch all remaining pages
@@ -463,7 +463,7 @@ Examples:
 
 				resp, err := client.GetAppInfoLocalizations(requestCtx, appInfo, opts...)
 				if err != nil {
-					return fmt.Errorf("localizations list: failed to fetch: %w", err)
+					return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations list: failed to fetch: %w", err), *appInfoID)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			default:

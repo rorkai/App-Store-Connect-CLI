@@ -32,7 +32,7 @@ Examples:
   asc subscriptions offers offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --redeem-url --app "APP_ID"
   asc subscriptions offers offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --output "./offer-codes.csv" --format csv`,
 	},
-		newSubscriptionsOfferCodesListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsOfferCodesListCommand(d)),
 		newSubscriptionsOfferCodesGetCommand(d),
 		newSubscriptionsOfferCodesCreateCommand(d),
 		newSubscriptionsOfferCodesUpdateCommand(d),

@@ -51,7 +51,7 @@ Examples:
 	},
 		newSubscriptionsPricingMonthlyCommitmentEnableCommand(d),
 		newSubscriptionsPricingMonthlyCommitmentDisableCommand(d),
-		newSubscriptionsPricingMonthlyCommitmentListCommand(d),
+		withSubscriptionIDRecovery(newSubscriptionsPricingMonthlyCommitmentListCommand(d)),
 	)
 }
 

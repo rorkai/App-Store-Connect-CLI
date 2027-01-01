@@ -49,6 +49,11 @@ Examples:
   asc subscriptions promoted-purchases link --app "APP_ID" --promoted-purchase-id "PROMO_ID"`,
 		})
 		configureSubscriptionsPromotedPurchasesCreate(d, cmd)
+		for _, subcommand := range cmd.Subcommands {
+			if subcommand.Name == "view" {
+				withSubscriptionIDRecovery(subcommand)
+			}
+		}
 	}
 	return cmd
 }

@@ -20,7 +20,7 @@ func newIAPVersionLocalizationsCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage:  "asc iap versions localizations <subcommand> [flags]",
 		ShortHelp:   "Manage version-scoped IAP localizations.",
 		LongHelp:    "Manage version-scoped IAP localizations.",
-	}, newIAPVersionLocalizationsListCommand(d), newIAPVersionLocalizationsCreateCommand(d), newIAPVersionLocalizationsViewCommand(d), newIAPVersionLocalizationsUpdateCommand(d), newIAPVersionLocalizationsDeleteCommand(d), newIAPVersionLocalizationsImportCommand(d))
+	}, withIAPIDRecovery(newIAPVersionLocalizationsListCommand(d)), newIAPVersionLocalizationsCreateCommand(d), newIAPVersionLocalizationsViewCommand(d), newIAPVersionLocalizationsUpdateCommand(d), newIAPVersionLocalizationsDeleteCommand(d), newIAPVersionLocalizationsImportCommand(d))
 }
 
 func newIAPVersionLocalizationsListCommand(d *shared.Deps) *ffcli.Command {

@@ -32,7 +32,7 @@ Examples:
   asc iap offer-codes create --iap-id "IAP_ID" --name "SPRING" --prices "USA:PRICE_POINT_ID"
   asc iap offer-codes update --offer-code-id "CODE_ID" --active true`,
 	},
-		newIAPOfferCodesListCommand(d),
+		withIAPIDRecovery(newIAPOfferCodesListCommand(d)),
 		newIAPOfferCodesGetCommand(d),
 		newIAPOfferCodesCreateCommand(d),
 		newIAPOfferCodesUpdateCommand(d),
