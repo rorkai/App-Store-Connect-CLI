@@ -43,12 +43,19 @@ func selectMediaVersion(d *shared.Deps, app, version, versionID string, requireA
 // resolveMediaVersion reads the selected version from App Store Connect.
 // verifiedAppID is a numeric app ID to use as is; without it appSelector is
 // resolved, and a version ID without any app reads its app from the version.
+// Only reads pass retryCommand.
 func resolveMediaVersion(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, verifiedAppID, version, versionID, platform string, retryCommand shared.AppStoreVersionRetryCommand) (mediaVersion, error) {
 	target := mediaVersion{AppID: verifiedAppID, ID: versionID}
 	var err error
 	if verifiedAppID == "" {
+		// A default app never picks the target of a read that names its version.
+		if retryCommand != nil {
+			appSelector = appSelector.ForRead(versionID)
+		}
 		if strings.TrimSpace(appSelector.Value) == "" {
-			target.AppID, target.Version, target.Platform, err = screenshotVersionByID(ctx, client, versionID, platform)
+			var version asc.Resource[asc.AppStoreVersionAttributes]
+			target.AppID, version, err = shared.ResolveAppStoreVersionForRead(ctx, client, appSelector, versionID, platform)
+			target.Version, target.Platform = strings.TrimSpace(version.Attributes.VersionString), strings.TrimSpace(string(version.Attributes.Platform))
 			return target, err
 		}
 		if target.AppID, err = shared.ResolveScopedAppID(ctx, client, appSelector); err != nil {

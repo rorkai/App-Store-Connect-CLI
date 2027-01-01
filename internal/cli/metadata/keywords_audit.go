@@ -101,17 +101,13 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
-			if err != nil {
-				return fmt.Errorf("metadata keywords audit: resolve app: %w", err)
-			}
-
 			var versionStateValue string
 			if versionIDValue != "" {
-				versionResource, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, versionIDValue, platformValue)
+				versionAppID, versionResource, err := shared.ResolveAppStoreVersionForRead(requestCtx, client, appSelector, versionIDValue, platformValue)
 				if err != nil {
 					return fmt.Errorf("metadata keywords audit: %w", err)
 				}
+				resolvedAppID = versionAppID
 				versionIDValue = strings.TrimSpace(versionResource.ID)
 				versionValue = strings.TrimSpace(versionResource.Attributes.VersionString)
 				versionStateValue = asc.ResolveAppStoreVersionState(versionResource.Attributes)
@@ -119,6 +115,10 @@ Examples:
 					platformValue = strings.TrimSpace(string(versionResource.Attributes.Platform))
 				}
 			} else {
+				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
+				if err != nil {
+					return fmt.Errorf("metadata keywords audit: resolve app: %w", err)
+				}
 				resolvedVersionID, resolvedVersionState, err := resolveVersionIDWithFlag(requestCtx, d, client, resolvedAppID, versionValue, platformValue, "--version-id")
 				if err != nil {
 					return fmt.Errorf("metadata keywords audit: %w", err)

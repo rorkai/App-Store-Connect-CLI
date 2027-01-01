@@ -1,6 +1,7 @@
 package subscriptions
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -1223,7 +1224,7 @@ Examples:
 			}
 
 			if strings.TrimSpace(*next) == "" {
-				id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
+				id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id)
 				if err != nil {
 					return err
 				}
@@ -2116,12 +2117,13 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			subscriptionValue, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, subscriptionValue)
+			suggestedApp := cmp.Or(d.TypedFlagValue(fs.Lookup("app")), d.ResolveAppSelector(*appID).SuggestedWriteApp(subscriptionValue))
+			subscriptionValue, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, subscriptionValue)
 			if err != nil {
 				return err
 			}
 
-			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", d.TypedFlagValue(fs.Lookup("app")), subscriptionValue, option)
+			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", suggestedApp, subscriptionValue, option)
 			if err != nil {
 				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
@@ -2211,7 +2213,9 @@ Examples:
 			if subscriptionValue == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
 			}
-			appSelector := d.ResolveAppSelector(*appID)
+			selectedApp := d.ResolveAppSelector(*appID)
+			suggestedApp := cmp.Or(d.TypedFlagValue(fs.Lookup("app")), selectedApp.SuggestedWriteApp(subscriptionValue))
+			appSelector := selectedApp.ForProductRead(subscriptionValue)
 			if err := d.RequireAppForStableSelector(appSelector.Value, subscriptionValue, "--subscription-id"); err != nil {
 				return err
 			}
@@ -2221,7 +2225,7 @@ Examples:
 				return fmt.Errorf("subscriptions pricing availability available-territories: %w", err)
 			}
 			requestContext := ctx
-			if subscriptionValue != "" && appSelector.Value != "" {
+			if subscriptionValue != "" && selectedApp.Value != "" {
 				requestContext = asc.WithNoRedirectReads(requestContext)
 			}
 			if subscriptionValue != "" && nextURL == "" {
@@ -2232,7 +2236,7 @@ Examples:
 					return err
 				}
 
-				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", d.TypedFlagValue(fs.Lookup("app")), subscriptionValue)
+				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", suggestedApp, subscriptionValue)
 				if fetchErr != nil {
 					return fetchErr
 				}

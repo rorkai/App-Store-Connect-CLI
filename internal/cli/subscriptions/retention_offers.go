@@ -125,7 +125,7 @@ Examples:
 				return fmt.Errorf("%s: %w", command, err)
 			}
 			if strings.TrimSpace(*next) == "" {
-				if id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id); err != nil {
+				if id, err = resolveSubscriptionReadIDWithTimeout(ctx, d, client, *appID, id); err != nil {
 					return err
 				}
 			}

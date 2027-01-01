@@ -150,9 +150,12 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
-			if err != nil {
-				return fmt.Errorf("metadata pull: resolve app: %w", err)
+			versionIsID := appStoreVersionIDPattern.MatchString(versionValue)
+			if !versionIsID {
+				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
+				if err != nil {
+					return fmt.Errorf("metadata pull: resolve app: %w", err)
+				}
 			}
 
 			var versionIDValue, versionStateValue string
@@ -180,16 +183,17 @@ Examples:
 					}
 					fmt.Fprintln(d.IO.ErrOut, "No App Store version exists yet. Pulling app-info metadata only.")
 				}
-			} else if appStoreVersionIDPattern.MatchString(versionValue) {
+			} else if versionIsID {
 				// The version-not-found error lists each version's ID, so
 				// callers retry with one; read its version string and platform.
-				version, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, versionValue, platformValue)
+				versionAppID, version, err := shared.ResolveAppStoreVersionForRead(requestCtx, client, appSelector, versionValue, platformValue)
 				if err != nil {
 					if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Parameter == "--version-id" {
 						err = shared.WithDiagnostic(err, diagnostic.Code, "--version")
 					}
 					return fmt.Errorf("metadata pull: %w", err)
 				}
+				resolvedAppID = versionAppID
 				versionIDValue = version.ID
 				versionValue = version.Attributes.VersionString
 				versionStateValue = asc.ResolveAppStoreVersionState(version.Attributes)
