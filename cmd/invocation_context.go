@@ -153,7 +153,7 @@ func shouldRenderConciseUnknownChild(root *ffcli.Command, analysis invocationAna
 
 func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, commandName string, suggestions []string) string {
 	fmt.Fprintf(stderr, "Error: %s\n", unknownCommandError(analysis, commandName))
-	note := unknownChildNotes[commandName][strings.ToLower(strings.TrimSpace(analysis.unknownToken))]
+	note := unknownChildNote(commandName, analysis.unknownToken)
 	if note != "" {
 		fmt.Fprintln(stderr, note)
 		note += " "
@@ -182,7 +182,7 @@ func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, c
 		suggestions = []string{command + " BUILD_ID"}
 	}
 	if len(suggestions) == 0 {
-		return "Run " + commandName + " --help to see supported commands."
+		return note + "Run " + commandName + " --help to see supported commands."
 	}
 	return note + "Try " + strings.Join(suggestions, " or ") + "."
 }

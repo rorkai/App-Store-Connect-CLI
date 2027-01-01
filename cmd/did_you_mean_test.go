@@ -390,7 +390,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc",
 			want: []string{
 				"asc pricing availability view --app APP_ID",
-				"asc pricing availability edit --app APP_ID --territory TERRITORIES --available true",
+				"asc pricing availability territory-availabilities --app APP_ID",
 			},
 		},
 		{
@@ -575,7 +575,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"localizations", "remove"},
 			group: "asc localizations",
-			want:  []string{"asc localizations list --version VERSION_ID", "asc build-localizations delete --id LOCALIZATION_ID --confirm"},
+			want:  []string{"asc localizations list --version VERSION_ID", "asc localizations delete --version VERSION_ID --locale LOCALE --dry-run"},
 		},
 		{
 			args:  []string{"testflight", "submit"},
@@ -615,7 +615,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"builds", "beta-build-localizations"},
 			group: "asc builds",
-			want:  []string{"asc builds links view --build-id BUILD_ID --type betaBuildLocalizations"},
+			want:  []string{"asc builds test-notes list --build-id BUILD_ID"},
 		},
 		{
 			args:  []string{"asset-library", "upload", "--file", "header.png"},
@@ -1089,6 +1089,26 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			},
 		},
 		{
+			args:  []string{"versions", "territories"},
+			group: "asc versions",
+			want: []string{
+				"asc pricing availability view --app APP_ID",
+				"asc pricing availability territory-availabilities --app APP_ID",
+			},
+		},
+		{
+			args:  []string{"versions", "cancel-release"},
+			group: "asc versions",
+			note:  "asc cannot cancel the release of an approved version; you may be able to choose Cancel This Release on the version's page in App Store Connect.\n",
+			want:  []string{"asc versions view --version-id VERSION_ID"},
+		},
+		{
+			args:  []string{"bank-account"},
+			group: "asc",
+			note:  "asc cannot read bank accounts or tax forms; they are in App Store Connect under Business.\n",
+			want:  []string{"asc web business agreements list --output json"},
+		},
+		{
 			args:  []string{"testflight", "review", "submissions", "cancel"},
 			group: "asc testflight review submissions",
 			note:  "The App Store Connect API cannot withdraw a beta app review submission; wait for that review to finish.\n",
@@ -1222,7 +1242,10 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc subscriptions offers offer-codes",
 		"asc subscriptions offers offer-codes one-time-codes",
 		"asc testflight review submissions",
+		"asc notarization",
+		"asc storekit",
 		"asc web review",
+		"asc web review iaps",
 		"asc web subscriptions availability",
 	}
 
@@ -1549,10 +1572,10 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 		},
 		{
 			name: "a nested child named after a generic verb is not offered",
-			args: []string{"iap", "versions", "delete"},
-			wantStderr: "Error: unknown command `asc iap versions delete`\n" +
+			args: []string{"subscriptions", "versions", "delete"},
+			wantStderr: "Error: unknown command `asc subscriptions versions delete`\n" +
 				"For help:\n" +
-				"  asc iap versions --help\n",
+				"  asc subscriptions versions --help\n",
 		},
 	}
 
@@ -1744,11 +1767,14 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// localizations.go: update requires a selector and one field; no example sets
 	// --privacy-policy-url alone.
 	"asc localizations update --app APP_ID --type app-info --locale LOCALE --privacy-policy-url URL": "update requires only a selector and one field",
+	"asc localizations delete --version VERSION_ID --locale LOCALE --dry-run":                        "delete.go: a version ID needs no --app, and --dry-run replaces --confirm; the --dry-run example passes --app",
 	// web and iap commands without a documented example: each takes every flag
 	// its own validation requires.
-	"asc web apps tax-category view --app APP_ID": "view requires only --app",
-	"asc web iap tax-category view --iap IAP_ID":  "view requires only --iap",
-	"asc web review threads --app APP_ID":         "threads requires only --app",
+	"asc web apps tax-category view --app APP_ID":                           "view requires only --app",
+	"asc web iap tax-category view --iap IAP_ID":                            "view requires only --iap",
+	"asc web review threads --app APP_ID":                                   "threads requires only --app",
+	"asc web review show --app APP_ID --out DIR":                            "show requires only --app",
+	"asc web review iaps attach --app APP_ID --iap-id PRODUCT_ID --confirm": "attach requires --app, --iap-id and --confirm",
 	// review_submit.go: --dry-run replaces --confirm; the --dry-run examples pass
 	// --version-id or extra items.
 	"asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --dry-run":    "submit takes --version or --version-id, and --dry-run or --confirm",
