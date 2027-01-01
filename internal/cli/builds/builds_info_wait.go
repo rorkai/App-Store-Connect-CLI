@@ -42,7 +42,7 @@ func waitForBuildInfo(
 	}
 	appID, err := shared.ResolveScopedAppID(waitCtx, client, d.ResolveAppSelector(opts.AppID))
 	if err != nil {
-		return nil, err
+		return nil, shared.WaitLookupError(waitCtx, err)
 	}
 	selector.AppID = appID
 	if selector.BuildNumber != "" && selector.Platform == "" {

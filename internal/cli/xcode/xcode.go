@@ -521,7 +521,7 @@ Examples:
 				defer cancelToken()
 				appID, err := resolveAppIDWithExactLookupFn(waitCtx, client, result.BundleID)
 				if err != nil {
-					return fmt.Errorf("xcode export: resolve app for exported bundle ID %q: %w", result.BundleID, err)
+					return fmt.Errorf("xcode export: resolve app for exported bundle ID %q: %w", result.BundleID, shared.WaitLookupError(waitCtx, err))
 				}
 				platform, err := inferArchivePlatformFn(result.ArchivePath)
 				if err != nil {
