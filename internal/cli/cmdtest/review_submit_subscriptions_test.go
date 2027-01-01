@@ -168,6 +168,7 @@ func TestReviewSubmitWithSubscriptionsRequestWiringAndMixedNamed(t *testing.T) {
 					reviewSubmissionItemJSON("item-gv2", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-2"),
 					reviewSubmissionItemJSON("item-sv3", "subscriptionVersion", "subscriptionVersions", "sv-3"),
 				))
+				registerReviewSubmitAttachedBuild(reg)
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new").JSONBody(`{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"submitted":true}}}`),
 					asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-12-04T07:00:00Z"}}}`))
 			},
@@ -205,6 +206,7 @@ func TestReviewSubmitWithSubscriptionsRequestWiringAndMixedNamed(t *testing.T) {
 					reviewSubmissionItemJSON("item-other", "subscriptionVersion", "subscriptionVersions", "sv-other"),
 					reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1"),
 				))
+				registerReviewSubmitAttachedBuild(reg)
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"submitted":true}}}`),
 					asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-12-04T07:05:00Z"}}}`))
 			},
@@ -282,6 +284,7 @@ func TestReviewSubmitWithSubscriptionsDryRun(t *testing.T) {
 	registerSingleSubscriptionCatalog(reg, "sub-1", "com.example.monthly", "Monthly", "READY_TO_SUBMIT", "PREPARE_FOR_SUBMISSION", "PREPARE_FOR_SUBMISSION")
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"),
 		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"), reviewSubmitReplacementBuild("app-1"))
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg),
 		"review", "submit",
@@ -394,6 +397,7 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 			reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"),
 			reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1"),
 		))
+		registerReviewSubmitAttachedBuild(reg)
 		reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
 		for _, state := range []string{"PREPARE_FOR_SUBMISSION", versionState} {
 			reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"}}}`))
@@ -428,6 +432,7 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 					reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"),
 					reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1"),
 				))
+				registerReviewSubmitAttachedBuild(reg)
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"submitted":true}}}`),
 					asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Cannot submit","detail":"Missing pricing"}]}`))
 				reg.Register(asctest.GET("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
@@ -453,6 +458,7 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 				reg.Register(reviewSubmissionItemCreateMatcher("draft-1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"), reviewSubmissionItemCreatedResponse("item-gv1"))
 				reg.Register(reviewSubmissionItemCreateMatcher("draft-1", "subscriptionVersion", "subscriptionVersions", "sv-1"), reviewSubmissionItemCreatedResponse("item-sv1"))
 				registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1", version, group, reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1")))
+				registerReviewSubmitAttachedBuild(reg)
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
 				for _, state := range []string{"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"} {
 					reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"}}}`))
@@ -517,6 +523,7 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 					reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"),
 					reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1"),
 				))
+				registerReviewSubmitAttachedBuild(reg)
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new").JSONBody(`{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"submitted":true}}}`),
 					asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Cannot submit","detail":"Age rating mismatch"}]}`))
 				reg.Register(asctest.GET("/v1/reviewSubmissions/rs-new"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
@@ -552,6 +559,7 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 					reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"),
 					reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1"),
 				))
+				registerReviewSubmitAttachedBuild(reg)
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new").JSONBody(`{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"submitted":true}}}`),
 					asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`))
 			},
@@ -653,6 +661,7 @@ func TestReviewSubmitWithSubscriptionsRerunIdempotent(t *testing.T) {
 
 		reg := asctest.NewRegistry(t)
 		registerDraftRerunBase(reg)
+		registerReviewSubmitAttachedBuild(reg)
 		reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"submitted":true}}}`),
 			asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-12-04T07:10:00Z"}}}`))
 
@@ -697,6 +706,7 @@ func TestReviewSubmitWithSubscriptionsRerunIdempotent(t *testing.T) {
 
 		reg := asctest.NewRegistry(t)
 		registerDraftRerunBase(reg)
+		registerReviewSubmitAttachedBuild(reg)
 		reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"draft-1","attributes":{"submitted":true}}}`),
 			asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Cannot submit","detail":"Missing screenshot"}]}`))
 
