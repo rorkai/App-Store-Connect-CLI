@@ -16,6 +16,7 @@ func TestRequestErrorClassifiesNonCollectionPaginateAsValidation(t *testing.T) {
 		"GET",
 		"/v1/appStoreVersions/123",
 		"asc versions view --version-id 123",
+		true,
 	)
 	if !errors.Is(err, asc.ErrRawPaginationNotCollection) {
 		t.Fatalf("expected ErrRawPaginationNotCollection in chain, got %v", err)
