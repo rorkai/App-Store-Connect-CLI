@@ -18,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
@@ -94,6 +95,8 @@ type privacyStaleToken struct {
 	Kind   string `json:"kind"`
 	ID     string `json:"id"`
 	Reason string `json:"reason"`
+	// Suggestion is the one token Apple accepts that ID is likely meant to be.
+	Suggestion string `json:"suggestion,omitempty"`
 }
 
 type privacyPlanOutput struct {
@@ -274,7 +277,7 @@ func declarationToTupleSet(declaration privacyDeclarationFile) (map[string]priva
 				return nil, fmt.Errorf("dataUsages[%d].dataProtections contains unrepresentable remote privacy data %q; resolve those entries before apply", index, protection)
 			}
 			if _, ok := knownDataProtections[protection]; !ok {
-				return nil, fmt.Errorf("dataUsages[%d].dataProtections contains unsupported value %q", index, protection)
+				return nil, fmt.Errorf("dataUsages[%d].dataProtections contains unsupported value %q; use DATA_LINKED_TO_YOU, DATA_NOT_LINKED_TO_YOU, DATA_USED_TO_TRACK_YOU, or DATA_NOT_COLLECTED", index, protection)
 			}
 		}
 
@@ -801,7 +804,7 @@ func privacyStaleTokens(desired map[string]privacyTuple, catalog privacyCatalogT
 			deleted, exists := catalogTokens[token]
 			switch {
 			case !exists:
-				stale = append(stale, privacyStaleToken{Kind: kind, ID: token, Reason: "unknown"})
+				stale = append(stale, privacyStaleToken{Kind: kind, ID: token, Reason: "unknown", Suggestion: nearPrivacyToken(token, catalogTokens)})
 			case deleted:
 				stale = append(stale, privacyStaleToken{Kind: kind, ID: token, Reason: "deleted"})
 			}
@@ -817,9 +820,28 @@ func privacyStaleTokens(desired map[string]privacyTuple, catalog privacyCatalogT
 	return stale
 }
 
+// nearPrivacyToken returns the only token Apple accepts that is close to an
+// unknown one, or "". The suggester ranks hyphen-separated names.
+func nearPrivacyToken(token string, catalogTokens map[string]bool) string {
+	candidates := make([]string, 0, len(catalogTokens))
+	for candidate, deleted := range catalogTokens {
+		if !deleted {
+			candidates = append(candidates, strings.ReplaceAll(candidate, "_", "-"))
+		}
+	}
+	if near := suggest.Commands(strings.ReplaceAll(token, "_", "-"), candidates); len(near) == 1 {
+		return normalizeToken(strings.ReplaceAll(near[0], "-", "_"))
+	}
+	return ""
+}
+
 func formatPrivacyStaleTokens(stale []privacyStaleToken) string {
 	parts := make([]string, 0, len(stale))
 	for _, token := range stale {
+		if token.Suggestion != "" {
+			parts = append(parts, fmt.Sprintf("%s %s (%s; did you mean %s?)", token.Kind, token.ID, token.Reason, token.Suggestion))
+			continue
+		}
 		parts = append(parts, fmt.Sprintf("%s %s (%s)", token.Kind, token.ID, token.Reason))
 	}
 	return strings.Join(parts, ", ")
@@ -1363,10 +1385,10 @@ func buildPrivacyRecheckRows(recheck privacyApplyRecheck) [][]string {
 func buildPrivacyStaleTokenRows(stale []privacyStaleToken) [][]string {
 	rows := make([][]string, 0, len(stale))
 	for _, token := range stale {
-		rows = append(rows, []string{token.Kind, token.ID, token.Reason})
+		rows = append(rows, []string{token.Kind, token.ID, token.Reason, token.Suggestion})
 	}
 	if len(rows) == 0 {
-		return [][]string{{"none", "", ""}}
+		return [][]string{{"none", "", "", ""}}
 	}
 	return rows
 }
@@ -1510,7 +1532,7 @@ func renderPrivacyPlanTable(d *shared.Deps, payload privacyPlanOutput) error {
 	}
 	if len(payload.StaleTokens) > 0 {
 		fmt.Fprintln(d.IO.Out)
-		asc.RenderTableTo(d.IO.Out, []string{"Kind", "Token", "Reason"}, buildPrivacyStaleTokenRows(payload.StaleTokens))
+		asc.RenderTableTo(d.IO.Out, []string{"Kind", "Token", "Reason", "Suggestion"}, buildPrivacyStaleTokenRows(payload.StaleTokens))
 	}
 	if len(payload.APICalls) > 0 {
 		fmt.Fprintln(d.IO.Out)
@@ -1542,7 +1564,7 @@ func renderPrivacyPlanMarkdown(d *shared.Deps, payload privacyPlanOutput) error 
 	}
 	if len(payload.StaleTokens) > 0 {
 		fmt.Fprintln(d.IO.Out)
-		asc.RenderMarkdownTo(d.IO.Out, []string{"Kind", "Token", "Reason"}, buildPrivacyStaleTokenRows(payload.StaleTokens))
+		asc.RenderMarkdownTo(d.IO.Out, []string{"Kind", "Token", "Reason", "Suggestion"}, buildPrivacyStaleTokenRows(payload.StaleTokens))
 	}
 	if len(payload.APICalls) > 0 {
 		fmt.Fprintln(d.IO.Out)
@@ -1932,7 +1954,7 @@ are rejected before any planning against the live app.
 
 Category, purpose, and data-protection tokens are checked against the live
 catalog. Tokens Apple has deleted, or no longer lists, are reported as
-staleTokens. plan stays read-only and still exits zero.
+staleTokens, with the closest valid token if there is one. plan stays read-only and still exits zero.
 
 Examples:
   asc web privacy plan --app "123456789" --file "./privacy.json"`,
@@ -1980,6 +2002,9 @@ Examples:
 			})
 			if err != nil {
 				return withWebAuthHint(err, "web privacy plan")
+			}
+			if len(plan.StaleTokens) > 0 {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: apply will refuse tokens Apple does not accept: %s; list the current ones with `asc web privacy catalog`\n", formatPrivacyStaleTokens(plan.StaleTokens))
 			}
 
 			return d.PrintOutputWithRenderers(
@@ -2089,7 +2114,7 @@ Examples:
 
 			if len(plan.StaleTokens) > 0 {
 				return d.UsageErrorf(
-					"web privacy apply: declaration references catalog tokens Apple no longer accepts: %s; refresh the catalog and the declaration before applying",
+					"web privacy apply: declaration references catalog tokens Apple does not accept: %s; list the current tokens with `asc web privacy catalog` and correct the declaration before applying",
 					formatPrivacyStaleTokens(plan.StaleTokens),
 				)
 			}

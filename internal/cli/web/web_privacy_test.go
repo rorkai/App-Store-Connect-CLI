@@ -2378,6 +2378,7 @@ func TestPrivacyStaleTokensFlagsDeletedAndUnknownTokens(t *testing.T) {
 	desired := map[string]privacyTuple{
 		"a": {Category: "EMAIL_ADDRESS", Purpose: "APP_FUNCTIONALITY", DataProtection: dataProtectionLinked},
 		"b": {Category: "RETIRED_CATEGORY", Purpose: "GONE_PURPOSE", DataProtection: dataProtectionLinked},
+		"c": {Category: "EMAIL_ADDRESS", Purpose: "APPS_FUNCTIONALITY", DataProtection: dataProtectionLinked},
 	}
 	catalog := privacyCatalogTokens{
 		Categories: map[string]bool{
@@ -2395,6 +2396,7 @@ func TestPrivacyStaleTokensFlagsDeletedAndUnknownTokens(t *testing.T) {
 	stale := privacyStaleTokens(desired, catalog)
 	if !reflect.DeepEqual(stale, []privacyStaleToken{
 		{Kind: "category", ID: "RETIRED_CATEGORY", Reason: "deleted"},
+		{Kind: "purpose", ID: "APPS_FUNCTIONALITY", Reason: "unknown", Suggestion: "APP_FUNCTIONALITY"},
 		{Kind: "purpose", ID: "GONE_PURPOSE", Reason: "unknown"},
 	}) {
 		t.Fatalf("unexpected stale tokens: %#v", stale)
