@@ -1,6 +1,8 @@
 package cmdtest
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -33,6 +35,22 @@ func TestReviewItemsListSaysWhatItemsAre(t *testing.T) {
 		stdout, stderr, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil }, "review", "items", "list", "--submission", "sub-1", "--output", "table")
 		if err != nil || stderr != "" || len(includes) != 2 || includes[0] != all || !strings.Contains(stdout, "experiment-1") {
 			t.Fatalf("err=%v includes=%v stdout=%q stderr=%q", err, includes, stdout, stderr)
+		}
+	})
+	t.Run("interrupted V2 read is not a listing", func(t *testing.T) {
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		client := newAppEventsTestClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Query().Get("include") == "appStoreVersionExperimentV2" {
+				cancel()
+				return nil, ctx.Err()
+			}
+			return jsonResponse(http.StatusOK, bare)
+		}))
+		stdout, stderr, err := runStatusWithContext(t, ctx, func() (*asc.Client, error) { return client, nil }, "review", "items", "list", "--submission", "sub-1", "--output", "table")
+		if !errors.Is(err, context.Canceled) || stdout != "" {
+			t.Fatalf("err=%v stdout=%q stderr=%q, want context.Canceled and no listing", err, stdout, stderr)
 		}
 	})
 	for _, tc := range []struct {

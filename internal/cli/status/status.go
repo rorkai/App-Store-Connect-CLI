@@ -608,7 +608,7 @@ func collectDashboard(ctx context.Context, client *asc.Client, appID string, pla
 		tasks = append(tasks, sectionTask{
 			name: "builds/testflight",
 			run: func() error {
-				return fillBuildsAndTestFlight(ctx, client, appID, platform, includes, resp)
+				return fillBuildsAndTestFlight(ctx, client, appID, platform, includes, resp, watchMode)
 			},
 		})
 	}
@@ -696,7 +696,7 @@ func runTasks(tasks []sectionTask, limit int) error {
 	return nil
 }
 
-func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, resp *dashboardResponse) error {
+func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, resp *dashboardResponse, watchMode bool) error {
 	buildsCtx, cancelBuilds := context.WithCancel(ctx)
 	defer cancelBuilds()
 
@@ -809,7 +809,7 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	}
 	wave2Wg.Go(func() {
 		var reviewResult *betaReviewSubmissionsResult
-		reviewResult, reviewErr = fetchBetaReviewSubmissionsForStatus(buildsCtx, client, appID, buildsResp, buildsByID, &activeFirstWg, &activeFirstResp, &activeFirstErr)
+		reviewResult, reviewErr = fetchBetaReviewSubmissionsForStatus(buildsCtx, client, appID, buildsResp, buildsByID, &activeFirstWg, cancelBuilds, &activeFirstResp, &activeFirstErr)
 		if reviewResult != nil {
 			reviewSubmissions = reviewResult.response
 			submissionBuildIDs = reviewResult.buildIDBySubmissionID
@@ -929,6 +929,13 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 			RelationToLatestBuild: betaReviewBuildRelation(latestContext, reviewBuild),
 			Build:                 reviewBuild,
 		}
+	}
+
+	// The lookups of a review's build leave fields out when they fail. An
+	// interrupted one says nothing about the build, and a watch would report the
+	// gap as a change.
+	if err := ctx.Err(); err != nil && (watchMode || errors.Is(err, context.Canceled)) {
+		return err
 	}
 
 	resp.TestFlight = section
@@ -1098,6 +1105,7 @@ func fetchBetaReviewSubmissionsForStatus(
 	latestBuilds *asc.BuildsResponse,
 	buildsByID map[string]*betaReviewBuildStatus,
 	activeFirstWg *sync.WaitGroup,
+	cancelBuilds context.CancelFunc,
 	activeFirstResp **asc.BuildsResponse,
 	activeFirstErr *error,
 ) (*betaReviewSubmissionsResult, error) {
@@ -1130,7 +1138,8 @@ func fetchBetaReviewSubmissionsForStatus(
 		wg.Go(func() {
 			latestSubs, latestSubsErr = fetchAllBetaAppReviewSubmissions(fetchCtx, client, latestExtracted.unresolvedBuildIDs)
 			if latestSubsErr != nil {
-				cancelFetch()
+				// The first active page runs outside fetchCtx.
+				cancelBuilds()
 			}
 		})
 	}

@@ -260,6 +260,13 @@ func TestCollectDashboardReportsTheFailureNotASiblingCancellation(t *testing.T) 
 			wantStatus:  http.StatusForbidden,
 			failureBody: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"Apple forbidden detail."}]}`,
 		},
+		{
+			name:        "beta review submissions fail while the active review builds are in flight",
+			failing:     "/v1/betaAppReviewSubmissions",
+			inFlight:    "active /v1/builds",
+			wantStatus:  http.StatusForbidden,
+			failureBody: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"Apple forbidden detail."}]}`,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -300,6 +307,32 @@ func TestCollectDashboardReportsTheFailureNotASiblingCancellation(t *testing.T) 
 				}
 			})
 		})
+	}
+}
+
+// The lookup of a review's build is optional, so its failure leaves fields out.
+// When Ctrl-C ends it, --until change took the missing fields for a change.
+func TestCollectDashboardInterruptedReviewBuildLookupIsNotASnapshot(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := newStatusTestClient(t, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/v1/builds":
+			return statusOKJSON(`{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"}}],"links":{"next":""}}`), nil
+		case "/v1/builds/build-2/preReleaseVersion":
+			return statusOKJSON(`{"data":{"type":"preReleaseVersions","id":"prv-2","attributes":{"version":"1.2.3","platform":"IOS"}}}`), nil
+		case "/v1/betaAppReviewSubmissions":
+			return statusOKJSON(`{"data":[{"type":"betaAppReviewSubmissions","id":"waiting","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T03:00:00Z"}}],"links":{"next":""}}`), nil
+		case "/v1/betaAppReviewSubmissions/waiting/build":
+			cancel()
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+	}))
+
+	resp, err := collectDashboard(ctx, client, "app-1", "IOS", includeSet{testflight: true}, true)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("collectDashboard() = %+v, %v, want context.Canceled", resp, err)
 	}
 }
 
