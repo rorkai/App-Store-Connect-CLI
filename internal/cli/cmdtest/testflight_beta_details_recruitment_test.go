@@ -93,7 +93,7 @@ func TestTestFlightRecruitmentSetCreatesWhenMissing(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/betaGroups/group-2/betaRecruitmentCriteria"),
-		asctest.JSON(http.StatusNotFound, `{"errors":[{"code":"NOT_FOUND","title":"Not Found"}]}`))
+		asctest.JSON(http.StatusOK, `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaGroups/group-2/betaRecruitmentCriteria"}}`))
 	reg.Register(asctest.POST("/v1/betaRecruitmentCriteria").JSONBody(`{"data":{"type":"betaRecruitmentCriteria","attributes":{"deviceFamilyOsVersionFilters":[{"deviceFamily":"IPHONE","minimumOsInclusive":"26"}]},"relationships":{"betaGroup":{"data":{"type":"betaGroups","id":"group-2"}}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"betaRecruitmentCriteria","id":"criteria-2","attributes":{"deviceFamilyOsVersionFilters":[{"deviceFamily":"IPHONE","minimumOsInclusive":"26"}]}}}`))
 
@@ -130,6 +130,19 @@ func TestTestFlightRecruitmentSetReturnsErrorOnFetchFailure(t *testing.T) {
 	}
 	if !strings.Contains(runErr.Error(), "failed to fetch existing criteria") {
 		t.Fatalf("expected fetch error, got %v (stderr: %q)", runErr, stderr)
+	}
+}
+
+func TestTestFlightRecruitmentSetNamesPublicLinkCommand(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/betaGroups/group-4/betaRecruitmentCriteria"),
+		asctest.JSON(http.StatusOK, `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaGroups/group-4/betaRecruitmentCriteria"}}`))
+	reg.Register(asctest.POST("/v1/betaRecruitmentCriteria"),
+		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"betaGroup is required to be external and have public link enabled for this operation"}]}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "recruitment", "set", "--group", "group-4", "--os-version-filter", "IPHONE=26")
+	if want := "testflight groups edit --id group-4 --public-link-enabled"; code != 5 || !strings.Contains(stderr, want) {
+		t.Fatalf("exit %d, stderr %q, want exit 5 and %q", code, stderr, want)
 	}
 }
 

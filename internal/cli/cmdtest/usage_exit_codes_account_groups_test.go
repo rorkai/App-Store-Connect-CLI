@@ -714,6 +714,18 @@ func TestAccountAndDistributionInputValidationReturnsUsageExitCode(t *testing.T)
 			wantErr: "testflight crashes list: --app-platform accepts one platform; run a separate request for each platform",
 		},
 		{
+			name:    "testflight crashes list two builds",
+			args:    []string{"testflight", "crashes", "list", "--app", "123456789", "--build-id", "build-1,build-2"},
+			deps:    true,
+			wantErr: "testflight crashes list: --build-id accepts one build; run a separate request for each build",
+		},
+		{
+			name:    "testflight feedback list two builds",
+			args:    []string{"testflight", "feedback", "list", "--app", "123456789", "--build-id", "build-1,build-2"},
+			deps:    true,
+			wantErr: "testflight feedback list: --build-id accepts one build; run a separate request for each build",
+		},
+		{
 			name:    "testflight crashes list separator-only app platform",
 			args:    []string{"testflight", "crashes", "list", "--app", "123456789", "--app-platform", ","},
 			deps:    true,
