@@ -65,6 +65,7 @@ type bearerTokenSource struct {
 	lock      chan struct{}
 	token     string
 	keyID     string
+	issuerID  string
 	expiresAt time.Time
 }
 
@@ -75,11 +76,14 @@ func newBearerTokenSource(renew BearerTokenRenewer) *bearerTokenSource {
 // BearerTokenInfo is what a token signed elsewhere says about itself.
 type BearerTokenInfo struct {
 	// KeyID is the token's kid header, the API key that signed it.
-	KeyID     string
+	KeyID string
+	// IssuerID is the token's iss claim, which a token signed with an
+	// individual API key does not have.
+	IssuerID  string
 	ExpiresAt time.Time
 }
 
-// InspectBearerToken reads a token's key ID and expiry without verifying its
+// InspectBearerToken reads a token's key ID, issuer, and expiry without verifying its
 // signature, after the checks a client applies before sending it: it must be
 // a JWT with an expiry.
 func InspectBearerToken(token string) (BearerTokenInfo, error) {
@@ -92,7 +96,7 @@ func InspectBearerToken(token string) (BearerTokenInfo, error) {
 		return BearerTokenInfo{}, fmt.Errorf("%w: it has no expiry", ErrInvalidBearerToken)
 	}
 	keyID, _ := parsed.Header["kid"].(string)
-	return BearerTokenInfo{KeyID: strings.TrimSpace(keyID), ExpiresAt: claims.ExpiresAt.Time}, nil
+	return BearerTokenInfo{KeyID: strings.TrimSpace(keyID), IssuerID: strings.TrimSpace(claims.Issuer), ExpiresAt: claims.ExpiresAt.Time}, nil
 }
 
 // set accepts a token after checking that it is a JWT with an expiry.
@@ -103,6 +107,7 @@ func (s *bearerTokenSource) set(token string) error {
 	}
 	s.token = strings.TrimSpace(token)
 	s.keyID = info.KeyID
+	s.issuerID = info.IssuerID
 	s.expiresAt = info.ExpiresAt
 	return nil
 }
@@ -111,7 +116,7 @@ func (s *bearerTokenSource) set(token string) error {
 func (s *bearerTokenSource) info() BearerTokenInfo {
 	s.lock <- struct{}{}
 	defer func() { <-s.lock }()
-	return BearerTokenInfo{KeyID: s.keyID, ExpiresAt: s.expiresAt}
+	return BearerTokenInfo{KeyID: s.keyID, IssuerID: s.issuerID, ExpiresAt: s.expiresAt}
 }
 
 // BearerTokenInfo reports the key ID and expiry of the token signed elsewhere
@@ -148,6 +153,7 @@ func (s *bearerTokenSource) renewToken(ctx context.Context, now time.Time) error
 	}
 	s.token = strings.TrimSpace(token)
 	s.keyID = info.KeyID
+	s.issuerID = info.IssuerID
 	s.expiresAt = info.ExpiresAt
 	return nil
 }
