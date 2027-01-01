@@ -440,6 +440,33 @@ func TestStoreKitSeatWriteFailuresNameTheSafeNextStep(t *testing.T) {
 	}
 }
 
+// Regression: a claim whose ID could not be written must fail in every output
+// format and name its request ID.
+func TestStoreKitSeatClaimReportsFailedOutput(t *testing.T) {
+	for _, format := range []string{"json", "table", "markdown"} {
+		t.Run(format, func(t *testing.T) {
+			setupStoreKitAuth(t)
+			d, _, _ := newTestDeps(t, unexpectedStoreKitASCClient(t))
+			d.IO.Out = &failingWriter{}
+			d.HTTPTransport = func() http.RoundTripper {
+				return roundTripFunc(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"seatClaimId":"8a1f3c2e-5b7d-4e9a-b6c4-2d8f0e1a3b5c"}`))}, nil
+				})
+			}
+			args := []string{"storekit", "groups", "seats", "claim", "--original-transaction-id", "123", "--request-id", "claim-1", "--environment", "sandbox", "--confirm", "--output", format}
+			root := rootcmd.RootCommandForArgs("1.2.3", d, args)
+			if err := root.Parse(args); err != nil {
+				t.Fatal(err)
+			}
+			err := root.Run(context.Background())
+			hinted, ok := errors.AsType[*shared.HintedError](err)
+			if !ok || !strings.Contains(hinted.Hint, "same --request-id claim-1:") {
+				t.Fatalf("error = %v, want the advice to repeat claim-1", err)
+			}
+		})
+	}
+}
+
 // Regression: cancellation must reach the HTTP request, with no receipt.
 func TestStoreKitServerActionCancellation(t *testing.T) {
 	setupStoreKitAuth(t)
