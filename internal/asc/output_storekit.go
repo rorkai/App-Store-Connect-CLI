@@ -25,6 +25,21 @@ type StoreKitFinishResult struct {
 	Finished      bool   `json:"finished"`
 }
 
+// StoreKitSeatUnclaimResult acknowledges a released seat claim.
+type StoreKitSeatUnclaimResult struct {
+	OriginalTransactionID string `json:"originalTransactionId"`
+	SeatClaimID           string `json:"seatClaimId"`
+	Unclaimed             bool   `json:"unclaimed"`
+}
+
+// StoreKitSeatAssociateResult acknowledges the customer named for a seat claim.
+type StoreKitSeatAssociateResult struct {
+	OriginalTransactionID string `json:"originalTransactionId"`
+	SeatClaimID           string `json:"seatClaimId"`
+	AppTransactionID      string `json:"appTransactionId"`
+	Associated            bool   `json:"associated"`
+}
+
 // StoreKitNotification is a decoded App Store Server Notifications V2
 // signedPayload. Verified is false when signatures were not checked.
 type StoreKitNotification struct {
@@ -55,4 +70,12 @@ func storeKitConsumptionRows(result *StoreKitConsumptionResult) ([]string, [][]s
 
 func storeKitFinishRows(result *StoreKitFinishResult) ([]string, [][]string) {
 	return []string{"Transaction ID", "Finished"}, [][]string{{result.TransactionID, strconv.FormatBool(result.Finished)}}
+}
+
+func storeKitSeatUnclaimRows(result *StoreKitSeatUnclaimResult) ([]string, [][]string) {
+	return []string{"Original Transaction ID", "Seat Claim ID", "Unclaimed"}, [][]string{{result.OriginalTransactionID, result.SeatClaimID, strconv.FormatBool(result.Unclaimed)}}
+}
+
+func storeKitSeatAssociateRows(result *StoreKitSeatAssociateResult) ([]string, [][]string) {
+	return []string{"Original Transaction ID", "Seat Claim ID", "App Transaction ID", "Associated"}, [][]string{{result.OriginalTransactionID, result.SeatClaimID, result.AppTransactionID, strconv.FormatBool(result.Associated)}}
 }

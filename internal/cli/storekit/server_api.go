@@ -99,9 +99,9 @@ Examples:
 
 func groupsCommand(d *shared.Deps) *ffcli.Command {
 	return groupCommand(d, "groups",
-		"Read multiseat customer groups, their members, and seats.",
-		`Read multiseat customer groups, their members, and seats with the App Store
-Server API.
+		"Read multiseat customer groups and manage their seats.",
+		`Read multiseat customer groups and their members, and manage their seats, with
+the App Store Server API.
 
 Production serves groups with a groupType of ORGANIZATION; sandbox also
 serves Apple's placeholder groups. Group membership is separate from
@@ -398,12 +398,13 @@ func groupsSeatsCommand(d *shared.Deps) *ffcli.Command {
 		FlagSetName: "storekit groups seats",
 		Name:        "seats",
 		ShortUsage:  "asc storekit groups seats <subcommand> [flags]",
-		ShortHelp:   "Read the seats of a developer-hosted group subscription.",
-		LongHelp: `Read the seats of a group subscription whose invitations your app hosts.
+		ShortHelp:   "Manage the seats of a developer-hosted group subscription.",
+		LongHelp: `Read, claim, and release the seats of a group subscription whose invitations
+your app hosts.
 
 Examples:
   asc storekit groups seats view --original-transaction-id 2000000000000001 --environment production`,
-	}, groupsSeatsViewCommand(d))
+	}, groupsSeatsViewCommand(d), groupsSeatsClaimCommand(d), groupsSeatsUnclaimCommand(d), groupsSeatsAssociateCommand(d))
 }
 
 func groupsSeatsViewCommand(d *shared.Deps) *ffcli.Command {
@@ -526,7 +527,11 @@ func notFoundInEnvironmentError(command string, environment storekitapi.Environm
 	}
 	next := fmt.Sprintf("Rerun `asc %s` with the same flags and --environment %s.", command, other)
 	if write {
-		next = fmt.Sprintf("Nothing was changed. Look the ID up first with `asc storekit transactions view --transaction-id ID --environment %s`, which only reads, and the same --storekit-profile and --bundle-id.", other)
+		lookup := "transactions view"
+		if apiErr.Code == "4040023" { // an app transaction ID
+			lookup = "app-transactions view"
+		}
+		next = fmt.Sprintf("Nothing was changed. Look the ID up first with `asc storekit %s --transaction-id ID --environment %s`, which only reads, and the same --storekit-profile and --bundle-id.", lookup, other)
 	}
 	hint := fmt.Sprintf("Apple returned %s in %s. Apple finds a transaction ID only in the environment that created it and only for the app in --bundle-id. %s If %s cannot find it either, the ID belongs to neither environment or to another app.",
 		apiErr.Code, environment, next, other)
