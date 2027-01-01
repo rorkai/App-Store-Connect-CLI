@@ -2,7 +2,6 @@ package bundleids
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -113,7 +112,7 @@ func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.
 			}
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			resolved, err := resolveCapabilityBundleID(requestCtx, client, bundleValue)
+			resolved, err := shared.ResolveBundleIDResource(requestCtx, client, bundleValue, "--bundle")
 			if err != nil {
 				return fmt.Errorf("bundle-ids capabilities reconcile: %w", err)
 			}
@@ -350,29 +349,6 @@ func buildCapabilityReconcilePlan(bundleID string, desired []desiredEntitlement,
 		plan.IdentifierLinks = append(plan.IdentifierLinks, item.identifierLinks...)
 	}
 	return plan
-}
-
-func resolveCapabilityBundleID(ctx context.Context, client *asc.Client, value string) (string, error) {
-	bundle, err := client.GetBundleID(ctx, value)
-	if err == nil {
-		if bundle == nil || bundle.Data.ID == "" {
-			return "", fmt.Errorf("bundle ID lookup returned no resource ID: %s", value)
-		}
-		return bundle.Data.ID, nil
-	}
-	if !asc.IsNotFound(err) {
-		return "", err
-	}
-	resp, err := shared.FindUniqueBundleID(ctx, client, value, "--bundle")
-	if errors.Is(err, shared.ErrBundleIDNotFound) {
-		hint := fmt.Sprintf("No bundle ID has the resource ID or identifier %q. List them with asc bundle-ids list --paginate, then rerun with --bundle set to a data[].id or attributes.identifier.", value)
-		const recovery = "No bundle ID has this resource ID or identifier. List them with asc bundle-ids list --paginate and pass a data[].id or attributes.identifier as --bundle."
-		return "", shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewErrorWithCause(err, asc.ErrNotFound), hint, recovery), shared.DiagnosticResourceNotFound, "--bundle")
-	}
-	if err != nil {
-		return "", err
-	}
-	return resp.Data.ID, nil
 }
 
 func listBundleCapabilities(ctx context.Context, client *asc.Client, bundleID string) ([]asc.Resource[asc.BundleIDCapabilityAttributes], error) {

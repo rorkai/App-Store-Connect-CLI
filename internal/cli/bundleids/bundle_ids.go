@@ -242,10 +242,15 @@ func newBundleIDsGetCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `View a bundle ID by ID.
 
 Examples:
-  asc bundle-ids view --id "BUNDLE_ID"`,
-		IDUsage: "Bundle ID",
+  asc bundle-ids view --id "BUNDLE_ID"
+  asc bundle-ids view --id "com.example.app"`,
+		IDUsage: "Bundle ID resource ID or identifier",
 		IDType:  "bundleIds",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			id, err := shared.ResolveDottedBundleID(ctx, client, id, "--id")
+			if err != nil {
+				return nil, err
+			}
 			return client.GetBundleID(ctx, id)
 		},
 	})
@@ -359,13 +364,17 @@ func newBundleIDsUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids update --id "BUNDLE_ID" --name "New Name"`,
-		IDUsage: "Bundle ID",
+		IDUsage: "Bundle ID resource ID or identifier",
 		IDType:  "bundleIds",
 		Fields: []shared.AttributeFlag{
 			shared.RequiredStringFlag(&attrs.Name, "name", "Bundle ID name"),
 		},
 		Deps: d,
 		Send: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			id, err := shared.ResolveDottedBundleID(ctx, client, id, "--id")
+			if err != nil {
+				return nil, err
+			}
 			return client.UpdateBundleID(ctx, id, attrs)
 		},
 	})
@@ -373,6 +382,7 @@ Examples:
 
 // newBundleIDsDeleteCommand returns the bundle IDs delete subcommand.
 func newBundleIDsDeleteCommand(d *shared.Deps) *ffcli.Command {
+	var deletedID string
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
 		Deps:       d,
 		Name:       "delete",
@@ -383,13 +393,18 @@ func newBundleIDsDeleteCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc bundle-ids delete --id "BUNDLE_ID" --confirm`,
 		IDFlag:  "id",
-		IDUsage: "Bundle ID",
+		IDUsage: "Bundle ID resource ID or identifier",
 		IDType:  "bundleIds",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteBundleID(ctx, id)
+			resolved, err := shared.ResolveDottedBundleID(ctx, client, id, "--id")
+			if err != nil {
+				return err
+			}
+			deletedID = resolved
+			return client.DeleteBundleID(ctx, resolved)
 		},
-		Result: func(id string) any {
-			return &asc.DeleteResult{ID: id, Deleted: true}
+		Result: func(string) any {
+			return &asc.DeleteResult{ID: deletedID, Deleted: true}
 		},
 	})
 }
