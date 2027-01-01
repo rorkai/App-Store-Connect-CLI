@@ -32,9 +32,30 @@ func NewSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Manage subscription groups and subscriptions.",
 		LongHelp: `Manage subscription groups and subscriptions.
 
-Submitting a subscription version for review runs through the review command
+asc subscriptions setup creates a subscription with its group, localizations,
+price, availability, and review screenshot in one step. One by one, for a new
 group:
+  1. asc subscriptions groups create --app "APP_ID" --reference-name "Premium"
+  2. asc subscriptions groups versions create --group-id "GROUP_ID"
+  3. asc subscriptions groups versions localizations create --version-id "GROUP_VERSION_ID" --locale "en-US" --name "Premium"
+  4. asc subscriptions create --group-id "GROUP_ID" --reference-name "Monthly" --product-id "com.example.sub.monthly" --subscription-period ONE_MONTH
+  5. asc subscriptions versions create --subscription-id "SUB_ID"
+  6. asc subscriptions versions localizations create --version-id "SUBSCRIPTION_VERSION_ID" --locale "en-US" --name "Monthly" --description "All features"
+  7. asc subscriptions pricing availability edit --subscription-id "SUB_ID" --all-territories
+  8. asc subscriptions pricing equalize --subscription-id "SUB_ID" --base-price "4.99" --dry-run (then --confirm)
+  9. optional: asc subscriptions offers introductory create
+  10. asc subscriptions review screenshots create --subscription-id "SUB_ID" --file "./review.png"
+  11. asc validate subscriptions --app "APP_ID"
+When a version already exists, use the one that versions list shows instead of
+creating it. Then submit. Until the app has an approved subscription, a
+subscription goes to review with a new app version. This also adds the version
+of a group that is not approved; check the preview, then pass --confirm:
+  asc review submit --app "APP_ID" --version "1.2.3" --build-id "BUILD_ID" --subscription-id "SUB_ID" --dry-run
+After that, a review submission without an app version works too. Add the
+subscription version, and the version of a group that was never approved as
+subscriptionGroupVersions, then submit:
   asc review items add --submission "SUBMISSION_ID" --item-type subscriptionVersions --item-id "SUBSCRIPTION_VERSION_ID"
+  asc review submissions-submit --id "SUBMISSION_ID" --confirm
 
 Examples:
   asc subscriptions groups list --app "APP_ID"
@@ -176,6 +197,14 @@ func newSubscriptionsGroupsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc subscriptions groups create [flags]",
 		ShortHelp:  "Create a subscription group.",
 		LongHelp: `Create a subscription group.
+
+The group also needs a localized name before review. Create a group version and
+its localization next:
+  asc subscriptions groups versions create --group-id "GROUP_ID"
+  asc subscriptions groups versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Premium"
+
+To create the group, its localized name, and a subscription in one step, use
+asc subscriptions setup.
 
 Examples:
   asc subscriptions groups create --app "APP_ID" --reference-name "Premium"`,
