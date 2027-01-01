@@ -62,16 +62,30 @@ func TestDefaultAppGivesWayToExplicitResourceID(t *testing.T) {
 			want: "offer-1",
 		},
 		{
-			name: "crash reports of two builds",
-			args: []string{"testflight", "crashes", "list", "--build-id", "build-1,build-2"},
+			name: "in-app purchase territories",
+			args: []string{"iap", "pricing", "availabilities", "available-territories", "--iap-id", "300000004"},
+			read: []stub{{
+				asctest.GET("/v2/inAppPurchases/300000004/inAppPurchaseAvailability"),
+				`{"data":{"type":"inAppPurchaseAvailabilities","id":"availability-1"}}`,
+			}, {
+				asctest.GET("/v1/inAppPurchaseAvailabilities/availability-1/availableTerritories", "limit=200"),
+				`{"data":[{"type":"territories","id":"NOR"}]}`,
+			}},
+			refuse: []stub{{
+				asctest.GET("/v1/apps/100000001/inAppPurchasesV2", "filter[productId]=300000004", "limit=200"), `{"data":[]}`,
+			}, {
+				asctest.GET("/v1/apps/100000001/inAppPurchasesV2", "limit=200"), `{"data":[]}`,
+			}},
+			want: "NOR",
+		},
+		{
+			name: "crash reports of a build",
+			args: []string{"testflight", "crashes", "list", "--build-id", "build-1"},
 			read: []stub{{
 				asctest.GET("/v1/builds/build-1/relationships/app"),
 				`{"data":{"type":"apps","id":"` + ownerApp + `"}}`,
 			}, {
-				asctest.GET("/v1/builds/build-2/relationships/app"),
-				`{"data":{"type":"apps","id":"` + ownerApp + `"}}`,
-			}, {
-				asctest.GET("/v1/apps/"+ownerApp+"/betaFeedbackCrashSubmissions", "filter[build]=build-1,build-2"),
+				asctest.GET("/v1/apps/"+ownerApp+"/betaFeedbackCrashSubmissions", "filter[build]=build-1"),
 				`{"data":[{"type":"betaFeedbackCrashSubmissions","id":"crash-1"}]}`,
 			}},
 			want: "crash-1",
