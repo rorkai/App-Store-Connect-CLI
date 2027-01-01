@@ -1,7 +1,10 @@
 package asc
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -34,25 +37,50 @@ const ResourceTypeCustomerReviewResponses ResourceType = "customerReviewResponse
 // ResourceTypeCustomerReviews is the resource type for customer reviews.
 const ResourceTypeCustomerReviews ResourceType = "customerReviews"
 
-// CustomerReviewPublishedResponseID extracts the response relationship from a customer review resource.
-func CustomerReviewPublishedResponseID(review Resource[CustomerReviewAttributes]) (string, bool) {
-	if len(review.Relationships) == 0 {
-		return "", false
-	}
-
+// CustomerReviewPublishedResponseID reads the response relationship of a listed
+// review. known is false when the review does not say whether it has a response,
+// as when the relationship holds only links; no response is "" and true.
+func CustomerReviewPublishedResponseID(review Resource[CustomerReviewAttributes]) (id string, known bool) {
 	var relationships struct {
-		Response *Relationship `json:"response"`
+		Response struct {
+			Data json.RawMessage `json:"data"`
+		} `json:"response"`
 	}
 	if err := json.Unmarshal(review.Relationships, &relationships); err != nil {
 		return "", false
 	}
-	if relationships.Response == nil {
-		return "", false
-	}
+	return reviewResponseID(relationships.Response.Data)
+}
 
-	id := strings.TrimSpace(relationships.Response.Data.ID)
-	if id == "" {
+// ReadCustomerReviewResponseID returns the ID of the response to a review that
+// exists, or "" only when App Store Connect says that it has none.
+func (c *Client) ReadCustomerReviewResponseID(ctx context.Context, reviewID string) (string, error) {
+	response, err := getJSON[struct {
+		Data json.RawMessage `json:"data"`
+	}](ctx, c, readRequest{Path: fmt.Sprintf("/v1/customerReviews/%s/response", reviewID)})
+	if IsMissingResourceOfType(err, string(ResourceTypeCustomerReviewResponses)) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	id, known := reviewResponseID(response.Data)
+	if !known {
+		return "", errors.New("the answer does not say whether the review has a response")
+	}
+	return id, nil
+}
+
+// reviewResponseID reads a to-one "data" member, which is an explicit null
+// when nothing is linked. known is false when it is absent or not a review response.
+func reviewResponseID(data json.RawMessage) (id string, known bool) {
+	if string(data) == "null" {
+		return "", true
+	}
+	var resource ResourceData
+	if err := json.Unmarshal(data, &resource); err != nil {
 		return "", false
 	}
-	return id, true
+	id = strings.TrimSpace(resource.ID)
+	return id, id != "" && resource.Type == ResourceTypeCustomerReviewResponses
 }

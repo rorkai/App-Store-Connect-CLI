@@ -295,6 +295,47 @@ func TestReviewsRespondBatchSkipExisting(t *testing.T) {
 	}
 }
 
+// App Store Connect may list a review with only links to its response. That does
+// not mean unanswered: a new response would replace the existing one.
+func TestReviewsRespondBatchChecksReviewsListedWithoutResponseData(t *testing.T) {
+	inputPath := writeReviewBatchFile(t, `{"replies":[{"response":"Thanks","reviewIds":["answered","unanswered","unclear","refused"]}]}`)
+	for _, selector := range [][]string{{"--skip-existing"}, {"--response-state", "unresponded"}} {
+		t.Run(selector[0], func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/app-1/customerReviews", "include=response", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[
+				{"type":"customerReviews","id":"answered","relationships":{"response":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/customerReviews/answered/response"}}}},
+				{"type":"customerReviews","id":"unanswered","relationships":{"response":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/customerReviews/unanswered/response"}}}},
+				{"type":"customerReviews","id":"unclear"},
+				{"type":"customerReviews","id":"refused"}
+			]}`))
+			reg.Register(asctest.GET("/v1/customerReviews/answered/response"), asctest.JSON(http.StatusOK, `{"data":{"type":"customerReviewResponses","id":"existing-response"}}`))
+			reg.Register(asctest.GET("/v1/customerReviews/unanswered/response"), asctest.JSON(http.StatusOK, `{"data":null}`))
+			reg.Register(asctest.GET("/v1/customerReviews/unclear/response"), asctest.JSON(http.StatusOK, `{}`))
+			reg.Register(asctest.GET("/v1/customerReviews/refused/response"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`))
+			reg.Register(asctest.POST("/v1/customerReviewResponses"), asctest.JSON(http.StatusCreated, `{"data":{"type":"customerReviewResponses","id":"new-response"}}`))
+
+			args := append([]string{"reviews", "respond-batch", "--app", "app-1", "--file", inputPath, "--output", "json", "--confirm"}, selector...)
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if err == nil {
+				t.Fatal("want an error for the reviews whose state is unclear")
+			}
+			posts := reviewResponsePostBodies(reg)
+			if len(posts) != 1 || !strings.Contains(posts[0], `"id":"unanswered"`) {
+				t.Fatalf("responses sent = %v, want only the unanswered review", posts)
+			}
+			payload := decodeReviewBatchTestOutput(t, stdout)
+			if got := findReviewBatchTestResult(t, payload, "answered"); got.Status != "skipped" || got.ExistingResponseID != "existing-response" {
+				t.Fatalf("answered = %+v, want skipped", got)
+			}
+			for _, id := range []string{"unclear", "refused"} {
+				if got := findReviewBatchTestResult(t, payload, id); got.Status != "failed" {
+					t.Fatalf("%s = %+v, want failed", id, got)
+				}
+			}
+		})
+	}
+}
+
 func TestReviewsRespondBatchResponseStateUnrespondedSkipsRespondedReviews(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
