@@ -188,7 +188,15 @@ func TestReviewAttachmentsUploadReplacesAndWaits(t *testing.T) {
 			if tc.deleteStatus != 204 {
 				deleteBody = conflict
 			}
-			reg.Register(asctest.DELETE("/v1/appStoreReviewAttachments/att-old"), asctest.JSON(tc.deleteStatus, deleteBody))
+			reg.Register(asctest.DELETE("/v1/appStoreReviewAttachments/att-old"), func(req *http.Request) (*http.Response, error) {
+				// The file moves away once the old attachment is gone. Windows keeps an open file in place.
+				if runtime.GOOS != "windows" {
+					if err := os.Rename(file, file+".moved"); err != nil {
+						t.Error(err)
+					}
+				}
+				return asctest.JSON(tc.deleteStatus, deleteBody)(req)
+			})
 			if tc.createStatus != 0 {
 				reg.Register(asctest.POST("/v1/appStoreReviewAttachments"), asctest.JSON(tc.createStatus, tc.createBody))
 			}
