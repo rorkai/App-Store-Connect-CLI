@@ -32,17 +32,24 @@ If you intentionally use config storage, set `ASC_BYPASS_KEYCHAIN=1`. In bypass 
 
 ### Keychain Prompts Again After Upgrading
 
-**Problem**: After upgrading `asc`, macOS asks again for access to the stored `ASC API Key` item, and "Always Allow" from the previous version does not carry over.
+Keychain grants access separately for each item. An API request can succeed while `asc web auth login` still needs approval for `ASC Apple Account Password` when a web session expires.
 
-**Cause**: macOS keychain access lists trust an application by its code-signing designated requirement. Releases before 5.3.1 were signed with a version-specific identifier (for example `asc_5.3.0_macOS_arm64`), so every upgrade looked like a new application to the keychain. Each stored profile also required its own prompt, because resolving one profile used to read every stored secret.
+Check the executable your shell runs. These commands read its signature without accessing Keychain.
 
-**Solution**: Upgrade to 5.3.1 or later. The signed builds, which are the release downloads and `brew install rorkai/tap/asc`, now share the identifier `com.rorkai.asc`, so "Always Allow" granted to one release covers later releases, and resolving a profile reads only that profile's secret. The first run of 5.3.1 still prompts once because the identifier changed; choose "Always Allow" for each stored profile you use.
+```bash
+command -v asc
+codesign -dv --verbose=4 "$(command -v asc)"
+codesign -d -r- "$(command -v asc)"
+```
 
-A run without a terminal, such as one a coding agent starts, skips this prompt while the `.p8` file you logged in with is still in place and holds the same key: it reads the key from that file. Without the file, the run opens the prompt and waits for an answer for a limited time.
+* `Signature=adhoc` with a `cdhash` requirement ties approval to a specific build. Homebrew core and local Go builds can have this signature. A new build can prompt again.
+* The project's macOS releases since 5.3.1 use `Identifier=com.rorkai.asc` and a Developer ID Application signature. Keychain can reuse approval across releases with the same signing identity.
 
-The `brew install asc` build from homebrew-core has no Developer ID signature, so macOS may ask again after each update. To avoid that, switch to the signed build with `brew uninstall asc`, then `brew install rorkai/tap/asc`.
+To switch from Homebrew core to the signed release and keep Homebrew updates, run `brew uninstall asc`, then `brew install rorkai/tap/asc`. Check the active binary again, especially if you have multiple copies on your `PATH`.
 
-Other builds that are not signed with the release Developer ID (for example a local `go build`) are identified by the hash of the binary, so each rebuild prompts again. Use `ASC_BYPASS_KEYCHAIN=1` with config-file credentials for those builds.
+After switching, macOS may prompt once per item. If you trust the verified release, choose **Always Allow** for the item you need. For the saved web password, run `asc web auth login` in Terminal.
+
+For `ASC API Key`, a command without a terminal reads the original `.p8` file if it still holds the same key. Otherwise it waits a limited time for Keychain approval.
 
 ### ASC Apple Account Password Prompts in Agents
 
