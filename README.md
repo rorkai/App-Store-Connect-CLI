@@ -73,7 +73,10 @@ asc --help
 ### 1. Install
 
 ```bash
-# Homebrew (recommended)
+# macOS (release signed with Developer ID)
+brew install rorkai/tap/asc
+
+# Homebrew core (Linux or macOS)
 brew install asc
 
 # Install script (macOS/Linux)
@@ -195,6 +198,18 @@ available migration path and the command's long-term replacement.
 - Check which binary you are running: `which asc`
 - Confirm the installed version: `asc version`
 - If Homebrew is behind the latest GitHub release, use the install script from `https://asccli.sh/install`
+
+### Keychain prompts after upgrading asc on macOS
+
+Homebrew core builds `asc` from source. An ad hoc signature ties Keychain
+approval to that build. After an update, `asc web auth login` may need
+approval for the saved Apple Account password even if API requests work.
+
+Check the active binary with `codesign -dv --verbose=4 "$(command -v asc)"`.
+If you see `Signature=adhoc` and installed from core, run `brew uninstall asc`
+then `brew install rorkai/tap/asc`. The tap installs the macOS release binary
+signed with Developer ID. Use `brew upgrade rorkai/tap/asc`
+for updates. [Check the signing identity and Keychain permissions](https://docs.asccli.sh/resources/troubleshooting/#keychain-prompts-again-after-upgrading).
 
 ### WinGet
 
